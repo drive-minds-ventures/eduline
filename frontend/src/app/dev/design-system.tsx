@@ -58,6 +58,7 @@ import {
   Tag,
   Text,
   TextField,
+  UnderlineTabs,
   type TabKey,
 } from '@/ui';
 
@@ -73,6 +74,7 @@ export default function DesignSystemScreen() {
   const [opt, setOpt] = useState('mn');
   const [ans, setAns] = useState(0);
   const [tab, setTab] = useState<TabKey>('home');
+  const [utab, setUtab] = useState('programs');
 
   return (
     <View style={{ flex: 1 }}>
@@ -252,6 +254,25 @@ export default function DesignSystemScreen() {
               </Text>
             </Collapsible>
           </Card>
+        </Section>
+
+        <Section title="Underline tabs">
+          <UnderlineTabs
+            paddingX={0}
+            value={utab}
+            onChange={setUtab}
+            tabs={[
+              { value: 'programs', label: 'Хөтөлбөр' },
+              { value: 'scholarship', label: 'Тэтгэлэг' },
+              { value: 'admission', label: 'Элсэлт' },
+              { value: 'dorm', label: 'Байр' },
+            ]}
+          />
+          <View style={styles.row}>
+            <FactTile size="sm" tint={palette.blueSoft} label="Хэлний шаардлага" value="TOPIK 3+" />
+            <FactTile size="sm" tint={palette.greenSoft} label="Тэтгэлэг" value="Бий" />
+            <FactTile size="sm" tint={palette.eggshell} label="Дотуур байр" value="Бий" />
+          </View>
         </Section>
 
         <Section title="Progress">

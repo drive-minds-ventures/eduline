@@ -1,6 +1,6 @@
 import { palette } from '@/theme';
 
-import type { AcademyCourse, LanguageSchool, NewsItem, University } from '../types';
+import type { AcademyCourse, LanguageSchool, NewsItem } from '../types';
 
 /** Copy and names come from artboards M09–M11. Bracketed values are placeholders kept on purpose. */
 
@@ -95,36 +95,6 @@ export const languageSchools: LanguageSchool[] = [
       { label: 'Дотуур байртай', tone: 'success' },
       { label: 'D-4', tone: 'info' },
     ],
-    tint: palette.eggshell,
-  },
-];
-
-export const matchedUniversities: University[] = [
-  {
-    id: 'yonsei',
-    name: 'Ёнсэй их сургууль',
-    city: 'Сөүл',
-    district: 'Сэдэмүн',
-    topTag: { label: 'Танд тохирно', tone: 'accent' },
-    bottomTag: { label: 'Шилдэг магадлан итгэмжлэгдсэн', tone: 'primary' },
-    tint: palette.blueSoft,
-  },
-  {
-    id: 'kyunghee',
-    name: 'Кёнхи их сургууль',
-    city: 'Сөүл',
-    district: 'Тондэмүн',
-    topTag: { label: 'Тэтгэлэгтэй', tone: 'white' },
-    bottomTag: { label: 'TOPIK 3+', tone: 'info' },
-    tint: palette.greenSoft,
-  },
-  {
-    id: 'hanyang',
-    name: 'Ханян их сургууль',
-    city: 'Сөүл',
-    district: 'Сондон',
-    topTag: { label: 'Тэтгэлэгтэй', tone: 'white' },
-    bottomTag: { label: 'TOPIK 4+', tone: 'info' },
     tint: palette.eggshell,
   },
 ];

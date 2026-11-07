@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
-import { Building2, Calendar, ChevronRight, Clock, Heart, Newspaper, Smartphone } from 'lucide-react-native';
+import { Building2, Calendar, ChevronRight, Clock, Newspaper, Smartphone } from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useAcademyCourses, useLanguageSchools, useLatestNews, useMatchedUniversities } from '@/data/hooks';
+import { useAcademyCourses, useLanguageSchools, useLatestNews, useUniversities } from '@/data/hooks';
 import { koreanCities } from '@/data/mock/home';
 import type { User } from '@/data/types';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
+import { UniversityMiniCard } from '@/features/universities/components';
+import { sortForUser } from '@/features/universities/logic';
 import { mascots, palette, radius, screen } from '@/theme';
 import { Card, Chip, Icon, IconTile, JourneyStepper, QuickActions, QuickActionTile, SectionHeader, Tag, Text } from '@/ui';
 
@@ -218,7 +220,9 @@ export function LanguageSections({ user }: { user: User }) {
 /* ───────────── Higher education (M11) ───────────── */
 
 export function HigherSections({ user }: { user: User }) {
-  const { data: unis } = useMatchedUniversities();
+  const { data: all } = useUniversities();
+  const matched = sortForUser(all, user).filter((u) => u.degrees.includes(user.degree));
+  const unis = matched.slice(0, 4);
   return (
     <>
       <View style={styles.notice}>
@@ -235,29 +239,7 @@ export function HigherSections({ user }: { user: User }) {
         <SectionHeader title="Танд тохирох их сургуулиуд" subtitle={topikSummary(user)} action="Бүгд" onAction={() => router.navigate('/choose')} />
         <Carousel>
           {unis.map((u) => (
-            <Card key={u.id} padding={0} onPress={() => openSoon(u.name)} style={styles.uniCard} accessibilityLabel={u.name}>
-              <View style={[styles.uniTop, { backgroundColor: u.tint }]}>
-                {u.topTag.tone === 'white' ? (
-                  <View style={styles.whiteTag}>
-                    <Text variant="smallStrong" color="success">
-                      {u.topTag.label}
-                    </Text>
-                  </View>
-                ) : (
-                  <Tag label={u.topTag.label} tone="accent" />
-                )}
-                <Icon icon={Heart} size={20} color="primary" />
-              </View>
-              <View style={styles.cardBody}>
-                <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
-                  {u.name}
-                </Text>
-                <Text variant="caption" color="textMuted">
-                  {u.city} · {u.district}
-                </Text>
-                <Tag label={u.bottomTag.label} tone={u.bottomTag.tone} />
-              </View>
-            </Card>
+            <UniversityMiniCard key={u.id} university={u} user={user} />
           ))}
         </Carousel>
       </View>
@@ -287,7 +269,4 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   ktRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   notice: { backgroundColor: palette.amberSoft, borderRadius: radius.xl, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', gap: 10, alignItems: 'center' },
-  uniCard: { width: 220, overflow: 'hidden' },
-  uniTop: { height: 90, padding: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  whiteTag: { backgroundColor: palette.white, borderRadius: radius.pill, height: 24, paddingHorizontal: 10, justifyContent: 'center' },
 });

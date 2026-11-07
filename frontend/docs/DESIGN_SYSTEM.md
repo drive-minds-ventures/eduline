@@ -91,7 +91,7 @@ Montserrat ExtraBold for headings (navy by default), Inter for UI. Use `<Text va
 - **`Chip`** `variant`: `choice` (selected = green-soft + green border) · `solid` (selected = navy); `size` md 36 / lg 40; `flex`.
 
 ### Inputs
-- **`TextField`** `label`, `optional` ("(заавал биш)"), `prefix` ("+976"), `password` (eye toggle), `hint`, `error`, `right`. Passes through TextInput props.
+- **`TextField`** `label`, `optional` ("(заавал биш)"), `prefix` ("+976"), `password` (eye toggle), `hint`, `error`, `left` (eg. search icon), `right`. Passes through TextInput props.
 - **`OtpInput`** `value`, `onChange`, `length` 6. SMS autofill enabled.
 - **`SegmentedControl`** `options[{value,label}]`, `value`, `onChange`, `height` 38/40.
 - **`Switch`** 46×28 navy. **`Checkbox`** with `label` (string or node) and `required` star. **`RadioDot`** green check circle.
@@ -107,7 +107,9 @@ Montserrat ExtraBold for headings (navy by default), Inter for UI. Use `<Text va
 - **`Tag`** `tone`: `success` · `accent` · `primary` · `info` · `warning` · `neutral` · `danger` · `purple` · `onPrimary`; `size` sm/md/lg; `icon`.
 - **`CountBadge`**, **`Dot`**, **`Avatar`** (`initial` or `group` mascot, `ring`), **`IconTile`** (rounded square icon).
 - **`ListRow`** menu/settings row: `icon` (+`iconTile`), `title`, `subtitle`, `value`, `right`, chevron automatic when `onPress`, `destructive`.
-- **`KeyValueRow`** label ↔ value (fees, receipts). **`FactTile`** label + bold value, `tone` outlined/soft/ground.
+- **`KeyValueRow`** label ↔ value (fees, receipts). **`FactTile`** label + bold value, `tone` outlined/soft/ground or any `tint`; `size` md / sm (list cards).
+- **`UnderlineTabs`** text tabs with a navy underline (M15, M19).
+- Text safety: `CheckItem` children, `KeyValueRow` value and `Checkbox` label wrap non-element content in `<Text>` automatically — `"Label: {value}"` is safe.
 - **`CheckItem`** green-tick line. **`NumberBadge`** numbered circle `state` idle/active/done/soft.
 - **`SectionHeader`** title, subtitle, action link. **`InfoBanner`** tinted notice. **`ImagePlaceholder`**. **`Divider`**.
 - **`ProgressBar`**, **`ProgressSegments`** (onboarding "▬▬ 1/2").
@@ -129,6 +131,6 @@ Montserrat ExtraBold for headings (navy by default), Inter for UI. Use `<Text va
 - **`TabBar`** presentational 5-tab bar with raised Journey button: `active`, `onPress`, `chooseLabel`, `chatBadge`. Phase 1 wires it as `tabBar` in `(tabs)/_layout.tsx`.
 
 ### Not built yet (build in the phase that first needs them)
-ProgramCard / SchoolCard / UniversityCard (Phase 3–4), CityAvatar (Phase 4), FormSection & UploadField & DocumentRow (Phase 5),
+ProgramCard / SchoolCard (Phase 4; UniversityCard, UniversityMiniCard, ProgramRow exist in `src/features/universities/components.tsx`), CityAvatar (Phase 4), FormSection & UploadField & DocumentRow (Phase 5),
 ChatBubble & Composer, DayPicker & TimeGrid (Phase 9), InstallmentRow (Phase 10), NotificationRow & ArticleRow (Phase 6).
 Promote any of them to `src/ui/` once a second screen needs it.

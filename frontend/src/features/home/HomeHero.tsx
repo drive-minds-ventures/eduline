@@ -4,6 +4,7 @@ import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import type { User } from '@/data/types';
 import { getHomeCopy, greeting } from '@/features/group';
+import { currentStep, openStep } from '@/features/journey';
 import { mascots, palette, radius } from '@/theme';
 import { Avatar, IconButton, Logo, NextStepCard, Tag, Text } from '@/ui';
 
@@ -27,6 +28,7 @@ export function HomeHeader({ user }: { user: User }) {
 /** Navy hero: group tag, greeting, mascot and the "next step" card. */
 export function HomeHero({ user }: { user: User }) {
   const copy = getHomeCopy(user);
+  const next = currentStep(user);
   return (
     <View style={styles.hero}>
       <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" accessibilityIgnoresInvertColors />
@@ -39,12 +41,11 @@ export function HomeHero({ user }: { user: User }) {
           {copy.heroSubtitle}
         </Text>
       </View>
-      <NextStepCard
-        step={user.journeyStep}
-        title={copy.nextStepTitle}
-        icon={copy.nextStepIcon}
-        onPress={() => router.navigate('/choose')}
-      />
+      {user.journeyStep === 2 ? (
+        <NextStepCard step={2} title={copy.nextStepTitle} icon={copy.nextStepIcon} onPress={() => router.navigate('/choose')} />
+      ) : (
+        <NextStepCard step={next.n} title={next.title} icon={next.icon} onPress={() => openStep(user, next.n)} />
+      )}
     </View>
   );
 }

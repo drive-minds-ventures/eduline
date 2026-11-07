@@ -12,3 +12,4 @@ export * from './TabBar';
 export * from './Text';
 export * from './TextField';
 export * from './Toggles';
+export * from './UnderlineTabs';

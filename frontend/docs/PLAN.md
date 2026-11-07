@@ -185,24 +185,25 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 - [x] One `HomeScreen` (`src/app/(tabs)/index.tsx`) + `src/features/home/` sections per group
 - [ ] Links to screens from later phases open `/soon` — replace with real routes as they're built
 
-### Phase 4 — Step 2 "Choose" (MVP) — M12–M20, M48
+### Phase 4 — Step 2 "Choose" (MVP) — M12–M20, M48  🟡 higher-ed done
 - [ ] M12 Academy programs: SegmentedControl/chips (Бүгд, Анхан, Дунд, TOPIK), intro banner, ProgramCard with FactTiles + 2 buttons
 - [ ] M13 Course detail: facts grid, time-slot radio list (seats / Дүүрсэн disabled), included checklist, sticky price + CTA → M25
 - [ ] M14 Language schools: city avatars row, toggle chips, SchoolCard → M15
 - [ ] M15 School detail: photo carousel placeholder, Tabs (Ерөнхий/Төлбөр/Дотуур байр/Виз), intake terms, fee rows, D-4 checklist → M26
-- [ ] M16/M17 Universities (from Mongolia / from Korea): degree segmented, info banner (visa vs no-visa), chips, UniversityCard → M19
-- [ ] M18 Filters (modal): chip groups, price range inputs, toggles; "accredited" only for applyFrom=mn
-- [ ] M19 University detail: header image, facts, Tabs, program rows → M20, intake schedule, D-2 link (mn only)
-- [ ] M20 Program detail: requirements vs "your status" checklist (✓ / ! ), scholarship rows, CTA → sets choice, journey step 2 done → M27
+- [x] M16/M17 Universities (`src/features/universities/UniversitiesScreen.tsx`): search, degree segmented, visa / no-visa banner, quick chips, cards sorted "Танд тохирно" first
+- [x] M18 Filters (`/filters`, modal): city, field, language chips, toggles; "accredited" only for applyFrom=mn. **Tuition range slider skipped** until the backend sends real amounts
+- [x] M19 University detail (`/universities/[id]`, `?tab=programs|scholarship|admission|dorm`): cover, facts, UnderlineTabs, program rows, intake schedule, D-2 link (mn only), share / save
+- [x] M20 Program detail (`/programs/[id]`): requirements vs the student (✓ / ⚠ / pending from TOPIK level), scholarships; CTA → `chooseProgram` → journey step 3 → Journey tab
 - [ ] M48 Saved: segmented (Сургууль · 2 / Хөтөлбөр · 1), saved rows with remove (heart) button
-- [ ] Save/bookmark toggle wired to store
+- [x] Save/bookmark toggle wired to store (`src/state/universities.ts`, cleared on profile switch)
+- [ ] Static example data in `src/data/mock/universities.ts` → replace with API (keep the `University` / `UniProgram` types as the contract)
 
 ### Phase 5 — Journey & Step 3 Information (MVP) — M24–M29
-- [ ] M24 Journey tab: progress ring hero (2/5) + vertical JourneyTimeline (done/now/next/locked) with "Үргэлжлүүлэх" → form
+- [x] M24 Journey tab: progress ring hero + JourneyTimeline per group (`src/features/journey.ts`); now-step action → step 2 opens Choose, step 3+ opens `/soon` until M25–M27 exist
 - [ ] M25 / M26 / M27 group forms: numbered FormSection cards (done/collapsed "Засах", open with fields), autosave badge "Хадгалагдсан"
 - [ ] M28 Documents: checklist counter "5-аас 3 нь бэлэн", DocumentRow statuses (Шалгагдсан / Шалгаж байна / upload % / Дутуу + Оруулах). Use `expo-document-picker` / `expo-image-picker` (check SDK 58 docs)
 - [ ] M29 Submitted: success state, AdvisorCard, next step → chat
-- [ ] Journey state machine in store: completing step N unlocks N+1
+- [x] Journey advances: choosing a program sets step 2 done (dated) and step 3 now; Home "next step" card follows `currentStep(user)`. Generalise when other steps get real actions
 
 ### Phase 6 — Notifications, news, partners (MVP) — M39–M44
 - [ ] M39 Notifications: segmented filters, grouped by day, unread dot, each item deep-links (see artboard links)

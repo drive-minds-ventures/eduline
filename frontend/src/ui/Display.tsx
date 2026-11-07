@@ -1,5 +1,5 @@
 import { Check, ChevronRight, GraduationCap, type LucideIcon } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 
 import { colors, mascots, palette, radius, size, type Group } from '@/theme';
@@ -183,7 +183,7 @@ export function KeyValueRow({ label, value, strong, divider = true }: { label: s
       <Text variant="body" color="textMuted" style={{ flexShrink: 1 }}>
         {label}
       </Text>
-      {typeof value === 'string' ? (
+      {!isValidElement(value) ? (
         <Text variant={strong ? 'bodyBold' : 'bodyStrong'} color={strong ? 'primary' : 'text'} align="right">
           {value}
         </Text>
@@ -196,20 +196,38 @@ export function KeyValueRow({ label, value, strong, divider = true }: { label: s
 
 /* ───────────── FactTile: small label + bold value ───────────── */
 
-export function FactTile({ label, value, tone = 'outlined', flex = true }: { label: string; value: string; tone?: 'outlined' | 'soft' | 'ground'; flex?: boolean }) {
+export function FactTile({
+  label,
+  value,
+  tone = 'outlined',
+  tint,
+  size: s = 'md',
+  flex = true,
+}: {
+  label: string;
+  value: string;
+  tone?: 'outlined' | 'soft' | 'ground';
+  /** Custom background (eg. palette.greenSoft) — overrides `tone`. */
+  tint?: string;
+  /** md: 12/14 text (detail screens) · sm: 11/13 text (list cards) */
+  size?: 'sm' | 'md';
+  flex?: boolean;
+}) {
   return (
     <View
       style={[
         styles.fact,
+        s === 'sm' && styles.factSm,
         flex && { flex: 1 },
-        tone === 'outlined' && { backgroundColor: palette.white, borderWidth: 1, borderColor: colors.border },
-        tone === 'soft' && { backgroundColor: palette.blueSoft },
-        tone === 'ground' && { backgroundColor: palette.ground },
+        !tint && tone === 'outlined' && { backgroundColor: palette.white, borderWidth: 1, borderColor: colors.border },
+        !tint && tone === 'soft' && { backgroundColor: palette.blueSoft },
+        !tint && tone === 'ground' && { backgroundColor: palette.ground },
+        tint ? { backgroundColor: tint } : null,
       ]}>
-      <Text variant="small" color="textMuted" numberOfLines={1}>
+      <Text variant="small" color="textMuted" numberOfLines={1} style={s === 'sm' && { fontSize: 11, lineHeight: 14 }}>
         {label}
       </Text>
-      <Text variant="bodyBold" color="primary" numberOfLines={2}>
+      <Text variant="bodyBold" color="primary" numberOfLines={2} style={s === 'sm' && { fontSize: 13, lineHeight: 17 }}>
         {value}
       </Text>
     </View>
@@ -224,7 +242,8 @@ export function CheckItem({ children, done = true }: { children: ReactNode; done
       <View style={[styles.checkDot, { backgroundColor: done ? palette.greenSoft : palette.divider }]}>
         <Icon icon={Check} size={13} color={done ? palette.greenText : palette.slate} strokeWidth={3} />
       </View>
-      <View style={{ flex: 1 }}>{typeof children === 'string' ? <Text variant="body">{children}</Text> : children}</View>
+      {/* Anything that isn't a single element (strings, numbers, "Label: {value}" arrays) must sit inside <Text> on native. */}
+      <View style={{ flex: 1 }}>{isValidElement(children) ? children : <Text variant="body">{children}</Text>}</View>
     </View>
   );
 }
@@ -430,6 +449,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   kv: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, paddingVertical: 10 },
   fact: { borderRadius: radius.lg, paddingVertical: 10, paddingHorizontal: 12, gap: 2 },
+  factSm: { borderRadius: radius.md, paddingVertical: 8, paddingHorizontal: 10 },
   check: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
   checkDot: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', marginTop: -1 },
   segs: { flexDirection: 'row', alignItems: 'center', gap: 6 },

@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, palette, radius, shadow } from '@/theme';
@@ -52,7 +52,7 @@ export function Checkbox({ checked, onChange, label, required }: CheckboxProps) 
         {checked && <Icon icon={Check} size={16} color={palette.white} strokeWidth={3} />}
       </View>
       <View style={styles.cbLabel}>
-        {typeof label === 'string' ? (
+        {!isValidElement(label) ? (
           <Text variant="body">
             {label}
             {required && <Text color={palette.red}> *</Text>}

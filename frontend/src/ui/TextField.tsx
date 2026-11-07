@@ -18,6 +18,8 @@ export type TextFieldProps = Omit<TextInputProps, 'style'> & {
   error?: string;
   /** Element rendered at the right edge inside the field. */
   right?: ReactNode;
+  /** Element rendered at the left edge inside the field (eg. a search icon). */
+  left?: ReactNode;
   /** Shows an eye toggle and hides the value. */
   password?: boolean;
 };
@@ -29,6 +31,7 @@ export function TextField({
   hint,
   error,
   right,
+  left,
   password,
   onFocus,
   onBlur,
@@ -60,6 +63,7 @@ export function TextField({
           </View>
         )}
         <View style={[styles.field, { borderColor, borderWidth: focused ? 1.5 : 1 }]}>
+          {left}
           <TextInput
             accessibilityLabel={label}
             placeholderTextColor={colors.textPlaceholder}
