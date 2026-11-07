@@ -9,6 +9,12 @@ import { colors, fontAssets } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 
+/**
+ * Route groups guard themselves:
+ *  (auth)        — signed out only (welcome, sign-up, verify, login, reset, consent)
+ *  (onboarding)  — mid sign-up, before a group is chosen (choose-group)
+ *  (tabs)        — signed in
+ */
 export default function RootLayout() {
   const [loaded, error] = useFonts(fontAssets);
 
@@ -18,11 +24,14 @@ export default function RootLayout() {
 
   if (!loaded && !error) return null;
 
-  // Phase 1 adds the auth → onboarding → tabs gate here.
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(onboarding)" />
+      </Stack>
     </SafeAreaProvider>
   );
 }

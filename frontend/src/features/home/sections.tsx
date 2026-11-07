@@ -1,0 +1,293 @@
+import { router } from 'expo-router';
+import { Building2, Calendar, ChevronRight, Clock, Heart, Newspaper, Smartphone } from 'lucide-react-native';
+import { useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+
+import { useAcademyCourses, useLanguageSchools, useLatestNews, useMatchedUniversities } from '@/data/hooks';
+import { koreanCities } from '@/data/mock/home';
+import type { User } from '@/data/types';
+import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
+import { mascots, palette, radius, screen } from '@/theme';
+import { Card, Chip, Icon, IconTile, JourneyStepper, QuickActions, QuickActionTile, SectionHeader, Tag, Text } from '@/ui';
+
+import { openSoon } from './navigation';
+
+/* ───────────── Shared sections ───────────── */
+
+export function JourneyCard({ user }: { user: User }) {
+  return (
+    <Card style={{ gap: 14 }}>
+      <SectionHeader title="Таны аялал" action="Дэлгэрэнгүй ›" variant="card" onAction={() => router.navigate('/journey')} />
+      <JourneyStepper labels={journeyLabels(user.group)} current={user.journeyStep} />
+    </Card>
+  );
+}
+
+export function HomeQuickActions({ user }: { user: User }) {
+  const { quickActions } = getHomeCopy(user);
+  return (
+    <QuickActions>
+      {quickActions.map((a) => (
+        <QuickActionTile key={a.label} icon={a.icon} label={a.label} bg={a.bg} fg={a.fg} onPress={() => openSoon(a.soonTitle)} />
+      ))}
+    </QuickActions>
+  );
+}
+
+export function NewsRow({ user }: { user: User }) {
+  const { data: news } = useLatestNews(user.group);
+  return (
+    <Card padding={14} onPress={() => openSoon('Мэдээ, зарлал')} style={styles.newsRow} accessibilityLabel={news.title}>
+      <IconTile icon={Newspaper} size={64} radius={12} iconSize={24} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text variant="small" color="textMuted">
+          Мэдээ · {news.date}
+        </Text>
+        <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
+          {news.title}
+        </Text>
+      </View>
+    </Card>
+  );
+}
+
+/** Horizontal carousel that bleeds to the screen edges. */
+function Carousel({ children }: { children: React.ReactNode }) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: -screen.paddingX }}
+      contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 12 }}>
+      {children}
+    </ScrollView>
+  );
+}
+
+/** Tinted promo banner (level test, KT partner, quiz). */
+function PromoBanner({
+  kicker,
+  kickerColor,
+  title,
+  body,
+  bodyColor,
+  tint,
+  right,
+  onPress,
+}: {
+  kicker: string;
+  kickerColor: string;
+  title: string;
+  body: string;
+  bodyColor: string;
+  tint: string;
+  right: React.ReactNode;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.promo, { backgroundColor: tint }, pressed && { opacity: 0.85 }]}>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text variant="kicker" color={kickerColor}>
+          {kicker}
+        </Text>
+        <Text variant="title" color="primary">
+          {title}
+        </Text>
+        <Text variant="caption" color={bodyColor}>
+          {body}
+        </Text>
+      </View>
+      {right}
+    </Pressable>
+  );
+}
+
+/* ───────────── Academy (M09) ───────────── */
+
+export function AcademySections({ user }: { user: User }) {
+  const { data: courses } = useAcademyCourses();
+  return (
+    <>
+      <View style={{ gap: 12 }}>
+        <SectionHeader
+          title="Eduline академийн хөтөлбөр"
+          subtitle="Улаанбаатар дахь сургалтын төв"
+          action="Бүгд"
+          onAction={() => openSoon('Академийн хөтөлбөрүүд')}
+        />
+        <Carousel>
+          {courses.map((c) => (
+            <Card key={c.id} padding={0} onPress={() => openSoon(c.title)} style={styles.courseCard} accessibilityLabel={c.title}>
+              <View style={[styles.courseTop, { backgroundColor: c.tint }]}>
+                <Tag label={c.tag.label} tone={c.tag.tone} />
+              </View>
+              <View style={styles.cardBody}>
+                <Text variant="title" color="primary">
+                  {c.title}
+                </Text>
+                <Text variant="caption" color="textMuted">
+                  {c.subtitle}
+                </Text>
+                <Text variant="smallStrong" style={{ fontFamily: 'Inter_600SemiBold' }}>
+                  {c.schedule}
+                </Text>
+              </View>
+            </Card>
+          ))}
+        </Carousel>
+      </View>
+
+      <PromoBanner
+        kicker="Үнэгүй"
+        kickerColor={palette.eggshellText}
+        title="Түвшин тогтоох уулзалт"
+        body="20 минутын ярилцлагаар тохирох ангиа олоорой."
+        bodyColor={palette.eggshellTextDeep}
+        tint={palette.eggshell}
+        onPress={() => openSoon('Уулзалт товлох')}
+        right={<IconTile icon={Calendar} size={44} bg={palette.navy} fg={palette.white} iconSize={20} />}
+      />
+
+      <NewsRow user={user} />
+    </>
+  );
+}
+
+/* ───────────── Language school (M10) ───────────── */
+
+export function LanguageSections({ user }: { user: User }) {
+  const [city, setCity] = useState<string>(koreanCities[0]);
+  const { data: schools } = useLanguageSchools(city);
+
+  return (
+    <>
+      <View style={{ gap: 12 }}>
+        <SectionHeader title="Хотоор харах" action="Бүгд" onAction={() => router.navigate('/choose')} />
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginHorizontal: -screen.paddingX }}
+          contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 8 }}>
+          {koreanCities.map((c) => (
+            <Chip key={c} label={c} selected={city === c} onPress={() => setCity(c)} />
+          ))}
+        </ScrollView>
+        {schools.map((s) => (
+          <Card key={s.id} padding={12} onPress={() => openSoon(s.name)} style={styles.schoolCard} accessibilityLabel={s.name}>
+            <View style={[styles.schoolThumb, { backgroundColor: s.tint }]}>
+              <Icon icon={Building2} size={28} color="primary" />
+            </View>
+            <View style={{ flex: 1, gap: 5 }}>
+              <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold', lineHeight: 20 }}>
+                {s.name}
+              </Text>
+              <Text variant="caption" color="textMuted">
+                {s.city} · {s.district}
+              </Text>
+              <View style={styles.tags}>
+                {s.tags.map((t) => (
+                  <Tag key={t.label} label={t.label} tone={t.tone} />
+                ))}
+              </View>
+            </View>
+          </Card>
+        ))}
+      </View>
+
+      <PromoBanner
+        kicker="Хамтрагч · KT"
+        kickerColor={palette.navy}
+        title="Солонгос дугаар, утас түрээс"
+        body="Ирэхээсээ өмнө бэлдчихээрэй"
+        bodyColor="#3A4A6B"
+        tint={palette.blueSoft}
+        onPress={() => openSoon('KT утас, дугаар')}
+        right={
+          <View style={styles.ktRight}>
+            <IconTile icon={Smartphone} size={48} bg={palette.white} fg={palette.navy} iconSize={22} radius={14} />
+            <Icon icon={ChevronRight} size={20} color="primary" />
+          </View>
+        }
+      />
+
+      <NewsRow user={user} />
+    </>
+  );
+}
+
+/* ───────────── Higher education (M11) ───────────── */
+
+export function HigherSections({ user }: { user: User }) {
+  const { data: unis } = useMatchedUniversities();
+  return (
+    <>
+      <View style={styles.notice}>
+        <Icon icon={Clock} size={18} color={palette.eggshellText} />
+        <Text variant="caption" color="#5C3B00" style={{ flex: 1 }}>
+          <Text variant="captionStrong" color="#5C3B00" style={{ fontFamily: 'Inter_700Bold' }}>
+            2027 хаврын элсэлт
+          </Text>{' '}
+          — ихэнх сургуульд [огноо] хүртэл материал хүлээн авна.
+        </Text>
+      </View>
+
+      <View style={{ gap: 12 }}>
+        <SectionHeader title="Танд тохирох их сургуулиуд" subtitle={topikSummary(user)} action="Бүгд" onAction={() => router.navigate('/choose')} />
+        <Carousel>
+          {unis.map((u) => (
+            <Card key={u.id} padding={0} onPress={() => openSoon(u.name)} style={styles.uniCard} accessibilityLabel={u.name}>
+              <View style={[styles.uniTop, { backgroundColor: u.tint }]}>
+                {u.topTag.tone === 'white' ? (
+                  <View style={styles.whiteTag}>
+                    <Text variant="smallStrong" color="success">
+                      {u.topTag.label}
+                    </Text>
+                  </View>
+                ) : (
+                  <Tag label={u.topTag.label} tone="accent" />
+                )}
+                <Icon icon={Heart} size={20} color="primary" />
+              </View>
+              <View style={styles.cardBody}>
+                <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
+                  {u.name}
+                </Text>
+                <Text variant="caption" color="textMuted">
+                  {u.city} · {u.district}
+                </Text>
+                <Tag label={u.bottomTag.label} tone={u.bottomTag.tone} />
+              </View>
+            </Card>
+          ))}
+        </Carousel>
+      </View>
+
+      <PromoBanner
+        kicker="5 минут · 15 асуулт"
+        kickerColor={palette.greenText}
+        title="Ямар мэргэжил танд тохирох вэ?"
+        body="Сонирхолдоо тохирох мэргэжил, хөтөлбөрөө олоорой."
+        bodyColor="#2B3A1E"
+        tint={palette.greenSoft}
+        onPress={() => openSoon('Мэргэжлийн тест')}
+        right={<Image source={mascots.language} style={{ height: 78, width: 70 }} resizeMode="contain" />}
+      />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  newsRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  promo: { borderRadius: radius.lgCard, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  courseCard: { width: 210, overflow: 'hidden' },
+  courseTop: { height: 86, padding: 10, alignItems: 'flex-start' },
+  cardBody: { padding: 12, gap: 6 },
+  schoolCard: { flexDirection: 'row', gap: 12 },
+  schoolThumb: { width: 84, height: 84, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  ktRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  notice: { backgroundColor: palette.amberSoft, borderRadius: radius.xl, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', gap: 10, alignItems: 'center' },
+  uniCard: { width: 220, overflow: 'hidden' },
+  uniTop: { height: 90, padding: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  whiteTag: { backgroundColor: palette.white, borderRadius: radius.pill, height: 24, paddingHorizontal: 10, justifyContent: 'center' },
+});

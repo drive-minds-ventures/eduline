@@ -28,7 +28,7 @@ admin portal (A01–A09) are out of scope for now.
 
 | Topic | Decision |
 |---|---|
-| Navigation | Expo Router, routes in `src/app/` (see §2) |
+| Navigation | Expo Router, routes in `src/app/` (see §2). Back buttons use `goBack(fallback)` from `src/features/navigation.ts`, never bare `router.back()` |
 | Styling | `StyleSheet` + tokens from `src/theme` (no NativeWind/Tamagui) |
 | Fonts | Montserrat 700/800 (headings), Inter 400/500/600/700 (UI) via `@expo-google-fonts/*` |
 | Icons | `lucide-react-native` (the mockup's icons are Lucide paths), via `<Icon icon={Bell} />` from `src/ui` |
@@ -145,19 +145,20 @@ Goal: every token and reusable component the screens need, plus a gallery screen
 - [x] Mascot assets in `assets/images/mascots/`
 - [x] `src/app/dev/design-system.tsx` gallery
 
-### Phase 1 — App shell, state, mock data
-- [ ] `src/data/types.ts`: `User`, `Group`, `JourneyStep`, `AcademyCourse`, `CourseSlot`, `LanguageSchool`,
-      `University`, `UniProgram`, `QuizQuestion`, `QuizResult`, `DocumentItem` (status: verified/reviewing/uploading/missing),
-      `Advisor`, `ChatMessage`, `Appointment`, `ServicePackage`, `PaymentInstallment`, `Notification`, `Article`, `PartnerOffer`
-- [ ] `src/data/mock/*` fixtures using the artboards' names (Анужин, Зөвлөх Сараа, Ёнсэй, Кёнхи, Ханян …) and placeholders
-- [ ] `src/data/hooks.ts` async-shaped hooks
-- [ ] `src/state/session.ts` (zustand): `user`, `group`, `applyFrom`, `degree`, `journey`, `signIn/signOut/setGroup`
-- [ ] `src/features/group.ts`: helpers `groupTheme(group)`, `journeyLabels(group)`, `chooseRoute(user)`, `homeVariant(user)`
-- [ ] Route skeleton from §2 with placeholder screens (title + back) so every link resolves
-- [ ] `(tabs)/_layout.tsx` using `<TabBar/>` from `src/ui`; choose-tab label from group; chat badge from unread count
-- [ ] Root gate (auth → onboarding → tabs). A dev toggle in the gallery to switch group/applyFrom quickly
+### Phase 1 — App shell, state, mock data  🟡 mostly done (demo slice)
+- [x] `src/data/types.ts` — User, DemoAccount, AcademyCourse, LanguageSchool, University, NewsItem.
+      **Add the rest as each phase needs them** (JourneyStep, UniProgram, DocumentItem, ChatMessage, Appointment, …)
+- [x] `src/data/mock/users.ts` — 3 demo profiles: academy · Тэмүүлэн, language · Номин, higher · Анужин (password `demo1234`); `mock/home.ts` home content
+- [x] `src/data/hooks.ts` async-shaped hooks
+- [x] `src/state/session.ts` (zustand, in-memory): `user`, sign-up `draft`, `signIn`, `signInDemo`, `startSignUp`, `completeSignUp`, `signOut`
+- [x] `src/features/group.ts`: per-group home copy, quick actions, journey labels, choose label
+- [x] Route groups `(auth)`, `(onboarding)`, `(tabs)` each guard themselves with `<Redirect>`; `/soon?title=…` placeholder for links to unbuilt screens (`openSoon()` in `src/features/home/navigation.ts`)
+- [x] `(tabs)/_layout.tsx` with `<TabBar/>` via `expo-router/js-tabs` (`navigateToTab(route.key)`); choose label by group; chat badge
+- [x] Profile tab: demo-profile switcher + sign out (temporary until Phase 7)
+- [ ] Persist session (expo-secure-store) — not needed for the demo
+- [ ] Remaining route skeleton from §2 (add routes as phases build them; replace `openSoon` calls)
 
-### Phase 2 — Onboarding & account (MVP) — M01–M08
+### Phase 2 — Onboarding & account (MVP) — M01–M08  ✅ (M08 skipped for now)
 | Screen | Route | Notes |
 |---|---|---|
 | M01 Welcome | `(auth)/welcome` | navy hero with rounded bottom (36), 3 mascots, green pill, 2 buttons |
@@ -168,17 +169,21 @@ Goal: every token and reusable component the screens need, plus a gallery screen
 | M06 Consent | `(auth)/consent` | 3 info rows, required + optional Checkbox; CTA disabled until required ticked |
 | M07 Choose group | `(onboarding)/choose-group` | 3 GroupRadioCards; if `higher`, show applyFrom options + degree chips |
 | M08 Profile | `(onboarding)/profile` | name, birth year, TOPIK chips, departure chips → `setGroup` → tabs |
-- [ ] Form validation (phone length, password rules) with inline errors
-- [ ] Keyboard-avoiding layout, sticky bottom CTA
+- [x] Form validation (phone length, password rules) with inline errors
+- [x] Keyboard-avoiding layout, sticky bottom CTA
+- [x] Login has a "Демо профайл" picker for the 3 profiles (not in the mockup — for demos)
+- [x] Demo: any 6-digit code is accepted on verify / reset
+- [ ] M08 profile (name, birth year, TOPIK, departure) — **skipped by request**; choose-group completes registration and new users are greeted without a name
 
-### Phase 3 — Home, one per group (MVP) — M09, M10, M11
+### Phase 3 — Home, one per group (MVP) — M09, M10, M11  ✅
 Shared shape: header (Logo + notifications IconButton with dot + avatar mascot) → **NextStepHero** (navy card,
 group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5") → **JourneyStepper** card → 4 QuickActionTiles
 → group section (horizontal cards) → promo banner → news row.
-- [ ] M09 academy: course cards carousel, free level-test banner (eggshell)
-- [ ] M10 language: city chip row (Сөүл, Пусан, Тэжон, Инчон, Тэгү), school cards, KT partner banner → M42
-- [ ] M11 higher: intake notice, matching universities, quiz promo → M21
-- [ ] Build one `HomeScreen` with group-specific sections, not three copies
+- [x] M09 academy: course cards carousel, free level-test banner (eggshell)
+- [x] M10 language: city chip row (Сөүл, Пусан, Тэжон, Инчон, Тэгү — filters the school list), school cards, KT partner banner
+- [x] M11 higher: intake notice, matching universities, quiz promo; applying from Korea swaps the visa shortcut for "ask advisor"
+- [x] One `HomeScreen` (`src/app/(tabs)/index.tsx`) + `src/features/home/` sections per group
+- [ ] Links to screens from later phases open `/soon` — replace with real routes as they're built
 
 ### Phase 4 — Step 2 "Choose" (MVP) — M12–M20, M48
 - [ ] M12 Academy programs: SegmentedControl/chips (Бүгд, Анхан, Дунд, TOPIK), intro banner, ProgramCard with FactTiles + 2 buttons

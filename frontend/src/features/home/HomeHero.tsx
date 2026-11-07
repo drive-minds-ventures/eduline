@@ -1,0 +1,56 @@
+import { router } from 'expo-router';
+import { Bell } from 'lucide-react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+
+import type { User } from '@/data/types';
+import { getHomeCopy, greeting } from '@/features/group';
+import { mascots, palette, radius } from '@/theme';
+import { Avatar, IconButton, Logo, NextStepCard, Tag, Text } from '@/ui';
+
+import { openSoon } from './navigation';
+
+/** Header row: logo · bell · mascot avatar (M09–M11). */
+export function HomeHeader({ user }: { user: User }) {
+  return (
+    <View style={styles.header}>
+      <Logo />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <IconButton icon={Bell} accessibilityLabel="Мэдэгдэл" dot={user.unreadNotifications} onPress={() => openSoon('Мэдэгдэл')} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Профайл" onPress={() => router.navigate('/profile')}>
+          <Avatar group={user.group} size={44} ring />
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+/** Navy hero: group tag, greeting, mascot and the "next step" card. */
+export function HomeHero({ user }: { user: User }) {
+  const copy = getHomeCopy(user);
+  return (
+    <View style={styles.hero}>
+      <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" accessibilityIgnoresInvertColors />
+      <Tag label={copy.heroTag} tone="onPrimary" />
+      <View style={{ gap: 6, maxWidth: 220 }}>
+        <Text variant="h1" color={palette.white}>
+          {greeting(user)}
+        </Text>
+        <Text variant="body" color="onPrimaryMuted">
+          {copy.heroSubtitle}
+        </Text>
+      </View>
+      <NextStepCard
+        step={user.journeyStep}
+        title={copy.nextStepTitle}
+        icon={copy.nextStepIcon}
+        onPress={() => router.navigate('/choose')}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  hero: { backgroundColor: palette.navy, borderRadius: radius.hero, padding: 20, gap: 16, overflow: 'hidden' },
+  mascot: { position: 'absolute', right: 0, top: 10, height: 118, width: 110 },
+});
