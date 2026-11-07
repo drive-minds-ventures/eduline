@@ -1,0 +1,5 @@
+# macOS
+.DS_Store
+
+# dependencies (any package)
+node_modules/

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Бүлэг солих</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#17357F}a:hover{color:#0F2459}
+.h{font-family:Montserrat,sans-serif;font-weight:800;color:#17357F;margin:0;letter-spacing:-.01em}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid #E3E8F0;background:#fff;display:flex;align-items:center;justify-content:center;color:#17357F;flex:none;text-decoration:none;box-sizing:border-box}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:14px;background:#17357F;color:#fff;font:700 16px Inter,sans-serif;text-decoration:none;flex:1}
+.btn:hover{color:#fff;background:#0F2459}
+.grp{display:flex;gap:12px;align-items:center;padding:12px;border-radius:18px;background:#fff;text-align:left;font-family:Inter,sans-serif;cursor:pointer;width:100%;box-sizing:border-box}
+.seg{flex:1;height:40px;border-radius:10px;border:0;font:600 14px Inter,sans-serif;cursor:pointer}
+.ck{display:flex;gap:10px;align-items:center;font-size:14px}
+</style>
+</helmet>
+<div style="width:390px;height:1000px;box-sizing:border-box;background:#F5F7FA;font-family:Inter,sans-serif;color:#1B2433;display:flex;flex-direction:column;overflow:hidden">
+  <div style="flex:1;overflow:hidden;padding:14px 20px 20px;display:flex;flex-direction:column;gap:16px">
+    <div style="display:flex;align-items:center;gap:12px">
+      <a class="ib" href="M45-Profile.dc.html" aria-label="Буцах"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></a>
+      <h1 class="h" style="font-size:22px">Миний бүлэг</h1>
+    </div>
+    <p style="margin:0;font-size:14px;color:#5B6475;line-height:1.5">Академиас хэлний бэлтгэл, тэндээсээ их сургууль руу — апп тантай хамт урагшилна.</p>
+    <div style="display:flex;flex-direction:column;gap:10px" role="radiogroup" aria-label="Бүлэг">
+      <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+        <button class="grp" type="button" role="radio" aria-checked="{{g.checked}}" onClick="{{g.pick}}" style="border:{{g.border}}">
+          <span style="flex:none;width:60px;height:60px;border-radius:14px;background:{{g.bg}};display:flex;align-items:flex-end;justify-content:center;overflow:hidden"><img src="{{g.img}}" alt="" style="height:54px;width:auto"></span>
+          <span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-family:Montserrat,sans-serif;font-weight:800;font-size:16px;color:#17357F">{{g.title}}</span><span style="font-size:13px;color:#5B6475">{{g.desc}}</span></span>
+          <sc-if value="{{g.current}}" hint-placeholder-val="{{false}}"><span style="font-size:11px;font-weight:700;color:#2F6B12;background:#EEF8E4;padding:3px 8px;border-radius:999px">Одоогийн</span></sc-if>
+          <span style="flex:none;width:24px;height:24px;border-radius:50%;box-sizing:border-box;border:{{g.radio}}"></span>
+        </button>
+      </sc-for>
+    </div>
+    <sc-if value="{{isHigher}}" hint-placeholder-val="{{true}}">
+      <div style="display:flex;gap:4px;background:#E9EDF4;border-radius:12px;padding:4px">
+        <sc-for list="{{locs}}" as="l" hint-placeholder-count="2"><button class="seg" type="button" onClick="{{l.pick}}" aria-pressed="{{l.pressed}}" style="background:{{l.bg}};color:{{l.fg}}">{{l.title}}</button></sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{changed}}" hint-placeholder-val="{{false}}">
+      <div style="background:#FFF1D6;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px"><b style="color:#5C3B00">{{changeTitle}}</b><span style="font-size:13px;color:#5C3B00;line-height:1.45">Нүүр, сургуулиуд, үйл явц, гэрээ шинэ бүлэгт тохирч өөрчлөгдөнө.</span></div>
+    </sc-if>
+    <div style="background:#fff;border:1px solid #E3E8F0;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px">
+      <b style="color:#17357F;font-size:14px">Хадгалагдах мэдээлэл</b>
+      <span class="ck"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2F6B12" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>Хувийн мэдээлэл, хэлний түвшин</span>
+      <span class="ck"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2F6B12" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>Оруулсан бичиг баримт</span>
+      <span class="ck"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2F6B12" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>Тестийн үр дүн, хадгалсан сургуулиуд</span>
+    </div>
+  </div>
+  <div style="background:#fff;border-top:1px solid #E3E8F0;padding:12px 20px 28px;display:flex"><a class="btn" href="{{ctaHref}}">{{ctaLabel}}</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { g: 'language', loc: 'mn' }; }
+  renderVals() {
+    const s = this.state, cur = 'higher';
+    const base = [
+      { id: 'academy', title: 'Хэлний бэлтгэл академи', desc: 'Eduline академи · Монгол', img: '/_blob/cd41571584151b168f614da36d2606ad', bg: '#FBF1D9', home: 'M09-HomeAcademy.dc.html' },
+      { id: 'language', title: 'Хэлний сургууль', desc: 'Солонгос дахь хэлний төв', img: '/_blob/92265256d3c3b38cab0788be5c277fc6', bg: '#EEF8E4', home: 'M10-HomeLanguage.dc.html' },
+      { id: 'higher', title: 'Үндсэн хөтөлбөр', desc: 'Бакалавр, магистр, доктор', img: '/_blob/8cb0c0dff8d325d23f2a097ed7fa34cb', bg: '#E8EEF9', home: 'M11-HomeHigherEd.dc.html' }
+    ];
+    const groups = base.map(g => { const on = g.id === s.g; return { ...g, current: g.id === cur, checked: on ? 'true' : 'false',
+      border: on ? '2px solid #8BD449' : '1px solid #E3E8F0', radio: on ? '7px solid #17357F' : '2px solid #C3CBD9',
+      pick: () => this.setState({ g: g.id }) }; });
+    const locs = [{ id: 'mn', title: 'Монголоос' }, { id: 'kr', title: 'Солонгосоос' }].map(l => { const on = l.id === s.loc;
+      return { ...l, pressed: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', fg: on ? '#17357F' : '#5B6475', pick: () => this.setState({ loc: l.id }) }; });
+    const sel = base.find(g => g.id === s.g);
+    const changed = s.g !== cur || s.loc !== 'mn';
+    return { groups, locs, isHigher: s.g === 'higher', changed,
+      changeTitle: '"' + sel.title + '" руу шилжих үү?',
+      ctaLabel: changed ? 'Шилжих' : 'Хадгалах', ctaHref: sel.home };
+  }
+}
+</script>
+</body>
+</html>

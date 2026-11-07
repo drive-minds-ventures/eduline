@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Хувийн мэдээлэл</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#17357F}a:hover{color:#0F2459}
+.h{font-family:Montserrat,sans-serif;font-weight:800;color:#17357F;margin:0;letter-spacing:-.01em}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid #E3E8F0;background:#fff;display:flex;align-items:center;justify-content:center;color:#17357F;flex:none;text-decoration:none;box-sizing:border-box}
+.inp{height:48px;border:1px solid #D5DCE8;border-radius:12px;padding:0 14px;font:400 15px Inter,sans-serif;color:#1B2433;background:#fff;width:100%;box-sizing:border-box}
+.lbl{font-size:13px;font-weight:600;color:#1B2433}
+.f{display:flex;flex-direction:column;gap:8px}
+.tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+</style>
+</helmet>
+<div style="width:390px;height:1000px;box-sizing:border-box;background:#F5F7FA;font-family:Inter,sans-serif;color:#1B2433;display:flex;flex-direction:column;overflow:hidden;padding:14px 20px 28px;gap:16px">
+  <div style="display:flex;align-items:center;gap:12px">
+    <a class="ib" href="M45-Profile.dc.html" aria-label="Буцах"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></a>
+    <h1 class="h" style="font-size:22px;flex:1">Хувийн мэдээлэл</h1>
+    <button type="button" style="border:0;background:#17357F;color:#fff;font:700 14px Inter,sans-serif;height:40px;padding:0 16px;border-radius:12px">Хадгалах</button>
+  </div>
+  <div style="display:flex;align-items:center;gap:14px">
+    <span style="width:68px;height:68px;border-radius:50%;background:#E8EEF9;border:3px solid #8BD449;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;box-sizing:border-box"><img src="/_blob/8cb0c0dff8d325d23f2a097ed7fa34cb" alt="" style="height:58px;width:auto"></span>
+    <button type="button" style="border:1.5px solid #D5DCE8;background:#fff;color:#17357F;font:700 14px Inter,sans-serif;height:40px;padding:0 14px;border-radius:12px">Зураг солих</button>
+  </div>
+  <div style="display:flex;gap:10px">
+    <div class="f" style="flex:1"><label class="lbl" for="ln">Овог</label><input class="inp" id="ln" value="Батболд"></div>
+    <div class="f" style="flex:1"><label class="lbl" for="fn">Нэр</label><input class="inp" id="fn" value="Анужин"></div>
+  </div>
+  <div class="f"><label class="lbl" for="bd">Төрсөн огноо</label><input class="inp" id="bd" value="2006.04.12"></div>
+  <div class="f"><label class="lbl" for="ph" style="display:flex;justify-content:space-between">Утасны дугаар<span class="tag" style="background:#EEF8E4;color:#2F6B12">Баталгаажсан</span></label><input class="inp" id="ph" value="+976 9911 2233"></div>
+  <div class="f"><label class="lbl" for="em">Имэйл</label><input class="inp" id="em" value="anujin@gmail.com"></div>
+  <div class="f"><label class="lbl" for="ps" style="display:flex;justify-content:space-between">Гадаад паспорт<span class="tag" style="background:#E8EEF9;color:#17357F"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Шифрлэгдсэн</span></label><input class="inp" id="ps" value="•••• •••• 4821" style="letter-spacing:.08em"></div>
+  <div class="f"><label class="lbl" for="ad">Оршин суугаа хот</label><input class="inp" id="ad" value="Улаанбаатар"></div>
+  <span style="font-size:12px;color:#5B6475;line-height:1.45">Паспортын дугаар зөвхөн таны зөвлөхөд харагдана. Өөрчлөлт Eduline-ийн CRM-д автоматаар шинэчлэгдэнэ.</span>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Доод цэс</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>body{margin:0}</style>
+</helmet>
+<nav aria-label="Үндсэн цэс" style="width:390px;height:84px;box-sizing:border-box;background:#FFFFFF;border-top:1px solid #E3E8F0;display:flex;align-items:flex-start;justify-content:space-around;padding:8px 6px 0;font-family:Inter,sans-serif;position:relative">
+  <a href="{{homeHref}}" style="width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:{{c.home}};font-size:11px;font-weight:{{w.home}};padding-top:4px">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+    <span>Нүүр</span>
+  </a>
+  <a href="{{chooseHref}}" style="width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:{{c.choose}};font-size:11px;font-weight:{{w.choose}};padding-top:4px">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg>
+    <span>{{chooseLabel}}</span>
+  </a>
+  <a href="M24-Journey.dc.html" style="width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:{{c.journey}};font-size:11px;font-weight:{{w.journey}};margin-top:-26px">
+    <span style="width:56px;height:56px;border-radius:50%;background:#17357F;color:#FFFFFF;display:flex;align-items:center;justify-content:center;border:4px solid #FFFFFF;box-shadow:0 6px 16px rgba(23,53,127,.28)"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/></svg></span>
+    <span>Үйл явц</span>
+  </a>
+  <a href="M30-Chat.dc.html" style="width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:{{c.chat}};font-size:11px;font-weight:{{w.chat}};padding-top:4px;position:relative">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+    <span>Зөвлөх</span>
+    <span style="position:absolute;top:0;right:18px;min-width:16px;height:16px;border-radius:8px;background:#D93025;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center">1</span>
+  </a>
+  <a href="M45-Profile.dc.html" style="width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:{{c.profile}};font-size:11px;font-weight:{{w.profile}};padding-top:4px">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+    <span>Профайл</span>
+  </a>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["home","choose","journey","chat","profile","none"],"default":"home"},"chooseLabel":{"editor":"text","default":"Сургуулиуд"},"homeHref":{"editor":null,"default":"M11-HomeHigherEd.dc.html"},"chooseHref":{"editor":null,"default":"M16-UnisMongolia.dc.html"},"$preview":{"width":390,"height":84}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const a = this.props.active ?? 'home';
+    const keys = ['home','choose','journey','chat','profile'];
+    const c = {}, w = {};
+    keys.forEach(k => { c[k] = k === a ? '#17357F' : '#5B6475'; w[k] = k === a ? '700' : '500'; });
+    return { c, w, chooseLabel: this.props.chooseLabel ?? 'Сургуулиуд',
+      homeHref: this.props.homeHref ?? 'M11-HomeHigherEd.dc.html',
+      chooseHref: this.props.chooseHref ?? 'M16-UnisMongolia.dc.html' };
+  }
+}
+</script>
+</body>
+</html>

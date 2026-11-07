@@ -1,5 +1,11 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Eduline project docs — read before any feature work
+
+- `docs/PLAN.md` — build plan, phases, route map, product model. Tick its checkboxes when you finish work.
+- `docs/DESIGN_SYSTEM.md` — tokens (`src/theme`) and components (`src/ui`). Screens use only these; no raw hex/font sizes.
+- `docs/design-spec/` — the design artboards (`Mxx-*.dc.html`). Open the one for your screen; copy is verbatim Mongolian.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:

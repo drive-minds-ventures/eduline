@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>QPay нэхэмжлэх</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#17357F}a:hover{color:#0F2459}
+.h{font-family:Montserrat,sans-serif;font-weight:800;color:#17357F;margin:0;letter-spacing:-.01em}
+.card{background:#fff;border:1px solid #E3E8F0;border-radius:16px}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid #E3E8F0;background:#fff;display:flex;align-items:center;justify-content:center;color:#17357F;flex:none;text-decoration:none;box-sizing:border-box}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:14px;background:#17357F;color:#fff;font:700 16px Inter,sans-serif;text-decoration:none}
+.btn:hover{color:#fff;background:#0F2459}
+.bank{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:600;color:#1B2433;text-align:center;flex:1}
+.bi{width:52px;height:52px;border-radius:14px;background:#fff;border:1px solid #E3E8F0;display:flex;align-items:center;justify-content:center;font:800 13px Montserrat,sans-serif;color:#17357F}
+.fd{position:absolute;width:44px;height:44px;border:7px solid #17357F;border-radius:8px;box-sizing:border-box}
+.fd i{position:absolute;inset:7px;background:#17357F;border-radius:3px}
+</style>
+</helmet>
+<div style="width:390px;height:900px;box-sizing:border-box;background:#F5F7FA;font-family:Inter,sans-serif;color:#1B2433;display:flex;flex-direction:column;overflow:hidden;padding:14px 20px 32px;gap:18px">
+  <div style="display:flex;align-items:center;gap:12px">
+    <a class="ib" href="M35-PaymentPlan.dc.html" aria-label="Хаах"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"></path></svg></a>
+    <h1 class="h" style="font-size:20px;flex:1">QPay-ээр төлөх</h1>
+  </div>
+  <div class="card" style="padding:20px;display:flex;flex-direction:column;align-items:center;gap:14px">
+    <span style="font-size:13px;color:#5B6475">Элсэлтийн үйлчилгээ · 1/3 төлбөр</span>
+    <span class="h" style="font-size:30px">₮ [дүн]</span>
+    <div role="img" aria-label="QPay QR код" style="width:210px;height:210px;border-radius:16px;border:1px solid #E3E8F0;position:relative;background:repeating-linear-gradient(90deg,#fff 0 9px,#E8EEF9 9px 18px),#fff;overflow:hidden">
+      <span class="fd" style="left:12px;top:12px"><i></i></span><span class="fd" style="right:12px;top:12px"><i></i></span><span class="fd" style="left:12px;bottom:12px"><i></i></span>
+      <span style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border-radius:10px;padding:6px 10px;font:800 14px Montserrat,sans-serif;color:#17357F;border:1px solid #E3E8F0">QR</span>
+    </div>
+    <span style="font-size:12px;color:#5B6475">Нэхэмжлэх № [дугаар] · <b style="color:#7A4E00">14:32</b>-ийн дараа хүчингүй</span>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:10px"><span style="font-size:14px;font-weight:700">Эсвэл банкны аппаа нээх</span>
+    <div style="display:flex;gap:6px"><span class="bank"><span class="bi">ХААН</span>Хаан банк</span><span class="bank"><span class="bi">ГОЛ</span>Голомт</span><span class="bank"><span class="bi">ХХБ</span>ХХБ</span><span class="bank"><span class="bi">ТӨР</span>Төрийн банк</span><span class="bank"><span class="bi" style="color:#5B6475">+8</span>Бусад</span></div>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;justify-content:center;font-size:14px;color:#5B6475"><span style="width:16px;height:16px;border-radius:50%;border:2.5px solid #D5DCE8;border-top-color:#17357F;box-sizing:border-box"></span>Төлбөр хүлээж байна…</div>
+  <div style="flex:1"></div>
+  <a class="btn" href="M37-PaymentDone.dc.html">Төлсөн — шалгах</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

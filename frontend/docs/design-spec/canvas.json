@@ -1,0 +1,930 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "A01-Dashboard.dc.html": {
+      "expand": "fill",
+      "h": 1100,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "A01 · Admin — Dashboard",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "A02-Students.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "A02 · Admin — Students",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "A03-StudentDetail.dc.html": {
+      "expand": "fill",
+      "h": 1150,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "A03 · Admin — Student record",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "A04-Universities.dc.html": {
+      "expand": "fill",
+      "h": 1050,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "A04 · Admin — University database & import",
+      "w": 1440,
+      "x": 0,
+      "y": 1600
+    },
+    "A05-Quiz.dc.html": {
+      "expand": "fill",
+      "h": 1050,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "A05 · Admin — Career quiz rules",
+      "w": 1440,
+      "x": 1520,
+      "y": 1600
+    },
+    "A06-Content.dc.html": {
+      "expand": "fill",
+      "h": 1050,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "A06 · Admin — News, FAQ & notifications",
+      "w": 1440,
+      "x": 3040,
+      "y": 1600
+    },
+    "A07-Payments.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "A07 · Admin — Payments",
+      "w": 1440,
+      "x": 0,
+      "y": 3100
+    },
+    "A08-Partners.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "A08 · Admin — Partner services & Coming soon",
+      "w": 1440,
+      "x": 1520,
+      "y": 3100
+    },
+    "A09-Roles.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "A09 · Admin — Roles & access",
+      "w": 1440,
+      "x": 3040,
+      "y": 3100
+    },
+    "AdminNav.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "admin",
+      "title": "Component · Admin sidebar",
+      "w": 248,
+      "x": 4560,
+      "y": 0
+    },
+    "M01-Welcome.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M01 · Welcome",
+      "w": 390,
+      "x": 0,
+      "y": 0
+    },
+    "M02-SignUp.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M02 · Sign up",
+      "w": 390,
+      "x": 470,
+      "y": 0
+    },
+    "M03-Verify.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M03 · Verify phone",
+      "w": 390,
+      "x": 940,
+      "y": 0
+    },
+    "M04-Login.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M04 · Log in",
+      "w": 390,
+      "x": 1410,
+      "y": 0
+    },
+    "M05-Reset.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M05 · Reset password",
+      "w": 390,
+      "x": 1880,
+      "y": 0
+    },
+    "M06-Consent.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M06 · Data consent",
+      "w": 390,
+      "x": 2350,
+      "y": 0
+    },
+    "M07-ChooseGroup.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M07 · Step 1 — Choose your group",
+      "w": 390,
+      "x": 0,
+      "y": 1244
+    },
+    "M08-Profile.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M08 · Step 1 — Short profile",
+      "w": 390,
+      "x": 470,
+      "y": 1244
+    },
+    "M09-HomeAcademy.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M09 · Home — Eduline Academy",
+      "w": 390,
+      "x": 0,
+      "y": 2544
+    },
+    "M10-HomeLanguage.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M10 · Home — Korean language school",
+      "w": 390,
+      "x": 470,
+      "y": 2544
+    },
+    "M11-HomeHigherEd.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M11 · Home — Higher education (from Mongolia)",
+      "w": 390,
+      "x": 940,
+      "y": 2544
+    },
+    "M12-AcademyPrograms.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M12 · Academy courses",
+      "w": 390,
+      "x": 0,
+      "y": 4044
+    },
+    "M13-AcademyCourse.dc.html": {
+      "h": 1050,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M13 · Academy course detail",
+      "w": 390,
+      "x": 470,
+      "y": 4044
+    },
+    "M14-LangSchools.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M14 · Language schools by city",
+      "w": 390,
+      "x": 940,
+      "y": 4044
+    },
+    "M15-LangSchoolDetail.dc.html": {
+      "h": 1150,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M15 · Language school detail",
+      "w": 390,
+      "x": 1410,
+      "y": 4044
+    },
+    "M16-UnisMongolia.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M16 · Universities — applying from Mongolia",
+      "w": 390,
+      "x": 1880,
+      "y": 4044
+    },
+    "M17-UnisKorea.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M17 · Universities — applying from Korea",
+      "w": 390,
+      "x": 2350,
+      "y": 4044
+    },
+    "M18-Filters.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M18 · Search filters",
+      "w": 390,
+      "x": 2820,
+      "y": 4044
+    },
+    "M19-UniDetail.dc.html": {
+      "h": 1200,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M19 · University profile",
+      "w": 390,
+      "x": 3290,
+      "y": 4044
+    },
+    "M20-ProgramDetail.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M20 · Program detail",
+      "w": 390,
+      "x": 3760,
+      "y": 4044
+    },
+    "M21-QuizIntro.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M21 · Career quiz — intro",
+      "w": 390,
+      "x": 0,
+      "y": 5644
+    },
+    "M22-QuizQuestion.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M22 · Career quiz — question",
+      "w": 390,
+      "x": 470,
+      "y": 5644
+    },
+    "M23-QuizResults.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M23 · Career quiz — results",
+      "w": 390,
+      "x": 940,
+      "y": 5644
+    },
+    "M24-Journey.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M24 · Journey tracker",
+      "w": 390,
+      "x": 0,
+      "y": 7144
+    },
+    "M25-FormAcademy.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M25 · Step 3 form — Academy",
+      "w": 390,
+      "x": 470,
+      "y": 7144
+    },
+    "M26-FormLanguage.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M26 · Step 3 form — Language school",
+      "w": 390,
+      "x": 940,
+      "y": 7144
+    },
+    "M27-FormHigherEd.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M27 · Step 3 form — Higher ed (from Mongolia)",
+      "w": 390,
+      "x": 1410,
+      "y": 7144
+    },
+    "M28-Documents.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M28 · Document checklist & upload",
+      "w": 390,
+      "x": 1880,
+      "y": 7144
+    },
+    "M29-Submitted.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M29 · Information submitted",
+      "w": 390,
+      "x": 2350,
+      "y": 7144
+    },
+    "M30-Chat.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M30 · Advisor chat",
+      "w": 390,
+      "x": 0,
+      "y": 8644
+    },
+    "M31-Booking.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M31 · Book a consultation",
+      "w": 390,
+      "x": 470,
+      "y": 8644
+    },
+    "M32-Appointment.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M32 · Appointment confirmed",
+      "w": 390,
+      "x": 940,
+      "y": 8644
+    },
+    "M33-FAQ.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M33 · FAQ",
+      "w": 390,
+      "x": 1410,
+      "y": 8644
+    },
+    "M34-Package.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M34 · Service package & contract",
+      "w": 390,
+      "x": 0,
+      "y": 9944
+    },
+    "M35-PaymentPlan.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M35 · Payment plan & method",
+      "w": 390,
+      "x": 470,
+      "y": 9944
+    },
+    "M36-QPay.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M36 · QPay invoice",
+      "w": 390,
+      "x": 940,
+      "y": 9944
+    },
+    "M37-PaymentDone.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M37 · Payment confirmed",
+      "w": 390,
+      "x": 1410,
+      "y": 9944
+    },
+    "M38-Payments.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M38 · Installments & history",
+      "w": 390,
+      "x": 1880,
+      "y": 9944
+    },
+    "M39-Notifications.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M39 · Notifications",
+      "w": 390,
+      "x": 0,
+      "y": 11444
+    },
+    "M40-News.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M40 · News & announcements",
+      "w": 390,
+      "x": 470,
+      "y": 11444
+    },
+    "M41-Article.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M41 · Article",
+      "w": 390,
+      "x": 940,
+      "y": 11444
+    },
+    "M42-KT.dc.html": {
+      "h": 1100,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M42 · KT mobile services",
+      "w": 390,
+      "x": 1410,
+      "y": 11444
+    },
+    "M43-KTOffer.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M43 · KT offer detail",
+      "w": 390,
+      "x": 1880,
+      "y": 11444
+    },
+    "M44-Jobs.dc.html": {
+      "h": 844,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M44 · Jobs — coming soon",
+      "w": 390,
+      "x": 2350,
+      "y": 11444
+    },
+    "M45-Profile.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M45 · Profile",
+      "w": 390,
+      "x": 0,
+      "y": 12944
+    },
+    "M46-SwitchGroup.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M46 · Switch group",
+      "w": 390,
+      "x": 470,
+      "y": 12944
+    },
+    "M47-PersonalInfo.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M47 · Personal information",
+      "w": 390,
+      "x": 940,
+      "y": 12944
+    },
+    "M48-Saved.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M48 · Saved schools",
+      "w": 390,
+      "x": 1410,
+      "y": 12944
+    },
+    "M49-Settings.dc.html": {
+      "h": 1000,
+      "is_interactive": true,
+      "page": "mobile",
+      "title": "M49 · Settings",
+      "w": 390,
+      "x": 1880,
+      "y": 12944
+    },
+    "Main.dc.html": {
+      "h": 1000,
+      "page": "overview",
+      "title": "Overview — groups, journey, design tokens",
+      "w": 1600,
+      "x": 0,
+      "y": 0
+    },
+    "TabBar.dc.html": {
+      "h": 84,
+      "is_interactive": true,
+      "page": "overview",
+      "title": "Component · Bottom tab bar",
+      "w": 390,
+      "x": 1680,
+      "y": 0
+    },
+    "W01-Home.dc.html": {
+      "expand": "fill",
+      "h": 1100,
+      "is_interactive": true,
+      "page": "web",
+      "title": "W01 · Web — Home (higher ed)",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "W02-Universities.dc.html": {
+      "expand": "fill",
+      "h": 1250,
+      "is_interactive": true,
+      "page": "web",
+      "title": "W02 · Web — University search",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "W03-Journey.dc.html": {
+      "expand": "fill",
+      "h": 1050,
+      "is_interactive": true,
+      "page": "web",
+      "title": "W03 · Web — Journey & advisor",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-06T14:40:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "page": "overview",
+    "view": "canvas"
+  },
+  "noteOrder": [
+    "ovHow",
+    "r1",
+    "s1",
+    "r2",
+    "s2",
+    "r3",
+    "s3",
+    "r4",
+    "s4",
+    "r5",
+    "s5",
+    "r6",
+    "s6",
+    "r7",
+    "s7",
+    "r8",
+    "s8",
+    "r9",
+    "s9",
+    "r10",
+    "s10",
+    "rw",
+    "ra1",
+    "ra2",
+    "ra3"
+  ],
+  "notes": {
+    "ovHow": {
+      "fill": "blue",
+      "page": "overview",
+      "text": "How to read this canvas: the pages menu holds Mobile app, Responsive web app and Admin portal. App copy is in Mongolian (launch language); notes are in English. Press Play on any phone screen to click through the higher-ed persona's flow. [bracketed] values are placeholders for Eduline's real prices, dates and data.",
+      "w": 390,
+      "x": 1680,
+      "y": 200
+    },
+    "r1": {
+      "kind": "title1",
+      "maxW": 2740,
+      "page": "mobile",
+      "text": "1 · Onboarding & account  —  MVP",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    },
+    "r10": {
+      "kind": "title1",
+      "maxW": 2270,
+      "page": "mobile",
+      "text": "10 · Profile & settings  —  MVP",
+      "w": 240,
+      "x": 0,
+      "y": 12684
+    },
+    "r2": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "mobile",
+      "text": "2 · Step 1 — Registration  —  MVP",
+      "w": 240,
+      "x": 0,
+      "y": 984
+    },
+    "r3": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "mobile",
+      "text": "3 · Home — one per group  —  MVP",
+      "w": 240,
+      "x": 0,
+      "y": 2284
+    },
+    "r4": {
+      "kind": "title1",
+      "maxW": 4150,
+      "page": "mobile",
+      "text": "4 · Step 2 — Choose: one tab, three kinds of content  —  MVP",
+      "w": 240,
+      "x": 0,
+      "y": 3784
+    },
+    "r5": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "mobile",
+      "text": "5 · Career & major quiz  —  Phase 2",
+      "w": 240,
+      "x": 0,
+      "y": 5384
+    },
+    "r6": {
+      "kind": "title1",
+      "maxW": 2740,
+      "page": "mobile",
+      "text": "6 · Journey tracker & Step 3 — Information  —  MVP",
+      "w": 240,
+      "x": 0,
+      "y": 6884
+    },
+    "r7": {
+      "kind": "title1",
+      "maxW": 1800,
+      "page": "mobile",
+      "text": "7 · Step 4 — Consultation  —  Phase 2",
+      "w": 240,
+      "x": 0,
+      "y": 8384
+    },
+    "r8": {
+      "kind": "title1",
+      "maxW": 2270,
+      "page": "mobile",
+      "text": "8 · Step 5 — Contract & payment  —  Phase 2",
+      "w": 240,
+      "x": 0,
+      "y": 9684
+    },
+    "r9": {
+      "kind": "title1",
+      "maxW": 2740,
+      "page": "mobile",
+      "text": "9 · Notifications, news & partner services  —  MVP",
+      "w": 240,
+      "x": 0,
+      "y": 11184
+    },
+    "ra1": {
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "admin",
+      "text": "Admin portal · Overview & students",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    },
+    "ra2": {
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "admin",
+      "text": "Admin portal · Data & content",
+      "w": 240,
+      "x": 0,
+      "y": 1340
+    },
+    "ra3": {
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "admin",
+      "text": "Admin portal · Payments, partners & access",
+      "w": 240,
+      "x": 0,
+      "y": 2840
+    },
+    "rw": {
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "web",
+      "text": "Responsive web app — same account, same data as mobile",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    },
+    "s1": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "Phone + password sign-up with an SMS code. Consent to data processing is captured before any profile data is collected (Mongolian law; Korean law for Eduline Seoul data).",
+      "w": 360,
+      "x": 2820,
+      "y": 0
+    },
+    "s10": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "Switching group keeps everything already entered; home, schools, journey and contract re-shape to the new group. Students can download or delete their data from Settings.",
+      "w": 360,
+      "x": 2350,
+      "y": 12944
+    },
+    "s2": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "One choice reshapes the whole app: home, school list, forms and contract type. Higher Education also asks From Mongolia / From Korea and the degree level. The profile takes under a minute.",
+      "w": 360,
+      "x": 940,
+      "y": 1244
+    },
+    "s3": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "Each group gets its own home: the next step on top, a journey strip, group shortcuts and only its own content. The mascot changes with the group (egg → young dino → graduate).",
+      "w": 360,
+      "x": 1410,
+      "y": 2544
+    },
+    "s4": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "Academy sees only Eduline courses; language-school students see schools by city with dorms and fees; degree applicants see universities. M16 vs M17: applying from Korea hides visa information and the 'top accredited' filter.",
+      "w": 360,
+      "x": 4230,
+      "y": 4044
+    },
+    "s5": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "Rule-based scoring and mappings agreed with Eduline and editable in the admin portal (A05). No AI counselling, psychometric diagnosis or admission prediction. Results are saved to the profile.",
+      "w": 360,
+      "x": 1410,
+      "y": 5644
+    },
+    "s6": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "Tracker states: Done · Now · Next · Locked; step names change by group. Forms ask only what the pathway needs and autosave. Uploaded documents are stored encrypted and visible only to the assigned advisor.",
+      "w": 360,
+      "x": 2820,
+      "y": 7144
+    },
+    "s7": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "Text chat with the assigned advisor, quick-question chips and booking cards (Confirm / Other time). Video calls and AI chatbot are out of scope. After the meeting, the app points to Step 5.",
+      "w": 360,
+      "x": 1880,
+      "y": 8644
+    },
+    "s8": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "Academy: Training agreement. Language school & degree: Admission service agreement. One-off or installments; QPay + one more provider (chosen in discovery). Student confirms they read the terms; legally binding e-signature is not in scope.",
+      "w": 360,
+      "x": 2350,
+      "y": 9944
+    },
+    "s9": {
+      "fill": "green",
+      "page": "mobile",
+      "text": "KT section shows only for students heading to or living in Korea; offers open KT's own website, where sign-up and payment happen. Taps are counted in the admin (A08). Jobs is a 'Coming soon' page.",
+      "w": 360,
+      "x": 2820,
+      "y": 11444
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "TabBar.dc.html",
+    "M01-Welcome.dc.html",
+    "M02-SignUp.dc.html",
+    "M03-Verify.dc.html",
+    "M04-Login.dc.html",
+    "M05-Reset.dc.html",
+    "M06-Consent.dc.html",
+    "M07-ChooseGroup.dc.html",
+    "M08-Profile.dc.html",
+    "M09-HomeAcademy.dc.html",
+    "M10-HomeLanguage.dc.html",
+    "M11-HomeHigherEd.dc.html",
+    "M12-AcademyPrograms.dc.html",
+    "M13-AcademyCourse.dc.html",
+    "M14-LangSchools.dc.html",
+    "M15-LangSchoolDetail.dc.html",
+    "M16-UnisMongolia.dc.html",
+    "M17-UnisKorea.dc.html",
+    "M18-Filters.dc.html",
+    "M19-UniDetail.dc.html",
+    "M20-ProgramDetail.dc.html",
+    "M21-QuizIntro.dc.html",
+    "M22-QuizQuestion.dc.html",
+    "M23-QuizResults.dc.html",
+    "M24-Journey.dc.html",
+    "M25-FormAcademy.dc.html",
+    "M26-FormLanguage.dc.html",
+    "M27-FormHigherEd.dc.html",
+    "M28-Documents.dc.html",
+    "M29-Submitted.dc.html",
+    "M30-Chat.dc.html",
+    "M31-Booking.dc.html",
+    "M32-Appointment.dc.html",
+    "M33-FAQ.dc.html",
+    "M34-Package.dc.html",
+    "M35-PaymentPlan.dc.html",
+    "M36-QPay.dc.html",
+    "M37-PaymentDone.dc.html",
+    "M38-Payments.dc.html",
+    "M39-Notifications.dc.html",
+    "M40-News.dc.html",
+    "M41-Article.dc.html",
+    "M42-KT.dc.html",
+    "M43-KTOffer.dc.html",
+    "M44-Jobs.dc.html",
+    "M45-Profile.dc.html",
+    "M46-SwitchGroup.dc.html",
+    "M47-PersonalInfo.dc.html",
+    "M48-Saved.dc.html",
+    "M49-Settings.dc.html",
+    "W01-Home.dc.html",
+    "W02-Universities.dc.html",
+    "W03-Journey.dc.html",
+    "A01-Dashboard.dc.html",
+    "A02-Students.dc.html",
+    "A03-StudentDetail.dc.html",
+    "A04-Universities.dc.html",
+    "A05-Quiz.dc.html",
+    "A06-Content.dc.html",
+    "A07-Payments.dc.html",
+    "A08-Partners.dc.html",
+    "A09-Roles.dc.html",
+    "AdminNav.dc.html"
+  ],
+  "pages": [
+    {
+      "id": "overview",
+      "name": "Overview"
+    },
+    {
+      "id": "mobile",
+      "name": "Mobile app (iOS & Android)"
+    },
+    {
+      "id": "web",
+      "name": "Responsive web app"
+    },
+    {
+      "id": "admin",
+      "name": "Admin portal"
+    }
+  ],
+  "title": "Eduline Student Journey Platform — Screen-by-screen UI mockup"
+}

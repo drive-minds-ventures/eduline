@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Төлбөрийн төлөвлөгөө</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#17357F}a:hover{color:#0F2459}
+.h{font-family:Montserrat,sans-serif;font-weight:800;color:#17357F;margin:0;letter-spacing:-.01em}
+.card{background:#fff;border:1px solid #E3E8F0;border-radius:16px}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid #E3E8F0;background:#fff;display:flex;align-items:center;justify-content:center;color:#17357F;flex:none;text-decoration:none;box-sizing:border-box}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:14px;background:#17357F;color:#fff;font:700 16px Inter,sans-serif;text-decoration:none;flex:1}
+.btn:hover{color:#fff;background:#0F2459}
+.plan{flex:1;display:flex;flex-direction:column;gap:3px;padding:14px;border-radius:16px;background:#fff;text-align:left;font:700 15px Inter,sans-serif;color:#17357F;cursor:pointer;box-sizing:border-box}
+.pm{display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;background:#fff;text-align:left;font-family:Inter,sans-serif;cursor:pointer;width:100%;box-sizing:border-box}
+.lbl{font-size:14px;font-weight:700;color:#1B2433}
+.irow{display:flex;justify-content:space-between;align-items:center;font-size:14px;padding:10px 0;border-bottom:1px solid #EEF1F5}
+</style>
+</helmet>
+<div style="width:390px;height:1000px;box-sizing:border-box;background:#F5F7FA;font-family:Inter,sans-serif;color:#1B2433;display:flex;flex-direction:column;overflow:hidden">
+  <div style="flex:1;overflow:hidden;padding:14px 20px 20px;display:flex;flex-direction:column;gap:18px">
+    <div style="display:flex;align-items:center;gap:12px">
+      <a class="ib" href="M34-Package.dc.html" aria-label="Буцах"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></a>
+      <div style="flex:1;display:flex;flex-direction:column"><span style="font-size:11px;font-weight:700;letter-spacing:.05em;color:#17357F">5-Р АЛХАМ · ТӨЛБӨР</span><h1 class="h" style="font-size:20px">Хэрхэн төлөх вэ?</h1></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Төлбөрийн төлөвлөгөө</span>
+      <div style="display:flex;gap:10px">
+        <sc-for list="{{plans}}" as="p" hint-placeholder-count="2">
+          <button type="button" class="plan" onClick="{{p.pick}}" aria-pressed="{{p.pressed}}" style="border:{{p.border}};background:{{p.bg}}">{{p.title}}<span style="font-size:12px;font-weight:500;color:#5B6475">{{p.sub}}</span></button>
+        </sc-for>
+      </div>
+    </div>
+    <sc-if value="{{isInst}}" hint-placeholder-val="{{true}}">
+      <div class="card" style="padding:4px 16px">
+        <div class="irow"><span style="display:flex;gap:10px;align-items:center"><span style="width:24px;height:24px;border-radius:50%;background:#17357F;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">1</span>Өнөөдөр</span><b style="color:#17357F">₮ [дүн]</b></div>
+        <div class="irow"><span style="display:flex;gap:10px;align-items:center"><span style="width:24px;height:24px;border-radius:50%;background:#E8EEF9;color:#17357F;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">2</span>Өргөдөл илгээхэд · [огноо]</span><b style="color:#17357F">₮ [дүн]</b></div>
+        <div class="irow" style="border:0"><span style="display:flex;gap:10px;align-items:center"><span style="width:24px;height:24px;border-radius:50%;background:#E8EEF9;color:#17357F;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">3</span>Виз мэдүүлэхэд · [огноо]</span><b style="color:#17357F">₮ [дүн]</b></div>
+      </div>
+    </sc-if>
+    <div style="display:flex;flex-direction:column;gap:10px"><span class="lbl">Төлбөрийн хэрэгсэл</span>
+      <sc-for list="{{methods}}" as="m" hint-placeholder-count="2">
+        <button type="button" class="pm" onClick="{{m.pick}}" aria-pressed="{{m.pressed}}" style="border:{{m.border}}">
+          <span style="width:48px;height:48px;border-radius:12px;background:{{m.iconBg}};color:{{m.iconFg}};display:flex;align-items:center;justify-content:center;font:800 14px Montserrat,sans-serif;flex:none">{{m.badge}}</span>
+          <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="color:#17357F;font-size:15px">{{m.title}}</b><span style="font-size:13px;color:#5B6475">{{m.sub}}</span></span>
+          <span style="width:22px;height:22px;border-radius:50%;box-sizing:border-box;border:{{m.radio}}"></span>
+        </button>
+      </sc-for>
+    </div>
+    <div style="display:flex;gap:10px;align-items:flex-start;font-size:13px;color:#5B6475;line-height:1.45"><svg style="flex:none;margin-top:1px" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"></path></svg>Төлбөр шууд баталгаажиж, баримт апп болон имэйлээр ирнэ. Дараагийн төлбөрөөс 3 хоногийн өмнө сануулна.</div>
+  </div>
+  <div style="background:#fff;border-top:1px solid #E3E8F0;padding:12px 20px 28px;display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;justify-content:space-between;font-size:14px"><span style="color:#5B6475">{{dueLabel}}</span><b style="color:#17357F">₮ [дүн]</b></div>
+    <a class="btn" href="M36-QPay.dc.html">Төлөх</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { plan: 'inst', method: 'qpay' }; }
+  renderVals() {
+    const s = this.state;
+    const plans = [
+      { id: 'once', title: 'Нэг удаа', sub: 'Бүтэн төлбөрөө төлөх' },
+      { id: 'inst', title: 'Хуваан төлөх', sub: '3 удаа · хүүгүй' }
+    ].map(p => { const on = p.id === s.plan; return { ...p, pressed: on ? 'true' : 'false', border: on ? '2px solid #8BD449' : '1px solid #E3E8F0', bg: on ? '#F7FCF2' : '#FFFFFF', pick: () => this.setState({ plan: p.id }) }; });
+    const methods = [
+      { id: 'qpay', badge: 'QPay', title: 'QPay', sub: 'Банкны аппаар QR уншуулах', iconBg: '#E8EEF9', iconFg: '#17357F' },
+      { id: 'other', badge: '[2]', title: '[2-р төлбөрийн үйлчилгээ]', sub: 'Төслийн эхэнд сонгоно', iconBg: '#FBF1D9', iconFg: '#7A4E00' }
+    ].map(m => { const on = m.id === s.method; return { ...m, pressed: on ? 'true' : 'false', border: on ? '2px solid #17357F' : '1px solid #E3E8F0', radio: on ? '7px solid #17357F' : '2px solid #C3CBD9', pick: () => this.setState({ method: m.id }) }; });
+    return { plans, methods, isInst: s.plan === 'inst', dueLabel: s.plan === 'inst' ? 'Өнөөдөр төлөх (1/3)' : 'Нийт төлөх' };
+  }
+}
+</script>
+</body>
+</html>

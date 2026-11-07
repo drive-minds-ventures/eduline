@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Нууц үг сэргээх</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#17357F}a:hover{color:#0F2459}
+.h{font-family:Montserrat,sans-serif;font-weight:800;color:#17357F;margin:0;letter-spacing:-.01em}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:14px;background:#17357F;color:#fff;font:700 16px Inter,sans-serif;text-decoration:none;border:0;box-sizing:border-box}
+.btn:hover{color:#fff;background:#0F2459}
+.inp{height:48px;border:1px solid #D5DCE8;border-radius:12px;padding:0 14px;font:400 15px Inter,sans-serif;color:#1B2433;background:#fff;width:100%;box-sizing:border-box}
+.inp::placeholder{color:#6B7487}
+.lbl{font-size:13px;font-weight:600;color:#1B2433}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid #E3E8F0;background:#fff;display:flex;align-items:center;justify-content:center;color:#17357F;flex:none;text-decoration:none;box-sizing:border-box}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#F5F7FA;font-family:Inter,sans-serif;color:#1B2433;display:flex;flex-direction:column;overflow:hidden;padding:20px 24px 36px;gap:22px">
+  <div style="display:flex;align-items:center;justify-content:space-between">
+    <a class="ib" href="M04-Login.dc.html" aria-label="Буцах"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></a>
+    <div style="display:flex;align-items:center;gap:6px"><span style="width:28px;height:5px;border-radius:3px;background:#8BD449"></span><span style="width:28px;height:5px;border-radius:3px;background:#8BD449"></span><span style="width:28px;height:5px;border-radius:3px;background:#17357F"></span><span style="font-size:13px;color:#5B6475;margin-left:6px">3/3</span></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <h1 class="h" style="font-size:28px">Шинэ нууц үг</h1>
+    <p style="margin:0;font-size:15px;color:#5B6475;line-height:1.5">Дугаар баталгаажлаа. Одоо шинэ нууц үгээ үүсгэнэ үү.</p>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px;background:#EEF8E4;border-radius:12px;padding:12px 14px;font-size:14px;color:#2F6B12;font-weight:600">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>
+    +976 9911 2233 баталгаажсан
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <label class="lbl" for="p1">Шинэ нууц үг</label>
+    <input class="inp" id="p1" type="password" placeholder="8-аас дээш тэмдэгт">
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <label class="lbl" for="p2">Нууц үг давтах</label>
+    <input class="inp" id="p2" type="password" placeholder="Дахин оруулна уу">
+  </div>
+  <div style="display:flex;flex-direction:column;gap:6px;font-size:13px;color:#5B6475">
+    <span style="display:flex;gap:8px;align-items:center;color:#2F6B12"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>8-аас дээш тэмдэгт</span>
+    <span style="display:flex;gap:8px;align-items:center;color:#2F6B12"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg>Нэг тоо агуулсан</span>
+    <span style="display:flex;gap:8px;align-items:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle></svg>Хоёр нууц үг таарч байна</span>
+  </div>
+  <div style="flex:1"></div>
+  <a class="btn" href="M04-Login.dc.html">Хадгалаад нэвтрэх</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Утас баталгаажуулах</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#17357F}a:hover{color:#0F2459}
+.h{font-family:Montserrat,sans-serif;font-weight:800;color:#17357F;margin:0;letter-spacing:-.01em}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:14px;background:#17357F;color:#fff;font:700 16px Inter,sans-serif;text-decoration:none;border:0;box-sizing:border-box}
+.btn:hover{color:#fff;background:#0F2459}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid #E3E8F0;background:#fff;display:flex;align-items:center;justify-content:center;color:#17357F;flex:none;text-decoration:none;box-sizing:border-box}
+.d{width:48px;height:58px;border-radius:12px;border:1px solid #D5DCE8;background:#fff;text-align:center;font:700 24px Inter,sans-serif;color:#17357F;box-sizing:border-box}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#F5F7FA;font-family:Inter,sans-serif;color:#1B2433;display:flex;flex-direction:column;overflow:hidden;padding:20px 24px 36px;gap:24px">
+  <a class="ib" href="M02-SignUp.dc.html" aria-label="Буцах"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></a>
+  <div style="width:72px;height:72px;border-radius:20px;background:#EEF8E4;color:#2F6B12;display:flex;align-items:center;justify-content:center"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"></rect><path d="M11 18h2"></path></svg></div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <h1 class="h" style="font-size:28px">Кодоо оруулна уу</h1>
+    <p style="margin:0;font-size:15px;color:#5B6475;line-height:1.5"><strong style="color:#1B2433">+976 9911 2233</strong> дугаарт 6 оронтой код илгээлээ.</p>
+  </div>
+  <div style="display:flex;justify-content:space-between" role="group" aria-label="Баталгаажуулах код">
+    <input class="d" value="4" aria-label="1-р орон">
+    <input class="d" value="8" aria-label="2-р орон">
+    <input class="d" value="2" aria-label="3-р орон">
+    <input class="d" value="0" aria-label="4-р орон" style="border:2px solid #17357F">
+    <input class="d" value="" aria-label="5-р орон">
+    <input class="d" value="" aria-label="6-р орон">
+  </div>
+  <p style="margin:0;font-size:14px;color:#5B6475">Код ирээгүй юу? <span style="color:#1B2433;font-weight:600">0:42</span>-ийн дараа <a href="#" style="font-weight:700">дахин илгээх</a></p>
+  <div style="flex:1"></div>
+  <a class="btn" href="M06-Consent.dc.html">Баталгаажуулах</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

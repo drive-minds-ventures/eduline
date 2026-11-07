@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Мэдээлэл илгээгдлээ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#17357F}a:hover{color:#0F2459}
+.h{font-family:Montserrat,sans-serif;font-weight:800;color:#17357F;margin:0;letter-spacing:-.01em}
+.card{background:#fff;border:1px solid #E3E8F0;border-radius:16px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:14px;background:#17357F;color:#fff;font:700 16px Inter,sans-serif;text-decoration:none}
+.btn:hover{color:#fff;background:#0F2459}
+.btn2{display:flex;align-items:center;justify-content:center;height:52px;border-radius:14px;background:#fff;color:#17357F;font:700 16px Inter,sans-serif;text-decoration:none;border:1.5px solid #D5DCE8;box-sizing:border-box}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#F5F7FA;font-family:Inter,sans-serif;color:#1B2433;display:flex;flex-direction:column;overflow:hidden;padding:48px 24px 36px;gap:20px;align-items:stretch">
+  <div style="align-self:center;width:230px;height:230px;border-radius:50%;background:#EEF8E4;display:flex;align-items:flex-end;justify-content:center;position:relative">
+    <img src="/_blob/8cb0c0dff8d325d23f2a097ed7fa34cb" alt="" style="height:210px;width:auto">
+    <span style="position:absolute;top:14px;right:6px;width:52px;height:52px;border-radius:50%;background:#8BD449;color:#17357F;display:flex;align-items:center;justify-content:center;border:4px solid #F5F7FA"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg></span>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px;text-align:center">
+    <h1 class="h" style="font-size:26px">Мэдээлэл илгээгдлээ!</h1>
+    <p style="margin:0;font-size:15px;color:#5B6475;line-height:1.5">3-р алхам дууслаа. Зөвлөх тань мэдээллийг тань хараад холбогдоно.</p>
+  </div>
+  <div class="card" style="padding:14px;display:flex;align-items:center;gap:12px">
+    <span style="width:48px;height:48px;border-radius:50%;background:#17357F;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-family:Montserrat,sans-serif;position:relative;flex:none">С<span style="position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#3DBA4E;border:2px solid #fff"></span></span>
+    <span style="flex:1;display:flex;flex-direction:column;gap:2px"><b style="color:#17357F">Зөвлөх Сараа</b><span style="font-size:13px;color:#5B6475">Бакалаврын зөвлөх · ихэвчлэн 1 цагийн дотор хариулдаг</span></span>
+  </div>
+  <div style="background:#FFF1D6;border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;font-size:14px;color:#5C3B00"><span style="font-size:11px;font-weight:700;letter-spacing:.05em;background:#fff;color:#7A4E00;padding:4px 8px;border-radius:999px">4/5</span>Дараагийн алхам: <b>Зөвлөгөө авах</b></div>
+  <div style="flex:1"></div>
+  <a class="btn" href="M30-Chat.dc.html">Зөвлөхтэйгөө чатлах</a>
+  <a class="btn2" href="M24-Journey.dc.html">Үйл явц руу буцах</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

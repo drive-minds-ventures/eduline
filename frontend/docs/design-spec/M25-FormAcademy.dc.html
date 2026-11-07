@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Мэдээлэл — Академи</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#17357F}a:hover{color:#0F2459}
+.h{font-family:Montserrat,sans-serif;font-weight:800;color:#17357F;margin:0;letter-spacing:-.01em}
+.card{background:#fff;border:1px solid #E3E8F0;border-radius:16px}
+.ib{width:44px;height:44px;border-radius:12px;border:1px solid #E3E8F0;background:#fff;display:flex;align-items:center;justify-content:center;color:#17357F;flex:none;text-decoration:none;box-sizing:border-box}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:14px;background:#17357F;color:#fff;font:700 16px Inter,sans-serif;text-decoration:none;flex:1}
+.btn:hover{color:#fff;background:#0F2459}
+.chip{display:inline-flex;align-items:center;height:38px;padding:0 14px;border-radius:999px;border:1px solid #D5DCE8;background:#fff;font:600 14px Inter,sans-serif;color:#17357F;box-sizing:border-box;white-space:nowrap}
+.on{background:#EEF8E4;border-color:#8BD449}
+.inp{height:48px;border:1px solid #D5DCE8;border-radius:12px;padding:0 14px;font:400 15px Inter,sans-serif;color:#1B2433;background:#fff;width:100%;box-sizing:border-box}
+.inp::placeholder{color:#6B7487}
+.lbl{font-size:13px;font-weight:600;color:#1B2433}
+.num{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex:none;box-sizing:border-box}
+</style>
+</helmet>
+<div style="width:390px;height:1100px;box-sizing:border-box;background:#F5F7FA;font-family:Inter,sans-serif;color:#1B2433;display:flex;flex-direction:column;overflow:hidden">
+  <div style="background:#fff;padding:14px 20px 12px;display:flex;flex-direction:column;gap:12px;border-bottom:1px solid #E3E8F0">
+    <div style="display:flex;align-items:center;gap:12px">
+      <a class="ib" href="M13-AcademyCourse.dc.html" aria-label="Буцах"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"></path></svg></a>
+      <div style="flex:1;display:flex;flex-direction:column"><span style="font-size:11px;font-weight:700;letter-spacing:.05em;color:#7A4E00">3-Р АЛХАМ · БЭЛТГЭЛ АКАДЕМИ</span><span class="h" style="font-size:19px">Бүртгэлийн мэдээлэл</span></div>
+      <span style="font-size:12px;color:#2F6B12;font-weight:600">Хадгалагдсан</span>
+    </div>
+    <div style="display:flex;gap:6px"><span style="flex:1;height:5px;border-radius:3px;background:#8BD449"></span><span style="flex:1;height:5px;border-radius:3px;background:#17357F"></span><span style="flex:1;height:5px;border-radius:3px;background:#E3E8F0"></span><span style="flex:1;height:5px;border-radius:3px;background:#E3E8F0"></span></div>
+  </div>
+  <div style="flex:1;overflow:hidden;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+    <div style="background:#FBF1D9;border-radius:16px;padding:12px 14px;display:flex;gap:12px;align-items:center"><img src="/_blob/cd41571584151b168f614da36d2606ad" alt="" style="height:54px;width:auto"><span style="font-size:13px;color:#4A3A12;line-height:1.45">Энэ мэдээллээр танд тохирох анги, цагийг санал болгоно. Зөвхөн Eduline-ийн зөвлөхүүдэд харагдана.</span></div>
+    <div class="card" style="padding:14px;display:flex;align-items:center;gap:12px">
+      <span class="num" style="background:#8BD449;color:#17357F"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"></path></svg></span>
+      <span style="flex:1;display:flex;flex-direction:column"><b style="color:#17357F">Хувийн мэдээлэл</b><span style="font-size:13px;color:#5B6475">Анужин · 2006 · +976 9911 2233</span></span>
+      <button type="button" style="border:0;background:#E8EEF9;color:#17357F;font:700 13px Inter,sans-serif;height:36px;padding:0 12px;border-radius:10px">Засах</button>
+    </div>
+    <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:14px;border:2px solid #17357F">
+      <div style="display:flex;align-items:center;gap:12px"><span class="num" style="background:#17357F;color:#fff">2</span><b style="color:#17357F;font-size:16px">Одоогийн сургалт</b></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><label class="lbl" for="sc">Одоо суралцаж буй сургууль, анги</label><input class="inp" id="sc" placeholder="Жишээ нь: 98-р сургууль, 11-р анги"></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Солонгос хэлний түвшин</span><div style="display:flex;flex-wrap:wrap;gap:8px"><span class="chip on">Огт мэдэхгүй</span><span class="chip">Анхан</span><span class="chip">Дунд</span></div></div>
+    </div>
+    <div class="card" style="padding:16px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;gap:12px"><span class="num" style="background:#fff;border:2px solid #C3CBD9;color:#5B6475">3</span><b style="color:#17357F;font-size:16px">Хичээлийн хуваарь</b></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Тохиромжтой цаг</span><div style="display:flex;flex-wrap:wrap;gap:8px"><span class="chip">Өглөө</span><span class="chip">Өдөр</span><span class="chip on">Орой</span><span class="chip">Амралтын өдөр</span></div></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><span class="lbl">Хэлбэр</span><div style="display:flex;gap:8px"><span class="chip on">Танхим</span><span class="chip">Онлайн</span></div></div>
+    </div>
+    <div class="card" style="padding:14px;display:flex;align-items:center;gap:12px">
+      <span class="num" style="background:#fff;border:2px solid #C3CBD9;color:#5B6475">4</span>
+      <span style="flex:1;display:flex;flex-direction:column"><b style="color:#17357F">Эцэг эх / асран хамгаалагч</b><span style="font-size:13px;color:#5B6475">18 нас хүрээгүй бол заавал</span></span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6475" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+    </div>
+  </div>
+  <div style="background:#fff;border-top:1px solid #E3E8F0;padding:12px 20px 28px;display:flex"><a class="btn" href="M29-Submitted.dc.html">Хадгалаад үргэлжлүүлэх</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

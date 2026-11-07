@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>Мэргэжлийн тест</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Montserrat:wght@700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#17357F}a:hover{color:#0F2459}
+.h{font-family:Montserrat,sans-serif;font-weight:800;color:#17357F;margin:0;letter-spacing:-.01em}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:14px;background:#17357F;color:#fff;font:700 16px Inter,sans-serif;text-decoration:none}
+.btn:hover{color:#fff;background:#0F2459}
+.ib{width:44px;height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;color:#17357F;flex:none;text-decoration:none;box-sizing:border-box}
+.li{display:flex;gap:12px;align-items:center;font-size:15px}
+.lii{width:40px;height:40px;border-radius:12px;background:#E8EEF9;color:#17357F;display:flex;align-items:center;justify-content:center;flex:none}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#F5F7FA;font-family:Inter,sans-serif;color:#1B2433;display:flex;flex-direction:column;overflow:hidden">
+  <div style="background:#EEF8E4;height:330px;box-sizing:border-box;padding:16px 20px 0;display:flex;flex-direction:column;position:relative;flex:none">
+    <a class="ib" href="M11-HomeHigherEd.dc.html" aria-label="Хаах"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"></path></svg></a>
+    <img src="/_blob/92265256d3c3b38cab0788be5c277fc6" alt="" style="height:220px;width:auto;position:absolute;bottom:0;left:50%;transform:translateX(-50%)">
+    <span style="position:absolute;right:28px;top:70px;background:#fff;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:14px;font-weight:600;color:#17357F;box-shadow:0 4px 12px rgba(23,53,127,.1)">Хамт олъё!</span>
+  </div>
+  <div style="flex:1;padding:24px 24px 36px;display:flex;flex-direction:column;gap:18px">
+    <span style="align-self:flex-start;background:#F3E8FF;color:#5B2A86;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">Мэргэжил сонголтын тест</span>
+    <h1 class="h" style="font-size:26px;line-height:1.2">Ямар мэргэжил танд тохирох вэ?</h1>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <span class="li"><span class="lii"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></span>15 асуулт · ойролцоогоор 5 минут</span>
+      <span class="li"><span class="lii"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"></path></svg></span>Сонирхол, дуртай хичээл, ажлын хэв маяг</span>
+      <span class="li"><span class="lii"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"></path></svg></span>Тохирох мэргэжил, их сургуулийн хөтөлбөр</span>
+    </div>
+    <p style="margin:0;font-size:13px;color:#5B6475;line-height:1.5">Тест зөвлөмж өгнө. Эцсийн сонголтоо зөвлөхтэйгөө хамт хийгээрэй. Үр дүн профайлд тань хадгалагдана.</p>
+    <div style="flex:1"></div>
+    <a class="btn" href="M22-QuizQuestion.dc.html">Тест эхлүүлэх <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
