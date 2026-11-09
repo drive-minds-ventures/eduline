@@ -92,7 +92,7 @@ src/app/
     journey.tsx               M24
     chat.tsx                  M30
     profile.tsx               M45
-  academy/[courseId].tsx      M13
+  academy/[id].tsx            M13
   language-schools/[id].tsx   M15
   universities/[id].tsx       M19
   programs/[id].tsx           M20
@@ -185,25 +185,27 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 - [x] One `HomeScreen` (`src/app/(tabs)/index.tsx`) + `src/features/home/` sections per group
 - [ ] Links to screens from later phases open `/soon` — replace with real routes as they're built
 
-### Phase 4 — Step 2 "Choose" (MVP) — M12–M20, M48  🟡 higher-ed done
-- [ ] M12 Academy programs: SegmentedControl/chips (Бүгд, Анхан, Дунд, TOPIK), intro banner, ProgramCard with FactTiles + 2 buttons
-- [ ] M13 Course detail: facts grid, time-slot radio list (seats / Дүүрсэн disabled), included checklist, sticky price + CTA → M25
-- [ ] M14 Language schools: city avatars row, toggle chips, SchoolCard → M15
-- [ ] M15 School detail: photo carousel placeholder, Tabs (Ерөнхий/Төлбөр/Дотуур байр/Виз), intake terms, fee rows, D-4 checklist → M26
-- [x] M16/M17 Universities (`src/features/universities/UniversitiesScreen.tsx`): search, degree segmented, visa / no-visa banner, quick chips, cards sorted "Танд тохирно" first
-- [x] M18 Filters (`/filters`, modal): city, field, language chips, toggles; "accredited" only for applyFrom=mn. **Tuition range slider skipped** until the backend sends real amounts
-- [x] M19 University detail (`/universities/[id]`, `?tab=programs|scholarship|admission|dorm`): cover, facts, UnderlineTabs, program rows, intake schedule, D-2 link (mn only), share / save
-- [x] M20 Program detail (`/programs/[id]`): requirements vs the student (✓ / ⚠ / pending from TOPIK level), scholarships; CTA → `chooseProgram` → journey step 3 → Journey tab
-- [ ] M48 Saved: segmented (Сургууль · 2 / Хөтөлбөр · 1), saved rows with remove (heart) button
-- [x] Save/bookmark toggle wired to store (`src/state/universities.ts`, cleared on profile switch)
-- [ ] Static example data in `src/data/mock/universities.ts` → replace with API (keep the `University` / `UniProgram` types as the contract)
+### Phase 4 — Step 2 "Choose" (MVP) — M12–M20, M48  ✅ (UI on static data)
+- [x] M12 Academy programs (`src/features/academy/`): level segmented, search, promo banner, quick chips, course cards ("Танд тохирно" from TOPIK)
+- [x] M13 Course detail (`/academy/[id]`): facts, time-slot radios (full = disabled), included checklist, sticky price; CTA → `choose({kind:"course"})` → Journey
+- [x] M14 Language schools (`src/features/languageSchools/`): city avatar row (tap again = all cities), chips, school cards; "Сонгох" picks the open intake → Journey. Filter button skipped (M18 is university-only)
+- [x] M15 School detail (`/language-schools/[id]`): cover placeholder + photo counter, UnderlineTabs, selectable intake terms, fee rows, dorm, D-4 checklist; CTA → `choose({kind:"school"})`
+- [x] M16/M17 Universities (`src/features/universities/UniversitiesScreen.tsx`): **real data from University Finder** (79 university pages, 3,695 programs — see "University data" below). Search (name, Korean name, campus, program names), level segmented Бакалавр / Магистр, доктор / Коллеж, visa / no-visa banner, quick chips, banner + logo cards with live admission status, 15 per page
+- [x] M18 Filters (`/filters`, modal): sort, admission status, my TOPIK, field category, region (with counts), tuition ≤, scholarship %, interview, gender, TOPIK-free route, English track, dorm fees, free agency fee. Accredited filter dropped (not in the data); tuition uses chips instead of a range slider
+- [x] M19 University detail (`/universities/[id]`, `?tab=overview|programs|tuition|scholarship|dorm`): banner + logo, status, map links, 6 fact tiles, link to the other-level page, language routes, rounds, guide text in collapsibles, searchable program list (track filter), tuition groups, scholarships by section (track filter), dorms; D-2 link (mn only)
+- [x] M20 Program detail (`/programs/[id]`, id = `<universityId>~<index>`): requirements vs the student (TOPIK from profile), program admission facts, field info (about, example courses, careers), language routes, rounds, scholarships; CTA → `choose({kind:"program"})` → journey step 3
+- [x] M48 Saved (`/saved`): higher-ed = Сургууль · n / Хөтөлбөр · n segmented; academy = courses; language = schools; heart removes
+- [x] Save/bookmark: `src/state/saved.ts` (kinds university · program · course · school), `SaveButton` + `SavedHeaderButton` in `src/features/saved/`; cleared on profile switch
+- [ ] Static example data in `src/data/mock/{academy,languageSchools}.ts` and the imported university JSON → replace with API (keep the types in `src/data/types.ts` as the contract)
+
+**University data** — imported from the University Finder repo (clone it next to `frontend/` as `University-Finder/`, git-ignored) with `node scripts/import-universities.mjs`. It writes `src/data/universities/` (index.json for the list, one lazily loaded detail file per university, fields.json, images.ts) and resized logos/banners to `assets/universities/` (macOS `sips`). Admission status (open / upcoming / closed) is computed from today's date. Re-run the script when the source repo updates; don't edit the generated files. Not ported: the Major finder page and the "Present" slideshow.
 
 ### Phase 5 — Journey & Step 3 Information (MVP) — M24–M29
-- [x] M24 Journey tab: progress ring hero + JourneyTimeline per group (`src/features/journey.ts`); now-step action → step 2 opens Choose, step 3+ opens `/soon` until M25–M27 exist
-- [ ] M25 / M26 / M27 group forms: numbered FormSection cards (done/collapsed "Засах", open with fields), autosave badge "Хадгалагдсан"
-- [ ] M28 Documents: checklist counter "5-аас 3 нь бэлэн", DocumentRow statuses (Шалгагдсан / Шалгаж байна / upload % / Дутуу + Оруулах). Use `expo-document-picker` / `expo-image-picker` (check SDK 58 docs)
-- [ ] M29 Submitted: success state, AdvisorCard, next step → chat
-- [x] Journey advances: choosing a program sets step 2 done (dated) and step 3 now; Home "next step" card follows `currentStep(user)`. Generalise when other steps get real actions
+- [x] M24 Journey tab: progress ring hero + JourneyTimeline per group (`src/features/journey.ts`); now-step action → step 2 opens Choose, step 3 opens the form, step 4+ opens `/soon`
+- [x] M25 / M26 / M27 (`/step3/form`): sections declared as data in `src/features/step3/definitions.ts`; one open section, done = summary + "Засах", 4-bar progress, prefilled from profile + step 2 choice; Journey shows "n/4 хэсэг". Store: `src/state/step3.ts`. No validation yet
+- [x] M28 Documents (`/step3/documents`): per-group checklist (D-2 / D-4 / from Korea), statuses, real file pick via `expo-document-picker`, **upload is simulated** (progress → Шалгаж байна) until the backend exists. Academy skips M28
+- [x] M29 Submitted (`/step3/submitted`): `completeStep3()` → journey step 4; advisor card, next step, chat / journey buttons
+- [x] Journey advances: choosing a program sets step 2 done (dated) and step 3 now; Home "next step" card follows `currentStep(user)`. `session.choose(choice)` covers all three groups (`Choice` union in types.ts); `completeStep3()` moves to step 4
 
 ### Phase 6 — Notifications, news, partners (MVP) — M39–M44
 - [ ] M39 Notifications: segmented filters, grouped by day, unread dot, each item deep-links (see artboard links)

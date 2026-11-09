@@ -1,42 +1,53 @@
 import { useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, BedDouble, FileText, ImageIcon, MessageSquare, Share2 } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, FileText, MessageSquare, Search, Share2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useProgram, useUniversity, useUniversityPrograms } from '@/data/hooks';
+import { useUniversity, useUniversityDetail } from '@/data/hooks';
+import { findUniversity } from '@/data/universityData';
 import { openSoon } from '@/features/home/navigation';
 import { goBack } from '@/features/navigation';
-import { AccreditedTag, goToProgram, ProgramRow, SaveButton, uniTint } from '@/features/universities/components';
-import { degreeLabel, languageRequirementLabel } from '@/features/universities/logic';
+import { SaveButton } from '@/features/saved/SaveButton';
+import { goToUniversity, ProgramRow, StatusTag, UniBanner, UniLogo } from '@/features/universities/components';
+import { DormList, LanguageGlance, MapLinks, OverviewGroups, Rounds, ScholarshipList, TuitionList } from '@/features/universities/detailSections';
+import {
+  admission,
+  agencyLabel,
+  daysLeftLabel,
+  filterPrograms,
+  fmtDate,
+  interviewLabel,
+  krw,
+  levelLabel,
+  regionLabel,
+  topikShort,
+  tuitionRange,
+  type TrackFilter,
+} from '@/features/universities/logic';
 import { useSession } from '@/state/session';
-import { useUniversityUi } from '@/state/universities';
 import { palette, radius } from '@/theme';
-import { Button, Card, CheckItem, FactTile, Icon, IconButton, KeyValueRow, Screen, ScreenHeader, Text, UnderlineTabs } from '@/ui';
+import { Button, Card, Chip, FactTile, Icon, IconButton, Screen, ScreenHeader, Tag, Text, TextField, UnderlineTabs } from '@/ui';
 
-type Tab = 'programs' | 'scholarship' | 'admission' | 'dorm';
+type Tab = 'overview' | 'programs' | 'tuition' | 'scholarship' | 'dorm';
+const PAGE = 30;
 
-const tabs: { value: Tab; label: string }[] = [
-  { value: 'programs', label: 'Хөтөлбөр' },
-  { value: 'scholarship', label: 'Тэтгэлэг' },
-  { value: 'admission', label: 'Элсэлт' },
-  { value: 'dorm', label: 'Байр' },
-];
+const trackLabels: Record<Exclude<TrackFilter, 'all'>, string> = { ko: 'Солонгос', en: 'Англи', zh: 'Хятад' };
 
 /** M19 — Их сургуулийн профайл */
 export default function UniversityScreen() {
   const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: Tab }>();
   const user = useSession((s) => s.user);
-  const degreeState = useUniversityUi((s) => s.degree);
   const { data: uni } = useUniversity(id);
-  const degree = degreeState ?? user?.degree ?? 'ba';
-  const { data: programs } = useUniversityPrograms(id, degree);
-  const { data: sample } = useProgram(programs[0]?.id);
-  const [tab, setTab] = useState<Tab>(initialTab ?? 'programs');
+  const { data: detail } = useUniversityDetail(id);
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'overview');
+  const [query, setQuery] = useState('');
+  const [track, setTrack] = useState<TrackFilter>('all');
+  const [limit, setLimit] = useState(PAGE);
   const insets = useSafeAreaInsets();
 
   if (!user) return null;
-  if (!uni) {
+  if (!uni || !detail) {
     return (
       <Screen header={<ScreenHeader title="Олдсонгүй" onBack={() => goBack('/choose')} />}>
         <Text variant="bodyLg" color="textMuted">
@@ -47,7 +58,18 @@ export default function UniversityScreen() {
   }
 
   const fromMongolia = user.applyFrom === 'mn';
-  const featured = programs.find((p) => p.quizMatch) ?? programs[0];
+  const { nextDeadline } = admission(uni);
+  const related = uni.related.map(findUniversity).filter((r) => r != null);
+  const programs = filterPrograms(detail.programs, query, track);
+  const tracks = (['ko', 'en', 'zh'] as const).filter((t) => detail.programs.some((p) => p.langs.includes(t)));
+
+  const tabs: { value: Tab; label: string }[] = [
+    { value: 'overview', label: 'Тойм' },
+    { value: 'programs', label: `Хөтөлбөр · ${detail.programs.length}` },
+    { value: 'tuition', label: 'Төлбөр' },
+    { value: 'scholarship', label: `Тэтгэлэг · ${detail.scholarships.length}` },
+    { value: 'dorm', label: 'Байр' },
+  ];
 
   return (
     <Screen
@@ -60,14 +82,10 @@ export default function UniversityScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel="Зөвлөхөөс асуух" onPress={() => openSoon('Зөвлөхтэй чат')} style={styles.chatBtn}>
             <Icon icon={MessageSquare} size={22} color="primary" />
           </Pressable>
-          <Button label="Хөтөлбөр сонгох" flex disabled={!featured} onPress={() => featured && goToProgram(featured.id)} />
+          <Button label={tab === 'programs' ? 'Жагсаалтаас хөтөлбөрөө сонгоно уу' : 'Хөтөлбөр сонгох'} flex disabled={tab === 'programs'} onPress={() => setTab('programs')} />
         </View>
       }>
-      <View style={[styles.cover, { backgroundColor: uniTint(uni.id), height: 190 + insets.top, paddingTop: insets.top }]}>
-        <Icon icon={ImageIcon} size={28} color={palette.blueMuted} />
-        <Text variant="smallStrong" color={palette.blueMuted}>
-          Кампусын зураг
-        </Text>
+      <UniBanner university={uni} height={170 + insets.top}>
         <View style={[styles.coverBar, { top: insets.top + 12 }]}>
           <IconButton icon={ArrowLeft} variant="plain" accessibilityLabel="Буцах" onPress={() => goBack('/choose')} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -75,127 +93,108 @@ export default function UniversityScreen() {
             <SaveButton id={uni.id} variant="square" />
           </View>
         </View>
-      </View>
+      </UniBanner>
 
-      <View style={styles.pad}>
-        <Text variant="h2" style={{ fontSize: 24, lineHeight: 30 }}>
+      <View style={[styles.pad, { marginTop: -38 }]}>
+        <UniLogo university={uni} size={64} />
+        <Text variant="h2" style={{ fontSize: 24, lineHeight: 30, marginTop: 6 }}>
           {uni.name}
         </Text>
         <Text variant="body" color="textMuted">
-          {uni.city} · {uni.district} · {uni.ownership}
+          {[uni.koreanName, uni.campus].filter(Boolean).join(' · ')}
         </Text>
-        <View style={{ marginTop: 4 }}>
-          <AccreditedTag university={uni} user={user} />
+        <View style={styles.tags}>
+          <Tag label={levelLabel[uni.level]} tone="primary" size="sm" />
+          <StatusTag university={uni} size="sm" />
+          <Tag label={regionLabel[uni.region]} tone="neutral" size="sm" />
+          {uni.womenOnly && <Tag label="Зөвхөн эмэгтэй" tone="purple" size="sm" />}
         </View>
+        <MapLinks university={uni} />
       </View>
 
       <View style={[styles.pad, styles.grid]}>
         <View style={styles.gridRow}>
-          <FactTile tint={palette.blueSoft} label="Хэлний шаардлага" value={languageRequirementLabel(uni)} />
-          <FactTile tint={palette.greenSoft} label="Тэтгэлэг" value={uni.hasScholarship ? 'Бий' : 'Байхгүй'} />
+          <FactTile tint={palette.amberSoft} label="Дараагийн эцсийн хугацаа" value={nextDeadline ? `${fmtDate(nextDeadline)}${daysLeftLabel(nextDeadline) ? `\n${daysLeftLabel(nextDeadline)}` : ''}` : 'Нээлттэй шат алга'} />
+          <FactTile tint={palette.eggshell} label="Улирлын төлбөр" value={tuitionRange(uni)} />
         </View>
         <View style={styles.gridRow}>
-          <FactTile tint={palette.eggshell} label="Дотуур байр" value={uni.hasDorm ? `Бий${uni.dormNote ? ` · ${uni.dormNote}` : ''}` : 'Байхгүй'} />
-          <FactTile label="Элсэлт" value={uni.intakes.join(' · ')} />
+          <FactTile tint={palette.blueSoft} label="Хэлний шаардлага" value={topikShort(uni.lang)} />
+          <FactTile tint={palette.greenSoft} label="Хамгийн их тэтгэлэг" value={uni.scholMax ? `${uni.scholMax}%` : '—'} />
         </View>
+        <View style={styles.gridRow}>
+          <FactTile label="Өргөдлийн хураамж" value={uni.appFee ? krw(uni.appFee) : '—'} />
+          <FactTile label="Зуучлалын хөлс (Eduline)" value={agencyLabel(uni)} />
+        </View>
+        {related.map((r) => (
+          <Pressable key={r.id} accessibilityRole="link" onPress={() => goToUniversity(r.id)} style={styles.related}>
+            <Text variant="captionStrong" color="primary" style={{ flex: 1 }}>
+              {r.level === 'grad' ? 'Магистр, докторын хуудас' : r.level === 'college' ? 'Коллежийн хуудас' : 'Бакалаврын хуудас'}
+            </Text>
+            <Icon icon={ArrowRight} size={16} color="primary" />
+          </Pressable>
+        ))}
       </View>
 
       <UnderlineTabs tabs={tabs} value={tab} onChange={setTab} />
 
       <View style={[styles.pad, { gap: 14 }]}>
-        {tab === 'programs' && (
+        {tab === 'overview' && (
           <>
-            <View style={styles.rowBetween}>
-              <Text variant="bodyBold" color="primary">
-                {degreeLabel[degree]}ын хөтөлбөрүүд
-              </Text>
+            <LanguageGlance university={uni} />
+            <Rounds university={uni} />
+            <Card padding={14}>
               <Text variant="caption" color="textMuted">
-                {programs.length} хөтөлбөр
+                {interviewLabel[uni.interview]}
               </Text>
-            </View>
-            {programs.length ? (
-              <Card padding={0} style={{ overflow: 'hidden' }}>
-                {programs.map((p, i) => (
-                  <ProgramRow key={p.id} program={p} divider={i < programs.length - 1} />
-                ))}
-              </Card>
-            ) : (
-              <Text variant="body" color="textMuted">
-                Энэ зэрэгт хөтөлбөрийн мэдээлэл удахгүй нэмэгдэнэ.
-              </Text>
-            )}
-            <Deadlines deadlines={uni.deadlines} />
+            </Card>
+            <OverviewGroups detail={detail} />
             {fromMongolia && <VisaLink />}
           </>
         )}
 
-        {tab === 'scholarship' && (
-          <Card style={{ gap: 10 }}>
-            <Text variant="bodyBold" color="primary">
-              Тэтгэлэг
-            </Text>
-            {uni.hasScholarship && sample ? (
-              <>
-                {sample.scholarships.map((s) => (
-                  <KeyValueRow key={s.name} label={s.name} value={s.value} />
+        {tab === 'programs' && (
+          <>
+            <TextField
+              placeholder="Хөтөлбөр хайх"
+              value={query}
+              onChangeText={(q) => {
+                setQuery(q);
+                setLimit(PAGE);
+              }}
+              accessibilityLabel="Хөтөлбөр хайх"
+              left={<Icon icon={Search} size={18} color="textMuted" />}
+            />
+            {tracks.length > 1 && (
+              <View style={styles.tags}>
+                <Chip label="Бүх хэл" selected={track === 'all'} onPress={() => setTrack('all')} />
+                {tracks.map((t) => (
+                  <Chip key={t} label={trackLabels[t]} selected={track === t} onPress={() => setTrack(t)} />
                 ))}
-                <Text variant="small" color="textMuted">
-                  Нөхцөл жил бүр шинэчлэгдэнэ. Аль тэтгэлэгт тэнцэх магадлалтайг зөвлөхтэйгөө 4-р алхамд ярилцаарай.
-                </Text>
-              </>
+              </View>
+            )}
+            <Text variant="caption" color="textMuted">
+              {programs.length} хөтөлбөр
+            </Text>
+            {programs.length ? (
+              <Card padding={0} style={{ overflow: 'hidden' }}>
+                {programs.slice(0, limit).map((p, i, arr) => (
+                  <ProgramRow key={p.id} program={p} divider={i < arr.length - 1} />
+                ))}
+              </Card>
             ) : (
               <Text variant="body" color="textMuted">
-                Энэ сургууль одоогоор гадаад оюутны тэтгэлэг зарлаагүй байна.
+                Тохирох хөтөлбөр алга.
               </Text>
             )}
-          </Card>
-        )}
-
-        {tab === 'admission' && (
-          <>
-            <Card style={{ gap: 10 }}>
-              <Text variant="bodyBold" color="primary">
-                Элсэлтийн шаардлага
-              </Text>
-              <CheckItem>Бүрэн дунд боловсрол (12 жил)</CheckItem>
-              <CheckItem>Хэлний шаардлага: {languageRequirementLabel(uni)}</CheckItem>
-              <CheckItem>Голч дүн, сургалтын төлөвлөгөө</CheckItem>
-              {fromMongolia && <CheckItem>D-2 визийн бичиг баримт</CheckItem>}
-            </Card>
-            <Deadlines deadlines={uni.deadlines} />
+            {programs.length > limit && <Button label={`Цааш үзэх · ${programs.length - limit}`} variant="outline" onPress={() => setLimit((n) => n + PAGE)} />}
           </>
         )}
 
-        {tab === 'dorm' && (
-          <Card style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
-            <Icon icon={BedDouble} size={22} color="primary" />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text variant="bodyBold" color="primary">
-                {uni.hasDorm ? 'Сургуулийн дотуур байр' : 'Дотуур байргүй'}
-              </Text>
-              <Text variant="body" color="textMuted">
-                {uni.hasDorm
-                  ? `Гадаад оюутанд зориулсан байр${uni.dormNote ? ` · ${uni.dormNote}` : ''}. Байрны төлбөр: ₩ [дүн] / улирал.`
-                  : 'Зөвлөх тань сургуулийн ойролцоох байр хайхад тусална.'}
-              </Text>
-            </View>
-          </Card>
-        )}
+        {tab === 'tuition' && <TuitionList detail={detail} />}
+        {tab === 'scholarship' && <ScholarshipList scholarships={detail.scholarships} />}
+        {tab === 'dorm' && <DormList detail={detail} />}
       </View>
     </Screen>
-  );
-}
-
-function Deadlines({ deadlines }: { deadlines: { label: string; date: string }[] }) {
-  return (
-    <Card padding={14} style={{ gap: 2 }}>
-      <Text variant="bodyBold" color="primary" style={{ marginBottom: 4 }}>
-        Элсэлтийн хуваарь · 2027
-      </Text>
-      {deadlines.map((d, i) => (
-        <KeyValueRow key={d.label} label={d.label} value={d.date} strong divider={i < deadlines.length - 1} />
-      ))}
-    </Card>
   );
 }
 
@@ -214,12 +213,12 @@ function VisaLink() {
 }
 
 const styles = StyleSheet.create({
-  cover: { alignItems: 'center', justifyContent: 'center', gap: 6 },
   coverBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
   pad: { paddingHorizontal: 20, gap: 6 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 4 },
   grid: { gap: 8 },
   gridRow: { flexDirection: 'row', gap: 8 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  related: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: palette.lineStrong, borderRadius: radius.xl, paddingHorizontal: 14, height: 44 },
   footer: { flexDirection: 'row', gap: 12 },
   chatBtn: {
     width: 52,

@@ -1,27 +1,43 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Check, Clock, MessageSquare, TriangleAlert, type LucideIcon } from 'lucide-react-native';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { useProgram, useUniversity } from '@/data/hooks';
-import type { User, UniProgram } from '@/data/types';
+import { useProgram, useUniFields, useUniversityDetail } from '@/data/hooks';
 import { openSoon } from '@/features/home/navigation';
 import { goBack } from '@/features/navigation';
-import { SaveButton } from '@/features/universities/components';
-import { degreeLabel, requirementStatus, type RequirementStatus } from '@/features/universities/logic';
+import { SaveButton } from '@/features/saved/SaveButton';
+import { goToUniversity } from '@/features/universities/components';
+import { LanguageGlance, Rounds, ScholarshipList } from '@/features/universities/detailSections';
+import {
+  admission,
+  agencyLabel,
+  daysLeftLabel,
+  fmtDate,
+  krw,
+  levelLabel,
+  programDegrees,
+  programLanguage,
+  programName,
+  programRequirements,
+  programTuition,
+  type RequirementCheck,
+  type RequirementStatus,
+} from '@/features/universities/logic';
 import { useSession } from '@/state/session';
-import { mascots, palette, radius } from '@/theme';
+import { palette, radius } from '@/theme';
 import { Button, Card, FactTile, Icon, IconButton, Screen, Tag, Text } from '@/ui';
 
 /** M20 — Хөтөлбөрийн дэлгэрэнгүй */
 export default function ProgramScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const user = useSession((s) => s.user);
-  const chooseProgram = useSession((s) => s.chooseProgram);
-  const { data: program } = useProgram(id);
-  const { data: uni } = useUniversity(program?.universityId);
+  const choose = useSession((s) => s.choose);
+  const { data: found } = useProgram(id);
+  const { data: detail } = useUniversityDetail(found?.university.id);
+  const { data: fields } = useUniFields();
 
   if (!user) return null;
-  if (!program || !uni) {
+  if (!found || !detail) {
     return (
       <Screen header={<Header />}>
         <Text variant="bodyLg" color="textMuted">
@@ -31,16 +47,30 @@ export default function ProgramScreen() {
     );
   }
 
-  const chosen = user.choice?.programId === program.id;
-  const choose = () => {
-    chooseProgram(uni.id, program.id);
+  const { program: p, university: uni } = found;
+  const field = p.field ? fields[p.field] : undefined;
+  const { nextDeadline } = admission(uni);
+  const chosen = user.choice?.kind === 'program' && user.choice.programId === p.id;
+  const onChoose = () => {
+    choose({ kind: 'program', universityId: uni.id, programId: p.id });
     router.dismissAll();
     router.navigate('/journey');
   };
 
+  const facts: [string, string | undefined][] = [
+    ['Факультет / салбар', p.college],
+    ['Сургалтын хэл', p.track],
+    ['Зэрэг', programDegrees(p) || undefined],
+    ['1-р курс элсүүлэх', p.freshman === 'Y' ? 'Тийм' : p.freshman === 'N' ? 'Үгүй' : undefined],
+    ['Шилжилт', p.transfer === 'Y' ? 'Тийм' : p.transfer === 'N' ? 'Үгүй' : undefined],
+    ['Шалгаруулалт', p.selection],
+    ['Хэлний шаардлага', p.language],
+    ['Тэмдэглэл', p.notes],
+  ];
+
   return (
     <Screen
-      header={<Header saveId={uni.id} />}
+      header={<Header saveId={p.id} />}
       gap={16}
       footer={
         <View style={styles.footer}>
@@ -50,56 +80,107 @@ export default function ProgramScreen() {
           {chosen ? (
             <Button label="Сонгосон · Үйл явц руу" variant="accent" iconLeft={Check} flex onPress={() => router.navigate('/journey')} />
           ) : (
-            <Button label="Энэ хөтөлбөрийг сонгох" flex onPress={choose} />
+            <Button label="Энэ хөтөлбөрийг сонгох" flex onPress={onChoose} />
           )}
         </View>
       }>
       <View style={{ gap: 6 }}>
-        <Text variant="captionStrong" color="success">
-          {uni.name} · {degreeLabel[program.degree]}
-        </Text>
-        <Text variant="h1">{program.name}</Text>
-        <Text variant="caption" color="textMuted">
-          {program.school}
-        </Text>
+        <Pressable accessibilityRole="link" onPress={() => goToUniversity(uni.id)}>
+          <Text variant="captionStrong" color="success">
+            {uni.name} · {levelLabel[uni.level]} ›
+          </Text>
+        </Pressable>
+        <Text variant="h1">{programName(p)}</Text>
+        {p.nameMn && p.nameMn !== p.name && (
+          <Text variant="caption" color="textMuted">
+            {p.name}
+          </Text>
+        )}
+        {field && (
+          <View style={{ flexDirection: 'row' }}>
+            <Tag label={field.title} tone="info" size="sm" />
+          </View>
+        )}
       </View>
 
       <View style={styles.facts}>
-        <FactTile label="Хугацаа" value={`${program.durationYears} жил`} />
-        <FactTile label="Хичээл заах хэл" value={program.teachingLanguage} />
-        <FactTile label="Төлбөр / улирал" value={program.tuitionPerTerm} />
+        <FactTile label="Төлбөр / улирал" value={programTuition(uni, p)} />
+        <FactTile label="Эцсийн хугацаа" value={nextDeadline ? `${fmtDate(nextDeadline)}${daysLeftLabel(nextDeadline) ? `\n${daysLeftLabel(nextDeadline)}` : ''}` : 'Нээлттэй шат алга'} />
+      </View>
+      <View style={styles.facts}>
+        <FactTile label="Хэл" value={programLanguage(uni, p)} />
+        <FactTile label="Өргөдөл / зуучлал" value={`${uni.appFee ? krw(uni.appFee) : '—'} / ${agencyLabel(uni)}`} />
       </View>
 
-      {program.quizMatch && (
-        <Pressable accessibilityRole="button" onPress={() => openSoon('Тестийн үр дүн')} style={styles.quiz}>
-          <Image source={mascots.language} style={{ height: 52, width: 46 }} resizeMode="contain" />
-          <Text variant="caption" color="#2B3A1E" style={{ flex: 1 }}>
-            <Text variant="captionStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
-              Мэргэжлийн тесттэй тохирлоо.
-            </Text>{' '}
-            Таны сонирхолд хамгийн ойр 3 чиглэлийн нэг.
-          </Text>
-        </Pressable>
-      )}
-
-      <Requirements program={program} user={user} />
+      <Requirements checks={programRequirements(uni, detail, p, user)} />
 
       <Card padding={16} style={{ gap: 10 }}>
         <Text variant="bodyBold" color="primary">
-          Тэтгэлэг
+          Энэ хөтөлбөрийн элсэлтийн мэдээлэл
         </Text>
-        {program.scholarships.map((s) => (
-          <View key={s.name} style={styles.scholarship}>
-            <Text variant="body" style={{ flex: 1 }}>
-              {s.name}
-            </Text>
-            <Tag label={s.value} tone="success" />
-          </View>
-        ))}
-        <Text variant="small" color="textMuted">
-          Нөхцөл жил бүр шинэчлэгдэнэ. Сүүлд шинэчилсэн: {program.scholarshipsUpdated}
-        </Text>
+        {facts
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <View key={k} style={{ gap: 1 }}>
+              <Text variant="small" color="textMuted">
+                {k}
+              </Text>
+              <Text variant="body">{v}</Text>
+            </View>
+          ))}
       </Card>
+
+      {field && (
+        <Card padding={16} style={{ gap: 10 }}>
+          <Text variant="bodyBold" color="primary">
+            Энэ мэргэжил юу судалдаг вэ?
+          </Text>
+          <Text variant="body">{field.about}</Text>
+          {field.suits && (
+            <View style={[styles.callout, { backgroundColor: palette.blueSoft }]}>
+              <Text variant="captionStrong" color="primary">
+                Хэнд тохиромжтой вэ?
+              </Text>
+              <Text variant="caption">{field.suits}</Text>
+            </View>
+          )}
+          {field.korea && (
+            <View style={[styles.callout, { backgroundColor: palette.greenSoft }]}>
+              <Text variant="captionStrong" color="primary">
+                Солонгост суралцах нь
+              </Text>
+              <Text variant="caption">{field.korea}</Text>
+            </View>
+          )}
+          <Text variant="bodyBold" color="primary" style={{ marginTop: 4 }}>
+            Жишээ хичээлүүд
+          </Text>
+          <Text variant="small" color="textMuted">
+            Энэ салбарын ерөнхий жишээ — тухайн хөтөлбөрийн бодит хичээл биш.
+          </Text>
+          <View style={styles.wrap}>
+            {field.courses.map((c) => (
+              <Tag key={c} label={c} tone="neutral" size="sm" />
+            ))}
+          </View>
+          <Text variant="bodyBold" color="primary" style={{ marginTop: 4 }}>
+            Ажлын боломж
+          </Text>
+          <View style={styles.wrap}>
+            {field.careers.map((c) => (
+              <Tag key={c} label={c} tone="success" size="sm" />
+            ))}
+          </View>
+        </Card>
+      )}
+
+      <LanguageGlance university={uni} />
+      <Rounds university={uni} />
+
+      <View style={{ gap: 10 }}>
+        <Text variant="h4">Тэтгэлэг</Text>
+        <ScholarshipList scholarships={detail.scholarships} />
+      </View>
     </Screen>
   );
 }
@@ -110,7 +191,7 @@ function Header({ saveId }: { saveId?: string }) {
       <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => goBack('/choose')} />
       {saveId && (
         <View style={styles.saveWrap}>
-          <SaveButton id={saveId} variant="square" />
+          <SaveButton kind="program" id={saveId} variant="square" />
         </View>
       )}
     </View>
@@ -124,24 +205,23 @@ const statusVisual: Record<RequirementStatus, { icon: LucideIcon; bg: string; fg
 };
 
 /** "Элсэлтийн шаардлага ба таны байдал" — each requirement checked against the student. */
-function Requirements({ program, user }: { program: UniProgram; user: User }) {
+function Requirements({ checks }: { checks: RequirementCheck[] }) {
   return (
     <Card padding={0} style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
       <Text variant="bodyBold" color="primary" style={{ paddingTop: 12, paddingBottom: 4 }}>
         Элсэлтийн шаардлага ба таны байдал
       </Text>
-      {program.requirements.map((req, i) => {
-        const { status, detail } = requirementStatus(req, user);
-        const v = statusVisual[status];
+      {checks.map((req, i) => {
+        const v = statusVisual[req.status];
         return (
-          <View key={req.title} style={[styles.req, i < program.requirements.length - 1 && styles.reqDivider]}>
+          <View key={req.title} style={[styles.req, i < checks.length - 1 && styles.reqDivider]}>
             <View style={[styles.reqDot, { backgroundColor: v.bg }]}>
-              <Icon icon={v.icon} size={14} color={v.fg} strokeWidth={status === 'ok' ? 3 : 2.4} />
+              <Icon icon={v.icon} size={14} color={v.fg} strokeWidth={req.status === 'ok' ? 3 : 2.4} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="bodyBold">{req.title}</Text>
               <Text variant="caption" color={v.text}>
-                {detail}
+                {req.detail}
               </Text>
             </View>
           </View>
@@ -155,11 +235,11 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 8 },
   saveWrap: { borderWidth: 1, borderColor: palette.line, borderRadius: radius.lg },
   facts: { flexDirection: 'row', gap: 8 },
-  quiz: { backgroundColor: palette.greenSoft, borderRadius: radius.card, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', gap: 12, alignItems: 'center' },
+  callout: { borderRadius: radius.lg, padding: 12, gap: 2 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   req: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', paddingVertical: 12 },
   reqDivider: { borderBottomWidth: 1, borderBottomColor: palette.divider },
   reqDot: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
-  scholarship: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   footer: { flexDirection: 'row', gap: 12 },
   chatBtn: {
     width: 52,

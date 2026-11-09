@@ -5,12 +5,14 @@ import { getHomeCopy } from '@/features/group';
 import { openSoon } from '@/features/home/navigation';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
 import { useSession } from '@/state/session';
+import { useStep3Progress } from '@/state/step3';
 import { mascots, palette, radius } from '@/theme';
 import { IconButton, JourneyTimeline, ProgressRing, Screen, Text } from '@/ui';
 
 /** M24 — Үйл явц. Five steps per group; the current one is highlighted with a "continue" action. */
 export default function JourneyScreen() {
   const user = useSession((s) => s.user);
+  const step3Done = useStep3Progress(user);
   if (!user) return null;
 
   const done = Math.min(user.journeyStep - 1, 5);
@@ -41,7 +43,7 @@ export default function JourneyScreen() {
         <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" />
       </View>
 
-      <JourneyTimeline steps={timelineSteps(user)} />
+      <JourneyTimeline steps={timelineSteps(user, step3Done)} />
     </Screen>
   );
 }

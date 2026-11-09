@@ -3,3 +3,6 @@
 
 # dependencies (any package)
 node_modules/
+
+# Source repo for scripts/import-universities.mjs (has its own git)
+University-Finder/

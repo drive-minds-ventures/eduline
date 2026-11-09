@@ -1,0 +1,150 @@
+import { router } from 'expo-router';
+import { ArrowLeft, Check, Clock, FileText, Info, Lock, Upload } from 'lucide-react-native';
+import { useEffect } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+
+import { advisorFor, documentList, type DocDef } from '@/features/step3/definitions';
+import { docStatusLabel } from '@/features/step3/components';
+import { pickAndAttach } from '@/features/step3/upload';
+import { goBack } from '@/features/navigation';
+import { useSession } from '@/state/session';
+import { seedDocs, useStep3, type DocState } from '@/state/step3';
+import { palette, radius } from '@/theme';
+import { Button, Card, Icon, IconButton, ProgressBar, Screen, Tag, Text } from '@/ui';
+
+/** M28 — Бичиг баримт: checklist with upload status per document, then send to the advisor. */
+export default function DocumentsScreen() {
+  const user = useSession((s) => s.user);
+  const completeStep3 = useSession((s) => s.completeStep3);
+  const start = useStep3((s) => s.start);
+  const started = useStep3((s) => s.started);
+  const storeDocs = useStep3((s) => s.docs);
+
+  useEffect(() => {
+    if (user) start(user);
+  }, [user, start]);
+
+  if (!user) return null;
+
+  const docs = started ? storeDocs : seedDocs(user);
+
+  const { title, docs: list } = documentList(user);
+  const ready = list.filter((d) => docs[d.id] && docs[d.id].status !== 'missing' && docs[d.id].status !== 'uploading').length;
+  const uploading = list.some((d) => docs[d.id]?.status === 'uploading');
+  const advisor = advisorFor(user);
+
+  const send = () => {
+    completeStep3();
+    router.dismissAll();
+    router.replace('/step3/submitted');
+  };
+
+  return (
+    <Screen
+      gap={16}
+      header={
+        <View style={styles.header}>
+          <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => goBack('/step3/form')} />
+          <View style={{ flex: 1 }}>
+            <Text variant="kicker" color="primary">
+              3-р алхам · 4/4 хэсэг
+            </Text>
+            <Text variant="h3">Бичиг баримт</Text>
+          </View>
+        </View>
+      }
+      footer={<Button label="Зөвлөхөд илгээх" disabled={uploading} onPress={send} />}>
+      <Card style={{ gap: 10 }}>
+        <View style={styles.between}>
+          <Text variant="bodyBold" color="primary">
+            {list.length}-аас {ready} нь бэлэн
+          </Text>
+          <Text variant="caption" color="textMuted">
+            {title}
+          </Text>
+        </View>
+        <ProgressBar value={ready / list.length} height={8} />
+      </Card>
+
+      <Card padding={0} style={{ overflow: 'hidden' }}>
+        {list.map((d, i) => (
+          <DocumentRow key={d.id} doc={d} state={docs[d.id]} divider={i < list.length - 1} />
+        ))}
+      </Card>
+
+      <View style={styles.note}>
+        <Icon icon={Lock} size={18} color="textMuted" />
+        <Text variant="caption" color="textMuted" style={{ flex: 1, lineHeight: 19 }}>
+          Файлууд шифрлэгдэж хадгалагдах ба зөвхөн таны зөвлөх {advisor.name} үзнэ.
+        </Text>
+      </View>
+      <View style={styles.note}>
+        <Icon icon={Info} size={18} color="textMuted" />
+        <Text variant="caption" color="textMuted" style={{ flex: 1, lineHeight: 19 }}>
+          Дутуу баримтаа дараа нь нэмж болно. Одоо байгаагаар нь илгээгээд зөвлөхтэйгөө уулзаарай.
+        </Text>
+      </View>
+    </Screen>
+  );
+}
+
+const visual = {
+  verified: { icon: Check, bg: palette.greenSoft, fg: palette.greenText, tone: 'success' as const },
+  reviewing: { icon: Clock, bg: palette.amberSoft, fg: palette.amberText, tone: 'warning' as const },
+  uploading: { icon: Upload, bg: palette.blueSoft, fg: palette.navy, tone: 'info' as const },
+  missing: { icon: FileText, bg: palette.divider, fg: palette.slate, tone: 'neutral' as const },
+};
+
+/** One checklist row: Шалгагдсан · Шалгаж байна · upload % · Дутуу + Оруулах. */
+function DocumentRow({ doc, state, divider }: { doc: DocDef; state?: DocState; divider: boolean }) {
+  const status = state?.status ?? 'missing';
+  const v = visual[status];
+  return (
+    <View style={[styles.doc, divider && styles.divider]}>
+      <View style={styles.docRow}>
+        <View style={[styles.docIcon, { backgroundColor: v.bg }]}>
+          <Icon icon={v.icon} size={20} color={v.fg} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="bodyBold">{doc.title}</Text>
+          {status === 'missing' ? (
+            <Text variant="smallStrong" color={palette.redDeep}>
+              Дутуу
+            </Text>
+          ) : (
+            <Text variant="small" color="textMuted" numberOfLines={1}>
+              {state?.fileName}
+              {status === 'uploading' ? ' · илгээж байна' : state?.size ? ` · ${state.size}` : ''}
+            </Text>
+          )}
+        </View>
+        {status === 'missing' && (
+          <Pressable accessibilityRole="button" accessibilityLabel={`${doc.title} оруулах`} onPress={() => pickAndAttach(doc.id)} style={styles.up}>
+            <Icon icon={Upload} size={16} color={palette.white} />
+            <Text variant="captionStrong" color={palette.white} style={{ fontFamily: 'Inter_700Bold' }}>
+              Оруулах
+            </Text>
+          </Pressable>
+        )}
+        {status === 'uploading' && (
+          <Text variant="captionStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
+            {state?.progress ?? 0}%
+          </Text>
+        )}
+        {(status === 'verified' || status === 'reviewing') && <Tag label={docStatusLabel[status]} tone={v.tone} />}
+      </View>
+      {status === 'uploading' && <ProgressBar value={(state?.progress ?? 0) / 100} height={4} color={palette.navy} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 8 },
+  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  doc: { padding: 14, gap: 8 },
+  docRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  divider: { borderBottomWidth: 1, borderBottomColor: palette.divider },
+  docIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  up: { height: 36, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: palette.navy, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  note: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+});

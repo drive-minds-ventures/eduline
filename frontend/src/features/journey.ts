@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
 import { BookOpen, Building2, FileText, GraduationCap, MessageSquare, type LucideIcon } from 'lucide-react-native';
 
-import { programs, universities } from '@/data/mock/universities';
+import { academyCourses } from '@/data/mock/academy';
+import { languageSchools } from '@/data/mock/languageSchools';
+import { findProgram } from '@/data/universityData';
 import type { User } from '@/data/types';
 import type { Group } from '@/theme';
 import type { StepState, TimelineStep } from '@/ui';
 
 import { openSoon } from './home/navigation';
+import { programName } from './universities/logic';
 
 /** The five steps per group (M24). Titles are long-form; short labels live in groupThemes[g].steps. */
 type StepDef = { title: string; description: string; estimate?: string; icon: LucideIcon };
@@ -44,12 +47,21 @@ function stepDefs(user: User): StepDef[] {
   );
 }
 
-/** "Ёнсэй их сургууль · Бизнесийн удирдлага" once the student picked a program. */
+/** What was picked in step 2, eg. "Ёнсэй их сургууль · Бизнесийн удирдлага". */
 export function choiceSummary(user: User) {
-  if (!user.choice) return null;
-  const uni = universities.find((u) => u.id === user.choice!.universityId);
-  const program = programs.find((p) => p.id === user.choice!.programId);
-  return uni && program ? `${uni.name} · ${program.name}` : null;
+  const c = user.choice;
+  if (!c) return null;
+  if (c.kind === 'course') {
+    const course = academyCourses.find((x) => x.id === c.courseId);
+    const slot = course?.slots.find((s) => s.id === c.slotId);
+    return course && slot ? `${course.title} · ${slot.label} ${slot.time}` : null;
+  }
+  if (c.kind === 'school') {
+    const school = languageSchools.find((x) => x.id === c.schoolId);
+    return school ? `${school.shortName} · 2027 ${c.intake.toLowerCase()}` : null;
+  }
+  const found = findProgram(c.programId);
+  return found ? `${found.university.name} · ${programName(found.program)}` : null;
 }
 
 function stateFor(n: number, current: number): StepState {
@@ -62,11 +74,13 @@ function stateFor(n: number, current: number): StepState {
 /** Where the "continue" button of each step goes. Unbuilt screens open the placeholder. */
 export function openStep(user: User, n: number) {
   if (n === 2) return router.navigate('/choose');
+  if (n === 3) return router.push('/step3/form');
   const def = stepDefs(user)[n - 1];
   openSoon(def.title);
 }
 
-export function timelineSteps(user: User): TimelineStep[] {
+/** `step3Done` = sections finished in the step 3 form (see useStep3Progress). */
+export function timelineSteps(user: User, step3Done = 0): TimelineStep[] {
   const current = user.journeyStep;
   return stepDefs(user).map((def, i) => {
     const n = i + 1;
@@ -80,7 +94,7 @@ export function timelineSteps(user: User): TimelineStep[] {
       description,
       state,
       meta,
-      progress: state === 'now' && n === 3 ? { value: 0, label: '0/4 хэсэг' } : undefined,
+      progress: state === 'now' && n === 3 ? { value: step3Done / 4, label: `${step3Done}/4 хэсэг` } : undefined,
       action: state === 'now' ? { label: n === 2 ? 'Сонгох' : 'Үргэлжлүүлэх', onPress: () => openStep(user, n) } : undefined,
     };
   });

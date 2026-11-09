@@ -131,6 +131,7 @@ Montserrat ExtraBold for headings (navy by default), Inter for UI. Use `<Text va
 - **`TabBar`** presentational 5-tab bar with raised Journey button: `active`, `onPress`, `chooseLabel`, `chatBadge`. Phase 1 wires it as `tabBar` in `(tabs)/_layout.tsx`.
 
 ### Not built yet (build in the phase that first needs them)
-ProgramCard / SchoolCard (Phase 4; UniversityCard, UniversityMiniCard, ProgramRow exist in `src/features/universities/components.tsx`), CityAvatar (Phase 4), FormSection & UploadField & DocumentRow (Phase 5),
+Feature-local for now (promote to `src/ui/` when a second screen needs them): UniversityCard / ProgramRow / UniBanner / UniLogo (`src/features/universities/components.tsx`), LanguageGlance / Rounds / ScholarshipList / TuitionList / DormList (`features/universities/detailSections.tsx`), CourseCard (`features/academy`), SchoolCard + city avatars (`features/languageSchools`), SaveButton / SavedHeaderButton (`features/saved`), SectionCard / UploadTile (`features/step3/components.tsx`), DocumentRow (`app/step3/documents.tsx`).
+Still to build:
 ChatBubble & Composer, DayPicker & TimeGrid (Phase 9), InstallmentRow (Phase 10), NotificationRow & ArticleRow (Phase 6).
 Promote any of them to `src/ui/` once a second screen needs it.

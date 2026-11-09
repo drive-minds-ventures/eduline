@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAcademyCourses, useLanguageSchools, useLatestNews, useUniversities } from '@/data/hooks';
-import { koreanCities } from '@/data/mock/home';
+import { koreanCities } from '@/data/mock/languageSchools';
 import type { User } from '@/data/types';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
 import { UniversityMiniCard } from '@/features/universities/components';
-import { sortForUser } from '@/features/universities/logic';
+import { admission, fmtDate, homePicks } from '@/features/universities/logic';
 import { mascots, palette, radius, screen } from '@/theme';
 import { Card, Chip, Icon, IconTile, JourneyStepper, QuickActions, QuickActionTile, SectionHeader, Tag, Text } from '@/ui';
 
@@ -115,11 +115,11 @@ export function AcademySections({ user }: { user: User }) {
           title="Eduline академийн хөтөлбөр"
           subtitle="Улаанбаатар дахь сургалтын төв"
           action="Бүгд"
-          onAction={() => openSoon('Академийн хөтөлбөрүүд')}
+          onAction={() => router.navigate('/choose')}
         />
         <Carousel>
           {courses.map((c) => (
-            <Card key={c.id} padding={0} onPress={() => openSoon(c.title)} style={styles.courseCard} accessibilityLabel={c.title}>
+            <Card key={c.id} padding={0} onPress={() => router.push({ pathname: '/academy/[id]', params: { id: c.id } })} style={styles.courseCard} accessibilityLabel={c.title}>
               <View style={[styles.courseTop, { backgroundColor: c.tint }]}>
                 <Tag label={c.tag.label} tone={c.tag.tone} />
               </View>
@@ -175,7 +175,7 @@ export function LanguageSections({ user }: { user: User }) {
           ))}
         </ScrollView>
         {schools.map((s) => (
-          <Card key={s.id} padding={12} onPress={() => openSoon(s.name)} style={styles.schoolCard} accessibilityLabel={s.name}>
+          <Card key={s.id} padding={12} onPress={() => router.push({ pathname: '/language-schools/[id]', params: { id: s.id } })} style={styles.schoolCard} accessibilityLabel={s.name}>
             <View style={[styles.schoolThumb, { backgroundColor: s.tint }]}>
               <Icon icon={Building2} size={28} color="primary" />
             </View>
@@ -221,8 +221,8 @@ export function LanguageSections({ user }: { user: User }) {
 
 export function HigherSections({ user }: { user: User }) {
   const { data: all } = useUniversities();
-  const matched = sortForUser(all, user).filter((u) => u.degrees.includes(user.degree));
-  const unis = matched.slice(0, 4);
+  const unis = homePicks(all, user);
+  const deadlines = unis.map((u) => admission(u).nextDeadline).filter((d): d is string => !!d).sort();
   return (
     <>
       <View style={styles.notice}>
@@ -231,7 +231,7 @@ export function HigherSections({ user }: { user: User }) {
           <Text variant="captionStrong" color="#5C3B00" style={{ fontFamily: 'Inter_700Bold' }}>
             2027 хаврын элсэлт
           </Text>{' '}
-          — ихэнх сургуульд [огноо] хүртэл материал хүлээн авна.
+          {deadlines.length ? `— ойрын эцсийн хугацаа ${fmtDate(deadlines[0])}.` : '— шинэ шатууд удахгүй нээгдэнэ.'}
         </Text>
       </View>
 

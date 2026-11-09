@@ -11,6 +11,7 @@ export const demoAccounts: DemoAccount[] = [
     user: {
       id: 'demo-academy',
       firstName: 'Тэмүүлэн',
+      birthDate: '2009.02.21',
       phone: '+976 8800 1122',
       group: 'academy',
       applyFrom: 'mn',
@@ -28,6 +29,7 @@ export const demoAccounts: DemoAccount[] = [
     user: {
       id: 'demo-language',
       firstName: 'Номин',
+      birthDate: '2005.09.03',
       phone: '+976 9500 3344',
       group: 'language',
       applyFrom: 'mn',
@@ -45,6 +47,7 @@ export const demoAccounts: DemoAccount[] = [
     user: {
       id: 'demo-higher',
       firstName: 'Анужин',
+      birthDate: '2006.04.12',
       phone: '+976 9911 2233',
       group: 'higher',
       applyFrom: 'mn',

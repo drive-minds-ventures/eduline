@@ -1,16 +1,20 @@
 import { router } from 'expo-router';
-import { Heart, Info, Search, SlidersHorizontal, X } from 'lucide-react-native';
+import { Info, Search, SlidersHorizontal, X } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useUniversities } from '@/data/hooks';
 import type { User } from '@/data/types';
-import { openSoon } from '@/features/home/navigation';
+import { universitiesUpdated } from '@/data/universityData';
+import { SavedHeaderButton } from '@/features/saved/SavedHeaderButton';
 import { useUniversityUi } from '@/state/universities';
 import { palette, radius, screen } from '@/theme';
 import { Button, Chip, Icon, IconTile, Screen, SegmentedControl, Text, TextField } from '@/ui';
 
 import { UniversityCard } from './components';
-import { activeFilterCount, degreeOptions, filterUniversities, sortForUser, userTopikLevel } from './logic';
+import { activeFilterCount, filterUniversities, fmtDate, levelForDegree, levelOptions, sortOptions, sortUniversities, userTopikLevel } from './logic';
+
+const PAGE = 15;
 
 /** M16 (applying from Mongolia) / M17 (applying from Korea) — Choose tab for higher-ed students. */
 export function UniversitiesScreen({ user }: { user: User }) {
@@ -19,23 +23,28 @@ export function UniversitiesScreen({ user }: { user: User }) {
   const setFilters = useUniversityUi((s) => s.setFilters);
   const toggleIn = useUniversityUi((s) => s.toggleIn);
   const clearFilters = useUniversityUi((s) => s.clearFilters);
-  const degreeState = useUniversityUi((s) => s.degree);
-  const setDegree = useUniversityUi((s) => s.setDegree);
-  const savedCount = useUniversityUi((s) => s.saved.length);
+  const levelState = useUniversityUi((s) => s.level);
+  const setLevel = useUniversityUi((s) => s.setLevel);
+  const [limit, setLimit] = useState(PAGE);
 
   const fromKorea = user.applyFrom === 'kr';
-  const degree = degreeState ?? user.degree;
-  const results = sortForUser(filterUniversities(all, filters, degree, user.applyFrom), user);
-  const activeCount = activeFilterCount(filters, user.applyFrom);
-  const level = userTopikLevel(user);
+  const level = levelState ?? levelForDegree(user.degree);
+  const results = sortUniversities(filterUniversities(all, filters, level), filters.sort);
+  const activeCount = activeFilterCount(filters);
+  const myTopik = userTopikLevel(user);
+  const sortLabel = sortOptions.find((o) => o.value === filters.sort)?.label;
 
-  // Quick chips mirror the most-used filters (M16 vs M17 differ: accredited ↔ English-taught).
+  // Quick chips mirror the most-used filters in the M18 sheet.
   const quick = [
-    ...(fromKorea ? [] : [{ label: 'Шилдэг итгэмжлэгдсэн', on: filters.accredited, toggle: () => setFilters({ accredited: !filters.accredited }) }]),
-    { label: 'Тэтгэлэгтэй', on: filters.scholarship, toggle: () => setFilters({ scholarship: !filters.scholarship }) },
-    { label: 'Сөүл', on: filters.cities.includes('Сөүл'), toggle: () => toggleIn('cities', 'Сөүл') },
+    { label: 'Одоо нээлттэй', on: filters.statuses.includes('open'), toggle: () => toggleIn('statuses', 'open') },
+    ...(myTopik > 0
+      ? [{ label: `Миний TOPIK ${myTopik}-д`, on: filters.myTopik === myTopik, toggle: () => setFilters({ myTopik: filters.myTopik === myTopik ? null : myTopik }) }]
+      : [{ label: 'TOPIK-гүй элсэх', on: filters.noTopik, toggle: () => setFilters({ noTopik: !filters.noTopik }) }]),
+    { label: 'Тэтгэлэг 50%+', on: filters.scholMin >= 50, toggle: () => setFilters({ scholMin: filters.scholMin >= 50 ? 0 : 50 }) },
+    { label: 'Сөүл', on: filters.regions.includes('Seoul'), toggle: () => toggleIn('regions', 'Seoul') },
+    { label: 'Англи хөтөлбөр', on: filters.english, toggle: () => setFilters({ english: !filters.english }) },
     { label: 'Дотуур байр', on: filters.dorm, toggle: () => setFilters({ dorm: !filters.dorm }) },
-    ...(fromKorea ? [{ label: 'Англи хэлээр', on: filters.english, toggle: () => setFilters({ english: !filters.english }) }] : []),
+    { label: 'Зуучлал үнэгүй', on: filters.agencyFree, toggle: () => setFilters({ agencyFree: !filters.agencyFree }) },
   ];
 
   return (
@@ -44,19 +53,10 @@ export function UniversitiesScreen({ user }: { user: User }) {
         <View style={{ flex: 1 }}>
           <Text variant="h1">Сургуулиуд</Text>
           <Text variant="captionStrong" color="success">
-            Үндсэн хөтөлбөр · {fromKorea ? 'Солонгосоос' : 'Монголоос'}
+            {all.length} сургууль · {fromKorea ? 'Солонгосоос' : 'Монголоос'}
           </Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Хадгалсан ${savedCount}`}
-          onPress={() => openSoon('Хадгалсан')}
-          style={({ pressed }) => [styles.savedBtn, pressed && { opacity: 0.7 }]}>
-          <Icon icon={Heart} size={18} color="primary" />
-          <Text variant="bodyBold" color="primary">
-            {savedCount}
-          </Text>
-        </Pressable>
+        <SavedHeaderButton kinds={['university', 'program']} />
       </View>
 
       <View style={styles.searchRow}>
@@ -64,7 +64,10 @@ export function UniversitiesScreen({ user }: { user: User }) {
           <TextField
             placeholder="Сургууль, хот, мэргэжлээр хайх"
             value={filters.query}
-            onChangeText={(query) => setFilters({ query })}
+            onChangeText={(query) => {
+              setFilters({ query });
+              setLimit(PAGE);
+            }}
             returnKeyType="search"
             accessibilityLabel="Хайх"
             left={<Icon icon={Search} size={18} color="textMuted" />}
@@ -93,7 +96,15 @@ export function UniversitiesScreen({ user }: { user: User }) {
         </Pressable>
       </View>
 
-      <SegmentedControl options={degreeOptions} value={degree} onChange={setDegree} accessibilityLabel="Зэрэг" />
+      <SegmentedControl
+        options={levelOptions}
+        value={level}
+        onChange={(l) => {
+          setLevel(l);
+          setLimit(PAGE);
+        }}
+        accessibilityLabel="Зэрэг"
+      />
 
       {fromKorea ? (
         <Banner
@@ -110,8 +121,8 @@ export function UniversitiesScreen({ user }: { user: User }) {
           fg={palette.eggshellText}
           body={palette.eggshellTextDeep}
           kicker="Визийн мэдээлэл · D-2"
-          title="Шилдэг магадлан итгэмжлэгдсэн сургуулийг сонгоорой"
-          text="Ийм сургуульд визийн материал бүрдүүлэхэд давуу талтай."
+          title="Эцсийн хугацаанаас өмнө материалаа бүрдүүлээрэй"
+          text="D-2 визийн материал бүрдүүлэхэд 3–4 долоо хоног шаардлагатай."
         />
       )}
 
@@ -121,18 +132,29 @@ export function UniversitiesScreen({ user }: { user: User }) {
         style={{ marginHorizontal: -screen.paddingX }}
         contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 8 }}>
         {quick.map((c) => (
-          <Chip key={c.label} label={c.label} selected={c.on} onPress={c.toggle} />
+          <Chip
+            key={c.label}
+            label={c.label}
+            selected={c.on}
+            onPress={() => {
+              c.toggle();
+              setLimit(PAGE);
+            }}
+          />
         ))}
       </ScrollView>
 
       <Text variant="caption" color="textMuted">
-        {level > 0 ? `Таны TOPIK ${user.topik.replace('TOPIK ', '')} түвшинд тохирох эхэнд · ` : ''}
-        {results.length} сургууль
+        {results.length} сургууль · Эрэмбэ: {sortLabel}
       </Text>
 
-      {results.map((u) => (
+      {results.slice(0, limit).map((u) => (
         <UniversityCard key={u.id} university={u} user={user} />
       ))}
+
+      {results.length > limit && (
+        <Button label={`Цааш үзэх · ${results.length - limit}`} variant="outline" onPress={() => setLimit((n) => n + PAGE)} />
+      )}
 
       {results.length === 0 && (
         <View style={styles.empty}>
@@ -155,6 +177,10 @@ export function UniversitiesScreen({ user }: { user: User }) {
           />
         </View>
       )}
+
+      <Text variant="small" color="textMuted" align="center">
+        Их сургуулиудын 2027 оны элсэлтийн гарын авлагаас · {fmtDate(universitiesUpdated, true)}
+      </Text>
     </Screen>
   );
 }
@@ -180,17 +206,6 @@ function Banner({ tint, fg, body, kicker, title, text }: { tint: string; fg: str
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  savedBtn: {
-    height: 44,
-    paddingHorizontal: 14,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: palette.line,
-    backgroundColor: palette.white,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   searchRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-end' },
   filterBtn: { width: 48, height: 48, borderRadius: radius.lg, backgroundColor: palette.navy, alignItems: 'center', justifyContent: 'center' },
   filterBadge: {
