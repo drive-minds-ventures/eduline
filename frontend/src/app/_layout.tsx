@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { useSession } from '@/state/session';
 import { colors, fontAssets } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -17,12 +18,19 @@ SplashScreen.preventAutoHideAsync();
  */
 export default function RootLayout() {
   const [loaded, error] = useFonts(fontAssets);
+  const sessionReady = useSession((s) => s.ready);
+  const fontsDone = loaded || !!error;
+
+  // Restore the saved Supabase session before any route guard runs.
+  useEffect(() => {
+    useSession.getState().init();
+  }, []);
 
   useEffect(() => {
-    if (loaded || error) SplashScreen.hideAsync();
-  }, [loaded, error]);
+    if (fontsDone && sessionReady) SplashScreen.hideAsync();
+  }, [fontsDone, sessionReady]);
 
-  if (!loaded && !error) return null;
+  if (!fontsDone || !sessionReady) return null;
 
   return (
     <SafeAreaProvider>

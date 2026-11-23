@@ -5,6 +5,7 @@ Student journey platform for Mongolian students heading to Korea.
 | Folder | What |
 |---|---|
 | [`frontend/`](./frontend) | Expo / React Native mobile app (iOS & Android) |
+| [`supabase/`](./supabase) | Backend: Supabase Auth, Postgres migrations, edge functions (the "student API" in front of Bitrix24) |
 
 ## Run the app on your phone
 
@@ -30,14 +31,32 @@ Scan the QR code: iPhone → Camera app, Android → Expo Go. The app reloads wh
 
 On the login screen, tap a card under **"Демо профайл"**, or sign in with:
 
-| Group | Name | Phone | Password |
+| Group | Name | Email | Password |
 |---|---|---|---|
-| Хэлний бэлтгэл академи | Тэмүүлэн | +976 8800 1122 | `demo1234` |
-| Хэлний сургууль | Номин | +976 9500 3344 | `demo1234` |
-| Үндсэн хөтөлбөр | Анужин | +976 9911 2233 | `demo1234` |
+| Хэлний бэлтгэл академи | test Тэмүүлэн | test.academy@example.com | `demo1234` |
+| Хэлний сургууль | test Номин | test.language@example.com | `demo1234` |
+| Үндсэн хөтөлбөр | test Анужин | test.higher@example.com | `demo1234` |
 
-These are fake, local-only accounts (no backend yet). Sign-up works too: any 6-digit SMS code is accepted.
-Switch profile or sign out from the **Профайл** tab.
+These are real Supabase accounts, each linked to a Bitrix24 contact and deal named "test …" so staff can find
+and delete them. Recreate them with `node --env-file=frontend/.env supabase/scripts/seed-demo-accounts.mjs`.
+
+Sign-up uses email + password; the phone is optional and not verified yet (any 6-digit SMS code is accepted).
+Every new account gets a Bitrix24 contact (matched by phone, then email, or created) and a deal in its group's
+pipeline. Name test sign-ups "test <your name>" so they can be deleted. Switch profile or sign out from the
+**Профайл** tab.
+
+## Backend (Supabase)
+
+Project ref `crchhymjwvjdwpjubjtg`. The app only holds the publishable key (`frontend/.env`); the Bitrix24
+webhook URL is a Supabase secret (`BITRIX_WEBHOOK_URL`) and never goes in the app. Field contract:
+[`frontend/docs/BITRIX24_FIELDS.md`](./frontend/docs/BITRIX24_FIELDS.md).
+
+```bash
+brew install supabase/tap/supabase && supabase login
+supabase link --project-ref crchhymjwvjdwpjubjtg
+supabase db push --remote                         # apply migrations
+supabase functions deploy bitrix-link --use-api   # deploy an edge function
+```
 
 ## For developers
 

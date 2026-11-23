@@ -26,11 +26,23 @@ export type User = {
   choice?: Choice;
   unreadMessages: number;
   unreadNotifications: boolean;
+  email?: string;
+  /** Set for real (Supabase) accounts; demo profiles leave it out. */
+  account?: StudentAccount;
+};
+
+/** Link between the Supabase account and Bitrix24 (see docs/BITRIX24_FIELDS.md). */
+export type StudentAccount = {
+  bitrixContactId: number | null;
+  bitrixDealId: number | null;
+  /** pending · matched (existing contact) · created (new contact) · skipped (Bitrix not configured) · error */
+  bitrixStatus: 'pending' | 'matched' | 'created' | 'skipped' | 'error';
 };
 
 export type DemoAccount = {
   user: User;
-  /** Demo-only credentials — not real accounts. */
+  /** Supabase login of the demo account (see supabase/scripts/seed-demo-accounts.mjs). */
+  email: string;
   password: string;
   /** Short label for the login screen picker. */
   label: string;

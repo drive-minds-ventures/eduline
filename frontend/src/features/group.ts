@@ -1,3 +1,4 @@
+import type { Href } from 'expo-router';
 import {
   BedDouble,
   BookOpen,
@@ -21,7 +22,15 @@ import { groupThemes, palette, type Group } from '@/theme';
  * Screens read from here instead of branching on `user.group`.
  */
 
-export type QuickAction = { label: string; icon: LucideIcon; bg: string; fg: string; soonTitle: string };
+export type QuickAction = {
+  label: string;
+  icon: LucideIcon;
+  bg: string;
+  fg: string;
+  /** Screen to open. Without it the tile opens the "coming soon" page titled `soonTitle`. */
+  href?: Href;
+  soonTitle: string;
+};
 
 type HomeCopy = {
   heroTag: string;
@@ -43,7 +52,7 @@ const homeCopy: Record<Group, HomeCopy> = {
     nextStepTitle: 'Хөтөлбөрөө сонгох',
     nextStepIcon: BookOpen,
     quickActions: [
-      { label: 'Хөтөлбөр', icon: BookOpen, ...blue, soonTitle: 'Академийн хөтөлбөрүүд' },
+      { label: 'Хөтөлбөр', icon: BookOpen, ...blue, href: '/choose', soonTitle: 'Академийн хөтөлбөрүүд' },
       { label: 'Хичээлийн хуваарь', icon: Calendar, ...green, soonTitle: 'Хичээлийн хуваарь' },
       { label: 'Түвшин шалгах', icon: ChartColumn, ...purple, soonTitle: 'Түвшин тогтоох уулзалт' },
       { label: 'Зөвлөхөөс асуух', icon: MessageSquare, ...egg, soonTitle: 'Зөвлөхтэй чат' },
@@ -55,7 +64,7 @@ const homeCopy: Record<Group, HomeCopy> = {
     nextStepTitle: 'Хэлний сургуулиа сонгох',
     nextStepIcon: Building2,
     quickActions: [
-      { label: 'Сургуулиуд', icon: Building2, ...blue, soonTitle: 'Хэлний сургуулиуд' },
+      { label: 'Сургуулиуд', icon: Building2, ...blue, href: '/choose', soonTitle: 'Хэлний сургуулиуд' },
       { label: 'Дотуур байр', icon: BedDouble, ...green, soonTitle: 'Дотуур байр' },
       { label: 'Төлбөр', icon: CreditCard, ...egg, soonTitle: 'Төлбөр ба хуваарь' },
       { label: 'Визийн мэдээлэл', icon: FileText, ...purple, soonTitle: 'Визийн мэдээлэл' },
@@ -67,7 +76,7 @@ const homeCopy: Record<Group, HomeCopy> = {
     nextStepTitle: 'Их сургууль сонгох',
     nextStepIcon: GraduationCap,
     quickActions: [
-      { label: 'Их сургууль', icon: GraduationCap, ...blue, soonTitle: 'Их сургуулиуд' },
+      { label: 'Их сургууль', icon: GraduationCap, ...blue, href: '/choose', soonTitle: 'Их сургуулиуд' },
       { label: 'Мэргэжлийн тест', icon: ClipboardList, ...green, soonTitle: 'Мэргэжлийн тест' },
       { label: 'Тэтгэлэг', icon: Award, ...egg, soonTitle: 'Тэтгэлэг' },
       { label: 'D-2 виз', icon: FileText, ...purple, soonTitle: 'D-2 визийн мэдээлэл' },

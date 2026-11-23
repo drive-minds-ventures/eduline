@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 
-import { demoAccounts, normalizePhone } from '@/data/mock/users';
+import { demoAccounts } from '@/data/mock/users';
 import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/data/types';
+import { loadCurrentStudent, registerStudent, signInStudent, signOutStudent } from '@/features/account';
+import { supabase } from '@/lib/supabase';
 
 import { useSaved } from './saved';
 import { useStep3 } from './step3';
@@ -9,21 +11,30 @@ import { useUniversityUi } from './universities';
 
 /** Details collected on sign-up (M02) before the group is chosen (M07). */
 export type SignUpDraft = {
+  firstName: string;
+  email: string;
+  /** Kept in memory only until the account is created on choose-group. */
+  password: string;
   country: PhoneCountry;
+  /** Digits only. Optional for now (no SMS verification yet). */
   phone: string;
-  email?: string;
 };
 
 type SessionState = {
   user: User | null;
   draft: SignUpDraft | null;
+  /** False until the stored Supabase session has been checked on launch. */
+  ready: boolean;
 
-  /** Returns an error message, or null on success. */
-  signIn: (phone: string, password: string) => string | null;
-  signInDemo: (userId: string) => void;
+  /** Restores the saved Supabase session on launch and follows sign-outs. Call once. */
+  init: () => Promise<void>;
+  /** Email + password (Supabase). Resolves to an error message, or null on success. */
+  signIn: (email: string, password: string) => Promise<string | null>;
+  /** Signs in to one of the demo accounts (real Supabase users). Resolves to an error message, or null. */
+  signInDemo: (userId: string) => Promise<string | null>;
   startSignUp: (draft: SignUpDraft) => void;
-  /** Finishes registration after M07. M08 (profile) is skipped for now. */
-  completeSignUp: (choice: { group: Group; applyFrom: ApplyFrom; degree: Degree }) => void;
+  /** Creates the Supabase account after M07 and links it to Bitrix24. Resolves to an error message, or null. */
+  completeSignUp: (choice: { group: Group; applyFrom: ApplyFrom; degree: Degree }) => Promise<string | null>;
   /** Step 2: pick a course (M13), language school (M14/M15) or program (M20) → journey moves to step 3. */
   choose: (choice: Choice) => void;
   /** Step 3 sent to the advisor (M28 / M25 CTA) → journey moves to step 4. */
@@ -37,11 +48,6 @@ function today() {
   return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
-/** Copy a demo user so in-session changes never mutate the fixtures. */
-function cloneUser(u: User): User {
-  return { ...u, stepDates: { ...u.stepDates }, choice: u.choice ? { ...u.choice } : undefined };
-}
-
 /** Anything tied to the previous user (filters, saved schools) is cleared when the user changes. */
 function resetUserScopedState() {
   useUniversityUi.getState().reset();
@@ -49,52 +55,62 @@ function resetUserScopedState() {
   useStep3.getState().reset();
 }
 
+let initStarted = false;
+
 /**
- * In-memory session (mock auth). Restarting the app signs out — fine for the demo.
- * Persist with expo-secure-store once a real API exists.
+ * Session. Every account, demo profiles included, is a Supabase Auth user; the session persists in
+ * AsyncStorage (src/lib/supabase.ts), so the student stays signed in after a restart.
+ * Journey progress (choose / completeStep3) is still local until it is read from Bitrix24.
  */
 export const useSession = create<SessionState>((set, get) => ({
   user: null,
   draft: null,
+  ready: false,
 
-  signIn: (phone, password) => {
-    const account = demoAccounts.find((a) => normalizePhone(a.user.phone) === normalizePhone(phone));
-    if (!account) return 'Энэ дугаараар бүртгэл олдсонгүй.';
-    if (account.password !== password) return 'Нууц үг буруу байна.';
+  init: async () => {
+    if (initStarted) return;
+    initStarted = true;
+    supabase.auth.onAuthStateChange((event) => {
+      // Signed out elsewhere, or the refresh token expired.
+      if (event === 'SIGNED_OUT' && get().user) {
+        resetUserScopedState();
+        set({ user: null });
+      }
+    });
+    try {
+      const user = await loadCurrentStudent();
+      if (user) set({ user });
+    } catch (e) {
+      console.warn('[session] restore failed', e);
+    } finally {
+      set({ ready: true });
+    }
+  },
+
+  signIn: async (email, password) => {
+    const result = await signInStudent(email, password);
+    if (result.error !== undefined) return result.error;
     resetUserScopedState();
-    set({ user: cloneUser(account.user) });
+    set({ user: result.user, draft: null });
     return null;
   },
 
-  signInDemo: (userId) => {
+  signInDemo: async (userId) => {
     const account = demoAccounts.find((a) => a.user.id === userId);
-    if (!account) return;
-    resetUserScopedState();
-    set({ user: cloneUser(account.user) });
+    if (!account) return 'Демо профайл олдсонгүй.';
+    return get().signIn(account.email, account.password);
   },
 
   startSignUp: (draft) => set({ draft }),
 
-  completeSignUp: ({ group, applyFrom, degree }) => {
+  completeSignUp: async ({ group, applyFrom, degree }) => {
     const draft = get().draft;
-    const prefix = draft?.country === 'kr' ? '+82' : '+976';
+    if (!draft) return 'Бүртгэлийн мэдээлэл олдсонгүй. Дахин эхэлнэ үү.';
+    const result = await registerStudent({ ...draft, group, applyFrom, degree });
+    if (result.error !== undefined) return result.error;
     resetUserScopedState();
-    set({
-      draft: null,
-      user: {
-        id: `new-${Date.now()}`,
-        firstName: '',
-        phone: draft ? `${prefix} ${draft.phone}` : '',
-        group,
-        applyFrom,
-        degree,
-        topik: 'Мэдэхгүй',
-        journeyStep: 2, // step 1 (registration) is done once the group is chosen
-        stepDates: { 1: today() },
-        unreadMessages: 0,
-        unreadNotifications: false,
-      },
-    });
+    set({ draft: null, user: result.user });
+    return null;
   },
 
   choose: (choice) => {
@@ -127,5 +143,6 @@ export const useSession = create<SessionState>((set, get) => ({
   signOut: () => {
     resetUserScopedState();
     set({ user: null, draft: null });
+    signOutStudent().catch((e) => console.warn('[session] sign out failed', e));
   },
 }));
