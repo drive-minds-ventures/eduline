@@ -5,6 +5,7 @@ import {
   LayoutAnimation,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   View,
@@ -40,6 +41,9 @@ export type ScreenProps = {
   /** Bottom tab bar is shown below this screen — skip bottom inset. */
   inTabs?: boolean;
   contentStyle?: ViewStyle;
+  /** Pull to refresh (scrolling screens only). */
+  onRefresh?: () => void;
+  refreshing?: boolean;
 };
 
 export function Screen({
@@ -54,6 +58,8 @@ export function Screen({
   safeTop = true,
   inTabs,
   contentStyle,
+  onRefresh,
+  refreshing = false,
 }: ScreenProps) {
   const px = padding === 'list' ? screen.paddingX : padding === 'form' ? screen.paddingXForm : 0;
   const body: ViewStyle = { paddingHorizontal: px, gap, paddingTop: 16, paddingBottom: footer ? 16 : 32 };
@@ -67,7 +73,8 @@ export function Screen({
           style={{ flex: 1 }}
           contentContainerStyle={[body, contentStyle]}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
+          showsVerticalScrollIndicator={false}
+          refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} /> : undefined}>
           {children}
         </ScrollView>
       ) : (

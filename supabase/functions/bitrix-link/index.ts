@@ -11,7 +11,8 @@
 // Without it the profile is still saved and bitrix_status = 'skipped'.
 // Field contract: frontend/docs/BITRIX24_FIELDS.md
 
-import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
+import { bitrix, bitrixBase } from '../_shared/bitrix.ts';
+import { adminClient, callerUser, cors, json } from '../_shared/supabase.ts';
 
 type Group = 'academy' | 'language' | 'higher';
 type Body = {
@@ -27,48 +28,6 @@ function dealCategory(group: Group, applyFrom: 'mn' | 'kr') {
   if (group === 'academy') return 3;
   if (group === 'language') return 5;
   return applyFrom === 'kr' ? 9 : 7;
-}
-
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
-}
-
-function adminKey() {
-  const keys = Deno.env.get('SUPABASE_SECRET_KEYS');
-  if (keys) {
-    try {
-      const parsed = JSON.parse(keys) as Record<string, string>;
-      if (parsed.default) return parsed.default;
-    } catch {
-      /* fall through */
-    }
-  }
-  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!legacy) throw new Error('No Supabase secret key in the function environment');
-  return legacy;
-}
-
-/* ───────────── Bitrix24 REST (inbound webhook) ───────────── */
-
-async function bitrix<T>(base: string, method: string, params: unknown): Promise<T> {
-  const url = `${base.replace(/\/?$/, '/')}${method}.json`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || data.error) {
-    // Never log the URL: it contains the webhook secret.
-    throw new Error(`Bitrix ${method}: ${data.error ?? res.status} ${data.error_description ?? ''}`.trim());
-  }
-  return data.result as T;
 }
 
 async function findContact(base: string, type: 'PHONE' | 'EMAIL', values: string[]) {
@@ -96,16 +55,9 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '');
-  if (!token) return json({ error: 'unauthorized' }, 401);
-
-  const admin = createClient(Deno.env.get('SUPABASE_URL')!, adminKey(), {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
-  const { data: auth, error: authError } = await admin.auth.getUser(token);
-  if (authError || !auth.user) return json({ error: 'unauthorized' }, 401);
-  const user = auth.user;
+  const admin = adminClient();
+  const user = await callerUser(req, admin);
+  if (!user) return json({ error: 'unauthorized' }, 401);
 
   const body = (await req.json().catch(() => ({}))) as Body;
   const group: Group = body.group && ['academy', 'language', 'higher'].includes(body.group) ? body.group : 'higher';
@@ -129,7 +81,7 @@ Deno.serve(async (req) => {
   if (upsertError) return json({ error: 'profile_save_failed', detail: upsertError.message }, 500);
 
   // 2. Bitrix24
-  const base = Deno.env.get('BITRIX_WEBHOOK_URL');
+  const base = bitrixBase();
   if (!base) {
     await admin.from('students').update({ bitrix_status: 'skipped' }).eq('id', user.id).is('bitrix_contact_id', null);
     return json({ status: 'skipped' });

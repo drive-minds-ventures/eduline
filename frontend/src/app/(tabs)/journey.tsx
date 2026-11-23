@@ -1,6 +1,8 @@
 import { CircleHelp } from 'lucide-react-native';
 import { Image, StyleSheet, View } from 'react-native';
 
+import { ApplicationStatusCard } from '@/features/application/ApplicationStatusCard';
+import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { getHomeCopy } from '@/features/group';
 import { openSoon } from '@/features/home/navigation';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
@@ -13,13 +15,14 @@ import { IconButton, JourneyTimeline, ProgressRing, Screen, Text } from '@/ui';
 export default function JourneyScreen() {
   const user = useSession((s) => s.user);
   const step3Done = useStep3Progress(user);
+  const { refresh, refreshing } = useApplicationStatusOnFocus(user);
   if (!user) return null;
 
   const done = Math.min(user.journeyStep - 1, 5);
   const cheer = journeyEncouragement(user);
 
   return (
-    <Screen inTabs gap={16}>
+    <Screen inTabs gap={16} onRefresh={refresh} refreshing={refreshing}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text variant="h1">Үйл явц</Text>
@@ -42,6 +45,8 @@ export default function JourneyScreen() {
         </View>
         <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" />
       </View>
+
+      <ApplicationStatusCard user={user} />
 
       <JourneyTimeline steps={timelineSteps(user, step3Done)} />
     </Screen>
