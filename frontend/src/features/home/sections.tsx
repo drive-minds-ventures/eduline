@@ -120,17 +120,17 @@ function TopikTestBanner() {
   );
 }
 
-/** KT partner offers (students heading to or living in Korea). Not built yet. */
+/** KT partner offers (students heading to or living in Korea) → M42. */
 function KtBanner() {
   return (
     <PromoBanner
-      kicker="Хамтрагч · KT · Удахгүй"
+      kicker="Хамтрагч · KT"
       kickerColor={palette.navy}
       title="Солонгос дугаар, утас түрээс"
       body="Ирэхээсээ өмнө бэлдчихээрэй"
       bodyColor="#3A4A6B"
       tint={palette.blueSoft}
-      onPress={() => openSoon('KT утас, дугаар')}
+      onPress={() => router.push('/partners/kt')}
       right={
         <View style={styles.ktRight}>
           <IconTile icon={Smartphone} size={48} bg={palette.white} fg={palette.navy} iconSize={22} radius={14} />

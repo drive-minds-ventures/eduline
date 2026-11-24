@@ -211,8 +211,8 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 - [ ] M39 Notifications: segmented filters, grouped by day, unread dot, each item deep-links (see artboard links)
 - [ ] M40 News list: featured promo, category chips, ArticleRow list
 - [ ] M41 Article: hero placeholder, numbered key points, CTA card → universities
-- [ ] M42 KT partner: offer cards with pills, "KT сайт" opens `expo-web-browser`
-- [ ] M43 KT offer detail: fact tiles, required docs, numbered how-to steps, external CTA
+- [x] M42 KT partner (`/partners/kt`): offer cards with pills, "KT сайт" opens `expo-web-browser`. **Demo content** in `src/data/partners/kt.ts`: no prices, all links → KT Global Shop until Eduline gives the partner link. Home KT banners (language, higher) open it. Tap counting (A08) not done
+- [x] M43 KT offer detail (`/partners/kt/[offerId]`): fact tiles, required docs, numbered how-to steps, external CTA
 - [ ] M44 Jobs (coming soon): feature list + "notify me" button
 
 ### Phase 7 — Profile & settings (MVP) — M45–M47, M49
