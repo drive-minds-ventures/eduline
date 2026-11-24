@@ -16,6 +16,16 @@ const PIPELINES: Record<number, string> = {
   9: 'Үндсэн анги (Солонгосоос)',
 };
 
+/**
+ * Side-lane stages that most students skip: "1.2 Eduline сурагч" is only for students who already studied at
+ * Eduline's training centre. Left off the road (and "next stage") unless the deal is actually in one.
+ * By STATUS_ID, so renaming a stage in Bitrix24 doesn't break this.
+ */
+const SIDE_STAGES = new Set([
+  'C7:UC_CRYD6T', // 1.2 EDULINE- СУРАГЧ
+  'C5:UC_QRD8L1', // 1.2. ЭДҮЛАЙН СУРГАЛТЫН СУРАГЧ
+]);
+
 type Deal = {
   ID: string;
   CATEGORY_ID: string;
@@ -109,8 +119,9 @@ Deno.serve(async (req) => {
       semantics: 'process' as Semantics,
       color: null,
     };
-    // The road ahead: in-progress stages plus the success stage; failure stages are not a step.
-    const path = stages.filter((s) => s.semantics !== 'failure');
+    // The road ahead: in-progress stages plus the success stage. Failure stages are not a step,
+    // and side-lane stages only count when the student is in one.
+    const path = stages.filter((s) => s.semantics !== 'failure' && (!SIDE_STAGES.has(s.id) || s.id === current.id));
     const index = path.findIndex((s) => s.id === current.id);
 
     return json({
