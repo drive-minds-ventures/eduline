@@ -11,6 +11,8 @@ export type User = {
   id: string;
   /** May be empty — M08 (name/profile) is skipped for now. */
   firstName: string;
+  /** Овог. Empty for demo profiles and accounts made before it was asked. */
+  lastName?: string;
   /** "2006.04.12" — prefilled into step 3 when known. */
   birthDate?: string;
   phone: string;

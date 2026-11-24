@@ -12,6 +12,7 @@ import { useUniversityUi } from './universities';
 /** Details collected on sign-up (M02) before the group is chosen (M07). */
 export type SignUpDraft = {
   firstName: string;
+  lastName: string;
   email: string;
   /** Kept in memory only until the account is created on choose-group. */
   password: string;

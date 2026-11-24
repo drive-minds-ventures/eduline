@@ -17,6 +17,7 @@ import { adminClient, callerUser, cors, json } from '../_shared/supabase.ts';
 type Group = 'academy' | 'language' | 'higher';
 type Body = {
   firstName?: string;
+  lastName?: string;
   phone?: string;
   group?: Group;
   applyFrom?: 'mn' | 'kr';
@@ -64,6 +65,7 @@ Deno.serve(async (req) => {
   const applyFrom = body.applyFrom === 'kr' ? 'kr' : 'mn';
   const degree = body.degree && ['ba', 'ma', 'phd'].includes(body.degree) ? body.degree : 'ba';
   const firstName = (body.firstName ?? '').trim().slice(0, 100);
+  const lastName = (body.lastName ?? '').trim().slice(0, 100);
   const phone = /^\+\d{8,15}$/.test(body.phone ?? '') ? body.phone! : null;
   const email = user.email ?? null;
 
@@ -73,6 +75,7 @@ Deno.serve(async (req) => {
     id: user.id,
     email,
     first_name: firstName || existing?.first_name || '',
+    last_name: lastName || existing?.last_name || '',
     phone: phone ?? existing?.phone ?? null,
     group,
     apply_from: applyFrom,
@@ -102,6 +105,7 @@ Deno.serve(async (req) => {
         await bitrix<number>(base, 'crm.contact.add', {
           fields: {
             NAME: firstName || email || 'Eduline app',
+            ...(lastName ? { LAST_NAME: lastName } : {}),
             OPENED: 'Y',
             ...(phone ? { PHONE: [{ VALUE: phone, VALUE_TYPE: 'MOBILE' }] } : {}),
             ...(email ? { EMAIL: [{ VALUE: email, VALUE_TYPE: 'HOME' }] } : {}),
@@ -124,7 +128,7 @@ Deno.serve(async (req) => {
       : Number(
           await bitrix<number>(base, 'crm.deal.add', {
             fields: {
-              TITLE: `Апп бүртгэл: ${firstName || email}`,
+              TITLE: `Апп бүртгэл: ${[lastName, firstName].filter(Boolean).join(' ') || email}`,
               CATEGORY_ID: categoryId,
               CONTACT_ID: contactId,
               SOURCE_DESCRIPTION: 'Eduline student app',

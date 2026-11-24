@@ -8,6 +8,7 @@ type StudentRow = {
   id: string;
   email: string | null;
   first_name: string;
+  last_name: string;
   phone: string | null;
   group: Group;
   apply_from: ApplyFrom;
@@ -22,6 +23,7 @@ type StudentRow = {
 /** What the student enters on sign-up (M02) and choose-group (M07). */
 export type Registration = {
   firstName: string;
+  lastName: string;
   email: string;
   password: string;
   country: PhoneCountry;
@@ -47,6 +49,7 @@ function toUser(row: StudentRow): User {
   return {
     id: row.id,
     firstName: row.first_name,
+    lastName: row.last_name || undefined,
     email: row.email ?? undefined,
     phone: row.phone ?? '',
     group: row.group,
@@ -73,6 +76,7 @@ function fromMetadata(auth: AuthUser): User | null {
     id: auth.id,
     email: auth.email ?? null,
     first_name: m.first_name ?? '',
+    last_name: m.last_name ?? '',
     phone: m.phone ?? null,
     group: m.group,
     apply_from: m.apply_from ?? 'mn',
@@ -104,6 +108,7 @@ async function linkBitrix(profile: Omit<Registration, 'password' | 'email'>) {
   const { error } = await supabase.functions.invoke('bitrix-link', {
     body: {
       firstName: profile.firstName,
+      lastName: profile.lastName,
       phone: toE164(profile.country, profile.phone),
       group: profile.group,
       applyFrom: profile.applyFrom,
@@ -142,7 +147,7 @@ export async function registerStudent(reg: Registration): Promise<Result> {
     password: reg.password,
     // Profile only (user-editable): never used for authorization.
     options: {
-      data: { first_name: reg.firstName, phone, group: reg.group, apply_from: reg.applyFrom, degree: reg.degree },
+      data: { first_name: reg.firstName, last_name: reg.lastName, phone, group: reg.group, apply_from: reg.applyFrom, degree: reg.degree },
     },
   });
   if (error) return { error: authMessage(error) };
@@ -170,6 +175,7 @@ export async function signInStudent(email: string, password: string): Promise<Re
     const phone: string = m.phone ?? '';
     await linkBitrix({
       firstName: user.firstName,
+      lastName: user.lastName ?? m.last_name ?? '',
       country: phone.startsWith('+82') ? 'kr' : 'mn',
       phone: phone.replace(/^\+(976|82)/, ''),
       group: user.group,

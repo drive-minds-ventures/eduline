@@ -14,10 +14,11 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /**
  * M02 — Бүртгүүлэх. Email + password create the Supabase account (on choose-group).
  * The phone is optional for now and not verified (no SMS provider yet); it is used to match the Bitrix24 contact.
- * Name is not on the artboard; it is added because Bitrix24 contacts need one.
+ * Last name and name are not on the artboard; they are added because Bitrix24 contacts need them.
  */
 export default function SignUpScreen() {
   const startSignUp = useSession((s) => s.startSignUp);
+  const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
   const [country, setCountry] = useState<PhoneCountry>('mn');
   const [phone, setPhone] = useState('');
@@ -26,6 +27,7 @@ export default function SignUpScreen() {
   const [submitted, setSubmitted] = useState(false);
 
   const digits = phone.replace(/\D/g, '');
+  const lastNameError = !lastName.trim() ? 'Овгоо оруулна уу' : undefined;
   const nameError = !firstName.trim() ? 'Нэрээ оруулна уу' : undefined;
   const emailError = !emailPattern.test(email.trim()) ? 'Имэйл хаягаа зөв оруулна уу' : undefined;
   const phoneError = digits && digits.length < phoneLength[country] ? 'Утасны дугаараа бүтэн оруулна уу' : undefined;
@@ -33,8 +35,8 @@ export default function SignUpScreen() {
 
   const submit = () => {
     setSubmitted(true);
-    if (nameError || emailError || phoneError || passwordError) return;
-    startSignUp({ firstName: firstName.trim(), email: email.trim(), password, country, phone: digits });
+    if (lastNameError || nameError || emailError || phoneError || passwordError) return;
+    startSignUp({ lastName: lastName.trim(), firstName: firstName.trim(), email: email.trim(), password, country, phone: digits });
     // Demo: the SMS step is only shown when a phone was entered (no SMS is sent yet).
     router.push(digits ? '/verify' : '/consent');
   };
@@ -63,6 +65,15 @@ export default function SignUpScreen() {
         </Text>
       </View>
 
+      <TextField
+        label="Овог"
+        placeholder="Батболд"
+        textContentType="familyName"
+        autoComplete="family-name"
+        value={lastName}
+        onChangeText={setLastName}
+        error={submitted ? lastNameError : undefined}
+      />
       <TextField
         label="Нэр"
         placeholder="Анужин"
