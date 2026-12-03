@@ -6,6 +6,7 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 |---|---|---|
 | `apps/student/` | Student app: Expo (iOS, Android) | `apps/student/AGENTS.md` |
 | `apps/admin/` | Staff app: React web dashboard (separate project) | `apps/admin/README.md` |
+| `packages/api/` | Typed API client for both apps, generated from `backend/api/openapi.yaml` | `packages/api/README.md` |
 | `backend/` | Go API, Postgres migrations, Bitrix24 integration | `docs/ARCHITECTURE.md` |
 
 ## Bitrix24 — the contract
@@ -34,6 +35,11 @@ Rules that follow from it:
 
 ## Running it
 
+The JS side is an npm workspace: run `npm install` once at the repo root (not inside `apps/student`). Add
+packages with `npx expo install <pkg>` from `apps/student` (Expo) or `npm install <pkg> -w <workspace>`.
+When an API response or request changes, update `backend/api/openapi.yaml` in the same PR and run
+`npm run api:generate`; apps import types from `@eduline/api`, not hand-written copies.
+
 See the README: A = everything in Docker, B = student app on a phone, C = API on your machine; the admin app's
 own README covers it. Use the `make` targets in
 `backend/` (they load `backend/.env`); plain `go run ./cmd/eduline …` doesn't.
@@ -42,5 +48,6 @@ own README covers it. Use the `make` targets in
 
 ```bash
 (cd backend && go vet ./... && go test ./...)
-(cd apps/student && npx tsc --noEmit && npx eslint .)
+npm run api:generate && npm run typecheck   # from the repo root
+(cd apps/student && npx eslint .)
 ```

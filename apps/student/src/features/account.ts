@@ -1,24 +1,8 @@
-import type { ApplyFrom, Degree, Group, PhoneCountry, StudentAccount, User } from '@/data/types';
-import { api, ApiError } from '@/lib/api';
-import { hasSession, setTokens, signOut, type Tokens } from '@/lib/auth';
+import type { Profile, Tokens } from '@eduline/api';
 
-/** GET /v1/me (backend/internal/modules/accounts). */
-type Profile = {
-  id: string;
-  kind: '' | 'student' | 'guardian' | 'staff';
-  email: string | null;
-  phone: string | null;
-  firstName: string;
-  lastName: string;
-  group: Group | null;
-  applyFrom: ApplyFrom;
-  degree: Degree;
-  bitrixStatus: StudentAccount['bitrixStatus'] | '';
-  bitrixContactId: number | null;
-  bitrixDealId: number | null;
-  hasProfile: boolean;
-  createdAt: string;
-};
+import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
+import { api, ApiError } from '@/lib/api';
+import { hasSession, setTokens, signOut } from '@/lib/auth';
 
 /** What the student enters on sign-up (M02) and choose-group (M07). */
 export type Registration = {

@@ -6,11 +6,14 @@
 # Secrets (Bitrix webhook…) come from backend/.env when it exists; everything else has dev defaults.
 services:
   student:
-    build: ./apps/student
+    build:
+      context: . # npm workspaces: root lockfile + packages/
+      dockerfile: apps/student/Dockerfile
     ports:
       - "8081:8081"
     volumes:
-      - ./apps/student:/app
+      - ./apps/student:/app/apps/student
+      - ./packages:/app/packages
       - /app/node_modules
     environment:
       EXPO_NO_TELEMETRY: "1"

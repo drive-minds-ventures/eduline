@@ -6,6 +6,7 @@ Student journey platform for Mongolian students heading to Korea.
 |---|---|
 | [`apps/student/`](./apps/student) | Student app: Expo / React Native (iOS & Android) |
 | [`apps/admin/`](./apps/admin) | Staff app: React web dashboard (being imported; see its README) |
+| [`packages/api/`](./packages/api) | Typed API client shared by both apps, generated from the API contract |
 | [`backend/`](./backend) | Go API (student + admin), Postgres migrations, Bitrix24 integration, jobs, push, chat — see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) |
 | [`docs/`](./docs) | Architecture, the Bitrix24 portal contract (`bitrix-architecture/`) and which Bitrix fields the apps may expose (`BITRIX24_FIELDS.md`) |
 
@@ -41,6 +42,7 @@ docker compose down               # stop (add -v to also wipe the database)
 
 - App changes reload live (the `apps/student` folder is mounted into the container).
 - Added an npm package? `docker compose up --build --renew-anon-volumes student`
+- Changed the API contract (`backend/api/openapi.yaml`)? `npm run api:generate` updates the shared types.
 - Changed Go code? `docker compose up --build backend`
 
 ## B. App on your phone
@@ -50,8 +52,8 @@ You also need a free **Expo account** (https://expo.dev/signup) and the **Expo G
 ```bash
 docker compose up --build -d backend   # API + Postgres (or use C instead)
 
+npm install           # once, at the repo root (npm workspaces: apps/student + packages/*)
 cd apps/student
-npm install
 npx expo login        # the SAME Expo account you use in Expo Go
 npx expo start
 ```
@@ -128,5 +130,6 @@ Start with [`AGENTS.md`](./AGENTS.md) and [`apps/student/AGENTS.md`](./apps/stud
 
 ```bash
 (cd backend && go vet ./... && go test ./...)
-(cd apps/student && npx tsc --noEmit && npx eslint .)
+npm run api:generate && npm run typecheck   # shared API types + both TypeScript projects
+(cd apps/student && npx eslint .)
 ```

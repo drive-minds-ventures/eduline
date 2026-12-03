@@ -1,0 +1,12 @@
+{
+  "name": "eduline",
+  "private": true,
+  "workspaces": [
+    "apps/student",
+    "packages/*"
+  ],
+  "scripts": {
+    "api:generate": "npm run generate -w @eduline/api",
+    "typecheck": "npm run typecheck -w @eduline/api && npm exec -w eduline-student -- tsc --noEmit"
+  }
+}

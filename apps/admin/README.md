@@ -31,8 +31,11 @@ e.g. `VITE_API_URL=http://localhost:8080`.
 
 ## The API
 
-- Interactive docs: http://localhost:8080/docs. Contract: `backend/api/openapi.yaml`, so you can generate typed
-  clients from it (e.g. `npx openapi-typescript ../../backend/api/openapi.yaml -o src/api/schema.ts`).
+- Interactive docs: http://localhost:8080/docs. Contract: `backend/api/openapi.yaml`.
+- **Use the shared client, `@eduline/api` (`packages/api`):** login, token refresh, `ApiError`, and types
+  generated from the contract (`Profile`, `StaffMe`, …). To use it, add `"apps/admin"` to `workspaces` in the
+  root `package.json`, add `"@eduline/api": "*"` to this app's dependencies, and run `npm install` at the repo root.
+  The browser storage example is in `packages/api/README.md`.
 - Every endpoint: `cd backend && make routes`. Routes not built yet answer **501** with the owner's name, so you
   can build screens against the real URLs now.
 - Errors are always `{"error": {"code": "...", "message": "..."}}`.

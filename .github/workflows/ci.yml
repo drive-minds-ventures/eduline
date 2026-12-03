@@ -25,11 +25,17 @@ jobs:
       - run: go build ./cmd/eduline
   student:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: apps/student } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm, cache-dependency-path: apps/student/package-lock.json }
-      - run: npm ci
+        with: { node-version: 22, cache: npm, cache-dependency-path: package-lock.json }
+      - run: npm ci # npm workspaces: installs apps/student and packages/* from the root lockfile
+      - name: API types match backend/api/openapi.yaml
+        run: |
+          npm run api:generate
+          git diff --exit-code packages/api/src/schema.ts || (echo "::error::Run 'npm run api:generate' and commit packages/api/src/schema.ts" && exit 1)
+      - run: npm run typecheck -w @eduline/api
       - run: npx tsc --noEmit
+        working-directory: apps/student
       - run: npx eslint .
+        working-directory: apps/student

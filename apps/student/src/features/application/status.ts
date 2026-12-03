@@ -2,31 +2,13 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { create } from 'zustand';
 
+import type { ApplicationStatus } from '@eduline/api';
+
 import type { User } from '@/data/types';
 import { api } from '@/lib/api';
 
-/** Response of GET /v1/application-status (live Bitrix24 deal, read-only; backend modules/journey). */
-export type ApplicationStatus =
-  | { linked: false }
-  | {
-      linked: true;
-      deal: {
-        id: number;
-        pipeline: { id: number; name: string };
-        stage: {
-          id: string;
-          name: string;
-          semantics: 'process' | 'success' | 'failure';
-          /** 0-based position on the pipeline's road (-1 for a failure stage). */
-          index: number;
-          total: number;
-        };
-        stages: { id: string; name: string }[];
-        /** ISO date the deal last changed in Bitrix24. */
-        updatedAt: string;
-        consultant: { name: string; position: string | null; photoUrl: string | null } | null;
-      };
-    };
+/** GET /v1/application-status (live Bitrix24 deal, read-only; backend modules/journey). Type generated from openapi.yaml. */
+export type { ApplicationStatus };
 
 type State = {
   userId: string | null;

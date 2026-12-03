@@ -1,0 +1,16 @@
+{
+  "name": "@eduline/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Typed client for the Eduline Go API, shared by apps/student and apps/admin",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "sideEffects": false,
+  "scripts": {
+    "generate": "npx --yes openapi-typescript@7.13.0 ../../backend/api/openapi.yaml -o src/schema.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

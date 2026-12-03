@@ -20,6 +20,7 @@ components:
       properties: { email: { type: string, format: email }, password: { type: string, minLength: 8, maxLength: 72 } }
     Tokens:
       type: object
+      required: [accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, accountId]
       properties:
         accessToken: { type: string }
         accessExpiresAt: { type: string, format: date-time }
@@ -28,12 +29,15 @@ components:
         accountId: { type: string, format: uuid }
     Error:
       type: object
+      required: [error]
       properties:
         error:
           type: object
+          required: [code]
           properties: { code: { type: string }, message: { type: string } }
     Profile:
       type: object
+      required: [id, kind, email, phone, firstName, lastName, birthDate, group, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, hasProfile, createdAt, isMinor]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: ['', student, guardian, staff], description: "'' = no profile yet" }
@@ -41,13 +45,58 @@ components:
         phone: { type: [string, 'null'] }
         firstName: { type: string }
         lastName: { type: string }
-        birthDate: { type: [string, 'null'], format: date }
+        birthDate: { type: [string, 'null'], format: date-time }
         group: { type: [string, 'null'], enum: [academy, language, higher, null] }
         packageId: { type: [string, 'null'] }
         applyFrom: { type: string, enum: [mn, kr] }
         degree: { type: string, enum: [ba, ma, phd] }
-        bitrixStatus: { type: string }
+        bitrixStatus: { type: string, enum: ['', pending, matched, created, skipped, error] }
+        bitrixContactId: { type: [integer, 'null'] }
+        bitrixDealId: { type: [integer, 'null'] }
+        hasProfile: { type: boolean, description: false until PUT /v1/me/profile (group chosen) }
+        createdAt: { type: string, format: date-time }
+        staffRole: { type: string, enum: [admin, consultant, editor, viewer] }
         isMinor: { type: boolean }
+    ApplicationStatus:
+      oneOf:
+        - type: object
+          required: [linked]
+          properties: { linked: { type: boolean, const: false } }
+        - type: object
+          required: [linked, deal]
+          properties:
+            linked: { type: boolean, const: true }
+            deal:
+              type: object
+              required: [id, pipeline, stage, stages, updatedAt, consultant]
+              properties:
+                id: { type: integer }
+                pipeline: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
+                stage:
+                  type: object
+                  required: [id, name, semantics, index, total]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    semantics: { type: string, enum: [process, success, failure] }
+                    color: { type: [string, 'null'] }
+                    index: { type: integer, description: 0-based position on the road; -1 for a failure stage }
+                    total: { type: integer }
+                stages: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
+                updatedAt: { type: string }
+                consultant:
+                  oneOf:
+                    - type: 'null'
+                    - type: object
+                      required: [name, position, photoUrl]
+                      properties: { name: { type: string }, position: { type: [string, 'null'] }, photoUrl: { type: [string, 'null'] } }
+    StaffMe:
+      type: object
+      required: [id, email, role]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        role: { type: string, enum: [admin, consultant, editor, viewer] }
 paths:
   /v1/auth/signup:
     post:
@@ -145,7 +194,8 @@ paths:
     get:
       summary: Live deal stage from Bitrix24 (allowlisted fields only)
       tags: [journey]
-      responses: { '200': { description: '{linked, deal}' } }
+      responses:
+        '200': { description: Status, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationStatus' } } } }
   /v1/schools:
     get:
       summary: Search schools
@@ -196,4 +246,9 @@ paths:
       tags: [bitrix]
       responses: { '200': { description: queued } }
   /admin/v1/me:
-    get: { summary: Staff identity and role, tags: [admin], responses: { '200': { description: ok }, '403': { description: not staff } } }
+    get:
+      summary: Staff identity and role
+      tags: [admin]
+      responses:
+        '200': { description: Staff, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMe' } } } }
+        '403': { description: not staff }

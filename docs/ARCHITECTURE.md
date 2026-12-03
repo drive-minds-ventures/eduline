@@ -33,7 +33,7 @@
 | Push | Expo Push Service | The app is Expo; EAS holds the APNs key and FCM credentials |
 | Chat | Postgres + WebSocket, consultant answers in the admin UI | Single instance now; LISTEN/NOTIFY when we run more than one |
 | Admin UI | Separate React web app (`apps/admin`), same API and database | Data-heavy desktop screens (tables, forms, Bitrix edits) are web React's strength; staff tools deploy on their own schedule; the public student app ships no staff code. Shared: the API contract (`openapi.yaml`) and design tokens |
-| API docs | `backend/api/openapi.yaml`, served at `/docs` | Update it in the same PR as the handler |
+| API docs | `backend/api/openapi.yaml`, served at `/docs` | Update it in the same PR as the handler; `npm run api:generate` turns it into the TypeScript types both apps use (`packages/api`), and CI checks they match |
 | Supabase | Removed from the repo (3 Dec 2026) | Its edge functions are ported (`accounts/bitrixlink.go`, `journey`), auth is ours. The hosted project still exists; shut it down once nothing needs its data |
 
 ## Repository layout
@@ -54,6 +54,8 @@ backend/
 apps/
   student/                     Expo student app (src/lib/api.ts = API client)
   admin/                       React staff web app (README = its API contract)
+packages/
+  api/                         @eduline/api: typed client + types generated from backend/api/openapi.yaml
 docs/                          this file, bitrix-architecture/, BITRIX24_FIELDS.md
 .github/workflows/ci.yml       go vet/test/build + migrations, tsc + eslint
 ```
