@@ -49,62 +49,6 @@ func (m *Module) RegisterJobs(q *jobs.Queue) { q.Handle(jobs.KindBitrixEvent, m.
 
 /* ───────────── Application status (ported from the former `student-status` edge function) ───────────── */
 
-type stage struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	Semantics string  `json:"semantics,omitempty"` // process | success | failure
-	Color     *string `json:"color,omitempty"`
-}
-
-type bxStatus struct {
-	StatusID string `json:"STATUS_ID"`
-	Name     string `json:"NAME"`
-	Color    string `json:"COLOR"`
-	Extra    struct {
-		Semantics *string `json:"SEMANTICS"`
-		Color     string  `json:"COLOR"`
-	} `json:"EXTRA"`
-}
-
-func (s bxStatus) toStage() stage {
-	sem := "process"
-	if v := s.Extra.Semantics; v != nil {
-		switch *v {
-		case "S", "success":
-			sem = "success"
-		case "F", "failure", "apology":
-			sem = "failure"
-		}
-	}
-	color := s.Extra.Color
-	if color == "" {
-		color = s.Color
-	}
-	st := stage{ID: s.StatusID, Name: s.Name, Semantics: sem}
-	if color != "" {
-		st.Color = &color
-	}
-	return st
-}
-
-func (m *Module) stages(ctx context.Context, category int) ([]stage, error) {
-	entity := "DEAL_STAGE"
-	if category != 0 {
-		entity = fmt.Sprintf("DEAL_STAGE_%d", category)
-	}
-	var list []bxStatus
-	if err := m.d.Bitrix.Read(ctx, "crm.status.list", map[string]any{
-		"order": map[string]string{"SORT": "ASC"}, "filter": map[string]string{"ENTITY_ID": entity},
-	}, &list); err != nil {
-		return nil, err
-	}
-	out := make([]stage, len(list))
-	for i, s := range list {
-		out[i] = s.toStage()
-	}
-	return out, nil
-}
-
 func (m *Module) getStatus(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	studentID := p.AccountID
@@ -143,26 +87,20 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 	category, _ := strconv.Atoi(fmt.Sprint(deal["CATEGORY_ID"]))
 	stageID := fmt.Sprint(deal["STAGE_ID"])
 
-	all, err := m.stages(ctx, category)
+	all, err := m.d.Bitrix.DealStages(ctx, category)
 	if err != nil {
 		return nil, err
 	}
-	current := stage{ID: stageID, Name: stageID, Semantics: "process"}
+	current := bitrix.Stage{ID: stageID, Name: stageID, Semantics: "process"}
 	for _, s := range all {
 		if s.ID == stageID {
 			current = s
 		}
 	}
-	path := []stage{}
-	index := -1
-	for _, s := range all {
-		if s.Semantics == "failure" || (bitrix.SideStages[s.ID] && s.ID != current.ID) {
-			continue
-		}
-		if s.ID == current.ID {
-			index = len(path)
-		}
-		path = append(path, stage{ID: s.ID, Name: s.Name})
+	road, index := bitrix.Road(all, current.ID)
+	path := make([]map[string]string, len(road))
+	for i, s := range road {
+		path[i] = map[string]string{"id": s.ID, "name": s.Name}
 	}
 	pipelineName := bitrix.PipelineNames[category]
 	if pipelineName == "" {
@@ -212,7 +150,7 @@ func (m *Module) adminStages(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return httpx.BadRequest("categoryID")
 	}
-	s, err := m.stages(r.Context(), cat)
+	s, err := m.d.Bitrix.DealStages(r.Context(), cat)
 	if err != nil {
 		return err
 	}

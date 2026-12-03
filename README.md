@@ -106,6 +106,22 @@ cd backend && make staff email=you@example.com role=admin                      #
 docker compose exec backend /eduline grant-staff you@example.com admin         # setup A or B
 ```
 
+## Bitrix stage tool (testing)
+
+A page for moving **test** deals between Bitrix24 stages, so you can watch the app react without access to
+Bitrix's own screens. It's part of the API, so there's nothing extra to run:
+
+1. Start the API (`docker compose up -d backend`, or `make run`) and open **http://localhost:8080/dev/bitrix**.
+2. Sign in with an **admin** staff account (see [Admin dashboard](#admin-dashboard)).
+3. Pick a deal, or the app account you're signed in with on the phone. If that account isn't linked to a
+   deal yet, open a test deal and link it ("Show this deal in the app").
+4. Press **Next stage →**. On the phone, pull down on Home or Journey to refresh.
+
+- It changes the **live** CRM, and robots on the target stage still run (contracts, e-mails, SMS).
+- Only deals whose contact's name starts with `test` can be changed; the server refuses everything else.
+- On by default in Docker. With `make run`, set `DEV_TOOLS_ENABLED=true` in `backend/.env`. It can never be
+  turned on with `APP_ENV=prod`. Every move is written to the audit log.
+
 ## Demo accounts
 
 On the login screen, tap a card under **"Демо профайл"**, or sign in with:
