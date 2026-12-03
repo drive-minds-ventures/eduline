@@ -1,16 +1,16 @@
 # Local development stack. Run from the repo root:
 #   docker compose up --build              everything (app on :8081, API on :8080, Postgres on :5432)
-#   docker compose up --build frontend     app only (point EXPO_PUBLIC_API_URL at an API you run elsewhere)
+#   docker compose up --build student      student app only, web (point EXPO_PUBLIC_API_URL at an API you run elsewhere)
 #   docker compose up --build backend      API + Postgres (run the app on your machine / phone)
 #   docker compose up -d db                only Postgres, for `make run` in backend/
 # Secrets (Bitrix webhook…) come from backend/.env when it exists; everything else has dev defaults.
 services:
-  frontend:
-    build: ./frontend
+  student:
+    build: ./apps/student
     ports:
       - "8081:8081"
     volumes:
-      - ./frontend:/app
+      - ./apps/student:/app
       - /app/node_modules
     environment:
       EXPO_NO_TELEMETRY: "1"
@@ -36,7 +36,7 @@ services:
       APP_ENV: dev
       ADDR: ":8080"
       DATABASE_URL: postgres://eduline:eduline@db:5432/eduline?sslmode=disable
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081,http://localhost:8082} # student web, admin web
       # Local development default only; production gets its own secret.
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-local-development-jwt-secret-change-before-deploy}
       MIGRATE_ON_START: "true"

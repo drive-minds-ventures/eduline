@@ -5,10 +5,11 @@
 ## The short version
 
 ```
- Expo app (iOS / Android / web admin)
-   │  lib/auth.ts    → access + refresh tokens (AsyncStorage), refresh on expiry
-   │  lib/api.ts     → every call, bearer access token. No DB or Bitrix access from the app
-   ▼
+ Student app (apps/student, Expo: iOS / Android)     Admin app (apps/admin, React web)
+   │  lib/auth.ts → tokens, refresh on expiry            │  staff login, /admin/v1/me for the role
+   │  lib/api.ts  → /v1/... with bearer token             │  /admin/v1/... with bearer token
+   └──────────────────────────┬───────────────────────────┘   No DB or Bitrix access from either app
+                              ▼
  Go API  (backend/, one binary: serve | worker | migrate)
    ├─ /v1/auth/...    sign-up, login, refresh, logout, password reset (public, rate-limited)
    ├─ /v1/...         students + guardians
@@ -31,7 +32,7 @@
 | Background work | Postgres job table (`app.jobs`, SKIP LOCKED) | Retries without Redis. Bitrix events, Bitrix link, push, deletion |
 | Push | Expo Push Service | The app is Expo; EAS holds the APNs key and FCM credentials |
 | Chat | Postgres + WebSocket, consultant answers in the admin UI | Single instance now; LISTEN/NOTIFY when we run more than one |
-| Admin UI | Inside the Expo app at `/admin`, used on web | One codebase, one design system, one API client. Server enforces staff roles |
+| Admin UI | Separate React web app (`apps/admin`), same API and database | Data-heavy desktop screens (tables, forms, Bitrix edits) are web React's strength; staff tools deploy on their own schedule; the public student app ships no staff code. Shared: the API contract (`openapi.yaml`) and design tokens |
 | API docs | `backend/api/openapi.yaml`, served at `/docs` | Update it in the same PR as the handler |
 | Supabase | Removed from the repo (3 Dec 2026) | Its edge functions are ported (`accounts/bitrixlink.go`, `journey`), auth is ours. The hosted project still exists; shut it down once nothing needs its data |
 
@@ -50,9 +51,10 @@ backend/
       db/  httpx/  jobs/  push/  storage/  deps/
     bitrix/                    client (retries, rate limit, cache), fields allowlist, mapping, webhook
     modules/                   one package per module (below)
-frontend/
-  src/lib/api.ts               API client
-  src/app/admin/               admin dashboard screens (web)
+apps/
+  student/                     Expo student app (src/lib/api.ts = API client)
+  admin/                       React staff web app (README = its API contract)
+docs/                          this file, bitrix-architecture/, BITRIX24_FIELDS.md
 .github/workflows/ci.yml       go vet/test/build + migrations, tsc + eslint
 ```
 
@@ -69,7 +71,7 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 | 5 Journey | `journey` | Bel | `/application-status` (ported), Bitrix event → notification | `/journey` from `app.stage_maps`, per-school `/applications` (SPA), stage-map admin |
 | Schools | `schools` | Cyber | Search + filters, detail | Admin editor, media, data import |
 | 6 Content | `content` | Murun | Feed + post with group/KT visibility | Admin editor, cover URLs |
-| 7 Admin | `staff` + `frontend/src/app/admin` | Cyber | `/admin/v1/me`, presigned uploads, admin shell | Student search/detail, staff CRUD, audit |
+| 7 Admin | `staff` + `apps/admin` | Cyber | `/admin/v1/me`, presigned uploads | Admin web app (being imported), student search/detail, staff CRUD, audit, Bitrix24 staff sign-in |
 | 8 Notifications | `notifications` | Bel | Devices, inbox, `Notify()` send service + push log | Announcements, receipts, app tap routing |
 | 9 Training centre | `training` | Tushig | Tables + route placeholders | Scope first |
 | 10 Chat | `chat` | Myangaa | Student conversation, messages, WebSocket, offline push | Staff inbox, assignment, attachments |
@@ -89,7 +91,7 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 
 ## Running it locally
 
-Everything in Docker: `docker compose up --build` from the repo root (see README, "Run with Docker"). One side only: `docker compose up --build frontend` or `... backend`. Tests: `docker compose -f compose.test.yaml run --rm backend-test`.
+Everything in Docker: `docker compose up --build` from the repo root (see README, "Run with Docker"). One side only: `docker compose up --build student` or `... backend`. Tests: `docker compose -f compose.test.yaml run --rm backend-test`.
 
 API on the host (faster Go edit loop):
 
@@ -104,7 +106,7 @@ make token id=<uuid> email=<email>              # an access token for curl
 make staff email=<email> role=admin            # make a signed-up account the first admin
 ```
 
-The app finds the local API by itself in development (the host running Metro, port 8080). Set `EXPO_PUBLIC_API_URL` in `frontend/.env` for anything else.
+The app finds the local API by itself in development (the host running Metro, port 8080). Set `EXPO_PUBLIC_API_URL` in `apps/student/.env` for anything else. The admin app runs on port 8082 (see its README).
 
 ## Secrets
 

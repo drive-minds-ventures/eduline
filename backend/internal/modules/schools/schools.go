@@ -1,6 +1,6 @@
 // Package schools — F11–F13: school list/search/filters and detail; admin editor, photos, stories.
 // Owner: Cyber. Open question: who supplies the school list and in what format
-// (frontend/src/data/universities/*.json is the current seed; `eduline import-schools` can load it).
+// (apps/student/src/data/universities/*.json is the current seed; `eduline import-schools` can load it).
 package schools
 
 import (

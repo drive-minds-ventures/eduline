@@ -2,7 +2,7 @@
 //
 //   - Client: POST <webhook>/<method>.json with a rate limiter (Bitrix allows ~2 req/s per portal),
 //     retries with backoff on QUERY_LIMIT_EXCEEDED / 5xx / network errors, and a TTL read cache.
-//   - fields.go: the field allowlist from frontend/docs/BITRIX24_FIELDS.md (Show/Collect/Staff/Never).
+//   - fields.go: the field allowlist from docs/BITRIX24_FIELDS.md (Show/Collect/Staff/Never).
 //   - mapping.go: pipelines (C3/C5/C7/C9), SPA entity types (1038–1056), side-lane stages.
 //   - webhook.go: the outbound-event receiver (ONCRMDEALUPDATE…), which only enqueues a job.
 //

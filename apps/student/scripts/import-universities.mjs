@@ -2,7 +2,7 @@
 /**
  * Imports the University Finder dataset (github.com/CyberioDev/University-Finder) into the app.
  *
- *   node scripts/import-universities.mjs [path/to/University-Finder]   (default: ../University-Finder)
+ *   node scripts/import-universities.mjs [path/to/University-Finder]   (default: ../../University-Finder, the repo root)
  *
  * Writes (all generated — re-run instead of editing by hand):
  *   src/data/universities/index.json         list/filter summaries (small, loaded with the list)
@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const src = path.resolve(process.argv[2] ?? path.join(root, '..', 'University-Finder'));
+const src = path.resolve(process.argv[2] ?? path.join(root, '..', '..', 'University-Finder'));
 const html = fs.readFileSync(path.join(src, 'Korean_University_Finder.html'), 'utf8');
 
 const m = html.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/);

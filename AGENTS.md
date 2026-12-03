@@ -4,7 +4,8 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 
 | Folder | What | Read |
 |---|---|---|
-| `frontend/` | Expo app (iOS, Android, web admin at `/admin`) | `frontend/AGENTS.md` |
+| `apps/student/` | Student app: Expo (iOS, Android) | `apps/student/AGENTS.md` |
+| `apps/admin/` | Staff app: React web dashboard (separate project) | `apps/admin/README.md` |
 | `backend/` | Go API, Postgres migrations, Bitrix24 integration | `docs/ARCHITECTURE.md` |
 
 ## Bitrix24 — the contract
@@ -20,7 +21,7 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 | `automation-robots.csv` | Every robot step per stage: what it writes, its conditions, its targets. Check this before writing a field or moving a stage — robots fire on it |
 | `portal-schema.json` | The whole model in one machine-readable file (generate constants/tests from it) |
 
-`frontend/docs/BITRIX24_FIELDS.md` is the older (24 Nov) student-app view of the same portal: which fields the app may **Show / Collect**, and which are **Staff** or **Never**. The `bitrix-architecture` files say what exists; `BITRIX24_FIELDS.md` says what the app may expose. Where they disagree on facts (codes, stages), `bitrix-architecture` is newer.
+`docs/BITRIX24_FIELDS.md` is the older (24 Nov) student-app view of the same portal: which fields the app may **Show / Collect**, and which are **Staff** or **Never**. The `bitrix-architecture` files say what exists; `BITRIX24_FIELDS.md` says what the app may expose. Where they disagree on facts (codes, stages), `bitrix-architecture` is newer.
 
 Rules that follow from it:
 
@@ -33,12 +34,13 @@ Rules that follow from it:
 
 ## Running it
 
-See the README: A = everything in Docker, B = app on a phone, C = API on your machine. Use the `make` targets in
+See the README: A = everything in Docker, B = student app on a phone, C = API on your machine; the admin app's
+own README covers it. Use the `make` targets in
 `backend/` (they load `backend/.env`); plain `go run ./cmd/eduline …` doesn't.
 
 ## Before committing
 
 ```bash
 (cd backend && go vet ./... && go test ./...)
-(cd frontend && npx tsc --noEmit && npx eslint .)
+(cd apps/student && npx tsc --noEmit && npx eslint .)
 ```

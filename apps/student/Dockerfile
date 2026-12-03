@@ -1,4 +1,4 @@
-# Expo web dev server for `docker compose up frontend`. Native iOS/Android: run `npx expo start` on the host.
+# Expo web dev server for `docker compose up student`. Native iOS/Android: run `npx expo start` on the host.
 FROM node:24-bookworm-slim
 
 WORKDIR /app

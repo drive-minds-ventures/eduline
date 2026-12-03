@@ -4,8 +4,8 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 
 - `docs/PLAN.md` — build plan, phases, route map, product model. Tick its checkboxes when you finish work.
 - `docs/DESIGN_SYSTEM.md` — tokens (`src/theme`) and components (`src/ui`). Screens use only these; no raw hex/font sizes.
-- `docs/BITRIX24_FIELDS.md` — the backend data contract: which Bitrix24 fields each screen may show, collect or never touch. The app never calls Bitrix24 directly (a student API sits in between).
-- `../docs/bitrix-architecture/` — the full Bitrix24 portal contract (fields, list options, stages, robots, `portal-schema.json`). Look field codes and stage IDs up here; start with `bitrix24-dev-dictionary.md`. See `../AGENTS.md`.
+- `../../docs/BITRIX24_FIELDS.md` — the backend data contract: which Bitrix24 fields each screen may show, collect or never touch. The app never calls Bitrix24 directly (a student API sits in between).
+- `../../docs/bitrix-architecture/` — the full Bitrix24 portal contract (fields, list options, stages, robots, `portal-schema.json`). Look field codes and stage IDs up here; start with `bitrix24-dev-dictionary.md`. See `../../AGENTS.md`.
 - `docs/design-spec/` — the design artboards (`Mxx-*.dc.html`). Open the one for your screen; copy is verbatim Mongolian.
 
 ## Expo has changed — do not trust your training data
