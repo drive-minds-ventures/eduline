@@ -6,6 +6,7 @@ Student journey platform for Mongolian students heading to Korea.
 |---|---|
 | [`frontend/`](./frontend) | Expo / React Native mobile app (iOS & Android) |
 | [`backend/`](./backend) | Go API (student + admin), Postgres migrations, Bitrix24 integration, jobs, push, chat — see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) |
+| [`docs/bitrix-architecture/`](./docs/bitrix-architecture) | Bitrix24 portal contract: fields, list options, stages, robots, full schema JSON. Start with `bitrix24-dev-dictionary.md` |
 | [`supabase/`](./supabase) | Supabase Auth (login stays here) + the original edge functions, being replaced by `backend/` |
 
 ## Run the app on your phone

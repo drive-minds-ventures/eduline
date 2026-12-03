@@ -73,6 +73,10 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 | 9 Training centre | `training` | Tushig | Tables + route placeholders | Scope first |
 | 10 Chat | `chat` | Myangaa | Student conversation, messages, WebSocket, offline push | Staff inbox, assignment, attachments |
 
+## Bitrix24 contract
+
+`docs/bitrix-architecture/` is the source for every Bitrix fact the backend uses: field codes and their `crm.item` names (`fields.csv`), list option IDs (`enum-options.csv`), stage IDs and semantics (`stages.csv`), what robots do on each stage (`automation-robots.csv`), and the whole model (`portal-schema.json`). Read `bitrix24-dev-dictionary.md` first. The constants in `internal/bitrix/mapping.go` and the allowlist in `internal/bitrix/fields.go` must match it.
+
 ## Rules every module follows
 
 1. **Own record only.** Student handlers never take a student id from the URL; they use `auth.MustFrom(ctx).AccountID`. Guardians go through `guardians.CanRead`. Staff go through `/admin/v1`.

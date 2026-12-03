@@ -51,11 +51,11 @@ func (m *Module) Routes(r chi.Router) {
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleConsultant))
-		r.Get("/chat/conversations", httpx.NotImplemented("Myangaa"))                 // mine / unassigned, unread counts
+		r.Get("/chat/conversations", httpx.NotImplemented("Myangaa")) // mine / unassigned, unread counts
 		r.Get("/chat/conversations/{id}/messages", httpx.NotImplemented("Myangaa"))
-		r.Post("/chat/conversations/{id}/messages", httpx.NotImplemented("Myangaa"))   // use m.send
+		r.Post("/chat/conversations/{id}/messages", httpx.NotImplemented("Myangaa")) // use m.send
 		r.Post("/chat/conversations/{id}/assign", httpx.NotImplemented("Myangaa"))
-		r.Get("/chat/ws", httpx.NotImplemented("Myangaa"))                             // all my conversations
+		r.Get("/chat/ws", httpx.NotImplemented("Myangaa")) // all my conversations
 	})
 }
 

@@ -6,6 +6,9 @@
 //   - mapping.go: pipelines (C3/C5/C7/C9), SPA entity types (1038–1056), side-lane stages.
 //   - webhook.go: the outbound-event receiver (ONCRMDEALUPDATE…), which only enqueues a job.
 //
+// Contract: docs/bitrix-architecture/ (start with bitrix24-dev-dictionary.md; field codes in fields.csv,
+// list option ids in enum-options.csv, stage ids in stages.csv, robots in automation-robots.csv).
+//
 // The webhook URL is a password: never log it.
 package bitrix
 

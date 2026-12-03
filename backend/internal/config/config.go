@@ -38,11 +38,11 @@ type Config struct {
 	S3UseSSL    bool
 
 	// Push: "log" (dev) or "expo" (Expo Push Service → APNs/FCM).
-	PushDriver     string
-	ExpoPushToken  string
-	SentryDSN      string
-	CORSOrigins    []string
-	WorkerInline   bool // run the job worker inside the API process (dev, small deploys)
+	PushDriver    string
+	ExpoPushToken string
+	SentryDSN     string
+	CORSOrigins   []string
+	WorkerInline  bool // run the job worker inside the API process (dev, small deploys)
 }
 
 func Load() (Config, error) {

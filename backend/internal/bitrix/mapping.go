@@ -1,6 +1,7 @@
 package bitrix
 
-// Portal constants from frontend/docs/BITRIX24_FIELDS.md. Anything staff may want to change without a
+// Portal constants. Source of truth: docs/bitrix-architecture/ (stages.csv, portal-schema.json);
+// the app-facing view is frontend/docs/BITRIX24_FIELDS.md. Anything staff may want to change without a
 // deploy (stage → journey step, group → pipeline) lives in the database (app.stage_maps, app.groups);
 // these are the fixed facts of the portal.
 

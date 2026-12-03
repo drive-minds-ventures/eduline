@@ -1,0 +1,40 @@
+# Eduline — agent & developer guide
+
+Student journey app for Mongolian students heading to Korea. Read this first, then the guide for the part you touch.
+
+| Folder | What | Read |
+|---|---|---|
+| `frontend/` | Expo app (iOS, Android, web admin at `/admin`) | `frontend/AGENTS.md` |
+| `backend/` | Go API, Postgres migrations, Bitrix24 integration | `docs/ARCHITECTURE.md` |
+| `supabase/` | Supabase Auth + legacy edge functions (being replaced by `backend/`) | `README.md` |
+
+## Bitrix24 — the contract
+
+**Before reading or writing anything in Bitrix24 (fields, stages, pipelines, smart processes, robots), look it up in `docs/bitrix-architecture/`.** Don't guess field codes or stage IDs, and don't invent them from memory.
+
+| File | Use it for |
+|---|---|
+| `bitrix24-dev-dictionary.md` | Start here. How the portal is wired: REST rules (§2), the student journey (§3), pipelines and stages (§4), smart processes (§5), fields by entity (§6), automation (§7), gotchas (§9) |
+| `fields.csv` | One row per custom field: REST name, `crm.item` camelCase name, type, list id, and which robots/triggers touch it |
+| `enum-options.csv` | List options: numeric `option_id` for REST writes, `xml_id` for robot conditions |
+| `stages.csv` | Every stage ID with its name and semantics (process / success / failure) |
+| `automation-robots.csv` | Every robot step per stage: what it writes, its conditions, its targets. Check this before writing a field or moving a stage — robots fire on it |
+| `portal-schema.json` | The whole model in one machine-readable file (generate constants/tests from it) |
+
+`frontend/docs/BITRIX24_FIELDS.md` is the older (24 Nov) student-app view of the same portal: which fields the app may **Show / Collect**, and which are **Staff** or **Never**. The `bitrix-architecture` files say what exists; `BITRIX24_FIELDS.md` says what the app may expose. Where they disagree on facts (codes, stages), `bitrix-architecture` is newer.
+
+Rules that follow from it:
+
+- Only the backend talks to Bitrix24 (`backend/internal/bitrix`). The app never holds a webhook URL.
+- Every Bitrix record leaving the API goes through `bitrix.Filter` (the allowlist in `backend/internal/bitrix/fields.go`). Add a field there only after checking it in `fields.csv` and its App use in `BITRIX24_FIELDS.md`.
+- Never move a stage from the app. Set a field and let staff or a robot move it.
+- Test records in the live portal are named `test <your name>`; tell the team their IDs so staff can delete them.
+- The export zip behind these files holds real secrets. Never commit it; the files here have them masked as `***`.
+- When the portal changes, regenerate the folder from a fresh configuration export and update the "Built" date at the top of the dictionary.
+
+## Before committing
+
+```bash
+cd backend && go vet ./... && go test ./...
+cd frontend && npx tsc --noEmit && npx eslint .
+```

@@ -18,7 +18,9 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
-func NewError(status int, code, msg string) *Error { return &Error{Status: status, Code: code, Message: msg} }
+func NewError(status int, code, msg string) *Error {
+	return &Error{Status: status, Code: code, Message: msg}
+}
 
 var (
 	ErrUnauthorized = NewError(http.StatusUnauthorized, "unauthorized", "")
