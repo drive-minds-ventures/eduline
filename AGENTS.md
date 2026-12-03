@@ -31,9 +31,14 @@ Rules that follow from it:
 - The export zip behind these files holds real secrets. Never commit it; the files here have them masked as `***`.
 - When the portal changes, regenerate the folder from a fresh configuration export and update the "Built" date at the top of the dictionary.
 
+## Running it
+
+See the README: A = everything in Docker, B = app on a phone, C = API on your machine. Use the `make` targets in
+`backend/` (they load `backend/.env`); plain `go run ./cmd/eduline …` doesn't.
+
 ## Before committing
 
 ```bash
-cd backend && go vet ./... && go test ./...
-cd frontend && npx tsc --noEmit && npx eslint .
+(cd backend && go vet ./... && go test ./...)
+(cd frontend && npx tsc --noEmit && npx eslint .)
 ```

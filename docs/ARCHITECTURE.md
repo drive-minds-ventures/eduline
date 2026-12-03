@@ -16,7 +16,7 @@
    ├─ /webhooks/bitrix  outbound events → job queue
    ├─ Postgres (schema app.*)  — source of truth for app data + job queue
    ├─ Bitrix24 REST   — CRM source of truth (contacts, deals, SPA); rate-limited, cached, allowlisted
-   ├─ S3 storage      — presigned URLs (MinIO locally / R2 or S3)
+   ├─ S3 storage      — presigned URLs (provider not chosen yet; off until S3_ENDPOINT is set)
    └─ Expo Push       — APNs + FCM
 ```
 
@@ -89,15 +89,19 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 
 ## Running it locally
 
+Everything in Docker: `docker compose up --build` from the repo root (see README, "Run with Docker"). One side only: `docker compose up --build frontend` or `... backend`. Tests: `docker compose -f compose.test.yaml run --rm backend-test`.
+
+API on the host (faster Go edit loop):
+
 ```bash
 cd backend
 cp .env.example .env              # set AUTH_JWT_SECRET (openssl rand -hex 32) and the Bitrix values
-make up                           # Postgres + MinIO in Docker
+make up                           # Postgres in Docker
 make migrate
-go run ./cmd/eduline seed-demo    # demo students, password demo1234
+make seed                         # demo students, password demo1234
 make run                          # http://localhost:8080/docs
 make token id=<uuid> email=<email>              # an access token for curl
-go run ./cmd/eduline grant-staff <email> admin  # make a signed-up account the first admin
+make staff email=<email> role=admin            # make a signed-up account the first admin
 ```
 
 The app finds the local API by itself in development (the host running Metro, port 8080). Set `EXPO_PUBLIC_API_URL` in `frontend/.env` for anything else.

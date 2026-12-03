@@ -27,7 +27,7 @@ type Config struct {
 	BitrixCacheTTL    time.Duration
 	BitrixWriteEnable bool // false = never create contacts/deals (safe default outside prod)
 
-	// S3-compatible storage (MinIO locally, R2/S3 in production).
+	// S3-compatible storage (R2, S3…; off while S3_ENDPOINT is empty).
 	S3Endpoint  string
 	S3Region    string
 	S3Bucket    string
@@ -36,13 +36,15 @@ type Config struct {
 	S3UseSSL    bool
 
 	// Push: "log" (dev) or "expo" (Expo Push Service → APNs/FCM).
-	PushDriver    string
-	ExpoPushToken string
-	SentryDSN     string
-	MailDriver    string // "log" until an e-mail provider is chosen
-	MailFrom      string
-	CORSOrigins   []string
-	WorkerInline  bool // run the job worker inside the API process (dev, small deploys)
+	PushDriver     string
+	ExpoPushToken  string
+	SentryDSN      string
+	MailDriver     string // "log" until an e-mail provider is chosen
+	MailFrom       string
+	CORSOrigins    []string
+	WorkerInline   bool // run the job worker inside the API process (dev, small deploys)
+	MigrateOnStart bool // `serve` applies migrations first (Docker dev; run `migrate` as a release step in prod)
+	SeedDemo       bool // `serve` creates the demo students (never in prod)
 }
 
 func Load() (Config, error) {
@@ -71,6 +73,8 @@ func Load() (Config, error) {
 		SentryDSN:         os.Getenv("SENTRY_DSN"),
 		CORSOrigins:       split(get("CORS_ORIGINS", "*")),
 		WorkerInline:      get("WORKER_INLINE", "true") == "true",
+		MigrateOnStart:    get("MIGRATE_ON_START", "false") == "true",
+		SeedDemo:          get("SEED_DEMO", "false") == "true",
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
