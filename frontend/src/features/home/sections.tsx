@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Building2, Calendar, ChevronRight, Clock, Newspaper, Smartphone } from 'lucide-react-native';
+import { Building2, Calendar, ChartColumn, ChevronRight, Clock, Newspaper, Smartphone } from 'lucide-react-native';
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -30,7 +30,7 @@ export function HomeQuickActions({ user }: { user: User }) {
   return (
     <QuickActions>
       {quickActions.map((a) => (
-        <QuickActionTile key={a.label} icon={a.icon} label={a.label} bg={a.bg} fg={a.fg} onPress={() => openSoon(a.soonTitle)} />
+        <QuickActionTile key={a.label} icon={a.icon} label={a.label} bg={a.bg} fg={a.fg} onPress={() => (a.href ? router.navigate(a.href) : openSoon(a.soonTitle))} />
       ))}
     </QuickActions>
   );
@@ -104,6 +104,43 @@ function PromoBanner({
   );
 }
 
+/** TOPIK level test (language prep + training centre students). Not built yet. */
+function TopikTestBanner() {
+  return (
+    <PromoBanner
+      kicker="Удахгүй · TOPIK"
+      kickerColor={palette.purple}
+      title="TOPIK түвшин тогтоох тест"
+      body="Солонгос хэлний түвшнээ шалгаад тохирох анги, сургуулиа олоорой."
+      bodyColor="#3A2E5C"
+      tint={palette.purpleSoft}
+      onPress={() => openSoon('TOPIK түвшин тогтоох тест')}
+      right={<IconTile icon={ChartColumn} size={44} bg={palette.purple} fg={palette.white} iconSize={20} />}
+    />
+  );
+}
+
+/** KT partner offers (students heading to or living in Korea) → M42. */
+function KtBanner() {
+  return (
+    <PromoBanner
+      kicker="Хамтрагч · KT"
+      kickerColor={palette.navy}
+      title="Солонгос дугаар, утас түрээс"
+      body="Ирэхээсээ өмнө бэлдчихээрэй"
+      bodyColor="#3A4A6B"
+      tint={palette.blueSoft}
+      onPress={() => router.push('/partners/kt')}
+      right={
+        <View style={styles.ktRight}>
+          <IconTile icon={Smartphone} size={48} bg={palette.white} fg={palette.navy} iconSize={22} radius={14} />
+          <Icon icon={ChevronRight} size={20} color="primary" />
+        </View>
+      }
+    />
+  );
+}
+
 /* ───────────── Academy (M09) ───────────── */
 
 export function AcademySections({ user }: { user: User }) {
@@ -149,6 +186,8 @@ export function AcademySections({ user }: { user: User }) {
         onPress={() => openSoon('Уулзалт товлох')}
         right={<IconTile icon={Calendar} size={44} bg={palette.navy} fg={palette.white} iconSize={20} />}
       />
+
+      <TopikTestBanner />
 
       <NewsRow user={user} />
     </>
@@ -196,21 +235,9 @@ export function LanguageSections({ user }: { user: User }) {
         ))}
       </View>
 
-      <PromoBanner
-        kicker="Хамтрагч · KT"
-        kickerColor={palette.navy}
-        title="Солонгос дугаар, утас түрээс"
-        body="Ирэхээсээ өмнө бэлдчихээрэй"
-        bodyColor="#3A4A6B"
-        tint={palette.blueSoft}
-        onPress={() => openSoon('KT утас, дугаар')}
-        right={
-          <View style={styles.ktRight}>
-            <IconTile icon={Smartphone} size={48} bg={palette.white} fg={palette.navy} iconSize={22} radius={14} />
-            <Icon icon={ChevronRight} size={20} color="primary" />
-          </View>
-        }
-      />
+      <TopikTestBanner />
+
+      <KtBanner />
 
       <NewsRow user={user} />
     </>
@@ -254,6 +281,8 @@ export function HigherSections({ user }: { user: User }) {
         onPress={() => openSoon('Мэргэжлийн тест')}
         right={<Image source={mascots.language} style={{ height: 78, width: 70 }} resizeMode="contain" />}
       />
+
+      <KtBanner />
     </>
   );
 }

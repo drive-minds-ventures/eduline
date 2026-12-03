@@ -1,0 +1,199 @@
+openapi: 3.1.0
+info:
+  title: Eduline API
+  version: 0.1.0
+  description: |
+    Student app (/v1) and admin dashboard (/admin/v1) API. Bearer token = access token from POST /v1/auth/login (or /signup, /refresh).
+    Errors are always `{"error": {"code": "...", "message": "..."}}`. Routes answering 501 are planned but
+    not built yet — run `eduline routes` for the full list. Update this file in the same PR as the handler.
+servers:
+  - url: http://localhost:8080
+security:
+  - bearer: []
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties: { email: { type: string, format: email }, password: { type: string, minLength: 8, maxLength: 72 } }
+    Tokens:
+      type: object
+      properties:
+        accessToken: { type: string }
+        accessExpiresAt: { type: string, format: date-time }
+        refreshToken: { type: string }
+        refreshExpiresAt: { type: string, format: date-time }
+        accountId: { type: string, format: uuid }
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties: { code: { type: string }, message: { type: string } }
+    Profile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: ['', student, guardian, staff], description: "'' = no profile yet" }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        firstName: { type: string }
+        lastName: { type: string }
+        birthDate: { type: [string, 'null'], format: date }
+        group: { type: [string, 'null'], enum: [academy, language, higher, null] }
+        packageId: { type: [string, 'null'] }
+        applyFrom: { type: string, enum: [mn, kr] }
+        degree: { type: string, enum: [ba, ma, phd] }
+        bitrixStatus: { type: string }
+        isMinor: { type: boolean }
+paths:
+  /v1/auth/signup:
+    post:
+      summary: Create a student account (email + password); returns tokens
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Credentials' } } } }
+      responses:
+        '201': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }
+        '409': { description: email_exists }
+        '400': { description: invalid_email / weak_password }
+  /v1/auth/login:
+    post:
+      summary: Sign in; returns tokens
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Credentials' } } } }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }
+        '401': { description: invalid_credentials }
+        '429': { description: rate_limited }
+  /v1/auth/refresh:
+    post:
+      summary: Exchange a refresh token for a new pair (single use; reuse ends the sign-in)
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { refreshToken: { type: string } } } } } }
+      responses: { '200': { description: Tokens }, '401': { description: expired, revoked or reused } }
+  /v1/auth/logout:
+    post: { summary: End this sign-in, security: [], tags: [auth], responses: { '204': { description: done } } }
+  /v1/auth/password/forgot:
+    post:
+      summary: Send a 6-digit reset code by e-mail (always 202)
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string } } } } } }
+      responses: { '202': { description: sent if the account exists } }
+  /v1/auth/password/reset:
+    post:
+      summary: Set a new password with the code; signs out every device and returns tokens
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string }, code: { type: string }, password: { type: string } } } } } }
+      responses: { '200': { description: Tokens }, '400': { description: invalid_code / weak_password } }
+  /v1/auth/password:
+    post: { summary: Change password (signed in); signs out other devices, tags: [auth], responses: { '204': { description: changed }, '401': { description: wrong current password } } }
+  /healthz:
+    get: { summary: Liveness, security: [], responses: { '200': { description: ok } } }
+  /v1/groups:
+    get:
+      summary: Groups with their packages (public, for the group picker)
+      security: []
+      tags: [groups]
+      responses: { '200': { description: List of groups } }
+  /v1/me:
+    get:
+      summary: The caller's profile
+      tags: [accounts]
+      responses:
+        '200': { description: Profile, content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+    delete:
+      summary: Request account deletion (30-day grace period)
+      tags: [accounts]
+      responses: { '202': { description: Deletion scheduled } }
+  /v1/me/profile:
+    put:
+      summary: Create or update the student profile; queues the Bitrix link
+      tags: [accounts]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group]
+              properties:
+                firstName: { type: string }
+                lastName: { type: string }
+                phone: { type: string, example: '+97699112233' }
+                birthDate: { type: string, format: date }
+                group: { type: string, enum: [academy, language, higher] }
+                packageId: { type: string, format: uuid }
+                applyFrom: { type: string, enum: [mn, kr] }
+                degree: { type: string, enum: [ba, ma, phd] }
+      responses:
+        '200': { description: Profile, content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+  /v1/me/bitrix-link:
+    post:
+      summary: Link to Bitrix24 now (match contact by phone/email, else create; reuse or create the deal)
+      tags: [accounts]
+      responses: { '200': { description: '{status, contactId, dealId}' } }
+  /v1/me/consents:
+    get: { summary: Latest consent per kind, tags: [accounts], responses: { '200': { description: ok } } }
+    post: { summary: Record a consent decision (append-only), tags: [accounts], responses: { '201': { description: created } } }
+  /v1/application-status:
+    get:
+      summary: Live deal stage from Bitrix24 (allowlisted fields only)
+      tags: [journey]
+      responses: { '200': { description: '{linked, deal}' } }
+  /v1/schools:
+    get:
+      summary: Search schools
+      tags: [schools]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: degree, in: query, schema: { type: string } }
+        - { name: language, in: query, schema: { type: string } }
+        - { name: scholarship, in: query, schema: { type: boolean } }
+      responses: { '200': { description: '{items}' } }
+  /v1/schools/{slug}:
+    get:
+      tags: [schools]
+      parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+      responses: { '200': { description: School detail }, '404': { description: Not found } }
+  /v1/feed:
+    get:
+      summary: Blog/news/KT feed filtered by group and contract status
+      tags: [content]
+      parameters: [{ name: kind, in: query, schema: { type: string, enum: [blog, news, kt] } }]
+      responses: { '200': { description: '{items}' } }
+  /v1/devices:
+    put:
+      summary: Register an Expo push token for the caller
+      tags: [notifications]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { token: { type: string }, platform: { type: string, enum: [ios, android, web] } } }
+      responses: { '204': { description: saved } }
+  /v1/notifications:
+    get: { summary: Inbox (cursor paginated), tags: [notifications], responses: { '200': { description: '{items, nextCursor}' } } }
+  /v1/chat/messages:
+    get: { summary: My conversation's messages, tags: [chat], responses: { '200': { description: '{items}' } } }
+    post: { summary: Send a message to my consultant, tags: [chat], responses: { '201': { description: message } } }
+  /v1/chat/ws:
+    get: { summary: 'WebSocket: live messages (token via ?access_token=)', tags: [chat], responses: { '101': { description: upgrade } } }
+  /v1/uploads:
+    post:
+      summary: Presigned upload URL under the caller's own folder
+      tags: [files]
+      responses: { '200': { description: '{key, url}' } }
+  /webhooks/bitrix:
+    post:
+      summary: Bitrix24 outbound events (form-encoded, checked by auth[application_token])
+      security: []
+      tags: [bitrix]
+      responses: { '200': { description: queued } }
+  /admin/v1/me:
+    get: { summary: Staff identity and role, tags: [admin], responses: { '200': { description: ok }, '403': { description: not staff } } }

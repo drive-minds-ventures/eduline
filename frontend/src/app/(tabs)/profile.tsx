@@ -1,10 +1,10 @@
-import { LogOut, Repeat } from 'lucide-react-native';
-import { View } from 'react-native';
+import { LogOut, Repeat } from "lucide-react-native";
+import { View } from "react-native";
 
-import { demoAccounts } from '@/data/mock/users';
-import { useSession } from '@/state/session';
-import { groupThemes } from '@/theme';
-import { Avatar, Card, ListRow, Screen, Tag, Text } from '@/ui';
+import { demoAccounts } from "@/data/mock/users";
+import { useSession } from "@/state/session";
+import { groupThemes } from "@/theme";
+import { Avatar, Card, ListRow, Screen, Tag, Text } from "@/ui";
 
 /**
  * M45 — Профайл (full version in Phase 7).
@@ -21,12 +21,12 @@ export default function ProfileScreen() {
     <Screen inTabs>
       <Text variant="h1">Профайл</Text>
 
-      <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <Card style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
         <Avatar group={user.group} size={64} ring />
         <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="h4">{user.firstName || 'Шинэ хэрэглэгч'}</Text>
+          <Text variant="h4">{user.firstName || "Шинэ хэрэглэгч"}</Text>
           <Text variant="caption" color="textMuted">
-            {user.phone}
+            {user.phone || user.email}
           </Text>
           <Tag label={theme.title} tone="success" />
         </View>
@@ -37,23 +37,35 @@ export default function ProfileScreen() {
           Демо профайл солих
         </Text>
         <Card padding={0}>
-          {demoAccounts.map((a, i) => (
-            <ListRow
-              key={a.user.id}
-              icon={Repeat}
-              title={`${a.label} · ${a.user.firstName}`}
-              subtitle={groupThemes[a.user.group].description}
-              right={a.user.id === user.id ? <Tag label="Одоогийн" tone="primary" /> : undefined}
-              chevron={a.user.id !== user.id}
-              onPress={a.user.id === user.id ? undefined : () => signInDemo(a.user.id)}
-              divider={i < demoAccounts.length - 1}
-            />
-          ))}
+          {demoAccounts.map((a, i) => {
+            const current = a.email === user.email;
+            return (
+              <ListRow
+                key={a.user.id}
+                icon={Repeat}
+                title={`${a.label} · ${a.user.firstName}`}
+                subtitle={groupThemes[a.user.group].description}
+                right={
+                  current ? <Tag label="Одоогийн" tone="primary" /> : undefined
+                }
+                chevron={!current}
+                onPress={current ? undefined : () => void signInDemo(a.user.id)}
+                divider={i < demoAccounts.length - 1}
+              />
+            );
+          })}
         </Card>
       </View>
 
       <Card padding={0}>
-        <ListRow icon={LogOut} title="Гарах" destructive divider={false} chevron={false} onPress={signOut} />
+        <ListRow
+          icon={LogOut}
+          title="Гарах"
+          destructive
+          divider={false}
+          chevron={false}
+          onPress={signOut}
+        />
       </Card>
     </Screen>
   );

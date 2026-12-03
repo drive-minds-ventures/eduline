@@ -1,0 +1,149 @@
+// Package server wires modules into one router:
+//
+//	/healthz, /readyz          liveness / DB readiness
+//	/openapi.yaml, /docs        API contract + viewer
+//	/webhooks/bitrix            Bitrix24 outbound events (application_token)
+//	/v1/...                     app API (students, guardians); bearer token
+//	/admin/v1/...               admin dashboard API; bearer token + staff role
+package server
+
+import (
+	_ "embed"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
+
+	"github.com/drive-minds-ventures/eduline/backend/api"
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/accounts"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/authn"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/content"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/groups"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/guardians"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/journey"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/notifications"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/schools"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/staff"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/training"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+// module is what every package in internal/modules exposes.
+type module interface {
+	Routes(r chi.Router)      // under /v1, signed in
+	AdminRoutes(r chi.Router) // under /admin/v1, staff
+}
+
+type App struct {
+	Router http.Handler
+}
+
+// New builds every module, registers their job handlers on d.Jobs, and returns the router.
+func New(d *deps.Deps, verifier *auth.Verifier) *App {
+	notif := notifications.New(d)
+	jour := journey.New(d, notif)
+	acc := accounts.New(d)
+	grp := groups.New(d)
+	authMod := authn.New(d, verifier, d.Mail)
+
+	mods := []module{
+		authMod,
+		accountsAdapter{acc},
+		guardians.New(d, jour),
+		grp,
+		jour,
+		schools.New(d),
+		content.New(d),
+		notif,
+		chat.New(d, notif),
+		training.New(d),
+		staff.New(d),
+	}
+
+	acc.RegisterJobs(d.Jobs)
+	jour.RegisterJobs(d.Jobs)
+	notif.RegisterJobs(d.Jobs)
+
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID, middleware.RealIP, requestLogger, middleware.Recoverer, securityHeaders)
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins: d.Config.CORSOrigins,
+		AllowedMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowedHeaders: []string{"Authorization", "Content-Type"},
+		MaxAge:         300,
+	}))
+
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) }) //nolint:errcheck
+	r.Get("/readyz", httpx.H(func(w http.ResponseWriter, r *http.Request) error {
+		if err := d.DB.Ping(r.Context()); err != nil {
+			return httpx.NewError(http.StatusServiceUnavailable, "db_unavailable", "")
+		}
+		return httpx.OK(w, map[string]any{"ok": true, "bitrix": d.Bitrix.Configured()})
+	}))
+	r.Get("/openapi.yaml", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml")
+		w.Write(api.OpenAPI) //nolint:errcheck
+	})
+	r.Get("/docs", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(docsHTML)) //nolint:errcheck
+	})
+
+	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs))
+
+	r.Route("/v1", func(r chi.Router) {
+		authMod.PublicRoutes(r)
+		grp.PublicRoutes(r)
+		r.Group(func(r chi.Router) {
+			r.Use(auth.Middleware(verifier, d.DB))
+			for _, m := range mods {
+				m.Routes(r)
+			}
+		})
+	})
+
+	r.Route("/admin/v1", func(r chi.Router) {
+		r.Use(auth.Middleware(verifier, d.DB), auth.RequireStaff())
+		for _, m := range mods {
+			m.AdminRoutes(r)
+		}
+	})
+
+	return &App{Router: r}
+}
+
+// accounts has no admin routes of its own (staff read students through modules/staff).
+type accountsAdapter struct{ *accounts.Module }
+
+func (accountsAdapter) AdminRoutes(chi.Router) {}
+
+func requestLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(ww, r)
+		slog.Info("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
+			"ms", time.Since(start).Milliseconds(), "req", middleware.GetReqID(r.Context()))
+	})
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+const docsHTML = `<!doctype html><html><head><meta charset="utf-8"><title>Eduline API</title></head>
+<body><script id="api-reference" data-url="/openapi.yaml"></script>
+<script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script></body></html>`

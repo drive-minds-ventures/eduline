@@ -1,0 +1,483 @@
+// Package authn — Module 1 (sign-up, login, password reset): this API is the identity provider.
+// Owner: Myangaa.
+//
+//	POST /v1/auth/signup            {email, password}            → tokens   (creates a student account)
+//	POST /v1/auth/login             {email, password}            → tokens
+//	POST /v1/auth/refresh           {refreshToken}               → tokens   (rotates; reuse revokes the sign-in)
+//	POST /v1/auth/logout            {refreshToken}               → 204
+//	POST /v1/auth/password/forgot   {email}                      → 202 always (no account enumeration)
+//	POST /v1/auth/password/reset    {email, code, password}      → tokens
+//	POST /v1/auth/password          {currentPassword, password}  → 204 (signed in; signs out other devices)
+//
+// Access token: HS256 JWT, 15 min. Refresh token: 32 random bytes, 30 days, stored hashed, single use.
+// Passwords: bcrypt (cost 12), min 8 chars with a digit (same rule as the app).
+package authn
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"fmt"
+	"math/big"
+	"net"
+	"net/http"
+	"net/mail"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/time/rate"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	mailer "github.com/drive-minds-ventures/eduline/backend/internal/platform/mail"
+)
+
+const (
+	refreshTTL = 30 * 24 * time.Hour
+	codeTTL    = 15 * time.Minute
+	maxCodeTry = 5
+	bcryptCost = 12
+)
+
+type Module struct {
+	d        *deps.Deps
+	verifier *auth.Verifier
+	mail     mailer.Sender
+	limiter  *ipLimiter
+	// dummyHash keeps login timing the same whether or not the e-mail exists.
+	dummyHash []byte
+}
+
+func New(d *deps.Deps, v *auth.Verifier, m mailer.Sender) *Module {
+	h, _ := bcrypt.GenerateFromPassword([]byte("not-a-real-password-1"), bcryptCost)
+	return &Module{d: d, verifier: v, mail: m, limiter: newIPLimiter(rate.Every(3*time.Second), 20), dummyHash: h}
+}
+
+// PublicRoutes need no token. Mounted under /v1.
+func (m *Module) PublicRoutes(r chi.Router) {
+	r.Route("/auth", func(r chi.Router) {
+		r.Use(m.limiter.middleware)
+		r.Post("/signup", httpx.H(m.signup))
+		r.Post("/login", httpx.H(m.login))
+		r.Post("/refresh", httpx.H(m.refresh))
+		r.Post("/logout", httpx.H(m.logout))
+		r.Post("/password/forgot", httpx.H(m.forgot))
+		r.Post("/password/reset", httpx.H(m.reset))
+	})
+}
+
+// Routes need a token. Mounted under /v1.
+func (m *Module) Routes(r chi.Router) {
+	r.Post("/auth/password", httpx.H(m.changePassword))
+}
+
+func (m *Module) AdminRoutes(chi.Router) {}
+
+/* ───────────── Handlers ───────────── */
+
+type Tokens struct {
+	AccessToken      string    `json:"accessToken"`
+	AccessExpiresAt  time.Time `json:"accessExpiresAt"`
+	RefreshToken     string    `json:"refreshToken"`
+	RefreshExpiresAt time.Time `json:"refreshExpiresAt"`
+	AccountID        string    `json:"accountId"`
+}
+
+type credentialsIn struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+var (
+	errInvalidCredentials = httpx.NewError(http.StatusUnauthorized, "invalid_credentials", "")
+	errEmailExists        = httpx.NewError(http.StatusConflict, "email_exists", "")
+	errInvalidCode        = httpx.NewError(http.StatusBadRequest, "invalid_code", "")
+)
+
+func (m *Module) signup(w http.ResponseWriter, r *http.Request) error {
+	var in credentialsIn
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	email, err := normalizeEmail(in.Email)
+	if err != nil {
+		return err
+	}
+	if err := checkPassword(in.Password); err != nil {
+		return err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcryptCost)
+	if err != nil {
+		return err
+	}
+	id := uuid.NewString()
+	tx, err := m.d.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context()) //nolint:errcheck
+	tag, err := tx.Exec(r.Context(), `insert into app.accounts (id, kind, email) values ($1, 'student', $2) on conflict do nothing`, id, email)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return errEmailExists
+	}
+	if _, err := tx.Exec(r.Context(), `insert into app.credentials (account_id, password_hash) values ($1, $2)`, id, string(hash)); err != nil {
+		return err
+	}
+	toks, err := m.issue(r.Context(), tx, id, email, uuid.New(), r.UserAgent())
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusCreated, toks)
+}
+
+func (m *Module) login(w http.ResponseWriter, r *http.Request) error {
+	var in credentialsIn
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	var id, hash string
+	err := m.d.DB.QueryRow(r.Context(), `
+		select a.id, c.password_hash from app.accounts a join app.credentials c on c.account_id = a.id
+		where lower(a.email) = $1 and a.deleted_at is null`, email).Scan(&id, &hash)
+	if db.IsNoRows(err) {
+		_ = bcrypt.CompareHashAndPassword(m.dummyHash, []byte(in.Password))
+		return errInvalidCredentials
+	}
+	if err != nil {
+		return err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
+		return errInvalidCredentials
+	}
+	toks, err := m.issue(r.Context(), m.d.DB, id, email, uuid.New(), r.UserAgent())
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, toks)
+}
+
+func (m *Module) refresh(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		RefreshToken string `json:"refreshToken"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	tx, err := m.d.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context()) //nolint:errcheck
+
+	var (
+		tokID, accountID, email string
+		family                  uuid.UUID
+		revoked                 *time.Time
+		expires                 time.Time
+	)
+	err = tx.QueryRow(r.Context(), `
+		select t.id, t.account_id, t.family, t.revoked_at, t.expires_at, coalesce(a.email, '')
+		from app.refresh_tokens t join app.accounts a on a.id = t.account_id
+		where t.token_hash = $1 and a.deleted_at is null for update of t`, hashToken(in.RefreshToken)).
+		Scan(&tokID, &accountID, &family, &revoked, &expires, &email)
+	if db.IsNoRows(err) {
+		return httpx.ErrUnauthorized
+	}
+	if err != nil {
+		return err
+	}
+	if revoked != nil {
+		// A used token came back: it was stolen or replayed. End that whole sign-in.
+		if _, err := tx.Exec(r.Context(), `update app.refresh_tokens set revoked_at = now() where family = $1 and revoked_at is null`, family); err != nil {
+			return err
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			return err
+		}
+		return httpx.ErrUnauthorized
+	}
+	if time.Now().After(expires) {
+		return httpx.ErrUnauthorized
+	}
+	if _, err := tx.Exec(r.Context(), `update app.refresh_tokens set revoked_at = now() where id = $1`, tokID); err != nil {
+		return err
+	}
+	toks, err := m.issue(r.Context(), tx, accountID, email, family, r.UserAgent())
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
+	return httpx.OK(w, toks)
+}
+
+func (m *Module) logout(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		RefreshToken string `json:"refreshToken"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	_, err := m.d.DB.Exec(r.Context(), `
+		update app.refresh_tokens set revoked_at = now()
+		where family = (select family from app.refresh_tokens where token_hash = $1) and revoked_at is null`,
+		hashToken(in.RefreshToken))
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusNoContent, nil)
+}
+
+func (m *Module) forgot(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Email string `json:"email"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	var id string
+	err := m.d.DB.QueryRow(r.Context(), `select id from app.accounts where lower(email) = $1 and deleted_at is null`, email).Scan(&id)
+	if err == nil {
+		code := sixDigits()
+		if _, err := m.d.DB.Exec(r.Context(), `
+			insert into app.auth_codes (account_id, purpose, code_hash, expires_at) values ($1, 'password_reset', $2, $3)`,
+			id, hashToken(code), time.Now().Add(codeTTL)); err != nil {
+			return err
+		}
+		if err := m.mail.Send(r.Context(), mailer.Message{
+			To:      email,
+			Subject: "Eduline: нууц үг сэргээх код",
+			Text:    fmt.Sprintf("Таны нууц үг сэргээх код: %s\nКод 15 минутын дараа хүчингүй болно.", code),
+		}); err != nil {
+			return err
+		}
+	} else if !db.IsNoRows(err) {
+		return err
+	}
+	// Same answer whether or not the account exists.
+	return httpx.JSON(w, http.StatusAccepted, map[string]string{"status": "sent_if_exists"})
+}
+
+func (m *Module) reset(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Email    string `json:"email"`
+		Code     string `json:"code"`
+		Password string `json:"password"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if err := checkPassword(in.Password); err != nil {
+		return err
+	}
+	email := strings.ToLower(strings.TrimSpace(in.Email))
+	tx, err := m.d.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context()) //nolint:errcheck
+
+	var (
+		codeID    int64
+		accountID string
+		codeHash  []byte
+		attempts  int
+	)
+	err = tx.QueryRow(r.Context(), `
+		select c.id, c.account_id, c.code_hash, c.attempts from app.auth_codes c
+		join app.accounts a on a.id = c.account_id
+		where lower(a.email) = $1 and a.deleted_at is null and c.purpose = 'password_reset'
+		  and c.used_at is null and c.expires_at > now()
+		order by c.created_at desc limit 1 for update of c`, email).Scan(&codeID, &accountID, &codeHash, &attempts)
+	if db.IsNoRows(err) {
+		return errInvalidCode
+	}
+	if err != nil {
+		return err
+	}
+	if attempts >= maxCodeTry {
+		return errInvalidCode
+	}
+	if subtle.ConstantTimeCompare(codeHash, hashToken(strings.TrimSpace(in.Code))) != 1 {
+		if _, err := tx.Exec(r.Context(), `update app.auth_codes set attempts = attempts + 1 where id = $1`, codeID); err != nil {
+			return err
+		}
+		if err := tx.Commit(r.Context()); err != nil {
+			return err
+		}
+		return errInvalidCode
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcryptCost)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(r.Context(), `update app.auth_codes set used_at = now() where id = $1`, codeID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(r.Context(), `
+		insert into app.credentials (account_id, password_hash) values ($1, $2)
+		on conflict (account_id) do update set password_hash = excluded.password_hash, updated_at = now()`,
+		accountID, string(hash)); err != nil {
+		return err
+	}
+	// A reset signs out every device.
+	if _, err := tx.Exec(r.Context(), `update app.refresh_tokens set revoked_at = now() where account_id = $1 and revoked_at is null`, accountID); err != nil {
+		return err
+	}
+	toks, err := m.issue(r.Context(), tx, accountID, email, uuid.New(), r.UserAgent())
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
+	return httpx.OK(w, toks)
+}
+
+func (m *Module) changePassword(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	var in struct {
+		CurrentPassword string `json:"currentPassword"`
+		Password        string `json:"password"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if err := checkPassword(in.Password); err != nil {
+		return err
+	}
+	var hash string
+	if err := m.d.DB.QueryRow(r.Context(), `select password_hash from app.credentials where account_id = $1`, p.AccountID).Scan(&hash); err != nil {
+		return errInvalidCredentials
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.CurrentPassword)) != nil {
+		return errInvalidCredentials
+	}
+	newHash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcryptCost)
+	if err != nil {
+		return err
+	}
+	if _, err := m.d.DB.Exec(r.Context(), `update app.credentials set password_hash = $2, updated_at = now() where account_id = $1`, p.AccountID, string(newHash)); err != nil {
+		return err
+	}
+	// Other devices sign in again; this one keeps its tokens until refresh (then it must log in again too).
+	if _, err := m.d.DB.Exec(r.Context(), `update app.refresh_tokens set revoked_at = now() where account_id = $1 and revoked_at is null`, p.AccountID); err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusNoContent, nil)
+}
+
+/* ───────────── Helpers ───────────── */
+
+// rowQuerier is the pool or a pgx.Tx.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// issue creates an access token and a new refresh token in the given family.
+func (m *Module) issue(ctx context.Context, q rowQuerier, accountID, email string, family uuid.UUID, ua string) (Tokens, error) {
+	access, accessExp, err := m.verifier.Issue(accountID, email, auth.AccessTTL)
+	if err != nil {
+		return Tokens{}, err
+	}
+	refresh := randomToken()
+	refreshExp := time.Now().Add(refreshTTL)
+	var id string
+	if err := q.QueryRow(ctx, `
+		insert into app.refresh_tokens (account_id, family, token_hash, expires_at, user_agent)
+		values ($1, $2, $3, $4, left($5, 300)) returning id`, accountID, family, hashToken(refresh), refreshExp, ua).Scan(&id); err != nil {
+		return Tokens{}, err
+	}
+	return Tokens{AccessToken: access, AccessExpiresAt: accessExp, RefreshToken: refresh, RefreshExpiresAt: refreshExp, AccountID: accountID}, nil
+}
+
+func normalizeEmail(s string) (string, error) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	addr, err := mail.ParseAddress(s)
+	if err != nil || addr.Address != s || len(s) > 254 {
+		return "", httpx.NewError(http.StatusBadRequest, "invalid_email", "")
+	}
+	return s, nil
+}
+
+func checkPassword(pw string) error {
+	hasDigit := strings.IndexFunc(pw, unicode.IsDigit) >= 0
+	if len([]rune(pw)) < 8 || !hasDigit || len(pw) > 72 { // bcrypt only uses the first 72 bytes
+		return httpx.NewError(http.StatusBadRequest, "weak_password", "8–72 characters with at least one digit")
+	}
+	return nil
+}
+
+func randomToken() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func hashToken(t string) []byte {
+	h := sha256.Sum256([]byte(t))
+	return h[:]
+}
+
+func sixDigits() string {
+	n, _ := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	return fmt.Sprintf("%06d", n.Int64())
+}
+
+/* ───────────── Per-IP rate limit for /auth ───────────── */
+
+// ipLimiter: in-memory token bucket per client IP (20 burst, then 1 every 3s). Fine for one instance;
+// behind several instances move it to the load balancer or Postgres.
+type ipLimiter struct {
+	mu    sync.Mutex
+	every rate.Limit
+	burst int
+	ips   map[string]*rate.Limiter
+}
+
+func newIPLimiter(every rate.Limit, burst int) *ipLimiter {
+	return &ipLimiter{every: every, burst: burst, ips: map[string]*rate.Limiter{}}
+}
+
+func (l *ipLimiter) middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			ip = r.RemoteAddr
+		}
+		l.mu.Lock()
+		lim, ok := l.ips[ip]
+		if !ok {
+			if len(l.ips) > 100_000 { // crude memory cap
+				l.ips = map[string]*rate.Limiter{}
+			}
+			lim = rate.NewLimiter(l.every, l.burst)
+			l.ips[ip] = lim
+		}
+		l.mu.Unlock()
+		if !lim.Allow() {
+			httpx.WriteError(w, r, httpx.NewError(http.StatusTooManyRequests, "rate_limited", ""))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

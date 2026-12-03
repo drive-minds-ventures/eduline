@@ -16,7 +16,8 @@ const degrees: { value: Degree; label: string }[] = [
 
 /**
  * M07 — Бүлгээ сонгох. The choice drives home, schools, journey steps and forms.
- * M08 (Танилцъя) is skipped for now, so this completes registration.
+ * M08 (Танилцъя) is skipped for now, so this completes registration: it creates the Eduline account
+ * and the `bitrix-link` edge function links it to a Bitrix24 contact and a new deal.
  */
 export default function ChooseGroupScreen() {
   const completeSignUp = useSession((s) => s.completeSignUp);
@@ -24,6 +25,20 @@ export default function ChooseGroupScreen() {
   const [group, setGroup] = useState<Group>('higher');
   const [applyFrom, setApplyFrom] = useState<ApplyFrom>('mn');
   const [degree, setDegree] = useState<Degree>('ba');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const submit = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    const message = await completeSignUp({ group, applyFrom, degree });
+    // On success the layout redirects home and this screen unmounts.
+    if (message) {
+      setBusy(false);
+      setError(message);
+    }
+  };
 
   // Clears the sign-up draft; the (onboarding) layout then redirects to welcome.
   const cancel = () => signOut();
@@ -46,7 +61,12 @@ export default function ChooseGroupScreen() {
               Дараа нь Профайл хэсгээс сольж болно
             </Text>
           </View>
-          <Button label="Үргэлжлүүлэх" iconRight={ArrowRight} onPress={() => completeSignUp({ group, applyFrom, degree })} />
+          {error && (
+            <Text variant="body" color={palette.redDeep} align="center" accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          )}
+          <Button label="Үргэлжлүүлэх" iconRight={ArrowRight} loading={busy} onPress={submit} />
         </>
       }>
       <View style={{ gap: 6 }}>

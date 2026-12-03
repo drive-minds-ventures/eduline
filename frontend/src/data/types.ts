@@ -11,6 +11,8 @@ export type User = {
   id: string;
   /** May be empty — M08 (name/profile) is skipped for now. */
   firstName: string;
+  /** Овог. Empty for demo profiles and accounts made before it was asked. */
+  lastName?: string;
   /** "2006.04.12" — prefilled into step 3 when known. */
   birthDate?: string;
   phone: string;
@@ -26,11 +28,23 @@ export type User = {
   choice?: Choice;
   unreadMessages: number;
   unreadNotifications: boolean;
+  email?: string;
+  /** Set for real accounts; demo profiles leave it out. */
+  account?: StudentAccount;
+};
+
+/** Link between the Eduline account and Bitrix24 (see docs/BITRIX24_FIELDS.md). */
+export type StudentAccount = {
+  bitrixContactId: number | null;
+  bitrixDealId: number | null;
+  /** pending · matched (existing contact) · created (new contact) · skipped (Bitrix not configured) · error */
+  bitrixStatus: 'pending' | 'matched' | 'created' | 'skipped' | 'error';
 };
 
 export type DemoAccount = {
   user: User;
-  /** Demo-only credentials — not real accounts. */
+  /** Login of the demo account (created by `eduline seed-demo` in backend/). */
+  email: string;
   password: string;
   /** Short label for the login screen picker. */
   label: string;

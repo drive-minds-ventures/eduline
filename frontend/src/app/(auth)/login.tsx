@@ -7,15 +7,33 @@ import { useSession } from '@/state/session';
 import { colors, groupThemes, palette, radius } from '@/theme';
 import { Avatar, Button, Logo, Mascot, Screen, Text, TextField } from '@/ui';
 
-/** M04 — Нэвтрэх, plus a demo-profile picker (not in the mockup) for quick switching during demos. */
+/** M04 — Нэвтрэх (email + password via the Eduline API while there is no SMS), plus a demo-profile picker (not in the mockup) for quick switching during demos. */
 export default function LoginScreen() {
   const signIn = useSession((s) => s.signIn);
   const signInDemo = useSession((s) => s.signInDemo);
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [demoBusy, setDemoBusy] = useState<string>();
 
-  const submit = () => setError(signIn(phone, password) ?? undefined);
+  const pickDemo = async (userId: string) => {
+    if (demoBusy) return;
+    setDemoBusy(userId);
+    setError(undefined);
+    const message = await signInDemo(userId);
+    // On success the (auth) layout redirects home.
+    setDemoBusy(undefined);
+    if (message) setError(message);
+  };
+
+  const submit = async () => {
+    if (busy || !email || !password) return;
+    setBusy(true);
+    const message = await signIn(email, password);
+    setBusy(false);
+    setError(message ?? undefined);
+  };
 
   return (
     <Screen
@@ -24,7 +42,7 @@ export default function LoginScreen() {
       gap={20}
       footer={
         <>
-          <Button label="Нэвтрэх" onPress={submit} disabled={!phone || !password} />
+          <Button label="Нэвтрэх" onPress={submit} loading={busy} disabled={!email || !password} />
           <Text variant="body" color="textMuted" align="center">
             Шинэ хэрэглэгч үү?{' '}
             <Text variant="bodyBold" color="link" onPress={() => router.replace('/sign-up')}>
@@ -48,13 +66,15 @@ export default function LoginScreen() {
       </View>
 
       <TextField
-        label="Утасны дугаар"
-        placeholder="+976 9911 2233"
-        keyboardType="phone-pad"
-        textContentType="telephoneNumber"
-        value={phone}
+        label="Имэйл"
+        placeholder="ner@gmail.com"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        autoComplete="email"
+        autoCapitalize="none"
+        value={email}
         onChangeText={(t) => {
-          setPhone(t);
+          setEmail(t);
           setError(undefined);
         }}
       />
@@ -89,8 +109,14 @@ export default function LoginScreen() {
               key={a.user.id}
               accessibilityRole="button"
               accessibilityLabel={`${a.label} демо профайлаар нэвтрэх`}
-              onPress={() => signInDemo(a.user.id)}
-              style={({ pressed }) => [styles.demoCard, { backgroundColor: groupThemes[a.user.group].soft }, pressed && { opacity: 0.8 }]}>
+              accessibilityState={{ busy: demoBusy === a.user.id, disabled: !!demoBusy }}
+              disabled={!!demoBusy}
+              onPress={() => pickDemo(a.user.id)}
+              style={({ pressed }) => [
+                styles.demoCard,
+                { backgroundColor: groupThemes[a.user.group].soft },
+                (pressed || demoBusy === a.user.id) && { opacity: 0.6 },
+              ]}>
               <Avatar group={a.user.group} size={40} bg={palette.white} />
               <Text variant="smallStrong" color="primary" align="center" numberOfLines={2}>
                 {a.label}

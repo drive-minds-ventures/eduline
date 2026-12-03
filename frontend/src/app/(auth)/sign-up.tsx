@@ -9,10 +9,17 @@ import { useSession } from '@/state/session';
 import { Button, PasswordStrength, Screen, ScreenHeader, SegmentedControl, Text, TextField } from '@/ui';
 
 const phoneLength: Record<PhoneCountry, number> = { mn: 8, kr: 10 };
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** M02 — Бүртгүүлэх */
+/**
+ * M02 — Бүртгүүлэх. Email + password create the Eduline account (on choose-group).
+ * The phone is optional for now and not verified (no SMS provider yet); it is used to match the Bitrix24 contact.
+ * Last name and name are not on the artboard; they are added because Bitrix24 contacts need them.
+ */
 export default function SignUpScreen() {
   const startSignUp = useSession((s) => s.startSignUp);
+  const [lastName, setLastName] = useState('');
+  const [firstName, setFirstName] = useState('');
   const [country, setCountry] = useState<PhoneCountry>('mn');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -20,14 +27,18 @@ export default function SignUpScreen() {
   const [submitted, setSubmitted] = useState(false);
 
   const digits = phone.replace(/\D/g, '');
-  const phoneError = digits.length < phoneLength[country] ? 'Утасны дугаараа бүтэн оруулна уу' : undefined;
+  const lastNameError = !lastName.trim() ? 'Овгоо оруулна уу' : undefined;
+  const nameError = !firstName.trim() ? 'Нэрээ оруулна уу' : undefined;
+  const emailError = !emailPattern.test(email.trim()) ? 'Имэйл хаягаа зөв оруулна уу' : undefined;
+  const phoneError = digits && digits.length < phoneLength[country] ? 'Утасны дугаараа бүтэн оруулна уу' : undefined;
   const passwordError = !isValidPassword(password) ? '8-аас дээш тэмдэгт, нэг тоо агуулсан байх' : undefined;
 
   const submit = () => {
     setSubmitted(true);
-    if (phoneError || passwordError) return;
-    startSignUp({ country, phone: digits, email: email || undefined });
-    router.push('/verify');
+    if (lastNameError || nameError || emailError || phoneError || passwordError) return;
+    startSignUp({ lastName: lastName.trim(), firstName: firstName.trim(), email: email.trim(), password, country, phone: digits });
+    // Demo: the SMS step is only shown when a phone was entered (no SMS is sent yet).
+    router.push(digits ? '/verify' : '/consent');
   };
 
   return (
@@ -38,7 +49,7 @@ export default function SignUpScreen() {
       header={<ScreenHeader onBack={() => goBack('/welcome')} padding={24} />}
       footer={
         <>
-          <Button label="Код авах" onPress={submit} />
+          <Button label={digits ? 'Код авах' : 'Үргэлжлүүлэх'} onPress={submit} />
           <Text variant="body" color="textMuted" align="center">
             Бүртгэлтэй юу?{' '}
             <Text variant="bodyBold" color="link" onPress={() => router.replace('/login')}>
@@ -50,9 +61,39 @@ export default function SignUpScreen() {
       <View style={{ gap: 8 }}>
         <Text variant="display">Бүртгэл үүсгэх</Text>
         <Text variant="bodyLg" color="textMuted">
-          Утасны дугаараар бүртгүүлнэ. Баталгаажуулах код SMS-ээр очно.
+          Имэйлээр бүртгүүлнэ. Утасны дугаараар таны мэдээллийг Eduline-ий зөвлөхтэй холбоно.
         </Text>
       </View>
+
+      <TextField
+        label="Овог"
+        placeholder="Батболд"
+        textContentType="familyName"
+        autoComplete="family-name"
+        value={lastName}
+        onChangeText={setLastName}
+        error={submitted ? lastNameError : undefined}
+      />
+      <TextField
+        label="Нэр"
+        placeholder="Анужин"
+        textContentType="givenName"
+        autoComplete="given-name"
+        value={firstName}
+        onChangeText={setFirstName}
+        error={submitted ? nameError : undefined}
+      />
+      <TextField
+        label="Имэйл"
+        placeholder="ner@gmail.com"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        autoComplete="email"
+        autoCapitalize="none"
+        value={email}
+        onChangeText={setEmail}
+        error={submitted ? emailError : undefined}
+      />
 
       <View style={{ gap: 8 }}>
         <Text variant="label">Та одоо хаана байна?</Text>
@@ -69,6 +110,7 @@ export default function SignUpScreen() {
 
       <TextField
         label="Утасны дугаар"
+        optional
         prefix={country === 'mn' ? '+976' : '+82'}
         placeholder={country === 'mn' ? '9911 2233' : '10 1234 5678'}
         keyboardType="phone-pad"
@@ -76,15 +118,6 @@ export default function SignUpScreen() {
         value={phone}
         onChangeText={setPhone}
         error={submitted ? phoneError : undefined}
-      />
-      <TextField
-        label="Имэйл"
-        optional
-        placeholder="ner@gmail.com"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        value={email}
-        onChangeText={setEmail}
       />
       <View style={{ gap: 8 }}>
         <TextField

@@ -1,0 +1,118 @@
+# Eduline architecture
+
+3 Dec 2026. How the app, the API, Postgres and Bitrix24 fit together, and where each module's code goes.
+
+## The short version
+
+```
+ Expo app (iOS / Android / web admin)
+   │  lib/auth.ts    → access + refresh tokens (AsyncStorage), refresh on expiry
+   │  lib/api.ts     → every call, bearer access token. No DB or Bitrix access from the app
+   ▼
+ Go API  (backend/, one binary: serve | worker | migrate)
+   ├─ /v1/auth/...    sign-up, login, refresh, logout, password reset (public, rate-limited)
+   ├─ /v1/...         students + guardians
+   ├─ /admin/v1/...   staff (role from app.staff_members)
+   ├─ /webhooks/bitrix  outbound events → job queue
+   ├─ Postgres (schema app.*)  — source of truth for app data + job queue
+   ├─ Bitrix24 REST   — CRM source of truth (contacts, deals, SPA); rate-limited, cached, allowlisted
+   ├─ S3 storage      — presigned URLs (MinIO locally / R2 or S3)
+   └─ Expo Push       — APNs + FCM
+```
+
+**Decisions**
+
+| Question | Decision | Why |
+|---|---|---|
+| Server | Go modular monolith (`backend/`) | One deployable, one DB, module packages with owners. Split later only if a module needs it |
+| Database | Postgres 17, schema `app` | Local Docker for now; production host is still open (any managed Postgres works). Only the API connects to it |
+| Auth | Our own, in `modules/authn` | bcrypt passwords; 15-min HS256 access JWT + 30-day single-use refresh token (stored hashed; reuse revokes the sign-in); 6-digit reset codes (hashed, 15 min, 5 tries). Roles live in our tables, not in the token |
+| Bitrix | Only the API calls it. Writes off by default (`BITRIX_WRITE_ENABLED`) | Robots fire on writes. Field allowlist in `internal/bitrix/fields.go` |
+| Background work | Postgres job table (`app.jobs`, SKIP LOCKED) | Retries without Redis. Bitrix events, Bitrix link, push, deletion |
+| Push | Expo Push Service | The app is Expo; EAS holds the APNs key and FCM credentials |
+| Chat | Postgres + WebSocket, consultant answers in the admin UI | Single instance now; LISTEN/NOTIFY when we run more than one |
+| Admin UI | Inside the Expo app at `/admin`, used on web | One codebase, one design system, one API client. Server enforces staff roles |
+| API docs | `backend/api/openapi.yaml`, served at `/docs` | Update it in the same PR as the handler |
+| Supabase | Removed from the repo (3 Dec 2026) | Its edge functions are ported (`accounts/bitrixlink.go`, `journey`), auth is ours. The hosted project still exists; shut it down once nothing needs its data |
+
+## Repository layout
+
+```
+backend/
+  cmd/eduline/main.go          serve | worker | migrate | routes | devtoken | grant-staff
+  api/openapi.yaml             API contract
+  migrations/*.sql             goose migrations (embedded in the binary)
+  internal/
+    config/                    env vars (.env.example lists them)
+    server/server.go           router: mounts every module's Routes + AdminRoutes
+    platform/
+      auth/                    JWT verify, Principal, RequireKind / RequireStaff
+      db/  httpx/  jobs/  push/  storage/  deps/
+    bitrix/                    client (retries, rate limit, cache), fields allowlist, mapping, webhook
+    modules/                   one package per module (below)
+frontend/
+  src/lib/api.ts               API client
+  src/app/admin/               admin dashboard screens (web)
+.github/workflows/ci.yml       go vet/test/build + migrations, tsc + eslint
+```
+
+## Modules
+
+Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRoutes(r)` (under `/admin/v1`, staff). Unbuilt routes answer `501 not_implemented` with the owner's name, so the whole contract is visible today: `make routes`.
+
+| Module | Package | Owner | Built now | Next |
+|---|---|---|---|---|
+| 0 Platform | `platform/*`, `bitrix`, `server` | Bel + Myangaa | Auth middleware, roles, DB, migrations, jobs, storage, push, Bitrix client + webhook receiver, CI, Docker | Sentry, staging/prod deploy, Bitrix field map from `portal.generated.json` |
+| 1 Sign-up & Bitrix match | `authn`, `accounts` | Myangaa | Sign-up, login, refresh, logout, password reset/change; `GET /me`, `PUT /me/profile`, Bitrix link, consents, `DELETE /me` | E-mail/SMS provider (codes only go to the log today), phone OTP, wire the reset screen, link only after a package is picked, purge job, access tests |
+| 2 Guardians | `guardians` | Murun | Under-18 wall check, guardian read access check, child status | Invites, link CRUD, Bitrix company write |
+| 3 Groups & home | `groups` | Bel | `GET /groups` (public) | Admin edit, `/home`, real package names (16 Jan) |
+| 5 Journey | `journey` | Bel | `/application-status` (ported), Bitrix event → notification | `/journey` from `app.stage_maps`, per-school `/applications` (SPA), stage-map admin |
+| Schools | `schools` | Cyber | Search + filters, detail | Admin editor, media, data import |
+| 6 Content | `content` | Murun | Feed + post with group/KT visibility | Admin editor, cover URLs |
+| 7 Admin | `staff` + `frontend/src/app/admin` | Cyber | `/admin/v1/me`, presigned uploads, admin shell | Student search/detail, staff CRUD, audit |
+| 8 Notifications | `notifications` | Bel | Devices, inbox, `Notify()` send service + push log | Announcements, receipts, app tap routing |
+| 9 Training centre | `training` | Tushig | Tables + route placeholders | Scope first |
+| 10 Chat | `chat` | Myangaa | Student conversation, messages, WebSocket, offline push | Staff inbox, assignment, attachments |
+
+## Bitrix24 contract
+
+`docs/bitrix-architecture/` is the source for every Bitrix fact the backend uses: field codes and their `crm.item` names (`fields.csv`), list option IDs (`enum-options.csv`), stage IDs and semantics (`stages.csv`), what robots do on each stage (`automation-robots.csv`), and the whole model (`portal-schema.json`). Read `bitrix24-dev-dictionary.md` first. The constants in `internal/bitrix/mapping.go` and the allowlist in `internal/bitrix/fields.go` must match it.
+
+## Rules every module follows
+
+1. **Own record only.** Student handlers never take a student id from the URL; they use `auth.MustFrom(ctx).AccountID`. Guardians go through `guardians.CanRead`. Staff go through `/admin/v1`.
+2. **Bitrix data leaves the API only through `bitrix.Filter`** with the right audience. Unknown fields are dropped. `Never` fields are never returned, even to staff.
+3. **One way to notify:** `notifications.Notify(...)`. Put the screen to open in `data.route`.
+4. **Anything that can fail remotely goes through a job** (`jobs.Enqueue` / `EnqueueTx`), not inline in the request.
+5. **Schema changes are migrations** (`make migration name=...`), never edits to an applied file.
+6. **Errors** are `httpx.Error` → `{"error":{"code","message"}}`.
+
+## Running it locally
+
+```bash
+cd backend
+cp .env.example .env              # set AUTH_JWT_SECRET (openssl rand -hex 32) and the Bitrix values
+make up                           # Postgres + MinIO in Docker
+make migrate
+go run ./cmd/eduline seed-demo    # demo students, password demo1234
+make run                          # http://localhost:8080/docs
+make token id=<uuid> email=<email>              # an access token for curl
+go run ./cmd/eduline grant-staff <email> admin  # make a signed-up account the first admin
+```
+
+The app finds the local API by itself in development (the host running Metro, port 8080). Set `EXPO_PUBLIC_API_URL` in `frontend/.env` for anything else.
+
+## Secrets
+
+All in `backend/.env` (gitignored), never in the app or the repo: `AUTH_JWT_SECRET`, `DATABASE_URL`, `BITRIX_WEBHOOK_URL`, `BITRIX_APP_TOKEN`, S3 keys, `EXPO_ACCESS_TOKEN`. In staging/production they go into the host's secret store.
+
+## Old Supabase data
+
+The hosted Supabase project (`crchhymjwvjdwpjubjtg`) still holds the demo-era `public.students` rows and their auth users. Nothing reads them any more. If any are real students: copy them into `app.accounts` / `app.students` (same ids) and `auth.users.encrypted_password` into `app.credentials.password_hash` (both bcrypt, so passwords keep working), then shut the project down.
+
+## Open questions
+
+- Deploy target for the API (Fly.io / Render / Cloud Run / a VPS). Anything that runs a Docker image works; pick the region closest to Ulaanbaatar.
+- Consultant chat: our admin UI (built for) or Bitrix Open Lines (would need a connector).
+- Online/offline choice and Choice ↔ Information stage order (Module 3/5).
+- School list source and format.
