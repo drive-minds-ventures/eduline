@@ -3,9 +3,9 @@ import { useCallback } from 'react';
 import { create } from 'zustand';
 
 import type { User } from '@/data/types';
-import { supabase } from '@/lib/supabase';
+import { api } from '@/lib/api';
 
-/** Response of the `student-status` edge function (live Bitrix24 deal, read-only). */
+/** Response of GET /v1/application-status (live Bitrix24 deal, read-only; backend modules/journey). */
 export type ApplicationStatus =
   | { linked: false }
   | {
@@ -56,10 +56,16 @@ export const useApplicationStatus = create<State>((set, get) => ({
 
     // A different user never sees the previous user's status.
     set(sameUser ? { loading: true } : { userId, data: null, error: false, loading: true, fetchedAt: 0 });
-    const { data, error } = await supabase.functions.invoke<ApplicationStatus>('student-status', { method: 'GET' });
+    let data: ApplicationStatus | null = null;
+    let error: unknown = null;
+    try {
+      data = await api<ApplicationStatus>('/v1/application-status');
+    } catch (e) {
+      error = e;
+    }
     if (get().userId !== userId) return; // signed in as someone else meanwhile
     if (error || !data) {
-      console.warn('[application] student-status failed', error?.message);
+      console.warn('[application] status failed', error instanceof Error ? error.message : error);
       set({ loading: false, error: true, fetchedAt: Date.now() });
     } else {
       set({ loading: false, error: false, data, fetchedAt: Date.now() });

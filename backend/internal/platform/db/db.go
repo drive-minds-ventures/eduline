@@ -38,7 +38,7 @@ func Migrate(url, cmd string) error {
 	if err := goose.SetDialect("postgres"); err != nil {
 		return err
 	}
-	// Separate version table so this can live next to Supabase's own schema.
+	// Separate version table inside our own schema.
 	goose.SetTableName("app.goose_db_version")
 	if _, err := sqlDB.Exec(`create schema if not exists app`); err != nil {
 		return err

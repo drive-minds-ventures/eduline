@@ -12,7 +12,7 @@ const phoneLength: Record<PhoneCountry, number> = { mn: 8, kr: 10 };
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * M02 — Бүртгүүлэх. Email + password create the Supabase account (on choose-group).
+ * M02 — Бүртгүүлэх. Email + password create the Eduline account (on choose-group).
  * The phone is optional for now and not verified (no SMS provider yet); it is used to match the Bitrix24 contact.
  * Last name and name are not on the artboard; they are added because Bitrix24 contacts need them.
  */

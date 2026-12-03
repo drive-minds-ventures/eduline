@@ -15,9 +15,7 @@ type Config struct {
 
 	DatabaseURL string
 
-	// Auth: tokens are issued by Supabase Auth today. Prod verifies them against the JWKS;
-	// local dev can use a shared HS256 secret instead (and `eduline devtoken` to mint one).
-	JWKSURL     string
+	// Auth: this API issues its own tokens (modules/authn), signed with JWTSecret (HS256).
 	JWTSecret   string
 	JWTIssuer   string
 	JWTAudience string
@@ -29,7 +27,7 @@ type Config struct {
 	BitrixCacheTTL    time.Duration
 	BitrixWriteEnable bool // false = never create contacts/deals (safe default outside prod)
 
-	// S3-compatible storage (Supabase Storage S3, MinIO locally, R2…).
+	// S3-compatible storage (MinIO locally, R2/S3 in production).
 	S3Endpoint  string
 	S3Region    string
 	S3Bucket    string
@@ -41,6 +39,8 @@ type Config struct {
 	PushDriver    string
 	ExpoPushToken string
 	SentryDSN     string
+	MailDriver    string // "log" until an e-mail provider is chosen
+	MailFrom      string
 	CORSOrigins   []string
 	WorkerInline  bool // run the job worker inside the API process (dev, small deploys)
 }
@@ -50,10 +50,11 @@ func Load() (Config, error) {
 		Env:               get("APP_ENV", "dev"),
 		Addr:              get("ADDR", ":8080"),
 		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		JWKSURL:           os.Getenv("AUTH_JWKS_URL"),
 		JWTSecret:         os.Getenv("AUTH_JWT_SECRET"),
-		JWTIssuer:         os.Getenv("AUTH_JWT_ISSUER"),
-		JWTAudience:       get("AUTH_JWT_AUDIENCE", "authenticated"),
+		JWTIssuer:         get("AUTH_JWT_ISSUER", "eduline"),
+		JWTAudience:       get("AUTH_JWT_AUDIENCE", "eduline-app"),
+		MailDriver:        get("MAIL_DRIVER", "log"),
+		MailFrom:          get("MAIL_FROM", "no-reply@eduline.mn"),
 		BitrixWebhookURL:  os.Getenv("BITRIX_WEBHOOK_URL"),
 		BitrixAppToken:    os.Getenv("BITRIX_APP_TOKEN"),
 		BitrixRatePerSec:  getFloat("BITRIX_RATE_PER_SEC", 2),
@@ -74,8 +75,8 @@ func Load() (Config, error) {
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}
-	if c.JWKSURL == "" && c.JWTSecret == "" {
-		return c, fmt.Errorf("set AUTH_JWKS_URL (prod) or AUTH_JWT_SECRET (dev)")
+	if len(c.JWTSecret) < 32 {
+		return c, fmt.Errorf("AUTH_JWT_SECRET must be set (32+ random characters: openssl rand -hex 32)")
 	}
 	return c, nil
 }

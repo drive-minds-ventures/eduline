@@ -6,7 +6,6 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 |---|---|---|
 | `frontend/` | Expo app (iOS, Android, web admin at `/admin`) | `frontend/AGENTS.md` |
 | `backend/` | Go API, Postgres migrations, Bitrix24 integration | `docs/ARCHITECTURE.md` |
-| `supabase/` | Supabase Auth + legacy edge functions (being replaced by `backend/`) | `README.md` |
 
 ## Bitrix24 — the contract
 

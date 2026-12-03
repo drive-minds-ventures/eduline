@@ -4,8 +4,9 @@
 //	eduline worker                     job worker only (Bitrix events, Bitrix writes, push, deletion)
 //	eduline migrate up|down|status     database migrations (migrations/*.sql)
 //	eduline routes                     print every route (handy for the API docs)
-//	eduline devtoken <uuid> <email>    mint a local HS256 token (AUTH_JWT_SECRET only)
-//	eduline grant-staff <uuid> <email> <role>   make an account staff (first admin)
+//	eduline devtoken <uuid> <email>    mint an access token for testing (not in prod)
+//	eduline grant-staff <email> <role> make an existing account staff (first admin)
+//	eduline seed-demo                  create the 3 demo students (password demo1234; not in prod)
 package main
 
 import (
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
@@ -28,6 +30,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/mail"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/push"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/server"
@@ -62,10 +65,14 @@ func run(args []string) error {
 		}
 		return db.Migrate(cfg.DatabaseURL, sub)
 	case "devtoken":
-		if cfg.JWTSecret == "" || cfg.IsProd() || len(args) < 3 {
-			return errors.New("usage: eduline devtoken <uuid> <email> (needs AUTH_JWT_SECRET, not in prod)")
+		if cfg.IsProd() || len(args) < 3 {
+			return errors.New("usage: eduline devtoken <uuid> <email> (not in prod)")
 		}
-		tok, err := auth.DevToken(cfg.JWTSecret, args[1], args[2], cfg.JWTAudience, 24*time.Hour)
+		v, err := newVerifier(cfg)
+		if err != nil {
+			return err
+		}
+		tok, _, err := v.Issue(args[1], args[2], 24*time.Hour)
 		if err != nil {
 			return err
 		}
@@ -84,12 +91,17 @@ func run(args []string) error {
 
 	switch cmd {
 	case "grant-staff":
-		if len(args) < 4 {
-			return errors.New("usage: eduline grant-staff <uuid> <email> <admin|consultant|editor|viewer>")
+		if len(args) < 3 {
+			return errors.New("usage: eduline grant-staff <email> <admin|consultant|editor|viewer>")
 		}
-		return grantStaff(ctx, d, args[1], args[2], args[3])
+		return grantStaff(ctx, d, args[1], args[2])
+	case "seed-demo":
+		if cfg.IsProd() {
+			return errors.New("seed-demo is for dev/staging only")
+		}
+		return seedDemo(ctx, d)
 	case "worker":
-		verifier, err := newVerifier(ctx, cfg)
+		verifier, err := newVerifier(cfg)
 		if err != nil {
 			return err
 		}
@@ -98,7 +110,7 @@ func run(args []string) error {
 		d.Jobs.Run(ctx, 4)
 		return nil
 	case "routes", "serve":
-		verifier, err := newVerifier(ctx, cfg)
+		verifier, err := newVerifier(cfg)
 		if err != nil {
 			return err
 		}
@@ -137,13 +149,12 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		Jobs:    jobs.New(pool),
 		Storage: store,
 		Push:    push.New(cfg.PushDriver, cfg.ExpoPushToken),
+		Mail:    mail.New(cfg.MailDriver, cfg.MailFrom),
 	}, nil
 }
 
-func newVerifier(ctx context.Context, cfg config.Config) (*auth.Verifier, error) {
-	return auth.NewVerifier(ctx, auth.Options{
-		JWKSURL: cfg.JWKSURL, Secret: cfg.JWTSecret, Issuer: cfg.JWTIssuer, Audience: cfg.JWTAudience,
-	})
+func newVerifier(cfg config.Config) (*auth.Verifier, error) {
+	return auth.NewVerifier(auth.Options{Secret: cfg.JWTSecret, Issuer: cfg.JWTIssuer, Audience: cfg.JWTAudience})
 }
 
 func serve(ctx context.Context, cfg config.Config, d *deps.Deps, app *server.App) error {
@@ -171,15 +182,16 @@ func serve(ctx context.Context, cfg config.Config, d *deps.Deps, app *server.App
 	return srv.Shutdown(shutdownCtx)
 }
 
-func grantStaff(ctx context.Context, d *deps.Deps, id, email, role string) error {
+func grantStaff(ctx context.Context, d *deps.Deps, email, role string) error {
 	tx, err := d.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	if _, err := tx.Exec(ctx, `insert into app.accounts (id, kind, email) values ($1, 'staff', $2)
-		on conflict (id) do update set kind = 'staff'`, id, email); err != nil {
-		return err
+	var id string
+	err = tx.QueryRow(ctx, `update app.accounts set kind = 'staff' where lower(email) = lower($1) and deleted_at is null returning id`, email).Scan(&id)
+	if err != nil {
+		return fmt.Errorf("no account for %s: sign up first (POST /v1/auth/signup)", email)
 	}
 	if _, err := tx.Exec(ctx, `insert into app.staff_members (account_id, role) values ($1, $2)
 		on conflict (account_id) do update set role = excluded.role, active = true`, id, role); err != nil {
@@ -189,5 +201,40 @@ func grantStaff(ctx context.Context, d *deps.Deps, id, email, role string) error
 		return err
 	}
 	fmt.Printf("%s is now %s\n", email, role)
+	return nil
+}
+
+// seedDemo creates the demo students the login screen offers (frontend/src/data/mock/users.ts).
+// Safe to re-run. Bitrix linking follows the normal job (skipped unless BITRIX_WRITE_ENABLED).
+func seedDemo(ctx context.Context, d *deps.Deps) error {
+	hash, err := bcrypt.GenerateFromPassword([]byte("demo1234"), 12)
+	if err != nil {
+		return err
+	}
+	demo := []struct{ email, first, group string }{
+		{"test.academy@example.com", "test Тэмүүлэн", "academy"},
+		{"test.language@example.com", "test Номин", "language"},
+		{"test.higher@example.com", "test Анужин", "higher"},
+	}
+	for _, u := range demo {
+		var id string
+		err := d.DB.QueryRow(ctx, `
+			with ins as (insert into app.accounts (id, kind, email) values (gen_random_uuid(), 'student', $1)
+			             on conflict do nothing returning id)
+			select id from ins union all select id from app.accounts where lower(email) = $1 and deleted_at is null
+			limit 1`, u.email).Scan(&id)
+		if err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `insert into app.credentials (account_id, password_hash) values ($1, $2)
+			on conflict (account_id) do update set password_hash = excluded.password_hash`, id, string(hash)); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `insert into app.students (account_id, first_name, group_id) values ($1, $2, $3)
+			on conflict (account_id) do nothing`, id, u.first, u.group); err != nil {
+			return err
+		}
+		fmt.Printf("%-28s %s (%s)\n", u.email, id, u.group)
+	}
 	return nil
 }

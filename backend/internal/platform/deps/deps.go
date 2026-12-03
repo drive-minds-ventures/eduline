@@ -7,6 +7,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/mail"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/push"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 )
@@ -18,4 +19,5 @@ type Deps struct {
 	Jobs    *jobs.Queue
 	Storage storage.Store
 	Push    push.Sender
+	Mail    mail.Sender
 }

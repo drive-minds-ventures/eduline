@@ -16,7 +16,7 @@ const degrees: { value: Degree; label: string }[] = [
 
 /**
  * M07 — Бүлгээ сонгох. The choice drives home, schools, journey steps and forms.
- * M08 (Танилцъя) is skipped for now, so this completes registration: it creates the Supabase account
+ * M08 (Танилцъя) is skipped for now, so this completes registration: it creates the Eduline account
  * and the `bitrix-link` edge function links it to a Bitrix24 contact and a new deal.
  */
 export default function ChooseGroupScreen() {

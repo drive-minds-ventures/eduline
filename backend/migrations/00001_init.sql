@@ -1,7 +1,6 @@
 -- +goose Up
--- Everything lives in schema "app" so it can share a database with Supabase (auth.*, storage.*) or run alone.
--- accounts.id = the identity provider's user id (Supabase auth.users.id). No FK to auth.users on purpose,
--- so the same schema runs on plain Postgres locally.
+-- Everything lives in schema "app" so it can share a database with other schemas or run alone.
+-- accounts.id is our own account id (modules/authn issues it).
 create schema if not exists app;
 
 -- +goose StatementBegin

@@ -1,6 +1,6 @@
 // Package storage hands out short-lived presigned URLs for an S3-compatible bucket.
 // The app uploads/downloads directly; the API only decides who may touch which key.
-// Works with Supabase Storage (S3 endpoint), MinIO (local), Cloudflare R2 or AWS S3.
+// Works with MinIO (local), Cloudflare R2, AWS S3 or any S3-compatible store.
 package storage
 
 import (

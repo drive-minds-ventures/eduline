@@ -6,16 +6,17 @@
 
 ```
  Expo app (iOS / Android / web admin)
-   │  supabase.auth  → sign-up, login, OTP, password reset (unchanged)
-   │  lib/api.ts     → everything else, with the Supabase access token as the bearer token
+   │  lib/auth.ts    → access + refresh tokens (AsyncStorage), refresh on expiry
+   │  lib/api.ts     → every call, bearer access token. No DB or Bitrix access from the app
    ▼
  Go API  (backend/, one binary: serve | worker | migrate)
+   ├─ /v1/auth/...    sign-up, login, refresh, logout, password reset (public, rate-limited)
    ├─ /v1/...         students + guardians
    ├─ /admin/v1/...   staff (role from app.staff_members)
    ├─ /webhooks/bitrix  outbound events → job queue
    ├─ Postgres (schema app.*)  — source of truth for app data + job queue
    ├─ Bitrix24 REST   — CRM source of truth (contacts, deals, SPA); rate-limited, cached, allowlisted
-   ├─ S3 storage      — presigned URLs (Supabase Storage / MinIO / R2)
+   ├─ S3 storage      — presigned URLs (MinIO locally / R2 or S3)
    └─ Expo Push       — APNs + FCM
 ```
 
@@ -24,15 +25,15 @@
 | Question | Decision | Why |
 |---|---|---|
 | Server | Go modular monolith (`backend/`) | One deployable, one DB, module packages with owners. Split later only if a module needs it |
-| Database | Postgres, schema `app` | Runs on Supabase's Postgres (already paid, managed backups) or any Postgres. No Supabase-only features in the schema |
-| Auth | Keep Supabase Auth; the API verifies its JWTs (JWKS) | Login/OTP/reset already work. Roles live in our tables, not in the token. Replacing the provider = replacing `auth.Verifier` |
+| Database | Postgres 17, schema `app` | Local Docker for now; production host is still open (any managed Postgres works). Only the API connects to it |
+| Auth | Our own, in `modules/authn` | bcrypt passwords; 15-min HS256 access JWT + 30-day single-use refresh token (stored hashed; reuse revokes the sign-in); 6-digit reset codes (hashed, 15 min, 5 tries). Roles live in our tables, not in the token |
 | Bitrix | Only the API calls it. Writes off by default (`BITRIX_WRITE_ENABLED`) | Robots fire on writes. Field allowlist in `internal/bitrix/fields.go` |
 | Background work | Postgres job table (`app.jobs`, SKIP LOCKED) | Retries without Redis. Bitrix events, Bitrix link, push, deletion |
 | Push | Expo Push Service | The app is Expo; EAS holds the APNs key and FCM credentials |
 | Chat | Postgres + WebSocket, consultant answers in the admin UI | Single instance now; LISTEN/NOTIFY when we run more than one |
 | Admin UI | Inside the Expo app at `/admin`, used on web | One codebase, one design system, one API client. Server enforces staff roles |
 | API docs | `backend/api/openapi.yaml`, served at `/docs` | Update it in the same PR as the handler |
-| Edge functions | Retire after the app switches to `/v1/me/profile` and `/v1/application-status` | Both are ported to Go already |
+| Supabase | Removed from the repo (3 Dec 2026) | Its edge functions are ported (`accounts/bitrixlink.go`, `journey`), auth is ours. The hosted project still exists; shut it down once nothing needs its data |
 
 ## Repository layout
 
@@ -62,7 +63,7 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 | Module | Package | Owner | Built now | Next |
 |---|---|---|---|---|
 | 0 Platform | `platform/*`, `bitrix`, `server` | Bel + Myangaa | Auth middleware, roles, DB, migrations, jobs, storage, push, Bitrix client + webhook receiver, CI, Docker | Sentry, staging/prod deploy, Bitrix field map from `portal.generated.json` |
-| 1 Sign-up & Bitrix match | `accounts` | Myangaa | `GET /me`, `PUT /me/profile`, Bitrix link (port of the edge function), consents, `DELETE /me` | Link only after a package is picked; deletion purge job; access tests |
+| 1 Sign-up & Bitrix match | `authn`, `accounts` | Myangaa | Sign-up, login, refresh, logout, password reset/change; `GET /me`, `PUT /me/profile`, Bitrix link, consents, `DELETE /me` | E-mail/SMS provider (codes only go to the log today), phone OTP, wire the reset screen, link only after a package is picked, purge job, access tests |
 | 2 Guardians | `guardians` | Murun | Under-18 wall check, guardian read access check, child status | Invites, link CRUD, Bitrix company write |
 | 3 Groups & home | `groups` | Bel | `GET /groups` (public) | Admin edit, `/home`, real package names (16 Jan) |
 | 5 Journey | `journey` | Bel | `/application-status` (ported), Bitrix event → notification | `/journey` from `app.stage_maps`, per-school `/applications` (SPA), stage-map admin |
@@ -90,24 +91,24 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 
 ```bash
 cd backend
-cp .env.example .env
-make up          # Postgres + MinIO in Docker
+cp .env.example .env              # set AUTH_JWT_SECRET (openssl rand -hex 32) and the Bitrix values
+make up                           # Postgres + MinIO in Docker
 make migrate
-make run         # http://localhost:8080/docs
-make token id=11111111-1111-4111-8111-111111111111 email=test@example.com   # dev bearer token
-go run ./cmd/eduline grant-staff <uuid> <email> admin                       # first staff member
+go run ./cmd/eduline seed-demo    # demo students, password demo1234
+make run                          # http://localhost:8080/docs
+make token id=<uuid> email=<email>              # an access token for curl
+go run ./cmd/eduline grant-staff <email> admin  # make a signed-up account the first admin
 ```
 
-For the app against the local API set `EXPO_PUBLIC_API_URL=http://<your-LAN-ip>:8080` in `frontend/.env`, and in `backend/.env` point auth at the Supabase project instead of the dev secret:
-`AUTH_JWKS_URL=https://crchhymjwvjdwpjubjtg.supabase.co/auth/v1/.well-known/jwks.json` (if the project still signs with the legacy HS256 secret, set `AUTH_JWT_SECRET` to it instead).
+The app finds the local API by itself in development (the host running Metro, port 8080). Set `EXPO_PUBLIC_API_URL` in `frontend/.env` for anything else.
 
-## Moving off the edge functions
+## Secrets
 
-1. Deploy the API (staging) on the Supabase Postgres, `migrate up`.
-2. Copy `public.students` into `app.accounts` + `app.students` (one SQL script; ids are the same Supabase user ids).
-3. Switch `features/account.ts` to `PUT /v1/me/profile` and the status card to `GET /v1/application-status`.
-4. Turn on `BITRIX_WRITE_ENABLED` in prod only; register the outbound webhook to `/webhooks/bitrix` with its own application token.
-5. Delete `supabase/functions/*`.
+All in `backend/.env` (gitignored), never in the app or the repo: `AUTH_JWT_SECRET`, `DATABASE_URL`, `BITRIX_WEBHOOK_URL`, `BITRIX_APP_TOKEN`, S3 keys, `EXPO_ACCESS_TOKEN`. In staging/production they go into the host's secret store.
+
+## Old Supabase data
+
+The hosted Supabase project (`crchhymjwvjdwpjubjtg`) still holds the demo-era `public.students` rows and their auth users. Nothing reads them any more. If any are real students: copy them into `app.accounts` / `app.students` (same ids) and `auth.users.encrypted_password` into `app.credentials.password_hash` (both bcrypt, so passwords keep working), then shut the project down.
 
 ## Open questions
 

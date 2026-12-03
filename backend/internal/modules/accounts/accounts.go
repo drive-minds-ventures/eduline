@@ -1,6 +1,6 @@
 // Package accounts — Module 1: profile, consent, account deletion, Bitrix contact matching.
-// Owner: Myangaa. Sign-up/login/OTP/password reset stay with the identity provider (Supabase Auth);
-// this module creates our profile row for a verified user and links it to Bitrix24.
+// Owner: Myangaa. Sign-up/login/password reset live in modules/authn; this module owns the student
+// profile behind an account and links it to Bitrix24.
 //
 // Access rule: every query here is keyed by the caller's own account id. There is no route that takes
 // another student's id; staff read students through modules/staff.
@@ -48,7 +48,7 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 	})
 	q.Handle(jobs.KindAccountDeletion, func(ctx context.Context, p json.RawMessage) error {
 		// TODO(Myangaa): after the grace period: anonymise app.students, delete devices/messages media,
-		// delete the Supabase auth user (admin API), and tell staff in Bitrix (don't delete the contact).
+		// delete app.credentials, and tell staff in Bitrix (don't delete the contact).
 		return nil
 	})
 }
@@ -56,20 +56,24 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 /* ───────────── /me ───────────── */
 
 type Profile struct {
-	ID           string     `json:"id"`
-	Kind         string     `json:"kind"` // "" = no profile yet → app shows sign-up step
-	Email        *string    `json:"email"`
-	Phone        *string    `json:"phone"`
-	FirstName    string     `json:"firstName"`
-	LastName     string     `json:"lastName"`
-	BirthDate    *time.Time `json:"birthDate"`
-	Group        *string    `json:"group"`
-	PackageID    *string    `json:"packageId"`
-	ApplyFrom    string     `json:"applyFrom"`
-	Degree       string     `json:"degree"`
-	BitrixStatus string     `json:"bitrixStatus"`
-	StaffRole    string     `json:"staffRole,omitempty"`
-	IsMinor      bool       `json:"isMinor"`
+	ID              string     `json:"id"`
+	Kind            string     `json:"kind"` // "" = no profile yet → app shows sign-up step
+	Email           *string    `json:"email"`
+	Phone           *string    `json:"phone"`
+	FirstName       string     `json:"firstName"`
+	LastName        string     `json:"lastName"`
+	BirthDate       *time.Time `json:"birthDate"`
+	Group           *string    `json:"group"`
+	PackageID       *string    `json:"packageId"`
+	ApplyFrom       string     `json:"applyFrom"`
+	Degree          string     `json:"degree"`
+	BitrixStatus    string     `json:"bitrixStatus"`
+	BitrixContactID *int64     `json:"bitrixContactId"`
+	BitrixDealID    *int64     `json:"bitrixDealId"`
+	HasProfile      bool       `json:"hasProfile"` // false until PUT /me/profile (group chosen)
+	CreatedAt       time.Time  `json:"createdAt"`
+	StaffRole       string     `json:"staffRole,omitempty"`
+	IsMinor         bool       `json:"isMinor"`
 }
 
 func (m *Module) getMe(w http.ResponseWriter, r *http.Request) error {
@@ -90,11 +94,12 @@ func (m *Module) load(ctx context.Context, id string) (Profile, error) {
 	err := m.d.DB.QueryRow(ctx, `
 		select a.id, a.kind, a.email, a.phone,
 		       coalesce(s.first_name, ''), coalesce(s.last_name, ''), s.birth_date, s.group_id, s.package_id::text,
-		       coalesce(s.apply_from, 'mn'), coalesce(s.degree, 'ba'), coalesce(s.bitrix_status, '')
+		       coalesce(s.apply_from, 'mn'), coalesce(s.degree, 'ba'), coalesce(s.bitrix_status, ''),
+		       s.bitrix_contact_id, s.bitrix_deal_id, s.account_id is not null, a.created_at
 		from app.accounts a left join app.students s on s.account_id = a.id
 		where a.id = $1 and a.deleted_at is null`, id).
 		Scan(&p.ID, &p.Kind, &p.Email, &p.Phone, &p.FirstName, &p.LastName, &p.BirthDate, &p.Group, &p.PackageID,
-			&p.ApplyFrom, &p.Degree, &p.BitrixStatus)
+			&p.ApplyFrom, &p.Degree, &p.BitrixStatus, &p.BitrixContactID, &p.BitrixDealID, &p.HasProfile, &p.CreatedAt)
 	if p.BirthDate != nil {
 		p.IsMinor = p.BirthDate.AddDate(18, 0, 0).After(time.Now())
 	}
@@ -260,6 +265,9 @@ func (m *Module) deleteMe(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if tag.RowsAffected() > 0 {
+		if _, err := m.d.DB.Exec(r.Context(), `update app.refresh_tokens set revoked_at = now() where account_id = $1 and revoked_at is null`, p.AccountID); err != nil {
+			return err
+		}
 		// 30-day grace period before the purge.
 		if err := m.d.Jobs.EnqueueAt(r.Context(), jobs.KindAccountDeletion, map[string]string{"accountId": p.AccountID},
 			time.Now().Add(30*24*time.Hour)); err != nil {

@@ -21,7 +21,7 @@ export default function RootLayout() {
   const sessionReady = useSession((s) => s.ready);
   const fontsDone = loaded || !!error;
 
-  // Restore the saved Supabase session before any route guard runs.
+  // Restore the saved session before any route guard runs.
   useEffect(() => {
     useSession.getState().init();
   }, []);

@@ -7,7 +7,7 @@ import { useSession } from '@/state/session';
 import { colors, groupThemes, palette, radius } from '@/theme';
 import { Avatar, Button, Logo, Mascot, Screen, Text, TextField } from '@/ui';
 
-/** M04 — Нэвтрэх (email + password via Supabase while there is no SMS), plus a demo-profile picker (not in the mockup) for quick switching during demos. */
+/** M04 — Нэвтрэх (email + password via the Eduline API while there is no SMS), plus a demo-profile picker (not in the mockup) for quick switching during demos. */
 export default function LoginScreen() {
   const signIn = useSession((s) => s.signIn);
   const signInDemo = useSession((s) => s.signInDemo);

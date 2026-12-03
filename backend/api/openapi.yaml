@@ -3,7 +3,7 @@ info:
   title: Eduline API
   version: 0.1.0
   description: |
-    Student app (/v1) and admin dashboard (/admin/v1) API. Bearer token = Supabase Auth access token.
+    Student app (/v1) and admin dashboard (/admin/v1) API. Bearer token = access token from POST /v1/auth/login (or /signup, /refresh).
     Errors are always `{"error": {"code": "...", "message": "..."}}`. Routes answering 501 are planned but
     not built yet — run `eduline routes` for the full list. Update this file in the same PR as the handler.
 servers:
@@ -14,6 +14,18 @@ components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
   schemas:
+    Credentials:
+      type: object
+      required: [email, password]
+      properties: { email: { type: string, format: email }, password: { type: string, minLength: 8, maxLength: 72 } }
+    Tokens:
+      type: object
+      properties:
+        accessToken: { type: string }
+        accessExpiresAt: { type: string, format: date-time }
+        refreshToken: { type: string }
+        refreshExpiresAt: { type: string, format: date-time }
+        accountId: { type: string, format: uuid }
     Error:
       type: object
       properties:
@@ -37,6 +49,51 @@ components:
         bitrixStatus: { type: string }
         isMinor: { type: boolean }
 paths:
+  /v1/auth/signup:
+    post:
+      summary: Create a student account (email + password); returns tokens
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Credentials' } } } }
+      responses:
+        '201': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }
+        '409': { description: email_exists }
+        '400': { description: invalid_email / weak_password }
+  /v1/auth/login:
+    post:
+      summary: Sign in; returns tokens
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Credentials' } } } }
+      responses:
+        '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }
+        '401': { description: invalid_credentials }
+        '429': { description: rate_limited }
+  /v1/auth/refresh:
+    post:
+      summary: Exchange a refresh token for a new pair (single use; reuse ends the sign-in)
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { refreshToken: { type: string } } } } } }
+      responses: { '200': { description: Tokens }, '401': { description: expired, revoked or reused } }
+  /v1/auth/logout:
+    post: { summary: End this sign-in, security: [], tags: [auth], responses: { '204': { description: done } } }
+  /v1/auth/password/forgot:
+    post:
+      summary: Send a 6-digit reset code by e-mail (always 202)
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string } } } } } }
+      responses: { '202': { description: sent if the account exists } }
+  /v1/auth/password/reset:
+    post:
+      summary: Set a new password with the code; signs out every device and returns tokens
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string }, code: { type: string }, password: { type: string } } } } } }
+      responses: { '200': { description: Tokens }, '400': { description: invalid_code / weak_password } }
+  /v1/auth/password:
+    post: { summary: Change password (signed in); signs out other devices, tags: [auth], responses: { '204': { description: changed }, '401': { description: wrong current password } } }
   /healthz:
     get: { summary: Liveness, security: [], responses: { '200': { description: ok } } }
   /v1/groups:

@@ -20,6 +20,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/api"
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/accounts"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/authn"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/content"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/groups"
@@ -50,8 +51,10 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	jour := journey.New(d, notif)
 	acc := accounts.New(d)
 	grp := groups.New(d)
+	authMod := authn.New(d, verifier, d.Mail)
 
 	mods := []module{
+		authMod,
 		accountsAdapter{acc},
 		guardians.New(d, jour),
 		grp,
@@ -96,6 +99,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs))
 
 	r.Route("/v1", func(r chi.Router) {
+		authMod.PublicRoutes(r)
 		grp.PublicRoutes(r)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Middleware(verifier, d.DB))

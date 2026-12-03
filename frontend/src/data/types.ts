@@ -29,11 +29,11 @@ export type User = {
   unreadMessages: number;
   unreadNotifications: boolean;
   email?: string;
-  /** Set for real (Supabase) accounts; demo profiles leave it out. */
+  /** Set for real accounts; demo profiles leave it out. */
   account?: StudentAccount;
 };
 
-/** Link between the Supabase account and Bitrix24 (see docs/BITRIX24_FIELDS.md). */
+/** Link between the Eduline account and Bitrix24 (see docs/BITRIX24_FIELDS.md). */
 export type StudentAccount = {
   bitrixContactId: number | null;
   bitrixDealId: number | null;
@@ -43,7 +43,7 @@ export type StudentAccount = {
 
 export type DemoAccount = {
   user: User;
-  /** Supabase login of the demo account (see supabase/scripts/seed-demo-accounts.mjs). */
+  /** Login of the demo account (created by `eduline seed-demo` in backend/). */
   email: string;
   password: string;
   /** Short label for the login screen picker. */

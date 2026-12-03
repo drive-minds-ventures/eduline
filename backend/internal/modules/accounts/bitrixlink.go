@@ -10,7 +10,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 )
 
-// Port of supabase/functions/bitrix-link.
+// Ported from the former Supabase edge function `bitrix-link`.
 // Find the contact by phone, then email; create one if none. Then reuse the open deal in the group's
 // pipeline or create one at its first stage. Never moves a stage (stage moves fire robots).
 // TODO(Myangaa): per the task list, create contact+deal only *after a package is picked*; today it runs on profile save.

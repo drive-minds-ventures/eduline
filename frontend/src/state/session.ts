@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { demoAccounts } from '@/data/mock/users';
 import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/data/types';
 import { loadCurrentStudent, registerStudent, signInStudent, signOutStudent } from '@/features/account';
-import { supabase } from '@/lib/supabase';
+import { onSignedOut } from '@/lib/auth';
 
 import { useSaved } from './saved';
 import { useStep3 } from './step3';
@@ -24,17 +24,17 @@ export type SignUpDraft = {
 type SessionState = {
   user: User | null;
   draft: SignUpDraft | null;
-  /** False until the stored Supabase session has been checked on launch. */
+  /** False until the stored session has been checked on launch. */
   ready: boolean;
 
-  /** Restores the saved Supabase session on launch and follows sign-outs. Call once. */
+  /** Restores the saved session on launch and follows sign-outs. Call once. */
   init: () => Promise<void>;
-  /** Email + password (Supabase). Resolves to an error message, or null on success. */
+  /** Email + password (Eduline API). Resolves to an error message, or null on success. */
   signIn: (email: string, password: string) => Promise<string | null>;
-  /** Signs in to one of the demo accounts (real Supabase users). Resolves to an error message, or null. */
+  /** Signs in to one of the demo accounts (`eduline seed-demo`). Resolves to an error message, or null. */
   signInDemo: (userId: string) => Promise<string | null>;
   startSignUp: (draft: SignUpDraft) => void;
-  /** Creates the Supabase account after M07 and links it to Bitrix24. Resolves to an error message, or null. */
+  /** Creates the account after M07; the API links it to Bitrix24. Resolves to an error message, or null. */
   completeSignUp: (choice: { group: Group; applyFrom: ApplyFrom; degree: Degree }) => Promise<string | null>;
   /** Step 2: pick a course (M13), language school (M14/M15) or program (M20) → journey moves to step 3. */
   choose: (choice: Choice) => void;
@@ -59,8 +59,8 @@ function resetUserScopedState() {
 let initStarted = false;
 
 /**
- * Session. Every account, demo profiles included, is a Supabase Auth user; the session persists in
- * AsyncStorage (src/lib/supabase.ts), so the student stays signed in after a restart.
+ * Session. Every account, demo profiles included, is an Eduline API account (backend/ modules/authn);
+ * the tokens persist in AsyncStorage (src/lib/auth.ts), so the student stays signed in after a restart.
  * Journey progress (choose / completeStep3) is still local until it is read from Bitrix24.
  */
 export const useSession = create<SessionState>((set, get) => ({
@@ -71,9 +71,9 @@ export const useSession = create<SessionState>((set, get) => ({
   init: async () => {
     if (initStarted) return;
     initStarted = true;
-    supabase.auth.onAuthStateChange((event) => {
-      // Signed out elsewhere, or the refresh token expired.
-      if (event === 'SIGNED_OUT' && get().user) {
+    onSignedOut(() => {
+      // The refresh token expired or was revoked (password reset, sign-out elsewhere, account deleted).
+      if (get().user) {
         resetUserScopedState();
         set({ user: null });
       }

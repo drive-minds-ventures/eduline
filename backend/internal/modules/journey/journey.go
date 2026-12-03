@@ -47,7 +47,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 
 func (m *Module) RegisterJobs(q *jobs.Queue) { q.Handle(jobs.KindBitrixEvent, m.onBitrixEvent) }
 
-/* ───────────── Application status (port of supabase/functions/student-status) ───────────── */
+/* ───────────── Application status (ported from the former `student-status` edge function) ───────────── */
 
 type stage struct {
 	ID        string  `json:"id"`

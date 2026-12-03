@@ -1,20 +1,18 @@
 // Package auth verifies bearer tokens and puts the caller (Principal) on the request context.
 //
-// Identity provider today: Supabase Auth (email/password, OTP, password reset all stay there).
-// This API only verifies its JWTs, so swapping the provider later means replacing Verifier, nothing else.
-// Roles never come from the token: they come from our own tables (accounts.kind, staff_members.role).
+// Tokens are issued by modules/authn (sign-up, login, refresh): short-lived HS256 access tokens signed
+// with AUTH_JWT_SECRET. Roles never come from the token: they come from our own tables
+// (accounts.kind, staff_members.role), read on every request.
 package auth
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -39,7 +37,7 @@ const (
 	RoleViewer     StaffRole = "viewer"     // read-only
 )
 
-// Principal is the verified caller. AccountID == the identity provider's subject (Supabase user id).
+// Principal is the verified caller. AccountID == app.accounts.id (the token subject).
 type Principal struct {
 	AccountID string
 	Email     string
@@ -64,39 +62,26 @@ func WithPrincipal(ctx context.Context, p Principal) context.Context {
 	return context.WithValue(ctx, ctxKey{}, p)
 }
 
-/* ───────────── Token verification ───────────── */
+/* ───────────── Tokens ───────────── */
+
+// AccessTTL is short on purpose: role changes and deletions take effect within it even without a lookup.
+const AccessTTL = 15 * time.Minute
 
 type Verifier struct {
-	keyfunc  jwt.Keyfunc
+	secret   []byte
 	issuer   string
 	audience string
 }
 
 type Options struct {
-	JWKSURL, Secret, Issuer, Audience string
+	Secret, Issuer, Audience string
 }
 
-func NewVerifier(ctx context.Context, o Options) (*Verifier, error) {
-	v := &Verifier{issuer: o.Issuer, audience: o.Audience}
-	switch {
-	case o.JWKSURL != "":
-		kf, err := keyfunc.NewDefaultCtx(ctx, []string{o.JWKSURL})
-		if err != nil {
-			return nil, fmt.Errorf("jwks: %w", err)
-		}
-		v.keyfunc = kf.Keyfunc
-	case o.Secret != "":
-		secret := []byte(o.Secret)
-		v.keyfunc = func(t *jwt.Token) (any, error) {
-			if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-				return nil, errors.New("unexpected signing method")
-			}
-			return secret, nil
-		}
-	default:
-		return nil, errors.New("no JWKS URL or secret")
+func NewVerifier(o Options) (*Verifier, error) {
+	if len(o.Secret) < 32 {
+		return nil, errors.New("AUTH_JWT_SECRET must be at least 32 characters")
 	}
-	return v, nil
+	return &Verifier{secret: []byte(o.Secret), issuer: o.Issuer, audience: o.Audience}, nil
 }
 
 type claims struct {
@@ -104,8 +89,25 @@ type claims struct {
 	jwt.RegisteredClaims
 }
 
+// Issue signs an access token for the account.
+func (v *Verifier) Issue(sub, email string, ttl time.Duration) (string, time.Time, error) {
+	exp := time.Now().Add(ttl)
+	c := claims{Email: email, RegisteredClaims: jwt.RegisteredClaims{
+		Subject:   sub,
+		Issuer:    v.issuer,
+		Audience:  jwt.ClaimStrings{v.audience},
+		ExpiresAt: jwt.NewNumericDate(exp),
+		IssuedAt:  jwt.NewNumericDate(time.Now()),
+	}}
+	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(v.secret)
+	return tok, exp, err
+}
+
 func (v *Verifier) Verify(token string) (sub, email string, err error) {
-	opts := []jwt.ParserOption{jwt.WithExpirationRequired(), jwt.WithLeeway(30 * time.Second)}
+	opts := []jwt.ParserOption{
+		jwt.WithExpirationRequired(), jwt.WithLeeway(30 * time.Second),
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+	}
 	if v.issuer != "" {
 		opts = append(opts, jwt.WithIssuer(v.issuer))
 	}
@@ -113,24 +115,13 @@ func (v *Verifier) Verify(token string) (sub, email string, err error) {
 		opts = append(opts, jwt.WithAudience(v.audience))
 	}
 	var c claims
-	if _, err := jwt.ParseWithClaims(token, &c, v.keyfunc, opts...); err != nil {
+	if _, err := jwt.ParseWithClaims(token, &c, func(*jwt.Token) (any, error) { return v.secret, nil }, opts...); err != nil {
 		return "", "", err
 	}
 	if c.Subject == "" {
 		return "", "", errors.New("token has no subject")
 	}
 	return c.Subject, c.Email, nil
-}
-
-// DevToken mints an HS256 token for local testing (`eduline devtoken <sub> <email>`).
-func DevToken(secret, sub, email, audience string, ttl time.Duration) (string, error) {
-	c := claims{Email: email, RegisteredClaims: jwt.RegisteredClaims{
-		Subject:   sub,
-		Audience:  jwt.ClaimStrings{audience},
-		ExpiresAt: jwt.NewNumericDate(time.Now().Add(ttl)),
-		IssuedAt:  jwt.NewNumericDate(time.Now()),
-	}}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString([]byte(secret))
 }
 
 /* ───────────── Middleware ───────────── */

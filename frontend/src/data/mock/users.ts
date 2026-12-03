@@ -2,8 +2,8 @@ import type { DemoAccount } from '../types';
 
 /**
  * Three demo profiles, one per group, for jumping between experiences in a demo.
- * They are real Supabase accounts (created by supabase/scripts/seed-demo-accounts.mjs, which must match
- * these emails and password) linked to Bitrix24 contacts named "test …", so staff can delete them.
+ * They are real API accounts, created by `eduline seed-demo` (backend/cmd/eduline/main.go, which must match
+ * these emails and password). Bitrix24 test records for them are named "test …", so staff can delete them.
  * `user` is only used to draw the picker; the signed-in profile comes from the database.
  */
 export const demoAccounts: DemoAccount[] = [
