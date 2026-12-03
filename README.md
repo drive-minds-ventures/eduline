@@ -4,9 +4,10 @@ Student journey platform for Mongolian students heading to Korea.
 
 | Folder | What |
 |---|---|
-| [`frontend/`](./frontend) | Expo / React Native mobile app (iOS & Android) |
+| [`apps/student/`](./apps/student) | Student app: Expo / React Native (iOS & Android) |
+| [`apps/admin/`](./apps/admin) | Staff app: React web dashboard (being imported; see its README) |
 | [`backend/`](./backend) | Go API (student + admin), Postgres migrations, Bitrix24 integration, jobs, push, chat — see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) |
-| [`docs/bitrix-architecture/`](./docs/bitrix-architecture) | Bitrix24 portal contract: fields, list options, stages, robots, full schema JSON. Start with `bitrix24-dev-dictionary.md` |
+| [`docs/`](./docs) | Architecture, the Bitrix24 portal contract (`bitrix-architecture/`) and which Bitrix fields the apps may expose (`BITRIX24_FIELDS.md`) |
 
 ## Which setup do I need?
 
@@ -15,7 +16,8 @@ Student journey platform for Mongolian students heading to Korea.
 | See the whole thing in a browser | **A.** `docker compose up --build` |
 | Work on the app on a phone | **B.** API in Docker + `npx expo start` on your machine |
 | Work on the Go API | **C.** Postgres in Docker + `make run` on your machine |
-| Work on the app in a browser only | `docker compose up --build frontend` with any API from A–C running |
+| Work on the student app in a browser only | `docker compose up --build student` with any API from A–C running |
+| Work on the admin dashboard | API from B or C, then see [`apps/admin/README.md`](./apps/admin/README.md) |
 
 Everyone needs **Docker Desktop** (running). B needs **Node.js 20+**; C needs **Go 1.27+** (`brew install go`).
 
@@ -37,8 +39,8 @@ docker compose logs -f backend    # follow the API log
 docker compose down               # stop (add -v to also wipe the database)
 ```
 
-- App changes reload live (the `frontend` folder is mounted into the container).
-- Added an npm package? `docker compose up --build --renew-anon-volumes frontend`
+- App changes reload live (the `apps/student` folder is mounted into the container).
+- Added an npm package? `docker compose up --build --renew-anon-volumes student`
 - Changed Go code? `docker compose up --build backend`
 
 ## B. App on your phone
@@ -48,7 +50,7 @@ You also need a free **Expo account** (https://expo.dev/signup) and the **Expo G
 ```bash
 docker compose up --build -d backend   # API + Postgres (or use C instead)
 
-cd frontend
+cd apps/student
 npm install
 npx expo login        # the SAME Expo account you use in Expo Go
 npx expo start
@@ -57,10 +59,10 @@ npx expo start
 Scan the QR code: iPhone → Camera app, Android → Expo Go. The app reloads when code changes. It finds the API
 on the computer running `expo start` (port 8080), so keep the phone on the **same Wi-Fi** as your computer.
 
-- Don't start the Docker `frontend` at the same time: both use port 8081.
+- Don't start the Docker `student` service at the same time: both use port 8081.
 - **iPhone:** Expo Go only opens projects when Expo Go and `npx expo login` use the same Expo account.
 - **Different networks:** `npx expo start --tunnel` tunnels the app but not the API; set `EXPO_PUBLIC_API_URL`
-  in `frontend/.env` to an API address the phone can reach.
+  in `apps/student/.env` to an API address the phone can reach.
 - **"Incompatible SDK" in Expo Go:** this project uses Expo SDK 58. Update Expo Go from the store.
 - **Something looks stale:** `npx expo start -c` clears the bundler cache.
 - **Web on your machine** instead of a phone: `npx expo start --web`.
@@ -94,7 +96,8 @@ database and JWT settings.
 
 ## Admin dashboard
 
-The admin screens are at http://localhost:8081/admin and only open for staff. Sign up in the app, then:
+The staff dashboard is a separate web app in [`apps/admin/`](./apps/admin) (port 8082); its README has the
+API contract and login. Only staff accounts get in. Sign up (in the student app, or `POST /v1/auth/signup`), then:
 
 ```bash
 cd backend && make staff email=you@example.com role=admin                      # setup C
@@ -119,10 +122,11 @@ from the **Профайл** tab.
 
 ## For developers
 
-Start with [`AGENTS.md`](./AGENTS.md) and [`frontend/AGENTS.md`](./frontend/AGENTS.md), then [`frontend/docs/PLAN.md`](./frontend/docs/PLAN.md)
-(build plan) and [`frontend/docs/DESIGN_SYSTEM.md`](./frontend/docs/DESIGN_SYSTEM.md). Before committing:
+Start with [`AGENTS.md`](./AGENTS.md) and [`apps/student/AGENTS.md`](./apps/student/AGENTS.md), then
+[`apps/student/docs/PLAN.md`](./apps/student/docs/PLAN.md) (build plan) and
+[`apps/student/docs/DESIGN_SYSTEM.md`](./apps/student/docs/DESIGN_SYSTEM.md). Before committing:
 
 ```bash
 (cd backend && go vet ./... && go test ./...)
-(cd frontend && npx tsc --noEmit && npx eslint .)
+(cd apps/student && npx tsc --noEmit && npx eslint .)
 ```

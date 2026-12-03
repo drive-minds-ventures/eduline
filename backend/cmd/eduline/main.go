@@ -216,7 +216,7 @@ func grantStaff(ctx context.Context, d *deps.Deps, email, role string) error {
 	return nil
 }
 
-// seedDemo creates the demo students the login screen offers (frontend/src/data/mock/users.ts).
+// seedDemo creates the demo students the login screen offers (apps/student/src/data/mock/users.ts).
 // Safe to re-run. Bitrix linking follows the normal job (skipped unless BITRIX_WRITE_ENABLED).
 func seedDemo(ctx context.Context, d *deps.Deps) error {
 	hash, err := bcrypt.GenerateFromPassword([]byte("demo1234"), 12)

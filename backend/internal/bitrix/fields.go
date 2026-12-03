@@ -1,6 +1,6 @@
 package bitrix
 
-// Field allowlist ("App use" column of frontend/docs/BITRIX24_FIELDS.md).
+// Field allowlist ("App use" column of docs/BITRIX24_FIELDS.md).
 // Every Bitrix record that leaves this API goes through Filter. Unknown fields are dropped (deny by default).
 // Check every field you add against docs/bitrix-architecture/fields.csv (code, type, sensitive_heuristic).
 // TODO(Myangaa): fill the full map from docs/bitrix-architecture/portal-schema.json — only a seed is here.
