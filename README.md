@@ -5,7 +5,8 @@ Student journey platform for Mongolian students heading to Korea.
 | Folder | What |
 |---|---|
 | [`frontend/`](./frontend) | Expo / React Native mobile app (iOS & Android) |
-| [`supabase/`](./supabase) | Backend: Supabase Auth, Postgres migrations, edge functions (the "student API" in front of Bitrix24) |
+| [`backend/`](./backend) | Go API (student + admin), Postgres migrations, Bitrix24 integration, jobs, push, chat — see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) |
+| [`supabase/`](./supabase) | Supabase Auth (login stays here) + the original edge functions, being replaced by `backend/` |
 
 ## Run the app on your phone
 

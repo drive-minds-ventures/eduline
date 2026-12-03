@@ -1,0 +1,191 @@
+// Package bitrix is the only code that talks to Bitrix24 REST.
+//
+//   - Client: POST <webhook>/<method>.json with a rate limiter (Bitrix allows ~2 req/s per portal),
+//     retries with backoff on QUERY_LIMIT_EXCEEDED / 5xx / network errors, and a TTL read cache.
+//   - fields.go: the field allowlist from frontend/docs/BITRIX24_FIELDS.md (Show/Collect/Staff/Never).
+//   - mapping.go: pipelines (C3/C5/C7/C9), SPA entity types (1038–1056), side-lane stages.
+//   - webhook.go: the outbound-event receiver (ONCRMDEALUPDATE…), which only enqueues a job.
+//
+// The webhook URL is a password: never log it.
+package bitrix
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/time/rate"
+)
+
+var ErrNotConfigured = errors.New("bitrix: BITRIX_WEBHOOK_URL not set")
+
+// APIError is an error body from Bitrix ({"error": "...", "error_description": "..."}).
+type APIError struct {
+	Method      string
+	Status      int
+	Code        string
+	Description string
+}
+
+func (e *APIError) Error() string {
+	return strings.TrimSpace(fmt.Sprintf("bitrix %s: %d %s %s", e.Method, e.Status, e.Code, e.Description))
+}
+
+func (e *APIError) retryable() bool {
+	return e.Status >= 500 || e.Status == 429 || e.Code == "QUERY_LIMIT_EXCEEDED" || e.Code == "OPERATION_TIME_LIMIT"
+}
+
+type Client struct {
+	base         string
+	http         *http.Client
+	limiter      *rate.Limiter
+	cacheTTL     time.Duration
+	writeEnabled bool
+
+	mu    sync.Mutex
+	cache map[string]cacheEntry
+}
+
+type cacheEntry struct {
+	at   time.Time
+	data json.RawMessage
+}
+
+type Options struct {
+	WebhookURL   string
+	RatePerSec   float64
+	CacheTTL     time.Duration
+	WriteEnabled bool
+}
+
+func New(o Options) *Client {
+	if o.RatePerSec <= 0 {
+		o.RatePerSec = 2
+	}
+	return &Client{
+		base:         strings.TrimRight(o.WebhookURL, "/") + "/",
+		http:         &http.Client{Timeout: 20 * time.Second},
+		limiter:      rate.NewLimiter(rate.Limit(o.RatePerSec), 2),
+		cacheTTL:     o.CacheTTL,
+		writeEnabled: o.WriteEnabled,
+		cache:        map[string]cacheEntry{},
+	}
+}
+
+func (c *Client) Configured() bool { return c != nil && c.base != "/" }
+
+// WriteEnabled guards anything that creates/updates records in the live CRM (robots fire on writes).
+func (c *Client) WriteEnabled() bool { return c.Configured() && c.writeEnabled }
+
+// Call runs a method and decodes `result` into out. No caching.
+func (c *Client) Call(ctx context.Context, method string, params, out any) error {
+	raw, err := c.do(ctx, method, params)
+	if err != nil {
+		return err
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// Read is Call with the TTL cache, for read-only methods (crm.*.get/list, crm.status.list, *.fields).
+func (c *Client) Read(ctx context.Context, method string, params, out any) error {
+	key := method + ":" + mustJSON(params)
+	c.mu.Lock()
+	e, ok := c.cache[key]
+	c.mu.Unlock()
+	if ok && time.Since(e.at) < c.cacheTTL {
+		return json.Unmarshal(e.data, out)
+	}
+	raw, err := c.do(ctx, method, params)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.cache[key] = cacheEntry{at: time.Now(), data: raw}
+	c.mu.Unlock()
+	return json.Unmarshal(raw, out)
+}
+
+// Invalidate drops cached reads whose key contains substr (e.g. a deal id after a webhook event).
+// Empty substr clears everything.
+func (c *Client) Invalidate(substr string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.cache {
+		if substr == "" || strings.Contains(k, substr) {
+			delete(c.cache, k)
+		}
+	}
+}
+
+func (c *Client) do(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	if !c.Configured() {
+		return nil, ErrNotConfigured
+	}
+	body := []byte(mustJSON(params))
+	var last error
+	for attempt := range 4 {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(1<<attempt) * 250 * time.Millisecond):
+			}
+		}
+		if err := c.limiter.Wait(ctx); err != nil {
+			return nil, err
+		}
+		raw, err := c.once(ctx, method, body)
+		if err == nil {
+			return raw, nil
+		}
+		last = err
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && !apiErr.retryable() {
+			return nil, err
+		}
+	}
+	return nil, last
+}
+
+func (c *Client) once(ctx context.Context, method string, body []byte) (json.RawMessage, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+method+".json", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		// Strip the URL (it contains the webhook secret) from network errors.
+		return nil, fmt.Errorf("bitrix %s: network error", method)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(res.Body, 10<<20))
+	var env struct {
+		Result      json.RawMessage `json:"result"`
+		Error       string          `json:"error"`
+		Description string          `json:"error_description"`
+	}
+	_ = json.Unmarshal(b, &env)
+	if res.StatusCode >= 300 || env.Error != "" {
+		return nil, &APIError{Method: method, Status: res.StatusCode, Code: env.Error, Description: env.Description}
+	}
+	return env.Result, nil
+}
+
+func mustJSON(v any) string {
+	if v == nil {
+		return "{}"
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}

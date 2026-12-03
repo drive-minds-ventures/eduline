@@ -1,0 +1,90 @@
+// Package content — Module 6: blog/news/KT feed with visibility rules, admin editor. Owner: Murun.
+// Visibility: posts.group_ids (empty = all groups); posts.requires_contract (KT) only for students with
+// students.contract_signed_at set.
+package content
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+type Module struct{ d *deps.Deps }
+
+func New(d *deps.Deps) *Module { return &Module{d: d} }
+
+func (m *Module) Routes(r chi.Router) {
+	r.Get("/feed", httpx.H(m.feed)) // ?kind=blog|news|kt
+	r.Get("/posts/{id}", httpx.H(m.post))
+}
+
+func (m *Module) AdminRoutes(r chi.Router) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireStaff(auth.RoleEditor))
+		r.Get("/posts", httpx.NotImplemented("Murun"))
+		r.Post("/posts", httpx.NotImplemented("Murun"))
+		r.Patch("/posts/{id}", httpx.NotImplemented("Murun"))
+		r.Post("/posts/{id}/publish", httpx.NotImplemented("Murun"))
+		r.Delete("/posts/{id}", httpx.NotImplemented("Murun"))
+		r.Post("/posts/import", httpx.NotImplemented("Murun")) // optional Word/PDF import
+	})
+}
+
+// visible is the one visibility rule; $1 = account id. Guardians see their child's group (TODO(Murun)).
+const visible = `
+	p.status = 'published' and p.published_at <= now()
+	and (cardinality(p.group_ids) = 0 or (select group_id from app.students where account_id = $1) = any(p.group_ids))
+	and (not p.requires_contract or exists (
+	      select 1 from app.students s where s.account_id = $1 and s.contract_signed_at is not null))`
+
+func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	kind := r.URL.Query().Get("kind")
+	page := httpx.PageFrom(r)
+	rows, err := m.d.DB.Query(r.Context(), `
+		select p.id, p.kind, p.title, p.summary, p.cover_key, p.published_at from app.posts p
+		where `+visible+` and ($2 = '' or p.kind = $2)
+		order by p.published_at desc limit $3`, p.AccountID, kind, page.Limit)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type item struct {
+		ID          string  `json:"id"`
+		Kind        string  `json:"kind"`
+		Title       string  `json:"title"`
+		Summary     string  `json:"summary"`
+		CoverKey    *string `json:"coverKey"` // TODO(Murun): return a CDN/presigned URL instead
+		PublishedAt any     `json:"publishedAt"`
+	}
+	items := []item{}
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.CoverKey, &it.PublishedAt); err != nil {
+			return err
+		}
+		items = append(items, it)
+	}
+	return httpx.OK(w, map[string]any{"items": items})
+}
+
+func (m *Module) post(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	var out map[string]any
+	err := m.d.DB.QueryRow(r.Context(), `
+		select jsonb_build_object('id', p.id, 'kind', p.kind, 'title', p.title, 'summary', p.summary, 'body', p.body,
+		  'coverKey', p.cover_key, 'publishedAt', p.published_at)
+		from app.posts p where p.id::text = $2 and `+visible, p.AccountID, chi.URLParam(r, "id")).Scan(&out)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, out)
+}

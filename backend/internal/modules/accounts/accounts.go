@@ -1,0 +1,278 @@
+// Package accounts — Module 1: profile, consent, account deletion, Bitrix contact matching.
+// Owner: Myangaa. Sign-up/login/OTP/password reset stay with the identity provider (Supabase Auth);
+// this module creates our profile row for a verified user and links it to Bitrix24.
+//
+// Access rule: every query here is keyed by the caller's own account id. There is no route that takes
+// another student's id; staff read students through modules/staff.
+package accounts
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+)
+
+type Module struct{ d *deps.Deps }
+
+func New(d *deps.Deps) *Module { return &Module{d: d} }
+
+// Routes are mounted under /v1 for any verified token (also mid sign-up, before a profile exists).
+func (m *Module) Routes(r chi.Router) {
+	r.Get("/me", httpx.H(m.getMe))
+	r.Put("/me/profile", httpx.H(m.putProfile))
+	r.Post("/me/bitrix-link", httpx.H(m.postBitrixLink))
+	r.Get("/me/consents", httpx.H(m.getConsents))
+	r.Post("/me/consents", httpx.H(m.postConsent))
+	r.Delete("/me", httpx.H(m.deleteMe))
+}
+
+func (m *Module) RegisterJobs(q *jobs.Queue) {
+	q.Handle(jobs.KindBitrixLink, func(ctx context.Context, p json.RawMessage) error {
+		var in struct{ AccountID string }
+		if err := json.Unmarshal(p, &in); err != nil {
+			return err
+		}
+		_, err := m.LinkBitrix(ctx, in.AccountID)
+		return err
+	})
+	q.Handle(jobs.KindAccountDeletion, func(ctx context.Context, p json.RawMessage) error {
+		// TODO(Myangaa): after the grace period: anonymise app.students, delete devices/messages media,
+		// delete the Supabase auth user (admin API), and tell staff in Bitrix (don't delete the contact).
+		return nil
+	})
+}
+
+/* ───────────── /me ───────────── */
+
+type Profile struct {
+	ID           string     `json:"id"`
+	Kind         string     `json:"kind"` // "" = no profile yet → app shows sign-up step
+	Email        *string    `json:"email"`
+	Phone        *string    `json:"phone"`
+	FirstName    string     `json:"firstName"`
+	LastName     string     `json:"lastName"`
+	BirthDate    *time.Time `json:"birthDate"`
+	Group        *string    `json:"group"`
+	PackageID    *string    `json:"packageId"`
+	ApplyFrom    string     `json:"applyFrom"`
+	Degree       string     `json:"degree"`
+	BitrixStatus string     `json:"bitrixStatus"`
+	StaffRole    string     `json:"staffRole,omitempty"`
+	IsMinor      bool       `json:"isMinor"`
+}
+
+func (m *Module) getMe(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	prof, err := m.load(r.Context(), p.AccountID)
+	if db.IsNoRows(err) {
+		return httpx.OK(w, Profile{ID: p.AccountID, Email: &p.Email})
+	}
+	if err != nil {
+		return err
+	}
+	prof.StaffRole = string(p.StaffRole)
+	return httpx.OK(w, prof)
+}
+
+func (m *Module) load(ctx context.Context, id string) (Profile, error) {
+	var p Profile
+	err := m.d.DB.QueryRow(ctx, `
+		select a.id, a.kind, a.email, a.phone,
+		       coalesce(s.first_name, ''), coalesce(s.last_name, ''), s.birth_date, s.group_id, s.package_id::text,
+		       coalesce(s.apply_from, 'mn'), coalesce(s.degree, 'ba'), coalesce(s.bitrix_status, '')
+		from app.accounts a left join app.students s on s.account_id = a.id
+		where a.id = $1 and a.deleted_at is null`, id).
+		Scan(&p.ID, &p.Kind, &p.Email, &p.Phone, &p.FirstName, &p.LastName, &p.BirthDate, &p.Group, &p.PackageID,
+			&p.ApplyFrom, &p.Degree, &p.BitrixStatus)
+	if p.BirthDate != nil {
+		p.IsMinor = p.BirthDate.AddDate(18, 0, 0).After(time.Now())
+	}
+	return p, err
+}
+
+/* ───────────── PUT /me/profile ───────────── */
+
+type profileInput struct {
+	FirstName string  `json:"firstName"`
+	LastName  string  `json:"lastName"`
+	Phone     *string `json:"phone"`
+	BirthDate *string `json:"birthDate"` // YYYY-MM-DD
+	Group     string  `json:"group"`
+	PackageID *string `json:"packageId"`
+	ApplyFrom string  `json:"applyFrom"`
+	Degree    string  `json:"degree"`
+}
+
+var phoneRe = regexp.MustCompile(`^\+\d{8,15}$`)
+
+func (m *Module) putProfile(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	if p.Kind != auth.KindNone && p.Kind != auth.KindStudent {
+		return httpx.ErrForbidden
+	}
+	var in profileInput
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	in.FirstName, in.LastName = clip(in.FirstName, 100), clip(in.LastName, 100)
+	if in.Group != "academy" && in.Group != "language" && in.Group != "higher" {
+		return httpx.BadRequest("group must be academy, language or higher")
+	}
+	if in.ApplyFrom != "kr" {
+		in.ApplyFrom = "mn"
+	}
+	if in.Degree != "ma" && in.Degree != "phd" {
+		in.Degree = "ba"
+	}
+	if in.Phone != nil && !phoneRe.MatchString(*in.Phone) {
+		return httpx.BadRequest("phone must look like +97699112233")
+	}
+	var birth *time.Time
+	if in.BirthDate != nil {
+		t, err := time.Parse(time.DateOnly, *in.BirthDate)
+		if err != nil {
+			return httpx.BadRequest("birthDate must be YYYY-MM-DD")
+		}
+		birth = &t
+	}
+
+	tx, err := m.d.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context()) //nolint:errcheck
+	_, err = tx.Exec(r.Context(), `
+		insert into app.accounts (id, kind, email, phone) values ($1, 'student', nullif($2, ''), $3)
+		on conflict (id) do update set phone = coalesce(excluded.phone, app.accounts.phone)`,
+		p.AccountID, p.Email, in.Phone)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(r.Context(), `
+		insert into app.students (account_id, first_name, last_name, birth_date, group_id, package_id, apply_from, degree)
+		values ($1, $2, $3, $4, $5, $6, $7, $8)
+		on conflict (account_id) do update set
+		  first_name = coalesce(nullif(excluded.first_name, ''), app.students.first_name),
+		  last_name  = coalesce(nullif(excluded.last_name, ''), app.students.last_name),
+		  birth_date = coalesce(excluded.birth_date, app.students.birth_date),
+		  group_id = excluded.group_id, package_id = coalesce(excluded.package_id, app.students.package_id),
+		  apply_from = excluded.apply_from, degree = excluded.degree`,
+		p.AccountID, in.FirstName, in.LastName, birth, in.Group, in.PackageID, in.ApplyFrom, in.Degree)
+	if err != nil {
+		return err
+	}
+	// Link to Bitrix in the background (retried). The app can also call POST /me/bitrix-link to wait for it.
+	if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindBitrixLink, map[string]string{"accountId": p.AccountID}); err != nil {
+		return err
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
+	prof, err := m.load(r.Context(), p.AccountID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, prof)
+}
+
+func (m *Module) postBitrixLink(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	if p.Kind != auth.KindStudent {
+		return httpx.ErrForbidden
+	}
+	res, err := m.LinkBitrix(r.Context(), p.AccountID)
+	if err != nil {
+		return httpx.JSON(w, http.StatusBadGateway, map[string]string{"status": "error"})
+	}
+	return httpx.OK(w, res)
+}
+
+/* ───────────── Consent ───────────── */
+
+func (m *Module) getConsents(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	rows, err := m.d.DB.Query(r.Context(), `
+		select distinct on (kind) kind, version, granted, created_at
+		from app.consents where account_id = $1 order by kind, created_at desc`, p.AccountID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type consent struct {
+		Kind    string    `json:"kind"`
+		Version string    `json:"version"`
+		Granted bool      `json:"granted"`
+		At      time.Time `json:"at"`
+	}
+	out := []consent{}
+	for rows.Next() {
+		var c consent
+		if err := rows.Scan(&c.Kind, &c.Version, &c.Granted, &c.At); err != nil {
+			return err
+		}
+		out = append(out, c)
+	}
+	return httpx.OK(w, out)
+}
+
+func (m *Module) postConsent(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	if p.Kind == auth.KindNone {
+		return httpx.BadRequest("create the profile first")
+	}
+	var in struct {
+		Kind    string `json:"kind"`
+		Version string `json:"version"`
+		Granted bool   `json:"granted"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.Kind == "" || in.Version == "" {
+		return httpx.BadRequest("kind and version are required")
+	}
+	// Append-only: the history is the record.
+	_, err := m.d.DB.Exec(r.Context(), `insert into app.consents (account_id, kind, version, granted) values ($1, $2, $3, $4)`,
+		p.AccountID, in.Kind, in.Version, in.Granted)
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusCreated, nil)
+}
+
+/* ───────────── Deletion (store requirement) ───────────── */
+
+func (m *Module) deleteMe(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	tag, err := m.d.DB.Exec(r.Context(), `update app.accounts set deleted_at = now() where id = $1 and deleted_at is null`, p.AccountID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() > 0 {
+		// 30-day grace period before the purge.
+		if err := m.d.Jobs.EnqueueAt(r.Context(), jobs.KindAccountDeletion, map[string]string{"accountId": p.AccountID},
+			time.Now().Add(30*24*time.Hour)); err != nil {
+			return err
+		}
+	}
+	return httpx.JSON(w, http.StatusAccepted, map[string]string{"status": "deletion_scheduled"})
+}
+
+func clip(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len([]rune(s)) > n {
+		return string([]rune(s)[:n])
+	}
+	return s
+}

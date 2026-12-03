@@ -1,0 +1,117 @@
+// Package schools — F11–F13: school list/search/filters and detail; admin editor, photos, stories.
+// Owner: Cyber. Open question: who supplies the school list and in what format
+// (frontend/src/data/universities/*.json is the current seed; `eduline import-schools` can load it).
+package schools
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+type Module struct{ d *deps.Deps }
+
+func New(d *deps.Deps) *Module { return &Module{d: d} }
+
+func (m *Module) Routes(r chi.Router) {
+	r.Get("/schools", httpx.H(m.list))
+	r.Get("/schools/{slug}", httpx.H(m.detail))
+}
+
+func (m *Module) AdminRoutes(r chi.Router) {
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireStaff(auth.RoleEditor))
+		r.Post("/schools", httpx.NotImplemented("Cyber"))
+		r.Patch("/schools/{id}", httpx.NotImplemented("Cyber"))
+		r.Delete("/schools/{id}", httpx.NotImplemented("Cyber"))
+		r.Post("/schools/{id}/media", httpx.NotImplemented("Cyber")) // presigned upload → app.school_media
+		r.Delete("/schools/{id}/media/{mediaID}", httpx.NotImplemented("Cyber"))
+	})
+}
+
+type summary struct {
+	ID             string   `json:"id"`
+	Slug           string   `json:"slug"`
+	Name           string   `json:"name"`
+	City           string   `json:"city"`
+	Kind           string   `json:"kind"`
+	Degrees        []string `json:"degrees"`
+	Languages      []string `json:"languages"`
+	HasScholarship bool     `json:"hasScholarship"`
+	HasDorm        bool     `json:"hasDorm"`
+}
+
+// GET /v1/schools?q=&city=&degree=&language=&scholarship=true&kind=
+func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	where := []string{"published"}
+	args := []any{}
+	add := func(cond string, v any) {
+		args = append(args, v)
+		where = append(where, strings.ReplaceAll(cond, "?", "$"+itoa(len(args))))
+	}
+	if v := q.Get("q"); v != "" {
+		// Same placeholder twice: Korean and Latin names.
+		add("(lower(name) like ? or name_ko like ?)", "%"+strings.ToLower(v)+"%")
+	}
+	if v := q.Get("city"); v != "" {
+		add("city = ?", v)
+	}
+	if v := q.Get("degree"); v != "" {
+		add("? = any(degrees)", v)
+	}
+	if v := q.Get("language"); v != "" {
+		add("? = any(languages)", v)
+	}
+	if v := q.Get("kind"); v != "" {
+		add("kind = ?", v)
+	}
+	if q.Get("scholarship") == "true" {
+		where = append(where, "has_scholarship")
+	}
+	page := httpx.PageFrom(r)
+	args = append(args, page.Limit)
+	sql := `select id, slug, name, city, kind, degrees, languages, has_scholarship, has_dorm from app.schools where ` +
+		strings.Join(where, " and ") + ` order by sort, name limit $` + itoa(len(args))
+	// TODO(Cyber): cursor pagination (page.Cursor) once the list is large.
+	rows, err := m.d.DB.Query(r.Context(), sql, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := []summary{}
+	for rows.Next() {
+		var s summary
+		if err := rows.Scan(&s.ID, &s.Slug, &s.Name, &s.City, &s.Kind, &s.Degrees, &s.Languages, &s.HasScholarship, &s.HasDorm); err != nil {
+			return err
+		}
+		out = append(out, s)
+	}
+	return httpx.OK(w, map[string]any{"items": out})
+}
+
+func (m *Module) detail(w http.ResponseWriter, r *http.Request) error {
+	var out map[string]any
+	err := m.d.DB.QueryRow(r.Context(), `
+		select jsonb_build_object('id', id, 'slug', slug, 'name', name, 'nameKo', name_ko, 'city', city, 'kind', kind,
+		  'degrees', degrees, 'languages', languages, 'hasScholarship', has_scholarship, 'hasDorm', has_dorm,
+		  'tuition', tuition, 'requirements', requirements, 'scholarships', scholarships, 'majors', majors, 'details', details)
+		from app.schools where slug = $1 and published`, chi.URLParam(r, "slug")).Scan(&out)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	// TODO(Cyber): media (presigned GET urls) and the D2 rule (show up to the major choice).
+	return httpx.OK(w, out)
+}
+
+func itoa(i int) string { return strconv.Itoa(i) }
