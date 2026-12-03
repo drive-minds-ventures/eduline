@@ -1,0 +1,73 @@
+# Local development stack. Run from the repo root:
+#   docker compose up --build              everything (app on :8081, API on :8080, Postgres on :5432)
+#   docker compose up --build frontend     app only (point EXPO_PUBLIC_API_URL at an API you run elsewhere)
+#   docker compose up --build backend      API + Postgres (run the app on your machine / phone)
+#   docker compose up -d db                only Postgres, for `make run` in backend/
+# Secrets (Bitrix webhook…) come from backend/.env when it exists; everything else has dev defaults.
+services:
+  frontend:
+    build: ./frontend
+    ports:
+      - "8081:8081"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      EXPO_NO_TELEMETRY: "1"
+      # Open the site from the host; containers can't launch a desktop browser.
+      BROWSER: "none"
+      # URL the *browser* uses to reach the API (port 8080 is published on the host).
+      EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-http://localhost:8080}
+    stdin_open: true
+    tty: true
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    env_file:
+      - path: ./backend/.env # BITRIX_WEBHOOK_URL, BITRIX_APP_TOKEN, … (optional)
+        required: false
+    # These override backend/.env, which is written for running the API on the host.
+    environment:
+      APP_ENV: dev
+      ADDR: ":8080"
+      DATABASE_URL: postgres://eduline:eduline@db:5432/eduline?sslmode=disable
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081}
+      # Local development default only; production gets its own secret.
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-local-development-jwt-secret-change-before-deploy}
+      MIGRATE_ON_START: "true"
+      SEED_DEMO: ${SEED_DEMO:-true}
+      # Bitrix writes stay off in Docker unless you opt in explicitly (robots fire on writes).
+      BITRIX_WRITE_ENABLED: ${BITRIX_WRITE_ENABLED:-false}
+      # File storage is off until we pick a provider (uploads answer 503).
+      S3_ENDPOINT: ""
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  db:
+    image: postgres:17
+    ports:
+      - "5432:5432" # so `make run` / psql on the host can reach it too
+    environment:
+      POSTGRES_DB: eduline
+      POSTGRES_USER: eduline
+      POSTGRES_PASSWORD: eduline
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eduline -d eduline"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  postgres_data:

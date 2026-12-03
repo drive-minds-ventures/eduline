@@ -83,11 +83,23 @@ func run(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if cmd == "serve" && cfg.MigrateOnStart {
+		if err := db.Migrate(cfg.DatabaseURL, "up"); err != nil {
+			return fmt.Errorf("migrate on start: %w", err)
+		}
+	}
+
 	d, err := buildDeps(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer d.DB.Close()
+
+	if cmd == "serve" && cfg.SeedDemo && !cfg.IsProd() {
+		if err := seedDemo(ctx, d); err != nil {
+			return fmt.Errorf("seed demo: %w", err)
+		}
+	}
 
 	switch cmd {
 	case "grant-staff":

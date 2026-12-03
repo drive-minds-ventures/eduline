@@ -1,11 +1,12 @@
 // Package storage hands out short-lived presigned URLs for an S3-compatible bucket.
 // The app uploads/downloads directly; the API only decides who may touch which key.
-// Works with MinIO (local), Cloudflare R2, AWS S3 or any S3-compatible store.
+// Works with Cloudflare R2, AWS S3, MinIO or any S3-compatible store. Off while S3_ENDPOINT is empty.
 package storage
 
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"path"
 	"strings"
@@ -43,6 +44,16 @@ func New(o Options) (Store, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	// Create the bucket on first start (fresh local volumes). Failure isn't fatal: the API still runs.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ok, err := c.BucketExists(ctx, o.Bucket)
+	if err == nil && !ok {
+		err = c.MakeBucket(ctx, o.Bucket, minio.MakeBucketOptions{Region: o.Region})
+	}
+	if err != nil {
+		slog.Warn("storage: bucket check failed; uploads may fail", "bucket", o.Bucket, "err", err)
 	}
 	return &s3Store{c: c, bucket: o.Bucket}, nil
 }

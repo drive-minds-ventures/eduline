@@ -1,0 +1,37 @@
+# Isolated, disposable test run: no app database, no host ports.
+#   docker compose -f compose.test.yaml run --rm backend-test
+services:
+  test-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: eduline_test
+      POSTGRES_USER: eduline_test
+      POSTGRES_PASSWORD: test-only-password
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eduline_test -d eduline_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  backend-test:
+    image: golang:1.27-alpine
+    working_dir: /src
+    volumes:
+      - ./backend:/src
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+    environment:
+      CGO_ENABLED: "0"
+      DATABASE_URL: postgres://eduline_test:test-only-password@test-db:5432/eduline_test?sslmode=disable
+      TEST_DATABASE_URL: postgres://eduline_test:test-only-password@test-db:5432/eduline_test?sslmode=disable
+      AUTH_JWT_SECRET: test-only-jwt-secret-test-only-jwt-secret
+    depends_on:
+      test-db:
+        condition: service_healthy
+    command: ["sh", "-c", "go vet ./... && go run ./cmd/eduline migrate up && go test -count=1 ./..."]
+
+volumes:
+  go-mod:
+  go-build:

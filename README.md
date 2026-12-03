@@ -8,43 +8,98 @@ Student journey platform for Mongolian students heading to Korea.
 | [`backend/`](./backend) | Go API (student + admin), Postgres migrations, Bitrix24 integration, jobs, push, chat — see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) |
 | [`docs/bitrix-architecture/`](./docs/bitrix-architecture) | Bitrix24 portal contract: fields, list options, stages, robots, full schema JSON. Start with `bitrix24-dev-dictionary.md` |
 
-## 1. Run the backend
+## Which setup do I need?
 
-You need **Go 1.27+** (`brew install go`) and **Docker Desktop**.
+| You want to… | Run |
+|---|---|
+| See the whole thing in a browser | **A.** `docker compose up --build` |
+| Work on the app on a phone | **B.** API in Docker + `npx expo start` on your machine |
+| Work on the Go API | **C.** Postgres in Docker + `make run` on your machine |
+| Work on the app in a browser only | `docker compose up --build frontend` with any API from A–C running |
+
+Everyone needs **Docker Desktop** (running). B needs **Node.js 20+**; C needs **Go 1.27+** (`brew install go`).
+
+## A. Everything in Docker
 
 ```bash
-cd backend
-cp .env.example .env          # then set AUTH_JWT_SECRET (openssl rand -hex 32) and the Bitrix24 values
-make up                       # Postgres + MinIO in Docker
-make migrate                  # create the tables
-go run ./cmd/eduline seed-demo   # the 3 demo accounts below
-make run                      # API on http://localhost:8080 (docs at /docs)
+docker compose up --build
 ```
 
-All secrets live in `backend/.env` (never committed): the JWT secret, the database URL and the Bitrix24 webhook.
-The app holds no secrets. Details: [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
+- App (Expo web): http://localhost:8081
+- API: http://localhost:8080, docs at http://localhost:8080/docs
+- Postgres: `localhost:5432`, user / password / database `eduline`
 
-## 2. Run the app on your phone
-
-You need: **Node.js 20+** (LTS), **git**, a free **Expo account** (https://expo.dev/signup), and the
-**Expo Go** app on your phone (App Store / Google Play).
+On start the API creates the tables and the [demo accounts](#demo-accounts), so you can log in right away.
 
 ```bash
+docker compose up --build -d      # run in the background
+docker compose logs -f backend    # follow the API log
+docker compose down               # stop (add -v to also wipe the database)
+```
+
+- App changes reload live (the `frontend` folder is mounted into the container).
+- Added an npm package? `docker compose up --build --renew-anon-volumes frontend`
+- Changed Go code? `docker compose up --build backend`
+
+## B. App on your phone
+
+You also need a free **Expo account** (https://expo.dev/signup) and the **Expo Go** app (App Store / Google Play).
+
+```bash
+docker compose up --build -d backend   # API + Postgres (or use C instead)
+
 cd frontend
 npm install
-npx expo login        # use the SAME Expo account you sign in with in Expo Go
+npx expo login        # the SAME Expo account you use in Expo Go
 npx expo start
 ```
 
-Scan the QR code: iPhone → Camera app, Android → Expo Go. The app reloads when code changes.
-In development the app calls the API on the computer running `expo start` (port 8080), so keep the phone on the
-same Wi-Fi. To use another API, set `EXPO_PUBLIC_API_URL` in `frontend/.env`.
+Scan the QR code: iPhone → Camera app, Android → Expo Go. The app reloads when code changes. It finds the API
+on the computer running `expo start` (port 8080), so keep the phone on the **same Wi-Fi** as your computer.
 
+- Don't start the Docker `frontend` at the same time: both use port 8081.
 - **iPhone:** Expo Go only opens projects when Expo Go and `npx expo login` use the same Expo account.
-- **Phone and laptop on different networks:** `npx expo start --tunnel` tunnels the app only, not the API;
-  set `EXPO_PUBLIC_API_URL` to a reachable API URL in that case.
+- **Different networks:** `npx expo start --tunnel` tunnels the app but not the API; set `EXPO_PUBLIC_API_URL`
+  in `frontend/.env` to an API address the phone can reach.
 - **"Incompatible SDK" in Expo Go:** this project uses Expo SDK 58. Update Expo Go from the store.
 - **Something looks stale:** `npx expo start -c` clears the bundler cache.
+- **Web on your machine** instead of a phone: `npx expo start --web`.
+
+## C. API on your machine
+
+```bash
+cd backend
+cp .env.example .env   # works as is for local use
+make up                # Postgres in Docker
+make migrate           # create the tables
+make seed              # the demo accounts
+make run               # API on http://localhost:8080
+```
+
+`make` reads `backend/.env`; plain `go run` doesn't, so use the `make` targets. Other useful ones:
+`make routes` (every endpoint), `make test-docker` (vet + tests against a throwaway database),
+`make migration name=add_x` (new SQL migration), `make down` (stop Postgres).
+
+## Settings and secrets
+
+Everything secret lives in `backend/.env` (never committed): the JWT secret, the database URL and the Bitrix24
+webhook. The app holds no secrets. Docker (A, B) also reads `backend/.env` when it exists, but uses its own
+database and JWT settings.
+
+- **Bitrix24** is optional locally. Set `BITRIX_WEBHOOK_URL` and `BITRIX_APP_TOKEN` in `backend/.env` to read live
+  data. Writes (creating contacts and deals) stay off unless `BITRIX_WRITE_ENABLED=true`, because Bitrix robots
+  fire on them. Name test records "test <your name>" so staff can delete them.
+- **Production** needs its own random `AUTH_JWT_SECRET` (`openssl rand -hex 32`), never the example value.
+- **File storage** isn't set up yet, so uploads are off.
+
+## Admin dashboard
+
+The admin screens are at http://localhost:8081/admin and only open for staff. Sign up in the app, then:
+
+```bash
+cd backend && make staff email=you@example.com role=admin                      # setup C
+docker compose exec backend /eduline grant-staff you@example.com admin         # setup A or B
+```
 
 ## Demo accounts
 
@@ -56,12 +111,11 @@ On the login screen, tap a card under **"Демо профайл"**, or sign in 
 | Хэлний сургууль | test Номин | test.language@example.com | `demo1234` |
 | Үндсэн хөтөлбөр | test Анужин | test.higher@example.com | `demo1234` |
 
-Created in your local database by `go run ./cmd/eduline seed-demo` (dev/staging only).
+They exist in your local database only (Docker creates them on start; `make seed` otherwise).
 
 Sign-up uses email + password; the phone is optional and not verified yet (any 6-digit SMS code is accepted).
-With `BITRIX_WRITE_ENABLED=true`, every new account gets a Bitrix24 contact (matched by phone, then email, or
-created) and a deal in its group's pipeline. Name test sign-ups "test <your name>" so they can be deleted.
-Switch profile or sign out from the **Профайл** tab.
+Password-reset codes are printed in the API log until an e-mail provider is set up. Switch profile or sign out
+from the **Профайл** tab.
 
 ## For developers
 
@@ -69,6 +123,6 @@ Start with [`AGENTS.md`](./AGENTS.md) and [`frontend/AGENTS.md`](./frontend/AGEN
 (build plan) and [`frontend/docs/DESIGN_SYSTEM.md`](./frontend/docs/DESIGN_SYSTEM.md). Before committing:
 
 ```bash
-cd backend && go vet ./... && go test ./...
-cd frontend && npx tsc --noEmit && npx eslint .
+(cd backend && go vet ./... && go test ./...)
+(cd frontend && npx tsc --noEmit && npx eslint .)
 ```

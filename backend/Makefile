@@ -4,16 +4,22 @@ include .env
 export
 endif
 
-.PHONY: up down run migrate migration routes token test lint build
+.PHONY: up down run migrate seed staff migration routes token test test-docker lint build
 
-up:            ## Postgres + MinIO
-	docker compose up -d db minio
+up:            ## Postgres from the root compose.yaml (for `make run` on the host)
+	docker compose -f ../compose.yaml up -d db
 down:
-	docker compose down
+	docker compose -f ../compose.yaml down
+test-docker:   ## vet + migrate + test against a throwaway Postgres
+	docker compose -f ../compose.test.yaml run --rm backend-test
 run:           ## API with the inline job worker
 	go run ./cmd/eduline serve
 migrate:
 	go run ./cmd/eduline migrate up
+seed:          ## the 3 demo students (password demo1234)
+	go run ./cmd/eduline seed-demo
+staff:         ## make staff email=you@example.com role=admin  (sign up in the app first)
+	go run ./cmd/eduline grant-staff $(email) $(role)
 migration:     ## make migration name=add_x
 	go run github.com/pressly/goose/v3/cmd/goose@latest -dir migrations create $(name) sql
 routes:
