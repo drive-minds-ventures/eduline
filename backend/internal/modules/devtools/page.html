@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Eduline · Bitrix stage tool (dev)</title>
+<style>
+  :root { --navy:#1b2a5e; --green:#1f9d55; --red:#c0392b; --line:#e3e6ee; --muted:#6b7280; --bg:#f6f7fb; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:#111; }
+  header { background:var(--navy); color:#fff; padding:12px 20px; display:flex; align-items:center; gap:12px; }
+  header b { font-size:16px; } header .sp { flex:1; } header .who { opacity:.8; font-size:13px; }
+  .warn { background:#fff4e5; border-bottom:1px solid #ffd59e; padding:8px 20px; font-size:13px; }
+  main { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px 20px; max-width:1200px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:0 0 10px; }
+  input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; width:100%; }
+  button { font:inherit; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--navy); color:#fff; border-color:var(--navy); }
+  button.big { font-size:17px; padding:12px 18px; }
+  button:disabled { opacity:.4; cursor:default; }
+  .row { display:flex; gap:8px; align-items:center; }
+  .list { margin-top:10px; display:flex; flex-direction:column; gap:6px; max-height:340px; overflow:auto; }
+  .item { text-align:left; width:100%; }
+  .item small { display:block; color:var(--muted); }
+  .item.active { border-color:var(--navy); box-shadow:0 0 0 1px var(--navy) inset; }
+  .stages { display:flex; flex-direction:column; gap:6px; margin-top:12px; }
+  .stage { text-align:left; display:flex; gap:10px; align-items:center; }
+  .stage .dot { width:12px; height:12px; border-radius:50%; background:var(--line); flex:none; }
+  .stage.done .dot { background:var(--green); } .stage.current { border-color:var(--navy); font-weight:600; }
+  .stage.current .dot { background:var(--navy); } .stage.fail .dot { background:var(--red); }
+  .badge { font-size:12px; padding:2px 8px; border-radius:999px; background:#eef2ff; color:var(--navy); }
+  .badge.no { background:#fdecea; color:var(--red); }
+  .msg { margin-top:10px; padding:10px; border-radius:8px; font-size:14px; display:none; }
+  .msg.ok { display:block; background:#e8f6ee; color:#14532d; } .msg.err { display:block; background:#fdecea; color:#7f1d1d; }
+  .muted { color:var(--muted); font-size:13px; } .hidden { display:none !important; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; margin-top:12px; }
+</style>
+</head>
+<body>
+<header><b>Bitrix stage tool</b><span class="muted" style="color:#c7cde0">dev only · test deals only</span><span class="sp"></span><span class="who" id="who"></span><button id="logout" class="hidden">Sign out</button></header>
+<div class="warn">This changes the <b>live</b> Bitrix24 CRM. Moving a stage can run Bitrix robots (contracts, e-mails, SMS). Only deals whose contact starts with “test” can be changed.</div>
+
+<section id="login" class="card" style="max-width:380px;margin:40px auto;">
+  <h2>Sign in (admin staff)</h2>
+  <div style="display:grid;gap:8px">
+    <input id="email" type="email" placeholder="email" autocomplete="username">
+    <input id="password" type="password" placeholder="password" autocomplete="current-password">
+    <button class="primary" id="loginBtn">Sign in</button>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+</section>
+
+<main id="app" class="hidden">
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <div class="card">
+      <h2>App accounts</h2>
+      <div class="muted">Which deal each student login shows. Click one to open its deal.</div>
+      <div class="list" id="students"></div>
+    </div>
+    <div class="card">
+      <h2>Find deals</h2>
+      <div class="row"><input id="q" value="test" placeholder="title contains…"><button id="searchBtn">Search</button></div>
+      <div class="list" id="deals"></div>
+    </div>
+  </div>
+
+  <div class="card" id="dealCard">
+    <div id="empty" class="muted">Pick a deal on the left.</div>
+    <div id="deal" class="hidden">
+      <h2 id="dPipeline"></h2>
+      <div style="font-size:20px;font-weight:600" id="dTitle"></div>
+      <div class="row" style="margin-top:6px;flex-wrap:wrap">
+        <span class="muted">Deal <span id="dId"></span> · contact <span id="dContact"></span></span>
+        <span class="badge" id="dTest"></span>
+      </div>
+      <div class="muted" id="dLinked" style="margin-top:4px"></div>
+
+      <div class="row" style="margin-top:16px;gap:10px;flex-wrap:wrap">
+        <button class="big" id="prevBtn">← Previous</button>
+        <button class="big primary" id="nextBtn">Next stage →</button>
+      </div>
+      <div class="msg" id="moveMsg"></div>
+
+      <div class="stages" id="road"></div>
+      <details><summary>Other stages (failure / side lanes)</summary><div class="stages" id="other"></div></details>
+
+      <div style="margin-top:20px;border-top:1px solid var(--line);padding-top:14px">
+        <h2>Show this deal in the app</h2>
+        <div class="row"><input id="linkEmail" placeholder="student login e-mail, e.g. test.academy@example.com"><button id="linkBtn">Link</button></div>
+        <div class="msg" id="linkMsg"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let token = sessionStorage.getItem('devtool.token');
+let current = null; // the open deal
+
+async function call(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const json = res.status === 204 ? null : await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== '/v1/auth/login') { signOut('Session expired, sign in again.'); throw new Error('unauthorized'); }
+  if (!res.ok) throw new Error((json && json.error && (json.error.message || json.error.code)) || ('HTTP ' + res.status));
+  return json;
+}
+function show(el, text, ok) { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
+
+async function start() {
+  if (!token) return;
+  try {
+    const me = await call('/admin/v1/me');
+    if (me.role !== 'admin') return signOut('Only admin staff can use this tool.');
+    $('who').textContent = me.email + ' · ' + me.role;
+    $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('logout').classList.remove('hidden');
+    loadStudents(); search();
+  } catch (e) {
+    if (e.message !== 'unauthorized') signOut(e.message.includes('404') ? 'Dev tools are off: set DEV_TOOLS_ENABLED=true.' : e.message);
+  }
+}
+function signOut(msg) {
+  token = null; sessionStorage.removeItem('devtool.token');
+  $('app').classList.add('hidden'); $('logout').classList.add('hidden'); $('login').classList.remove('hidden'); $('who').textContent = '';
+  if (msg) show($('loginMsg'), msg, false);
+}
+$('loginBtn').onclick = async () => {
+  try {
+    const t = await call('/v1/auth/login', { method: 'POST', body: { email: $('email').value, password: $('password').value } });
+    token = t.accessToken; sessionStorage.setItem('devtool.token', token); $('loginMsg').className = 'msg'; start();
+  } catch (e) { show($('loginMsg'), e.message === 'invalid_credentials' ? 'Wrong e-mail or password.' : e.message, false); }
+};
+$('password').onkeydown = (e) => { if (e.key === 'Enter') $('loginBtn').click(); };
+$('logout').onclick = () => signOut();
+
+async function loadStudents() {
+  const list = await call('/admin/v1/dev/bitrix/students');
+  $('students').innerHTML = list.map((s) => `<button class="item" ${s.dealId ? `data-deal="${s.dealId}"` : 'disabled'}>
+      ${esc(s.email)} <small>${esc(s.name || '—')} · ${esc(s.group || '')} · ${s.dealId ? 'deal ' + s.dealId : 'not linked'}</small></button>`).join('')
+    || '<div class="muted">No student accounts.</div>';
+  $('students').querySelectorAll('[data-deal]').forEach((b) => (b.onclick = () => openDeal(b.dataset.deal)));
+}
+async function search() {
+  $('deals').innerHTML = '<div class="muted">Loading…</div>';
+  try {
+    const list = await call('/admin/v1/dev/bitrix/deals?q=' + encodeURIComponent($('q').value));
+    $('deals').innerHTML = list.map((d) => `<button class="item" data-deal="${d.id}">${esc(d.title)}
+        <small>#${d.id} · ${esc(d.pipeline)} · ${esc(d.stageId)}</small></button>`).join('') || '<div class="muted">No deals match.</div>';
+    $('deals').querySelectorAll('[data-deal]').forEach((b) => (b.onclick = () => openDeal(b.dataset.deal)));
+  } catch (e) { $('deals').innerHTML = `<div class="msg err" style="display:block">${esc(e.message)}</div>`; }
+}
+$('searchBtn').onclick = search;
+$('q').onkeydown = (e) => { if (e.key === 'Enter') search(); };
+
+async function openDeal(id) {
+  $('empty').classList.add('hidden'); $('deal').classList.remove('hidden'); $('moveMsg').className = 'msg'; $('linkMsg').className = 'msg';
+  try { current = await call('/admin/v1/dev/bitrix/deals/' + id); } catch (e) { return show($('moveMsg'), e.message, false); }
+  render();
+}
+function render() {
+  const d = current;
+  $('dPipeline').textContent = d.pipeline + ' (C' + d.categoryId + ')';
+  $('dTitle').textContent = d.title; $('dId').textContent = '#' + d.id;
+  $('dContact').textContent = (d.contact.name || '—') + ' (#' + d.contact.id + ')';
+  $('dTest').textContent = d.contact.isTest ? 'test record' : 'NOT a test record: read only';
+  $('dTest').className = 'badge' + (d.contact.isTest ? '' : ' no');
+  $('dLinked').textContent = d.linkedApps && d.linkedApps.length ? 'Shown in the app for: ' + d.linkedApps.join(', ') : 'Not linked to any app account yet (link it below to see it on your phone).';
+  const i = d.roadIndex, n = d.road.length, can = d.contact.isTest;
+  $('prevBtn').disabled = !can || i <= 0; $('nextBtn').disabled = !can || i < 0 || i >= n - 1;
+  $('nextBtn').textContent = i >= 0 && i < n - 1 ? 'Next: ' + d.road[i + 1].name + ' →' : 'Next stage →';
+  $('road').innerHTML = d.road.map((s, k) => `<button class="stage ${k < i ? 'done' : ''} ${k === i ? 'current' : ''}" data-stage="${esc(s.id)}" ${can ? '' : 'disabled'}>
+      <span class="dot"></span><span>${k + 1}. ${esc(s.name)}</span><span class="muted" style="margin-left:auto">${esc(s.id)}</span></button>`).join('');
+  const roadIds = new Set(d.road.map((s) => s.id));
+  $('other').innerHTML = d.stages.filter((s) => !roadIds.has(s.id)).map((s) => `<button class="stage ${s.semantics === 'failure' ? 'fail' : ''} ${s.id === d.stageId ? 'current' : ''}" data-stage="${esc(s.id)}" ${can ? '' : 'disabled'}>
+      <span class="dot"></span><span>${esc(s.name)}</span><span class="muted" style="margin-left:auto">${esc(s.id)} · ${s.semantics}</span></button>`).join('') || '<div class="muted">None.</div>';
+  document.querySelectorAll('#road [data-stage], #other [data-stage]').forEach((b) => (b.onclick = () => move(b.dataset.stage)));
+}
+$('nextBtn').onclick = () => move(current.road[current.roadIndex + 1].id);
+$('prevBtn').onclick = () => move(current.road[current.roadIndex - 1].id);
+
+async function move(stageId) {
+  const target = current.stages.find((s) => s.id === stageId);
+  if (stageId === current.stageId) return;
+  if (!confirm(`Move deal #${current.id} to “${target ? target.name : stageId}”?\n\nThis is the live CRM: robots on that stage may run.`)) return;
+  document.querySelectorAll('#deal button').forEach((b) => (b.disabled = true));
+  try {
+    await call('/admin/v1/dev/bitrix/deals/' + current.id + '/stage', { method: 'POST', body: { stageId } });
+    await openDeal(current.id);
+    show($('moveMsg'), `Moved to “${target ? target.name : stageId}”. On the phone: pull down on Home or Journey to refresh.`, true);
+  } catch (e) { show($('moveMsg'), e.message, false); render(); }
+}
+$('linkBtn').onclick = async () => {
+  try {
+    const r = await call('/admin/v1/dev/bitrix/link', { method: 'POST', body: { email: $('linkEmail').value, dealId: current.id } });
+    show($('linkMsg'), 'Linked. Sign in as ' + $('linkEmail').value + ' on the phone to see this deal.', true);
+    loadStudents(); openDeal(current.id);
+  } catch (e) { show($('linkMsg'), e.message, false); }
+};
+start();
+</script>
+</body>
+</html>

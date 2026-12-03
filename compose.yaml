@@ -46,6 +46,8 @@ services:
       SEED_DEMO: ${SEED_DEMO:-true}
       # Bitrix writes stay off in Docker unless you opt in explicitly (robots fire on writes).
       BITRIX_WRITE_ENABLED: ${BITRIX_WRITE_ENABLED:-false}
+      # http://localhost:8080/dev/bitrix: move TEST deals between stages (admin login). Local only.
+      DEV_TOOLS_ENABLED: ${DEV_TOOLS_ENABLED:-true}
       # File storage is off until we pick a provider (uploads answer 503).
       S3_ENDPOINT: ""
     healthcheck:
