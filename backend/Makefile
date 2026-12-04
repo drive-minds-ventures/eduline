@@ -4,7 +4,7 @@ include .env
 export
 endif
 
-.PHONY: up down run migrate seed staff migration routes token test test-docker lint build
+.PHONY: up down run migrate seed seed-training staff migration routes token test test-docker lint build
 
 up:            ## Postgres from the root compose.yaml (for `make run` on the host)
 	docker compose -f ../compose.yaml up -d db
@@ -16,8 +16,10 @@ run:           ## API with the inline job worker
 	go run ./cmd/eduline serve
 migrate:
 	go run ./cmd/eduline migrate up
-seed:          ## the 3 demo students (password demo1234)
+seed:          ## the 3 demo students + training sample data (password demo1234)
 	go run ./cmd/eduline seed-demo
+seed-training: ## sample Korean language courses, classes, sessions, attendance & progress
+	go run ./cmd/eduline seed-training
 staff:         ## make staff email=you@example.com role=admin  (sign up in the app first)
 	go run ./cmd/eduline grant-staff $(email) $(role)
 migration:     ## make migration name=add_x
