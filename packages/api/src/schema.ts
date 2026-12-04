@@ -936,6 +936,285 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/training/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active Korean language courses with step and open-class counts */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Course list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["TrainingCourse"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/training/courses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Course detail with ordered curriculum steps and classes */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Course detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingCourseDetail"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/training/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Signed-in student's training status, enrolled classes, upcoming sessions, progress, and attendance summary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Student training overview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingMe"];
+                    };
+                };
+                /** @description Student accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/training/me/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paginated attendance log with summary counts and optional status filter */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "present" | "absent" | "late" | "excused";
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Attendance history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingAttendanceHistory"];
+                    };
+                };
+                /** @description Student accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/training/classes/{id}/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Request enrollment in an open class (placeholder pending workflow) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Pending enrollment created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EnrolledClass"];
+                    };
+                };
+                /** @description Student accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Class not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description profile_required / student_not_active / already_enrolled / class_not_open / class_full */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Cancel caller's own pending enrollment */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cancelled */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Student accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Enrollment not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description cannot_cancel */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/bitrix": {
         parameters: {
             query?: never;
@@ -1111,6 +1390,153 @@ export interface components {
             email: string;
             /** @enum {string} */
             role: "admin" | "consultant" | "editor" | "viewer";
+        };
+        TrainingCourse: {
+            /** Format: uuid */
+            id: string;
+            levelCode: string | null;
+            title: string;
+            level: number | null;
+            description: string;
+            /** @enum {string|null} */
+            mode: "online" | "offline" | "hybrid" | null;
+            stepCount: number;
+            openClassCount: number;
+        };
+        CurriculumStep: {
+            /** Format: uuid */
+            id: string;
+            stepOrder: number;
+            title: string;
+            description: string;
+            completed: boolean;
+        };
+        TrainingClass: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            courseId: string;
+            name: string;
+            /** Format: date */
+            startsOn: string | null;
+            schedule: {
+                [key: string]: unknown;
+            };
+            seats: number | null;
+            seatsTaken: number;
+            /** @enum {string} */
+            status: "open" | "full" | "in_progress" | "completed" | "cancelled";
+            teacherName: string | null;
+            /** @enum {string|null} */
+            enrollmentStatus: "pending" | "active" | "paused" | "completed" | "withdrawn" | "rejected" | "cancelled" | null;
+        };
+        TrainingCourseDetail: {
+            /** Format: uuid */
+            id: string;
+            levelCode: string | null;
+            title: string;
+            level: number | null;
+            description: string;
+            /** @enum {string|null} */
+            mode: "online" | "offline" | "hybrid" | null;
+            steps: components["schemas"]["CurriculumStep"][];
+            classes: components["schemas"]["TrainingClass"][];
+        };
+        TrainingProfile: {
+            /** Format: uuid */
+            accountId: string;
+            fullName: string;
+            /** @enum {string} */
+            trainingStatus: "active" | "paused" | "completed" | "withdrawn";
+        };
+        EnrolledClass: {
+            /** Format: uuid */
+            classId: string;
+            className: string;
+            /** Format: uuid */
+            courseId: string;
+            courseTitle: string;
+            levelCode: string | null;
+            teacherName: string | null;
+            schedule: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            enrollmentStatus: "pending" | "active" | "paused" | "completed" | "withdrawn" | "rejected" | "cancelled";
+            note: string;
+            /** Format: date-time */
+            enrolledAt: string;
+        };
+        UpcomingSession: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            classId: string;
+            className: string;
+            courseTitle: string;
+            levelCode: string | null;
+            title: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            locationOrLink: string;
+            /** @enum {string} */
+            status: "scheduled" | "in_progress" | "completed" | "cancelled";
+            teacherName: string;
+        };
+        CourseProgress: {
+            /** Format: uuid */
+            courseId: string;
+            courseTitle: string;
+            levelCode: string | null;
+            /** @enum {string} */
+            status: "not_started" | "in_progress" | "completed" | "dropped";
+            /** Format: uuid */
+            lastCompletedStepId: string | null;
+            completedSteps: number;
+            totalSteps: number;
+            /** Format: date-time */
+            updatedAt: string;
+            steps: components["schemas"]["CurriculumStep"][];
+        };
+        AttendanceSummary: {
+            present: number;
+            absent: number;
+            late: number;
+            excused: number;
+            total: number;
+        };
+        TrainingMe: {
+            profile: components["schemas"]["TrainingProfile"];
+            enrollments: components["schemas"]["EnrolledClass"][];
+            upcomingSessions: components["schemas"]["UpcomingSession"][];
+            progress: components["schemas"]["CourseProgress"][];
+            attendanceSummary: components["schemas"]["AttendanceSummary"];
+        };
+        AttendanceRecord: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sessionId: string;
+            sessionTitle: string;
+            className: string;
+            courseTitle: string;
+            teacherName: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** @enum {string} */
+            status: "present" | "absent" | "late" | "excused";
+            note: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TrainingAttendanceHistory: {
+            summary: components["schemas"]["AttendanceSummary"];
+            items: components["schemas"]["AttendanceRecord"][];
+            nextCursor: string;
         };
     };
     responses: never;
