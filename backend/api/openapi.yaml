@@ -97,6 +97,142 @@ components:
         id: { type: string, format: uuid }
         email: { type: string }
         role: { type: string, enum: [admin, consultant, editor, viewer] }
+    TrainingCourse:
+      type: object
+      required: [id, levelCode, title, level, description, mode, stepCount, openClassCount]
+      properties:
+        id: { type: string, format: uuid }
+        levelCode: { type: [string, 'null'] }
+        title: { type: string }
+        level: { type: [integer, 'null'] }
+        description: { type: string }
+        mode: { type: [string, 'null'], enum: [online, offline, hybrid, null] }
+        stepCount: { type: integer }
+        openClassCount: { type: integer }
+    CurriculumStep:
+      type: object
+      required: [id, stepOrder, title, description, completed]
+      properties:
+        id: { type: string, format: uuid }
+        stepOrder: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        completed: { type: boolean }
+    TrainingClass:
+      type: object
+      required: [id, courseId, name, startsOn, schedule, seats, seatsTaken, status, teacherName, enrollmentStatus]
+      properties:
+        id: { type: string, format: uuid }
+        courseId: { type: string, format: uuid }
+        name: { type: string }
+        startsOn: { type: [string, 'null'], format: date }
+        schedule: { type: object, additionalProperties: true }
+        seats: { type: [integer, 'null'] }
+        seatsTaken: { type: integer }
+        status: { type: string, enum: [open, full, in_progress, completed, cancelled] }
+        teacherName: { type: [string, 'null'] }
+        enrollmentStatus: { type: [string, 'null'], enum: [pending, active, paused, completed, withdrawn, rejected, cancelled, null] }
+    TrainingCourseDetail:
+      type: object
+      required: [id, levelCode, title, level, description, mode, steps, classes]
+      properties:
+        id: { type: string, format: uuid }
+        levelCode: { type: [string, 'null'] }
+        title: { type: string }
+        level: { type: [integer, 'null'] }
+        description: { type: string }
+        mode: { type: [string, 'null'], enum: [online, offline, hybrid, null] }
+        steps: { type: array, items: { $ref: '#/components/schemas/CurriculumStep' } }
+        classes: { type: array, items: { $ref: '#/components/schemas/TrainingClass' } }
+    TrainingProfile:
+      type: object
+      required: [accountId, fullName, trainingStatus]
+      properties:
+        accountId: { type: string, format: uuid }
+        fullName: { type: string }
+        trainingStatus: { type: string, enum: [active, paused, completed, withdrawn] }
+    EnrolledClass:
+      type: object
+      required: [classId, className, courseId, courseTitle, levelCode, teacherName, schedule, enrollmentStatus, note, enrolledAt]
+      properties:
+        classId: { type: string, format: uuid }
+        className: { type: string }
+        courseId: { type: string, format: uuid }
+        courseTitle: { type: string }
+        levelCode: { type: [string, 'null'] }
+        teacherName: { type: [string, 'null'] }
+        schedule: { type: object, additionalProperties: true }
+        enrollmentStatus: { type: string, enum: [pending, active, paused, completed, withdrawn, rejected, cancelled] }
+        note: { type: string }
+        enrolledAt: { type: string, format: date-time }
+    UpcomingSession:
+      type: object
+      required: [id, classId, className, courseTitle, levelCode, title, startsAt, endsAt, locationOrLink, status, teacherName]
+      properties:
+        id: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        className: { type: string }
+        courseTitle: { type: string }
+        levelCode: { type: [string, 'null'] }
+        title: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        locationOrLink: { type: string }
+        status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
+        teacherName: { type: string }
+    CourseProgress:
+      type: object
+      required: [courseId, courseTitle, levelCode, status, lastCompletedStepId, completedSteps, totalSteps, updatedAt, steps]
+      properties:
+        courseId: { type: string, format: uuid }
+        courseTitle: { type: string }
+        levelCode: { type: [string, 'null'] }
+        status: { type: string, enum: [not_started, in_progress, completed, dropped] }
+        lastCompletedStepId: { type: [string, 'null'], format: uuid }
+        completedSteps: { type: integer }
+        totalSteps: { type: integer }
+        updatedAt: { type: string, format: date-time }
+        steps: { type: array, items: { $ref: '#/components/schemas/CurriculumStep' } }
+    AttendanceSummary:
+      type: object
+      required: [present, absent, late, excused, total]
+      properties:
+        present: { type: integer }
+        absent: { type: integer }
+        late: { type: integer }
+        excused: { type: integer }
+        total: { type: integer }
+    TrainingMe:
+      type: object
+      required: [profile, enrollments, upcomingSessions, progress, attendanceSummary]
+      properties:
+        profile: { $ref: '#/components/schemas/TrainingProfile' }
+        enrollments: { type: array, items: { $ref: '#/components/schemas/EnrolledClass' } }
+        upcomingSessions: { type: array, items: { $ref: '#/components/schemas/UpcomingSession' } }
+        progress: { type: array, items: { $ref: '#/components/schemas/CourseProgress' } }
+        attendanceSummary: { $ref: '#/components/schemas/AttendanceSummary' }
+    AttendanceRecord:
+      type: object
+      required: [id, sessionId, sessionTitle, className, courseTitle, teacherName, startsAt, endsAt, status, note, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        sessionId: { type: string, format: uuid }
+        sessionTitle: { type: string }
+        className: { type: string }
+        courseTitle: { type: string }
+        teacherName: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        status: { type: string, enum: [present, absent, late, excused] }
+        note: { type: string }
+        updatedAt: { type: string, format: date-time }
+    TrainingAttendanceHistory:
+      type: object
+      required: [summary, items, nextCursor]
+      properties:
+        summary: { $ref: '#/components/schemas/AttendanceSummary' }
+        items: { type: array, items: { $ref: '#/components/schemas/AttendanceRecord' } }
+        nextCursor: { type: string }
 paths:
   /v1/auth/signup:
     post:
@@ -239,6 +375,72 @@ paths:
       summary: Presigned upload URL under the caller's own folder
       tags: [files]
       responses: { '200': { description: '{key, url}' } }
+  /v1/training/courses:
+    get:
+      summary: Active Korean language courses with step and open-class counts
+      tags: [training]
+      responses:
+        '200':
+          description: Course list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/TrainingCourse' } }
+  /v1/training/courses/{id}:
+    get:
+      summary: Course detail with ordered curriculum steps and classes
+      tags: [training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Course detail, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingCourseDetail' } } } }
+        '404': { description: Not found }
+  /v1/training/me:
+    get:
+      summary: Signed-in student's training status, enrolled classes, upcoming sessions, progress, and attendance summary
+      tags: [training]
+      responses:
+        '200': { description: Student training overview, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingMe' } } } }
+        '403': { description: Student accounts only }
+  /v1/training/me/attendance:
+    get:
+      summary: Paginated attendance log with summary counts and optional status filter
+      tags: [training]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [present, absent, late, excused] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Attendance history, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingAttendanceHistory' } } } }
+        '403': { description: Student accounts only }
+  /v1/training/classes/{id}/enroll:
+    post:
+      summary: Request enrollment in an open class (placeholder pending workflow)
+      tags: [training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 500 }
+      responses:
+        '201': { description: Pending enrollment created, content: { application/json: { schema: { $ref: '#/components/schemas/EnrolledClass' } } } }
+        '403': { description: Student accounts only }
+        '404': { description: Class not found }
+        '409': { description: profile_required / student_not_active / already_enrolled / class_not_open / class_full }
+    delete:
+      summary: Cancel caller's own pending enrollment
+      tags: [training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Cancelled }
+        '403': { description: Student accounts only }
+        '404': { description: Enrollment not found }
+        '409': { description: cannot_cancel }
   /webhooks/bitrix:
     post:
       summary: Bitrix24 outbound events (form-encoded, checked by auth[application_token])
