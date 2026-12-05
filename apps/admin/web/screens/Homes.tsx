@@ -22,6 +22,7 @@ import { hasJourney, phaseOf, spaSteps, type Phase } from '../../shared/flows';
 import { PhaseTag } from '../components/Phase';
 import { KrFollowups } from '../components/KrFollowups';
 import { HomeHero, WinsStrip, CaughtUp } from '../components/Cheer';
+import { UpcomingFold } from './Calendar';
 
 const inTeam = (team: Team, r: { entityTypeId: number; categoryId: number }) =>
   team.scopes.some((s) => s.entityTypeId === r.entityTypeId && s.categoryId === r.categoryId);
@@ -182,6 +183,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
       )}
 
       <div className="folds">
+        <UpcomingFold team={team} mine Fold={Fold} />
         {rest.length > 0 && (
           <Fold title={ux.restFold(rest.length)}>
             <ul className="today-list today-list-plain">{rest.map((x) => <TodayRow key={x.key} item={x} onOpen={() => x.row && open(x.row)} />)}</ul>
@@ -354,6 +356,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
         )}
       </Card>
       <div className="folds">
+        {team.workspace === 'consultant' && <UpcomingFold team={team} Fold={Fold} />}
         {longest.length > 0 && (
           <Fold title={t.longestDeals}>
             <WorkList rows={longest} byStudent render={(r) => <WorkRow key={r.key} r={r} sub={null} aside={<span className="muted small">{name(r.assignedById || 0)}</span>} />} />

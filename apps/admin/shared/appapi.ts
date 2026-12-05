@@ -23,6 +23,26 @@ export interface TrainingEnrollment {
   enrolledAt: string;
 }
 
+/** One student's mark for one class day. */
+export type AttendanceMark = 'present' | 'late' | 'absent' | 'excused';
+/** A class's attendance on one day (GET/PUT /admin/v1/training/classes/{id}/attendance; not built in the API yet). */
+export interface AttendanceDay {
+  classId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  items: {
+    accountId: string; fullName: string; mark: AttendanceMark | null; reason: string | null;
+    /** Share of class days so far the student came (present or late), 0–1; null before the first marked day */
+    rate: number | null;
+  }[];
+}
+export interface AttendanceInput { date: string; marks: { accountId: string; mark: AttendanceMark; reason?: string | null }[] }
+/** A class's fees for one month (GET /admin/v1/training/classes/{id}/fees?period=YYYY-MM; not built in the API yet). */
+export interface ClassFees {
+  classId: string; period: string;
+  items: { accountId: string; fullName: string; amount: number; dueOn: string; paidAt: string | null }[];
+}
+
 /** The training page: courses with their classes. */
 export type TrainingOverview = { items: TrainingCourse[] };
 export type TrainingDetail = TrainingCourseDetail;

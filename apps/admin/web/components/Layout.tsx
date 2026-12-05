@@ -3,13 +3,14 @@ import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
-  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy,
+  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock,
 } from 'lucide-react';
 import { useAppAccess } from './AppPanel';
 import { useAppT } from '../appText';
 import { useT, type Lang } from '../i18n';
 import { Avatar, Popover, StageBadge, useToast, Badge, Segmented, useMode } from './ui';
 import { useUX } from '../uxText';
+import { useCal } from '../calendarText';
 import { api } from '../api';
 import { homeFor, stageInfo, usePortal, type Me, type Row } from '../lib';
 import { RecordDrawer, useOpenRecord } from './RecordView';
@@ -38,6 +39,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const appMenu = !!useAppAccess().data?.menu;
   const a = useAppT();
   const ux = useUX();
+  const cal = useCal();
   const { mode, setMode } = useMode();
   const advanced = mode === 'advanced';
   // On a phone the menu slides in from the left; it closes when you go somewhere
@@ -85,6 +87,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             ) : <NavLink to="/" end title={t[H.label]} data-tour="home"><H.icon size={18} />{t[H.label]}</NavLink>}
             {home === 'manager' && !director && <NavLink to="/mine" title={t.myWork}><Sun size={18} />{t.myWork}</NavLink>}
             {team?.workspace === 'consultant' && <NavLink to="/students" title={ux.students} data-tour="students"><Users size={18} />{ux.students}</NavLink>}
+            {(team?.workspace === 'consultant' || director) && <NavLink to="/calendar" title={cal.nav}><CalendarClock size={18} />{cal.nav}</NavLink>}
             {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
             {advanced && hasJourney(team) && (
               <>

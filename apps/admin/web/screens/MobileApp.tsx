@@ -14,7 +14,7 @@ import { AppError, ChatThread, useAppAccess } from '../components/AppPanel';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import type {
-  TrainingClass, TrainingDetail, TrainingEnrollment, TrainingOverview,
+  TrainingClass, TrainingDetail, TrainingEnrollment, TrainingOverview, AttendanceDay, AttendanceMark, ClassFees,
   AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, Page, PostInput, PostKind,
 } from '../../shared/appapi';
 
@@ -438,26 +438,138 @@ function CourseClasses({ id }: { id: string }) {
   );
 }
 
+/** A class: who is in it, then (one click away) the day's attendance and the month's fees. */
 function ClassRoster({ cls, onClose }: { cls: TrainingClass; onClose: () => void }) {
+  const a = useAppT();
+  const [tab, setTab] = useState<'people' | 'attendance' | 'fees'>('people');
+  return (
+    <Modal title={cls.name} onClose={onClose} size="lg">
+      <div className="stack">
+        <Segmented value={tab} onChange={setTab} options={[
+          { value: 'people', label: a.tabPeople }, { value: 'attendance', label: a.tabAttendance }, { value: 'fees', label: a.tabFees },
+        ]} />
+        {tab === 'people' ? <ClassPeople cls={cls} /> : tab === 'attendance' ? <ClassAttendance cls={cls} /> : <ClassFeesView cls={cls} />}
+      </div>
+    </Modal>
+  );
+}
+
+function ClassPeople({ cls }: { cls: TrainingClass }) {
   const a = useAppT();
   const { lang } = useT();
   const q = useQuery({ queryKey: ['app', 'roster', cls.id], queryFn: () => api.get<Page<TrainingEnrollment>>(`/api/app/training/classes/${cls.id}/enrollments`) });
   return (
-    <Modal title={cls.name} onClose={onClose}>
-      <div className="stack">
-        <div className="form-label">{a.whoIsIn} · {a.seatsOf(cls.seatsTaken, cls.seats)}</div>
-        {q.isLoading ? <Skeleton lines={3} /> : q.error ? <AppError error={q.error} /> : q.data!.items.length === 0 ? <p className="muted">{a.nobodyYet}</p> : (
-          <ul className="app-packages">
-            {q.data!.items.map((e) => (
-              <li key={e.accountId}>
-                <span><b>{e.fullName}</b> <small className="muted">· {shortDate(e.enrolledAt, lang)}</small></span>
-                <Badge tone={e.status === 'active' ? 'success' : e.status === 'pending' ? 'warning' : 'neutral'}>{a.enrollStatus[e.status] || e.status}</Badge>
-              </li>
-            ))}
-          </ul>
-        )}
+    <>
+      <div className="form-label">{a.whoIsIn} · {a.seatsOf(cls.seatsTaken, cls.seats)}</div>
+      {q.isLoading ? <Skeleton lines={3} /> : q.error ? <AppError error={q.error} /> : q.data!.items.length === 0 ? <p className="muted">{a.nobodyYet}</p> : (
+        <ul className="app-packages">
+          {q.data!.items.map((e) => (
+            <li key={e.accountId}>
+              <span><b>{e.fullName}</b> <small className="muted">· {shortDate(e.enrolledAt, lang)}</small></span>
+              <Badge tone={e.status === 'active' ? 'success' : e.status === 'pending' ? 'warning' : 'neutral'}>{a.enrollStatus[e.status] || e.status}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const LOW_RATE = 0.8;
+const MARKS: AttendanceMark[] = ['present', 'late', 'absent', 'excused'];
+const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+/** One day's attendance: a mark per student (a reason when late or away), then one Save. */
+function ClassAttendance({ cls }: { cls: TrainingClass }) {
+  const a = useAppT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [date, setDate] = useState(todayYmd);
+  const key = ['app', 'attendance', cls.id, date];
+  const q = useQuery({ queryKey: key, queryFn: () => api.get<AttendanceDay>(`/api/app/training/classes/${cls.id}/attendance?${qs({ date })}`) });
+  const [draft, setDraft] = useState<Record<string, { mark: AttendanceMark; reason: string }>>({});
+  useEffect(() => { setDraft({}); }, [date]);
+  const items = q.data?.items || [];
+  const markOf = (id: string) => draft[id]?.mark ?? items.find((x) => x.accountId === id)?.mark ?? null;
+  const reasonOf = (id: string) => draft[id]?.reason ?? items.find((x) => x.accountId === id)?.reason ?? '';
+  const set = (id: string, patch: Partial<{ mark: AttendanceMark; reason: string }>) =>
+    setDraft((d) => ({ ...d, [id]: { mark: patch.mark ?? markOf(id) ?? 'present', reason: patch.reason ?? reasonOf(id) } }));
+  const save = useMutation({
+    mutationFn: () => api.put<AttendanceDay>(`/api/app/training/classes/${cls.id}/attendance`, {
+      date, marks: Object.entries(draft).map(([accountId, x]) => ({ accountId, mark: x.mark, reason: x.mark === 'present' ? null : x.reason || null })),
+    }),
+    onSuccess: (d) => { qc.setQueryData(key, d); setDraft({}); toast(a.attendanceSaved); },
+    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+  });
+  const came = items.filter((x) => ['present', 'late'].includes(markOf(x.accountId) || '')).length;
+  return (
+    <>
+      <div className="att-head">
+        <label className="att-date"><span>{a.day}</span><input type="date" value={date} max={todayYmd()} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
+        {items.length > 0 && <span className="muted small">{came}/{items.length}</span>}
+        {items.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => items.forEach((x) => !markOf(x.accountId) && set(x.accountId, { mark: 'present' }))}>{a.allPresent}</button>}
       </div>
-    </Modal>
+      {q.isLoading ? <Skeleton lines={4} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? <p className="muted">{a.nobodyYet}</p> : (
+        <ul className="att-list">
+          {items.map((x) => {
+            const m = markOf(x.accountId);
+            const low = x.rate !== null && x.rate < LOW_RATE;
+            return (
+              <li key={x.accountId} className="att-row">
+                <span className="att-who">
+                  <b>{x.fullName}</b>
+                  {x.rate !== null && <small className={low ? 'text-danger' : 'muted'} title={low ? a.lowRate : undefined}>{a.rate(Math.round(x.rate * 100))}</small>}
+                </span>
+                <span className="att-marks" role="group" aria-label={x.fullName}>
+                  {MARKS.map((k) => (
+                    <button key={k} type="button" className={`chip att-${k} ${m === k ? 'chip-on' : ''}`} aria-pressed={m === k} onClick={() => set(x.accountId, { mark: k })}>{a.marks[k]}</button>
+                  ))}
+                </span>
+                {m && m !== 'present' && (
+                  <input className="input att-reason" value={reasonOf(x.accountId)} placeholder={a.reasonPh} aria-label={a.reason}
+                    onChange={(e) => set(x.accountId, { reason: e.target.value })} />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {Object.keys(draft).length > 0 && (
+        <div className="row-actions att-save">
+          <button className="btn btn-ghost" onClick={() => setDraft({})}>{a.cancel}</button>
+          <button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{a.saveAttendance}</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The month's fees: who paid, who hasn't, and when it is due. */
+function ClassFeesView({ cls }: { cls: TrainingClass }) {
+  const a = useAppT();
+  const { lang } = useT();
+  const [period, setPeriod] = useState(() => todayYmd().slice(0, 7));
+  const q = useQuery({ queryKey: ['app', 'fees', cls.id, period], queryFn: () => api.get<ClassFees>(`/api/app/training/classes/${cls.id}/fees?${qs({ period })}`) });
+  const items = [...(q.data?.items || [])].sort((x, y) => Number(!!x.paidAt) - Number(!!y.paidAt) || x.fullName.localeCompare(y.fullName));
+  const paid = items.filter((x) => x.paidAt).length;
+  return (
+    <>
+      <div className="att-head">
+        <label className="att-date"><span>{a.month}</span><input type="month" value={period} onChange={(e) => e.target.value && setPeriod(e.target.value)} /></label>
+        {items.length > 0 && <Badge tone={paid === items.length ? 'success' : 'warning'}>{a.feesSummary(paid, items.length)}</Badge>}
+      </div>
+      {q.isLoading ? <Skeleton lines={4} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? <p className="muted">{a.nobodyYet}</p> : (
+        <ul className="app-packages">
+          {items.map((x) => (
+            <li key={x.accountId}>
+              <span><b>{x.fullName}</b> <small className="muted">· {x.amount.toLocaleString('en-US')}₮ · {a.dueOn(shortDate(x.dueOn, lang))}</small></span>
+              <Badge tone={x.paidAt ? 'success' : 'danger'}>{x.paidAt ? `${a.paid} ${shortDate(x.paidAt, lang)}` : a.unpaid}</Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted small">{a.feesHint}</p>
+    </>
   );
 }
 

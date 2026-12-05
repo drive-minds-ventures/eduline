@@ -3,7 +3,7 @@
 // App students are linked to the demo Bitrix24 contacts, so student cards show the app side too.
 import { Hono } from 'hono';
 import type {
-  TrainingCourseDetail, TrainingEnrollment,
+  TrainingCourseDetail, TrainingEnrollment, AttendanceDay, AttendanceMark, ClassFees,
   AppAnnouncement, AppPackage, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent,
 } from '../../shared/appapi';
 import { demoPortal, type FakeBitrix } from '../bitrix/fake';
@@ -25,6 +25,8 @@ export class FakeApp {
   messages: AppMessage[] = [];
   training: TrainingCourseDetail[] = [];
   enrollments = new Map<string, TrainingEnrollment[]>();
+  /** "<classId>:<YYYY-MM-DD>" → marks by account */
+  attendance = new Map<string, Map<string, { mark: AttendanceMark; reason: string | null }>>();
   /** Routes that answer 501, to test the "not built yet" screens. */
   notBuilt = new Set<string>();
   calls: string[] = [];
@@ -124,6 +126,24 @@ export class FakeApp {
           return { accountId: st?.id || uuid(), fullName: st ? `${st.lastName} ${st.firstName}` : `Сурагч ${k + 1}`, bitrixContactId: st?.bitrixContactId ?? null,
             status: k === 0 && cl.status === 'open' ? 'pending' : 'active', enrolledAt: iso((k + 1) * DAY) };
         }));
+      }
+    }
+
+    // Attendance for the last two weeks of weekdays in classes that have started: most come, a few are late or away
+    const REASONS = ['Автобус саатсан', 'Өвчтэй', null];
+    for (const course of this.training) for (const cl of course.classes) {
+      if (!cl.startsOn || Date.parse(cl.startsOn) > Date.now()) continue;
+      const people = this.enrollments.get(cl.id) || [];
+      for (let d = 1; d <= 14; d++) {
+        const day = new Date(Date.now() - d * DAY);
+        if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+        const m = new Map<string, { mark: AttendanceMark; reason: string | null }>();
+        people.forEach((e, k) => {
+          const roll = (k * 7 + d * 3) % 17;
+          const mark: AttendanceMark = k === 2 && d % 2 ? 'absent' : roll === 0 ? 'absent' : roll === 1 ? 'late' : roll === 2 ? 'excused' : 'present';
+          m.set(e.accountId, { mark, reason: mark === 'present' ? null : REASONS[(k + d) % 3] });
+        });
+        this.attendance.set(`${cl.id}:${day.toISOString().slice(0, 10)}`, m);
       }
     }
 
@@ -289,6 +309,51 @@ export class FakeApp {
     a.get(`${admin}/training/classes/:id/enrollments`, (c) => {
       const list = this.enrollments.get(c.req.param('id'));
       return list ? c.json({ items: list }) : c.json(err('not_found'), 404);
+    });
+
+    // Training class attendance and fees (not built in the Go API yet)
+    const classOf = (id: string) => this.training.flatMap((t) => t.classes).find((k) => k.id === id);
+    const rateOf = (classId: string, accountId: string) => {
+      let days = 0, came = 0;
+      for (const [k, m] of this.attendance) {
+        if (!k.startsWith(`${classId}:`)) continue;
+        const x = m.get(accountId);
+        if (!x) continue;
+        days++; if (x.mark === 'present' || x.mark === 'late') came++;
+      }
+      return days ? came / days : null;
+    };
+    const dayView = (classId: string, date: string): AttendanceDay => {
+      const m = this.attendance.get(`${classId}:${date}`);
+      return { classId, date, items: (this.enrollments.get(classId) || []).filter((e) => e.status === 'active' || e.status === 'pending').map((e) => ({
+        accountId: e.accountId, fullName: e.fullName, mark: m?.get(e.accountId)?.mark ?? null, reason: m?.get(e.accountId)?.reason ?? null, rate: rateOf(classId, e.accountId),
+      })) };
+    };
+    a.get(`${admin}/training/classes/:id/attendance`, (c) => {
+      const id = c.req.param('id');
+      if (!classOf(id)) return c.json(err('not_found'), 404);
+      return c.json(dayView(id, c.req.query('date') || new Date().toISOString().slice(0, 10)));
+    });
+    a.put(`${admin}/training/classes/:id/attendance`, async (c) => {
+      const id = c.req.param('id');
+      if (!classOf(id)) return c.json(err('not_found'), 404);
+      const b = await c.req.json<{ date: string; marks: { accountId: string; mark: AttendanceMark; reason?: string | null }[] }>();
+      const k = `${id}:${b.date}`;
+      const m = this.attendance.get(k) || new Map();
+      for (const x of b.marks) m.set(x.accountId, { mark: x.mark, reason: x.reason ?? null });
+      this.attendance.set(k, m);
+      return c.json(dayView(id, b.date));
+    });
+    a.get(`${admin}/training/classes/:id/fees`, (c) => {
+      const id = c.req.param('id');
+      if (!classOf(id)) return c.json(err('not_found'), 404);
+      const period = c.req.query('period') || new Date().toISOString().slice(0, 7);
+      const past = period < new Date().toISOString().slice(0, 7);
+      const out: ClassFees = { classId: id, period, items: (this.enrollments.get(id) || []).filter((e) => e.status === 'active').map((e, k) => ({
+        accountId: e.accountId, fullName: e.fullName, amount: 350_000, dueOn: `${period}-05`,
+        paidAt: past || k % 4 !== 1 ? `${period}-0${1 + (k % 5)}T10:00:00Z` : null,
+      })) };
+      return c.json(out);
     });
 
     // Chat

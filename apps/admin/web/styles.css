@@ -1811,3 +1811,38 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .tour-n { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--brand-50); color: var(--brand); font-weight: 700; font-size: 18px; }
 .tour-step { margin-right: auto; }
 .overview-table td b { font-weight: 620; }
+/* Хуваарь (calendar): dated rows grouped by how soon */
+.cal-group { display: grid; gap: 8px; }
+.cal-group-title { margin: 6px 2px 0; font-size: 15px; font-weight: 650; color: var(--text-2); display: flex; align-items: center; gap: 4px; }
+.cal-group-late { color: var(--danger); }
+.cal-day { width: 44px; flex-shrink: 0; display: grid; justify-items: center; line-height: 1.1; padding: 4px 0; border-radius: var(--r); background: var(--brand-50); color: var(--brand); }
+.cal-day small { font-size: 10.5px; white-space: nowrap; font-weight: 600; text-transform: uppercase; }
+.cal-day b { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cal-day-urgent { background: var(--danger-50); color: var(--danger); }
+.cal-kind { display: inline-block; font-size: 11.5px; font-weight: 650; padding: 1px 7px; margin-right: 4px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); vertical-align: 1px; }
+.cal-kind-interview { background: var(--brand-50); color: var(--brand); }
+.cal-kind-payment { background: var(--warning-50); color: var(--warning); }
+.cal-kind-expiry { background: var(--danger-50); color: var(--danger); }
+.cal-team { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.cal-team select { height: 36px; min-width: 160px; }
+.cal-more { margin: 6px 8px 0; }
+.today-list-plain .cal-day { width: 38px; }
+.today-list-plain .cal-day b { font-size: 16px; }
+/* Director overview: where students are */
+.journey-table th, .journey-table td { white-space: nowrap; }
+.journey-table th small { display: block; font-weight: 500; color: var(--text-3); font-size: 11.5px; white-space: normal; max-width: 150px; }
+.journey-zero { color: var(--text-3); }
+.journey-sub { margin: 0; padding: 0 16px 8px; }
+/* Training class: attendance */
+.att-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.att-date { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.att-date input { height: 36px; }
+.att-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.att-row { display: grid; grid-template-columns: minmax(160px, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+.att-who { display: grid; gap: 1px; min-width: 0; }
+.att-marks { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.att-marks .chip { height: 30px; }
+.att-late.chip-on { background: var(--warning); border-color: var(--warning); }
+.att-absent.chip-on { background: var(--danger); border-color: var(--danger); }
+.att-reason, .att-none { grid-column: 1 / -1; }
+.att-save { justify-content: flex-end; position: sticky; bottom: 0; padding-top: 8px; background: var(--surface); }

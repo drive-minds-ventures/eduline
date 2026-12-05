@@ -1,0 +1,185 @@
+// Хуваарь: every date coming up for my students (or my team's, or every team's for the director), soonest first:
+// interviews, payment and document deadlines, flights, dorm move-in, first classes, expiring documents.
+// Simple view: one list in plain groups (overdue, today, tomorrow, this week, later) and a row of kind buttons.
+// Advanced view adds the range (up to 60 days), a team filter and who owns each student.
+import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { useQueries } from '@tanstack/react-query';
+import { ChevronRight, CalendarClock } from 'lucide-react';
+import { api, qs } from '../api';
+import { useT } from '../i18n';
+import { useCal } from '../calendarText';
+import { usePortal, useUsers, fieldDef, stageInfo, type Me, type Row } from '../lib';
+import { Callout, Card, EmptyState, ErrorBox, PageHeader, Segmented, Skeleton, useMode, plainStage } from '../components/ui';
+import { useOpenRecord } from '../components/RecordView';
+import { BUCKETS, DATE_KINDS, bucketOf, collectDates, dateColumns, dateFields, isUrgent, todayIn, type DateField, type DateItem, type DateKind } from '../../shared/dates';
+import { timeZoneFor } from '../../shared/milestones';
+import { nice } from '../../shared/text';
+import type { Portal } from '../../shared/portal';
+import { TEAMS, type Team } from '../../shared/teams';
+
+const PER_GROUP = 8;
+
+export type CalItem = DateItem<Row> & { team: Team };
+
+/** The field's name as staff know it from the Bitrix24 card, without stars and colons. */
+export function fieldLabel(portal: Portal | undefined, f: DateField) {
+  const raw = fieldDef(portal, f.et, f.code)?.label || f.code;
+  return nice(raw.replace(/[⭐❤️️️]/gu, '').replace(/\s*:\s*$/, '').trim());
+}
+
+/** The dates of these teams' students. Shared by the page, the home fold and the director's overview. */
+export function useTeamDates(teams: Team[], opts: { ahead?: number; past?: number; mine?: boolean } = {}) {
+  const portal = usePortal().data;
+  const fields = useMemo(() => dateFields(portal), [portal]);
+  const { columns, contactColumns } = dateColumns(fields);
+  const queries = useQueries({
+    queries: teams.map((t) => {
+      const query = qs({ team: t.id, mine: opts.mine, columns: columns.join(','), contactColumns: contactColumns.join(',') });
+      return { queryKey: ['records', query], enabled: !!portal, refetchInterval: 300_000, queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`) };
+    }),
+  });
+  const items = useMemo(() => teams.flatMap((t, i) => {
+    const rows = queries[i].data?.rows;
+    if (!rows) return [];
+    return collectDates(rows, fields, todayIn(timeZoneFor(t.id)), opts).map((x) => ({ ...x, key: `${t.id}:${x.key}`, team: t }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [queries.map((q) => q.dataUpdatedAt).join(','), fields, teams, opts.ahead, opts.past]);
+  const sorted = useMemo(() => [...items].sort((a, b) => a.days - b.days || (a.time || '').localeCompare(b.time || '')), [items]);
+  return {
+    items: sorted as CalItem[],
+    fields,
+    loading: !portal || queries.some((q) => q.isLoading),
+    error: queries.find((q) => q.error)?.error,
+    refetch: () => queries.forEach((q) => q.refetch()),
+    perTeam: (id: string) => sorted.filter((x) => x.team.id === id) as CalItem[],
+  };
+}
+
+const nameOf = (r: Row) => r.contact?.name || r.title.split(' — ')[0];
+
+/** "Өнөөдөр 14:00", "Маргааш", "3 хоногийн дараа", "2 хоног хэтэрсэн". */
+export function useWhen() {
+  const c = useCal();
+  return (x: DateItem) => {
+    const base = x.days < 0 ? c.lateBy(-x.days) : x.days === 0 ? c.today : x.days === 1 ? c.tomorrow : c.inDays(x.days);
+    return x.time ? `${base} · ${x.time}` : base;
+  };
+}
+
+/** One dated row: the day on the left, who and what, and how soon. Opens the student's card. */
+export function DateRow({ x, showTeam, showOwner }: { x: CalItem; showTeam?: boolean; showOwner?: boolean }) {
+  const c = useCal();
+  const { lang } = useT();
+  const portal = usePortal().data;
+  const users = useUsers().data;
+  const open = useOpenRecord();
+  const when = useWhen();
+  const d = new Date(`${x.date}T00:00:00`);
+  const what = x.field.kind === 'expiry'
+    ? `${fieldLabel(portal, x.field)} · ${x.late ? c.expired : c.expires}`
+    : fieldLabel(portal, x.field);
+  const extra = [
+    showTeam && x.team.name[lang],
+    showOwner && users?.find((u) => u.id === x.row.assignedById)?.name,
+    showOwner && plainStage(stageInfo(portal, x.row.stageId).name),
+  ].filter(Boolean).join(' · ');
+  const urgent = isUrgent(x);
+  return (
+    <li>
+      <button type="button" className="today-row cal-row" onClick={() => open(x.row)}>
+        <span className={`cal-day ${urgent ? 'cal-day-urgent' : ''}`} aria-hidden>
+          <small>{lang === 'mn' ? `${d.getMonth() + 1}-р сар` : d.toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-GB', { month: 'short' })}</small>
+          <b>{d.getDate()}</b>
+        </span>
+        <span className="today-who">
+          <b className="today-name">{nameOf(x.row)}</b>
+          <span className="today-do"><span className={`cal-kind cal-kind-${x.field.kind}`}>{c.kinds[x.field.kind]}</span> {what}{extra && <span className="muted"> · {extra}</span>}</span>
+        </span>
+        <span className={`today-when ${urgent ? 'today-late' : ''}`}>{when(x)}</span>
+        <ChevronRight size={18} className="muted" aria-hidden />
+      </button>
+    </li>
+  );
+}
+
+export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
+  const c = useCal();
+  const { lang } = useT();
+  const { mode } = useMode();
+  const advanced = mode === 'advanced';
+  const director = me.persona.role === 'admin' && !me.persona.teams.length;
+  // The director sees every consultant team; everyone else their own team
+  const teams = useMemo(() => (director || !team
+    ? TEAMS.filter((t) => t.workspace === 'consultant' && me.teams.some((x) => x.id === t.id))
+    : [team]), [director, team, me.teams]);
+  const [range, setRange] = useState('14');
+  const [kind, setKind] = useState<DateKind | ''>('');
+  const [teamId, setTeamId] = useState('');
+  const [more, setMore] = useState<Set<string>>(new Set());
+  const ahead = advanced ? Number(range) : 14;
+  const d = useTeamDates(teams, { ahead });
+  const hasExpiry = d.fields.some((f) => f.kind === 'expiry');
+
+  const shown = d.items.filter((x) => (!kind || x.field.kind === kind) && (!teamId || x.team.id === teamId));
+  const counts = new Map<DateKind, number>();
+  for (const x of d.items) if (!teamId || x.team.id === teamId) counts.set(x.field.kind, (counts.get(x.field.kind) || 0) + 1);
+  const groups = BUCKETS.map((b) => ({ b, list: shown.filter((x) => bucketOf(x.days) === b) })).filter((g) => g.list.length);
+
+  return (
+    <div className="page home-focus">
+      <PageHeader title={c.title} subtitle={c.sub} help={c.tip}
+        actions={advanced && <Segmented size="sm" value={range} onChange={setRange} options={c.ranges} />} />
+      <div className="students-tools">
+        <div className="card-chips" role="group" aria-label={c.title}>
+          <button className={`chip ${kind === '' ? 'chip-on' : ''}`} aria-pressed={kind === ''} onClick={() => setKind('')}>{c.all}<span className="chip-n">{[...counts.values()].reduce((a, b) => a + b, 0)}</span></button>
+          {DATE_KINDS.filter((k) => counts.get(k)).map((k) => (
+            <button key={k} className={`chip ${kind === k ? 'chip-on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(kind === k ? '' : k)}>
+              {c.kinds[k]}<span className="chip-n">{counts.get(k)}</span>
+            </button>
+          ))}
+        </div>
+        {advanced && teams.length > 1 && (
+          <label className="cal-team">
+            <span>{c.team}</span>
+            <select value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+              <option value="">{c.all}</option>
+              {teams.map((t) => <option key={t.id} value={t.id}>{t.name[lang]}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      {d.error && <ErrorBox error={d.error} onRetry={d.refetch} />}
+      {d.loading ? <Card flush><Skeleton lines={6} height={56} /></Card> : !groups.length ? (
+        <Card><EmptyState icon={<CalendarClock size={22} />} title={c.empty}>{c.emptyHint}</EmptyState></Card>
+      ) : groups.map((g) => {
+        // A few per group at first, so a busy week stays readable; the rest one click away
+        const all = more.has(g.b);
+        const list = all ? g.list.slice(0, 300) : g.list.slice(0, PER_GROUP);
+        return (
+          <section key={g.b} className="cal-group">
+            <h2 className={`cal-group-title ${g.b === 'late' ? 'cal-group-late' : ''}`}>{c.buckets[g.b]} <span className="chip-n">{g.list.length}</span></h2>
+            <ul className="today-list">{list.map((x) => <DateRow key={x.key} x={x} showTeam={teams.length > 1 && !teamId} showOwner={advanced} />)}</ul>
+            {g.list.length > list.length && (
+              <button type="button" className="btn btn-ghost btn-sm cal-more" onClick={() => setMore(new Set([...more, g.b]))}>{c.showMore(g.list.length - list.length)}</button>
+            )}
+          </section>
+        );
+      })}
+      {advanced && !hasExpiry && <Callout tone="info" title={c.expirySetupTitle}>{c.expirySetup}</Callout>}
+    </div>
+  );
+}
+
+/** The home screen's fold: the next 7 days of my students, with a link to the whole calendar. */
+export function UpcomingFold({ team, mine, Fold }: { team: Team; mine?: boolean; Fold: (p: { title: ReactNode; hint?: ReactNode; children: ReactNode }) => ReactElement }) {
+  const c = useCal();
+  const d = useTeamDates([team], { ahead: 7, mine });
+  if (d.loading || !d.items.length) return null;
+  return (
+    <Fold title={c.fold(d.items.length)} hint={c.foldHint}>
+      <ul className="today-list today-list-plain">{d.items.slice(0, 15).map((x) => <DateRow key={x.key} x={x} />)}</ul>
+      <Link className="btn btn-ghost btn-sm cal-more" to="/calendar">{c.seeAll} <ChevronRight size={15} /></Link>
+    </Fold>
+  );
+}

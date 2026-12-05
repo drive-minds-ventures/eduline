@@ -67,6 +67,7 @@ const mn = {
   helpScreenList: [
     { title: 'Өнөөдөр', body: 'Таны өнөөдөр хийх ажил, хамгийн яаралтай нь дээрээ.' },
     { title: 'Сурагчид', body: 'Таны бүх сурагч. Дээд талын товчоор шатаар нь шүүнэ.' },
+    { title: 'Хуваарь', body: 'Ойрын ярилцлага, төлбөр, материалын хугацаа, нислэг. Хугацаа хэтэрсэн нь улаанаар.' },
     { title: 'Хүснэгт', body: 'Excel шиг хүснэгт: шүүлтүүр, багана, олноор засах. Зөвхөн «Дэлгэрэнгүй» горимд.' },
     { title: 'Хайх', body: 'Дээд талын хайлтад нэр, утас, имэйл бичнэ (Ctrl K).' },
   ],
@@ -155,6 +156,7 @@ const en: UX = {
   helpReplay: 'Show the tour again', helpScreens: 'What each page is for',
   helpScreenList: [
     { title: 'Today', body: 'What to do today, most urgent first.' },
+    { title: 'Calendar', body: 'Interviews, payments, document deadlines and flights coming up. Overdue ones in red.' },
     { title: 'Students', body: 'All your students. The buttons on top filter by stage.' },
     { title: 'Spreadsheet', body: 'A sheet with filters, columns and bulk edits. Advanced view only.' },
     { title: 'Search', body: 'Type a name, phone or e-mail in the search at the top (Ctrl K).' },

@@ -6,6 +6,7 @@ import { LISTS, PRESETS, type Cond } from '../../shared/presets';
 import { TEAMS, type Team } from '../../shared/teams';
 import { requiredAt } from '../../shared/portal';
 import { MILESTONES } from '../../shared/milestones';
+import { DATE_FIELDS } from '../../shared/dates';
 import type { BxRequest, BxResponse } from './gateway';
 
 type Item = Record<string, unknown> & { id: number; entityTypeId: number };
@@ -154,6 +155,7 @@ export class FakeBitrix {
     this.seedSpecialCases();
     this.seedWins();
     this.fillListFields();
+    this.fillDates();
     for (const [id, codes] of this.keepEmpty) for (const t of this.items.values()) { const it = t.get(id); if (it) for (const c of codes) delete it[c]; }
     this.fillInquiries();
     // Like the 24 Nov 2026 backfill on the portal: confirmed deals that already have their items carry the flags
@@ -574,6 +576,44 @@ export class FakeBitrix {
 
   /** Demo values for every field the hand-off lists show (shared/presets.ts LISTS), so they look like the teams' sheets:
    *  list entries from the real export, yes/no, dates in the coming weeks (flights), a few left blank. */
+  /** The Хуваарь page and the director's views: dates around today (a few already late, some today), language scores
+   *  on D2 deals, the intake term on school items, and a level-test score for Сургалт learners. Only empty fields. */
+  private fillDates() {
+    const empty = (v: unknown) => v === undefined || v === null || v === '';
+    const set = (it: Item, code: string, v: unknown) => { if (empty(it[code])) it[code] = v; };
+    const day = (offset: number) => new Date(Date.now() + offset * DAY).toISOString().slice(0, 10);
+    for (const f of DATE_FIELDS) {
+      const def = SNAPSHOT.fields[String(f.et)]?.[f.code];
+      if (!def) continue;
+      let n = 0;
+      for (const it of this.table(f.et).values()) {
+        n++;
+        if ((it.id + n + f.code.length) % 3 === 0) continue; // not every record has every date
+        // Deadlines: some a few days late, most in the next three weeks; events from today on
+        const offset = f.deadline ? ((it.id * 7 + n) % 24) - 3 : (it.id * 5 + n) % 21;
+        const d = day(offset);
+        set(it, f.code, def.type === 'datetime' ? `${d}T${String(9 + ((it.id + n) % 8)).padStart(2, '0')}:${n % 2 ? '30' : '00'}:00+08:00` : d);
+      }
+    }
+    const opt = (et: number, code: string, k: number) => { const items = SNAPSHOT.fields[String(et)]?.[code]?.items || []; return items.length ? items[k % items.length].id : undefined; };
+    for (const d of this.table(2).values()) {
+      if (d.categoryId !== 7 && d.categoryId !== 9) continue;
+      if (d.id % 4 === 0) continue;
+      set(d, 'UF_CRM_1795355454', opt(2, 'UF_CRM_1795355454', d.id * 3));      // TOPIK түвшин
+      if (d.id % 3 === 0) set(d, 'UF_CRM_1795355675', opt(2, 'UF_CRM_1795355675', d.id)); // IELTS
+      set(d, 'UF_CRM_1785636985', (2.6 + ((d.id * 7) % 14) / 10).toFixed(1));        // GPA
+    }
+    for (const it of this.table(1042).values()) {
+      if (![19, 21, 41].includes(Number(it.categoryId))) continue;
+      set(it, 'UF_CRM_9_1787546688', String(49 * 100 + 1 + (it.id % 2)));           // Элсэлтийн улирал (list 49)
+      set(it, 'UF_CRM_9_1787655637', String(55 * 100 + 1 + (it.id % 2)));           // Сонгосон сургууль (list 55)
+    }
+    for (const it of this.table(1038).values()) {
+      if (String(it.UF_CRM_7_1788427438024 || '').startsWith('demo')) it.UF_CRM_7_1788427438024 = String(110 + ((it.id * 13) % 90));
+      else if (it.id % 3 === 0) set(it, 'UF_CRM_7_1788427438024', String(110 + ((it.id * 13) % 90)));
+    }
+  }
+
   private fillListFields() {
     const codes = new Map<number, Set<string>>();
     for (const list of Object.values(LISTS).flat()) {

@@ -57,6 +57,24 @@ const F = {
   krMnSent: 'UF_CRM_13_MN_DOCS_SENT',     // Монголоос материал илгээсэн огноо (pipeline 33's robot writes it on the 27 item)
   krRecontactDate: 'UF_CRM_RECONTACT_DATE',   // Эргэн холбогдох огноо
   krRecontactReason: 'UF_CRM_RECONTACT_REASON', // Эргэн холбогдох шалтгаан
+  // Language scores and grades on the deal (the director's "TOPIK / IELTS tracking")
+  topik: 'UF_CRM_1795355454',             // TOPIK түвшин
+  ielts: 'UF_CRM_1795355675',             // IELTS оноо
+  toefl: 'UF_CRM_1795355714',             // TOEFL оноо
+  otherScore: 'UF_CRM_1795355741',        // Бусад хэлний оноо
+  gpa: 'UF_CRM_1785636985',               // Хамгийн сүүлд сургууль төгссөн сургуулийн голч дүн
+  // D4 terms, schools and life after arrival
+  d4Season: 'UF_CRM_9_1787546688',        // Элсэлтийн улирал
+  d4School: 'UF_CRM_9_1787655637',        // Сонгосон сургууль
+  d4Pickup: 'UF_CRM_9_1788082718',        // Тосох үйлчилгээнд хамрагдах эсэх
+  d4Flight: 'UF_CRM_9_1788082672',        // Нислэгийн өдөр цаг
+  d4Border: 'UF_CRM_9_1789396743932',     // Хилээр нэвтрэх өдөр
+  d4DormDate: 'UF_CRM_9_1789396708088',   // Дотуур байранд орох өдөр
+  d4DormReg: 'UF_CRM_9_1790869036126',    // ⭐ Дотуур байрны бүртгэл
+  d4Sim: 'UF_CRM_9_1790891565250',        // СИМ КАРТ АВАХ ЭСЭХ
+  d4ClassStart: 'UF_CRM_9_1789396756712', // Хичээл эхлэх өдөр
+  // Сургалт
+  suScore: 'UF_CRM_7_1788427438024',      // Авсан шалгалтын оноо
 };
 
 const BASE = ['PHONE', 'STAGE', 'DAYS_IN_STAGE'];
@@ -75,6 +93,7 @@ export const PRESETS: Record<string, Preset[]> = {
     { id: 'kr-later', icon: 'phone-forwarded', name: l('Эргэн холбогдох', 'Contact again', '추후 연락'), dataset: '2', closed: true, filters: [me, stage('C9:LOSE')], columns: [F.krRecontactDate, F.krRecontactReason, 'PHONE', 'DAYS_IN_STAGE'], sort: { key: F.krRecontactDate, dir: 1 } },
     { id: 'kr-mnsent', icon: 'package-check', name: l('Монголоос материал ирсэн', 'Documents sent from Mongolia', '몽골 서류 발송됨'), dataset: '1050', filters: [me, { field: F.krMnSent, op: 'notEmpty' }], columns: [F.krSchool, F.krMnSent, 'STAGE', F.krDocsKr], sort: { key: F.krMnSent, dir: -1 } },
     { id: 'kr-stale', icon: 'alarm-clock', name: l('7+ хоног зогссон', 'Stuck 7+ days', '7일 이상 정체'), dataset: '2', filters: [me, { field: 'DAYS_IN_STAGE', op: 'gte', value: 7 }], columns: [...BASE, 'UPDATED'], sort: { key: 'DAYS_IN_STAGE', dir: -1 } },
+    { id: 'kr-lang', icon: 'languages', name: l('Хэлний оноо, голч', 'Language scores and grades', '어학 성적·학점'), dataset: '2', filters: [me], columns: [F.topik, F.ielts, F.toefl, F.otherScore, F.gpa, 'STAGE'], sort: { key: F.topik, dir: -1 } },
     { id: 'kr-mnform', icon: 'eye', name: l('Монгол форм бөглөсөн', 'Filled the Mongolian form', '몽골 양식 작성'), dataset: '2:ro', filters: [{ field: 'PIPELINE', op: 'is', value: ['2:7', '2:5'] }], columns: ['PIPELINE', ...BASE, 'CREATED'], sort: { key: 'CREATED', dir: -1 } },
   ],
   d2mn: [
@@ -85,6 +104,7 @@ export const PRESETS: Record<string, Preset[]> = {
     { id: 'mn-waiting', icon: 'hourglass', name: l('Хариу хүлээж буй', 'Waiting for results', '결과 대기'), dataset: '1046', filters: [me, stage('DT1046_25:UC_EP0QW9')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'], sort: { key: 'DAYS_IN_STAGE', dir: -1 } },
     { id: 'mn-tuition', icon: 'banknote', name: l('Сургалтын төлбөр', 'Tuition', '등록금'), dataset: '1046', filters: [me, stage('DT1046_25:UC_N5RWDO', 'DT1046_25:UC_BKCXGD')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'] },
     { id: 'mn-visa', icon: 'stamp', name: l('Виз', 'Visa', '비자'), dataset: '1046', filters: [me, stage('DT1046_31:PREPARATION', 'DT1046_31:NEW', 'DT1046_31:UC_N7DNTQ', 'DT1046_31:UC_1U747V')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'] },
+    { id: 'mn-lang', icon: 'languages', name: l('Хэлний оноо, голч', 'Language scores and grades', '어학 성적·학점'), dataset: '2', filters: [me], columns: [F.topik, F.ielts, F.toefl, F.otherScore, F.gpa, 'STAGE'], sort: { key: F.topik, dir: -1 } },
     { id: 'mn-stale', icon: 'alarm-clock', name: l('7+ хоног зогссон', 'Stuck 7+ days', '7일 이상 정체'), dataset: '2', filters: [me, { field: 'DAYS_IN_STAGE', op: 'gte', value: 7 }], columns: [...BASE, 'UPDATED'], sort: { key: 'DAYS_IN_STAGE', dir: -1 } },
   ],
   d4mn: [
@@ -95,12 +115,24 @@ export const PRESETS: Record<string, Preset[]> = {
     { id: 'd4-tuition', icon: 'banknote', name: l('Сургалт, байрны төлбөр', 'Tuition and dorm fees', '등록금·기숙사비'), dataset: '1042', filters: [me, stage('DT1042_19:UC_SA20MK', 'DT1042_19:UC_C8L9ZE')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'] },
     { id: 'd4-visa', icon: 'stamp', name: l('Виз', 'Visa', '비자'), dataset: '1042', filters: [me, stage('DT1042_21:NEW', 'DT1042_21:UC_41LF8J', 'DT1042_21:CLIENT', 'DT1042_21:PREPARATION', 'DT1042_21:UC_DKSYXZ', 'DT1042_21:UC_PPYECO')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'] },
     { id: 'd4-flight', icon: 'plane', name: l('Нислэг, ирэлт', 'Flights and arrival', '출국·도착'), dataset: '1042', filters: [me, stage('DT1042_41:PREPARATION', 'DT1042_41:UC_605N4R', 'DT1042_41:CLIENT', 'DT1042_41:NEW')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'] },
+    // After landing: pick-up, dorm, SIM card and first class, for those flying soon and in their first term
+    { id: 'd4-arrival', icon: 'plane-landing', name: l('Ирсний дараах хяналт', 'After arrival', '입국 후 관리'), dataset: '1042',
+      filters: [me, stage('DT1042_41:PREPARATION', 'DT1042_41:UC_605N4R', 'DT1042_41:CLIENT', 'DT1042_41:NEW', 'DT1042_43:NEW')],
+      columns: ['STAGE', F.d4Flight, F.d4Pickup, F.d4DormDate, F.d4DormReg, F.d4Sim, F.d4ClassStart], sort: { key: F.d4Flight, dir: 1 } },
+    // How many students each school gets per term (the director's "term allocation")
+    { id: 'd4-terms', icon: 'calendar-range', name: l('Улирал, сургуулиар', 'By term and school', '학기·학교별'), dataset: '1042', view: 'summary',
+      filters: [{ field: 'PIPELINE', op: 'is', value: ['1042:19', '1042:21', '1042:41'] }], columns: ['STAGE', F.d4School, F.d4Season, 'ASSIGNED'],
+      groupBy: F.d4Season, pivot: { rows: F.d4School, cols: F.d4Season } },
     { id: 'd4-stale', icon: 'alarm-clock', name: l('7+ хоног зогссон', 'Stuck 7+ days', '7일 이상 정체'), dataset: '2', filters: [me, { field: 'DAYS_IN_STAGE', op: 'gte', value: 7 }], columns: [...BASE, 'UPDATED'], sort: { key: 'DAYS_IN_STAGE', dir: -1 } },
   ],
   surgalt: [
     { id: 'su-mine', icon: 'users', name: l('Миний сурагчид', 'My students', '내 학생'), dataset: '2', filters: [me], columns: [...BASE, 'UPDATED'] },
     { id: 'su-new', icon: 'sparkles', name: l('Шинэ элсэлт', 'New enrolments', '신규 등록'), dataset: '2', filters: [stage('C3:NEW')], columns: [...BASE, 'ASSIGNED', 'CREATED'], sort: { key: 'CREATED', dir: -1 } },
     { id: 'su-invoice', icon: 'wallet', name: l('Төлбөр нэхэмжлэх', 'To invoice', '청구 대상'), dataset: '2', filters: [stage('C3:UC_OQQN2T')], columns: [...BASE, 'ASSIGNED', 'OPPORTUNITY'] },
+    // Learners from level 3 up with an exam score: candidates to hand over to D4 / D2 for study abroad
+    { id: 'su-abroad', icon: 'graduation-cap', name: l('Гадаадад суралцах боломжтой', 'Ready for study abroad', '유학 전환 대상'), dataset: '1038',
+      filters: [{ field: 'PIPELINE', op: 'is', value: ['1038:49', '1038:51', '1038:53', '1038:55'] }, { field: F.suScore, op: 'notEmpty' }],
+      columns: [F.suScore, 'STAGE', 'PHONE', 'ASSIGNED'], sort: { key: F.suScore, dir: -1 } },
     { id: 'su-classes', icon: 'school', name: l('Элсэлт явагдаж буй анги', 'Classes enrolling', '모집 중인 반'), dataset: '1062', filters: [stage('DT1062_59:UC_EX0C6B', 'DT1062_59:NEW')], columns: ['STAGE', 'CREATED'] },
   ],
   cc: [

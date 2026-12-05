@@ -17,6 +17,7 @@ import { AdminScreen } from './screens/Admin';
 import { MobileAppScreen } from './screens/MobileApp';
 import { StudentsScreen } from './screens/Students';
 import { OverviewScreen } from './screens/Overview';
+import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen, FirstVisitTour } from './screens/Help';
 import './styles.css';
 
@@ -67,6 +68,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         {team && <Route path="/students" element={<StudentsScreen key={team.id} me={me} team={team} />} />}
         {team && home === 'manager' && <Route path="/team" element={<ManagerHome key={team.id} me={me} team={team} />} />}
         {isAdmin && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
+        {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={director ? undefined : team} />} />}
         <Route path="/help" element={<HelpScreen />} />
         {team && <Route path="/sheet" element={<SheetScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/:phase" element={<FlowScreen key={team.id} me={me} team={team} />} />}

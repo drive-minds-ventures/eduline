@@ -138,6 +138,47 @@ describe('training centre', () => {
   });
 });
 
+describe('training class attendance and fees', () => {
+  it('marks a day, keeps the reason for an absence, logs who did it, and refuses bad input', async () => {
+    const surgalt = await person('t@example.com', 'surgalt', 'manager', 43);
+    const list = await json(await req('/api/app/training', {}, surgalt));
+    const detail = await json(await req(`/api/app/training/${list.body.items[1].id}`, {}, surgalt));
+    const cls = detail.body.classes.find((k: any) => k.seatsTaken > 1) || detail.body.classes[0];
+    const day = '2026-12-04';
+    const before = await json(await req(`/api/app/training/classes/${cls.id}/attendance?date=${day}`, {}, surgalt));
+    expect(before.status).toBe(200);
+    const [x, y] = before.body.items;
+    const put = await json(await req(`/api/app/training/classes/${cls.id}/attendance`, {
+      method: 'PUT', headers: H, body: JSON.stringify({ date: day, marks: [{ accountId: x.accountId, mark: 'absent', reason: 'Өвчтэй' }, { accountId: y.accountId, mark: 'nonsense' }] }),
+    }, surgalt));
+    expect(put.status).toBe(200);
+    expect(put.body.items.find((i: any) => i.accountId === x.accountId)).toMatchObject({ mark: 'absent', reason: 'Өвчтэй' });
+    expect(backend.calls.some((c) => c.includes('PUT') && c.includes('/attendance'))).toBe(true);
+    expect((await req(`/api/app/training/classes/${cls.id}/attendance?date=yesterday`, {}, surgalt)).status).toBe(400);
+    const d4 = await person('d@example.com', 'd4mn', 'manager', 13);
+    expect((await req(`/api/app/training/classes/${cls.id}/attendance?date=${day}`, {}, d4)).status).toBe(403);
+  });
+
+  it('lists the month\'s fees, paid and not', async () => {
+    const list = await json(await req('/api/app/training'));
+    const detail = await json(await req(`/api/app/training/${list.body.items[0].id}`));
+    const cls = detail.body.classes[0];
+    const fees = await json(await req(`/api/app/training/classes/${cls.id}/fees?period=2026-12`));
+    expect(fees.status).toBe(200);
+    expect(fees.body.items.length).toBeGreaterThan(0);
+    expect(fees.body.items[0]).toMatchObject({ amount: 350000, dueOn: '2026-12-05' });
+    expect((await req(`/api/app/training/classes/${cls.id}/fees?period=12`)).status).toBe(400);
+  });
+
+  it('says "not built yet" until the API has the routes', async () => {
+    backend.notBuilt.add('/admin/v1/training');
+    const list = await json(await req('/api/app/training'));
+    const detail = await json(await req(`/api/app/training/${list.body.items[0].id}`));
+    const r = await json(await req(`/api/app/training/classes/${detail.body.classes[0].id}/attendance?date=2026-12-04`));
+    expect(r).toMatchObject({ status: 501, body: { error: 'app_not_ready' } });
+  });
+});
+
 describe('when the app server is not ready', () => {
   it('a route the backend hasn’t built answers app_not_ready with its owner', async () => {
     backend.notBuilt.add('/admin/v1/posts');

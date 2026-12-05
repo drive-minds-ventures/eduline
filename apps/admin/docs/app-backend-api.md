@@ -42,6 +42,8 @@ the two, for whoever builds the `/admin/v1` handlers. The full API contract is `
 | Мэдэгдэл | `GET /admin/v1/announcements` → `{items}` · `POST {title, body, groupIds, data: {route}}` → `{…, recipients}` | Bel |
 | Сургалт | `GET /v1/training/courses` → `{items: TrainingCourse[]}` · `GET /v1/training/courses/{id}` → `TrainingCourseDetail` (classes with seats) | ✅ |
 | | `GET /admin/v1/training/classes/{id}/enrollments` → `{items: [{accountId, fullName, bitrixContactId, status, enrolledAt}]}` | Tushig |
+| Сургалт: class attendance | `GET /admin/v1/training/classes/{id}/attendance?date=YYYY-MM-DD` → `AttendanceDay` · `PUT` same path `{date, marks: [{accountId, mark, reason?}]}` → `AttendanceDay` | — |
+| Сургалт: class fees | `GET /admin/v1/training/classes/{id}/fees?period=YYYY-MM` → `ClassFees` | — |
 | Сургууль | `GET /admin/v1/schools?q=` → `{items: AppSchool[]}` incl. unpublished (falls back to `GET /v1/schools` ✅) · `PATCH /admin/v1/schools/{id}` `{published?, name?, …}` | Cyber |
 
 ### Shapes
@@ -61,9 +63,18 @@ AppPost { id, kind: 'blog'|'news'|'kt', title, summary, body, coverKey, groupIds
   status: 'draft'|'published'|'archived', publishedAt, updatedAt }
 AppAnnouncement { id, title, body, groupIds, data: {route?}, recipients, sentBy, createdAt }
 AppSchool { id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm, published? }
+AttendanceDay { classId, date, items: [{ accountId, fullName, mark: 'present'|'late'|'absent'|'excused'|null, reason,
+  rate /* share of marked days the student came (present or late), 0–1, null before the first */ }] }
+ClassFees { classId, period, items: [{ accountId, fullName, amount, dueOn, paidAt }] }
 ```
 
-All from tables that already exist in `backend/migrations/00001_init.sql` (`app.students`, `app.conversations`,
+Attendance and fees are new (the director asked for class attendance with reasons, low-attendance warnings, and
+monthly fees with reminders to whoever hasn't paid): they need tables, e.g. `app.class_attendance (class_id, account_id,
+day, mark, reason, marked_by, marked_at)` and `app.class_fees (class_id, account_id, period, amount, due_on, paid_at)`.
+Reminders to unpaid students and to parents of absent ones are the app's push notifications, sent by the API, not the
+dashboard. The PUT carries `X-Eduline-Actor`, so `marked_by` is the real person.
+
+The rest come from tables that already exist in `backend/migrations/00001_init.sql` (`app.students`, `app.conversations`,
 `app.messages`, `app.posts`, `app.announcements`, `app.schools`, `app.groups`, `app.packages`). Two small additions
 help: `bitrixContactId` as a filter on `/admin/v1/students` (the student card looks a student up by their Bitrix24
 contact; `app.students.bitrix_contact_id` is already unique) and `studentId` on `/admin/v1/chat/conversations`.

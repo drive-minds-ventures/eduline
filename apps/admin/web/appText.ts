@@ -44,6 +44,13 @@ const mn = {
   enrollStatus: { pending: 'Хүлээгдэж буй', active: 'Сууж байгаа', paused: 'Түр зогссон', completed: 'Төгссөн', withdrawn: 'Гарсан', rejected: 'Татгалзсан', cancelled: 'Цуцалсан' } as Record<string, string>,
   openClasses: (n: number) => (n ? `${n} анги бүртгэлтэй` : 'Нээлттэй анги алга'), seatsOf: (a: number, b: number | null) => (b ? `${a}/${b} суудал` : `${a} сурагч`),
   starts: 'Эхлэх', teacher: 'Багш', noCourses: 'Курс алга', noClasses: 'Анги алга', whoIsIn: 'Ангийн сурагчид', nobodyYet: 'Одоогоор сурагч алга',
+  // training class: attendance and fees
+  tabPeople: 'Сурагчид', tabAttendance: 'Ирц', tabFees: 'Төлбөр',
+  marks: { present: 'Ирсэн', late: 'Хоцорсон', absent: 'Тасалсан', excused: 'Чөлөөтэй' } as Record<string, string>,
+  day: 'Өдөр', reason: 'Шалтгаан', reasonPh: 'Жишээ нь: автобус саатсан', saveAttendance: 'Ирц хадгалах', attendanceSaved: 'Ирц хадгалагдлаа',
+  allPresent: 'Бүгдийг «Ирсэн» болгох', unmarked: 'Бүртгээгүй', rate: (r: number) => `Ирц ${r}%`, lowRate: 'Ирц муу (80%-иас доош)',
+  month: 'Сар', paid: 'Төлсөн', unpaid: 'Төлөөгүй', dueOn: (d: string) => `Төлөх өдөр ${d}`, feesSummary: (a: number, b: number) => `${a}/${b} төлсөн`,
+  feesHint: 'Төлөөгүй сурагчдад сануулгыг апп өөрөө илгээнэ.',
   // student card
   cardTab: 'Апп',
   notInApp: 'Аппад бүртгэлгүй',
@@ -55,6 +62,12 @@ type AppDict = typeof mn;
 
 const en: AppDict = {
   ...mn,
+  tabPeople: 'Students', tabAttendance: 'Attendance', tabFees: 'Fees',
+  marks: { present: 'Present', late: 'Late', absent: 'Absent', excused: 'Excused' },
+  day: 'Day', reason: 'Reason', reasonPh: 'e.g. the bus was late', saveAttendance: 'Save attendance', attendanceSaved: 'Attendance saved',
+  allPresent: 'Mark everyone present', unmarked: 'Not marked', rate: (r: number) => `Attendance ${r}%`, lowRate: 'Low attendance (under 80%)',
+  month: 'Month', paid: 'Paid', unpaid: 'Not paid', dueOn: (d: string) => `Due ${d}`, feesSummary: (a: number, b: number) => `${a}/${b} paid`,
+  feesHint: 'The app reminds students who haven’t paid.',
   menu: 'App', menuHint: 'The students’ mobile app', title: 'Mobile app',
   subtitle: 'App users, posts, notifications and chat. Student records stay in Bitrix24.',
   tabs: { users: 'Users', chat: 'Chat', posts: 'Posts', announce: 'Notifications', training: 'Training', schools: 'Schools', groups: 'Groups & packages' },
@@ -108,6 +121,12 @@ const ko: AppDict = {
   newPost: '새 게시물', edit: '수정', publish: '게시', archive: '보관', save: '저장', cancel: '취소', send: '보내기',
   newAnnouncement: '알림 보내기', everyone: '전체', cardTab: '앱', notInApp: '앱 미가입', inApp: '앱 사용 중', chatTitle: '앱 채팅',
   reply: '답장 쓰기…', you: '직원',
+  tabPeople: '학생', tabAttendance: '출결', tabFees: '수강료',
+  marks: { present: '출석', late: '지각', absent: '결석', excused: '공결' },
+  day: '날짜', reason: '사유', reasonPh: '예: 버스 지연', saveAttendance: '출결 저장', attendanceSaved: '출결이 저장되었습니다',
+  allPresent: '전원 출석 처리', unmarked: '미입력', rate: (r: number) => `출석률 ${r}%`, lowRate: '출석 저조 (80% 미만)',
+  month: '월', paid: '납부', unpaid: '미납', dueOn: (d: string) => `납부일 ${d}`, feesSummary: (a: number, b: number) => `${a}/${b} 납부`,
+  feesHint: '미납 학생에게는 앱이 알림을 보냅니다.',
 };
 
 const DICTS = { mn, en, ko };

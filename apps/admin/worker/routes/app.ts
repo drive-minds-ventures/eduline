@@ -7,7 +7,7 @@ import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { appAccess, canEdit, canRead } from '../../shared/perms';
 import type {
-  AnnouncementInput, TrainingCourse, TrainingDetail, TrainingEnrollment, AppAnnouncement, AppConversation, AppGroup, AppLink, AppMessage, AppPost, AppSchool, AppStudent, Page, PostInput,
+  AnnouncementInput, AttendanceDay, AttendanceInput, ClassFees, TrainingCourse, TrainingDetail, TrainingEnrollment, AppAnnouncement, AppConversation, AppGroup, AppLink, AppMessage, AppPost, AppSchool, AppStudent, Page, PostInput,
 } from '../../shared/appapi';
 import { AppApiError, appCall, appGet, appStatus, appConfigured, type Actor } from '../appapi/client';
 import { bx, isDemo } from '../bitrix/client';
@@ -268,4 +268,33 @@ appRoutes.get('/training/:id', async (c) => {
 appRoutes.get('/training/classes/:id/enrollments', async (c) => {
   need(c, 'training');
   return c.json(await appGet<Page<TrainingEnrollment>>(c.env, `/admin/v1/training/classes/${encodeURIComponent(c.req.param('id'))}/enrollments`));
+});
+
+const ymd = /^\d{4}-\d{2}-\d{2}$/;
+const MARKS = ['present', 'late', 'absent', 'excused'];
+
+appRoutes.get('/training/classes/:id/attendance', async (c) => {
+  need(c, 'training');
+  const date = c.req.query('date') || '';
+  if (!ymd.test(date)) throw new AppApiError('bad_request', 'date must be YYYY-MM-DD', 400);
+  return c.json(await appGet<AttendanceDay>(c.env, `/admin/v1/training/classes/${encodeURIComponent(c.req.param('id'))}/attendance`, { date }));
+});
+
+appRoutes.put('/training/classes/:id/attendance', async (c) => {
+  need(c, 'training');
+  const b = await c.req.json<AttendanceInput>();
+  if (!ymd.test(String(b.date)) || !Array.isArray(b.marks)) throw new AppApiError('bad_request', 'date and marks are required', 400);
+  const marks = b.marks.filter((m) => m && typeof m.accountId === 'string' && MARKS.includes(m.mark))
+    .map((m) => ({ accountId: m.accountId, mark: m.mark, reason: m.reason ? String(m.reason).slice(0, 300) : null }));
+  const id = c.req.param('id');
+  const out = await appCall<AttendanceDay>(c.env, 'PUT', `/admin/v1/training/classes/${encodeURIComponent(id)}/attendance`, { body: { date: b.date, marks }, actor: actor(c) });
+  await log(c, 'app.training.attendance', `${id} · ${b.date}`, { marked: marks.length, absent: marks.filter((m) => m.mark === 'absent').length });
+  return c.json(out);
+});
+
+appRoutes.get('/training/classes/:id/fees', async (c) => {
+  need(c, 'training');
+  const period = c.req.query('period') || '';
+  if (!/^\d{4}-\d{2}$/.test(period)) throw new AppApiError('bad_request', 'period must be YYYY-MM', 400);
+  return c.json(await appGet<ClassFees>(c.env, `/admin/v1/training/classes/${encodeURIComponent(c.req.param('id'))}/fees`, { period }));
 });
