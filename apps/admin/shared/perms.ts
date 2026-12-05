@@ -1,0 +1,107 @@
+// Who may see and change what. This mirrors the Bitrix24 CRM roles (CRM_ROLE in the configuration export):
+//
+//   Bitrix24 role                                         | Dashboard role | Sees in the team's pipelines
+//   ------------------------------------------------------+----------------+-----------------------------------------
+//   Сөүл салбар, Үндсэн анги, Сургалтын төв, Хэлний бэлтгэл | staff          | only records assigned to them (SELF)
+//   Deputy supervisor (DEPARTMENT)                         | manager        | the whole team, plus other teams read-only
+//   Supervisor, Administrator (ALL)                        | admin          | everything
+//
+// Queue teams (accounting, documents, KT phones) work on other people's students by design, so their stage
+// queues are not limited to their own records.
+import { TEAMS, SEASON_SCOPE, type Role, type Scope, type SensitiveGroup, type Team } from './teams';
+
+export interface Persona {
+  email: string;
+  name: string;
+  teams: string[];
+  role: Role;
+  bitrixUserId: number | null;
+  /** Set when an admin is viewing the dashboard as someone else. */
+  viewAs?: { label: string };
+}
+
+export interface RecordRef { entityTypeId: number; categoryId: number; stageId?: string; assignedById?: number | null }
+
+const ALL_GROUPS: SensitiveGroup[] = ['identity', 'financial', 'credentials', 'immigration'];
+
+const key = (s: { entityTypeId: number; categoryId: number }) => `${s.entityTypeId}:${s.categoryId}`;
+
+/** A team's pipelines as this person may use them: consultants get only their own records. */
+export function teamScopes(p: Persona, t: Team): Scope[] {
+  const own = p.role !== 'admin' && p.role !== 'manager' && t.kind === 'consultant';
+  const out: Scope[] = t.scopes.map((s) => ({ ...s, ...(own ? { own: true } : {}) }));
+  if (p.role === 'manager' && t.kind === 'consultant') out.push(...peekScopes(p));
+  return out;
+}
+
+/** Managers of consultant teams may look at the other consultant teams' pipelines, read-only. */
+export function peekScopes(p: Persona): Scope[] {
+  const mine = new Set(TEAMS.filter((t) => p.teams.includes(t.id)).flatMap((t) => t.scopes.map(key)));
+  const seen = new Set<string>();
+  const out: Scope[] = [];
+  for (const t of TEAMS) {
+    if (t.kind !== 'consultant' || p.teams.includes(t.id)) continue;
+    for (const s of t.scopes) {
+      const k = key(s);
+      if (mine.has(k) || seen.has(k)) continue;
+      seen.add(k);
+      out.push({ entityTypeId: s.entityTypeId, categoryId: s.categoryId, access: 'read' });
+    }
+  }
+  return out;
+}
+
+export function scopesFor(p: Persona): Scope[] {
+  if (p.role === 'admin') return [{ entityTypeId: -1, categoryId: -1, access: 'edit' }];
+  const out: Scope[] = [];
+  const peeks = new Set<string>();
+  for (const id of p.teams) {
+    const t = TEAMS.find((x) => x.id === id);
+    if (!t) continue;
+    for (const s of teamScopes(p, t)) {
+      if (s.access === 'read' && !s.stages) { if (peeks.has(key(s))) continue; peeks.add(key(s)); }
+      out.push(s);
+    }
+  }
+  for (const s of SEASON_SCOPE) out.push({ ...s, access: p.role === 'manager' ? 'edit' : 'read' });
+  return out;
+}
+
+const matches = (s: Scope, r: RecordRef) =>
+  (s.entityTypeId === -1 || s.entityTypeId === r.entityTypeId) && (s.categoryId === -1 || s.categoryId === r.categoryId);
+
+const ownOk = (s: Scope, p: Persona, r: RecordRef) =>
+  !s.own || (p.bitrixUserId !== null && r.assignedById !== undefined && r.assignedById !== null && Number(r.assignedById) === p.bitrixUserId);
+
+/** Queue teams may read the whole pipeline (to see where a student went next), but list and edit only their stages. */
+export function canRead(p: Persona, r: RecordRef): boolean {
+  return scopesFor(p).some((s) => matches(s, r) && ownOk(s, p, r));
+}
+
+export function canEdit(p: Persona, r: RecordRef): boolean {
+  return scopesFor(p).some((s) => matches(s, r) && ownOk(s, p, r) && s.access === 'edit' && (!s.stages || (!!r.stageId && s.stages.includes(r.stageId))));
+}
+
+export function sensitiveGroupsFor(p: Persona): SensitiveGroup[] {
+  if (p.role === 'admin') return ALL_GROUPS;
+  const out = new Set<SensitiveGroup>();
+  for (const id of p.teams) for (const g of TEAMS.find((x) => x.id === id)?.sensitive || []) out.add(g);
+  return [...out];
+}
+
+export const isManager = (p: Persona) => p.role === 'manager' || p.role === 'admin';
+export const isAdmin = (p: Persona) => p.role === 'admin';
+/** A consultant who only sees their own students. */
+export const ownOnly = (p: Persona, t?: Team) => !!t && t.kind === 'consultant' && !isManager(p);
+
+/**
+ * Mobile-app admin (data that lives in the app backend, not Bitrix24). Managers and admins run the app's content
+ * and see every app user; the catalogue (schools, groups and packages) is admin-only. Consultants don't get the
+ * app menu: they see a student's app account and chat inside that student's card, which is already limited to
+ * their own students by the Bitrix24 rules above.
+ */
+export function appAccess(p: Persona): import('./appapi').AppAccess {
+  const mgr = isManager(p);
+  const adm = isAdmin(p);
+  return { menu: mgr, users: mgr, posts: mgr, announce: mgr, chatInbox: mgr, schools: adm, groups: adm };
+}

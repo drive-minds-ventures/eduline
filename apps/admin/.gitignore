@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+*.log
+.DS_Store
+Bitrix24-oorchlolt-tailan-2026-11-25.pdf

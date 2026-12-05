@@ -5,7 +5,7 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 | Folder | What | Read |
 |---|---|---|
 | `apps/student/` | Student app: Expo (iOS, Android) | `apps/student/AGENTS.md` |
-| `apps/admin/` | Staff app: React web dashboard (separate project) | `apps/admin/README.md` |
+| `apps/admin/` | Staff dashboard: Cloudflare Worker + React (separate app). The staff's Bitrix24 interface and the student app's admin | `apps/admin/README.md`, then `apps/admin/docs/app-backend-api.md` |
 | `backend/` | Go API, Postgres migrations, Bitrix24 integration | `docs/ARCHITECTURE.md` |
 
 ## Bitrix24 — the contract
@@ -25,9 +25,10 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 
 Rules that follow from it:
 
-- Only the backend talks to Bitrix24 (`backend/internal/bitrix`). The app never holds a webhook URL.
-- Every Bitrix record leaving the API goes through `bitrix.Filter` (the allowlist in `backend/internal/bitrix/fields.go`). Add a field there only after checking it in `fields.csv` and its App use in `BITRIX24_FIELDS.md`.
-- Never move a stage from the app. Set a field and let staff or a robot move it.
+- Only server code talks to Bitrix24: the Go API (`backend/internal/bitrix`) and the staff dashboard's Worker (`apps/admin/worker/bitrix`). The student app never holds a webhook URL.
+- The dashboard gets student information from Bitrix24 and everything else (app accounts, posts, push, chat, schools, groups) from the Go API's `/admin/v1`, through `apps/admin/worker/appapi`. It never opens the database.
+- Every Bitrix record leaving the Go API goes through `bitrix.Filter` (the allowlist in `backend/internal/bitrix/fields.go`). Add a field there only after checking it in `fields.csv` and its App use in `BITRIX24_FIELDS.md`.
+- Never move a stage from the student app. Set a field and let staff or a robot move it. (Staff move stages in the dashboard, which checks the Bitrix24 triggers first: `apps/admin/shared/process.ts`.)
 - Test records in the live portal are named `test <your name>`; tell the team their IDs so staff can delete them.
 - The export zip behind these files holds real secrets. Never commit it; the files here have them masked as `***`.
 - When the portal changes, regenerate the folder from a fresh configuration export and update the "Built" date at the top of the dictionary.
@@ -43,4 +44,5 @@ own README covers it. Use the `make` targets in
 ```bash
 (cd backend && go vet ./... && go test ./...)
 (cd apps/student && npx tsc --noEmit && npx eslint .)
+(cd apps/admin && npm run typecheck && npm test)
 ```

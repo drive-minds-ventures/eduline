@@ -1,0 +1,249 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { X, CircleAlert, Info, TriangleAlert, CircleCheck, Inbox } from 'lucide-react';
+import { useT } from '../i18n';
+import { initials, hue } from '../../shared/text';
+import { stageColor, type StageInfo } from '../lib';
+
+// ---------- Simple / Advanced mode
+type Mode = 'simple' | 'advanced';
+const ModeCtx = createContext<{ mode: Mode; setMode: (m: Mode) => void }>({ mode: 'simple', setMode: () => {} });
+export function ModeProvider({ children }: { children: ReactNode }) {
+  const [mode, set] = useState<Mode>(() => {
+    try { return localStorage.getItem('et_mode') === 'advanced' ? 'advanced' : 'simple'; } catch { return 'simple'; }
+  });
+  const setMode = (m: Mode) => { set(m); try { localStorage.setItem('et_mode', m); } catch { /* ignore */ } };
+  return <ModeCtx.Provider value={{ mode, setMode }}>{children}</ModeCtx.Provider>;
+}
+export const useMode = () => useContext(ModeCtx);
+
+// ---------- Toasts
+type Toast = { id: number; text: string; kind: 'ok' | 'error' };
+const ToastCtx = createContext<(text: string, kind?: Toast['kind']) => void>(() => {});
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<Toast[]>([]);
+  const push = useCallback((text: string, kind: Toast['kind'] = 'ok') => {
+    const id = Date.now() + Math.random();
+    setItems((x) => [...x.slice(-3), { id, text, kind }]);
+    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), kind === 'error' ? 8000 : 3500);
+  }, []);
+  return (
+    <ToastCtx.Provider value={push}>
+      {children}
+      <div className="toasts" role="status" aria-live="polite">
+        {items.map((t) => (
+          <div key={t.id} className={`toast toast-${t.kind}`}>
+            {t.kind === 'ok' ? <CircleCheck size={18} /> : <CircleAlert size={18} />}<span>{t.text}</span>
+          </div>
+        ))}
+      </div>
+    </ToastCtx.Provider>
+  );
+}
+export const useToast = () => useContext(ToastCtx);
+
+// ---------- Overlays
+function useEscape(onClose: () => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+}
+
+export function Modal({ title, onClose, children, footer, size = 'md' }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
+  const { t } = useT();
+  useEscape(onClose);
+  return (
+    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className={`modal modal-${size}`} role="dialog" aria-modal="true">
+        <header className="modal-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label={t.close}><X size={18} /></button>
+        </header>
+        <div className="modal-body">{children}</div>
+        {footer && <footer className="modal-foot">{footer}</footer>}
+      </div>
+    </div>
+  );
+}
+
+export function Drawer({ onClose, children, label }: { onClose: () => void; children: ReactNode; label: string }) {
+  useEscape(onClose);
+  return (
+    <div className="overlay overlay-drawer" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label={label}>{children}</aside>
+    </div>
+  );
+}
+
+/** A small panel anchored under its trigger. Closes on outside click and Escape. */
+export function Popover({ trigger, children, align = 'left', width, open, setOpen }: {
+  trigger: ReactNode; children: ReactNode; align?: 'left' | 'right'; width?: number; open: boolean; setOpen: (v: boolean) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
+  }, [open, setOpen]);
+  return (
+    <div className="pop-wrap" ref={ref}>
+      {trigger}
+      {open && <div className={`popover popover-${align}`} style={width ? { width } : undefined}>{children}</div>}
+    </div>
+  );
+}
+
+// ---------- States
+export function Skeleton({ lines = 3, height = 52 }: { lines?: number; height?: number }) {
+  return <div className="skeleton-list" aria-busy="true">{Array.from({ length: lines }, (_, i) => <div key={i} className="skeleton" style={{ height }} />)}</div>;
+}
+
+/** What went wrong, in plain words, and what to do about it. The technical message stays as small print for support. */
+export function errorKind(error: unknown): 'notFound' | 'forbidden' | 'signedOut' | 'offline' | 'other' {
+  const status = (error as { status?: number })?.status;
+  if (status === 404) return 'notFound';
+  if (status === 403) return 'forbidden';
+  if (status === 401) return 'signedOut';
+  if (error instanceof TypeError || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'offline';
+  return 'other';
+}
+
+export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const { t } = useT();
+  const kind = errorKind(error);
+  const msg = error instanceof Error ? error.message : String(error);
+  const text = { notFound: t.errNotFound, forbidden: t.errForbidden, signedOut: t.errSignedOut, offline: t.errOffline, other: t.errOther }[kind];
+  const canRetry = onRetry && (kind === 'offline' || kind === 'other');
+  return (
+    <Callout tone="danger" title={text.title} action={canRetry ? <button className="btn btn-sm" onClick={onRetry}>{t.retry}</button>
+      : kind === 'signedOut' ? <button className="btn btn-sm" onClick={() => window.location.reload()}>{t.signInAgain}</button> : undefined}>
+      {text.body}{kind === 'other' && msg && <span className="err-detail">{msg}</span>}
+    </Callout>
+  );
+}
+
+export function EmptyState({ title, children, icon, action }: { title?: ReactNode; children?: ReactNode; icon?: ReactNode; action?: ReactNode }) {
+  const { t } = useT();
+  return (
+    <div className="empty">
+      <div className="empty-icon">{icon || <Inbox size={22} />}</div>
+      <div className="empty-title">{title || t.nothingHere}</div>
+      {children && <div className="empty-text">{children}</div>}
+      {action}
+    </div>
+  );
+}
+
+// ---------- Emphasis blocks
+type Tone = 'info' | 'warning' | 'danger' | 'success' | 'brand' | 'neutral';
+const TONE_ICON: Record<Tone, ReactNode> = {
+  info: <Info size={18} />, warning: <TriangleAlert size={18} />, danger: <CircleAlert size={18} />,
+  success: <CircleCheck size={18} />, brand: <Info size={18} />, neutral: <Info size={18} />,
+};
+
+export function Callout({ tone = 'info', title, children, action, icon }: { tone?: Tone; title?: ReactNode; children?: ReactNode; action?: ReactNode; icon?: ReactNode }) {
+  return (
+    <div className={`callout callout-${tone}`}>
+      <span className="callout-icon">{icon || TONE_ICON[tone]}</span>
+      <div className="callout-body">
+        {title && <div className="callout-title">{title}</div>}
+        {children && <div className="callout-text">{children}</div>}
+      </div>
+      {action && <div className="callout-action">{action}</div>}
+    </div>
+  );
+}
+
+export function Stat({ label, value, hint, tone = 'neutral', icon, active, onClick }: {
+  label: string; value: ReactNode; hint?: string; tone?: Tone; icon?: ReactNode; active?: boolean; onClick?: () => void;
+}) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag className={`stat stat-${tone} ${active ? 'stat-active' : ''} ${onClick ? 'stat-click' : ''}`} onClick={onClick} {...(onClick ? { type: 'button', 'aria-pressed': !!active } : {})}>
+      <div className="stat-top"><span className="stat-label">{label}</span>{icon && <span className="stat-icon">{icon}</span>}</div>
+      <div className="stat-value">{value}</div>
+      {hint && <div className="stat-hint">{hint}</div>}
+    </Tag>
+  );
+}
+
+export function Badge({ tone = 'neutral', children, title }: { tone?: Tone | 'violet'; children: ReactNode; title?: string }) {
+  return <span className={`badge badge-${tone}`} title={title}>{children}</span>;
+}
+
+export function StageBadge({ info, showStep }: { info: StageInfo; showStep?: boolean }) {
+  const color = stageColor(info.stage?.color);
+  const failed = info.stage?.semantics === 'failure';
+  const won = info.stage?.semantics === 'success';
+  return (
+    <span className={`stage-badge ${failed ? 'stage-failed' : ''} ${won ? 'stage-won' : ''}`} style={{ '--sc': color } as CSSProperties} title={info.stage?.name}>
+      <span className="stage-dot" />
+      <span className="stage-text">{info.name}</span>
+      {showStep && info.index >= 0 && info.total > 0 && <StageStep i={info.index + 1} n={info.total} />}
+    </span>
+  );
+}
+
+function StageStep({ i, n }: { i: number; n: number }) {
+  const { t } = useT();
+  return <span className="stage-step" title={t.stepOf(i, n)} aria-label={t.stepOf(i, n)}>{i}/{n}</span>;
+}
+
+export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
+  const h = hue(name || '?');
+  return (
+    <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, background: `hsl(${h} 70% 92%)`, color: `hsl(${h} 45% 30%)` }} aria-hidden>
+      {initials(name || '?')}
+    </span>
+  );
+}
+
+export function Segmented<T extends string>({ value, options, onChange, size }: { value: T; options: { value: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void; size?: 'sm' }) {
+  return (
+    <div className={`segmented ${size === 'sm' ? 'segmented-sm' : ''}`} role="radiogroup">
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} onClick={() => onChange(o.value)} title={o.title}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions, eyebrow }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
+  return (
+    <header className="page-header">
+      <div>
+        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
+        <h1>{title}</h1>
+        {subtitle && <p className="page-sub">{subtitle}</p>}
+      </div>
+      {actions && <div className="page-actions">{actions}</div>}
+    </header>
+  );
+}
+
+export function Card({ title, count, actions, children, flush, className }: { title?: ReactNode; count?: number; actions?: ReactNode; children: ReactNode; flush?: boolean; className?: string }) {
+  return (
+    <section className={`card ${flush ? 'card-flush' : ''} ${className || ''}`}>
+      {(title || actions) && (
+        <header className="card-head">
+          <h2>{title}{count !== undefined && <span className="count">{count}</span>}</h2>
+          {actions && <div className="card-actions">{actions}</div>}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Progress({ value, total, tone = 'brand', label }: { value: number; total: number; tone?: Tone; label?: string }) {
+  const pct = total ? Math.round((value / total) * 100) : 0;
+  return (
+    <span className={`progress progress-${tone}`} role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={total} aria-label={label ?? `${value}/${total}`}>
+      <span style={{ width: `${pct}%` }} />
+    </span>
+  );
+}

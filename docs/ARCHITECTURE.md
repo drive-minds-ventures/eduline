@@ -5,10 +5,11 @@
 ## The short version
 
 ```
- Student app (apps/student, Expo: iOS / Android)     Admin app (apps/admin, React web)
-   │  lib/auth.ts → tokens, refresh on expiry            │  staff login, /admin/v1/me for the role
-   │  lib/api.ts  → /v1/... with bearer token             │  /admin/v1/... with bearer token
-   └──────────────────────────┬───────────────────────────┘   No DB or Bitrix access from either app
+ Student app (apps/student, Expo: iOS / Android)     Staff dashboard (apps/admin, Cloudflare Worker + React)
+   │  lib/auth.ts → tokens, refresh on expiry            │  staff sign in with Cloudflare Access; own D1 (staff, log)
+   │  lib/api.ts  → /v1/... with bearer token             │  worker/appapi → /admin/v1/... as one service account
+   │                                                      │  worker/bitrix → Bitrix24 REST for student information
+   └──────────────────────────┬───────────────────────────┘   Neither app opens the database
                               ▼
  Go API  (backend/, one binary: serve | worker | migrate)
    ├─ /v1/auth/...    sign-up, login, refresh, logout, password reset (public, rate-limited)
@@ -28,11 +29,11 @@
 | Server | Go modular monolith (`backend/`) | One deployable, one DB, module packages with owners. Split later only if a module needs it |
 | Database | Postgres 17, schema `app` | Local Docker for now; production host is still open (any managed Postgres works). Only the API connects to it |
 | Auth | Our own, in `modules/authn` | bcrypt passwords; 15-min HS256 access JWT + 30-day single-use refresh token (stored hashed; reuse revokes the sign-in); 6-digit reset codes (hashed, 15 min, 5 tries). Roles live in our tables, not in the token |
-| Bitrix | Only the API calls it. Writes off by default (`BITRIX_WRITE_ENABLED`) | Robots fire on writes. Field allowlist in `internal/bitrix/fields.go` |
+| Bitrix | Server code only: the API (writes off by default, `BITRIX_WRITE_ENABLED`) and the staff dashboard's Worker, which is the staff's Bitrix24 interface | Robots fire on writes. API field allowlist in `internal/bitrix/fields.go`; the dashboard checks Bitrix24 roles and triggers (`apps/admin/shared/perms.ts`, `process.ts`). Both share the portal's ~2 req/s limit |
 | Background work | Postgres job table (`app.jobs`, SKIP LOCKED) | Retries without Redis. Bitrix events, Bitrix link, push, deletion |
 | Push | Expo Push Service | The app is Expo; EAS holds the APNs key and FCM credentials |
 | Chat | Postgres + WebSocket, consultant answers in the admin UI | Single instance now; LISTEN/NOTIFY when we run more than one |
-| Admin UI | Separate React web app (`apps/admin`), same API and database | Data-heavy desktop screens (tables, forms, Bitrix edits) are web React's strength; staff tools deploy on their own schedule; the public student app ships no staff code. Shared: the API contract (`openapi.yaml`) and design tokens |
+| Admin UI | Separate app (`apps/admin`): Cloudflare Worker + React. Student information from Bitrix24; everything else through `/admin/v1` | Data-heavy desktop screens (tables, forms, Bitrix edits) are web React's strength; staff tools deploy on their own schedule; the public student app ships no staff code. Shared: the API contract (`openapi.yaml`) and design tokens |
 | API docs | `backend/api/openapi.yaml`, served at `/docs` | Update it in the same PR as the handler |
 | Supabase | Removed from the repo (3 Dec 2026) | Its edge functions are ported (`accounts/bitrixlink.go`, `journey`), auth is ours. The hosted project still exists; shut it down once nothing needs its data |
 
@@ -53,7 +54,7 @@ backend/
     modules/                   one package per module (below)
 apps/
   student/                     Expo student app (src/lib/api.ts = API client)
-  admin/                       React staff web app (README = its API contract)
+  admin/                       staff dashboard: Worker + React (README; docs/app-backend-api.md = the /admin/v1 calls it makes)
 docs/                          this file, bitrix-architecture/, BITRIX24_FIELDS.md
 .github/workflows/ci.yml       go vet/test/build + migrations, tsc + eslint
 ```
@@ -71,7 +72,7 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 | 5 Journey | `journey` | Bel | `/application-status` (ported), Bitrix event → notification | `/journey` from `app.stage_maps`, per-school `/applications` (SPA), stage-map admin |
 | Schools | `schools` | Cyber | Search + filters, detail | Admin editor, media, data import |
 | 6 Content | `content` | Murun | Feed + post with group/KT visibility | Admin editor, cover URLs |
-| 7 Admin | `staff` + `apps/admin` | Cyber | `/admin/v1/me`, presigned uploads | Admin web app (being imported), student search/detail, staff CRUD, audit, Bitrix24 staff sign-in |
+| 7 Admin | `staff` + `apps/admin` | Cyber | `/admin/v1/me`, presigned uploads; dashboard imported with app admin screens (users, chat, posts, notifications, schools, groups) | `/admin/v1` handlers the dashboard calls (see `apps/admin/docs/app-backend-api.md`), staff CRUD, audit (read `X-Eduline-Actor`), Bitrix24 staff sign-in |
 | 8 Notifications | `notifications` | Bel | Devices, inbox, `Notify()` send service + push log | Announcements, receipts, app tap routing |
 | 9 Training centre | `training` | Tushig | Tables + route placeholders | Scope first |
 | 10 Chat | `chat` | Myangaa | Student conversation, messages, WebSocket, offline push | Staff inbox, assignment, attachments |

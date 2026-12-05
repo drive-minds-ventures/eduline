@@ -1,0 +1,313 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, ChevronRight, ChevronDown, ChevronUp, Check, PenLine } from 'lucide-react';
+import { api, ApiError } from '../api';
+import { useT } from '../i18n';
+import { usePortal, stageInfo, daysSince, pipelineName, pipelineShort, fieldDef, type Row } from '../lib';
+import { Avatar, StageBadge, useToast, EmptyState, Modal } from './ui';
+import { useOpenRecord } from './RecordView';
+import { FieldInput, FieldLabel, editable, useSuggestions, useWidget } from './Field';
+import { nice } from '../../shared/text';
+import { phaseOf } from '../../shared/flows';
+import { PhaseTag } from './Phase';
+import { isEmpty, nextStage, pipelineOf, requiredAt } from '../../shared/portal';
+import { entryRule, startValue, ASK_ALSO } from '../../shared/process';
+
+/** One student per row: who, where they are, how long, and what to do. Click anywhere to open the side panel;
+ *  for the keyboard and screen readers the student's name is the button, so the row's own buttons stay separate. */
+/** The same student, whichever deal or smart-process item a row is. */
+export const studentKey = (r: Row) => (r.contactId ? `c${r.contactId}` : r.parentId2 ? `d${r.parentId2}` : r.entityTypeId === 2 ? `d${r.id}` : r.key);
+export const countStudents = (rows: Row[]) => new Set(rows.map(studentKey)).size;
+
+export function WorkRow({ r, aside, action, showPipeline, below, also, sub, tag, note, showDays = () => true }: {
+  r: Row; aside?: ReactNode; action?: ReactNode; showPipeline?: boolean; below?: ReactNode; also?: Row[];
+  /** Replaces the pipeline/phase line under the name (e.g. what a caller asked about). */
+  sub?: ReactNode;
+  /** A small label next to the name, e.g. "New". */
+  tag?: ReactNode;
+  /** A short line under the stage, e.g. why this student needs attention. */
+  note?: ReactNode;
+  /** Whether "N days in this stage" means anything for this row (it doesn't for SPA items). */
+  showDays?: (r: Row) => boolean;
+}) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const open = useOpenRecord();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const info = stageInfo(portal, r.stageId);
+  const d = daysSince(r.movedTime || r.updatedTime);
+  const name = r.contact?.name || r.title;
+  return (
+    <li className="wrow-wrap">
+      <div className="wrow" onClick={() => open(r)}>
+        <Avatar name={name} size={36} />
+        <div className="wrow-who">
+          <span className="wrow-name-line"><button type="button" className="wrow-name" onClick={(e) => { e.stopPropagation(); open(r); }}>{name}</button>{tag}</span>
+          <div className="wrow-sub">
+            {r.contact?.phone && <span>{r.contact.phone}</span>}
+            {sub !== undefined ? sub : showPipeline ? <span>{pipelineName(portal, r.entityTypeId, r.categoryId)}</span>
+              : phaseOf(r.entityTypeId) ? <PhaseTag phase={phaseOf(r.entityTypeId)!} sub={r.entityTypeId !== 2 ? pipelineShort(portal, r.entityTypeId, r.categoryId) : undefined} />
+                : r.entityTypeId !== 2 && <span className="wrow-tag">{pipelineShort(portal, r.entityTypeId, r.categoryId)}</span>}
+            {sub === undefined && !r.contact?.phone && !showPipeline && r.entityTypeId === 2 && <span>{r.title}</span>}
+          </div>
+        </div>
+        <div className="wrow-stage">
+          <StageBadge info={info} showStep />
+          {note ?? (showDays(r) && <span className={`wrow-days ${d >= 7 ? 'text-warning' : ''}`}>{t.days(d)}</span>)}
+        </div>
+        <div className="wrow-aside" onClick={(e) => { if (action === undefined) return; e.stopPropagation(); }}>{aside}</div>
+        <div className="wrow-action" onClick={(e) => { if (action !== undefined) e.stopPropagation(); }}>{action ?? <ChevronRight size={18} className="muted" aria-hidden />}</div>
+      </div>
+      {below && <div className="wrow-below" onClick={(e) => e.stopPropagation()}>{below}</div>}
+      {also && also.length > 0 && (
+        <button type="button" className="wrow-more" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+          {moreOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {moreOpen ? t.hideSteps : t.moreSteps(also.length)}
+        </button>
+      )}
+      {also && also.length > 0 && moreOpen && (
+        <ul className="wrow-also" aria-label={t.otherSteps(name)}>
+          {also.map((x) => {
+            const xi = stageInfo(portal, x.stageId);
+            const xd = daysSince(x.movedTime || x.updatedTime);
+            return (
+              <li key={x.key} onClick={() => open(x)}>
+                <button type="button" className="wrow-also-name" onClick={(e) => { e.stopPropagation(); open(x); }}>
+                  {phaseOf(x.entityTypeId) ? <PhaseTag phase={phaseOf(x.entityTypeId)!} sub={x.entityTypeId !== 2 ? pipelineShort(portal, x.entityTypeId, x.categoryId) : undefined} />
+                    : <span className="wrow-tag">{pipelineShort(portal, x.entityTypeId, x.categoryId)}</span>}
+                </button>
+                <StageBadge info={xi} showStep />
+                <span className={`wrow-days ${xd >= 7 ? 'text-warning' : ''}`}>{showDays(x) ? t.days(xd) : ''}</span>
+                <span className="wrow-also-next" onClick={(e) => e.stopPropagation()}><NextAction r={x} /></span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/** A list of rows. With byStudent, each student is one row (their most urgent item, in the given order),
+ *  with their other items listed underneath. */
+export function WorkList({ rows, render, empty, limit = 50, byStudent }: { rows: Row[]; render: (r: Row, also?: Row[]) => ReactNode; empty?: ReactNode; limit?: number; byStudent?: boolean }) {
+  const { t } = useT();
+  const [all, setAll] = useState(false);
+  if (!rows.length) return <>{empty ?? <EmptyState />}</>;
+  const groups: [Row, Row[]][] = [];
+  if (byStudent) {
+    const at = new Map<string, number>();
+    for (const r of rows) {
+      const k = studentKey(r);
+      if (at.has(k)) groups[at.get(k)!][1].push(r);
+      else { at.set(k, groups.length); groups.push([r, []]); }
+    }
+  } else for (const r of rows) groups.push([r, []]);
+  const shown = all ? groups : groups.slice(0, limit);
+  return (
+    <>
+      <ul className="wlist">{shown.map(([r, also]) => render(r, byStudent ? also : undefined))}</ul>
+      {groups.length > shown.length && <button className="link-btn wlist-more" onClick={() => setAll(true)}>{t.showAll(groups.length)}</button>}
+    </>
+  );
+}
+
+/** Click once to arm, click again to do it. Fast for people who know what they want, safe against slips. */
+export function ConfirmButton({ label, confirmLabel, onConfirm, tone = 'primary', busy, size = 'sm' }: {
+  label: ReactNode; confirmLabel?: ReactNode; onConfirm: () => void; tone?: 'primary' | 'danger' | 'default' | 'soft'; busy?: boolean; size?: 'sm' | 'md';
+}) {
+  const { t } = useT();
+  const [armed, setArmed] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const cls = armed ? (tone === 'danger' ? 'btn-danger' : 'btn-confirm') : tone === 'primary' ? 'btn-primary' : tone === 'danger' ? 'btn-danger-soft' : tone === 'soft' ? 'btn-soft' : '';
+  return (
+    <button className={`btn ${size === 'sm' ? 'btn-sm' : ''} ${cls} ${armed ? 'armed' : ''}`} disabled={busy}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!armed) { setArmed(true); timer.current = window.setTimeout(() => setArmed(false), 4000); return; }
+        window.clearTimeout(timer.current); setArmed(false); onConfirm();
+      }}>
+      {armed ? <>{confirmLabel ?? t.confirmShort} <Check size={14} /></> : label}
+    </button>
+  );
+}
+
+function useMoveRow(r: Row) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const toast = useToast();
+  const qc = useQueryClient();
+  const open = useOpenRecord();
+  const [busy, setBusy] = useState(false);
+  const move = async (stageId: string, fields: Record<string, unknown> = {}) => {
+    setBusy(true);
+    try {
+      await api.post(`/api/record/${r.entityTypeId}/${r.id}/stage`, { stageId, fields });
+      toast(t.moved(stageInfo(portal, stageId).name));
+      qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['mywork'] }); qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] });
+    } catch (e) {
+      if (e instanceof ApiError && e.data?.missing) { toast(t.fillBeforeMove(e.data.missing.length), 'error'); open(r); }
+      else toast((e as Error).message, 'error');
+    }
+    setBusy(false);
+  };
+  return { move, busy };
+}
+
+/** A two-click stage move. If Bitrix24 needs more fields first, the side panel opens to fill them. */
+export function QuickMove({ r, stageId, label, tone = 'primary' }: { r: Row; stageId: string; label: ReactNode; tone?: 'primary' | 'danger' | 'default' | 'soft' }) {
+  const { move, busy } = useMoveRow(r);
+  return <ConfirmButton label={label} tone={tone} busy={busy} onConfirm={() => move(stageId)} />;
+}
+
+/** A queue button that gives Bitrix24 the answer its own trigger for that stage waits for ("Төлсөн", the fee date,
+ *  the Korean number) and moves the student with it, so the stage and the data agree and the robots that read those
+ *  fields (e-mails, documents) see the right values. A list answer the button stands for is set at once (two clicks);
+ *  a date, a number or an amount opens a small form first, with today's date filled in.
+ *  `submit` replaces the plain stage move (D2 Korea's fee goes through its own route). */
+export function StepMove({ r, stageId, label, tone = 'primary', submit }: {
+  r: Row; stageId: string; label: ReactNode; tone?: 'primary' | 'danger' | 'default' | 'soft';
+  submit?: (fields: Record<string, unknown>) => Promise<unknown>;
+}) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const { move, busy } = useMoveRow(r);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  const [sending, setSending] = useState(false);
+  const toast = useToast();
+  const qc = useQueryClient();
+  const openRec = useOpenRecord();
+  const rule = entryRule(portal, r.entityTypeId, stageId, r.stageId);
+  const def = (c: string) => fieldDef(portal, r.entityTypeId, c);
+  const preset: Record<string, unknown> = {};
+  const ask: string[] = [];
+  let blocked = false;
+  for (const n of rule?.need || []) {
+    if (!editable(def(n.code))) { blocked = true; continue; } // a file: only the record page can take it
+    if (n.value !== undefined) preset[n.code] = startValue(n, def(n.code)?.type);
+    else ask.push(n.code);
+  }
+  const optional = (ASK_ALSO[stageId] || []).filter((c) => editable(def(c)) && !ask.includes(c));
+  const go = async (fields: Record<string, unknown>) => {
+    if (!submit) return move(stageId, fields);
+    setSending(true);
+    try {
+      await submit(fields);
+      toast(t.moved(stageInfo(portal, stageId).name));
+      qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['mywork'] }); qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] });
+    } catch (e) {
+      if (e instanceof ApiError && e.data?.missing) { toast(t.fillBeforeMove(e.data.missing.length), 'error'); openRec(r); }
+      else toast((e as Error).message, 'error');
+    }
+    setSending(false);
+  };
+  if (blocked || !ask.length) return <ConfirmButton label={label} tone={tone} busy={busy || sending} onConfirm={() => go(preset)} />;
+  const start = () => {
+    setDraft(Object.fromEntries([...ask, ...optional].map((c) => {
+      const have = r.values?.[c];
+      return [c, !isEmpty(have, def(c)?.type) ? have : startValue({ code: c }, def(c)?.type)];
+    })));
+    setOpen(true);
+  };
+  const left = ask.filter((c) => isEmpty(draft[c], def(c)?.type));
+  const name = stageInfo(portal, stageId).name;
+  return (
+    <>
+      <button className={`btn btn-sm ${tone === 'primary' ? 'btn-primary' : tone === 'soft' ? 'btn-soft' : ''}`} disabled={busy || sending}
+        onClick={(e) => { e.stopPropagation(); start(); }}>{label}</button>
+      {open && (
+        <Modal title={r.contact?.name || r.title} onClose={() => setOpen(false)} size="sm"
+          footer={<>
+            <button className="btn" onClick={() => setOpen(false)}>{t.cancel}</button>
+            <button className="btn btn-primary" disabled={busy || sending || left.length > 0}
+              onClick={async () => { setOpen(false); await go({ ...preset, ...Object.fromEntries(Object.entries(draft).filter(([c, v]) => ask.includes(c) || !isEmpty(v, def(c)?.type))) }); }}>
+              {t.moveTo(name)}
+            </button>
+          </>}>
+          <div className="stack" onClick={(e) => e.stopPropagation()}>
+            <p className="muted small">{nice(rule!.trigger.name)}</p>
+            {[...ask, ...optional].map((c) => {
+              const d = def(c)!;
+              return (
+                <label key={c} className="form-row">
+                  <span className="form-label"><FieldLabel et={r.entityTypeId} code={c} label={d.label} />{!ask.includes(c) && <span className="muted small"> · {t.optional}</span>}</span>
+                  <FieldInput def={d} value={draft[c]} autoFocus={c === ask[0]} onChange={(v) => setDraft((x) => ({ ...x, [c]: v }))} />
+                </label>
+              );
+            })}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** What the next step needs for a row, from the row's own values. */
+export function useNext(r: Row) {
+  const portal = usePortal().data;
+  const pipe = portal ? pipelineOf(portal, r.entityTypeId, r.categoryId) : undefined;
+  const current = pipe?.stages.find((s) => s.id === r.stageId);
+  const next = pipe && current?.semantics === 'process' ? nextStage(pipe, r.stageId) : undefined;
+  const req = next && portal ? requiredAt(portal, r.entityTypeId, r.categoryId, next.id) : [];
+  const known = !!r.values && req.every((c) => c in (r.values || {}) || !c.startsWith('UF_'));
+  const missing = r.missing ?? (known ? req.filter((c) => c.startsWith('UF_') && isEmpty(r.values?.[c], fieldDef(portal, r.entityTypeId, c)?.type)) : undefined);
+  const defs = Object.fromEntries((missing || []).map((c) => [c, fieldDef(portal, r.entityTypeId, c)]));
+  const suggestions = useSuggestions(defs);
+  const left = (missing || []).filter((c) => !(c in suggestions));
+  return { next, missing, left, suggestions };
+}
+
+/** The next step as buttons: "→ next stage" when it's one click away, the few missing answers as buttons,
+ *  or "fill N fields" which opens the side panel. */
+export function NextAction({ r, compact, strong }: { r: Row; compact?: boolean; strong?: boolean }) {
+  const { t } = useT();
+  const open = useOpenRecord();
+  const { move, busy } = useMoveRow(r);
+  const { next, missing, left, suggestions } = useNext(r);
+  if (!r.canEdit || !next) return null;
+  if (missing === undefined) return null;
+  // The verb says it moves the student; the stage name alone read like a link
+  const label = <><span className="next-verb">{t.moveVerb}</span> <ArrowRight size={14} /> <span className="next-name">{nice(next.name)}</span></>;
+  if (left.length === 0) {
+    return <ConfirmButton label={label} confirmLabel={compact ? t.confirmShort : t.moveTo(nice(next.name))} tone={strong ? 'primary' : 'soft'} size={strong ? 'md' : 'sm'} busy={busy} onConfirm={() => move(next.id, suggestions)} />;
+  }
+  return (
+    <button className={strong ? 'btn btn-primary' : 'btn btn-sm btn-ghost btn-missing'} onClick={(e) => { e.stopPropagation(); open(r); }}>
+      <PenLine size={14} /> {t.fieldsToFill(left.length)}
+    </button>
+  );
+}
+
+/** Missing answers that are yes/no or a few choices, answered right in the list. Shown only when every
+ *  remaining answer is a button; otherwise the side panel is the better place. */
+export function QuickFill({ r }: { r: Row }) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const { left, next } = useNext(r);
+  const toast = useToast();
+  const qc = useQueryClient();
+  const codes = left.slice(0, 3);
+  const defs = codes.map((c) => fieldDef(portal, r.entityTypeId, c));
+  const w0 = useWidget(defs[0]), w1 = useWidget(defs[1]), w2 = useWidget(defs[2]);
+  const widgets = [w0, w1, w2].slice(0, codes.length);
+  if (!r.canEdit || !next || !codes.length || left.length > 3 || widgets.some((w) => w !== 'buttons')) return null;
+  const save = async (code: string, v: unknown) => {
+    try {
+      await api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: { [code]: v } });
+      toast(t.saved);
+      qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['mywork'] });
+    } catch (e) { toast((e as Error).message, 'error'); }
+  };
+  return (
+    <div className="quickfill">
+      <span className="quickfill-label">{t.toMoveTo(nice(next.name))}</span>
+      {codes.map((c, i) => (
+        <div key={c} className="quickfill-field">
+          <span className="quickfill-name">{defs[i]!.label}</span>
+          <FieldInput def={defs[i]!} size="sm" value={r.values?.[c]} onChange={(v) => save(c, v)} />
+        </div>
+      ))}
+    </div>
+  );
+}

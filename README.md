@@ -5,7 +5,7 @@ Student journey platform for Mongolian students heading to Korea.
 | Folder | What |
 |---|---|
 | [`apps/student/`](./apps/student) | Student app: Expo / React Native (iOS & Android) |
-| [`apps/admin/`](./apps/admin) | Staff app: React web dashboard (being imported; see its README) |
+| [`apps/admin/`](./apps/admin) | Staff dashboard (Cloudflare Worker + React): the staff's Bitrix24 interface and the student app's admin |
 | [`backend/`](./backend) | Go API (student + admin), Postgres migrations, Bitrix24 integration, jobs, push, chat — see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) |
 | [`docs/`](./docs) | Architecture, the Bitrix24 portal contract (`bitrix-architecture/`) and which Bitrix fields the apps may expose (`BITRIX24_FIELDS.md`) |
 
@@ -17,7 +17,7 @@ Student journey platform for Mongolian students heading to Korea.
 | Work on the app on a phone | **B.** API in Docker + `npx expo start` on your machine |
 | Work on the Go API | **C.** Postgres in Docker + `make run` on your machine |
 | Work on the student app in a browser only | `docker compose up --build student` with any API from A–C running |
-| Work on the admin dashboard | API from B or C, then see [`apps/admin/README.md`](./apps/admin/README.md) |
+| Work on the admin dashboard | `cd apps/admin && npm install && npm run dev` (demo data, nothing else needed); see [`apps/admin/README.md`](./apps/admin/README.md) |
 
 Everyone needs **Docker Desktop** (running). B needs **Node.js 20+**; C needs **Go 1.27+** (`brew install go`).
 
@@ -96,13 +96,28 @@ database and JWT settings.
 
 ## Admin dashboard
 
-The staff dashboard is a separate web app in [`apps/admin/`](./apps/admin) (port 8082); its README has the
-API contract and login. Only staff accounts get in. Sign up (in the student app, or `POST /v1/auth/signup`), then:
+The staff dashboard is its own app in [`apps/admin/`](./apps/admin): a Cloudflare Worker that serves a React web
+app on http://localhost:8082. It reads and writes student information in **Bitrix24** directly, and everything
+Bitrix24 can't hold (app accounts, posts, push notifications, chat, schools, groups) through this repo's **Go API**
+(`/admin/v1`). Staff sign in with Cloudflare Access; the Worker calls the API as one service account.
 
 ```bash
-cd backend && make staff email=you@example.com role=admin                      # setup C
-docker compose exec backend /eduline grant-staff you@example.com admin         # setup A or B
+cd apps/admin
+cp .dev.vars.example .dev.vars   # DEMO=1: made-up Bitrix24 and a made-up app server
+npm install && npm run db:migrate:local && npm run dev
 ```
+
+To point it at your local API instead of the made-up app server, make a staff account for it and add the
+`APP_API_*` lines from `.dev.vars.example`:
+
+```bash
+curl -X POST localhost:8080/v1/auth/signup -H 'Content-Type: application/json' \
+  -d '{"email":"dashboard@example.com","password":"dashboard-pass-123"}'
+cd backend && make staff email=dashboard@example.com role=admin                 # setup C
+docker compose exec backend /eduline grant-staff dashboard@example.com admin    # setup A or B
+```
+
+Which API routes it uses: [`apps/admin/docs/app-backend-api.md`](./apps/admin/docs/app-backend-api.md).
 
 ## Demo accounts
 
@@ -129,4 +144,5 @@ Start with [`AGENTS.md`](./AGENTS.md) and [`apps/student/AGENTS.md`](./apps/stud
 ```bash
 (cd backend && go vet ./... && go test ./...)
 (cd apps/student && npx tsc --noEmit && npx eslint .)
+(cd apps/admin && npm run typecheck && npm test)
 ```

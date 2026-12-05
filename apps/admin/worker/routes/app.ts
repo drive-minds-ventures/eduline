@@ -1,0 +1,254 @@
+// /api/app/* — the mobile app's admin, served from the app backend (worker/appapi/client.ts).
+//
+// Every route checks the person's dashboard permissions first (shared/perms.ts appAccess, or the Bitrix24 record
+// rules for a student's card), then calls the backend as the dashboard's service account, and logs changes to
+// the activity log under the person's name.
+import { Hono, type Context } from 'hono';
+import type { AppEnv } from '../env';
+import { appAccess, canEdit, canRead } from '../../shared/perms';
+import type {
+  AnnouncementInput, AppAnnouncement, AppConversation, AppGroup, AppLink, AppMessage, AppPost, AppSchool, AppStudent, Page, PostInput,
+} from '../../shared/appapi';
+import { AppApiError, appCall, appGet, appStatus, appConfigured, type Actor } from '../appapi/client';
+import { bx, isDemo } from '../bitrix/client';
+import { refOf } from '../records';
+import { logAction } from '../log';
+
+export const appRoutes = new Hono<AppEnv>();
+
+type C = Context<AppEnv>;
+type Area = keyof ReturnType<typeof appAccess>;
+
+const actor = (c: C): Actor => {
+  const a = c.get('actual');
+  const p = c.get('persona');
+  return { email: a.email, name: p.viewAs ? `${a.name} (${p.viewAs.label})` : a.name };
+};
+
+function need(c: C, area: Area) {
+  if (!appAccess(c.get('persona'))[area]) throw new AppApiError('forbidden', 'You can’t use this part of the app admin.', 403);
+}
+
+const log = (c: C, action: string, title: string, after: unknown, before: unknown = null) =>
+  logAction(c.env, { actual: c.get('actual'), persona: c.get('persona') }, {
+    action, title: title.slice(0, 200), changes: [{ code: action, label: 'App', before, after }],
+  });
+
+const clean = <T extends object>(o: T, keys: (keyof T)[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]])) as Partial<T>;
+
+/* ───────────── Status & access ───────────── */
+
+appRoutes.get('/access', (c) => c.json({ ...appAccess(c.get('persona')), configured: appConfigured(c.env), demo: isDemo(c.env) }));
+
+appRoutes.get('/status', async (c) => {
+  need(c, 'menu');
+  const s = await appStatus(c.env);
+  return c.json({ ...s, demo: isDemo(c.env) });
+});
+
+/* ───────────── One Bitrix24 student in the app (the student card) ───────────── */
+
+/** The Bitrix24 record, if this person may open it, and the contact behind it (a smart-process item uses its deal's). */
+async function recordContact(c: C, et: number, id: number) {
+  const persona = c.get('persona');
+  const { item } = await bx<{ item: any }>(c.env, 'crm.item.get', { entityTypeId: et, id, useOriginalUfNames: 'Y' });
+  const ref = refOf(et, item);
+  if (!canRead(persona, ref)) throw new AppApiError('forbidden', 'You can’t open this record.', 403);
+  let contactId = Number(item.contactId) || 0;
+  if (!contactId && et !== 2 && Number(item.parentId2)) {
+    const deal = await bx<{ item: any }>(c.env, 'crm.item.get', { entityTypeId: 2, id: Number(item.parentId2) }).catch(() => null);
+    contactId = Number(deal?.item?.contactId) || 0;
+  }
+  return { contactId, canEdit: canEdit(persona, ref), title: String(item.title || '') };
+}
+
+async function linkFor(c: C, contactId: number): Promise<AppLink> {
+  if (!contactId) return { student: null, conversation: null };
+  const page = await appGet<Page<AppStudent>>(c.env, '/admin/v1/students', { bitrixContactId: contactId, limit: 1 });
+  const student = page.items[0] || null;
+  if (!student) return { student: null, conversation: null };
+  const conv = await appGet<Page<AppConversation>>(c.env, '/admin/v1/chat/conversations', { studentId: student.id })
+    .then((p) => p.items[0] || null)
+    .catch((e) => { if (e instanceof AppApiError && e.status === 501) return null; throw e; });
+  return { student, conversation: conv };
+}
+
+appRoutes.get('/record/:et/:id', async (c) => {
+  if (!appConfigured(c.env)) return c.json({ student: null, conversation: null, configured: false });
+  const r = await recordContact(c, Number(c.req.param('et')), Number(c.req.param('id')));
+  return c.json({ ...(await linkFor(c, r.contactId)), configured: true, canWrite: r.canEdit });
+});
+
+appRoutes.get('/record/:et/:id/messages', async (c) => {
+  const r = await recordContact(c, Number(c.req.param('et')), Number(c.req.param('id')));
+  const link = await linkFor(c, r.contactId);
+  if (!link.conversation) return c.json({ items: [] });
+  return c.json(await appGet<Page<AppMessage>>(c.env, `/admin/v1/chat/conversations/${link.conversation.id}/messages`));
+});
+
+appRoutes.post('/record/:et/:id/messages', async (c) => {
+  const et = Number(c.req.param('et')); const id = Number(c.req.param('id'));
+  const r = await recordContact(c, et, id);
+  if (!r.canEdit) throw new AppApiError('forbidden', 'You can read this student but not write to them.', 403);
+  const link = await linkFor(c, r.contactId);
+  if (!link.student) throw new AppApiError('not_in_app', 'This student doesn’t use the app yet.', 404);
+  const body = String((await c.req.json<{ body: string }>()).body || '').trim().slice(0, 4000);
+  if (!body) return c.json({ error: 'empty', message: 'Write a message first.' }, 400);
+  const conv = link.conversation
+    ?? await appCall<AppConversation>(c.env, 'POST', '/admin/v1/chat/conversations', { body: { studentId: link.student.id }, actor: actor(c) });
+  const m = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${conv.id}/messages`, { body: { body }, actor: actor(c) });
+  await logAction(c.env, { actual: c.get('actual'), persona: c.get('persona') }, { action: 'app.chat', entityTypeId: et, itemId: id, title: r.title, changes: [{ code: 'chat', label: 'App chat', before: null, after: body.slice(0, 200) }] });
+  return c.json(m);
+});
+
+/* ───────────── App users ───────────── */
+
+appRoutes.get('/students', async (c) => {
+  need(c, 'users');
+  const q = c.req.query();
+  return c.json(await appGet<Page<AppStudent>>(c.env, '/admin/v1/students', {
+    q: q.q, group: q.group, bitrixStatus: q.status, cursor: q.cursor, limit: Math.min(Number(q.limit) || 50, 200),
+  }));
+});
+
+appRoutes.post('/students/:id/relink', async (c) => {
+  need(c, 'users');
+  const s = await appCall<AppStudent>(c.env, 'POST', `/admin/v1/students/${encodeURIComponent(c.req.param('id'))}/relink`, { actor: actor(c) });
+  await log(c, 'app.relink', `${s.lastName} ${s.firstName}`, { bitrixStatus: s.bitrixStatus, bitrixContactId: s.bitrixContactId });
+  return c.json(s);
+});
+
+/* ───────────── Chat inbox (managers) ───────────── */
+
+appRoutes.get('/conversations', async (c) => {
+  need(c, 'chatInbox');
+  return c.json(await appGet<Page<AppConversation>>(c.env, '/admin/v1/chat/conversations', { cursor: c.req.query('cursor') }));
+});
+
+appRoutes.get('/conversations/:id/messages', async (c) => {
+  need(c, 'chatInbox');
+  return c.json(await appGet<Page<AppMessage>>(c.env, `/admin/v1/chat/conversations/${encodeURIComponent(c.req.param('id'))}/messages`));
+});
+
+appRoutes.post('/conversations/:id/messages', async (c) => {
+  need(c, 'chatInbox');
+  const body = String((await c.req.json<{ body: string }>()).body || '').trim().slice(0, 4000);
+  if (!body) return c.json({ error: 'empty', message: 'Write a message first.' }, 400);
+  const m = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${encodeURIComponent(c.req.param('id'))}/messages`, { body: { body }, actor: actor(c) });
+  await log(c, 'app.chat', c.req.param('id'), body.slice(0, 200));
+  return c.json(m);
+});
+
+/* ───────────── Posts ───────────── */
+
+const POST_KEYS: (keyof PostInput)[] = ['kind', 'title', 'summary', 'body', 'groupIds', 'requiresContract'];
+
+appRoutes.get('/posts', async (c) => {
+  need(c, 'posts');
+  return c.json(await appGet<Page<AppPost>>(c.env, '/admin/v1/posts', { status: c.req.query('status'), kind: c.req.query('kind') }));
+});
+
+appRoutes.post('/posts', async (c) => {
+  need(c, 'posts');
+  const b = clean(await c.req.json<PostInput>(), POST_KEYS);
+  if (!String(b.title || '').trim()) return c.json({ error: 'empty', message: 'Give the post a title.' }, 400);
+  const p = await appCall<AppPost>(c.env, 'POST', '/admin/v1/posts', { body: b, actor: actor(c) });
+  await log(c, 'app.post.create', p.title, b);
+  return c.json(p);
+});
+
+appRoutes.patch('/posts/:id', async (c) => {
+  need(c, 'posts');
+  const b = clean(await c.req.json<PostInput>(), POST_KEYS);
+  const p = await appCall<AppPost>(c.env, 'PATCH', `/admin/v1/posts/${encodeURIComponent(c.req.param('id'))}`, { body: b, actor: actor(c) });
+  await log(c, 'app.post.update', p.title, b);
+  return c.json(p);
+});
+
+appRoutes.post('/posts/:id/publish', async (c) => {
+  need(c, 'posts');
+  const p = await appCall<AppPost>(c.env, 'POST', `/admin/v1/posts/${encodeURIComponent(c.req.param('id'))}/publish`, { actor: actor(c) });
+  await log(c, 'app.post.publish', p.title, { status: p.status });
+  return c.json(p);
+});
+
+appRoutes.delete('/posts/:id', async (c) => {
+  need(c, 'posts');
+  await appCall(c.env, 'DELETE', `/admin/v1/posts/${encodeURIComponent(c.req.param('id'))}`, { actor: actor(c) });
+  await log(c, 'app.post.archive', c.req.param('id'), { status: 'archived' });
+  return c.json({ ok: true });
+});
+
+/* ───────────── Announcements ───────────── */
+
+appRoutes.get('/announcements', async (c) => {
+  need(c, 'announce');
+  return c.json(await appGet<Page<AppAnnouncement>>(c.env, '/admin/v1/announcements'));
+});
+
+appRoutes.post('/announcements', async (c) => {
+  need(c, 'announce');
+  const b = await c.req.json<AnnouncementInput>();
+  const title = String(b.title || '').trim().slice(0, 120);
+  const body = String(b.body || '').trim().slice(0, 1000);
+  if (!title || !body) return c.json({ error: 'empty', message: 'Write a title and a message.' }, 400);
+  const groupIds = Array.isArray(b.groupIds) ? b.groupIds.map(String) : [];
+  const x = await appCall<AppAnnouncement>(c.env, 'POST', '/admin/v1/announcements', {
+    body: { title, body, groupIds, data: b.route ? { route: String(b.route) } : {} }, actor: actor(c),
+  });
+  await log(c, 'app.announce', title, { body, groupIds, recipients: x.recipients });
+  return c.json(x);
+});
+
+/* ───────────── Groups & packages ───────────── */
+
+appRoutes.get('/groups', async (c) => {
+  need(c, 'menu'); // editing is admin-only
+  return c.json(await appGet<AppGroup[]>(c.env, '/admin/v1/groups'));
+});
+
+appRoutes.patch('/groups/:id', async (c) => {
+  need(c, 'groups');
+  const b = clean(await c.req.json<Partial<AppGroup>>(), ['name', 'mascot']);
+  const g = await appCall<AppGroup>(c.env, 'PATCH', `/admin/v1/groups/${encodeURIComponent(c.req.param('id'))}`, { body: b, actor: actor(c) });
+  await log(c, 'app.group.update', g.name || c.req.param('id'), b);
+  return c.json(g);
+});
+
+appRoutes.post('/packages', async (c) => {
+  need(c, 'groups');
+  const b = await c.req.json<{ groupId: string; name: string; description?: string }>();
+  const p = await appCall(c.env, 'POST', '/admin/v1/packages', { body: { groupId: b.groupId, name: String(b.name || '').trim(), description: b.description || '' }, actor: actor(c) });
+  await log(c, 'app.package.create', b.name, b);
+  return c.json(p);
+});
+
+appRoutes.patch('/packages/:id', async (c) => {
+  need(c, 'groups');
+  const b = clean(await c.req.json<{ name?: string; description?: string; active?: boolean }>(), ['name', 'description', 'active']);
+  const p = await appCall(c.env, 'PATCH', `/admin/v1/packages/${encodeURIComponent(c.req.param('id'))}`, { body: b, actor: actor(c) });
+  await log(c, 'app.package.update', b.name || c.req.param('id'), b);
+  return c.json(p);
+});
+
+/* ───────────── Schools ───────────── */
+
+appRoutes.get('/schools', async (c) => {
+  need(c, 'schools');
+  const q = c.req.query('q');
+  // The admin list (with unpublished schools) may not exist yet; fall back to the app's own public search.
+  try {
+    return c.json({ ...(await appGet<Page<AppSchool>>(c.env, '/admin/v1/schools', { q })), full: true });
+  } catch (e) {
+    if (!(e instanceof AppApiError) || ![404, 501].includes(e.status)) throw e;
+    return c.json({ ...(await appGet<Page<AppSchool>>(c.env, '/v1/schools', { q, limit: 200 })), full: false });
+  }
+});
+
+appRoutes.patch('/schools/:id', async (c) => {
+  need(c, 'schools');
+  const b = clean(await c.req.json<Partial<AppSchool>>(), ['name', 'city', 'kind', 'hasScholarship', 'hasDorm', 'published']);
+  const s = await appCall<AppSchool>(c.env, 'PATCH', `/admin/v1/schools/${encodeURIComponent(c.req.param('id'))}`, { body: b, actor: actor(c) });
+  await log(c, 'app.school.update', s.name || c.req.param('id'), b);
+  return c.json(s);
+});

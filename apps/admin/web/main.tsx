@@ -1,0 +1,87 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Routes, Route } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import '@fontsource-variable/inter';
+import { I18nProvider, useT } from './i18n';
+import { ModeProvider, ToastProvider, Skeleton, EmptyState } from './components/ui';
+import { Layout } from './components/Layout';
+import { useMe, useTeam, homeFor } from './lib';
+import { ApiError } from './api';
+import { ConsultantHome, ManagerHome, QueueHome } from './screens/Homes';
+import { FlowScreen } from './screens/Flow';
+import { SheetScreen } from './screens/Sheet';
+import { RecordPage } from './screens/RecordPage';
+import { SearchScreen } from './screens/Search';
+import { AdminScreen } from './screens/Admin';
+import { MobileAppScreen } from './screens/MobileApp';
+import './styles.css';
+
+const client = new QueryClient({
+  defaultOptions: {
+    queries: { refetchOnWindowFocus: true, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 },
+  },
+});
+
+function Gate() {
+  const { t } = useT();
+  const me = useMe();
+  if (me.isLoading) return <div className="center"><div style={{ width: 320 }}><Skeleton lines={3} /></div></div>;
+  if (me.error) {
+    const e = me.error as ApiError;
+    const msg = e.code === 'not_staff' ? t.notStaff : e.code === 'access_not_configured' ? t.accessMissing : e.status === 401 ? t.signedOut : e.message;
+    return (
+      <div className="center">
+        <div className="signin-box">
+          <span className="brand-mark brand-mark-lg">E</span>
+          <h1>{t.appName}</h1>
+          <p>{msg}</p>
+          {e.data?.email && <p className="muted small">{e.data.email}</p>}
+        </div>
+      </div>
+    );
+  }
+  return <App me={me.data!} />;
+}
+
+function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
+  const { t } = useT();
+  const [team, setTeam] = useTeam(me);
+  const home = homeFor(me, team);
+  const isAdmin = me.actual.role === 'admin';
+  const homeEl = !team ? <div className="page"><EmptyState /></div>
+    : home === 'manager' ? <ManagerHome key={team.id} me={me} team={team} />
+      : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
+        : <QueueHome key={team.id} me={me} team={team} />;
+  return (
+    <Layout me={me} team={team} setTeam={setTeam}>
+      <Routes>
+        <Route path="/" element={homeEl} />
+        {team && <Route path="/mine" element={<ConsultantHome me={me} team={team} />} />}
+        {team && <Route path="/sheet" element={<SheetScreen key={team.id} me={me} team={team} />} />}
+        {team && <Route path="/flow/:phase" element={<FlowScreen key={team.id} me={me} team={team} />} />}
+        <Route path="/r/:et/:id" element={<RecordPage me={me} />} />
+        <Route path="/search" element={<SearchScreen />} />
+        {isAdmin && <Route path="/admin/*" element={<AdminScreen me={me} />} />}
+        <Route path="/app/*" element={<MobileAppScreen me={me} />} />
+        <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
+      </Routes>
+    </Layout>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={client}>
+      <I18nProvider>
+        <ModeProvider>
+          <ToastProvider>
+            <BrowserRouter>
+              <Gate />
+            </BrowserRouter>
+          </ToastProvider>
+        </ModeProvider>
+      </I18nProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+);

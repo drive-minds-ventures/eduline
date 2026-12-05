@@ -1,0 +1,137 @@
+// The Eduline app backend (Go API in backend/, the mobile app's server) as the dashboard sees it.
+//
+// Student information (contacts, deals, smart processes) comes from Bitrix24 through worker/bitrix/.
+// Everything Bitrix24 can't hold — app accounts, posts, push announcements, the school catalogue, groups and
+// packages, in-app chat — comes from the app backend through worker/appapi/. The browser never talks to the
+// app backend directly: the Worker checks the person's dashboard role first, then calls /admin/v1/... on
+// their behalf.
+//
+// Shapes here follow backend/api/openapi.yaml. Routes the backend hasn't built yet answer 501; the dashboard
+// shows "not ready yet" for those (see docs/app-backend-api.md for the contract it expects).
+
+export type AppGroupId = 'academy' | 'language' | 'higher' | string;
+
+export interface AppPackage { id: string; name: string; description: string }
+export interface AppGroup { id: AppGroupId; name: string; mascot: string | null; packages: AppPackage[] }
+
+export type BitrixLinkStatus = 'pending' | 'matched' | 'created' | 'skipped' | 'error';
+
+/** A person who signed up in the mobile app (app.accounts + app.students). */
+export interface AppStudent {
+  id: string;
+  email: string | null;
+  phone: string | null;
+  firstName: string;
+  lastName: string;
+  birthDate: string | null;
+  group: AppGroupId | null;
+  packageId: string | null;
+  applyFrom: 'mn' | 'kr';
+  degree: 'ba' | 'ma' | 'phd';
+  bitrixStatus: BitrixLinkStatus;
+  bitrixContactId: number | null;
+  bitrixDealId: number | null;
+  bitrixError: string | null;
+  bitrixLinkedAt: string | null;
+  contractSignedAt: string | null;
+  createdAt: string;
+  isMinor?: boolean;
+  /** Optional extras the backend may add later. */
+  lastSeenAt?: string | null;
+  devices?: number;
+}
+
+export type PostKind = 'blog' | 'news' | 'kt';
+export type PostStatus = 'draft' | 'published' | 'archived';
+
+export interface AppPost {
+  id: string;
+  kind: PostKind;
+  title: string;
+  summary: string;
+  body: string;
+  coverKey: string | null;
+  groupIds: AppGroupId[];
+  requiresContract: boolean;
+  status: PostStatus;
+  publishedAt: string | null;
+  updatedAt: string;
+}
+
+export type PostInput = Pick<AppPost, 'kind' | 'title' | 'summary' | 'body' | 'groupIds' | 'requiresContract'>;
+
+export interface AppAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  groupIds: AppGroupId[];
+  data: { route?: string };
+  recipients: number;
+  sentBy: string | null;
+  createdAt: string;
+}
+
+export type AnnouncementInput = Pick<AppAnnouncement, 'title' | 'body' | 'groupIds'> & { route?: string };
+
+export interface AppSchool {
+  id: string;
+  slug: string;
+  name: string;
+  city: string;
+  kind: string;
+  degrees: string[];
+  languages: string[];
+  hasScholarship: boolean;
+  hasDorm: boolean;
+  published?: boolean;
+}
+
+export interface AppConversation {
+  id: string;
+  studentId: string;
+  studentName: string;
+  bitrixContactId: number | null;
+  consultantId: string | null;
+  lastMessageAt: string | null;
+  lastMessage: string | null;
+  unread: number;
+}
+
+export interface AppMessage {
+  id: number;
+  conversationId: string;
+  senderId: string | null;
+  /** true when the student wrote it. */
+  fromStudent: boolean;
+  /** Who wrote it from the dashboard (the backend stores it; older messages may not have it). */
+  senderName?: string | null;
+  body: string;
+  createdAt: string;
+}
+
+export interface Page<T> { items: T[]; nextCursor?: string | null }
+
+/** What the dashboard knows about one Bitrix24 student in the app. */
+export interface AppLink {
+  student: AppStudent | null;
+  conversation: AppConversation | null;
+}
+
+export interface AppStatus {
+  configured: boolean;
+  demo: boolean;
+  ok: boolean;
+  detail: string;
+}
+
+/** Which mobile-app areas this person may use. Worked out on the server; the screens only hide what's off. */
+export interface AppAccess {
+  /** The "Апп" menu: managers and admins. */
+  menu: boolean;
+  users: boolean;
+  posts: boolean;
+  announce: boolean;
+  chatInbox: boolean;
+  schools: boolean;
+  groups: boolean;
+}
