@@ -1,6 +1,8 @@
+import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { X, CircleAlert, Info, TriangleAlert, CircleCheck, Inbox } from 'lucide-react';
 import { useT } from '../i18n';
+import { useUX } from '../uxText';
 import { initials, hue } from '../../shared/text';
 import { stageColor, type StageInfo } from '../lib';
 
@@ -53,8 +55,9 @@ function useEscape(onClose: () => void) {
 export function Modal({ title, onClose, children, footer, size = 'md' }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
   const { t } = useT();
   useEscape(onClose);
-  return (
-    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+  // In a portal: a list row or an animated card around it would otherwise trap the fixed overlay inside itself
+  return createPortal(
+    <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} onClick={(e) => e.stopPropagation()}>
       <div className={`modal modal-${size}`} role="dialog" aria-modal="true">
         <header className="modal-head">
           <h2>{title}</h2>
@@ -63,7 +66,8 @@ export function Modal({ title, onClose, children, footer, size = 'md' }: { title
         <div className="modal-body">{children}</div>
         {footer && <footer className="modal-foot">{footer}</footer>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -175,15 +179,19 @@ export function Badge({ tone = 'neutral', children, title }: { tone?: Tone | 'vi
   return <span className={`badge badge-${tone}`} title={title}>{children}</span>;
 }
 
+/** "4.2. Материал бүрдүүлэлт" reads as "Материал бүрдүүлэлт" in the simple view. */
+export const plainStage = (name: string) => name.replace(/^\s*\d+(\.\d+)*\.?\s+/, '');
+
 export function StageBadge({ info, showStep }: { info: StageInfo; showStep?: boolean }) {
+  const simple = useMode().mode === 'simple';
   const color = stageColor(info.stage?.color);
   const failed = info.stage?.semantics === 'failure';
   const won = info.stage?.semantics === 'success';
   return (
     <span className={`stage-badge ${failed ? 'stage-failed' : ''} ${won ? 'stage-won' : ''}`} style={{ '--sc': color } as CSSProperties} title={info.stage?.name}>
       <span className="stage-dot" />
-      <span className="stage-text">{info.name}</span>
-      {showStep && info.index >= 0 && info.total > 0 && <StageStep i={info.index + 1} n={info.total} />}
+      <span className="stage-text">{simple ? plainStage(info.name) : info.name}</span>
+      {showStep && !simple && info.index >= 0 && info.total > 0 && <StageStep i={info.index + 1} n={info.total} />}
     </span>
   );
 }
@@ -212,12 +220,24 @@ export function Segmented<T extends string>({ value, options, onChange, size }: 
   );
 }
 
-export function PageHeader({ title, subtitle, actions, eyebrow }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
+/** A small "?" next to a page title: one or two sentences on what the page is for. */
+export function HelpTip({ text }: { text: ReactNode }) {
+  const ux = useUX();
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} setOpen={setOpen} width={300}
+      trigger={<button type="button" className="help-tip" aria-label={ux.whatIsThis} aria-expanded={open} onClick={() => setOpen(!open)}>?</button>}>
+      <p className="help-tip-text">{text}</p>
+    </Popover>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions, eyebrow, help }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode; help?: ReactNode }) {
   return (
     <header className="page-header">
       <div>
         {eyebrow && <div className="eyebrow">{eyebrow}</div>}
-        <h1>{title}</h1>
+        <div className="page-title-row"><h1>{title}</h1>{help && <HelpTip text={help} />}</div>
         {subtitle && <p className="page-sub">{subtitle}</p>}
       </div>
       {actions && <div className="page-actions">{actions}</div>}

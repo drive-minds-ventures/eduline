@@ -4,7 +4,7 @@ import { ArrowRight, ChevronRight, ChevronDown, ChevronUp, Check, PenLine } from
 import { api, ApiError } from '../api';
 import { useT } from '../i18n';
 import { usePortal, stageInfo, daysSince, pipelineName, pipelineShort, fieldDef, type Row } from '../lib';
-import { Avatar, StageBadge, useToast, EmptyState, Modal } from './ui';
+import { Avatar, StageBadge, useToast, EmptyState, Modal, useMode } from './ui';
 import { useOpenRecord } from './RecordView';
 import { FieldInput, FieldLabel, editable, useSuggestions, useWidget } from './Field';
 import { nice } from '../../shared/text';
@@ -12,6 +12,8 @@ import { phaseOf } from '../../shared/flows';
 import { PhaseTag } from './Phase';
 import { isEmpty, nextStage, pipelineOf, requiredAt } from '../../shared/portal';
 import { entryRule, startValue, ASK_ALSO } from '../../shared/process';
+import { useUX } from '../uxText';
+import { effectsOf } from '../nextStep';
 
 /** One student per row: who, where they are, how long, and what to do. Click anywhere to open the side panel;
  *  for the keyboard and screen readers the student's name is the button, so the row's own buttons stay separate. */
@@ -165,11 +167,19 @@ export function QuickMove({ r, stageId, label, tone = 'primary' }: { r: Row; sta
  *  fields (e-mails, documents) see the right values. A list answer the button stands for is set at once (two clicks);
  *  a date, a number or an amount opens a small form first, with today's date filled in.
  *  `submit` replaces the plain stage move (D2 Korea's fee goes through its own route). */
-export function StepMove({ r, stageId, label, tone = 'primary', submit }: {
+/** Moving a student is never one click from a list: the button opens a short sheet that says where the student goes,
+ *  asks for what the Bitrix24 trigger needs, and lists what the robots will do (e-mails cannot be taken back). */
+export function StepMove({ r, stageId, label, tone = 'primary', submit, summary, confirmLabel, preset: given }: {
   r: Row; stageId: string; label: ReactNode; tone?: 'primary' | 'danger' | 'default' | 'soft';
   submit?: (fields: Record<string, unknown>) => Promise<unknown>;
+  /** Shown above the fields, e.g. the amount and fee type an accountant checks */
+  summary?: ReactNode;
+  confirmLabel?: ReactNode;
+  /** Values to send with the move (answers the list already knows) */
+  preset?: Record<string, unknown>;
 }) {
   const { t } = useT();
+  const ux = useUX();
   const portal = usePortal().data;
   const { move, busy } = useMoveRow(r);
   const [open, setOpen] = useState(false);
@@ -180,7 +190,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit }: {
   const openRec = useOpenRecord();
   const rule = entryRule(portal, r.entityTypeId, stageId, r.stageId);
   const def = (c: string) => fieldDef(portal, r.entityTypeId, c);
-  const preset: Record<string, unknown> = {};
+  const preset: Record<string, unknown> = { ...given };
   const ask: string[] = [];
   let blocked = false;
   for (const n of rule?.need || []) {
@@ -188,7 +198,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit }: {
     if (n.value !== undefined) preset[n.code] = startValue(n, def(n.code)?.type);
     else ask.push(n.code);
   }
-  const optional = (ASK_ALSO[stageId] || []).filter((c) => editable(def(c)) && !ask.includes(c));
+  const optional = blocked ? [] : (ASK_ALSO[stageId] || []).filter((c) => editable(def(c)) && !ask.includes(c));
   const go = async (fields: Record<string, unknown>) => {
     if (!submit) return move(stageId, fields);
     setSending(true);
@@ -202,32 +212,36 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit }: {
     }
     setSending(false);
   };
-  if (blocked || !ask.length) return <ConfirmButton label={label} tone={tone} busy={busy || sending} onConfirm={() => go(preset)} />;
+  const fieldsToAsk = blocked ? [] : [...ask, ...optional];
   const start = () => {
-    setDraft(Object.fromEntries([...ask, ...optional].map((c) => {
+    setDraft(Object.fromEntries(fieldsToAsk.map((c) => {
       const have = r.values?.[c];
       return [c, !isEmpty(have, def(c)?.type) ? have : startValue({ code: c }, def(c)?.type)];
     })));
     setOpen(true);
   };
   const left = ask.filter((c) => isEmpty(draft[c], def(c)?.type));
-  const name = stageInfo(portal, stageId).name;
+  const info = stageInfo(portal, stageId);
+  const effects = effectsOf(stageId, info.stage?.semantics, ux);
   return (
     <>
-      <button className={`btn btn-sm ${tone === 'primary' ? 'btn-primary' : tone === 'soft' ? 'btn-soft' : ''}`} disabled={busy || sending}
+      <button className={`btn btn-sm ${tone === 'primary' ? 'btn-primary' : tone === 'soft' ? 'btn-soft' : tone === 'danger' ? 'btn-danger-soft' : ''}`} disabled={busy || sending}
         onClick={(e) => { e.stopPropagation(); start(); }}>{label}</button>
       {open && (
-        <Modal title={r.contact?.name || r.title} onClose={() => setOpen(false)} size="sm"
+        <Modal title={ux.sheetTitle(info.name)} onClose={() => setOpen(false)} size="sm"
           footer={<>
             <button className="btn" onClick={() => setOpen(false)}>{t.cancel}</button>
-            <button className="btn btn-primary" disabled={busy || sending || left.length > 0}
-              onClick={async () => { setOpen(false); await go({ ...preset, ...Object.fromEntries(Object.entries(draft).filter(([c, v]) => ask.includes(c) || !isEmpty(v, def(c)?.type))) }); }}>
-              {t.moveTo(name)}
-            </button>
+            {blocked ? <button className="btn btn-primary" onClick={() => { setOpen(false); openRec(r); }}>{ux.openCard}</button> : (
+              <button className="btn btn-primary" disabled={busy || sending || left.length > 0}
+                onClick={async () => { setOpen(false); await go({ ...preset, ...Object.fromEntries(Object.entries(draft).filter(([c, v]) => ask.includes(c) || !isEmpty(v, def(c)?.type))) }); }}>
+                {confirmLabel || ux.sheetYes}
+              </button>
+            )}
           </>}>
-          <div className="stack" onClick={(e) => e.stopPropagation()}>
-            <p className="muted small">{nice(rule!.trigger.name)}</p>
-            {[...ask, ...optional].map((c) => {
+          <div className="stack sheet" onClick={(e) => e.stopPropagation()}>
+            <p className="sheet-who"><b>{r.contact?.name || r.title}</b></p>
+            {summary}
+            {fieldsToAsk.map((c) => {
               const d = def(c)!;
               return (
                 <label key={c} className="form-row">
@@ -236,6 +250,13 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit }: {
                 </label>
               );
             })}
+            {blocked && <p className="sheet-file">{ux.sheetFile}</p>}
+            <div className="sheet-effects">
+              <b>{ux.sheetAfter}</b>
+              <ul>{effects.map((x) => <li key={x}>{x}</li>)}</ul>
+              <p className="muted small">{ux.sheetNote}</p>
+            </div>
+            <button type="button" className="link-btn small" onClick={() => { setOpen(false); openRec(r); }}>{ux.sheetCheckCard}</button>
           </div>
         </Modal>
       )}
@@ -262,15 +283,17 @@ export function useNext(r: Row) {
  *  or "fill N fields" which opens the side panel. */
 export function NextAction({ r, compact, strong }: { r: Row; compact?: boolean; strong?: boolean }) {
   const { t } = useT();
+  const { mode } = useMode();
   const open = useOpenRecord();
-  const { move, busy } = useMoveRow(r);
   const { next, missing, left, suggestions } = useNext(r);
+  // Simple view: lists only open the card; moving a student happens there
+  if (mode === 'simple' && !strong) return null;
   if (!r.canEdit || !next) return null;
   if (missing === undefined) return null;
   // The verb says it moves the student; the stage name alone read like a link
   const label = <><span className="next-verb">{t.moveVerb}</span> <ArrowRight size={14} /> <span className="next-name">{nice(next.name)}</span></>;
   if (left.length === 0) {
-    return <ConfirmButton label={label} confirmLabel={compact ? t.confirmShort : t.moveTo(nice(next.name))} tone={strong ? 'primary' : 'soft'} size={strong ? 'md' : 'sm'} busy={busy} onConfirm={() => move(next.id, suggestions)} />;
+    return <StepMove r={r} stageId={next.id} preset={suggestions} label={compact ? <ArrowRight size={14} aria-label={t.moveTo(nice(next.name))} /> : label} tone={strong ? 'primary' : 'soft'} />;
   }
   return (
     <button className={strong ? 'btn btn-primary' : 'btn btn-sm btn-ghost btn-missing'} onClick={(e) => { e.stopPropagation(); open(r); }}>
@@ -283,6 +306,7 @@ export function NextAction({ r, compact, strong }: { r: Row; compact?: boolean; 
  *  remaining answer is a button; otherwise the side panel is the better place. */
 export function QuickFill({ r }: { r: Row }) {
   const { t } = useT();
+  const simple = useMode().mode === 'simple';
   const portal = usePortal().data;
   const { left, next } = useNext(r);
   const toast = useToast();
@@ -291,7 +315,7 @@ export function QuickFill({ r }: { r: Row }) {
   const defs = codes.map((c) => fieldDef(portal, r.entityTypeId, c));
   const w0 = useWidget(defs[0]), w1 = useWidget(defs[1]), w2 = useWidget(defs[2]);
   const widgets = [w0, w1, w2].slice(0, codes.length);
-  if (!r.canEdit || !next || !codes.length || left.length > 3 || widgets.some((w) => w !== 'buttons')) return null;
+  if (simple || !r.canEdit || !next || !codes.length || left.length > 3 || widgets.some((w) => w !== 'buttons')) return null;
   const save = async (code: string, v: unknown) => {
     try {
       await api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: { [code]: v } });

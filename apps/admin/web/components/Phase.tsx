@@ -2,6 +2,8 @@
 import { Link } from 'react-router';
 import { MessagesSquare, GraduationCap, ArrowRight } from 'lucide-react';
 import { useT } from '../i18n';
+import { useUX } from '../uxText';
+import { useMode } from './ui';
 import { phaseOf, type Phase } from '../../shared/flows';
 
 export const PhaseIcon = ({ phase, size = 15 }: { phase: Phase; size?: number }) =>
@@ -10,6 +12,16 @@ export const PhaseIcon = ({ phase, size = 15 }: { phase: Phase; size?: number })
 /** "① Deals" / "② SPA" as a small coloured tag. */
 export function PhaseTag({ phase, long, sub }: { phase: Phase; long?: boolean; sub?: string }) {
   const { t } = useT();
+  const ux = useUX();
+  // Simple view: plain words instead of the Bitrix24 terms "Deals" and "SPA"
+  if (useMode().mode === 'simple') {
+    return (
+      <span className={`phase-tag phase-${phase}`} title={phase === 'deal' ? t.phaseDealHint : t.phaseSpaHint}>
+        <b>{phase === 'deal' ? 1 : 2}</b>{phase === 'deal' ? ux.beforeContract : ux.afterContract}
+        {sub && <span className="phase-tag-sub">{sub}</span>}
+      </span>
+    );
+  }
   return (
     <span className={`phase-tag phase-${phase}`} title={phase === 'deal' ? t.phaseDealHint : t.phaseSpaHint}>
       <b>{phase === 'deal' ? 1 : 2}</b>{phase === 'deal' ? t.phaseDeal : t.phaseSpa}{long && <span className="phase-tag-long"> · {phase === 'deal' ? t.phaseDealLong : t.phaseSpaLong}</span>}

@@ -3,9 +3,10 @@
 // and this week's wins. Nothing here ranks people.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Sun } from 'lucide-react';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
+import { useUX } from '../uxText';
 import { firstName, longDate, type Me } from '../lib';
 import { timeZoneFor, type Milestone } from '../../shared/milestones';
 import type { Team } from '../../shared/teams';
@@ -120,8 +121,20 @@ function usePauseOffscreen() {
 }
 
 /** The top of a home screen: the Seoul scene across the full width, with the greeting written over the sky. */
+/** The full Seoul scene greets each person once a day (the first home visit); after that a slim band keeps the
+ *  greeting and the clock, and the scene is one click away. */
+const SCENE_KEY = 'et_scene_day';
+function useSceneOnceADay(): [boolean, (v: boolean) => void] {
+  const today = new Date().toDateString();
+  const [full, setFull] = useState(() => { try { return localStorage.getItem(SCENE_KEY) !== today; } catch { return true; } });
+  // Remember the visit once the scene has shown (an effect, so React's double render in development doesn't eat it)
+  useEffect(() => { if (full) try { localStorage.setItem(SCENE_KEY, today); } catch { /* ignore */ } }, [full, today]);
+  return [full, setFull];
+}
+
 export function HomeHero({ me, team, children }: { me: Me; team?: Team; children?: ReactNode }) {
   const { t, lang } = useT();
+  const ux = useUX();
   const tz = timeZoneFor(team?.id);
   const now = useZonedNow(tz);
   const part = partOf(now.hour);
@@ -130,12 +143,27 @@ export function HomeHero({ me, team, children }: { me: Me; team?: Team; children
   const cheer = useCheer(me, team);
   const season = seasonOf(now.local.getMonth() + 1);
   const sceneRef = usePauseOffscreen();
+  const [full, setFull] = useSceneOnceADay();
+  const when = <div className="scene-when">{longDate(lang, now.local)} · <span title={tz}>{tz === 'Asia/Seoul' ? t.citySeoul : t.cityUb} {now.time}</span></div>;
+  if (!full) {
+    return (
+      <section className={`scene-slim scene-slim-${part}`} aria-label={greet}>
+        <div className="scene-slim-text">
+          <h1 className="scene-slim-greet">{greet} <span className="scene-emoji" aria-hidden>{PART_EMOJI[part]}</span></h1>
+          {when}
+        </div>
+        {children}
+        <button type="button" className="btn btn-ghost btn-sm scene-toggle" onClick={() => setFull(true)}><Sun size={15} /> {ux.sceneOpen}</button>
+      </section>
+    );
+  }
   return (
     <section ref={sceneRef} className={`scene scene-${part}`} aria-label={greet}>
       <SeoulScene part={part} season={season} />
       <div className="scene-scrim" aria-hidden />
+      <button type="button" className="btn btn-sm scene-close" onClick={() => setFull(false)}><ChevronUp size={15} /> {ux.sceneClose}</button>
       <div className="scene-inner">
-        <div className="scene-when">{longDate(lang, now.local)} · <span title={tz}>{tz === 'Asia/Seoul' ? t.citySeoul : t.cityUb} {now.time}</span></div>
+        {when}
         <h1 className="scene-greet">{greet} <span className="scene-emoji" aria-hidden>{PART_EMOJI[part]}</span></h1>
         <CheerLine />
         <Helped data={cheer.data?.helped} />
@@ -145,21 +173,24 @@ export function HomeHero({ me, team, children }: { me: Me; team?: Team; children
   );
 }
 
-/** "This week's wins": first name → university, flag, milestone. A few at a time, the rest a click away. */
+/** "This week's wins": one folded line; opened, first name → university, flag, milestone. */
 export function WinsStrip({ me, team }: { me: Me; team?: Team }) {
   const { t } = useT();
+  const ux = useUX();
   const q = useCheer(me, team);
-  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState(false);
   const wins = q.data?.wins || [];
-  if (q.isLoading || q.error) return null;
-  const FEW = 6;
-  const shown = all ? wins : wins.slice(0, FEW);
+  if (q.isLoading || q.error || !wins.length) return null;
   return (
-    <section className="wins" aria-labelledby="wins-title">
-      <h2 id="wins-title" className="wins-title">{t.winsTitle} <span aria-hidden>🎉</span></h2>
-      {!wins.length ? <p className="wins-empty">{t.winsEmpty}</p> : (
+    <section className={`wins wins-fold ${open ? 'wins-open' : ''}`}>
+      <button type="button" className="wins-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        <span aria-hidden>🎉</span> <b>{ux.winsFold(wins.length)}</b>
+        {!open && <span className="wins-peek">{wins.slice(0, 3).map((w) => w.first).join(', ')}{wins.length > 3 ? '…' : ''}</span>}
+      </button>
+      {open && (
         <ul className="wins-list">
-          {shown.map((w) => (
+          {wins.map((w) => (
             <li key={w.key} className={`win win-${w.milestone}`}>
               <b>{w.first}</b>
               {w.school && <><span className="win-arrow" aria-hidden>→</span><span>{w.school}</span></>}
@@ -167,13 +198,6 @@ export function WinsStrip({ me, team }: { me: Me; team?: Team }) {
               <span className="win-what">{t.winText[w.milestone]}</span>
             </li>
           ))}
-          {wins.length > FEW && (
-            <li className="win-more">
-              <button type="button" className="btn btn-ghost btn-sm" aria-expanded={all} onClick={() => setAll(!all)}>
-                {all ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {all ? t.winsLess : t.winsMore(wins.length - FEW)}
-              </button>
-            </li>
-          )}
         </ul>
       )}
     </section>

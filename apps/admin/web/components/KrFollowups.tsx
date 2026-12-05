@@ -27,7 +27,8 @@ export function KrFollowups({ teamId, viewKey }: { teamId: string; viewKey?: str
   if (teamId !== 'd2kr' || !q.data) return null;
   const { decisions, later } = q.data;
   // Due (today or earlier) and the coming week first; the rest folded
-  const soon = later.filter((x) => !x.date || x.date <= inDays(7));
+  // Only the dates that have come; the coming week is one click away
+  const soon = later.filter((x) => !x.date || x.date <= todayIso());
   const shown = all ? later : soon;
   if (!decisions.length && !later.length) return null;
   const name = (r: Row) => r.contact?.name || r.title.split(' — ')[0];

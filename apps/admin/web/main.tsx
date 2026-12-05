@@ -15,6 +15,9 @@ import { RecordPage } from './screens/RecordPage';
 import { SearchScreen } from './screens/Search';
 import { AdminScreen } from './screens/Admin';
 import { MobileAppScreen } from './screens/MobileApp';
+import { StudentsScreen } from './screens/Students';
+import { OverviewScreen } from './screens/Overview';
+import { HelpScreen, FirstVisitTour } from './screens/Help';
 import './styles.css';
 
 const client = new QueryClient({
@@ -49,7 +52,10 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
   const [team, setTeam] = useTeam(me);
   const home = homeFor(me, team);
   const isAdmin = me.actual.role === 'admin';
-  const homeEl = !team ? <div className="page"><EmptyState /></div>
+  // The general director (an admin who belongs to no team) starts on the all-teams overview
+  const director = me.persona.role === 'admin' && !me.persona.teams.length;
+  const homeEl = director ? <OverviewScreen me={me} setTeam={setTeam} />
+    : !team ? <div className="page"><EmptyState /></div>
     : home === 'manager' ? <ManagerHome key={team.id} me={me} team={team} />
       : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
         : <QueueHome key={team.id} me={me} team={team} />;
@@ -58,6 +64,10 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
       <Routes>
         <Route path="/" element={homeEl} />
         {team && <Route path="/mine" element={<ConsultantHome me={me} team={team} />} />}
+        {team && <Route path="/students" element={<StudentsScreen key={team.id} me={me} team={team} />} />}
+        {team && home === 'manager' && <Route path="/team" element={<ManagerHome key={team.id} me={me} team={team} />} />}
+        {isAdmin && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
+        <Route path="/help" element={<HelpScreen />} />
         {team && <Route path="/sheet" element={<SheetScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/:phase" element={<FlowScreen key={team.id} me={me} team={team} />} />}
         <Route path="/r/:et/:id" element={<RecordPage me={me} />} />
@@ -66,6 +76,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/app/*" element={<MobileAppScreen me={me} />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>
+      <FirstVisitTour />
     </Layout>
   );
 }

@@ -3,12 +3,14 @@ import { Link, useNavigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import {
   Users, AlarmClock, Table2, ArrowRight, Sparkles, TrendingUp, Link2, Wallet, Inbox, Clock,
-  FileCheck, Smartphone, ListTodo, Play, ChevronDown, ChevronUp, Phone, MessageCircle, PenLine,
+  FileCheck, Smartphone, ListTodo, Play, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
-import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge } from '../components/ui';
+import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage } from '../components/ui';
+import { useUX } from '../uxText';
+import { describe, kindOf, rankOf, urgency, type Kind } from '../nextStep';
 import { useOpenRecord, useStartFocus } from '../components/RecordView';
 import { WorkRow, WorkList, QuickMove, StepMove, NextAction, QuickFill, countStudents, studentKey } from '../components/WorkList';
 import { entryRule } from '../../shared/process';
@@ -38,69 +40,84 @@ function ConnectCallout({ me }: { me: Me }) {
 }
 
 // =====================================================================================
-// Consultant: "what do I do today?"
+// Consultant: "what do I do today?" One ranked list of at most five, the rest folded.
 // =====================================================================================
 interface MyWork { needsUser?: boolean; rows: Row[]; tasks: { id: number; title: string; deadline: string | null }[] }
-
-/** What a consultant should do about one item, most urgent first:
- *  reach out (deals only: new, or no movement for 7+ days), fill missing info, move on, or nothing for now.
- *  Time spent in an SPA step doesn't matter (students sign months before applications open); university
- *  deadlines will set SPA urgency once they're in the data. Students parked in "contact later" deal stages are
- *  closed in Bitrix24, so they never show here. */
-type Kind = 'reach' | 'fill' | 'move' | 'other';
-const KINDS: Kind[] = ['reach', 'fill', 'move', 'other'];
-const isDeal = (r: Row) => r.entityTypeId === 2;
-const NEW_DAYS = 3;
-const STALE_DAYS = 7;
-const isNew = (r: Row) => isDeal(r) && daysSince(r.createdTime) <= NEW_DAYS;
-const kindOf = (r: Row): Kind =>
-  isDeal(r) && (isNew(r) || daysSince(r.movedTime || r.updatedTime) >= STALE_DAYS) ? 'reach'
-    : r.next && r.missing?.length ? 'fill' : r.next ? 'move' : 'other';
-/** Within a kind: new students first, then deals that have waited longest, then SPA items in their usual order.
- *  (SPA ordering is where application deadlines will plug in.) */
-const urgency = (r: Row) => (isNew(r) ? 1e6 : 0) + (isDeal(r) ? 1e4 + daysSince(r.movedTime || r.updatedTime) : 0);
-
-function reasonOf(r: Row, t: ReturnType<typeof useT>['t']) {
-  const k = kindOf(r);
-  if (k === 'reach') return isNew(r) ? t.reasonNew : t.reasonStale(daysSince(r.movedTime || r.updatedTime));
-  if (k === 'fill') return t.reasonFill(r.missing!.length);
-  if (k === 'move') return t.reasonMove;
-  return '';
+interface Followups {
+  decisions: (Row & { kind: 'rejected' | 'declined' })[];
+  later: (Row & { date: string | null; reason: string | null })[];
 }
+
+const isDeal = (r: Row) => r.entityTypeId === 2;
+const STALE_DAYS = 7;
+const TOP = 5;
+const todayIso = () => new Date().toISOString().slice(0, 10);
+const daysLate = (iso: string) => Math.max(0, Math.round((Date.parse(todayIso()) - Date.parse(iso)) / 864e5));
+
+/** One thing to do: a student (with the row to open) or a Bitrix24 task (with its link). */
+export interface Item { key: string; name: string; text: string; when?: string; late?: boolean; row?: Row; href?: string; rank: number; urgency: number }
 
 interface Student { key: string; head: Row; also: Row[]; kind: Kind }
 
-function useQueue(rows: Row[]): Student[] {
+/** Each student once, by their most urgent item that is theirs to do (waiting items only when nothing else is). */
+function useStudents(rows: Row[]): Student[] {
   return useMemo(() => {
     const by = new Map<string, Row[]>();
     for (const r of rows) { const k = studentKey(r); by.set(k, [...(by.get(k) || []), r]); }
-    const rank = (r: Row) => KINDS.indexOf(kindOf(r));
-    const list = [...by.entries()].map(([key, items]) => {
-      const sorted = [...items].sort((a, b) => rank(a) - rank(b) || urgency(b) - urgency(a));
+    return [...by.entries()].map(([key, items]) => {
+      const sorted = [...items].sort((a, b) => rankOf(kindOf(a)) - rankOf(kindOf(b)) || urgency(b) - urgency(a));
       return { key, head: sorted[0], also: sorted.slice(1), kind: kindOf(sorted[0]) };
     });
-    return list.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || urgency(b.head) - urgency(a.head));
   }, [rows]);
 }
 
-const today = () => new Date(new Date().toDateString()).getTime() + 864e5;
+/** A row of the today list: number, who, the one sentence, and when. No buttons: the card is where things are done. */
+export function TodayRow({ n, item, onOpen }: { n?: number; item: Item; onOpen: () => void }) {
+  const body = (
+    <>
+      {n !== undefined ? <span className="today-n" aria-hidden>{n}</span> : <Avatar name={item.name} size={32} />}
+      <span className="today-who">
+        <b className="today-name">{item.name}</b>
+        <span className="today-do">{item.text}</span>
+      </span>
+      {item.when && <span className={`today-when ${item.late ? 'today-late' : ''}`}>{item.when}</span>}
+      <ChevronRight size={18} className="muted" aria-hidden />
+    </>
+  );
+  return (
+    <li>
+      {item.href ? <a className="today-row" href={item.href} target="_blank" rel="noreferrer noopener">{body}</a>
+        : <button type="button" className="today-row" onClick={onOpen}>{body}</button>}
+    </li>
+  );
+}
+
+/** A folded group under the list: one line until opened. */
+export function Fold({ title, hint, children, defaultOpen = false }: { title: ReactNode; hint?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className={`fold ${open ? 'fold-open' : ''}`}>
+      <button type="button" className="fold-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />} <b>{title}</b>{hint && <span className="fold-hint">{hint}</span>}
+      </button>
+      {open && <div className="fold-body">{children}</div>}
+    </section>
+  );
+}
 
 export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
-  const { t, lang } = useT();
+  const { t } = useT();
+  const ux = useUX();
+  const portal = usePortal().data;
+  const open = useOpenRecord();
   const startFocus = useStartFocus();
-  const [showOther, setShowOther] = useState(false);
   const q = useQuery({ queryKey: ['mywork', me.persona.bitrixUserId, me.persona.viewAs?.label], queryFn: () => api.get<MyWork>('/api/mywork'), refetchInterval: 120_000 });
+  const fu = useQuery({ queryKey: ['kr-followups', `${me.persona.bitrixUserId}:${me.persona.viewAs?.label || ''}`], enabled: team.id === 'd2kr', queryFn: () => api.get<Followups>('/api/flow/kr/followups'), refetchInterval: 300_000 });
   const rows = useMemo(() => (q.data?.rows || []).filter((r) => inTeam(team, r)), [q.data, team]);
-  const queue = useQueue(rows);
-  const todo = queue.filter((s) => s.kind !== 'other');
-  const first = todo[0];
-  const tasks = q.data?.tasks || [];
-  const dueTasks = tasks.filter((x) => x.deadline && Date.parse(x.deadline) < today());
-  const laterTasks = tasks.filter((x) => !dueTasks.includes(x));
-  const showDays = isDeal;
+  const students = useStudents(rows);
   const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /></>;
 
-  if (q.isLoading) return <div className="page home-focus home-anim">{hero}<Skeleton lines={1} height={150} /><Skeleton lines={5} /></div>;
+  if (q.isLoading) return <div className="page home-focus home-anim">{hero}<Skeleton lines={5} height={56} /></div>;
   if (q.error) return <div className="page home-focus home-anim">{hero}<PageHeader title={t.today} /><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>;
   if (q.data?.needsUser) {
     return (
@@ -113,124 +130,88 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     );
   }
 
-  const name = (r: Row) => r.contact?.name || r.title;
-  const row = (s: Student) => (
-    <WorkRow key={s.key} r={s.head} also={s.also} showDays={(x) => showDays(x) && !(x === s.head && s.kind === 'reach')}
-      sub={isDeal(s.head) ? null : undefined}
-      tag={isNew(s.head) ? <Badge tone="brand">{t.newTag}</Badge> : undefined}
-      note={s.kind === 'reach' ? <span className={`reason ${isNew(s.head) ? '' : 'reason-warn'}`}>{reasonOf(s.head, t)}</span> : undefined}
-      action={<NextAction r={s.head} />} below={<QuickFill r={s.head} />} />
-  );
-  const section = (kind: Exclude<Kind, 'other'>, title: string, hint: string) => {
-    const list = todo.slice(1).filter((s) => s.kind === kind);
-    if (!list.length) return null;
-    return (
-      <section className="home-sec" aria-labelledby={`sec-${kind}`}>
-        <header className="home-sec-head"><h2 id={`sec-${kind}`}>{title} <span className="count">{list.length}</span></h2><p>{hint}</p></header>
-        <ul className="wlist">{list.map(row)}</ul>
-      </section>
-    );
-  };
-  const others = queue.filter((s) => s.kind === 'other');
+  const nameOf = (r: Row) => r.contact?.name || r.title.split(' — ')[0];
+  // Promises first (a contact-again date reached, a task due), then students who need a decision, then the queue
+  const fuKeys = new Set<string>();
+  const items: Item[] = [];
+  const later = fu.data?.later || [];
+  for (const r of later.filter((x) => x.date && x.date <= todayIso())) {
+    const d = daysLate(r.date!);
+    fuKeys.add(studentKey(r));
+    items.push({ key: `due:${r.key}`, name: nameOf(r), text: r.reason ? `${ux.doDue} · ${r.reason}` : ux.doDue, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, row: r, rank: 0, urgency: d });
+  }
+  const tasks = q.data?.tasks || [];
   const taskLink = (x: MyWork['tasks'][number]) => `${me.config.portalUrl}/company/personal/user/${me.persona.bitrixUserId}/tasks/task/view/${x.id}/`;
-  const taskList = (list: MyWork['tasks']) => (
-    <ul className="tasks">
-      {list.map((x) => (
-        <li key={x.id}>
-          <ListTodo size={15} className="muted" />
-          <a href={taskLink(x)} target="_blank" rel="noreferrer noopener">{x.title}</a>
-          {x.deadline && <span className={Date.parse(x.deadline) < Date.now() ? 'text-danger small' : 'muted small'}>{shortDate(x.deadline, lang)}</span>}
-        </li>
-      ))}
-    </ul>
-  );
+  const dueTasks = tasks.filter((x) => x.deadline && x.deadline.slice(0, 10) <= todayIso());
+  for (const x of dueTasks) {
+    const d = daysLate(x.deadline!.slice(0, 10));
+    items.push({ key: `task:${x.id}`, name: x.title, text: ux.doTask, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, href: taskLink(x), rank: 1, urgency: d });
+  }
+  for (const r of fu.data?.decisions || []) {
+    fuKeys.add(studentKey(r));
+    items.push({ key: `dec:${r.key}`, name: nameOf(r), text: ux.doDecide, when: ux.whenDecide, row: r, rank: 2, urgency: 0 });
+  }
+  const waiting: Student[] = [];
+  const quiet: Student[] = [];
+  for (const s of students) {
+    if (fuKeys.has(s.key)) continue;
+    if (s.kind === 'waiting') { waiting.push(s); continue; }
+    if (s.kind === 'quiet') { quiet.push(s); continue; }
+    const step = describe(s.head, portal, ux);
+    items.push({ key: s.key, name: nameOf(s.head), text: step.text, when: step.when, late: step.late, row: s.head, rank: 3 + rankOf(s.kind), urgency: urgency(s.head) });
+  }
+  items.sort((a, b) => a.rank - b.rank || b.urgency - a.urgency);
+  const top = items.slice(0, TOP);
+  const rest = items.slice(TOP);
+  const focusRows = items.filter((x) => x.row).map((x) => x.row!);
+  const plain = (s: Student): Item => ({ key: s.key, name: nameOf(s.head), text: describe(s.head, portal, ux).text, row: s.head, rank: 9, urgency: 0 });
+  const laterSoon = later.filter((x) => !x.date || x.date > todayIso());
+  const otherTasks = tasks.filter((x) => !dueTasks.includes(x));
 
   return (
     <div className="page home-focus home-anim">
       {hero}
-      <PageHeader
-        title={first ? t.briefTitle(todo.length) : t.briefClear}
-        subtitle={first ? t.briefStart(name(first.head)) : undefined}
-        actions={todo.length > 1 && <button className="btn" onClick={() => startFocus(todo.map((s) => s.head))} title={t.oneByOneHint}><Play size={15} /> {t.oneByOne}</button>} />
+      <PageHeader title={ux.todayTitle(items.length > TOP ? TOP : items.length)} help={ux.tips.today} subtitle={items.length ? ux.todaySub : undefined}
+        actions={focusRows.length > 0 && <button className="btn btn-primary btn-lg" onClick={() => startFocus(focusRows)} title={ux.startHint}><Play size={16} /> {ux.start}</button>} />
       <ConnectCallout me={me} />
 
-      {first ? <NextUp s={first} /> : (
-        <CaughtUp action={<Link className="btn" to="/sheet"><Table2 size={15} /> {t.openSheet}</Link>}>{t.briefClearText}</CaughtUp>
+      {top.length ? (
+        <ol className="today-list">{top.map((x, i) => <TodayRow key={x.key} n={i + 1} item={x} onOpen={() => x.row && open(x.row)} />)}</ol>
+      ) : (
+        <CaughtUp>{ux.todayClear}</CaughtUp>
       )}
 
-      <KrFollowups teamId={team.id} viewKey={`${me.persona.bitrixUserId}:${me.persona.viewAs?.label || ''}`} />
-
-      {dueTasks.length > 0 && (
-        <section className="home-sec" aria-labelledby="sec-tasks">
-          <header className="home-sec-head"><h2 id="sec-tasks">{t.secTasksDue} <span className="count">{dueTasks.length}</span></h2></header>
-          <div className="home-sec-body">{taskList(dueTasks)}</div>
-        </section>
-      )}
-      {section('reach', t.secReach, t.secReachHint)}
-      {section('fill', t.secFill, t.secFillHint)}
-      {section('move', t.secMove, t.secMoveHint)}
-
-      {others.length > 0 && (
-        <section className="home-sec home-sec-quiet">
-          <button type="button" className="home-sec-toggle" aria-expanded={showOther} onClick={() => setShowOther(!showOther)}>
-            {showOther ? <ChevronUp size={16} /> : <ChevronDown size={16} />} <b>{t.secOther}</b> <span className="count">{others.length}</span> <span className="muted small">{t.secOtherHint}</span>
-          </button>
-          {showOther && <ul className="wlist">{others.map(row)}</ul>}
-        </section>
-      )}
-      {laterTasks.length > 0 && (
-        <section className="home-sec home-sec-quiet" aria-labelledby="sec-later">
-          <header className="home-sec-head"><h2 id="sec-later">{t.otherTasks} <span className="count">{laterTasks.length}</span></h2></header>
-          <div className="home-sec-body">{taskList(laterTasks)}</div>
-        </section>
-      )}
-    </div>
-  );
-}
-
-/** The one thing to do now: who, why they're first, and one clear button. */
-function NextUp({ s }: { s: Student }) {
-  const { t } = useT();
-  const portal = usePortal().data;
-  const open = useOpenRecord();
-  const r = s.head;
-  const name = r.contact?.name || r.title;
-  const phase = phaseOf(r.entityTypeId);
-  return (
-    <section className={`nextup nextup-${s.kind}`} aria-labelledby="nextup-title">
-      <div className="nextup-label">{t.nextUp}</div>
-      <div className="nextup-main">
-        <Avatar name={name} size={48} />
-        <div className="nextup-who">
-          <h2 id="nextup-title"><button type="button" className="nextup-name" onClick={() => open(r)}>{name}</button>{isNew(r) && <Badge tone="brand">{t.newTag}</Badge>}</h2>
-          <div className="nextup-meta">
-            {phase && <PhaseTag phase={phase} sub={r.entityTypeId !== 2 ? pipelineShort(portal, r.entityTypeId, r.categoryId) : undefined} />}
-            <StageBadge info={stageInfo(portal, r.stageId)} showStep />
-            {r.contact?.phone && <a className="nextup-phone" href={`tel:${r.contact.phone.replace(/\s/g, '')}`}><Phone size={13} /> {r.contact.phone}</a>}
-          </div>
-          <p className={`nextup-why ${s.kind === 'reach' && !isNew(r) ? 'reason-warn' : ''}`}>{reasonOf(r, t)}</p>
-        </div>
-        <div className="nextup-act">
-          {s.kind === 'reach'
-            ? <><button className="btn btn-primary" onClick={() => open(r)}><MessageCircle size={16} /> {t.contact}</button><NextAction r={r} /></>
-            : <NextAction r={r} strong />}
-        </div>
+      <div className="folds">
+        {rest.length > 0 && (
+          <Fold title={ux.restFold(rest.length)}>
+            <ul className="today-list today-list-plain">{rest.map((x) => <TodayRow key={x.key} item={x} onOpen={() => x.row && open(x.row)} />)}</ul>
+          </Fold>
+        )}
+        {waiting.length > 0 && (
+          <Fold title={ux.waitingFold(waiting.length)} hint={ux.waitingFoldHint}>
+            <ul className="today-list today-list-plain">{waiting.map((s) => <TodayRow key={s.key} item={plain(s)} onOpen={() => open(s.head)} />)}</ul>
+          </Fold>
+        )}
+        {laterSoon.length > 0 && (
+          <Fold title={ux.laterFold(laterSoon.length)}>
+            <ul className="today-list today-list-plain">
+              {laterSoon.map((r) => <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text: r.reason || '', when: r.date || undefined, row: r, rank: 9, urgency: 0 }} onOpen={() => open(r)} />)}
+            </ul>
+          </Fold>
+        )}
+        {quiet.length > 0 && (
+          <Fold title={ux.quietFold(quiet.length)} hint={ux.quietFoldHint}>
+            <ul className="today-list today-list-plain">{quiet.map((s) => <TodayRow key={s.key} item={plain(s)} onOpen={() => open(s.head)} />)}</ul>
+          </Fold>
+        )}
+        {otherTasks.length > 0 && (
+          <Fold title={ux.tasksFold(otherTasks.length)}>
+            <ul className="today-list today-list-plain">
+              {otherTasks.map((x) => <TodayRow key={x.id} item={{ key: String(x.id), name: x.title, text: '', when: x.deadline?.slice(0, 10), href: taskLink(x), rank: 9, urgency: 0 }} onOpen={() => {}} />)}
+            </ul>
+          </Fold>
+        )}
       </div>
-      <QuickFill r={r} />
-      {s.also.length > 0 && <NextUpAlso s={s} />}
-    </section>
-  );
-}
-
-function NextUpAlso({ s }: { s: Student }) {
-  const { t } = useT();
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="nextup-also">
-      <button type="button" className="wrow-more" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {open ? t.hideSteps : t.moreSteps(s.also.length)}
-      </button>
-      {open && <ul className="wlist">{s.also.map((x) => <WorkRow key={x.key} r={x} showDays={isDeal} action={<NextAction r={x} />} below={<QuickFill r={x} />} />)}</ul>}
     </div>
   );
 }
@@ -308,6 +289,7 @@ function StageBars({ rows, portal, onPick, title, count, actions, className }: {
 // =====================================================================================
 export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const { t, lang } = useT();
+  const ux = useUX();
   const portal = usePortal().data;
   const users = useUsers().data;
   const nav = useNavigate();
@@ -340,10 +322,10 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const name = (id: number) => users?.find((u) => u.id === id)?.name || (id ? `#${id}` : t.unassigned);
 
   return (
-    <div className="page home-anim">
+    <div className="page home-focus home-anim">
       <HomeHero me={me} team={team} />
       <WinsStrip me={me} team={team} />
-      <PageHeader title={t.overview} subtitle={team.name[lang]} />
+      <PageHeader title={t.overview} subtitle={team.name[lang]} help={ux.tips.manager} />
       <ConnectCallout me={me} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
       <div className="stats">
@@ -353,47 +335,49 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
         <Stat label={t.attention} value={q.isLoading ? '…' : stats.stale} hint={t.dealStaleHint} tone="warning" icon={<AlarmClock size={18} />} />
       </div>
       <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
-      <div className="split">
-        <div className="stack-lg">
-          <Card title={t.consultants} count={people.length} flush>
-            {q.isLoading ? <Skeleton lines={4} /> : (
-              <table className="table table-click">
-                <thead><tr><th>{t.responsible}</th><th className="num">{t.active}</th><th className="num">{t.attention}</th><th className="num">{t.movedThisWeek}</th><th>{t.longestWait}</th></tr></thead>
-                <tbody>
-                  {people.map((p) => (
-                    <tr key={p.id} onClick={() => nav(`/sheet?assigned=${p.id}`)}>
-                      <td><span className="person"><Avatar name={name(p.id)} size={28} />{name(p.id)}</span></td>
-                      <td className="num">{p.active}</td>
-                      <td className="num">{p.stale ? <Badge tone="warning">{p.stale}</Badge> : <span className="muted">0</span>}</td>
-                      <td className="num">{p.moved}</td>
-                      <td><span className={p.oldest >= 14 ? 'text-danger' : p.oldest >= 7 ? 'text-warning' : 'muted'}>{t.days(p.oldest)}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </Card>
-          <Card title={t.longestDeals} flush>
-            {q.isLoading ? <Skeleton lines={4} /> : <WorkList rows={longest} byStudent render={(r) => <WorkRow key={r.key} r={r} sub={null} aside={<span className="muted small">{name(r.assignedById || 0)}</span>} />} />}
-          </Card>
-        </div>
-        <div className="rail">
-          {hasJourney(team) ? <JourneyCards rows={rows} portal={portal} />
-            : <StageBars rows={rows} portal={portal} title={t.stageSpread} onPick={(s) => nav(`/sheet?stage=${encodeURIComponent(s)}`)} />}
-          <Card title={t.teamActivity}>
-            {!log.data?.length ? <p className="muted small">{t.noActivity}</p> : (
-              <ul className="activity">
-                {log.data.slice(0, 10).map((l) => (
-                  <li key={l.id}>
-                    <Avatar name={l.actor_name} size={24} />
-                    <div><b>{l.actor_name}</b> <span className="muted">{l.action === 'stage' ? t.movedStage : l.action === 'note' ? t.wroteNote : l.action}</span>
-                      <div className="small muted">{l.title} · {shortDate(`${String(l.at).replace(' ', 'T')}Z`, lang)}</div></div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
+      <Card title={t.consultants} count={people.length} flush>
+        {q.isLoading ? <Skeleton lines={4} /> : (
+          <table className="table table-click">
+            <thead><tr><th>{t.responsible}</th><th className="num">{t.active}</th><th className="num">{t.attention}</th><th className="num">{t.movedThisWeek}</th><th>{t.longestWait}</th></tr></thead>
+            <tbody>
+              {people.map((p) => (
+                <tr key={p.id} onClick={() => nav(`/students?assigned=${p.id}`)}>
+                  <td><span className="person"><Avatar name={name(p.id)} size={28} />{name(p.id)}</span></td>
+                  <td className="num">{p.active}</td>
+                  <td className="num">{p.stale ? <Badge tone="warning">{p.stale}</Badge> : <span className="muted">0</span>}</td>
+                  <td className="num">{p.moved}</td>
+                  <td><span className={p.oldest >= 14 ? 'text-danger' : p.oldest >= 7 ? 'text-warning' : 'muted'}>{t.days(p.oldest)}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      <div className="folds">
+        {longest.length > 0 && (
+          <Fold title={t.longestDeals}>
+            <WorkList rows={longest} byStudent render={(r) => <WorkRow key={r.key} r={r} sub={null} aside={<span className="muted small">{name(r.assignedById || 0)}</span>} />} />
+          </Fold>
+        )}
+        <Fold title={t.stageSpread}>
+          <div className="fold-cards">
+            {hasJourney(team) ? <JourneyCards rows={rows} portal={portal} />
+              : <StageBars rows={rows} portal={portal} title={t.stageSpread} onPick={(s) => nav(`/sheet?stage=${encodeURIComponent(s)}`)} />}
+          </div>
+        </Fold>
+        {!!log.data?.length && (
+          <Fold title={t.teamActivity}>
+            <ul className="activity">
+              {log.data.slice(0, 10).map((l) => (
+                <li key={l.id}>
+                  <Avatar name={l.actor_name} size={24} />
+                  <div><b>{l.actor_name}</b> <span className="muted">{l.action === 'stage' ? t.movedStage : l.action === 'note' ? t.wroteNote : l.action}</span>
+                    <div className="small muted">{l.title} · {shortDate(`${String(l.at).replace(' ', 'T')}Z`, lang)}</div></div>
+                </li>
+              ))}
+            </ul>
+          </Fold>
+        )}
       </div>
     </div>
   );
@@ -421,6 +405,8 @@ function checklistFields(portal: Portal | undefined, et: number, categoryId: num
 
 export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const { t, lang } = useT();
+  const ux = useUX();
+  const simple = useMode().mode === 'simple';
   const portal = usePortal().data;
   const users = useUsers().data;
   const [stage, setStage] = useState<string>('');
@@ -459,7 +445,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
 
   const META = {
     payments: { title: t.paymentsTitle, lead: t.paymentsLead, list: t.listPayments },
-    documents: { title: t.documentsTitle, lead: t.documentsLead, list: t.listDocuments },
+    documents: { title: ux.docsTitle, lead: ux.docsLead, list: t.listDocuments },
     phones: { title: t.phonesTitle, lead: t.phonesLead, list: t.listPhones },
     intake: { title: t.intakeTitle, lead: t.intakeLead, list: t.listIntake },
     consultant: { title: '', lead: '', list: '' },
@@ -473,6 +459,18 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const mixedOwners = new Set(rows.map((r) => r.assignedById)).size > 1;
 
   const amountOf2 = (r: Row) => [r.opportunity, ...AMOUNT_FIELDS.map((c) => r.values?.[c])].find((v) => v && Number(String(v).split('|')[0]) > 0);
+  const feeOf = (r: Row) => {
+    const feeCode = FEE_TYPE_FIELDS.find((c) => r.values?.[c]);
+    const discount = Number(r.values?.[DISCOUNT_FIELD]) || 0;
+    return feeCode ? fieldDef(portal, r.entityTypeId, feeCode)?.items?.find((x) => x.id === String(r.values?.[feeCode]))?.value : discount ? `−${discount}%` : '';
+  };
+  const paySummary = (r: Row) => (
+    <dl className="sheet-facts">
+      <div><dt>{ux.sheetAmount}</dt><dd className="tnum">{money(amountOf2(r))}</dd></div>
+      {feeOf(r) && <div><dt>{ux.sheetFee}</dt><dd>{feeOf(r)}</dd></div>}
+      <div><dt>{t.stage}</dt><dd>{stageInfo(portal, r.stageId).name}</dd></div>
+    </dl>
+  );
   const aside = (r: Row) => {
     if (ws === 'payments') {
       const amount = amountOf2(r);
@@ -528,15 +526,19 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       if (!entryRule(portal, r.entityTypeId, next.id, r.stageId)) return undefined;
       const list = checklistFields(portal, r.entityTypeId, r.categoryId);
       if (list.length >= 3 && list.some((c) => r.values?.[c] !== 'Y' && r.values?.[c] !== true)) return undefined;
-      return <StepMove r={r} stageId={next.id} tone="soft" label={<>{nice(next.name)} <ArrowRight size={14} /></>} />;
+      return <StepMove r={r} stageId={next.id} tone="soft" label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
     }
     // No amount yet: confirming "paid" would be a guess, so the button opens the record to enter it
-    if (ws === 'payments' && !amountOf2(r)) return <button className="btn btn-sm" onClick={() => open(r)}><PenLine size={14} /> {t.enterAmount}</button>;
+    if (ws === 'payments' && !amountOf2(r)) return <button className="btn btn-sm" onClick={(e) => { e.stopPropagation(); open(r); }}><PenLine size={14} /> {t.enterAmount}</button>;
     // D2 Korea's fee: the fee date goes in through the fee route, which also clears a "continue unpaid" reminder
     const submit = r.entityTypeId === 2 && r.stageId === KR.FEE
       ? (f: Record<string, unknown>) => api.post(`/api/flow/deal/${r.id}/fee-paid`, { date: Object.values(f).find((v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) })
       : undefined;
-    return <StepMove r={r} stageId={next.id} submit={submit} label={ws === 'payments' ? <>{t.markPaid} <ArrowRight size={14} /></> : <>{nice(next.name)} <ArrowRight size={14} /></>} />;
+    if (ws === 'payments') {
+      // The accountant sees the amount and fee type before confirming: the robots e-mail the student right after
+      return <StepMove r={r} stageId={next.id} submit={submit} label={ux.check} confirmLabel={ux.sheetPaidYes} summary={paySummary(r)} />;
+    }
+    return <StepMove r={r} stageId={next.id} submit={submit} label={<>{simple ? plainStage(nice(next.name)) : nice(next.name)} <ArrowRight size={14} /></>} />;
   };
 
   const oldest = rows[0];
@@ -552,7 +554,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
     <div className="page home-anim">
       <HomeHero me={me} team={team} />
       <WinsStrip me={me} team={team} />
-      <PageHeader title={META.title} subtitle={META.lead} />
+      <PageHeader title={META.title} subtitle={META.lead} help={ux.tips[ws as keyof typeof ux.tips]} />
       <ConnectCallout me={me} />
       <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
         actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>
@@ -562,9 +564,9 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
             <div className="card-chips queue-chips" role="group" aria-label={t.stagesFilter}>
               <button className={`chip ${stage === '' ? 'chip-on' : ''}`} onClick={() => setStage('')} aria-pressed={stage === ''}>{t.queueAll}<span className="chip-n">{rows.length}</span></button>
               {long > 0 && long < rows.length && <button className={`chip chip-warn ${stage === 'long' ? 'chip-on' : ''}`} onClick={() => setStage(stage === 'long' ? '' : 'long')} aria-pressed={stage === 'long'}><Clock size={13} /> {t.waitingLong}<span className="chip-n">{long}</span></button>}
-              {stages.length > 1 && !manyPipes && stages.map((x) => chip(x))}
+              {!simple && stages.length > 1 && !manyPipes && stages.map((x) => chip(x))}
             </div>
-            {stages.length > 1 && manyPipes && (
+            {!simple && stages.length > 1 && manyPipes && (
               // Many pipelines: one line per pipeline, its name once, then its stages
               <div className="chip-groups queue-chips" role="group" aria-label={t.stagesFilter}>
                 {pipeGroups.map((k) => {
@@ -580,7 +582,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
               </div>
             )}
             {/* Phones: one picker instead of rows of chips */}
-            <label className="queue-pick">
+            <label className={`queue-pick ${simple && stages.length > 1 ? 'queue-pick-on' : ''}`}>
               <span>{t.stagePick}</span>
               <select value={stage} onChange={(e) => setStage(e.target.value)}>
                 <option value="">{t.queueAll} ({rows.length})</option>
@@ -596,7 +598,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
           </>
         )}
         {q.isLoading ? <Skeleton lines={6} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
-          <WorkList rows={shown} render={(r) => <WorkRow key={r.key} r={r} showPipeline sub={sub(r)} aside={aside(r)} action={action(r)} />}
+          <WorkList rows={shown} limit={simple ? 10 : 50} render={(r) => <WorkRow key={r.key} r={r} showPipeline sub={sub(r)} aside={aside(r)} action={action(r)} />}
             empty={<CaughtUp>{t.allClear}</CaughtUp>} />
         )}
       </Card>

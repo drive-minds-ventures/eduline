@@ -1701,3 +1701,113 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
   .wrow.app-row { grid-template-columns: 32px 1fr auto; }
   .wrow.app-row .wrow-stage, .wrow.app-row .wrow-aside { display: none; }
 }
+
+/* ==========================================================================
+   Simple-first redesign (Dec 2026): today list, folds, slim greeting, confirm sheet, help tips
+   ========================================================================== */
+/* Slim greeting band: the greeting and the clock on one calm strip; the full scene is one click away */
+.scene-slim {
+  display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-radius: var(--r-lg);
+  background: linear-gradient(100deg, var(--brand-50) 0%, var(--surface) 70%); border: 1px solid var(--border);
+}
+.scene-slim-sunset, .scene-slim-night { background: linear-gradient(100deg, #ece8f6 0%, var(--surface) 70%); }
+.scene-slim-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.scene-slim-greet { font-size: 20px; line-height: 28px; font-weight: 680; letter-spacing: -0.01em; }
+.scene-slim .scene-when { font-size: 13px; color: var(--text-2); opacity: 1; }
+.scene-toggle { flex-shrink: 0; }
+.scene-close { position: absolute; top: 14px; right: calc(var(--main-px) + 6px); z-index: 2; background: rgba(255, 255, 255, .82); border-color: rgba(255, 255, 255, .6); }
+
+/* Wins: one folded line */
+.wins-fold { display: block; }
+.wins-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--r);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+}
+.wins-head:hover { background: var(--hover); }
+.wins-head b { font-weight: 620; }
+.wins-peek { color: var(--text-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wins-open .wins-list { margin-top: 10px; }
+
+/* Page title with a "?" */
+.page-title-row { display: flex; align-items: center; gap: 10px; }
+.help-tip {
+  width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2);
+  font: inherit; font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; display: inline-grid; place-items: center; flex-shrink: 0;
+}
+.help-tip:hover, .help-tip[aria-expanded="true"] { background: var(--brand-50); color: var(--brand); border-color: var(--brand-100); }
+.help-tip-text { margin: 0; padding: 12px 14px; font-size: 14px; line-height: 1.5; color: var(--text); font-weight: 450; }
+
+/* Today: at most five numbered rows, one sentence each */
+.today-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.today-row {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--surface); color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; box-shadow: var(--shadow-xs);
+  transition: border-color .15s var(--ease), background .15s var(--ease);
+}
+.today-row:hover { border-color: var(--brand-100); background: var(--brand-50); }
+.today-row:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.today-n {
+  width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
+  background: var(--brand-50); color: var(--brand); font-weight: 700; font-size: 15px;
+}
+.today-who { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.today-name { font-size: 16px; font-weight: 640; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-do { font-size: 14.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today-when { flex-shrink: 0; font-size: 13px; font-weight: 600; color: var(--text-2); background: var(--surface-3); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.today-late { color: var(--danger); background: var(--danger-50); }
+.today-list-plain { gap: 4px; }
+.today-list-plain .today-row { min-height: 52px; padding: 8px 12px; box-shadow: none; border-color: transparent; border-radius: var(--r); }
+.today-list-plain .today-row:hover { border-color: var(--border); }
+.today-list-plain .today-name { font-size: 15px; }
+.today-list-plain .today-do { font-size: 13.5px; }
+
+/* Folds: one line each until opened */
+.folds { display: grid; gap: 8px; }
+.fold { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.fold-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 10px 16px; border: 0; background: none;
+  color: var(--text); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; border-radius: var(--r-lg);
+}
+.fold-head:hover { background: var(--hover); }
+.fold-head b { font-weight: 620; }
+.fold-hint { color: var(--text-3); font-size: 13px; margin-left: 4px; }
+.fold-body { padding: 0 8px 10px; }
+.fold-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); padding: 4px 8px; }
+.fold .activity { padding: 4px 10px; }
+
+/* Confirm sheet: who, what you checked, what Bitrix24 will do next */
+.sheet { gap: 14px; }
+.sheet-who { margin: 0; font-size: 16px; }
+.sheet-facts { display: grid; gap: 6px; margin: 0; padding: 12px 14px; border-radius: var(--r); background: var(--surface-2); }
+.sheet-facts div { display: flex; justify-content: space-between; gap: 12px; }
+.sheet-facts dt { color: var(--text-2); font-size: 13.5px; }
+.sheet-facts dd { margin: 0; font-weight: 620; text-align: right; }
+.sheet-effects { padding: 12px 14px; border-radius: var(--r); background: var(--warning-50); border: 1px solid var(--warning-200); display: grid; gap: 6px; }
+.sheet-effects ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.sheet-effects p { margin: 0; }
+.sheet-file { margin: 0; color: var(--warning); font-weight: 560; }
+
+/* Queue homes in the simple view: one stage picker instead of rows of chips */
+.queue-pick.queue-pick-on { display: flex; align-items: center; gap: 8px; margin: 0 20px 12px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.queue-pick.queue-pick-on select { flex: 0 1 380px; width: auto; min-width: 260px; height: 36px; }
+.mode-switch { margin-left: auto; }
+/* Students page */
+.students-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.students-tools .card-chips { padding: 0; flex: 1; }
+.students-find { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text-3); }
+.students-find input { border: 0; outline: 0; background: none; font: inherit; color: var(--text); width: 200px; }
+.students-find:focus-within { border-color: var(--brand); }
+.students-list { padding: 6px; }
+/* Help and the first-visit tour */
+.help-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.help-step { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.help-step b { font-size: 16px; }
+.help-step p { margin: 4px 0 0; color: var(--text-2); line-height: 1.5; }
+.help-screens { display: grid; gap: 12px; margin: 0; }
+.help-screens dt { font-weight: 640; }
+.help-screens dd { margin: 2px 0 0; color: var(--text-2); }
+.tour-body { display: flex; gap: 14px; align-items: flex-start; }
+.tour-body p { margin: 0; font-size: 15.5px; line-height: 1.55; }
+.tour-n { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--brand-50); color: var(--brand); font-weight: 700; font-size: 18px; }
+.tour-step { margin-right: auto; }
+.overview-table td b { font-weight: 620; }

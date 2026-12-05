@@ -3,12 +3,13 @@ import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
-  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone,
+  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy,
 } from 'lucide-react';
 import { useAppAccess } from './AppPanel';
 import { useAppT } from '../appText';
 import { useT, type Lang } from '../i18n';
-import { Avatar, Popover, StageBadge, useToast, Badge } from './ui';
+import { Avatar, Popover, StageBadge, useToast, Badge, Segmented, useMode } from './ui';
+import { useUX } from '../uxText';
 import { api } from '../api';
 import { homeFor, stageInfo, usePortal, type Me, type Row } from '../lib';
 import { RecordDrawer, useOpenRecord } from './RecordView';
@@ -33,8 +34,12 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const home = homeFor(me, team);
   const H = HOME_NAV[home];
   const isAdmin = me.actual.role === 'admin';
+  const director = me.persona.role === 'admin' && !me.persona.teams.length;
   const appMenu = !!useAppAccess().data?.menu;
   const a = useAppT();
+  const ux = useUX();
+  const { mode, setMode } = useMode();
+  const advanced = mode === 'advanced';
   // On a phone the menu slides in from the left; it closes when you go somewhere
   const [navOpen, setNavOpen] = useState(false);
   const loc = useLocation();
@@ -72,9 +77,16 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
           <div className="brand"><span className="brand-mark">E</span><span>{t.appName}</span>{me.config.demo && <Badge tone="warning" title={t.demoHint}>{t.demo}</Badge>}</div>
           <TeamSwitcher me={me} team={team} setTeam={(id) => { setTeam(id); nav('/'); }} />
           <nav className="nav" aria-label="Main">
-            <NavLink to="/" end title={t[H.label]}><H.icon size={18} />{t[H.label]}</NavLink>
-            {home === 'manager' && <NavLink to="/mine" title={t.myWork}><Sun size={18} />{t.myWork}</NavLink>}
-            {hasJourney(team) && (
+            {director ? (
+              <>
+                <NavLink to="/" end title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>
+                {home === 'manager' && <NavLink to="/team" title={t.overview}><LayoutDashboard size={18} />{t.overview}</NavLink>}
+              </>
+            ) : <NavLink to="/" end title={t[H.label]} data-tour="home"><H.icon size={18} />{t[H.label]}</NavLink>}
+            {home === 'manager' && !director && <NavLink to="/mine" title={t.myWork}><Sun size={18} />{t.myWork}</NavLink>}
+            {team?.workspace === 'consultant' && <NavLink to="/students" title={ux.students} data-tour="students"><Users size={18} />{ux.students}</NavLink>}
+            {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
+            {advanced && hasJourney(team) && (
               <>
                 <div className="nav-label">{t.journey}</div>
                 <NavLink to="/flow/deal" className="nav-phase-link" title={`${t.phaseDeal} · ${t.phaseDealLong}`}><span className="nav-phase phase-deal">1</span><span className="nav-two"><b>{t.phaseDeal}</b><small>{t.phaseDealLong}</small></span></NavLink>
@@ -82,10 +94,12 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                 <div className="nav-sep" />
               </>
             )}
-            <NavLink to="/sheet" title={t.sheet}><Table2 size={18} />{t.sheet}</NavLink>
-            <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>
+            {advanced && <NavLink to="/sheet" title={t.sheet}><Table2 size={18} />{t.sheet}</NavLink>}
+            {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}</NavLink>}
             {isAdmin && <NavLink to="/admin" title={t.settings}><Settings size={18} />{t.settings}</NavLink>}
+            <div className="nav-sep" />
+            <NavLink to="/help" title={ux.help}><LifeBuoy size={18} />{ux.help}</NavLink>
           </nav>
           <UserMenu me={me} lang={lang} setLang={setLang} />
         </aside>
@@ -93,6 +107,9 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
           <header className="topbar">
             <button className="icon-btn menu-btn" onClick={() => setNavOpen(true)} aria-label={t.menu} aria-expanded={navOpen} aria-controls="main-nav"><Menu size={20} /></button>
             <CommandSearch />
+            <div className="mode-switch" data-tour="mode" title={t.modeHint}>
+              <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
+            </div>
           </header>
           <main className="main">{children}</main>
         </div>

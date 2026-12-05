@@ -2,17 +2,20 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX,
+  Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { useT } from '../i18n';
-import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, pipelineShort, useOtherCheck, type Me } from '../lib';
+import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
+import { useUX } from '../uxText';
+import { effectsOf, waitingOn } from '../nextStep';
+import { teamById } from '../../shared/teams';
 import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget } from './Field';
 import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor } from '../../shared/fieldmeta';
 import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
 import { splitSubs } from '../fields';
 import { PhaseTag } from './Phase';
-import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode } from './ui';
+import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
 import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
 import { isEmpty, nextStage, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
@@ -235,6 +238,7 @@ function RecordHead({ r, me, variant, onClose, onName }: { r: Rec; me: Me; varia
 // ---------------- stage track
 function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const { t } = useT();
+  const simple = useMode().mode === 'simple';
   if (!pipe) return null;
   const steps = pipe.stages.filter((s) => s.semantics !== 'failure');
   const here = steps.findIndex((s) => s.id === r.stageId);
@@ -248,7 +252,9 @@ function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
         ))}
       </div>
       <div className="track-meta">
-        {failed ? <span className="track-failed">{nice(failed.name)}</span> : <span><b>{here + 1}</b>/{steps.length} · {nice(steps[here]?.name)}</span>}
+        {failed ? <span className="track-failed">{nice(failed.name)}</span>
+          : simple ? <span>{plainStage(nice(steps[here]?.name || ''))}</span>
+            : <span><b>{here + 1}</b>/{steps.length} · {nice(steps[here]?.name)}</span>}
         <span className={d >= 7 ? 'text-warning' : 'muted'}>{t.inStageFor(d)}</span>
       </div>
     </div>
@@ -258,6 +264,12 @@ function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
 // ---------------- next step
 function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const { t } = useT();
+  const ux = useUX();
+  const simple = useMode().mode === 'simple';
+  const me = useMe().data;
+  // "Waiting on others" only for people who don't do that step themselves (the accountant, the translator, managers)
+  const mine = me?.persona.teams.some((id) => { const w = teamById(id)?.workspace; return w === 'payments' || w === 'documents'; });
+  const waiting = !mine && me?.persona.role === 'staff' ? waitingOn(r) : null;
   const portal = usePortal().data;
   const toast = useToast();
   const refresh = useRefresh(r);
@@ -306,11 +318,15 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   if (current.semantics !== 'process') {
     return <Callout tone={current.semantics === 'success' ? 'success' : 'neutral'} title={nice(current.name)}>{t.closedStage}</Callout>;
   }
+  // The fee or the documents are another team's turn: say so plainly instead of offering a move
+  const waitingCallout = waiting ? <Callout tone="neutral" icon={<Clock size={18} />}>{waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</Callout> : null;
+  if (waiting && simple) return waitingCallout;
   const process = pipe.stages.filter((s) => s.semantics === 'process' && s.id !== r.stageId);
   const failures = pipe.stages.filter((s) => s.semantics !== 'process' && s.id !== r.stageId);
 
   return (
     <section className="nextstep">
+      {waitingCallout}
       <header className="nextstep-head">
         <div>
           <div className="eyebrow eyebrow-brand">{t.nextStep}</div>
@@ -419,16 +435,21 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
   const missing = req.filter((c) => isEmpty(r.values[c], typeOf(c)));
   const still = missing.filter((c) => isEmpty(c in draft ? draft[c] : r.values[c], typeOf(c)));
   const danger = info.stage?.semantics === 'failure';
+  const ux = useUX();
   return (
-    <Modal title={t.confirmMove(info.name)} onClose={onCancel} size="md"
+    <Modal title={ux.sheetTitle(info.name)} onClose={onCancel} size="md"
       footer={<>
         {fillTest && still.length > 0 && <button className="btn btn-ghost" onClick={() => fillTest(stageId)}><FlaskConical size={15} /> {t.fillTest}</button>}
         <button className="btn" onClick={onCancel}>{t.cancel}</button>
-        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0} onClick={() => onConfirm(draft)}>{t.moveTo(info.name)}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0} onClick={() => onConfirm(draft)}>{ux.sheetYes}</button>
       </>}>
       <div className="stack">
         <div className="move-pair"><StageBadge info={stageInfo(portal, r.stageId)} /><ArrowRight size={16} /><StageBadge info={info} /></div>
-        <Callout tone="warning">{t.robotsWarn}</Callout>
+        <div className="sheet-effects">
+          <b>{ux.sheetAfter}</b>
+          <ul>{effectsOf(stageId, info.stage?.semantics, ux).map((x) => <li key={x}>{x}</li>)}</ul>
+          <p className="muted small">{ux.sheetNote}</p>
+        </div>
         {missing.length > 0 && (
           <div className="req-list">
             {missing.map((code) => {
