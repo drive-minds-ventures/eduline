@@ -1,0 +1,1055 @@
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock,
+} from 'lucide-react';
+import { api, ApiError } from '../api';
+import { useT } from '../i18n';
+import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
+import { useUX } from '../uxText';
+import { effectsOf, waitingOn } from '../nextStep';
+import { teamById } from '../../shared/teams';
+import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget } from './Field';
+import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor } from '../../shared/fieldmeta';
+import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
+import { splitSubs } from '../fields';
+import { PhaseTag } from './Phase';
+import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
+import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
+import { isEmpty, nextStage, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
+import { nice } from '../../shared/text';
+import { entryRule, guardsBroken, needMet } from '../../shared/process';
+import { AppPanel, useAppAccess, useAppLink } from './AppPanel';
+import { useAppT } from '../appText';
+
+export interface Rec {
+  entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; assignedById: number | null;
+  createdTime: string; updatedTime: string; movedTime: string; typeTitle: string; values: Record<string, unknown>; hidden: string[];
+  contact: { id: number; name: string; phones: string[]; emails: string[]; values: Record<string, unknown> } | null;
+  parent: { entityTypeId: number; id: number; title: string; stageId: string; canRead: boolean } | null;
+  children: { entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; typeTitle: string; movedTime?: string }[];
+  siblings: { entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; canRead: boolean }[];
+  chat: { url: string } | null;
+  required: Record<string, string[]>; card: { title: string; fields: string[] }[];
+  canEdit: boolean; isTest: boolean;
+  comments: { id: number; at: string; authorId: number | null; text: string }[];
+  log: { id: number; at: string; actor_name: string; view_as: string | null; action: string; changes: { code: string; label: string; before: unknown; after: unknown }[]; via: string; ok: number; error: string | null }[];
+}
+
+/** The "Мэдээлэл" block of a card: folded as a whole by default. Clicking the student's name in the head opens it
+ *  and scrolls down to it; `tick` counts those clicks so the tabs know when to jump. */
+const InfoCtx = createContext<{ open: boolean; setOpen: (v: boolean) => void; tick: number }>({ open: false, setOpen: () => {}, tick: 0 });
+
+export const recordPath = (r: { entityTypeId: number; id: number }) => `/r/${r.entityTypeId}/${r.id}`;
+
+/** Open a record in the side drawer from anywhere: ?r=<entityTypeId>:<id> */
+export function useOpenRecord() {
+  const [params, setParams] = useSearchParams();
+  return (r: { entityTypeId: number; id: number }) => {
+    params.set('r', `${r.entityTypeId}:${r.id}`);
+    setParams(params);
+  };
+}
+
+/** "One by one": the home page's queue, opened student by student in the side panel.
+ *  The order is a snapshot taken when it starts, so moving a student on doesn't reshuffle it. */
+const FOCUS_KEY = 'et_focus_queue';
+export function useStartFocus() {
+  const [params, setParams] = useSearchParams();
+  return (rows: { entityTypeId: number; id: number }[]) => {
+    if (!rows.length) return;
+    const keys = rows.map((r) => `${r.entityTypeId}:${r.id}`);
+    try { sessionStorage.setItem(FOCUS_KEY, JSON.stringify(keys)); } catch { /* private mode: the bar just won't show */ }
+    params.set('r', keys[0]); params.set('focus', '1');
+    setParams(params);
+  };
+}
+
+function FocusBar({ current, onGo, onEnd }: { current: string; onGo: (key: string) => void; onEnd: () => void }) {
+  const { t } = useT();
+  let keys: string[] = [];
+  try { keys = JSON.parse(sessionStorage.getItem(FOCUS_KEY) || '[]'); } catch { keys = []; }
+  const i = keys.indexOf(current);
+  if (i < 0) return null;
+  const last = i === keys.length - 1;
+  return (
+    <div className="focus-bar" role="navigation" aria-label={t.focusLabel}>
+      <span className="focus-count"><b>{t.focusLabel}</b> <span className="tnum">{t.focusProgress(i + 1, keys.length)}</span></span>
+      <span className="focus-track" aria-hidden="true"><i style={{ width: `${((i + 1) / keys.length) * 100}%` }} /></span>
+      <button className="btn btn-sm btn-ghost" disabled={i === 0} onClick={() => onGo(keys[i - 1])}><ChevronLeft size={15} /> {t.prevStudent}</button>
+      {last ? <button className="btn btn-sm btn-primary" onClick={onEnd}><Check size={15} /> {t.finish}</button>
+        : <button className="btn btn-sm btn-primary" onClick={() => onGo(keys[i + 1])}>{t.nextStudent} <ChevronRight size={15} /></button>}
+    </div>
+  );
+}
+
+export function RecordDrawer({ me }: { me: Me }) {
+  const [params, setParams] = useSearchParams();
+  const r = params.get('r');
+  if (!r) return null;
+  const [et, id] = r.split(':').map(Number);
+  const close = () => { params.delete('r'); params.delete('focus'); setParams(params); };
+  const go = (key: string) => { params.set('r', key); setParams(params); };
+  return (
+    <Drawer onClose={close} label="record">
+      {params.get('focus') && <FocusBar current={r} onGo={go} onEnd={close} />}
+      <RecordView key={r} me={me} et={et} id={id} variant="drawer" onClose={close} />
+    </Drawer>
+  );
+}
+
+function useRecord(et: number, id: number) {
+  return useQuery({ queryKey: ['record', et, id], queryFn: () => api.get<Rec>(`/api/record/${et}/${id}`) });
+}
+
+export function useRefresh(r: { entityTypeId: number; id: number }) {
+  const qc = useQueryClient();
+  return () => {
+    qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] });
+    qc.invalidateQueries({ queryKey: ['records'] });
+    qc.invalidateQueries({ queryKey: ['mywork'] });
+  };
+}
+
+export function RecordView({ me, et, id, variant, onClose }: { me: Me; et: number; id: number; variant: 'page' | 'drawer'; onClose?: () => void }) {
+  const q = useRecord(et, id);
+  const portal = usePortal().data;
+  const { t } = useT();
+  if (q.isLoading) return <div className={`record record-${variant}`}><Skeleton lines={5} height={64} /></div>;
+  if (q.error) {
+    const kind = errorKind(q.error);
+    if (kind === 'notFound' || kind === 'forbidden') {
+      const text = kind === 'notFound' ? t.errNotFound : t.errForbidden;
+      return (
+        <div className={`record record-${variant}`}>
+          <EmptyState icon={kind === 'notFound' ? <SearchX size={22} /> : <Lock size={22} />} title={text.title}
+            action={<Link className="btn" to="/">{t.backHome}</Link>}>{text.body}</EmptyState>
+        </div>
+      );
+    }
+    return <div className={`record record-${variant}`}><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>;
+  }
+  const r = q.data!;
+  return <RecordLoaded r={r} me={me} variant={variant} onClose={onClose} portal={portal} />;
+}
+
+function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; variant: 'page' | 'drawer'; onClose?: () => void; portal?: Portal }) {
+  const { t } = useT();
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [tick, setTick] = useState(0);
+  const reveal = () => { setInfoOpen(true); setTick((n) => n + 1); };
+  const pipe = portal ? pipelineOf(portal, r.entityTypeId, r.categoryId) : undefined;
+  const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} /> : (
+    <>
+      <JourneyStrip r={r} />
+      <StageTrack r={r} pipe={pipe} />
+      {r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+      <Tabs r={r} me={me} />
+    </>
+  );
+  return (
+    <InfoCtx.Provider value={{ open: infoOpen, setOpen: setInfoOpen, tick }}>
+    <div className={`record record-${variant}`}>
+      <RecordHead r={r} me={me} variant={variant} onClose={onClose} onName={reveal} />
+      {variant === 'page' ? (
+        <div className="record-grid">
+          <div className="record-main">{main}</div>
+          <aside className="record-rail"><Facts r={r} /><Linked r={r} /></aside>
+        </div>
+      ) : (
+        <div className="record-body">
+          {main}
+          <Linked r={r} />
+          <Facts r={r} />
+        </div>
+      )}
+    </div>
+    </InfoCtx.Provider>
+  );
+}
+
+/** D2 Korea: the stage cards instead of the long form. Everything else (all fields, notes, history) sits below,
+ *  with the fields folded into one block until asked for. */
+function KrMain({ r, me, pipe }: { r: Rec; me: Me; pipe?: Pipeline }) {
+  const { mode } = useMode();
+  const { t } = useT();
+  const simple = mode === 'simple';
+  return (
+    <>
+      {!simple && <StageTrack r={r} pipe={pipe} />}
+      {!r.canEdit && <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+      {r.entityTypeId === 2 ? <KrDealFlow r={r} me={me} /> : <KrItemCard r={r} me={me} />}
+      <Tabs r={r} me={me} />
+    </>
+  );
+}
+
+// ---------------- head
+function RecordHead({ r, me, variant, onClose, onName }: { r: Rec; me: Me; variant: 'page' | 'drawer'; onClose?: () => void; onName: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const portal = usePortal().data;
+  const s = stageInfo(portal, r.stageId);
+  const name = r.contact?.name || r.title;
+  const copy = (v: string) => { navigator.clipboard?.writeText(v).then(() => toast(`${t.copied}: ${v}`)); };
+  return (
+    <header className="record-head">
+      <Avatar name={name} size={variant === 'page' ? 52 : 44} />
+      <div className="record-title">
+        <div className="eyebrow eyebrow-row">
+          {phaseOf(r.entityTypeId) && <PhaseTag phase={phaseOf(r.entityTypeId)!} />}
+          <span>{s.pipeline && nice(s.pipeline.name).startsWith(nice(r.typeTitle)) ? nice(s.pipeline.name) : `${nice(r.typeTitle)} · ${s.pipeline ? nice(s.pipeline.name) : ''}`}</span>
+        </div>
+        <h1><button className="record-name" onClick={onName} title={t.goToInfo}>{name}</button></h1>
+        <div className="record-badges">
+          {!journeyEt(r) && <StageBadge info={s} showStep />}
+          {r.isTest && <Badge tone="violet"><FlaskConical size={12} /> {t.testRecord}</Badge>}
+          {showsKrCard(r) && <UnpaidTag dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} stageId={r.entityTypeId === 2 ? r.stageId : r.parent?.stageId} />}
+          {!r.canEdit && <Badge><Lock size={12} /> {t.readOnlyTag}</Badge>}
+        </div>
+        {(r.contact?.phones.length || r.contact?.emails.length || r.chat) ? (
+          <div className="contact-actions">
+            {r.chat && <a className="contact-pill contact-chat" href={r.chat.url} target="_blank" rel="noreferrer noopener" title={t.openChatHint}><MessageCircle size={14} /> {t.openChat}</a>}
+            {r.contact?.phones.map((p) => (
+              <span key={p} className="contact-pill">
+                <a href={`tel:${p.replace(/\s/g, '')}`}><Phone size={14} /> {p}</a>
+                <button className="icon-btn icon-btn-xs" onClick={() => copy(p)} title={t.copy} aria-label={t.copy}><Copy size={13} /></button>
+              </span>
+            ))}
+            {r.contact?.emails.map((e) => (
+              <span key={e} className="contact-pill">
+                <a href={`mailto:${e}`}><Mail size={14} /> {e}</a>
+                <button className="icon-btn icon-btn-xs" onClick={() => copy(e)} title={t.copy} aria-label={t.copy}><Copy size={13} /></button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className="record-head-actions">
+        <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>
+        {variant === 'drawer' && <Link className="icon-btn" to={recordPath(r)} title={t.openFull} aria-label={t.openFull}><Maximize2 size={18} /></Link>}
+        {onClose && <button className="icon-btn" onClick={onClose} title={t.close} aria-label={t.close}><X size={20} /></button>}
+      </div>
+    </header>
+  );
+}
+
+// ---------------- stage track
+function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
+  const { t } = useT();
+  const simple = useMode().mode === 'simple';
+  if (!pipe) return null;
+  const steps = pipe.stages.filter((s) => s.semantics !== 'failure');
+  const here = steps.findIndex((s) => s.id === r.stageId);
+  const failed = pipe.stages.find((s) => s.id === r.stageId && s.semantics === 'failure');
+  const d = daysSince(r.movedTime);
+  return (
+    <div className="track">
+      <div className="track-bar">
+        {steps.map((s, i) => (
+          <span key={s.id} className={`track-step ${i < here ? 'done' : i === here ? 'now' : ''}`} title={nice(s.name)} />
+        ))}
+      </div>
+      <div className="track-meta">
+        {failed ? <span className="track-failed">{nice(failed.name)}</span>
+          : simple ? <span>{plainStage(nice(steps[here]?.name || ''))}</span>
+            : <span><b>{here + 1}</b>/{steps.length} · {nice(steps[here]?.name)}</span>}
+        <span className={d >= 7 ? 'text-warning' : 'muted'}>{t.inStageFor(d)}</span>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- next step
+function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
+  const { t } = useT();
+  const ux = useUX();
+  const simple = useMode().mode === 'simple';
+  const me = useMe().data;
+  // "Waiting on others" only for people who don't do that step themselves (the accountant, the translator, managers)
+  const mine = me?.persona.teams.some((id) => { const w = teamById(id)?.workspace; return w === 'payments' || w === 'documents'; });
+  const waiting = !mine && me?.persona.role === 'staff' ? waitingOn(r) : null;
+  const portal = usePortal().data;
+  const toast = useToast();
+  const refresh = useRefresh(r);
+  const current = pipe?.stages.find((s) => s.id === r.stageId);
+  const next = pipe && current?.semantics === 'process' ? nextStage(pipe, r.stageId) : undefined;
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  const [target, setTarget] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const [showFilled, setShowFilled] = useState(false);
+  const typeOf = (code: string) => fieldDef(portal, r.entityTypeId, code)?.type;
+  const valueOf = (code: string) => (code in draft ? draft[code] : r.values[code]);
+  const req = next ? r.required[next.id] || [] : [];
+  // Intake year and season are filled in with the season everyone is applying for, unless someone changes them
+  const suggestions = useSuggestions(Object.fromEntries(req.filter((c) => isEmpty(r.values[c], typeOf(c))).map((c) => [c, fieldDef(portal, r.entityTypeId, c)])));
+  useEffect(() => { setDraft({}); setTarget(null); }, [r.stageId, r.id]);
+  useEffect(() => { if (Object.keys(suggestions).length) setDraft((d) => ({ ...suggestions, ...d })); }, [JSON.stringify(suggestions)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const missingNow = req.filter((c) => isEmpty(r.values[c], typeOf(c)));
+  const filledNow = req.filter((c) => !isEmpty(r.values[c], typeOf(c)));
+  const stillMissing = req.filter((c) => isEmpty(valueOf(c), typeOf(c)));
+  const canFill = (c: string) => editable(fieldDef(portal, r.entityTypeId, c));
+  // What Bitrix24's trigger waits for before it moves the student on by itself (from the configuration export).
+  // Shown as a hint, never required: some students take another path (a school without an interview).
+  const rule = next ? entryRule(portal, r.entityTypeId, next.id, r.stageId) : null;
+  const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && canFill(n.code) && !needMet(n, r.values[n.code], typeOf(n.code)));
+  const broken = guardsBroken(rule, { ...r.values, ...draft });
+
+  const move = useMutation({
+    mutationFn: (b: { stageId: string; fields: Record<string, unknown> }) => api.post(`/api/record/${r.entityTypeId}/${r.id}/stage`, b),
+    onSuccess: (_d, b) => { toast(t.moved(stageInfo(portal, b.stageId).name)); setTarget(null); refresh(); },
+    onError: (e) => toast(e instanceof ApiError && e.data?.missing ? `${t.fillBeforeMove(e.data.missing.length)}` : (e as Error).message, 'error'),
+  });
+  const save = useMutation({
+    mutationFn: () => api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: draft }),
+    onSuccess: () => { toast(t.saved); refresh(); },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const fillTest = async (stageId: string) => {
+    try {
+      const res = await api.post<{ values: Record<string, unknown>; skipped: string[] }>(`/api/test/fill/${r.entityTypeId}/${r.id}`, { stageId });
+      setDraft((d) => ({ ...d, ...res.values }));
+      if (res.skipped.length) toast(`${t.fillInBitrix}: ${res.skipped.map((c) => fieldDef(portal, r.entityTypeId, c)?.label || c).join(', ')}`, 'error');
+    } catch (e) { toast((e as Error).message, 'error'); }
+  };
+
+  if (!pipe || !current) return null;
+  if (current.semantics !== 'process') {
+    return <Callout tone={current.semantics === 'success' ? 'success' : 'neutral'} title={nice(current.name)}>{t.closedStage}</Callout>;
+  }
+  // The fee or the documents are another team's turn: say so plainly instead of offering a move
+  const waitingCallout = waiting ? <Callout tone="neutral" icon={<Clock size={18} />}>{waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</Callout> : null;
+  if (waiting && simple) return waitingCallout;
+  const process = pipe.stages.filter((s) => s.semantics === 'process' && s.id !== r.stageId);
+  const failures = pipe.stages.filter((s) => s.semantics !== 'process' && s.id !== r.stageId);
+
+  return (
+    <section className="nextstep">
+      {waitingCallout}
+      <header className="nextstep-head">
+        <div>
+          <div className="eyebrow eyebrow-brand">{t.nextStep}</div>
+          {next ? <h2 className="nextstep-target"><ArrowRight size={18} /> {nice(next.name)}</h2> : <h2>{t.lastStage}</h2>}
+        </div>
+        <Popover open={menu} setOpen={setMenu} align="right" width={300}
+          trigger={<button className="btn btn-ghost btn-sm" onClick={() => setMenu(!menu)}>{t.otherStage} <ChevronDown size={14} /></button>}>
+          <div className="menu">
+            <div className="menu-label">{t.moveStages}</div>
+            {process.map((s) => <button key={s.id} className="menu-item" onClick={() => { setMenu(false); setTarget(s.id); }}><span className="stage-dot" style={{ background: s.color || undefined }} />{nice(s.name)}</button>)}
+            {failures.length > 0 && <div className="menu-label">{t.closeStages}</div>}
+            {failures.map((s) => <button key={s.id} className={`menu-item ${s.semantics === 'failure' ? 'menu-danger' : ''}`} onClick={() => { setMenu(false); setTarget(s.id); }}><span className="stage-dot" style={{ background: s.color || undefined }} />{nice(s.name)}</button>)}
+          </div>
+        </Popover>
+      </header>
+
+      {next && (
+        <>
+          {req.length === 0 ? <p className="nextstep-text">{t.noRequired}</p> : (
+            <div className="nextstep-progress">
+              <Progress value={req.length - stillMissing.length} total={req.length} tone={stillMissing.length ? 'brand' : 'success'} />
+              <span>{t.filledOf(req.length - stillMissing.length, req.length)}</span>
+            </div>
+          )}
+          {missingNow.length > 0 && (
+            <div className="req-list">
+              {missingNow.map((code) => {
+                const def = fieldDef(portal, r.entityTypeId, code);
+                const ok = !isEmpty(valueOf(code), def?.type);
+                return (
+                  <label key={code} className={`req-row ${ok ? 'req-ok' : ''}`}>
+                    <span className="req-icon">{ok ? <Check size={14} /> : <CircleDashed size={14} />}</span>
+                    <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} />{code in suggestions && draft[code] === suggestions[code] && <span className="suggest-tag">{t.suggested}</span>}</span>
+                    <span className="req-input">
+                      {def && canFill(code) ? <FieldInput id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />
+                        : <span className="muted small">{t.fillInBitrix}</span>}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+          {autoNeeds.length > 0 && (
+            <div className="stack-sm">
+              <p className="muted small">{t.autoMoves}</p>
+              <div className="req-list">
+                {autoNeeds.map(({ code, value }) => {
+                  const def = fieldDef(portal, r.entityTypeId, code);
+                  const ok = needMet({ code, value }, valueOf(code), def?.type);
+                  const want = value !== undefined && def?.type !== 'boolean' ? def?.items?.find((o) => o.id === value)?.value : undefined;
+                  return (
+                    <label key={code} className={`req-row ${ok ? 'req-ok' : ''}`}>
+                      <span className="req-icon">{ok ? <Check size={14} /> : <CircleDashed size={14} />}</span>
+                      <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} />{want && <span className="suggest-tag">{nice(want)}</span>}</span>
+                      <span className="req-input">{def && <FieldInput id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {rule?.byForms && rule.need.length === 0 && <p className="muted small">{t.movesByForms}</p>}
+          {broken.length > 0 && (
+            <Callout tone="warning">{t.guardBroken(broken.map((g) => {
+              const def = fieldDef(portal, r.entityTypeId, g.code);
+              return `${def?.label || g.code}: ${nice(def?.items?.find((o) => o.id === g.value)?.value || g.value)}`;
+            }).join('; '))}</Callout>
+          )}
+          {filledNow.length > 0 && (
+            <button className="link-btn" onClick={() => setShowFilled(!showFilled)}>
+              {showFilled ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {t.filled} ({filledNow.length})
+            </button>
+          )}
+          {showFilled && (
+            <dl className="kv kv-compact">
+              {filledNow.map((code) => <FragmentKV key={code} label={<FieldLabel et={r.entityTypeId} code={code} />}><EditableField r={r} code={code} /></FragmentKV>)}
+            </dl>
+          )}
+          <div className="nextstep-actions">
+            <button className="btn btn-primary btn-lg" disabled={move.isPending || stillMissing.length > 0} onClick={() => setTarget(next.id)}
+              title={stillMissing.length ? t.fillBeforeMove(stillMissing.length) : undefined}>
+              {Object.keys(draft).length ? t.saveAndMove : t.moveTo(nice(next.name))} <ArrowRight size={16} />
+            </button>
+            {Object.keys(draft).length > 0 && <button className="btn" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly}</button>}
+            {r.isTest && <button className="btn btn-ghost" onClick={() => fillTest(next.id)}><FlaskConical size={15} /> {t.fillTest}</button>}
+            {stillMissing.length > 0 && <span className="muted small">{t.fillBeforeMove(stillMissing.length)}</span>}
+          </div>
+        </>
+      )}
+
+      {target && <MoveConfirm r={r} stageId={target} draft={draft} setDraft={setDraft} busy={move.isPending}
+        onCancel={() => setTarget(null)} onConfirm={(fields) => move.mutate({ stageId: target, fields })} fillTest={r.isTest ? fillTest : undefined} />}
+    </section>
+  );
+}
+
+function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, fillTest }: {
+  r: Rec; stageId: string; draft: Record<string, unknown>; setDraft: (d: Record<string, unknown>) => void;
+  onCancel: () => void; onConfirm: (f: Record<string, unknown>) => void; busy: boolean; fillTest?: (s: string) => Promise<void>;
+}) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const info = stageInfo(portal, stageId);
+  const typeOf = (c: string) => fieldDef(portal, r.entityTypeId, c)?.type;
+  const req = r.required[stageId] || [];
+  const missing = req.filter((c) => isEmpty(r.values[c], typeOf(c)));
+  const still = missing.filter((c) => isEmpty(c in draft ? draft[c] : r.values[c], typeOf(c)));
+  const danger = info.stage?.semantics === 'failure';
+  const ux = useUX();
+  return (
+    <Modal title={ux.sheetTitle(info.name)} onClose={onCancel} size="md"
+      footer={<>
+        {fillTest && still.length > 0 && <button className="btn btn-ghost" onClick={() => fillTest(stageId)}><FlaskConical size={15} /> {t.fillTest}</button>}
+        <button className="btn" onClick={onCancel}>{t.cancel}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0} onClick={() => onConfirm(draft)}>{ux.sheetYes}</button>
+      </>}>
+      <div className="stack">
+        <div className="move-pair"><StageBadge info={stageInfo(portal, r.stageId)} /><ArrowRight size={16} /><StageBadge info={info} /></div>
+        <div className="sheet-effects">
+          <b>{ux.sheetAfter}</b>
+          <ul>{effectsOf(stageId, info.stage?.semantics, ux).map((x) => <li key={x}>{x}</li>)}</ul>
+          <p className="muted small">{ux.sheetNote}</p>
+        </div>
+        {missing.length > 0 && (
+          <div className="req-list">
+            {missing.map((code) => {
+              const def = fieldDef(portal, r.entityTypeId, code);
+              const v = code in draft ? draft[code] : r.values[code];
+              return (
+                <label key={code} className={`req-row ${!isEmpty(v, def?.type) ? 'req-ok' : ''}`}>
+                  <span className="req-icon">{!isEmpty(v, def?.type) ? <Check size={14} /> : <CircleDashed size={14} />}</span>
+                  <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} /></span>
+                  <span className="req-input">{def && editable(def) ? <FieldInput def={def} value={v} onChange={(x) => setDraft({ ...draft, [code]: x })} /> : <span className="muted small">{t.fillInBitrix}</span>}</span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+// ---------------- tabs: details and notes
+export function Tabs({ r, me }: { r: Rec; me: Me }) {
+  const { t } = useT();
+  const [tab, setTab] = useState<'details' | 'notes' | 'app'>('details');
+  const a = useAppT();
+  // The mobile app's side of this student (account, chat), when the app server is connected
+  const appOn = !!useAppAccess().data?.configured;
+  const inApp = !!useAppLink(r.entityTypeId, r.id, appOn).data?.student;
+  const { tick } = useContext(InfoCtx);
+  const box = useRef<HTMLDivElement>(null);
+  const jump = useRef(false);
+  useEffect(() => { if (tick) { setTab('details'); jump.current = true; } }, [tick]);
+  useEffect(() => {
+    if (!jump.current || tab !== 'details' || !box.current) return;
+    jump.current = false;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    box.current.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    box.current.focus({ preventScroll: true });
+  });
+  return (
+    <div className="record-tabs" ref={box} tabIndex={-1}>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>{t.details}</button>
+        <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>{t.notesHistory} <span className="count">{r.comments.length + r.log.length}</span></button>
+        {appOn && <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>{a.cardTab}{inApp && <span className="app-dot" aria-label={a.inApp} title={a.inApp} />}</button>}
+      </div>
+      {tab === 'details' ? <Details r={r} /> : tab === 'notes' ? <Notes r={r} me={me} /> : <AppPanel et={r.entityTypeId} id={r.id} />}
+    </div>
+  );
+}
+
+const FragmentKV = ({ label, children }: { label: ReactNode; children: ReactNode }) => <><dt>{label}</dt><dd>{children}</dd></>;
+
+function Details({ r }: { r: Rec }) {
+  const { t, lang } = useT();
+  const portal = usePortal().data;
+  const [showEmpty, setShowEmpty] = useState(false);
+  const defs = portal?.fields[String(r.entityTypeId)] || {};
+  const typeOf = (c: string) => fieldDef(portal, r.entityTypeId, c)?.type;
+  const usable = (c: string) => c in r.values && !r.hidden.includes(c) && c !== 'TITLE' && !isHiddenField(defs[c]) && defs[c]?.type !== 'file';
+
+  const layout = useMemo(() => {
+    // University choices: "Сонгосон сургууль" = 1st choice, then "2 дахь сургууль сонгох"… up to 5, with major and language
+    const slots = new Map<number, { school?: string; major?: string; lang?: string }>();
+    for (const [code, d] of Object.entries(defs)) {
+      if (!usable(code)) continue;
+      const sl = choiceSlot(d.label);
+      if (sl) slots.set(sl.n, { ...(slots.get(sl.n) || {}), [sl.part]: code });
+    }
+    const slotCodes = new Set([...slots.values()].flatMap((x) => Object.values(x)));
+    const cardFields = r.card.flatMap((s) => s.fields).filter(usable);
+    const intake = slots.size ? cardFields.filter((c) => topicOf(defs[c]?.label || '', typeOf(c)).id === 'intake') : [];
+    // "Бусад" school names never stand alone: they appear beside their school (choice card, or right after it)
+    const used = new Set([...slotCodes, ...intake, ...OTHER_NAME_FIELDS]);
+    const checklists: { title: string; fields: string[] }[] = [];
+    const topics = new Map<string, string[]>();
+    for (const s of r.card) {
+      const fields = s.fields.filter((c) => usable(c) && !used.has(c));
+      if (!fields.length) continue;
+      const bools = fields.filter((c) => typeOf(c) === 'boolean');
+      if (bools.length >= Math.max(2, fields.length * 0.6)) { checklists.push({ title: s.title, fields }); continue; }
+      for (const c of fields) {
+        if (!c.startsWith('UF_') && c !== 'COMMENTS' && c !== 'ASSIGNED_BY_ID') continue;
+        const tp = c.startsWith('UF_') ? topicOf(defs[c]?.label || '', typeOf(c)).id : 'other';
+        topics.set(tp, [...(topics.get(tp) || []), c]);
+        const nm = otherNameFor(c);
+        if (nm && usable(nm)) topics.set(tp, [...topics.get(tp)!, nm]);
+      }
+    }
+    const order = [...TOPICS, OTHER_TOPIC];
+    return { slots, intake, checklists, topics: order.filter((tp) => topics.has(tp.id)).map((tp) => ({ topic: tp, fields: topics.get(tp.id)! })) };
+  }, [r, portal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A name field shows only while its school says "Бусад" (or it already holds a name)
+  const isOther = useOtherCheck(r.entityTypeId, portal);
+  const otherOn = Object.entries(OTHER_SCHOOL_NAME[String(r.entityTypeId)] || {}).filter(([school]) => isOther(school, r.values[school])).map(([, name]) => name);
+  const hideNames = [...OTHER_NAME_FIELDS].filter((n) => !otherOn.includes(n) && isEmpty(r.values[n], 'string'));
+  const { open, setOpen } = useContext(InfoCtx);
+  const sum = useMemo(() => {
+    const all = [...new Set([...[...layout.slots.values()].flatMap((x) => Object.values(x) as string[]), ...layout.intake,
+      ...layout.topics.flatMap((x) => x.fields), ...layout.checklists.flatMap((x) => x.fields)])];
+    return { sections: (layout.slots.size ? 1 : 0) + layout.topics.length + layout.checklists.length, filled: all.filter((c) => !isEmpty(r.values[c], typeOf(c))).length, total: all.length };
+  }, [layout, r]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fold = (
+    <button className={`info-fold ${open ? 'info-fold-open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+      {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+      <span className="info-fold-text"><b>{t.allInfo}</b><small>{t.infoSummary(sum.sections, sum.filled, sum.total)}</small></span>
+      <span className="info-fold-cta">{open ? t.foldInfo : t.unfoldInfo}</span>
+    </button>
+  );
+  if (!open) return <div className="details">{fold}</div>;
+  return (
+    <div className="details">
+      {fold}
+      <div className="details-bar">
+        <span className="legend-ess"><span className="ess" /> {t.essentialLegend}</span>
+        <label className="switch"><input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} /><span />{t.showEmpty}</label>
+        {r.hidden.length > 0 && <span className="muted small"><Lock size={12} /> {t.hiddenFields(r.hidden.length)}</span>}
+      </div>
+      {layout.slots.size > 0 && <Choices r={r} slots={layout.slots} intake={layout.intake} />}
+      {layout.topics.map(({ topic, fields }) => (
+        <FieldSection key={topic.id} r={r} topicId={topic.id} title={topic.name[lang]} color={topic.color} fields={fields} showEmpty={showEmpty} force={otherOn} hide={hideNames} />
+      ))}
+      {layout.checklists.map((s) => <ChecklistSection key={s.title} r={r} title={s.title} fields={s.fields} />)}
+    </div>
+  );
+}
+
+/** Save one field straight away, showing the new value at once and putting it back if Bitrix24 refuses. */
+export function useSaveField(r: Rec) {
+  const portal = usePortal().data;
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { t } = useT();
+  return (code: string) => async (v: unknown) => {
+    const prev = r.values[code];
+    const label = fieldDef(portal, r.entityTypeId, code)?.label || code;
+    qc.setQueryData(['record', r.entityTypeId, r.id], (old: Rec | undefined) => old && { ...old, values: { ...old.values, [code]: v } });
+    try {
+      await api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: { [code]: v } });
+      toast(`${t.saved}: ${label}`);
+      qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['mywork'] });
+    } catch (e) {
+      qc.setQueryData(['record', r.entityTypeId, r.id], (old: Rec | undefined) => old && { ...old, values: { ...old.values, [code]: prev } });
+      toast((e as Error).message, 'error');
+    }
+  };
+}
+
+/** A field you change where it is: buttons answer with one click; anything else turns into an input when clicked.
+ *  Enter or clicking away saves, Esc cancels. */
+export function EditableField({ r, code, suggested }: { r: Rec; code: string; suggested?: string }) {
+  const portal = usePortal().data;
+  const def = fieldDef(portal, r.entityTypeId, code);
+  const widget = useWidget(def);
+  const save = useSaveField(r);
+  const { t } = useT();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<unknown>(undefined);
+  if (!def) return null;
+  const value = r.values[code];
+  if (!r.canEdit || !editable(def)) return <FieldValue def={def} value={value} />;
+  if (widget === 'buttons' || widget === 'chips') return <FieldInput def={def} size="sm" value={value} onChange={save(code)} suggested={isEmpty(value, def.type) ? suggested : undefined} />;
+  // Lists, dates and people save as soon as something is picked
+  const instant = widget === 'select' || ['date', 'employee'].includes(def.type);
+  const commit = (v: unknown) => {
+    setEditing(false);
+    if (JSON.stringify(v ?? null) !== JSON.stringify(value ?? null)) save(code)(v);
+  };
+  if (editing) {
+    return (
+      <span className="inline-edit"
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } if (e.key === 'Enter' && def.type !== 'text' && !instant) commit(draft); }}
+        onBlur={(e) => { if (!instant && !e.currentTarget.contains(e.relatedTarget as Node)) commit(draft); }}>
+        <FieldInput def={def} autoFocus value={draft} onChange={(v) => { setDraft(v); if (instant) commit(v); }} />
+        {!instant && <button type="button" className="icon-btn icon-btn-xs inline-ok" onClick={() => commit(draft)} aria-label={t.save} title={t.save}><Check size={14} /></button>}
+        <button type="button" className="icon-btn icon-btn-xs" onClick={() => setEditing(false)} aria-label={t.cancel} title={t.cancel}><X size={14} /></button>
+      </span>
+    );
+  }
+  const empty = isEmpty(value, def.type);
+  const start = () => { setDraft(empty && suggested ? suggested : value); setEditing(true); };
+  return (
+    <span className={`editable ${empty ? 'editable-empty' : ''}`} role="button" tabIndex={0} title={t.clickToEdit}
+      onClick={(e) => { if ((e.target as HTMLElement).closest('a')) return; start(); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(); } }}>
+      {empty ? <span className="editable-add"><Plus size={13} /> {t.addValue}</span> : <FieldValue def={def} value={value} />}
+      <Pencil size={13} className="editable-pen" />
+    </span>
+  );
+}
+
+/** University choices on a record: slot n → its school, major and language fields, plus the intake fields shown with them. */
+export function choiceLayout(r: Rec, portal: Portal | undefined) {
+  const defs = portal?.fields[String(r.entityTypeId)] || {};
+  const usable = (c: string) => c in r.values && !r.hidden.includes(c) && c !== 'TITLE' && !isHiddenField(defs[c]) && defs[c]?.type !== 'file';
+  const slots = new Map<number, { school?: string; major?: string; lang?: string }>();
+  for (const [code, d] of Object.entries(defs)) {
+    if (!usable(code)) continue;
+    const sl = choiceSlot(d.label);
+    if (sl) slots.set(sl.n, { ...(slots.get(sl.n) || {}), [sl.part]: code });
+  }
+  const cardFields = r.card.flatMap((s) => s.fields).filter(usable);
+  const intake = slots.size ? cardFields.filter((c) => topicOf(defs[c]?.label || '', defs[c]?.type).id === 'intake') : [];
+  return { slots, intake, usable };
+}
+
+// ---------------- the journey: ① deal → ② the smart process pipelines in order
+/** The smart process that carries this record's journey, or undefined when there is no journey strip. */
+export function journeyEt(r: Rec): number | undefined {
+  const phase = phaseOf(r.entityTypeId);
+  return phase === 'deal' ? SPA_FOR_DEAL[r.categoryId] : phase === 'spa' ? r.entityTypeId : undefined;
+}
+
+function JourneyStrip({ r }: { r: Rec }) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const open = useOpenRecord();
+  const [menu, setMenu] = useState<number | null>(null);
+  const phase = phaseOf(r.entityTypeId);
+  const spaEt = journeyEt(r);
+  if (!portal || !phase || !spaEt) return null;
+  const steps = spaSteps(spaEt).length ? spaSteps(spaEt) : portal.pipelines.filter((p) => p.entityTypeId === spaEt).map((p) => p.categoryId);
+  const items = phase === 'deal'
+    ? r.children.filter((c) => c.entityTypeId === spaEt).map((c) => ({ ...c, canRead: true, self: false }))
+    : [{ entityTypeId: r.entityTypeId, id: r.id, title: r.title, stageId: r.stageId, categoryId: r.categoryId, canRead: true, self: true }, ...r.siblings.map((x) => ({ ...x, self: false }))];
+  const deal = phase === 'deal' ? { id: r.id, stageId: r.stageId, canRead: true, self: true } : r.parent ? { ...r.parent, self: false } : null;
+  const status = (stageId: string, self: boolean) => {
+    const sem = stageInfo(portal, stageId).stage?.semantics;
+    return sem === 'success' ? 'done' : sem === 'failure' ? 'failed' : self ? 'here' : 'active';
+  };
+  const icon = (st: string) => st === 'done' ? <CircleCheck size={15} /> : st === 'failed' ? <CircleX size={15} /> : st === 'todo' ? <span className="jdot jdot-todo" /> : <span className="jdot" />;
+  const dealSt = deal ? status(deal.stageId, deal.self) : 'todo';
+  return (
+    <nav className="journey" aria-label={t.journey}>
+      <div className={`jphase jphase-deal ${phase === 'deal' ? 'jphase-here' : ''}`}>
+        <PhaseTag phase="deal" />
+        <button className={`jnode jnode-${dealSt} ${deal?.self ? 'jnode-self' : ''}`} disabled={!deal || deal.self || !deal.canRead} onClick={() => deal && open({ entityTypeId: 2, id: deal.id })}
+          title={deal ? stageInfo(portal, deal.stageId).name : undefined}>
+          {icon(dealSt)}<span className="jnode-text"><span className="jnode-name">{t.phaseDealLong}</span><span className="jnode-sub">{deal ? stageInfo(portal, deal.stageId).name : '—'}</span></span>
+        </button>
+      </div>
+      <ArrowRight size={16} className="jarrow" />
+      <div className={`jphase jphase-spa ${phase === 'spa' ? 'jphase-here' : ''}`}>
+        <PhaseTag phase="spa" />
+        <div className="jsteps">
+          {steps.map((cat) => {
+            const list = items.filter((x) => x.categoryId === cat);
+            const it = list.find((x) => x.self) || list[0];
+            const st = it ? status(it.stageId, it.self) : 'todo';
+            const node = (
+              <button key={cat} className={`jnode jnode-${st} ${it?.self ? 'jnode-self' : ''}`} disabled={!it || (list.length < 2 && (it.self || !it.canRead))}
+                onClick={() => { if (list.length > 1) setMenu(menu === cat ? null : cat); else if (it) open(it); }}
+                aria-haspopup={list.length > 1 ? 'menu' : undefined} aria-expanded={list.length > 1 ? menu === cat : undefined}
+                title={it ? `${pipelineShort(portal, spaEt, cat)} · ${stageInfo(portal, it.stageId).name}` : t.notStarted}>
+                {icon(st)}<span className="jnode-text"><span className="jnode-name">{pipelineShort(portal, spaEt, cat)}</span><span className="jnode-sub">{it ? stageInfo(portal, it.stageId).name : t.notStarted}</span></span>
+                {list.length > 1 && <span className="jnode-count" aria-label={t.nItems(list.length)}>×{list.length}</span>}
+              </button>
+            );
+            if (list.length < 2) return node;
+            return (
+              <Popover key={cat} open={menu === cat} setOpen={(o) => setMenu(o ? cat : null)} width={280} trigger={node}>
+                <div className="menu" role="menu">
+                  <div className="menu-label">{pipelineShort(portal, spaEt, cat)} · {t.nItems(list.length)}</div>
+                  {list.map((x) => (
+                    <button key={x.id} role="menuitem" className="menu-item jmenu-item" disabled={x.self || !x.canRead} onClick={() => { setMenu(null); open(x); }}>
+                      <StageBadge info={stageInfo(portal, x.stageId)} />{x.self && <span className="muted small">{t.thisRecord}</span>}
+                    </button>
+                  ))}
+                </div>
+              </Popover>
+            );
+          })}
+        </div>
+      </div>
+    </nav>
+  );
+}
+
+/** University choices as cards: the 1st always, the 2nd to 5th behind "Add another university". */
+export function Choices({ r, slots, intake }: { r: Rec; slots: Map<number, { school?: string; major?: string; lang?: string }>; intake: string[] }) {
+  const { t, lang } = useT();
+  const portal = usePortal().data;
+  const toast = useToast();
+  const refresh = useRefresh(r);
+  const defs = Object.fromEntries(intake.map((c) => [c, fieldDef(portal, r.entityTypeId, c)]));
+  const suggestions = useSuggestions(defs);
+  const typeOf = (c?: string) => (c ? fieldDef(portal, r.entityTypeId, c)?.type : undefined);
+  const filled = (n: number) => Object.values(slots.get(n) || {}).some((c) => !isEmpty(r.values[c!], typeOf(c)));
+  const all = [...slots.keys()].sort((a, b) => a - b);
+  const [extra, setExtra] = useState<number[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  const visible = all.filter((n) => n === all[0] || filled(n) || extra.includes(n));
+  const nextHidden = all.find((n) => !visible.includes(n));
+  const val = (c: string) => (c in draft ? draft[c] : r.values[c]);
+  const save = useMutation({
+    mutationFn: () => api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: draft }),
+    onSuccess: () => { toast(t.saved); setEditing(false); setDraft({}); setExtra([]); refresh(); },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const clear = (n: number) => {
+    const sl = slots.get(n)!;
+    const nm = sl.school ? otherNameFor(sl.school) : undefined;
+    const codes = [...Object.values(sl), ...(nm && nm in r.values ? [nm] : [])];
+    setDraft({ ...draft, ...Object.fromEntries(codes.map((c) => [c!, ''])) }); setExtra(extra.filter((x) => x !== n));
+  };
+  const done = all.filter(filled).length;
+  const isOther = useOtherCheck(r.entityTypeId, portal);
+  return (
+    <section className="fsection topic-section" style={{ '--tc': topicById('choice').color } as React.CSSProperties}>
+      <header className="fsection-head">
+        <div className="fsection-toggle static"><School size={16} /><span className="fsection-title">{topicById('choice').name[lang]}</span><span className={`fsection-count ${done ? 'complete' : ''}`}>{done}/{all.length}</span></div>
+        {r.canEdit && !editing && <button className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}><Pencil size={14} /> {t.edit}</button>}
+      </header>
+      <div className="fsection-body">
+        {intake.length > 0 && (
+          <div className="intake-row">
+            {intake.map((c) => (
+              <div key={c} className="intake-item">
+                <span className="form-label"><FieldLabel et={r.entityTypeId} code={c} /></span>
+                {editing ? <FieldInput def={fieldDef(portal, r.entityTypeId, c)!} size="sm" value={val(c) ?? suggestions[c]} onChange={(v) => setDraft({ ...draft, [c]: v })} />
+                  : <EditableField r={r} code={c} suggested={suggestions[c]} />}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="choices">
+          {visible.map((n, i) => {
+            const sl = slots.get(n)!;
+            const sd = sl.school ? fieldDef(portal, r.entityTypeId, sl.school) : undefined;
+            return (
+              <div key={n} className={`choice-card ${i === 0 ? 'first' : ''}`}>
+                <div className="choice-card-head">
+                  <span className="choice-n">{n}</span><span className="choice-title">{t.choiceN(n)}</span>
+                  {editing && i > 0 && <button className="icon-btn icon-btn-xs" onClick={() => clear(n)} title={t.removeChoice} aria-label={t.removeChoice}><X size={14} /></button>}
+                </div>
+                <dl className="kv kv-compact">
+                  {sl.school && <><dt><FieldLabel et={r.entityTypeId} code={sl.school} label={t.choiceSchool} /></dt><dd className="choice-school">{editing
+                    ? <FieldInput def={sd!} value={val(sl.school)} onChange={(v) => setDraft({ ...draft, [sl.school!]: v })} />
+                    : <EditableField r={r} code={sl.school} />}</dd></>}
+                  {(() => {
+                    // "Бусад / Сургуулийн нэр бичих/": the school isn't on the list, so its name is typed beside it
+                    const nm = sl.school ? otherNameFor(sl.school) : undefined;
+                    const nd = nm ? fieldDef(portal, r.entityTypeId, nm) : undefined;
+                    if (!nm || !nd || !(nm in r.values)) return null;
+                    const on = isOther(sl.school!, val(sl.school!));
+                    if (!on && isEmpty(val(nm), 'string')) return null;
+                    return <><dt><FieldLabel et={r.entityTypeId} code={nm} label={t.otherSchoolName} /></dt><dd className="choice-other">{editing
+                      ? <FieldInput def={nd} value={val(nm)} onChange={(v) => setDraft({ ...draft, [nm]: v })} />
+                      : <><EditableField r={r} code={nm} />{on && isEmpty(r.values[nm], 'string') && <span className="field-warn">{t.otherNameNeeded}</span>}</>}</dd></>;
+                  })()}
+                  {sl.major && <><dt><FieldLabel et={r.entityTypeId} code={sl.major} label={t.choiceMajor} /></dt><dd>{editing
+                    ? <FieldInput def={fieldDef(portal, r.entityTypeId, sl.major)!} value={val(sl.major)} onChange={(v) => setDraft({ ...draft, [sl.major!]: v })} />
+                    : <EditableField r={r} code={sl.major} />}</dd></>}
+                  {sl.lang && <><dt><FieldLabel et={r.entityTypeId} code={sl.lang} label={t.admissionLang} /></dt><dd>{editing
+                    ? <FieldInput def={fieldDef(portal, r.entityTypeId, sl.lang)!} size="sm" value={val(sl.lang)} onChange={(v) => setDraft({ ...draft, [sl.lang!]: v })} />
+                    : <EditableField r={r} code={sl.lang} />}</dd></>}
+                </dl>
+              </div>
+            );
+          })}
+          {r.canEdit && nextHidden !== undefined && (
+            <button className="choice-add" onClick={() => { setExtra([...extra, nextHidden]); setEditing(true); }}><Plus size={18} /> {t.addChoice}</button>
+          )}
+        </div>
+        {editing && (
+          <div className="row-actions">
+            <button className="btn btn-primary" disabled={!Object.keys(draft).length || save.isPending} onClick={() => save.mutate()}>{t.save}</button>
+            <button className="btn" onClick={() => { setEditing(false); setDraft({}); setExtra([]); }}>{t.cancel}</button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function SectionShell({ title, done, total, children, actions, defaultOpen = true, color }: { title: string; done: number; total: number; children: ReactNode; actions?: ReactNode; defaultOpen?: boolean; color?: string }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className={`fsection ${open ? '' : 'fsection-closed'} ${color ? 'topic-section' : ''}`} style={color ? { '--tc': color } as React.CSSProperties : undefined}>
+      <header className="fsection-head">
+        <button className="fsection-toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+          <span className="fsection-title">{nice(title)}</span>
+          <span className={`fsection-count ${done === total ? 'complete' : ''}`}>{done}/{total}</span>
+        </button>
+        {open && actions}
+      </header>
+      {open && <div className="fsection-body">{children}</div>}
+    </section>
+  );
+}
+
+function FieldSection({ r, topicId, title, fields, showEmpty, color, force = [], hide = [] }: { r: Rec; topicId: string; title: string; fields: string[]; showEmpty: boolean; color?: string; force?: string[]; hide?: string[] }) {
+  const { t, lang } = useT();
+  const portal = usePortal().data;
+  const toast = useToast();
+  const refresh = useRefresh(r);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Record<string, unknown>>({});
+  const typeOf = (c: string) => fieldDef(portal, r.entityTypeId, c)?.type;
+  const filled = fields.filter((c) => !isEmpty(r.values[c], typeOf(c)));
+  const canEditAny = r.canEdit && fields.some((c) => editable(fieldDef(portal, r.entityTypeId, c)));
+  const save = useMutation({
+    mutationFn: () => api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: draft }),
+    onSuccess: () => { toast(t.saved); setEditing(false); setDraft({}); refresh(); },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const suggestions = useSuggestions(Object.fromEntries(fields.map((c) => [c, fieldDef(portal, r.entityTypeId, c)])));
+  const buttons = (c: string) => { const d = fieldDef(portal, r.entityTypeId, c); return !!d && r.canEdit && editable(d) && (d.type === 'boolean' || (d.type === 'enumeration' && (d.items?.length || 0) <= 7) || (d.type === 'iblock_element' && SHORT_LIST_IBLOCKS.includes(d.iblockId || 0))); };
+  // One-click fields stay visible even when empty, so they can be answered without opening the form
+  const visible = (editing || showEmpty ? fields : fields.filter((c) => filled.includes(c) || buttons(c) || c in suggestions || force.includes(c))).filter((c) => !hide.includes(c));
+  const sectionOf = (c: string) => r.card.find((x) => x.fields.includes(c))?.title || '';
+  const subs = splitSubs(visible, { topicId, labelOf: (c) => fieldDef(portal, r.entityTypeId, c)?.label || c, sectionOf, lang, general: t.general });
+  const startEdit = () => { setDraft(Object.fromEntries(Object.entries(suggestions).filter(([c]) => isEmpty(r.values[c], typeOf(c))))); setEditing(true); };
+  const block = (g: { id: string; label: string; n?: number }, body: ReactNode) => (subs.length > 1 ? (
+    <div key={g.id} className="fsub">
+      <div className="fsub-head">{g.n !== undefined && <span className="fsub-n">{g.n}</span>}{g.label}</div>
+      {body}
+    </div>
+  ) : <div key={g.id}>{body}</div>);
+  return (
+    <SectionShell title={title} color={color} done={filled.length} total={fields.length} defaultOpen={filled.length > 0 || showEmpty || fields.some(buttons)}
+      actions={canEditAny && !editing && <button className="btn btn-ghost btn-sm" onClick={startEdit}><Pencil size={14} /> {t.edit}</button>}>
+      {editing ? (
+        <>
+          {subs.map((g) => block(g, (
+            <div className="form-grid">
+              {g.items.map((code) => {
+                const def = fieldDef(portal, r.entityTypeId, code);
+                return (
+                  <label key={code} className="form-row">
+                    <span className="form-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} /></span>
+                    {def && editable(def) ? <FieldInput id={`e-${code}`} def={def} value={code in draft ? draft[code] : r.values[code]} onChange={(v) => setDraft({ ...draft, [code]: v })} />
+                      : <span className="form-static"><FieldValue def={def} value={r.values[code]} /></span>}
+                    {code in suggestions && draft[code] === suggestions[code] && isEmpty(r.values[code], def?.type) && <span className="suggest-tag">{t.suggested}</span>}
+                  </label>
+                );
+              })}
+            </div>
+          )))}
+          <div className="row-actions">
+            <button className="btn btn-primary" disabled={!Object.keys(draft).length || save.isPending} onClick={() => save.mutate()}>{t.save}</button>
+            <button className="btn" onClick={() => { setEditing(false); setDraft({}); }}>{t.cancel}</button>
+          </div>
+        </>
+      ) : visible.length ? (
+        subs.map((g) => block(g, (
+          <dl className="kv">
+            {g.items.map((code) => <FragmentKV key={code} label={<FieldLabel et={r.entityTypeId} code={code} label={OTHER_NAME_FIELDS.has(code) ? t.otherSchoolName : undefined} />}><EditableField r={r} code={code} suggested={suggestions[code]} />{force.includes(code) && isEmpty(r.values[code], 'string') && <span className="field-warn">{t.otherNameNeeded}</span>}</FragmentKV>)}
+          </dl>
+        )))
+      ) : <p className="muted small">{t.notFilled}</p>}
+    </SectionShell>
+  );
+}
+
+/** Sections that are mostly checkboxes (document lists) are ticked off directly. */
+export function ChecklistSection({ r, title, fields }: { r: Rec; title: string; fields: string[] }) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [pending, setPending] = useState<string | null>(null);
+  const checked = (c: string) => r.values[c] === 'Y' || r.values[c] === true || r.values[c] === '1';
+  const bools = fields.filter((c) => fieldDef(portal, r.entityTypeId, c)?.type === 'boolean');
+  const others = fields.filter((c) => !bools.includes(c));
+  const toggle = async (code: string) => {
+    if (!r.canEdit) return;
+    setPending(code);
+    try {
+      await api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: { [code]: checked(code) ? 'N' : 'Y' } });
+      qc.setQueryData(['record', r.entityTypeId, r.id], (old: Rec | undefined) => old && { ...old, values: { ...old.values, [code]: checked(code) ? 'N' : 'Y' } });
+      qc.invalidateQueries({ queryKey: ['records'] });
+    } catch (e) { toast((e as Error).message, 'error'); }
+    setPending(null);
+  };
+  const done = bools.filter(checked).length;
+  return (
+    <SectionShell title={title} done={done} total={bools.length}>
+      <ul className="checklist">
+        {bools.map((code) => (
+          <li key={code}>
+            <button className={`check-item ${checked(code) ? 'checked' : ''}`} disabled={!r.canEdit || pending === code} onClick={() => toggle(code)} aria-pressed={checked(code)}>
+              <span className="check-box">{checked(code) && <Check size={13} strokeWidth={3} />}</span>
+              <FieldLabel et={r.entityTypeId} code={code} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {others.length > 0 && (
+        <dl className="kv kv-compact">
+          {others.map((code) => <FragmentKV key={code} label={<FieldLabel et={r.entityTypeId} code={code} />}><EditableField r={r} code={code} /></FragmentKV>)}
+        </dl>
+      )}
+      {!r.canEdit && <p className="muted small">{t.readOnly}</p>}
+    </SectionShell>
+  );
+}
+
+function Notes({ r, me }: { r: Rec; me: Me }) {
+  const { t, lang } = useT();
+  const users = useUsers().data;
+  const toast = useToast();
+  const refresh = useRefresh(r);
+  const [text, setText] = useState('');
+  const add = useMutation({
+    mutationFn: () => api.post(`/api/record/${r.entityTypeId}/${r.id}/note`, { text }),
+    onSuccess: () => { toast(t.noteAdded); setText(''); refresh(); },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  const feed = [
+    ...r.comments.map((c) => ({ key: `c${c.id}`, at: c.at, kind: 'note' as const, who: users?.find((u) => u.id === c.authorId)?.name || '', body: <p className="note-text">{c.text}</p> })),
+    ...r.log.filter((l) => l.action !== 'note').map((l) => ({
+      key: `l${l.id}`, at: `${l.at.replace(' ', 'T')}Z`, kind: 'change' as const, who: l.actor_name + (l.view_as ? ` (${l.view_as})` : ''),
+      body: (
+        <ul className="change-list">
+          {l.changes.map((c, i) => <li key={i}><span className="muted">{c.label}:</span> <s>{show(c.before)}</s> <ArrowRight size={12} /> <b>{show(c.after)}</b></li>)}
+          {!l.ok && <li className="text-danger">{l.error}</li>}
+        </ul>
+      ),
+    })),
+  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return (
+    <div className="notes">
+      <div className="composer">
+        <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder={t.notePlaceholder}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && text.trim()) add.mutate(); }} />
+        <div className="composer-actions">
+          <span className="muted small">Ctrl + Enter</span>
+          <button className="btn btn-primary btn-sm" disabled={!text.trim() || add.isPending} onClick={() => add.mutate()}><MessageSquare size={14} /> {t.addNote}</button>
+        </div>
+      </div>
+      {feed.length === 0 ? <p className="muted">{t.noHistory}</p> : (
+        <ol className="feed">
+          {feed.map((f) => (
+            <li key={f.key} className={`feed-item feed-${f.kind}`}>
+              <span className="feed-icon">{f.kind === 'note' ? <MessageSquare size={14} /> : <History size={14} />}</span>
+              <div>
+                <div className="feed-meta"><b>{f.who || me.config.portalUrl.replace(/^https:\/\//, '')}</b> · {shortDate(f.at, lang)} {String(f.at).slice(11, 16)}</div>
+                {f.body}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+// ---------------- side facts and linked records
+function Facts({ r }: { r: Rec }) {
+  const { t, lang } = useT();
+  const users = useUsers().data;
+  return (
+    <section className="facts">
+      <dl className="kv kv-compact">
+        <dt>{t.responsible}</dt><dd>{users?.find((u) => u.id === r.assignedById)?.name || '—'}</dd>
+        <dt>{t.created}</dt><dd>{shortDate(r.createdTime, lang)}</dd>
+        <dt>{t.updated}</dt><dd>{shortDate(r.updatedTime, lang)}</dd>
+      </dl>
+    </section>
+  );
+}
+
+function Linked({ r }: { r: Rec }) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const open = useOpenRecord();
+  // The journey strip already shows the deal and the student's smart-process items
+  const jet = journeyEt(r);
+  const parent = jet ? null : r.parent;
+  const children = jet ? r.children.filter((c) => c.entityTypeId !== jet) : r.children;
+  if (!parent && !children.length) return null;
+  return (
+    <section className="linked">
+      <h3><Link2 size={15} /> {t.linked}</h3>
+      {parent && (
+        <button className="linked-item" disabled={!parent.canRead} onClick={() => open(parent)}>
+          <span className="eyebrow">{t.parentDeal}</span>
+          <span className="linked-title">{nice(parent.title)}</span>
+          <StageBadge info={stageInfo(portal, parent.stageId)} />
+        </button>
+      )}
+      {children.map((c) => {
+        const info = stageInfo(portal, c.stageId);
+        return (
+          <button key={`${c.entityTypeId}:${c.id}`} className="linked-item" onClick={() => open(c)}>
+            <span className="eyebrow">{nice(c.typeTitle)} · {info.pipeline ? nice(info.pipeline.name).replace(/^.*\((.*)\)$/, '$1') : ''}</span>
+            <span className="linked-title">{nice(c.title)}</span>
+            <span className="linked-foot">
+              <StageBadge info={info} />
+              {info.total > 0 && info.index >= 0 && <Progress value={info.index + 1} total={info.total} tone={info.stage?.semantics === 'success' ? 'success' : 'brand'} />}
+              {info.stage?.semantics === 'success' && <CircleCheck size={14} className="text-success" />}
+            </span>
+          </button>
+        );
+      })}
+    </section>
+  );
+}
