@@ -36,15 +36,16 @@ type Config struct {
 	S3UseSSL    bool
 
 	// Push: "log" (dev) or "expo" (Expo Push Service → APNs/FCM).
-	PushDriver     string
-	ExpoPushToken  string
-	SentryDSN      string
-	MailDriver     string // "log" until an e-mail provider is chosen
-	MailFrom       string
-	CORSOrigins    []string
-	WorkerInline   bool // run the job worker inside the API process (dev, small deploys)
-	MigrateOnStart bool // `serve` applies migrations first (Docker dev; run `migrate` as a release step in prod)
-	SeedDemo       bool // `serve` creates the demo students (never in prod)
+	PushDriver      string
+	ExpoPushToken   string
+	SentryDSN       string
+	MailDriver      string // "log" until an e-mail provider is chosen
+	MailFrom        string
+	CORSOrigins     []string
+	WorkerInline    bool // run the job worker inside the API process (dev, small deploys)
+	MigrateOnStart  bool // `serve` applies migrations first (Docker dev; run `migrate` as a release step in prod)
+	SeedDemo        bool // `serve` creates the demo students (never in prod)
+	DevToolsEnabled bool // /dev/bitrix stage tool for test deals (never in prod)
 }
 
 func Load() (Config, error) {
@@ -75,6 +76,7 @@ func Load() (Config, error) {
 		WorkerInline:      get("WORKER_INLINE", "true") == "true",
 		MigrateOnStart:    get("MIGRATE_ON_START", "false") == "true",
 		SeedDemo:          get("SEED_DEMO", "false") == "true",
+		DevToolsEnabled:   get("DEV_TOOLS_ENABLED", "false") == "true",
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")

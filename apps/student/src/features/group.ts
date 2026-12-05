@@ -53,7 +53,7 @@ const homeCopy: Record<Group, HomeCopy> = {
     nextStepIcon: BookOpen,
     quickActions: [
       { label: 'Хөтөлбөр', icon: BookOpen, ...blue, href: '/choose', soonTitle: 'Академийн хөтөлбөрүүд' },
-      { label: 'Хичээлийн хуваарь', icon: Calendar, ...green, soonTitle: 'Хичээлийн хуваарь' },
+      { label: 'Хичээлийн хуваарь', icon: Calendar, ...green, href: '/training', soonTitle: 'Хичээлийн хуваарь' },
       { label: 'Түвшин шалгах', icon: ChartColumn, ...purple, soonTitle: 'Түвшин тогтоох уулзалт' },
       { label: 'Зөвлөхөөс асуух', icon: MessageSquare, ...egg, soonTitle: 'Зөвлөхтэй чат' },
     ],

@@ -97,7 +97,15 @@ npm test            # permissions, required fields, stage moves, view-as, test s
 npm run typecheck
 ```
 
-## Put it online (one-time setup)
+- Interactive docs: http://localhost:8080/docs. Contract: `backend/api/openapi.yaml`.
+- **Use the shared client, `@eduline/api` (`packages/api`):** login, token refresh, `ApiError`, and types
+  generated from the contract (`Profile`, `StaffMe`, …). To use it, add `"apps/admin"` to `workspaces` in the
+  root `package.json`, add `"@eduline/api": "*"` to this app's dependencies, and run `npm install` at the repo root.
+  The browser storage example is in `packages/api/README.md`.
+- Every endpoint: `cd backend && make routes`. Routes not built yet answer **501** with the owner's name, so you
+  can build screens against the real URLs now.
+- Errors are always `{"error": {"code": "...", "message": "..."}}`.
+- All staff endpoints live under **`/admin/v1/...`** and need a staff account. Student endpoints are under `/v1/...`.
 
 Run these from `apps/admin`. Steps 1–2 create the database and cache, 3 locks the site, 4–6 connect Bitrix24, 7 connects the app backend.
 

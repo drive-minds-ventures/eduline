@@ -1,0 +1,82 @@
+package bitrix
+
+import (
+	"context"
+	"fmt"
+)
+
+// Stage of a deal pipeline (crm.status.list). Stage IDs: docs/bitrix-architecture/stages.csv.
+type Stage struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Semantics string  `json:"semantics,omitempty"` // process | success | failure
+	Color     *string `json:"color,omitempty"`
+}
+
+type bxStatus struct {
+	StatusID string `json:"STATUS_ID"`
+	Name     string `json:"NAME"`
+	Color    string `json:"COLOR"`
+	Extra    struct {
+		Semantics *string `json:"SEMANTICS"`
+		Color     string  `json:"COLOR"`
+	} `json:"EXTRA"`
+}
+
+func (s bxStatus) stage() Stage {
+	sem := "process"
+	if v := s.Extra.Semantics; v != nil {
+		switch *v {
+		case "S", "success":
+			sem = "success"
+		case "F", "failure", "apology":
+			sem = "failure"
+		}
+	}
+	color := s.Extra.Color
+	if color == "" {
+		color = s.Color
+	}
+	st := Stage{ID: s.StatusID, Name: s.Name, Semantics: sem}
+	if color != "" {
+		st.Color = &color
+	}
+	return st
+}
+
+// DealStages lists a deal pipeline's stages in order (cached read).
+func (c *Client) DealStages(ctx context.Context, category int) ([]Stage, error) {
+	entity := "DEAL_STAGE"
+	if category != 0 {
+		entity = fmt.Sprintf("DEAL_STAGE_%d", category)
+	}
+	var list []bxStatus
+	if err := c.Read(ctx, "crm.status.list", map[string]any{
+		"order": map[string]string{"SORT": "ASC"}, "filter": map[string]string{"ENTITY_ID": entity},
+	}, &list); err != nil {
+		return nil, err
+	}
+	out := make([]Stage, len(list))
+	for i, s := range list {
+		out[i] = s.stage()
+	}
+	return out, nil
+}
+
+// Road is the path a student sees: in-progress stages plus the success stage. Failure stages are not a
+// step, and side-lane stages (SideStages) only count when the deal is in one. Returns the road and the
+// current stage's index on it (-1 when the deal is in a failure stage).
+func Road(stages []Stage, currentID string) ([]Stage, int) {
+	road := []Stage{}
+	index := -1
+	for _, s := range stages {
+		if s.Semantics == "failure" || (SideStages[s.ID] && s.ID != currentID) {
+			continue
+		}
+		if s.ID == currentID {
+			index = len(road)
+		}
+		road = append(road, s)
+	}
+	return road, index
+}

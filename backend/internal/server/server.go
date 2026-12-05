@@ -2,6 +2,7 @@
 //
 //	/healthz, /readyz          liveness / DB readiness
 //	/openapi.yaml, /docs        API contract + viewer
+//	/dev/bitrix                 stage tool for test deals (only with DEV_TOOLS_ENABLED, never in prod)
 //	/webhooks/bitrix            Bitrix24 outbound events (application_token)
 //	/v1/...                     app API (students, guardians); bearer token
 //	/admin/v1/...               admin dashboard API; bearer token + staff role
@@ -23,6 +24,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/authn"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/content"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/devtools"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/groups"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/guardians"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/journey"
@@ -52,6 +54,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	acc := accounts.New(d)
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
+	dev := devtools.New(d)
 
 	mods := []module{
 		authMod,
@@ -65,6 +68,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		chat.New(d, notif),
 		training.New(d),
 		staff.New(d),
+		dev, // registers nothing unless DEV_TOOLS_ENABLED
 	}
 
 	acc.RegisterJobs(d.Jobs)
@@ -97,6 +101,10 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	})
 
 	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs))
+
+	if dev.Enabled() {
+		r.Get("/dev/bitrix", dev.Page) // stage tool for test deals; its API calls need an admin token
+	}
 
 	r.Route("/v1", func(r chi.Router) {
 		authMod.PublicRoutes(r)

@@ -1,0 +1,13 @@
+# Build context for apps/student/Dockerfile (the repo root). backend/ has its own context and .dockerignore.
+**/node_modules
+**/.expo
+**/dist
+.git
+backend
+docs
+screenshots
+University-Finder
+apps/admin
+**/.env.local
+**/.env.*.local
+npm-debug.log*

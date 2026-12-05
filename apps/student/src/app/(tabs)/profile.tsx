@@ -1,4 +1,5 @@
-import { LogOut, Repeat } from "lucide-react-native";
+import { router } from "expo-router";
+import { BookOpen, LogOut, Repeat } from "lucide-react-native";
 import { View } from "react-native";
 
 import { demoAccounts } from "@/data/mock/users";
@@ -30,6 +31,16 @@ export default function ProfileScreen() {
           </Text>
           <Tag label={theme.title} tone="success" />
         </View>
+      </Card>
+
+      <Card padding={0}>
+        <ListRow
+          icon={BookOpen}
+          title="Солонгос хэлний сургалт"
+          subtitle="Хичээлийн хуваарь, ахиц, ирц, бүртгэл"
+          divider={false}
+          onPress={() => router.push("/training")}
+        />
       </Card>
 
       <View style={{ gap: 10 }}>

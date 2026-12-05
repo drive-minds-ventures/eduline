@@ -1,0 +1,207 @@
+import type { Tokens } from './types';
+
+/**
+ * Client for the Eduline Go API (backend/). Plain fetch: no React, React Native or browser APIs, so the
+ * student app (Expo) and the admin app (React web) both use it and plug in their own token storage.
+ *
+ *  - access token: 15 min JWT, sent as `Authorization: Bearer …`
+ *  - refresh token: 30 days, single use. Every refresh returns a new pair, so refreshes are serialized.
+ *  - errors: the API always answers `{"error": {"code", "message"}}`; they are thrown as ApiError.
+ */
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message?: string,
+  ) {
+    super(message || code);
+    this.name = 'ApiError';
+  }
+}
+
+/** Where tokens are kept: AsyncStorage / SecureStore in the app, localStorage in the browser, memory in tests. */
+export interface TokenStorage {
+  get(key: string): Promise<string | null> | string | null;
+  set(key: string, value: string): Promise<void> | void;
+  remove(key: string): Promise<void> | void;
+}
+
+export function memoryStorage(): TokenStorage {
+  const m = new Map<string, string>();
+  return { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v), remove: (k) => void m.delete(k) };
+}
+
+export type ClientOptions = {
+  /** API base URL without a trailing slash, e.g. http://localhost:8080 */
+  baseUrl: string;
+  storage: TokenStorage;
+  /** Storage key; give each app its own. */
+  storageKey?: string;
+  fetch?: typeof fetch;
+};
+
+export type RequestOptions = Omit<RequestInit, 'body'> & {
+  body?: unknown;
+  query?: Record<string, string | number | boolean | undefined>;
+  /** Public endpoints (login, groups…) don't need a token. Default true. */
+  auth?: boolean;
+};
+
+export type ApiClient = ReturnType<typeof createApiClient>;
+
+export function createApiClient(opts: ClientOptions) {
+  const baseUrl = opts.baseUrl.replace(/\/$/, '');
+  const key = opts.storageKey ?? 'eduline.auth.v1';
+  const doFetch = opts.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+
+  let tokens: Tokens | null = null;
+  let loaded = false;
+  let refreshing: Promise<Tokens | null> | null = null;
+  const signedOutListeners = new Set<() => void>();
+
+  async function load() {
+    if (loaded) return;
+    loaded = true;
+    try {
+      const raw = await opts.storage.get(key);
+      tokens = raw ? (JSON.parse(raw) as Tokens) : null;
+    } catch {
+      tokens = null;
+    }
+  }
+
+  async function setTokens(next: Tokens | null) {
+    tokens = next;
+    loaded = true;
+    if (next) await opts.storage.set(key, JSON.stringify(next));
+    else await opts.storage.remove(key);
+  }
+
+  async function hasSession() {
+    await load();
+    return tokens !== null;
+  }
+
+  /** Called when the session ends without the user asking (refresh token expired, revoked or reused). */
+  function onSignedOut(fn: () => void) {
+    signedOutListeners.add(fn);
+    return () => {
+      signedOutListeners.delete(fn);
+    };
+  }
+
+  /** Exchanges the refresh token for a new pair; one request at a time. Null = signed out. */
+  function refresh(): Promise<Tokens | null> {
+    if (!refreshing) {
+      refreshing = (async () => {
+        await load();
+        const current = tokens;
+        if (!current) return null;
+        try {
+          const res = await doFetch(`${baseUrl}/v1/auth/refresh`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refreshToken: current.refreshToken }),
+          });
+          if (res.status === 401 || res.status === 400) {
+            await setTokens(null);
+            signedOutListeners.forEach((fn) => fn());
+            return null;
+          }
+          if (!res.ok) return current; // server trouble: keep the session, try again later
+          const next = (await res.json()) as Tokens;
+          await setTokens(next);
+          return next;
+        } catch {
+          return current; // offline
+        } finally {
+          refreshing = null;
+        }
+      })();
+    }
+    return refreshing;
+  }
+
+  /** A valid access token, refreshed first if it expires within 30 s. Null = signed out. */
+  async function getAccessToken(): Promise<string | null> {
+    await load();
+    if (!tokens) return null;
+    if (new Date(tokens.accessExpiresAt).getTime() - Date.now() > 30_000) return tokens.accessToken;
+    return (await refresh())?.accessToken ?? null;
+  }
+
+  function send(path: string, { body, query, headers, auth: _auth, ...init }: RequestOptions, token: string | null) {
+    const qs = query
+      ? '?' +
+        new URLSearchParams(
+          Object.entries(query)
+            .filter((e): e is [string, string | number | boolean] => e[1] !== undefined)
+            .map(([k, v]) => [k, String(v)]),
+        ).toString()
+      : '';
+    return doFetch(`${baseUrl}${path}${qs}`, {
+      ...init,
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(headers as Record<string, string> | undefined),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  async function parse<T>(res: Response): Promise<T> {
+    if (res.status === 204) return undefined as T;
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError(res.status, json?.error?.code ?? 'http_error', json?.error?.message);
+    return json as T;
+  }
+
+  /** Calls the API. The token is added (and refreshed) automatically; a 401 triggers one refresh + retry. */
+  async function request<T>(path: string, o: RequestOptions = {}): Promise<T> {
+    const authed = o.auth !== false;
+    const res = await send(path, o, authed ? await getAccessToken() : null);
+    if (res.status === 401 && authed) {
+      const next = await refresh();
+      if (next) return parse<T>(await send(path, o, next.accessToken));
+    }
+    return parse<T>(res);
+  }
+
+  /** Signs in and stores the tokens. */
+  async function login(email: string, password: string) {
+    const t = await request<Tokens>('/v1/auth/login', { method: 'POST', auth: false, body: { email: email.trim(), password } });
+    await setTokens(t);
+    return t;
+  }
+
+  /** Creates a student account and stores the tokens. */
+  async function signup(email: string, password: string) {
+    const t = await request<Tokens>('/v1/auth/signup', { method: 'POST', auth: false, body: { email: email.trim(), password } });
+    await setTokens(t);
+    return t;
+  }
+
+  /** Ends this device's session on the server (best effort) and forgets the tokens. */
+  async function logout() {
+    await load();
+    const current = tokens;
+    await setTokens(null);
+    if (current) {
+      doFetch(`${baseUrl}/v1/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: current.refreshToken }),
+      }).catch(() => {});
+    }
+  }
+
+  /** WebSocket URL with the token in the query (React Native can't set WS headers on every platform). */
+  async function socketUrl(path: string) {
+    const token = await getAccessToken();
+    return `${baseUrl.replace(/^http/, 'ws')}${path}?access_token=${encodeURIComponent(token ?? '')}`;
+  }
+
+  return { baseUrl, request, login, signup, logout, refresh, getAccessToken, hasSession, setTokens, onSignedOut, socketUrl };
+}
