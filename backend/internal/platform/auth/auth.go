@@ -126,15 +126,41 @@ func (v *Verifier) Verify(token string) (sub, email string, err error) {
 
 /* ───────────── Middleware ───────────── */
 
-// Middleware verifies the bearer token and loads kind/role from the database.
+// The staff dashboard (a web page) keeps its access token in this httpOnly cookie instead of a header.
+const (
+	StaffCookie        = "eduline_staff"
+	StaffRefreshCookie = "eduline_staff_refresh"
+	// CSRFHeader is the X-Requested-With value every cookie-signed write must carry.
+	CSRFHeader = "eduline-admin"
+)
+
+var errBadOrigin = httpx.NewError(http.StatusForbidden, "bad_origin", "")
+
+// SafeMethod: requests that never change anything.
+func SafeMethod(m string) bool {
+	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
+}
+
+// Middleware verifies the bearer token (or the staff cookie) and loads kind/role from the database.
 func Middleware(v *Verifier, pool *pgxpool.Pool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if !ok || raw == "" {
-				// WebSocket clients can't set headers in every runtime: allow ?access_token= there only.
-				raw = r.URL.Query().Get("access_token")
-				if raw == "" || r.Header.Get("Upgrade") != "websocket" {
+				raw = ""
+				if c, err := r.Cookie(StaffCookie); err == nil && c.Value != "" {
+					// The staff dashboard signs in with a cookie. A write must also carry CSRFHeader, which
+					// another site can't send without CORS (and we never allow credentials cross-site).
+					if !SafeMethod(r.Method) && r.Header.Get("X-Requested-With") != CSRFHeader {
+						httpx.WriteError(w, r, errBadOrigin)
+						return
+					}
+					raw = c.Value
+				} else if r.Header.Get("Upgrade") == "websocket" {
+					// WebSocket clients can't set headers in every runtime: allow ?access_token= there only.
+					raw = r.URL.Query().Get("access_token")
+				}
+				if raw == "" {
 					httpx.WriteError(w, r, httpx.ErrUnauthorized)
 					return
 				}

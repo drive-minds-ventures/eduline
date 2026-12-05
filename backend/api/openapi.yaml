@@ -10,9 +10,15 @@ servers:
   - url: http://localhost:8080
 security:
   - bearer: []
+  - staffCookie: []
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    staffCookie:
+      type: apiKey
+      in: cookie
+      name: eduline_staff
+      description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
     Credentials:
       type: object
@@ -91,12 +97,50 @@ components:
                       required: [name, position, photoUrl]
                       properties: { name: { type: string }, position: { type: [string, 'null'] }, photoUrl: { type: [string, 'null'] } }
     StaffMe:
+      description: A staff member. role = what they may do in the app admin; dashboardRole + teams = what they may do with Bitrix24 records in the dashboard.
       type: object
-      required: [id, email, role]
+      required: [id, email, name, role, dashboardRole, teams, bitrixUserId, lang, active, bitrixSignIn, updatedAt]
       properties:
         id: { type: string, format: uuid }
         email: { type: string }
+        name: { type: string }
         role: { type: string, enum: [admin, consultant, editor, viewer] }
+        dashboardRole: { type: string, enum: [staff, accountant, manager, admin] }
+        teams: { type: array, items: { type: string, enum: [cc, d2mn, d2kr, d4mn, surgalt, acc_mn, acc_kr, docs, kt] } }
+        bitrixUserId: { type: [integer, 'null'] }
+        lang: { type: [string, 'null'], enum: [mn, en, ko, null] }
+        active: { type: boolean }
+        bitrixSignIn: { type: boolean, description: has signed in with Bitrix24, so dashboard changes are made as them }
+        updatedAt: { type: string, format: date-time }
+    StaffInput:
+      type: object
+      properties:
+        email: { type: string, description: required for POST (add or update by e-mail); ignored by PATCH }
+        name: { type: string, maxLength: 80 }
+        role: { type: string, enum: [admin, consultant, editor, viewer] }
+        dashboardRole: { type: string, enum: [staff, accountant, manager, admin] }
+        teams: { type: array, items: { type: string, enum: [cc, d2mn, d2kr, d4mn, surgalt, acc_mn, acc_kr, docs, kt] } }
+        bitrixUserId: { type: integer }
+        lang: { type: string, enum: [mn, en, ko, ''], description: empty string clears it }
+        active: { type: boolean }
+    StaffSession:
+      type: object
+      required: [accountId, accessExpiresAt]
+      properties:
+        accountId: { type: string, format: uuid }
+        accessExpiresAt: { type: string, format: date-time }
+    AuditEntry:
+      type: object
+      required: [id, at, actorId, actorEmail, actorName, action, target, data]
+      properties:
+        id: { type: integer }
+        at: { type: string, format: date-time }
+        actorId: { type: [string, 'null'], format: uuid }
+        actorEmail: { type: string }
+        actorName: { type: string }
+        action: { type: string, description: "e.g. staff.add, staff.update, update, stage, note" }
+        target: { type: string, description: "e.g. staff:<accountId>, crm:<entityTypeId>:<itemId>" }
+        data: { type: object, additionalProperties: true }
     TrainingCourse:
       type: object
       required: [id, levelCode, title, level, description, mode, stepCount, openClassCount]
@@ -263,6 +307,57 @@ paths:
       responses: { '200': { description: Tokens }, '401': { description: expired, revoked or reused } }
   /v1/auth/logout:
     post: { summary: End this sign-in, security: [], tags: [auth], responses: { '204': { description: done } } }
+  /v1/auth/staff/methods:
+    get:
+      summary: Which staff sign-in buttons to show
+      security: []
+      tags: [auth]
+      responses:
+        '200':
+          description: Methods
+          content: { application/json: { schema: { type: object, required: [bitrix, password], properties: { bitrix: { type: boolean }, password: { type: boolean, description: dev and demo only } } } } }
+  /v1/auth/staff/bitrix/start:
+    get:
+      summary: Staff sign-in with Bitrix24 — redirects to the portal's sign-in page (open it as a page, not with fetch)
+      security: []
+      tags: [auth]
+      parameters: [{ name: next, in: query, description: dashboard path to return to, schema: { type: string } }]
+      responses: { '302': { description: to Bitrix24, or back to the dashboard with ?signin=not_set_up } }
+  /v1/auth/staff/bitrix/callback:
+    get:
+      summary: Bitrix24 returns here; sets the staff cookies and stores the person's Bitrix24 tokens (sealed)
+      security: []
+      tags: [auth]
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+      responses: { '302': { description: "to the dashboard (ADMIN_PATH + next), or its sign-in page with ?signin=expired|failed|not_staff" } }
+  /v1/auth/staff/login:
+    post:
+      summary: Staff e-mail + password sign-in for local work and the demo only (STAFF_PASSWORD_LOGIN; absent when APP_ENV=prod). Sets the staff cookies.
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Credentials' } } } }
+      responses:
+        '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSession' } } } }
+        '401': { description: invalid_credentials }
+        '403': { description: not_staff }
+        '429': { description: rate_limited }
+  /v1/auth/staff/refresh:
+    post:
+      summary: Rotate the staff cookies (send X-Requested-With eduline-admin); call after a 401
+      security: []
+      tags: [auth]
+      responses:
+        '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSession' } } } }
+        '401': { description: not_signed_in, expired, revoked or reused }
+        '403': { description: bad_origin }
+  /v1/auth/staff/logout:
+    post:
+      summary: End the staff sign-in and clear its cookies (send X-Requested-With eduline-admin)
+      security: []
+      tags: [auth]
+      responses: { '204': { description: done }, '403': { description: bad_origin } }
   /v1/auth/password/forgot:
     post:
       summary: Send a 6-digit reset code by e-mail (always 202)
@@ -454,3 +549,45 @@ paths:
       responses:
         '200': { description: Staff, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMe' } } } }
         '403': { description: not staff }
+  /admin/v1/staff:
+    get:
+      summary: Everyone on the staff list, active first (admin)
+      tags: [admin]
+      responses:
+        '200':
+          description: Staff
+          content: { application/json: { schema: { type: object, required: [staff], properties: { staff: { type: array, items: { $ref: '#/components/schemas/StaffMe' } } } } } }
+        '403': { description: not an admin }
+    post:
+      summary: Add someone to the staff list, or update them by e-mail (admin). Creates the account if needed. They sign in with Bitrix24; the first sign-in matches their Bitrix24 e-mail (or bitrixUserId).
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffInput' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMe' } } } }
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMe' } } } }
+        '400': { description: bad e-mail, role, team or lang }
+        '409': { description: student_account (the e-mail belongs to a student or guardian) }
+  /admin/v1/staff/{accountID}:
+    patch:
+      summary: Change a staff member (admin). Admins can't deactivate or demote themselves.
+      tags: [admin]
+      parameters: [{ name: accountID, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffInput' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMe' } } } }
+        '404': { description: not on the staff list }
+        '409': { description: self_lockout }
+  /admin/v1/audit:
+    get:
+      summary: Who did what, newest first (admin)
+      tags: [admin]
+      parameters:
+        - { name: actor, in: query, schema: { type: string, format: uuid } }
+        - { name: target, in: query, description: "exact target, or a prefix ending in ':' (crm:2:)", schema: { type: string } }
+        - { name: action, in: query, description: action prefix, schema: { type: string } }
+        - { name: before, in: query, description: id cursor, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        '200':
+          description: Entries
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } } } } } }

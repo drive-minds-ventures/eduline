@@ -157,9 +157,18 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		pool.Close()
 		return nil, err
 	}
+	oauth, err := bitrix.NewOAuth(bitrix.OAuthOptions{
+		PortalURL: cfg.BitrixPortalURL, ClientID: cfg.BitrixClientID, ClientSecret: cfg.BitrixClientSecret,
+		TokenURL: cfg.BitrixOAuthTokenURL, SealKey: cfg.CRMTokenKey,
+	})
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
 	return &deps.Deps{
-		Config: cfg,
-		DB:     pool,
+		Config:      cfg,
+		DB:          pool,
+		BitrixOAuth: oauth,
 		Bitrix: bitrix.New(bitrix.Options{
 			WebhookURL: cfg.BitrixWebhookURL, RatePerSec: cfg.BitrixRatePerSec,
 			CacheTTL: cfg.BitrixCacheTTL, WriteEnabled: cfg.BitrixWriteEnable,
@@ -211,8 +220,14 @@ func grantStaff(ctx context.Context, d *deps.Deps, email, role string) error {
 	if err != nil {
 		return fmt.Errorf("no account for %s: sign up first (POST /v1/auth/signup)", email)
 	}
-	if _, err := tx.Exec(ctx, `insert into app.staff_members (account_id, role) values ($1, $2)
-		on conflict (account_id) do update set role = excluded.role, active = true`, id, role); err != nil {
+	// An app admin is also a dashboard admin (manages staff, sees every team).
+	dash := "staff"
+	if role == "admin" {
+		dash = "admin"
+	}
+	if _, err := tx.Exec(ctx, `insert into app.staff_members (account_id, role, dashboard_role) values ($1, $2, $3)
+		on conflict (account_id) do update set role = excluded.role, dashboard_role = case when excluded.role = 'admin'
+		then 'admin' else app.staff_members.dashboard_role end, active = true`, id, role, dash); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

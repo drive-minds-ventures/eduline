@@ -13,11 +13,13 @@ import (
 )
 
 type Deps struct {
-	Config  config.Config
-	DB      *pgxpool.Pool
-	Bitrix  *bitrix.Client
-	Jobs    *jobs.Queue
-	Storage storage.Store
-	Push    push.Sender
-	Mail    mail.Sender
+	Config config.Config
+	DB     *pgxpool.Pool
+	Bitrix *bitrix.Client
+	// BitrixOAuth: staff sign-in with Bitrix24 and changes made as that person. nil = not set up.
+	BitrixOAuth *bitrix.OAuth
+	Jobs        *jobs.Queue
+	Storage     storage.Store
+	Push        push.Sender
+	Mail        mail.Sender
 }

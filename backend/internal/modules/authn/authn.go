@@ -8,6 +8,7 @@
 //	POST /v1/auth/password/forgot   {email}                      → 202 always (no account enumeration)
 //	POST /v1/auth/password/reset    {email, code, password}      → tokens
 //	POST /v1/auth/password          {currentPassword, password}  → 204 (signed in; signs out other devices)
+//	POST /v1/auth/staff/login|refresh|logout                    the staff dashboard's cookie sign-in (staffweb.go)
 //
 // Access token: HS256 JWT, 15 min. Refresh token: 32 random bytes, 30 days, stored hashed, single use.
 // Passwords: bcrypt (cost 12), min 8 chars with a digit (same rule as the app).
@@ -73,6 +74,7 @@ func (m *Module) PublicRoutes(r chi.Router) {
 		r.Post("/logout", httpx.H(m.logout))
 		r.Post("/password/forgot", httpx.H(m.forgot))
 		r.Post("/password/reset", httpx.H(m.reset))
+		m.staffRoutes(r)
 	})
 }
 
@@ -151,26 +153,35 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	email := strings.ToLower(strings.TrimSpace(in.Email))
-	var id, hash string
-	err := m.d.DB.QueryRow(r.Context(), `
-		select a.id, c.password_hash from app.accounts a join app.credentials c on c.account_id = a.id
-		where lower(a.email) = $1 and a.deleted_at is null`, email).Scan(&id, &hash)
-	if db.IsNoRows(err) {
-		_ = bcrypt.CompareHashAndPassword(m.dummyHash, []byte(in.Password))
-		return errInvalidCredentials
-	}
+	id, email, err := m.checkCredentials(r.Context(), in)
 	if err != nil {
 		return err
-	}
-	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
-		return errInvalidCredentials
 	}
 	toks, err := m.issue(r.Context(), m.d.DB, id, email, uuid.New(), r.UserAgent())
 	if err != nil {
 		return err
 	}
 	return httpx.OK(w, toks)
+}
+
+// checkCredentials returns the account for a correct e-mail and password, in the same time either way.
+func (m *Module) checkCredentials(ctx context.Context, in credentialsIn) (id, email string, err error) {
+	email = strings.ToLower(strings.TrimSpace(in.Email))
+	var hash string
+	err = m.d.DB.QueryRow(ctx, `
+		select a.id, c.password_hash from app.accounts a join app.credentials c on c.account_id = a.id
+		where lower(a.email) = $1 and a.deleted_at is null`, email).Scan(&id, &hash)
+	if db.IsNoRows(err) {
+		_ = bcrypt.CompareHashAndPassword(m.dummyHash, []byte(in.Password))
+		return "", "", errInvalidCredentials
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(in.Password)) != nil {
+		return "", "", errInvalidCredentials
+	}
+	return id, email, nil
 }
 
 func (m *Module) refresh(w http.ResponseWriter, r *http.Request) error {
@@ -180,11 +191,20 @@ func (m *Module) refresh(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	tx, err := m.d.DB.Begin(r.Context())
+	toks, err := m.rotate(r.Context(), in.RefreshToken, r.UserAgent())
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(r.Context()) //nolint:errcheck
+	return httpx.OK(w, toks)
+}
+
+// rotate spends a refresh token and issues new tokens in the same sign-in (family).
+func (m *Module) rotate(ctx context.Context, refreshToken, ua string) (Tokens, error) {
+	tx, err := m.d.DB.Begin(ctx)
+	if err != nil {
+		return Tokens{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
 
 	var (
 		tokID, accountID, email string
@@ -192,41 +212,38 @@ func (m *Module) refresh(w http.ResponseWriter, r *http.Request) error {
 		revoked                 *time.Time
 		expires                 time.Time
 	)
-	err = tx.QueryRow(r.Context(), `
+	err = tx.QueryRow(ctx, `
 		select t.id, t.account_id, t.family, t.revoked_at, t.expires_at, coalesce(a.email, '')
 		from app.refresh_tokens t join app.accounts a on a.id = t.account_id
-		where t.token_hash = $1 and a.deleted_at is null for update of t`, hashToken(in.RefreshToken)).
+		where t.token_hash = $1 and a.deleted_at is null for update of t`, hashToken(refreshToken)).
 		Scan(&tokID, &accountID, &family, &revoked, &expires, &email)
 	if db.IsNoRows(err) {
-		return httpx.ErrUnauthorized
+		return Tokens{}, httpx.ErrUnauthorized
 	}
 	if err != nil {
-		return err
+		return Tokens{}, err
 	}
 	if revoked != nil {
 		// A used token came back: it was stolen or replayed. End that whole sign-in.
-		if _, err := tx.Exec(r.Context(), `update app.refresh_tokens set revoked_at = now() where family = $1 and revoked_at is null`, family); err != nil {
-			return err
+		if _, err := tx.Exec(ctx, `update app.refresh_tokens set revoked_at = now() where family = $1 and revoked_at is null`, family); err != nil {
+			return Tokens{}, err
 		}
-		if err := tx.Commit(r.Context()); err != nil {
-			return err
+		if err := tx.Commit(ctx); err != nil {
+			return Tokens{}, err
 		}
-		return httpx.ErrUnauthorized
+		return Tokens{}, httpx.ErrUnauthorized
 	}
 	if time.Now().After(expires) {
-		return httpx.ErrUnauthorized
+		return Tokens{}, httpx.ErrUnauthorized
 	}
-	if _, err := tx.Exec(r.Context(), `update app.refresh_tokens set revoked_at = now() where id = $1`, tokID); err != nil {
-		return err
+	if _, err := tx.Exec(ctx, `update app.refresh_tokens set revoked_at = now() where id = $1`, tokID); err != nil {
+		return Tokens{}, err
 	}
-	toks, err := m.issue(r.Context(), tx, accountID, email, family, r.UserAgent())
+	toks, err := m.issue(ctx, tx, accountID, email, family, ua)
 	if err != nil {
-		return err
+		return Tokens{}, err
 	}
-	if err := tx.Commit(r.Context()); err != nil {
-		return err
-	}
-	return httpx.OK(w, toks)
+	return toks, tx.Commit(ctx)
 }
 
 func (m *Module) logout(w http.ResponseWriter, r *http.Request) error {
@@ -236,14 +253,19 @@ func (m *Module) logout(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	_, err := m.d.DB.Exec(r.Context(), `
-		update app.refresh_tokens set revoked_at = now()
-		where family = (select family from app.refresh_tokens where token_hash = $1) and revoked_at is null`,
-		hashToken(in.RefreshToken))
-	if err != nil {
+	if err := m.endSignIn(r.Context(), in.RefreshToken); err != nil {
 		return err
 	}
 	return httpx.JSON(w, http.StatusNoContent, nil)
+}
+
+// endSignIn revokes every refresh token in the sign-in the given token belongs to.
+func (m *Module) endSignIn(ctx context.Context, refreshToken string) error {
+	_, err := m.d.DB.Exec(ctx, `
+		update app.refresh_tokens set revoked_at = now()
+		where family = (select family from app.refresh_tokens where token_hash = $1) and revoked_at is null`,
+		hashToken(refreshToken))
+	return err
 }
 
 func (m *Module) forgot(w http.ResponseWriter, r *http.Request) error {
