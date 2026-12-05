@@ -41,7 +41,7 @@ func (m *Module) Routes(r chi.Router) {
 
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/groups/{groupID}/stage-map", httpx.NotImplemented("Bel"))
-	r.Put("/groups/{groupID}/stage-map", httpx.NotImplemented("Bel"))
+	r.With(auth.RequireStaff(auth.RoleEditor)).Put("/groups/{groupID}/stage-map", httpx.NotImplemented("Bel"))
 	r.Get("/bitrix/pipelines/{categoryID}/stages", httpx.H(m.adminStages)) // helper for the stage-map editor
 }
 

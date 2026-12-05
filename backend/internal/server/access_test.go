@@ -1,0 +1,306 @@
+package server_test
+
+// Access rules for the whole API, checked on every route the router has, so a route added later is covered
+// without anyone writing a new test:
+//
+//   - every route needs a valid token, except the ones listed in publicRoutes
+//   - /admin/v1 is for active staff only
+//   - a viewer can only read; staff management, the audit log and dev tools are admin-only
+//   - a deleted account's token stops working
+//   - one student (or a guardian) can't reach another student's data
+//
+// If one of these fails after you add a route: guard the route (auth.RequireStaff / auth.RequireKind),
+// don't widen the lists here. Change a list only when the rule itself changes, and say so in the PR.
+
+import (
+	"context"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
+)
+
+// publicRoutes answer without a token. Keep this list short: each entry is a door anyone can open.
+var publicRoutes = map[string]bool{
+	"GET /healthz":                  true,
+	"GET /readyz":                   true,
+	"GET /openapi.yaml":             true,
+	"GET /docs":                     true,
+	"GET /dev/bitrix":               true, // the page only; its API calls are under /admin/v1 (admin)
+	"POST /webhooks/bitrix":         true, // checks Bitrix24's application_token itself
+	"POST /v1/auth/signup":          true,
+	"POST /v1/auth/login":           true,
+	"POST /v1/auth/refresh":         true,
+	"POST /v1/auth/logout":          true,
+	"POST /v1/auth/password/forgot": true,
+	"POST /v1/auth/password/reset":  true,
+	"GET /v1/groups":                true, // shown on the sign-up screen
+}
+
+// adminOnlyPrefixes are /admin/v1 areas that only the admin role may use.
+var adminOnlyPrefixes = []string{
+	"/admin/v1/staff",
+	"/admin/v1/audit",
+	"/admin/v1/dev/",
+}
+
+type route struct{ method, pattern string }
+
+func (r route) key() string { return r.method + " " + r.pattern }
+
+var param = regexp.MustCompile(`\{[^}]+\}`)
+
+// path fills every {param} with a UUID that matches nothing in the database.
+func (r route) path() string {
+	return param.ReplaceAllString(r.pattern, "00000000-0000-4000-8000-000000000000")
+}
+
+// allRoutes lists every route of the API, built with dev tools on so their routes are checked too.
+func allRoutes(t *testing.T, env *testutil.Env) []route {
+	t.Helper()
+	mux, ok := env.Router.(chi.Routes)
+	if !ok {
+		t.Fatalf("router is %T, want a chi router", env.Router)
+	}
+	var out []route
+	err := chi.Walk(mux, func(method, pattern string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if method == http.MethodOptions || method == http.MethodHead {
+			return nil
+		}
+		out = append(out, route{method, strings.TrimSuffix(pattern, "/*")})
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk routes: %v", err)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].key() < out[j].key() })
+
+	// Guard against a test that silently checks nothing, and against a stale public list.
+	if len(out) < 50 {
+		t.Fatalf("found only %d routes; the walk is broken", len(out))
+	}
+	seen := map[string]bool{}
+	for _, r := range out {
+		seen[r.key()] = true
+	}
+	for k := range publicRoutes {
+		if !seen[k] {
+			t.Errorf("publicRoutes lists %q, but the router has no such route: remove it from the list", k)
+		}
+	}
+	return out
+}
+
+func adminRoutes(rs []route) []route {
+	var out []route
+	for _, r := range rs {
+		if strings.HasPrefix(r.pattern, "/admin/v1/") {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func expectStatus(t *testing.T, env *testutil.Env, r route, tok string, want int, who string) {
+	t.Helper()
+	rec := env.Do(t, r.method, r.path(), tok, nil)
+	if rec.Code != want {
+		t.Errorf("%s as %s: got %d, want %d (body: %.200s)", r.key(), who, rec.Code, want, rec.Body.String())
+	}
+}
+
+func TestEveryRouteNeedsSignIn(t *testing.T) {
+	env := testutil.Open(t, testutil.WithDevTools())
+	routes := allRoutes(t, env)
+
+	// A real account, so the only thing wrong with each token is the token itself.
+	id, email := env.SeedStudent(t, "Token", "Holder")
+	expired, _, err := env.Verifier.Issue(id, email, -time.Minute)
+	if err != nil {
+		t.Fatalf("issue expired token: %v", err)
+	}
+	badTokens := map[string]string{
+		"no token":      "",
+		"garbage token": "not-a-jwt",
+		"expired token": expired,
+		"forged token":  env.Token(t, id)[:20] + "x" + env.Token(t, id)[21:], // one character changed
+	}
+
+	for _, r := range routes {
+		if publicRoutes[r.key()] {
+			continue
+		}
+		for who, tok := range badTokens {
+			expectStatus(t, env, r, tok, http.StatusUnauthorized, who)
+		}
+	}
+}
+
+func TestAdminAPIIsStaffOnly(t *testing.T) {
+	env := testutil.Open(t, testutil.WithDevTools())
+	routes := adminRoutes(allRoutes(t, env))
+
+	student, _ := env.SeedStudent(t, "Not", "Staff")
+	guardian, _ := env.SeedGuardian(t)
+	staffNoRole, _ := env.SeedAccount(t, "staff") // a staff account nobody granted a role
+	formerStaff, _ := env.SeedStaff(t, auth.RoleAdmin)
+	env.Exec(t, `update app.staff_members set active = false where account_id = $1`, formerStaff)
+
+	callers := map[string]string{
+		"student":                  env.Token(t, student),
+		"guardian":                 env.Token(t, guardian),
+		"staff account, no role":   env.Token(t, staffNoRole),
+		"deactivated staff member": env.Token(t, formerStaff),
+	}
+	for _, r := range routes {
+		for who, tok := range callers {
+			expectStatus(t, env, r, tok, http.StatusForbidden, who)
+		}
+	}
+}
+
+func TestViewerCanOnlyRead(t *testing.T) {
+	env := testutil.Open(t, testutil.WithDevTools())
+	viewer, _ := env.SeedStaff(t, auth.RoleViewer)
+	tok := env.Token(t, viewer)
+
+	for _, r := range adminRoutes(allRoutes(t, env)) {
+		if r.method == http.MethodGet {
+			continue
+		}
+		expectStatus(t, env, r, tok, http.StatusForbidden, "viewer")
+	}
+}
+
+func TestAdminOnlyAreas(t *testing.T) {
+	env := testutil.Open(t, testutil.WithDevTools())
+	routes := adminRoutes(allRoutes(t, env))
+
+	callers := map[string]string{}
+	for _, role := range []auth.StaffRole{auth.RoleConsultant, auth.RoleEditor, auth.RoleViewer} {
+		id, _ := env.SeedStaff(t, role)
+		callers[string(role)] = env.Token(t, id)
+	}
+	checked := 0
+	for _, r := range routes {
+		for _, prefix := range adminOnlyPrefixes {
+			if !strings.HasPrefix(r.pattern, prefix) {
+				continue
+			}
+			checked++
+			for who, tok := range callers {
+				expectStatus(t, env, r, tok, http.StatusForbidden, who)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no admin-only route found; adminOnlyPrefixes is stale")
+	}
+}
+
+func TestDeletedAccountTokenStopsWorking(t *testing.T) {
+	env := testutil.Open(t)
+
+	student, _ := env.SeedStudent(t, "Gone", "Student")
+	admin, _ := env.SeedStaff(t, auth.RoleAdmin)
+	studentTok, adminTok := env.Token(t, student), env.Token(t, admin)
+
+	// Tokens work before the accounts are deleted …
+	if rec := env.Do(t, "GET", "/v1/notifications", studentTok, nil); rec.Code != http.StatusOK {
+		t.Fatalf("before delete: GET /v1/notifications got %d, want 200", rec.Code)
+	}
+	if rec := env.Do(t, "GET", "/admin/v1/me", adminTok, nil); rec.Code != http.StatusOK {
+		t.Fatalf("before delete: GET /admin/v1/me got %d, want 200", rec.Code)
+	}
+
+	env.Exec(t, `update app.accounts set deleted_at = now() where id = any($1)`, []string{student, admin})
+
+	// … and not after, even though the tokens themselves haven't expired.
+	for _, c := range []struct{ path, tok, who string }{
+		{"/v1/notifications", studentTok, "deleted student"},
+		{"/v1/me", studentTok, "deleted student"},
+		{"/admin/v1/me", adminTok, "deleted admin"},
+	} {
+		if rec := env.Do(t, "GET", c.path, c.tok, nil); rec.Code != http.StatusUnauthorized {
+			t.Errorf("GET %s as %s: got %d, want 401", c.path, c.who, rec.Code)
+		}
+	}
+}
+
+func TestStudentsCannotReachEachOther(t *testing.T) {
+	env := testutil.Open(t)
+	ctx := context.Background()
+
+	alice, _ := env.SeedStudent(t, "Alice", "Owner")
+	bob, _ := env.SeedStudent(t, "Bob", "Other")
+	aliceTok, bobTok := env.Token(t, alice), env.Token(t, bob)
+
+	t.Run("push device", func(t *testing.T) {
+		device := "device-" + alice[:8]
+		if rec := env.Do(t, "PUT", "/v1/devices", aliceTok, map[string]string{"token": device, "platform": "ios"}); rec.Code != http.StatusNoContent {
+			t.Fatalf("alice registers device: got %d, want 204", rec.Code)
+		}
+		env.Do(t, "DELETE", "/v1/devices/"+device, bobTok, nil)
+		var owner string
+		if err := env.Pool.QueryRow(ctx, `select account_id::text from app.devices where token = $1`, device).Scan(&owner); err != nil {
+			t.Fatalf("bob's DELETE removed alice's device: %v", err)
+		}
+		if owner != alice {
+			t.Fatalf("device now belongs to %s, want alice", owner)
+		}
+	})
+
+	t.Run("notifications", func(t *testing.T) {
+		var nid int64
+		if err := env.Pool.QueryRow(ctx, `insert into app.notifications (account_id, source, title) values ($1, 'app', 'for alice only') returning id`, alice).Scan(&nid); err != nil {
+			t.Fatalf("seed notification: %v", err)
+		}
+		rec := env.Do(t, "GET", "/v1/notifications", bobTok, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("bob's inbox: got %d, want 200", rec.Code)
+		}
+		if strings.Contains(rec.Body.String(), "for alice only") {
+			t.Error("bob's inbox shows alice's notification")
+		}
+		env.Do(t, "POST", "/v1/notifications/"+strconv.FormatInt(nid, 10)+"/read", bobTok, nil)
+		var read bool
+		if err := env.Pool.QueryRow(ctx, `select read_at is not null from app.notifications where id = $1`, nid).Scan(&read); err != nil {
+			t.Fatalf("read notification: %v", err)
+		}
+		if read {
+			t.Error("bob marked alice's notification as read")
+		}
+	})
+
+	t.Run("chat", func(t *testing.T) {
+		if rec := env.Do(t, "POST", "/v1/chat/messages", aliceTok, map[string]string{"body": "alice's secret question"}); rec.Code >= 300 {
+			t.Fatalf("alice sends a message: got %d (body: %.200s)", rec.Code, rec.Body.String())
+		}
+		for _, path := range []string{"/v1/chat", "/v1/chat/messages"} {
+			rec := env.Do(t, "GET", path, bobTok, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s as bob: got %d, want 200", path, rec.Code)
+			}
+			if strings.Contains(rec.Body.String(), "alice's secret question") {
+				t.Errorf("GET %s as bob shows alice's message", path)
+			}
+		}
+	})
+
+	t.Run("guardian of another student", func(t *testing.T) {
+		bobsMum, _ := env.SeedGuardian(t)
+		env.LinkGuardian(t, bobsMum, bob)
+		rec := env.Do(t, "GET", "/v1/guardian/children/"+alice+"/status", env.Token(t, bobsMum), nil)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("bob's guardian reads alice's status: got %d, want 404", rec.Code)
+		}
+	})
+}

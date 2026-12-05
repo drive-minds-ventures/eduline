@@ -45,6 +45,15 @@ See the README: A = everything in Docker, B = student app on a phone, C = API on
 own README covers it. Use the `make` targets in
 `backend/` (they load `backend/.env`); plain `go run ./cmd/eduline …` doesn't.
 
+## Tests
+
+- `backend/internal/server/access_test.go` checks every route of the API: it needs a token (unless it is
+  in `publicRoutes`), `/admin/v1` is staff only, viewers only read, and one student can't reach another's data.
+  When it fails on a route you added, guard the route (`auth.RequireStaff` / `auth.RequireKind`); don't add
+  the route to a list in the test unless the rule itself changes, and say so in the PR.
+- New backend tests start from `testutil.Open(t)` (`backend/internal/testutil`): the real router on a real
+  Postgres, plus `SeedStudent`, `SeedStaff`, `SeedGuardian`, `Token` and `Do`.
+
 ## Before committing
 
 ```bash

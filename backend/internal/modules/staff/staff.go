@@ -28,9 +28,9 @@ func (m *Module) Routes(r chi.Router) {
 
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/me", httpx.H(m.me))
-	r.Get("/students", httpx.NotImplemented("Cyber"))              // search by name/phone/email, group, bitrix_status
-	r.Get("/students/{id}", httpx.NotImplemented("Cyber"))         // profile + live Bitrix (AudienceStaff filter)
-	r.Post("/students/{id}/relink", httpx.NotImplemented("Cyber")) // re-run Bitrix matching, confirm contact
+	r.Get("/students", httpx.NotImplemented("Cyber"))                                                           // search by name/phone/email, group, bitrix_status
+	r.Get("/students/{id}", httpx.NotImplemented("Cyber"))                                                      // profile + live Bitrix (AudienceStaff filter)
+	r.With(auth.RequireStaff(auth.RoleConsultant)).Post("/students/{id}/relink", httpx.NotImplemented("Cyber")) // re-run Bitrix matching, confirm contact
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleAdmin))
 		r.Get("/staff", httpx.NotImplemented("Cyber"))

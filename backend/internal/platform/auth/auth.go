@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -150,13 +151,20 @@ func Middleware(v *Verifier, pool *pgxpool.Pool) func(http.Handler) http.Handler
 				select a.kind, s.role
 				from app.accounts a left join app.staff_members s on s.account_id = a.id and s.active
 				where a.id = $1 and a.deleted_at is null`, sub).Scan(&kind, &role)
-			if err == nil {
-				if kind != nil {
-					p.Kind = Kind(*kind)
-				}
-				if role != nil {
-					p.StaffRole = StaffRole(*role)
-				}
+			if errors.Is(err, pgx.ErrNoRows) {
+				// Deleted (or never existed): the token is valid, the account isn't.
+				httpx.WriteError(w, r, httpx.ErrUnauthorized)
+				return
+			}
+			if err != nil {
+				httpx.WriteError(w, r, err) // 500; never let a request through without knowing who it is
+				return
+			}
+			if kind != nil {
+				p.Kind = Kind(*kind)
+			}
+			if role != nil {
+				p.StaffRole = StaffRole(*role)
 			}
 			next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
 		})
