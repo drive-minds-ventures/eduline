@@ -38,6 +38,7 @@ jobs:
       - run: npx tsc --noEmit
         working-directory: apps/student
       - run: npx eslint .
+        working-directory: apps/student # its eslint.config.js is there, not at the repo root
   admin:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: apps/admin } }
