@@ -11,7 +11,10 @@
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "isolatedModules": true,
-    "types": ["@cloudflare/workers-types", "vite/client"]
+    "types": ["@cloudflare/workers-types", "vite/client"],
+    // The named types from packages/api (generated from backend/api/openapi.yaml). Types only: its fetch client is
+    // built for one browser or phone holding a refresh token; the Worker signs in its own way (worker/appapi/client.ts).
+    "paths": { "@eduline/api": ["../../packages/api/src/types.ts"] }
   },
   "include": ["worker", "web", "shared", "vite.config.ts"]
 }

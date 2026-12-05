@@ -6,8 +6,26 @@
 // app backend directly: the Worker checks the person's dashboard role first, then calls /admin/v1/... on
 // their behalf.
 //
-// Shapes here follow backend/api/openapi.yaml. Routes the backend hasn't built yet answer 501; the dashboard
-// shows "not ready yet" for those (see docs/app-backend-api.md for the contract it expects).
+// Types the API contract already describes come from @eduline/api (packages/api, generated from
+// backend/api/openapi.yaml). The rest are written here until their routes get schemas in openapi.yaml; then
+// switch them to @eduline/api too (docs/app-backend-api.md lists the shapes the dashboard expects).
+// Routes the backend hasn't built yet answer 501; the dashboard shows "not built yet" for those.
+import type { TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
+
+export type { StaffMe, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
+
+/** A student in a training class (GET /admin/v1/training/classes/{id}/enrollments; not in openapi.yaml yet). */
+export interface TrainingEnrollment {
+  accountId: string;
+  fullName: string;
+  bitrixContactId: number | null;
+  status: NonNullable<TrainingClass['enrollmentStatus']>;
+  enrolledAt: string;
+}
+
+/** The training page: courses with their classes. */
+export type TrainingOverview = { items: TrainingCourse[] };
+export type TrainingDetail = TrainingCourseDetail;
 
 export type AppGroupId = 'academy' | 'language' | 'higher' | string;
 
@@ -134,4 +152,6 @@ export interface AppAccess {
   chatInbox: boolean;
   schools: boolean;
   groups: boolean;
+  /** Сургалтын төв: courses, classes and who is in them. Admins and the Сургалт team's managers. */
+  training: boolean;
 }

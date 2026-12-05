@@ -40,9 +40,16 @@ the two, for whoever builds the `/admin/v1` handlers. The full API contract is `
 | | `POST /admin/v1/chat/conversations/{id}/messages {body}` → AppMessage (pushes to the student) | Myangaa |
 | Мэдээ | `GET /admin/v1/posts?status=&kind=` → `{items: AppPost[]}` · `POST` · `PATCH /{id}` · `POST /{id}/publish` · `DELETE /{id}` (archive) | Murun |
 | Мэдэгдэл | `GET /admin/v1/announcements` → `{items}` · `POST {title, body, groupIds, data: {route}}` → `{…, recipients}` | Bel |
+| Сургалт | `GET /v1/training/courses` → `{items: TrainingCourse[]}` · `GET /v1/training/courses/{id}` → `TrainingCourseDetail` (classes with seats) | ✅ |
+| | `GET /admin/v1/training/classes/{id}/enrollments` → `{items: [{accountId, fullName, bitrixContactId, status, enrolledAt}]}` | Tushig |
 | Сургууль | `GET /admin/v1/schools?q=` → `{items: AppSchool[]}` incl. unpublished (falls back to `GET /v1/schools` ✅) · `PATCH /admin/v1/schools/{id}` `{published?, name?, …}` | Cyber |
 
 ### Shapes
+
+Shapes with a schema in `openapi.yaml` (`StaffMe`, `TrainingCourse`, `TrainingCourseDetail`, `TrainingClass`) are
+imported from `@eduline/api`, so they follow the contract automatically. The ones below aren't in the contract yet;
+add them to `openapi.yaml` with their handlers, regenerate (`npm run api:generate`), and the dashboard switches to the
+generated types in `apps/admin/shared/appapi.ts`.
 
 ```ts
 AppStudent { id, email, phone, firstName, lastName, birthDate, group, packageId, applyFrom: 'mn'|'kr', degree,
@@ -67,6 +74,7 @@ contact; `app.students.bitrix_contact_id` is already unique) and `studentId` on 
 |---|---|
 | Апп page: users, chat inbox, posts, notifications | managers and admins |
 | Schools, groups and packages | admins |
+| Training centre (courses, classes, rosters) | admins and the Сургалт team's managers |
 | A student's app account and chat in their card | anyone who may open that Bitrix24 card; writing needs edit rights on it |
 
 The API's own staff roles (`admin`, `consultant`, `editor`, `viewer`) apply to people who sign in to it directly.

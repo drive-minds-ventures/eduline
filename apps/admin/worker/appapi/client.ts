@@ -14,6 +14,7 @@
 import type { Env } from '../env';
 import { isDemo } from '../bitrix/client';
 import { demoApp, type FakeApp } from './fake';
+import type { StaffMe } from '../../shared/appapi';
 
 export class AppApiError extends Error {
   constructor(public code: string, message: string, public status = 502, public owner?: string) { super(message); }
@@ -150,7 +151,7 @@ export async function appStatus(env: Env): Promise<{ configured: boolean; ok: bo
   if (!appConfigured(env)) return { configured: false, ok: false, detail: 'APP_API_URL, APP_API_EMAIL and the APP_API_PASSWORD secret are not set' };
   const t0 = Date.now();
   try {
-    const me = await appGet<{ email: string; role: string }>(env, '/admin/v1/me');
+    const me = await appGet<StaffMe>(env, '/admin/v1/me');
     if (me.role !== 'admin') return { configured: true, ok: false, detail: `Signed in as ${me.email}, but its role is "${me.role}". Make it an app admin: eduline grant-staff ${me.email} admin` };
     return { configured: true, ok: true, detail: `${fake(env) ? 'Demo app server' : base(env)} answered in ${Date.now() - t0} ms (as ${me.email})` };
   } catch (e) {

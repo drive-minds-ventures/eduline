@@ -5,7 +5,7 @@ Student journey platform for Mongolian students heading to Korea.
 | Folder | What |
 |---|---|
 | [`apps/student/`](./apps/student) | Student app: Expo / React Native (iOS & Android) |
-| [`apps/admin/`](./apps/admin) | Staff app: React web dashboard (being imported; see its README) |
+| [`apps/admin/`](./apps/admin) | Staff dashboard (Cloudflare Worker + React): the staff's Bitrix24 interface and the student app's admin |
 | [`packages/api/`](./packages/api) | Typed API client shared by both apps, generated from the API contract |
 | [`backend/`](./backend) | Go API (student + admin), Postgres migrations, Bitrix24 integration, jobs, push, chat — see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) |
 | [`docs/`](./docs) | Architecture, the Bitrix24 portal contract (`bitrix-architecture/`) and which Bitrix fields the apps may expose (`BITRIX24_FIELDS.md`) |

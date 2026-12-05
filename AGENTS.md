@@ -5,7 +5,7 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 | Folder | What | Read |
 |---|---|---|
 | `apps/student/` | Student app: Expo (iOS, Android) | `apps/student/AGENTS.md` |
-| `apps/admin/` | Staff app: React web dashboard (separate project) | `apps/admin/README.md` |
+| `apps/admin/` | Staff dashboard: Cloudflare Worker + React (separate app). The staff's Bitrix24 interface and the student app's admin. Uses only the types from `packages/api` | `apps/admin/README.md`, then `apps/admin/docs/app-backend-api.md` |
 | `packages/api/` | Typed API client for both apps, generated from `backend/api/openapi.yaml` | `packages/api/README.md` |
 | `backend/` | Go API, Postgres migrations, Bitrix24 integration | `docs/ARCHITECTURE.md` |
 

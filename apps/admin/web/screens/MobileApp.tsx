@@ -4,16 +4,17 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Users, MessageCircle, Newspaper, BellRing, School, Boxes, Plus, Send, RefreshCw, ExternalLink, Archive, Eye, EyeOff, Search, Trash2, Pencil,
+  Users, MessageCircle, Newspaper, BellRing, School, Boxes, GraduationCap, Plus, Send, RefreshCw, ExternalLink, Archive, Eye, EyeOff, Search, Trash2, Pencil,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
-import { Avatar, Badge, Callout, Card, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
+import { Avatar, Badge, Callout, Card, EmptyState, ErrorBox, Modal, PageHeader, Progress, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, useAppAccess } from '../components/AppPanel';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import type {
+  TrainingClass, TrainingDetail, TrainingEnrollment, TrainingOverview,
   AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, Page, PostInput, PostKind,
 } from '../../shared/appapi';
 
@@ -34,6 +35,7 @@ export function MobileAppScreen({ me }: { me: Me }) {
     { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, on: x.chatInbox, el: <ChatInbox /> },
     { to: 'posts', label: a.tabs.posts, icon: <Newspaper size={15} />, on: x.posts, el: <Posts /> },
     { to: 'announce', label: a.tabs.announce, icon: <BellRing size={15} />, on: x.announce, el: <Announcements /> },
+    { to: 'training', label: a.tabs.training, icon: <GraduationCap size={15} />, on: x.training, el: <Training /> },
     { to: 'schools', label: a.tabs.schools, icon: <School size={15} />, on: x.schools, el: <Schools /> },
     { to: 'groups', label: a.tabs.groups, icon: <Boxes size={15} />, on: x.groups, el: <Groups /> },
   ].filter((t) => t.on);
@@ -370,6 +372,92 @@ function Announcements() {
       ))}
       {open && <Composer onClose={() => setOpen(false)} />}
     </div>
+  );
+}
+
+/* ───────────── Training centre ───────────── */
+
+const CLASS_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
+  open: 'success', full: 'warning', in_progress: 'brand', completed: 'neutral', cancelled: 'danger',
+};
+
+function Training() {
+  const a = useAppT();
+  const list = useQuery({ queryKey: ['app', 'training'], queryFn: () => api.get<TrainingOverview>('/api/app/training') });
+  const [open, setOpen] = useState<string | null>(null);
+  if (list.isLoading) return <Skeleton lines={4} />;
+  if (list.error) return <AppError error={list.error} onRetry={() => list.refetch()} />;
+  const items = list.data!.items;
+  return (
+    <div className="stack">
+      <p className="page-sub">{a.intro.training}</p>
+      {items.length === 0 ? <EmptyState icon={<GraduationCap size={22} />} title={a.noCourses} /> : (
+        <Card flush>
+          <ul className="wlist">
+            {items.map((c) => (
+              <li key={c.id} className="wrow-wrap">
+                <div className="wrow app-row" onClick={() => setOpen(open === c.id ? null : c.id)} aria-expanded={open === c.id}>
+                  <span className="app-level">{c.level ?? '–'}</span>
+                  <div className="wrow-who"><div className="wrow-name">{c.title}</div><div className="wrow-sub">{c.description}</div></div>
+                  <div className="wrow-stage">{c.mode && <span className="wrow-tag">{a.modes[c.mode] || c.mode}</span>}</div>
+                  <div className="wrow-aside"><Badge tone={c.openClassCount ? 'success' : 'neutral'}>{a.openClasses(c.openClassCount)}</Badge></div>
+                  <div />
+                </div>
+                {open === c.id && <CourseClasses id={c.id} />}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function CourseClasses({ id }: { id: string }) {
+  const a = useAppT();
+  const { lang } = useT();
+  const q = useQuery({ queryKey: ['app', 'training', id], queryFn: () => api.get<TrainingDetail>(`/api/app/training/${id}`) });
+  const [cls, setCls] = useState<TrainingClass | null>(null);
+  if (q.isLoading) return <div className="app-classes"><Skeleton lines={2} /></div>;
+  if (q.error) return <div className="app-classes"><AppError error={q.error} /></div>;
+  const classes = q.data!.classes;
+  return (
+    <div className="app-classes">
+      {classes.length === 0 ? <p className="muted small">{a.noClasses}</p> : classes.map((k) => (
+        <button key={k.id} className="app-class" onClick={() => setCls(k)}>
+          <span className="app-class-main"><b>{k.name}</b><small className="muted">{[k.teacherName && `${a.teacher}: ${k.teacherName}`, k.startsOn && `${a.starts} ${shortDate(k.startsOn, lang)}`].filter(Boolean).join(' · ')}</small></span>
+          <span className="app-class-seats">
+            {k.seats ? <Progress value={k.seatsTaken} total={k.seats} tone={k.seatsTaken >= k.seats ? 'warning' : 'brand'} label={a.seatsOf(k.seatsTaken, k.seats)} /> : null}
+            <small>{a.seatsOf(k.seatsTaken, k.seats)}</small>
+          </span>
+          <Badge tone={CLASS_TONE[k.status] || 'neutral'}>{a.classStatus[k.status] || k.status}</Badge>
+        </button>
+      ))}
+      {cls && <ClassRoster cls={cls} onClose={() => setCls(null)} />}
+    </div>
+  );
+}
+
+function ClassRoster({ cls, onClose }: { cls: TrainingClass; onClose: () => void }) {
+  const a = useAppT();
+  const { lang } = useT();
+  const q = useQuery({ queryKey: ['app', 'roster', cls.id], queryFn: () => api.get<Page<TrainingEnrollment>>(`/api/app/training/classes/${cls.id}/enrollments`) });
+  return (
+    <Modal title={cls.name} onClose={onClose}>
+      <div className="stack">
+        <div className="form-label">{a.whoIsIn} · {a.seatsOf(cls.seatsTaken, cls.seats)}</div>
+        {q.isLoading ? <Skeleton lines={3} /> : q.error ? <AppError error={q.error} /> : q.data!.items.length === 0 ? <p className="muted">{a.nobodyYet}</p> : (
+          <ul className="app-packages">
+            {q.data!.items.map((e) => (
+              <li key={e.accountId}>
+                <span><b>{e.fullName}</b> <small className="muted">· {shortDate(e.enrolledAt, lang)}</small></span>
+                <Badge tone={e.status === 'active' ? 'success' : e.status === 'pending' ? 'warning' : 'neutral'}>{a.enrollStatus[e.status] || e.status}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Modal>
   );
 }
 

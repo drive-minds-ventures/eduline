@@ -3,6 +3,7 @@
 // App students are linked to the demo Bitrix24 contacts, so student cards show the app side too.
 import { Hono } from 'hono';
 import type {
+  TrainingCourseDetail, TrainingEnrollment,
   AppAnnouncement, AppPackage, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent,
 } from '../../shared/appapi';
 import { demoPortal, type FakeBitrix } from '../bitrix/fake';
@@ -22,6 +23,8 @@ export class FakeApp {
   schools: (AppSchool & { published: boolean })[] = [];
   conversations: (Omit<AppConversation, 'studentName' | 'bitrixContactId' | 'lastMessage' | 'unread'> & { readAt: string | null; createdAt: string })[] = [];
   messages: AppMessage[] = [];
+  training: TrainingCourseDetail[] = [];
+  enrollments = new Map<string, TrainingEnrollment[]>();
   /** Routes that answer 501, to test the "not built yet" screens. */
   notBuilt = new Set<string>();
   calls: string[] = [];
@@ -93,6 +96,36 @@ export class FakeApp {
       group: (['academy', 'language', 'higher'] as const)[i], packageId: null, applyFrom: 'mn', degree: 'ba', bitrixStatus: status,
       bitrixContactId: null, bitrixDealId: null, bitrixError: error, bitrixLinkedAt: null, contractSignedAt: null, createdAt: iso(i * 3600_000), lastSeenAt: iso(i * 600_000), devices: 1,
     }));
+
+    // Training centre: Korean levels 1–6 (pipeline C3 / SPA 1038 in Bitrix24), each with a class or two
+    const teachers = ['Ким Сүжин', 'Б. Отгонбаяр', 'Пак Минхо'];
+    for (let lvl = 1; lvl <= 6; lvl++) {
+      const courseId = uuid();
+      const classes = Array.from({ length: lvl <= 2 ? 2 : 1 }, (_, k) => {
+        const seats = 12;
+        const taken = Math.min(seats, (lvl * 5 + k * 4) % 14);
+        const status = (taken >= seats ? 'full' : lvl >= 5 ? 'in_progress' : 'open') as 'full' | 'in_progress' | 'open';
+        return {
+          id: uuid(), courseId, name: `${lvl}-р түвшин · ${k ? 'орой' : 'өглөө'}`, startsOn: new Date(Date.now() + (lvl * 7 - 30) * DAY).toISOString().slice(0, 10),
+          schedule: { days: k ? ['Tue', 'Thu'] : ['Mon', 'Wed', 'Fri'], time: k ? '18:30' : '09:00' }, seats, seatsTaken: taken, status,
+          teacherName: teachers[(lvl + k) % 3], enrollmentStatus: null,
+        };
+      });
+      this.training.push({
+        id: courseId, levelCode: `KR${lvl}`, title: `Солонгос хэл ${lvl}-р түвшин`, level: lvl,
+        description: lvl <= 2 ? 'Анхан шат: үсэг, энгийн яриа' : lvl <= 4 ? 'Дунд шат: TOPIK I–II бэлтгэл' : 'Ахисан шат: TOPIK II, их сургуульд бэлтгэх',
+        mode: lvl === 6 ? 'online' : 'offline',
+        steps: Array.from({ length: 4 }, (_, k) => ({ id: uuid(), stepOrder: k + 1, title: `${k + 1}-р бүлэг`, description: '', completed: false })),
+        classes,
+      });
+      for (const cl of classes) {
+        this.enrollments.set(cl.id, Array.from({ length: cl.seatsTaken }, (_, k) => {
+          const st = this.students[(lvl * 3 + k) % Math.max(1, this.students.length)];
+          return { accountId: st?.id || uuid(), fullName: st ? `${st.lastName} ${st.firstName}` : `Сурагч ${k + 1}`, bitrixContactId: st?.bitrixContactId ?? null,
+            status: k === 0 && cl.status === 'open' ? 'pending' : 'active', enrolledAt: iso((k + 1) * DAY) };
+        }));
+      }
+    }
 
     // Chats with some of them
     const lines = ['Сайн байна уу, визний материалд юу хэрэгтэй вэ?', 'Паспортын хуулбар, зураг 2 ширхэг, банкны тодорхойлолт.', 'Баярлалаа! Банкны тодорхойлолт хэдэн төгрөгтэй байх ёстой вэ?'];
@@ -243,6 +276,19 @@ export class FakeApp {
       const b = await c.req.json<Partial<AppSchool>>();
       for (const k of ['name', 'city', 'kind', 'hasScholarship', 'hasDorm', 'published'] as const) if (b[k] !== undefined) (s as any)[k] = b[k];
       return c.json(s);
+    });
+
+    // Training centre: the course list and detail are the app's own routes; enrollments are an admin route
+    a.get('/v1/training/courses', (c) => c.json({ items: this.training.map(({ steps, classes, ...x }) => ({
+      ...x, stepCount: steps.length, openClassCount: classes.filter((k) => k.status === 'open').length,
+    })) }));
+    a.get('/v1/training/courses/:id', (c) => {
+      const x = this.training.find((t) => t.id === c.req.param('id'));
+      return x ? c.json(x) : c.json(err('not_found'), 404);
+    });
+    a.get(`${admin}/training/classes/:id/enrollments`, (c) => {
+      const list = this.enrollments.get(c.req.param('id'));
+      return list ? c.json({ items: list }) : c.json(err('not_found'), 404);
     });
 
     // Chat

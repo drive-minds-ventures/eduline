@@ -114,6 +114,30 @@ describe('content and notifications', () => {
   });
 });
 
+describe('training centre', () => {
+  it('admins and Сургалт managers see courses, classes and rosters; other managers do not', async () => {
+    const surgalt = await person('t@example.com', 'surgalt', 'manager', 43);
+    const d4 = await person('d@example.com', 'd4mn', 'manager', 13);
+    expect((await json(await req('/api/app/access', {}, surgalt))).body.training).toBe(true);
+    expect((await req('/api/app/training', {}, d4)).status).toBe(403);
+    const list = await json(await req('/api/app/training', {}, surgalt));
+    expect(list.body.items).toHaveLength(6);
+    expect(list.body.items[0]).toMatchObject({ level: 1, stepCount: 4 });
+    const detail = await json(await req(`/api/app/training/${list.body.items[0].id}`, {}, surgalt));
+    const cls = detail.body.classes[0];
+    const roster = await json(await req(`/api/app/training/classes/${cls.id}/enrollments`, {}, surgalt));
+    expect(roster.body.items).toHaveLength(cls.seatsTaken);
+  });
+
+  it('class rosters say "not built yet" while the API route is a placeholder', async () => {
+    backend.notBuilt.add('/admin/v1/training');
+    const list = await json(await req('/api/app/training'));
+    const detail = await json(await req(`/api/app/training/${list.body.items[0].id}`));
+    const r = await json(await req(`/api/app/training/classes/${detail.body.classes[0].id}/enrollments`));
+    expect(r).toMatchObject({ status: 501, body: { error: 'app_not_ready' } });
+  });
+});
+
 describe('when the app server is not ready', () => {
   it('a route the backend hasn’t built answers app_not_ready with its owner', async () => {
     backend.notBuilt.add('/admin/v1/posts');

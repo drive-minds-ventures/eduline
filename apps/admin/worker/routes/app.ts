@@ -7,7 +7,7 @@ import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { appAccess, canEdit, canRead } from '../../shared/perms';
 import type {
-  AnnouncementInput, AppAnnouncement, AppConversation, AppGroup, AppLink, AppMessage, AppPost, AppSchool, AppStudent, Page, PostInput,
+  AnnouncementInput, TrainingCourse, TrainingDetail, TrainingEnrollment, AppAnnouncement, AppConversation, AppGroup, AppLink, AppMessage, AppPost, AppSchool, AppStudent, Page, PostInput,
 } from '../../shared/appapi';
 import { AppApiError, appCall, appGet, appStatus, appConfigured, type Actor } from '../appapi/client';
 import { bx, isDemo } from '../bitrix/client';
@@ -251,4 +251,21 @@ appRoutes.patch('/schools/:id', async (c) => {
   const s = await appCall<AppSchool>(c.env, 'PATCH', `/admin/v1/schools/${encodeURIComponent(c.req.param('id'))}`, { body: b, actor: actor(c) });
   await log(c, 'app.school.update', s.name || c.req.param('id'), b);
   return c.json(s);
+});
+
+/* ───────────── Training centre (Сургалтын төв) ───────────── */
+
+appRoutes.get('/training', async (c) => {
+  need(c, 'training');
+  return c.json(await appGet<Page<TrainingCourse>>(c.env, '/v1/training/courses'));
+});
+
+appRoutes.get('/training/:id', async (c) => {
+  need(c, 'training');
+  return c.json(await appGet<TrainingDetail>(c.env, `/v1/training/courses/${encodeURIComponent(c.req.param('id'))}`));
+});
+
+appRoutes.get('/training/classes/:id/enrollments', async (c) => {
+  need(c, 'training');
+  return c.json(await appGet<Page<TrainingEnrollment>>(c.env, `/admin/v1/training/classes/${encodeURIComponent(c.req.param('id'))}/enrollments`));
 });

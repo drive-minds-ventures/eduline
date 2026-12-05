@@ -31,7 +31,7 @@ Everyone works in a **team workspace** (switch it at the top of the sidebar if y
 | KT phones | **Дугаар** | New number requests with **Төлсөн / Төлөөгүй**; Төлсөн asks for the Korean number and the connection fee (and optionally the carrier), which Bitrix24 puts in its e-mail to the student |
 | Customer Center | **Шинэ хүсэлт** | New calls and chats with one-click routing to **D2 / D4 / KR** or **Мэдээлэл өгсөн** |
 
-**The mobile app (Апп).** Managers and admins get an **Апп** page in the sidebar: *Хэрэглэгчид* (who signed up in the app and whether they are linked to their Bitrix24 card, with **Дахин холбох** when the link failed), *Чат* (every student's in-app chat), *Мэдээ* (news, blog and KT posts: write a draft, then **Нийтлэх**), *Мэдэгдэл* (a push notification to chosen groups, with a confirm step because it can't be taken back) and, for admins, *Сургууль* (show or hide schools in the app) and *Бүлэг, багц* (the groups and packages students pick when they sign up). Consultants don't get the page: on their own students' cards an **Апп** tab (with a green dot when the student uses the app) shows the app account and the chat, so they answer students where they already work. Parts the backend hasn't built yet show "not built yet" with the owner's name instead of an error; demo mode has a made-up app server so every screen can be tried now. Who may use what is `appAccess()` in `shared/perms.ts`.
+**The mobile app (Апп).** Managers and admins get an **Апп** page in the sidebar: *Хэрэглэгчид* (who signed up in the app and whether they are linked to their Bitrix24 card, with **Дахин холбох** when the link failed), *Чат* (every student's in-app chat), *Мэдээ* (news, blog and KT posts: write a draft, then **Нийтлэх**), *Мэдэгдэл* (a push notification to chosen groups, with a confirm step because it can't be taken back), *Сургалт* (for admins and the Сургалт team's managers: the training centre's courses by level, each class's seats, and who is in a class) and, for admins, *Сургууль* (show or hide schools in the app) and *Бүлэг, багц* (the groups and packages students pick when they sign up). Consultants don't get the page: on their own students' cards an **Апп** tab (with a green dot when the student uses the app) shows the app account and the chat, so they answer students where they already work. Parts the backend hasn't built yet show "not built yet" with the owner's name instead of an error; demo mode has a made-up app server so every screen can be tried now. Who may use what is `appAccess()` in `shared/perms.ts`.
 
 **Every home starts warm.** A greeting on the team's own clock (Seoul for D2 Солонгос and its accountant, Ulaanbaatar for everyone else) over a soft gradient that follows the time of day, a rotating line of thanks (now and then a student's words: replace the example quotes in `web/i18n.tsx` `cheerQuotes` with real ones), a full-width Seoul scene (N Seoul Tower, the skyline, the Han River and a riverside walkway) that follows the time of day (morning, afternoon, sunset, night) with trees that follow the season (`web/components/SeoulScene.tsx`), a gentle "you helped N students move forward this week" (never a ranking; managers see their team's total), and **This week's wins**: first name → university, flag and milestone. Milestones (contract confirmed, admitted, visa, departed, a Сургалт level finished) are listed in `shared/milestones.ts`; moving a student to one plays a short, silent confetti burst once. Motion switches off for anyone who prefers reduced motion.
 
@@ -97,15 +97,7 @@ npm test            # permissions, required fields, stage moves, view-as, test s
 npm run typecheck
 ```
 
-- Interactive docs: http://localhost:8080/docs. Contract: `backend/api/openapi.yaml`.
-- **Use the shared client, `@eduline/api` (`packages/api`):** login, token refresh, `ApiError`, and types
-  generated from the contract (`Profile`, `StaffMe`, …). To use it, add `"apps/admin"` to `workspaces` in the
-  root `package.json`, add `"@eduline/api": "*"` to this app's dependencies, and run `npm install` at the repo root.
-  The browser storage example is in `packages/api/README.md`.
-- Every endpoint: `cd backend && make routes`. Routes not built yet answer **501** with the owner's name, so you
-  can build screens against the real URLs now.
-- Errors are always `{"error": {"code": "...", "message": "..."}}`.
-- All staff endpoints live under **`/admin/v1/...`** and need a staff account. Student endpoints are under `/v1/...`.
+## Put it online (one-time setup)
 
 Run these from `apps/admin`. Steps 1–2 create the database and cache, 3 locks the site, 4–6 connect Bitrix24, 7 connects the app backend.
 
@@ -199,6 +191,8 @@ npx wrangler secret put APP_API_PASSWORD
 The Worker calls the API server-to-server, so the API's `CORS_ORIGINS` doesn't need the dashboard's address. While `DEMO` is `"1"` and `APP_API_URL` is empty, the made-up app server is used.
 
 The API routes the dashboard calls, and the shapes it expects for the ones not built yet, are in [`docs/app-backend-api.md`](./docs/app-backend-api.md).
+
+**Shared API types.** Types the API contract already describes (`StaffMe`, `TrainingCourse`, `TrainingClass`…) come from `@eduline/api` (`packages/api`, generated from `backend/api/openapi.yaml`); `tsconfig.json`, `vite.config.ts` and `vitest.config.ts` point that name at `../../packages/api/src/types.ts`. Only the types are used, so nothing from the package is bundled and this app stays out of the root npm workspace (its own `package-lock.json`, its own Cloudflare build). The package's fetch client isn't used here on purpose: it keeps one refresh token per browser or phone, and refresh tokens are single-use, so several Worker instances sharing one would sign each other out. `worker/appapi/client.ts` signs in its own way instead. When a route the dashboard uses gets a schema in `openapi.yaml`, run `npm run api:generate` at the repo root and switch its type in `shared/appapi.ts` to the generated one.
 
 ### Check
 

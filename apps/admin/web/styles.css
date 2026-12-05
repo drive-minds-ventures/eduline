@@ -1683,7 +1683,19 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .app-packages { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
 .app-packages li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 
+
+.app-level { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--brand-50); color: var(--brand); font-weight: 700; }
+.app-classes { display: grid; gap: 8px; padding: 0 20px 14px 72px; }
+.app-class { display: grid; grid-template-columns: minmax(0, 1fr) 180px auto; align-items: center; gap: 14px; width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font: inherit; text-align: left; cursor: pointer; }
+.app-class:hover { background: var(--surface-2); }
+.app-class-main { display: grid; min-width: 0; }
+.app-class-seats { display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
+.app-class-seats small { color: var(--text-3); }
+
 @media (max-width: 760px) {
+  .app-classes { padding-left: 20px; }
+  .app-class { grid-template-columns: 1fr auto; }
+  .app-class-seats { display: none; }
   .app-chat { grid-template-columns: 1fr; }
   .app-convs { border-right: 0; border-bottom: 1px solid var(--border); max-height: 240px; }
   .wrow.app-row { grid-template-columns: 32px 1fr auto; }
