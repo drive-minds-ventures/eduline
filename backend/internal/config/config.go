@@ -27,6 +27,18 @@ type Config struct {
 	BitrixCacheTTL    time.Duration
 	BitrixWriteEnable bool // false = never create contacts/deals (safe default outside prod)
 
+	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
+	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
+	// The same sign-in lets the dashboard make changes as that person. Tokens are sealed with CRMTokenKey.
+	BitrixPortalURL     string // https://eduline.bitrix24.com
+	BitrixClientID      string
+	BitrixClientSecret  string
+	BitrixOAuthTokenURL string // https://oauth.bitrix.info/oauth/token/ (tests point it elsewhere)
+	CRMTokenKey         string // base64url, 32 bytes: openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
+	PublicURL           string // this API's public address, e.g. https://api.eduline.mn
+	AdminPath           string // where the dashboard is served; sign-in returns here ("/admin")
+	StaffPasswordLogin  bool   // e-mail + password staff sign-in (dev and demo only; never in prod)
+
 	// S3-compatible storage (R2, S3…; off while S3_ENDPOINT is empty).
 	S3Endpoint  string
 	S3Region    string
@@ -50,34 +62,42 @@ type Config struct {
 
 func Load() (Config, error) {
 	c := Config{
-		Env:               get("APP_ENV", "dev"),
-		Addr:              get("ADDR", ":8080"),
-		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		JWTSecret:         os.Getenv("AUTH_JWT_SECRET"),
-		JWTIssuer:         get("AUTH_JWT_ISSUER", "eduline"),
-		JWTAudience:       get("AUTH_JWT_AUDIENCE", "eduline-app"),
-		MailDriver:        get("MAIL_DRIVER", "log"),
-		MailFrom:          get("MAIL_FROM", "no-reply@eduline.mn"),
-		BitrixWebhookURL:  os.Getenv("BITRIX_WEBHOOK_URL"),
-		BitrixAppToken:    os.Getenv("BITRIX_APP_TOKEN"),
-		BitrixRatePerSec:  getFloat("BITRIX_RATE_PER_SEC", 2),
-		BitrixCacheTTL:    getDuration("BITRIX_CACHE_TTL", 60*time.Second),
-		BitrixWriteEnable: get("BITRIX_WRITE_ENABLED", "false") == "true",
-		S3Endpoint:        os.Getenv("S3_ENDPOINT"),
-		S3Region:          get("S3_REGION", "ap-northeast-1"),
-		S3Bucket:          get("S3_BUCKET", "eduline"),
-		S3AccessKey:       os.Getenv("S3_ACCESS_KEY"),
-		S3SecretKey:       os.Getenv("S3_SECRET_KEY"),
-		S3UseSSL:          get("S3_USE_SSL", "true") == "true",
-		PushDriver:        get("PUSH_DRIVER", "log"),
-		ExpoPushToken:     os.Getenv("EXPO_ACCESS_TOKEN"),
-		SentryDSN:         os.Getenv("SENTRY_DSN"),
-		CORSOrigins:       split(get("CORS_ORIGINS", "*")),
-		WorkerInline:      get("WORKER_INLINE", "true") == "true",
-		MigrateOnStart:    get("MIGRATE_ON_START", "false") == "true",
-		SeedDemo:          get("SEED_DEMO", "false") == "true",
-		DevToolsEnabled:   get("DEV_TOOLS_ENABLED", "false") == "true",
+		Env:                 get("APP_ENV", "dev"),
+		Addr:                get("ADDR", ":8080"),
+		DatabaseURL:         os.Getenv("DATABASE_URL"),
+		JWTSecret:           os.Getenv("AUTH_JWT_SECRET"),
+		JWTIssuer:           get("AUTH_JWT_ISSUER", "eduline"),
+		JWTAudience:         get("AUTH_JWT_AUDIENCE", "eduline-app"),
+		MailDriver:          get("MAIL_DRIVER", "log"),
+		MailFrom:            get("MAIL_FROM", "no-reply@eduline.mn"),
+		BitrixWebhookURL:    os.Getenv("BITRIX_WEBHOOK_URL"),
+		BitrixAppToken:      os.Getenv("BITRIX_APP_TOKEN"),
+		BitrixRatePerSec:    getFloat("BITRIX_RATE_PER_SEC", 2),
+		BitrixCacheTTL:      getDuration("BITRIX_CACHE_TTL", 60*time.Second),
+		BitrixWriteEnable:   get("BITRIX_WRITE_ENABLED", "false") == "true",
+		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
+		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
+		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
+		BitrixOAuthTokenURL: get("BITRIX_OAUTH_TOKEN_URL", "https://oauth.bitrix.info/oauth/token/"),
+		CRMTokenKey:         os.Getenv("CRM_TOKEN_KEY"),
+		PublicURL:           strings.TrimRight(get("PUBLIC_URL", "http://localhost:8080"), "/"),
+		AdminPath:           get("ADMIN_PATH", "/admin"),
+		S3Endpoint:          os.Getenv("S3_ENDPOINT"),
+		S3Region:            get("S3_REGION", "ap-northeast-1"),
+		S3Bucket:            get("S3_BUCKET", "eduline"),
+		S3AccessKey:         os.Getenv("S3_ACCESS_KEY"),
+		S3SecretKey:         os.Getenv("S3_SECRET_KEY"),
+		S3UseSSL:            get("S3_USE_SSL", "true") == "true",
+		PushDriver:          get("PUSH_DRIVER", "log"),
+		ExpoPushToken:       os.Getenv("EXPO_ACCESS_TOKEN"),
+		SentryDSN:           os.Getenv("SENTRY_DSN"),
+		CORSOrigins:         split(get("CORS_ORIGINS", "*")),
+		WorkerInline:        get("WORKER_INLINE", "true") == "true",
+		MigrateOnStart:      get("MIGRATE_ON_START", "false") == "true",
+		SeedDemo:            get("SEED_DEMO", "false") == "true",
+		DevToolsEnabled:     get("DEV_TOOLS_ENABLED", "false") == "true",
 	}
+	c.StaffPasswordLogin = !c.IsProd() && get("STAFF_PASSWORD_LOGIN", "true") == "true"
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}

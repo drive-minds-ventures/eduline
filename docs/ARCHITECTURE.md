@@ -28,7 +28,7 @@
 |---|---|---|
 | Server | Go modular monolith (`backend/`) | One deployable, one DB, module packages with owners. Split later only if a module needs it |
 | Database | Postgres 17, schema `app` | Local Docker for now; production host is still open (any managed Postgres works). Only the API connects to it |
-| Auth | Our own, in `modules/authn` | bcrypt passwords; 15-min HS256 access JWT + 30-day single-use refresh token (stored hashed; reuse revokes the sign-in); 6-digit reset codes (hashed, 15 min, 5 tries). Roles live in our tables, not in the token |
+| Auth | Our own, in `modules/authn` | bcrypt passwords; 15-min HS256 access JWT + 30-day single-use refresh token (stored hashed; reuse revokes the sign-in); 6-digit reset codes (hashed, 15 min, 5 tries). Roles live in our tables, not in the token. Staff sign in to the dashboard with Bitrix24 (OAuth, local application) into httpOnly cookies; e-mail + password staff sign-in exists only outside prod |
 | Bitrix | Server code only: the API (writes off by default, `BITRIX_WRITE_ENABLED`) and the staff dashboard's Worker, which is the staff's Bitrix24 interface | Robots fire on writes. API field allowlist in `internal/bitrix/fields.go`; the dashboard checks Bitrix24 roles and triggers (`apps/admin/shared/perms.ts`, `process.ts`). Both share the portal's ~2 req/s limit |
 | Background work | Postgres job table (`app.jobs`, SKIP LOCKED) | Retries without Redis. Bitrix events, Bitrix link, push, deletion |
 | Push | Expo Push Service | The app is Expo; EAS holds the APNs key and FCM credentials |
@@ -74,7 +74,7 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 | 5 Journey | `journey` | Bel | `/application-status` (ported), Bitrix event → notification | `/journey` from `app.stage_maps`, per-school `/applications` (SPA), stage-map admin |
 | Schools | `schools` | Cyber | Search + filters, detail | Admin editor, media, data import |
 | 6 Content | `content` | Murun | Feed + post with group/KT visibility | Admin editor, cover URLs |
-| 7 Admin | `staff` + `apps/admin` | Cyber | `/admin/v1/me`, presigned uploads; dashboard imported with app admin screens (users, chat, posts, notifications, schools, groups) | `/admin/v1` handlers the dashboard calls (see `apps/admin/docs/app-backend-api.md`), staff CRUD, audit (read `X-Eduline-Actor`), Bitrix24 staff sign-in |
+| 7 Admin | `staff` + `apps/admin` | Cyber | `/admin/v1/me` (with dashboard teams and role), staff list/add/edit, audit log, presigned uploads; staff sign-in with Bitrix24 (`authn/staffweb.go`, cookies; tokens sealed in `app.crm_bitrix_tokens`); `app.crm_*` tables for the dashboard's own data; dashboard imported with app admin screens | Moving the dashboard's Worker into the API (plan: phases 2–5 — Bitrix24 reads, writes and flows, the React app on `/admin/v1`, switch-over), `/admin/v1` handlers the dashboard calls (see `apps/admin/docs/app-backend-api.md`) |
 | 8 Notifications | `notifications` | Bel | Devices, inbox, `Notify()` send service + push log | Announcements, receipts, app tap routing |
 | 9 Training centre | `training` | Tushig | Tables + route placeholders | Scope first |
 | 10 Chat | `chat` | Myangaa | Student conversation, messages, WebSocket, offline push | Staff inbox, assignment, attachments |

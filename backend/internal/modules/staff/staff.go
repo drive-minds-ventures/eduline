@@ -3,6 +3,10 @@
 //
 // Staff sign in with the same identity provider as students; what makes them staff is a row in
 // app.staff_members (created by an admin, or `eduline grant-staff <email> <role>` for the first one).
+// The dashboard signs in with cookies (authn/staffweb.go).
+//
+// Each staff member has two roles: role (app admin: admin | consultant | editor | viewer) and
+// dashboard_role with teams (Bitrix24 records: staff | accountant | manager | admin, see apps/admin/shared/teams.ts).
 package staff
 
 import (
@@ -33,16 +37,20 @@ func (m *Module) AdminRoutes(r chi.Router) {
 	r.With(auth.RequireStaff(auth.RoleConsultant)).Post("/students/{id}/relink", httpx.NotImplemented("Cyber")) // re-run Bitrix matching, confirm contact
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleAdmin))
-		r.Get("/staff", httpx.NotImplemented("Cyber"))
-		r.Post("/staff", httpx.NotImplemented("Cyber"))
-		r.Patch("/staff/{accountID}", httpx.NotImplemented("Cyber"))
-		r.Get("/audit", httpx.NotImplemented("Cyber"))
+		r.Get("/staff", httpx.H(m.listStaff))
+		r.Post("/staff", httpx.H(m.saveStaff))
+		r.Patch("/staff/{accountID}", httpx.H(m.patchStaff))
+		r.Get("/audit", httpx.H(m.listAudit))
 	})
 }
 
 func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	return httpx.OK(w, map[string]any{"id": p.AccountID, "email": p.Email, "role": p.StaffRole})
+	member, err := m.load(r.Context(), p.AccountID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, member)
 }
 
 // POST /v1/uploads {"scope":"students|chat","filename":"passport.pdf"} → {key, url}
