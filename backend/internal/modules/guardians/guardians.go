@@ -34,16 +34,16 @@ func (m *Module) Routes(r chi.Router) {
 	// Student manages their guardians.
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
-		r.Get("/me/guardians", httpx.NotImplemented("Murun"))
-		r.Post("/me/guardians", httpx.NotImplemented("Murun")) // pick one or both parents; sends an invite (SMS/link)
-		r.Delete("/me/guardians/{id}", httpx.NotImplemented("Murun"))
+		r.Get("/me/guardians", httpx.H(m.myGuardians))
+		r.Post("/me/guardians", httpx.H(m.inviteGuardian)) // one-time invite code (no SMS sender yet)
+		r.Delete("/me/guardians/{id}", httpx.H(m.removeGuardian))
 	})
-	// Guardian sign-up: accept an invite (creates accounts.kind = 'guardian').
-	r.Post("/guardian/accept", httpx.NotImplemented("Murun"))
+	// Guardian sign-up: sign up as usual, then accept the invite (the account becomes kind = 'guardian').
+	r.Post("/guardian/accept", httpx.H(m.acceptInvite))
 	// Guardian read-only view.
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindGuardian))
-		r.Get("/guardian/children", httpx.NotImplemented("Murun"))
+		r.Get("/guardian/children", httpx.H(m.myChildren))
 		r.Get("/guardian/children/{studentID}/status", httpx.H(m.childStatus))
 	})
 }
@@ -51,7 +51,7 @@ func (m *Module) Routes(r chi.Router) {
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleConsultant))
-		r.Get("/students/{id}/guardians", httpx.NotImplemented("Murun"))
+		r.Get("/students/{id}/guardians", httpx.H(m.studentGuardians))
 		r.Patch("/guardians/{id}", httpx.NotImplemented("Murun")) // consultant edits → Bitrix company
 	})
 }

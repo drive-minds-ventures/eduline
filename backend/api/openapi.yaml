@@ -141,6 +141,47 @@ components:
         action: { type: string, description: "e.g. staff.add, staff.update, update, stage, note" }
         target: { type: string, description: "e.g. staff:<accountId>, crm:<entityTypeId>:<itemId>" }
         data: { type: object, additionalProperties: true }
+    GuardianLink:
+      type: object
+      description: One guardian of a student (Module 2).
+      required: [id, relation, fullName, phone, email, status, hasAccount, inviteExpiresAt, acceptedAt, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        relation: { type: string, enum: [mother, father, other] }
+        fullName: { type: string }
+        phone: { type: string, description: "+<8–15 digits>" }
+        email: { type: [string, 'null'] }
+        status: { type: string, enum: [invited, active, revoked] }
+        hasAccount: { type: boolean, description: the guardian accepted with their own account }
+        inviteExpiresAt: { type: [string, 'null'], format: date-time, description: set while invited }
+        acceptedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    GuardianInvite:
+      description: A guardian link with its one-time invite code. The code is only shown in this response.
+      allOf:
+        - { $ref: '#/components/schemas/GuardianLink' }
+        - type: object
+          required: [inviteCode]
+          properties:
+            inviteCode: { type: string, description: "XXXX-XXXX, valid 7 days, one use", example: K7QM-2XPA }
+    GuardianLinkInput:
+      type: object
+      required: [relation, fullName, phone]
+      properties:
+        relation: { type: string, enum: [mother, father, other] }
+        fullName: { type: string, maxLength: 80 }
+        phone: { type: string, description: "+97699112233, or 8 digits for a Mongolian number" }
+        email: { type: string }
+    GuardianChild:
+      type: object
+      required: [studentId, firstName, lastName, group, relation, acceptedAt]
+      properties:
+        studentId: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        group: { type: string }
+        relation: { type: string, enum: [mother, father, other] }
+        acceptedAt: { type: [string, 'null'], format: date-time }
     FeedItem:
       type: object
       required: [id, kind, title, summary, coverKey, coverUrl, publishedAt]
@@ -514,6 +555,51 @@ paths:
       responses:
         '200': { description: Post, content: { application/json: { schema: { $ref: '#/components/schemas/Post' } } } }
         '404': { description: no such post, or not visible to the caller }
+  /v1/me/guardians:
+    get:
+      summary: The caller's invited and active guardians (student)
+      tags: [guardians]
+      responses:
+        '200':
+          description: Guardians
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/GuardianLink' } } } } } }
+        '403': { description: student accounts only }
+    post:
+      summary: Invite a parent or guardian (student). Returns a one-time code for the student to pass on (no SMS yet). Inviting the same phone again replaces the code.
+      tags: [guardians]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianLinkInput' } } } }
+      responses:
+        '201': { description: Invited, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianInvite' } } } }
+        '400': { description: bad relation, name, invalid_phone or invalid_email }
+        '409': { description: profile_required, too_many_guardians (3) or already_linked }
+  /v1/me/guardians/{id}:
+    delete:
+      summary: Remove a guardian or cancel the invite (student). The guardian loses access.
+      tags: [guardians]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Removed }
+        '404': { description: not one of the caller's guardians }
+  /v1/guardian/accept:
+    post:
+      summary: Accept an invite with its code, after signing up. An account with no student profile becomes a guardian.
+      tags: [guardians]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, description: case and dashes don't matter } } } } }
+      responses:
+        '200': { description: Linked, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianChild' } } } }
+        '400': { description: invalid_code (wrong, used or expired) }
+        '409': { description: student_account, staff_account or already_linked }
+  /v1/guardian/children:
+    get:
+      summary: The students the caller is an active guardian of (guardian)
+      tags: [guardians]
+      responses:
+        '200':
+          description: Children
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/GuardianChild' } } } } } }
+        '403': { description: guardian accounts only }
   /v1/devices:
     put:
       summary: Register an Expo push token for the caller
@@ -656,6 +742,15 @@ paths:
         '200':
           description: Entries
           content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } } } } } }
+  /admin/v1/students/{id}/guardians:
+    get:
+      summary: Every guardian link of a student, removed ones too (consultant)
+      tags: [admin, guardians]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          description: Guardians
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/GuardianLink' } } } } } }
   /admin/v1/posts:
     get:
       summary: Every post for the editor, most recently changed first (editor)

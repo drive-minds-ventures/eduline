@@ -6,7 +6,7 @@
 //	eduline routes                     print every route (handy for the API docs)
 //	eduline devtoken <uuid> <email>    mint an access token for testing (not in prod)
 //	eduline grant-staff <email> <role> make an existing account staff (first admin)
-//	eduline seed-demo                  create the 3 demo students + training sample data (password demo1234; not in prod)
+//	eduline seed-demo                  create the 3 demo students, a demo guardian, training data and sample posts (password demo1234; not in prod)
 //	eduline seed-training              seed Korean language courses, classes, sessions, progress & attendance (not in prod)
 package main
 
@@ -270,7 +270,10 @@ func seedDemo(ctx context.Context, d *deps.Deps) error {
 		}
 		fmt.Printf("%-28s %s (%s)\n", u.email, id, u.group)
 	}
-	return seedTraining(ctx, d, string(hash))
+	if err := seedTraining(ctx, d, string(hash)); err != nil {
+		return err
+	}
+	return seedContent(ctx, d, string(hash))
 }
 
 // seedTraining seeds representative Korean language courses, steps, classes, sessions, attendance, and progress
