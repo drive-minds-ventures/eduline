@@ -26,10 +26,15 @@ type Store interface {
 type Options struct {
 	Endpoint, Region, Bucket, AccessKey, SecretKey string
 	UseSSL                                         bool
+	// PublicEndpoint is the host:port that apps and browsers reach the bucket on, when it differs from
+	// Endpoint (local Docker: the API talks to minio:9000, a phone to <your Mac's IP>:9000). Presigned
+	// URLs are signed for it. Empty = Endpoint.
+	PublicEndpoint string
 }
 
 type s3Store struct {
-	c      *minio.Client
+	c      *minio.Client // talks to the bucket
+	pc     *minio.Client // signs URLs for clients (= c unless PublicEndpoint is set)
 	bucket string
 }
 
@@ -55,11 +60,22 @@ func New(o Options) (Store, error) {
 	if err != nil {
 		slog.Warn("storage: bucket check failed; uploads may fail", "bucket", o.Bucket, "err", err)
 	}
-	return &s3Store{c: c, bucket: o.Bucket}, nil
+	pc := c
+	if o.PublicEndpoint != "" && o.PublicEndpoint != o.Endpoint {
+		// Signing is local: with Region set, minio-go doesn't call the public host to look the region up.
+		if pc, err = minio.New(o.PublicEndpoint, &minio.Options{
+			Creds:  credentials.NewStaticV4(o.AccessKey, o.SecretKey, ""),
+			Secure: o.UseSSL,
+			Region: o.Region,
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return &s3Store{c: c, pc: pc, bucket: o.Bucket}, nil
 }
 
 func (s *s3Store) PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	u, err := s.c.PresignedPutObject(ctx, s.bucket, key, ttl)
+	u, err := s.pc.PresignedPutObject(ctx, s.bucket, key, ttl)
 	if err != nil {
 		return "", err
 	}
@@ -67,7 +83,7 @@ func (s *s3Store) PresignPut(ctx context.Context, key string, ttl time.Duration)
 }
 
 func (s *s3Store) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	u, err := s.c.PresignedGetObject(ctx, s.bucket, key, ttl, url.Values{})
+	u, err := s.pc.PresignedGetObject(ctx, s.bucket, key, ttl, url.Values{})
 	if err != nil {
 		return "", err
 	}

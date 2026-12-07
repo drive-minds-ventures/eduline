@@ -63,6 +63,9 @@ on the computer running `expo start` (port 8080), so keep the phone on the **sam
 
 - Don't start the Docker `student` service at the same time: both use port 8081.
 - **iPhone:** Expo Go only opens projects when Expo Go and `npx expo login` use the same Expo account.
+- **Images (post covers) on the phone:** put `S3_PUBLIC_ENDPOINT=<your computer's Wi-Fi IP>:9000` in a `.env`
+  at the repo root (gitignored) and run `docker compose up -d backend` again. Otherwise image links point at
+  `localhost`, which only this computer reaches.
 - **Different networks:** `npx expo start --tunnel` tunnels the app but not the API; set `EXPO_PUBLIC_API_URL`
   in `apps/student/.env` to an API address the phone can reach.
 - **"Incompatible SDK" in Expo Go:** this project uses Expo SDK 58. Update Expo Go from the store.
