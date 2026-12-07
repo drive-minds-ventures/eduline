@@ -3,15 +3,11 @@
  * the mock fixtures later without touching screens.
  */
 import { academyCourses } from './mock/academy';
-import { latestNews } from './mock/home';
 import { languageSchools } from './mock/languageSchools';
 import { findProgram, findUniversity, loadUniversityDetail, uniFields, universities } from './universityData';
-import type { Group } from './types';
 
 type Query<T> = { data: T; isLoading: false };
 const ok = <T>(data: T): Query<T> => ({ data, isLoading: false });
-
-export const useLatestNews = (group: Group) => ok(group === 'academy' ? latestNews.academy : latestNews.default);
 
 /* Academy courses (M09, M12, M13) */
 export const useAcademyCourses = () => ok(academyCourses);

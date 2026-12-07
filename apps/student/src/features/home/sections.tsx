@@ -3,7 +3,9 @@ import { Building2, Calendar, ChartColumn, ChevronRight, Clock, Newspaper, Smart
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useAcademyCourses, useLanguageSchools, useLatestNews, useUniversities } from '@/data/hooks';
+import { useAcademyCourses, useLanguageSchools, useUniversities } from '@/data/hooks';
+import { useFeed } from '@/features/news/api';
+import { formatDate, kindMeta } from '@/features/news/components';
 import { koreanCities } from '@/data/mock/languageSchools';
 import type { User } from '@/data/types';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
@@ -36,16 +38,19 @@ export function HomeQuickActions({ user }: { user: User }) {
   );
 }
 
-export function NewsRow({ user }: { user: User }) {
-  const { data: news } = useLatestNews(user.group);
+/** Newest post from the feed (M40); opens the news list. Hidden until there is one. */
+export function NewsRow() {
+  const { items } = useFeed('', 1);
+  const news = items[0];
+  if (!news) return null;
   return (
-    <Card padding={14} onPress={() => openSoon('Мэдээ, зарлал')} style={styles.newsRow} accessibilityLabel={news.title}>
+    <Card padding={14} onPress={() => router.push('/news')} style={styles.newsRow} accessibilityLabel={news.title}>
       <IconTile icon={Newspaper} size={64} radius={12} iconSize={24} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text variant="small" color="textMuted">
-          Мэдээ · {news.date}
+          {kindMeta[news.kind].label} · {formatDate(news.publishedAt)}
         </Text>
-        <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
+        <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }} numberOfLines={2}>
           {news.title}
         </Text>
       </View>
@@ -189,7 +194,7 @@ export function AcademySections({ user }: { user: User }) {
 
       <TopikTestBanner />
 
-      <NewsRow user={user} />
+      <NewsRow />
     </>
   );
 }
@@ -239,7 +244,7 @@ export function LanguageSections({ user }: { user: User }) {
 
       <KtBanner />
 
-      <NewsRow user={user} />
+      <NewsRow />
     </>
   );
 }
@@ -283,6 +288,8 @@ export function HigherSections({ user }: { user: User }) {
       />
 
       <KtBanner />
+
+      <NewsRow />
     </>
   );
 }

@@ -269,9 +269,3 @@ export type UniField = {
   korea?: string;
   cat: FieldCategory;
 };
-
-export type NewsItem = {
-  id: string;
-  title: string;
-  date: string;
-};
