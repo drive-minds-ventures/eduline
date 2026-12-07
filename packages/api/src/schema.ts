@@ -982,6 +982,7 @@ export interface paths {
             parameters: {
                 query?: {
                     kind?: "blog" | "news" | "kt";
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -989,8 +990,57 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description {items} */
+                /** @description Published posts the caller may see, newest first */
                 200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["FeedItem"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/posts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One published post the caller may see */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Post */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Post"];
+                    };
+                };
+                /** @description no such post */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1753,6 +1803,217 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every post for the editor, most recently changed first (editor) */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "draft" | "published" | "archived";
+                    kind?: "blog" | "news" | "kt";
+                    limit?: number;
+                    /** @description nextCursor of the previous page */
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Posts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AdminPost"][];
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+                /** @description bad status or kind */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Write a new post; it starts as a draft (editor) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PostInput"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminPost"];
+                    };
+                };
+                /** @description missing or bad kind or title */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/posts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Archive a post (editor). It leaves the feed and stays in the editor; nothing is deleted. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Archived */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such post */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change a post (editor). Editing a published post changes it in the feed straight away. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PostInput"];
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminPost"];
+                    };
+                };
+                /** @description bad field */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such post */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/posts/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish a post to the feed (editor). A post published before keeps its first publication date. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Published */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminPost"];
+                    };
+                };
+                /** @description no such post */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1903,6 +2164,73 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+        };
+        FeedItem: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "blog" | "news" | "kt";
+            title: string;
+            summary: string;
+            coverKey: string | null;
+            /** Format: date-time */
+            publishedAt: string;
+        };
+        Post: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "blog" | "news" | "kt";
+            title: string;
+            summary: string;
+            /** @description markdown */
+            body: string;
+            coverKey: string | null;
+            /** Format: date-time */
+            publishedAt: string;
+        };
+        /** @description A post as staff see it in the editor (every status). */
+        AdminPost: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "blog" | "news" | "kt";
+            title: string;
+            summary: string;
+            /** @description markdown */
+            body: string;
+            coverKey: string | null;
+            /** @description empty = every group */
+            groupIds: string[];
+            /** @description only students with a signed contract see it (KT content) */
+            requiresContract: boolean;
+            /** @enum {string} */
+            status: "draft" | "published" | "archived";
+            /**
+             * Format: date-time
+             * @description first publication; kept when republished
+             */
+            publishedAt: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description POST needs kind and title; PATCH changes only the fields sent. */
+        PostInput: {
+            /** @enum {string} */
+            kind?: "blog" | "news" | "kt";
+            /** @description trimmed; can't be blank */
+            title?: string;
+            summary?: string;
+            /** @description markdown */
+            body?: string;
+            /** @description group ids (academy, language, higher); empty = every group */
+            groupIds?: string[];
+            requiresContract?: boolean;
+            /**
+             * @description PATCH only: draft unpublishes, archived hides. Publish with POST /admin/v1/posts/{id}/publish
+             * @enum {string}
+             */
+            status?: "draft" | "archived";
         };
         TrainingCourse: {
             /** Format: uuid */

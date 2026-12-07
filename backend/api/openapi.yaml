@@ -141,6 +141,54 @@ components:
         action: { type: string, description: "e.g. staff.add, staff.update, update, stage, note" }
         target: { type: string, description: "e.g. staff:<accountId>, crm:<entityTypeId>:<itemId>" }
         data: { type: object, additionalProperties: true }
+    FeedItem:
+      type: object
+      required: [id, kind, title, summary, coverKey, publishedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [blog, news, kt] }
+        title: { type: string }
+        summary: { type: string }
+        coverKey: { type: [string, 'null'] }
+        publishedAt: { type: string, format: date-time }
+    Post:
+      type: object
+      required: [id, kind, title, summary, body, coverKey, publishedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [blog, news, kt] }
+        title: { type: string }
+        summary: { type: string }
+        body: { type: string, description: markdown }
+        coverKey: { type: [string, 'null'] }
+        publishedAt: { type: string, format: date-time }
+    AdminPost:
+      type: object
+      description: A post as staff see it in the editor (every status).
+      required: [id, kind, title, summary, body, coverKey, groupIds, requiresContract, status, publishedAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [blog, news, kt] }
+        title: { type: string }
+        summary: { type: string }
+        body: { type: string, description: markdown }
+        coverKey: { type: [string, 'null'] }
+        groupIds: { type: array, items: { type: string }, description: empty = every group }
+        requiresContract: { type: boolean, description: only students with a signed contract see it (KT content) }
+        status: { type: string, enum: [draft, published, archived] }
+        publishedAt: { type: [string, 'null'], format: date-time, description: first publication; kept when republished }
+        updatedAt: { type: string, format: date-time }
+    PostInput:
+      type: object
+      description: POST needs kind and title; PATCH changes only the fields sent.
+      properties:
+        kind: { type: string, enum: [blog, news, kt] }
+        title: { type: string, maxLength: 200, description: trimmed; can't be blank }
+        summary: { type: string }
+        body: { type: string, description: markdown }
+        groupIds: { type: array, items: { type: string }, description: "group ids (academy, language, higher); empty = every group" }
+        requiresContract: { type: boolean }
+        status: { type: string, enum: [draft, archived], description: "PATCH only: draft unpublishes, archived hides. Publish with POST /admin/v1/posts/{id}/publish" }
     TrainingCourse:
       type: object
       required: [id, levelCode, title, level, description, mode, stepCount, openClassCount]
@@ -447,8 +495,21 @@ paths:
     get:
       summary: Blog/news/KT feed filtered by group and contract status
       tags: [content]
-      parameters: [{ name: kind, in: query, schema: { type: string, enum: [blog, news, kt] } }]
-      responses: { '200': { description: '{items}' } }
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [blog, news, kt] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: Published posts the caller may see, newest first
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/FeedItem' } } } } } }
+  /v1/posts/{id}:
+    get:
+      summary: One published post the caller may see
+      tags: [content]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Post, content: { application/json: { schema: { $ref: '#/components/schemas/Post' } } } }
+        '404': { description: no such post, or not visible to the caller }
   /v1/devices:
     put:
       summary: Register an Expo push token for the caller
@@ -591,3 +652,56 @@ paths:
         '200':
           description: Entries
           content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } } } } } }
+  /admin/v1/posts:
+    get:
+      summary: Every post for the editor, most recently changed first (editor)
+      tags: [admin, content]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [draft, published, archived] } }
+        - { name: kind, in: query, schema: { type: string, enum: [blog, news, kt] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        '200':
+          description: Posts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminPost' } }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { description: bad status or kind }
+    post:
+      summary: Write a new post; it starts as a draft (editor)
+      tags: [admin, content]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PostInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPost' } } } }
+        '400': { description: missing or bad kind or title, unknown group, or status sent }
+  /admin/v1/posts/{id}:
+    patch:
+      summary: Change a post (editor). Editing a published post changes it in the feed straight away.
+      tags: [admin, content]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PostInput' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPost' } } } }
+        '400': { description: bad field }
+        '404': { description: no such post }
+    delete:
+      summary: Archive a post (editor). It leaves the feed and stays in the editor; nothing is deleted.
+      tags: [admin, content]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Archived }
+        '404': { description: no such post }
+  /admin/v1/posts/{id}/publish:
+    post:
+      summary: Publish a post to the feed (editor). A post published before keeps its first publication date.
+      tags: [admin, content]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPost' } } } }
+        '404': { description: no such post }

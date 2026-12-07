@@ -11,6 +11,10 @@ export type Profile = Schemas['Profile'];
 export type ApplicationStatus = Schemas['ApplicationStatus'];
 export type StaffMe = Schemas['StaffMe'];
 export type Credentials = Schemas['Credentials'];
+export type FeedItem = Schemas['FeedItem'];
+export type Post = Schemas['Post'];
+export type AdminPost = Schemas['AdminPost'];
+export type PostInput = Schemas['PostInput'];
 
 export type StaffRole = StaffMe['role'];
 export type Group = NonNullable<Profile['group']>;

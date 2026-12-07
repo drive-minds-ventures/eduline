@@ -10,7 +10,7 @@
 // backend/api/openapi.yaml). The rest are written here until their routes get schemas in openapi.yaml; then
 // switch them to @eduline/api too (docs/app-backend-api.md lists the shapes the dashboard expects).
 // Routes the backend hasn't built yet answer 501; the dashboard shows "not built yet" for those.
-import type { TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
+import type { AdminPost, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
 
 export type { StaffMe, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
 
@@ -79,22 +79,10 @@ export interface AppStudent {
   devices?: number;
 }
 
-export type PostKind = 'blog' | 'news' | 'kt';
-export type PostStatus = 'draft' | 'published' | 'archived';
-
-export interface AppPost {
-  id: string;
-  kind: PostKind;
-  title: string;
-  summary: string;
-  body: string;
-  coverKey: string | null;
-  groupIds: AppGroupId[];
-  requiresContract: boolean;
-  status: PostStatus;
-  publishedAt: string | null;
-  updatedAt: string;
-}
+/** A post in the editor (GET/POST/PATCH /admin/v1/posts). */
+export type AppPost = AdminPost;
+export type PostKind = AppPost['kind'];
+export type PostStatus = AppPost['status'];
 
 export type PostInput = Pick<AppPost, 'kind' | 'title' | 'summary' | 'body' | 'groupIds' | 'requiresContract'>;
 

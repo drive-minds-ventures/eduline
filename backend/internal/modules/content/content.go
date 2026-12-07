@@ -26,11 +26,11 @@ func (m *Module) Routes(r chi.Router) {
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleEditor))
-		r.Get("/posts", httpx.NotImplemented("Murun"))
-		r.Post("/posts", httpx.NotImplemented("Murun"))
-		r.Patch("/posts/{id}", httpx.NotImplemented("Murun"))
-		r.Post("/posts/{id}/publish", httpx.NotImplemented("Murun"))
-		r.Delete("/posts/{id}", httpx.NotImplemented("Murun"))
+		r.Get("/posts", httpx.H(m.adminListPosts))
+		r.Post("/posts", httpx.H(m.adminCreatePost))
+		r.Patch("/posts/{id}", httpx.H(m.adminPatchPost))
+		r.Post("/posts/{id}/publish", httpx.H(m.adminPublishPost))
+		r.Delete("/posts/{id}", httpx.H(m.adminArchivePost))
 		r.Post("/posts/import", httpx.NotImplemented("Murun")) // optional Word/PDF import
 	})
 }
