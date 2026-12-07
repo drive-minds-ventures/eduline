@@ -1,6 +1,9 @@
 # macOS
 .DS_Store
 
+# docker compose settings for your own computer (S3_PUBLIC_ENDPOINT…)
+/.env
+
 # dependencies (any package)
 node_modules/
 

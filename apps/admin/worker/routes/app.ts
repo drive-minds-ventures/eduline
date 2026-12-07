@@ -7,7 +7,7 @@ import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../env';
 import { appAccess, canEdit, canRead } from '../../shared/perms';
 import type {
-  AnnouncementInput, AttendanceDay, AttendanceInput, ClassFees, TrainingCourse, TrainingDetail, TrainingEnrollment, AppAnnouncement, AppConversation, AppGroup, AppLink, AppMessage, AppPost, AppSchool, AppStudent, Page, PostInput,
+  AnnouncementInput, AttendanceDay, AttendanceInput, ClassFees, TrainingCourse, TrainingDetail, TrainingEnrollment, AppAnnouncement, AppConversation, AppGroup, AppLink, AppMessage, AppPost, AppSchool, AppStudent, CoverUpload, Page, PostInput,
 } from '../../shared/appapi';
 import { AppApiError, appCall, appGet, appStatus, appConfigured, type Actor } from '../appapi/client';
 import { bx, isDemo } from '../bitrix/client';
@@ -141,7 +141,7 @@ appRoutes.post('/conversations/:id/messages', async (c) => {
 
 /* ───────────── Posts ───────────── */
 
-const POST_KEYS: (keyof PostInput)[] = ['kind', 'title', 'summary', 'body', 'groupIds', 'requiresContract'];
+const POST_KEYS: (keyof PostInput)[] = ['kind', 'title', 'summary', 'body', 'groupIds', 'requiresContract', 'coverKey'];
 
 appRoutes.get('/posts', async (c) => {
   need(c, 'posts');
@@ -155,6 +155,12 @@ appRoutes.post('/posts', async (c) => {
   const p = await appCall<AppPost>(c.env, 'POST', '/admin/v1/posts', { body: b, actor: actor(c) });
   await log(c, 'app.post.create', p.title, b);
   return c.json(p);
+});
+
+appRoutes.post('/posts/uploads', async (c) => {
+  need(c, 'posts');
+  const { filename } = await c.req.json<{ filename?: string }>();
+  return c.json(await appCall<CoverUpload>(c.env, 'POST', '/admin/v1/posts/uploads', { body: { filename: String(filename || '') }, actor: actor(c) }));
 });
 
 appRoutes.patch('/posts/:id', async (c) => {

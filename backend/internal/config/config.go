@@ -46,6 +46,8 @@ type Config struct {
 	S3AccessKey string
 	S3SecretKey string
 	S3UseSSL    bool
+	// S3PublicEndpoint: host:port clients reach the bucket on, if not S3Endpoint (local Docker + phone).
+	S3PublicEndpoint string
 
 	// Push: "log" (dev) or "expo" (Expo Push Service → APNs/FCM).
 	PushDriver      string
@@ -88,6 +90,7 @@ func Load() (Config, error) {
 		S3AccessKey:         os.Getenv("S3_ACCESS_KEY"),
 		S3SecretKey:         os.Getenv("S3_SECRET_KEY"),
 		S3UseSSL:            get("S3_USE_SSL", "true") == "true",
+		S3PublicEndpoint:    os.Getenv("S3_PUBLIC_ENDPOINT"),
 		PushDriver:          get("PUSH_DRIVER", "log"),
 		ExpoPushToken:       os.Getenv("EXPO_ACCESS_TOKEN"),
 		SentryDSN:           os.Getenv("SENTRY_DSN"),

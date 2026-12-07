@@ -38,7 +38,7 @@ the two, for whoever builds the `/admin/v1` handlers. The full API contract is `
 | | `POST /admin/v1/chat/conversations {studentId}` → AppConversation (open one if the student has none) | Myangaa |
 | | `GET /admin/v1/chat/conversations/{id}/messages` → `{items: AppMessage[]}` (marks them read) | Myangaa |
 | | `POST /admin/v1/chat/conversations/{id}/messages {body}` → AppMessage (pushes to the student) | Myangaa |
-| Мэдээ | `GET /admin/v1/posts?status=&kind=` → `{items: AppPost[]}` · `POST` · `PATCH /{id}` · `POST /{id}/publish` · `DELETE /{id}` (archive) | Murun |
+| Мэдээ | `GET /admin/v1/posts?status=&kind=&limit=&cursor=` → `{items: AdminPost[], nextCursor}` · `POST` · `PATCH /{id}` · `POST /{id}/publish` · `DELETE /{id}` (archive, 204) | ✅ |
 | Мэдэгдэл | `GET /admin/v1/announcements` → `{items}` · `POST {title, body, groupIds, data: {route}}` → `{…, recipients}` | Bel |
 | Сургалт | `GET /v1/training/courses` → `{items: TrainingCourse[]}` · `GET /v1/training/courses/{id}` → `TrainingCourseDetail` (classes with seats) | ✅ |
 | | `GET /admin/v1/training/classes/{id}/enrollments` → `{items: [{accountId, fullName, bitrixContactId, status, enrolledAt}]}` | Tushig |
@@ -48,7 +48,7 @@ the two, for whoever builds the `/admin/v1` handlers. The full API contract is `
 
 ### Shapes
 
-Shapes with a schema in `openapi.yaml` (`StaffMe`, `TrainingCourse`, `TrainingCourseDetail`, `TrainingClass`) are
+Shapes with a schema in `openapi.yaml` (`StaffMe`, `TrainingCourse`, `TrainingCourseDetail`, `TrainingClass`, `AdminPost` = `AppPost`) are
 imported from `@eduline/api`, so they follow the contract automatically. The ones below aren't in the contract yet;
 add them to `openapi.yaml` with their handlers, regenerate (`npm run api:generate`), and the dashboard switches to the
 generated types in `apps/admin/shared/appapi.ts`.
@@ -59,8 +59,6 @@ AppStudent { id, email, phone, firstName, lastName, birthDate, group, packageId,
   bitrixLinkedAt, contractSignedAt, createdAt, isMinor?, lastSeenAt?, devices? }
 AppConversation { id, studentId, studentName, bitrixContactId, consultantId, lastMessageAt, lastMessage, unread }
 AppMessage { id, conversationId, senderId, fromStudent: boolean, senderName?, body, createdAt }
-AppPost { id, kind: 'blog'|'news'|'kt', title, summary, body, coverKey, groupIds, requiresContract,
-  status: 'draft'|'published'|'archived', publishedAt, updatedAt }
 AppAnnouncement { id, title, body, groupIds, data: {route?}, recipients, sentBy, createdAt }
 AppSchool { id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm, published? }
 AttendanceDay { classId, date, items: [{ accountId, fullName, mark: 'present'|'late'|'absent'|'excused'|null, reason,

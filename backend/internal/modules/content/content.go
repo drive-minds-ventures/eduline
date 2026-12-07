@@ -26,21 +26,27 @@ func (m *Module) Routes(r chi.Router) {
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleEditor))
-		r.Get("/posts", httpx.NotImplemented("Murun"))
-		r.Post("/posts", httpx.NotImplemented("Murun"))
-		r.Patch("/posts/{id}", httpx.NotImplemented("Murun"))
-		r.Post("/posts/{id}/publish", httpx.NotImplemented("Murun"))
-		r.Delete("/posts/{id}", httpx.NotImplemented("Murun"))
+		r.Get("/posts", httpx.H(m.adminListPosts))
+		r.Post("/posts", httpx.H(m.adminCreatePost))
+		r.Post("/posts/uploads", httpx.H(m.adminUploadCover))
+		r.Patch("/posts/{id}", httpx.H(m.adminPatchPost))
+		r.Post("/posts/{id}/publish", httpx.H(m.adminPublishPost))
+		r.Delete("/posts/{id}", httpx.H(m.adminArchivePost))
 		r.Post("/posts/import", httpx.NotImplemented("Murun")) // optional Word/PDF import
 	})
 }
 
-// visible is the one visibility rule; $1 = account id. Guardians see their child's group (TODO(Murun)).
+// visible is the one visibility rule; $1 = account id. A post for every group without the contract rule is
+// for everyone signed in. Otherwise the reader must be a student who fits it (their group; a signed contract
+// for KT content), or the active guardian of one: a guardian sees what any of their children sees.
 const visible = `
 	p.status = 'published' and p.published_at <= now()
-	and (cardinality(p.group_ids) = 0 or (select group_id from app.students where account_id = $1) = any(p.group_ids))
-	and (not p.requires_contract or exists (
-	      select 1 from app.students s where s.account_id = $1 and s.contract_signed_at is not null))`
+	and ((cardinality(p.group_ids) = 0 and not p.requires_contract) or exists (
+	      select 1 from app.students s
+	      where (s.account_id = $1 or s.account_id in (
+	              select g.student_id from app.guardian_links g where g.guardian_id = $1 and g.status = 'active'))
+	        and (cardinality(p.group_ids) = 0 or s.group_id = any(p.group_ids))
+	        and (not p.requires_contract or s.contract_signed_at is not null)))`
 
 func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
@@ -59,7 +65,8 @@ func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
 		Kind        string  `json:"kind"`
 		Title       string  `json:"title"`
 		Summary     string  `json:"summary"`
-		CoverKey    *string `json:"coverKey"` // TODO(Murun): return a CDN/presigned URL instead
+		CoverKey    *string `json:"coverKey"`
+		CoverURL    *string `json:"coverUrl"` // short-lived link to the image; null without a cover
 		PublishedAt any     `json:"publishedAt"`
 	}
 	items := []item{}
@@ -68,6 +75,7 @@ func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
 		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.CoverKey, &it.PublishedAt); err != nil {
 			return err
 		}
+		it.CoverURL = m.coverURL(r.Context(), it.CoverKey)
 		items = append(items, it)
 	}
 	return httpx.OK(w, map[string]any{"items": items})
@@ -86,5 +94,7 @@ func (m *Module) post(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	key, _ := out["coverKey"].(string)
+	out["coverUrl"] = m.coverURL(r.Context(), &key)
 	return httpx.OK(w, out)
 }

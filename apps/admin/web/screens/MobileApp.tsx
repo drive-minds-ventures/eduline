@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Users, MessageCircle, Newspaper, BellRing, School, Boxes, GraduationCap, Plus, Send, RefreshCw, ExternalLink, Archive, Eye, EyeOff, Search, Trash2, Pencil,
+  Users, MessageCircle, Newspaper, BellRing, School, Boxes, GraduationCap, Plus, Send, RefreshCw, ExternalLink, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
@@ -15,7 +15,7 @@ import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import type {
   TrainingClass, TrainingDetail, TrainingEnrollment, TrainingOverview, AttendanceDay, AttendanceMark, ClassFees,
-  AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, Page, PostInput, PostKind,
+  AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind,
 } from '../../shared/appapi';
 
 const useGroups = () => useQuery({ queryKey: ['app', 'groups'], queryFn: () => api.get<AppGroup[]>('/api/app/groups'), staleTime: 10 * 60_000 });
@@ -215,12 +215,51 @@ function GroupPicker({ value, onChange }: { value: string[]; onChange: (v: strin
   );
 }
 
+const COVER_MAX = 5 * 1024 * 1024;
+
+/** Cover image: the browser PUTs the file straight to storage (presigned URL), then the post keeps its key. */
+function CoverField({ url, onChange }: { url: string | null; onChange: (key: string, preview: string | null) => void }) {
+  const a = useAppT();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > COVER_MAX) return toast(a.coverTooBig, 'error');
+    setBusy(true);
+    try {
+      const up = await api.post<CoverUpload>('/api/app/posts/uploads', { filename: file.name });
+      const res = await fetch(up.url, { method: 'PUT', body: file, headers: { 'content-type': file.type || 'application/octet-stream' } });
+      if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+      onChange(up.key, URL.createObjectURL(file));
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="form-row">
+      <span className="form-label">{a.cover}</span>
+      {url && <img src={url} alt="" className="app-cover" />}
+      <div className="row-actions">
+        <label className="btn btn-sm" style={busy ? { opacity: 0.6, pointerEvents: 'none' } : undefined}>
+          <ImagePlus size={15} /> {busy ? a.uploading : url ? a.changeCover : a.addCover}
+          <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+        {url && !busy && <button type="button" className="btn btn-sm" onClick={() => onChange('', null)}>{a.removeCover}</button>}
+      </div>
+      <span className="muted" style={{ fontSize: 12 }}>{a.coverHint}</span>
+    </div>
+  );
+}
+
 function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => void }) {
   const a = useAppT();
   const toast = useToast();
   const qc = useQueryClient();
   const [d, setD] = useState<PostInput>(post ? { kind: post.kind, title: post.title, summary: post.summary, body: post.body, groupIds: post.groupIds, requiresContract: post.requiresContract } : EMPTY_POST);
   const set = <K extends keyof PostInput>(k: K, v: PostInput[K]) => setD((x) => ({ ...x, [k]: v }));
+  const [coverPreview, setCoverPreview] = useState<string | null>(post?.coverUrl ?? null);
   const save = useMutation({
     mutationFn: () => (post ? api.patch<AppPost>(`/api/app/posts/${post.id}`, d) : api.post<AppPost>('/api/app/posts', d)),
     onSuccess: () => { toast(a.saved); qc.invalidateQueries({ queryKey: ['app', 'posts'] }); onClose(); },
@@ -236,6 +275,7 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
         <label className="form-row"><span className="form-label">{a.postTitle}</span><input value={d.title} onChange={(e) => set('title', e.target.value)} maxLength={160} autoFocus /></label>
         <label className="form-row"><span className="form-label">{a.summary}</span><input value={d.summary} onChange={(e) => set('summary', e.target.value)} maxLength={300} /></label>
         <label className="form-row"><span className="form-label">{a.body}</span><textarea rows={8} value={d.body} onChange={(e) => set('body', e.target.value)} /></label>
+        <CoverField url={coverPreview} onChange={(key, preview) => { set('coverKey', key); setCoverPreview(preview); }} />
         <div className="form-row"><span className="form-label">{a.forGroups}</span><GroupPicker value={d.groupIds} onChange={(v) => set('groupIds', v)} /></div>
         <label className="app-check"><input type="checkbox" checked={d.requiresContract} onChange={(e) => set('requiresContract', e.target.checked)} /> {a.contractOnly}</label>
       </div>

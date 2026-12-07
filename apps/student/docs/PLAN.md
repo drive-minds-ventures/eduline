@@ -209,8 +209,8 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 
 ### Phase 6 — Notifications, news, partners (MVP) — M39–M44
 - [ ] M39 Notifications: segmented filters, grouped by day, unread dot, each item deep-links (see artboard links)
-- [ ] M40 News list: featured promo, category chips, ArticleRow list
-- [ ] M41 Article: hero placeholder, numbered key points, CTA card → universities
+- [x] M40 News list (`/news`): newest "news" post as the navy ЗАРЛАЛ banner, kind chips (Бүгд · Мэдээ · Блог · KT — the backend has kinds, not the artboard's topics), featured card, ArticleRow list, pull to refresh. Live from `GET /v1/feed`; Home news row shows the newest post. No cover images yet (placeholders)
+- [x] M41 Article (`/news/[id]`): hero placeholder, kind tag, byline with reading time, markdown body (headings, numbered points, bullets, paragraphs), share, CTA card → schools tab. Live from `GET /v1/posts/{id}`
 - [x] M42 KT partner (`/partners/kt`): offer cards with pills, "KT сайт" opens `expo-web-browser`. **Demo content** in `src/data/partners/kt.ts`: no prices, all links → KT Global Shop until Eduline gives the partner link. Home KT banners (language, higher) open it. Tap counting (A08) not done
 - [x] M43 KT offer detail (`/partners/kt/[offerId]`): fact tiles, required docs, numbered how-to steps, external CTA
 - [ ] M44 Jobs (coming soon): feature list + "notify me" button

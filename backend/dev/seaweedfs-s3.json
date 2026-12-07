@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "eduline-local",
+      "credentials": [{ "accessKey": "eduline", "secretKey": "eduline-local-only" }],
+      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    }
+  ]
+}

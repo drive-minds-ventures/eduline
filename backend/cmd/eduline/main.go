@@ -152,6 +152,7 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 	store, err := storage.New(storage.Options{
 		Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket,
 		AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey, UseSSL: cfg.S3UseSSL,
+		PublicEndpoint: cfg.S3PublicEndpoint,
 	})
 	if err != nil {
 		pool.Close()
