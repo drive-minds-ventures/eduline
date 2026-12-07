@@ -43,6 +43,14 @@ var publicRoutes = map[string]bool{
 	"POST /v1/auth/password/forgot": true,
 	"POST /v1/auth/password/reset":  true,
 	"GET /v1/groups":                true, // shown on the sign-up screen
+	// Staff dashboard sign-in (authn/staffweb.go): the way in, so no token yet. refresh and logout use the
+	// httpOnly refresh cookie plus the X-Requested-With CSRF header instead of a bearer token.
+	"GET /v1/auth/staff/methods":         true, // which sign-in buttons to show; two booleans, no data
+	"GET /v1/auth/staff/bitrix/start":    true, // redirect to Bitrix24's sign-in page
+	"GET /v1/auth/staff/bitrix/callback": true, // Bitrix24 returns here; checked against the state cookie
+	"POST /v1/auth/staff/refresh":        true,
+	"POST /v1/auth/staff/logout":         true,
+	// POST /v1/auth/staff/login exists only with STAFF_PASSWORD_LOGIN (never in prod), so it's not listed.
 }
 
 // adminOnlyPrefixes are /admin/v1 areas that only the admin role may use.
