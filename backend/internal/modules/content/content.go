@@ -35,12 +35,17 @@ func (m *Module) AdminRoutes(r chi.Router) {
 	})
 }
 
-// visible is the one visibility rule; $1 = account id. Guardians see their child's group (TODO(Murun)).
+// visible is the one visibility rule; $1 = account id. A post for every group without the contract rule is
+// for everyone signed in. Otherwise the reader must be a student who fits it (their group; a signed contract
+// for KT content), or the active guardian of one: a guardian sees what any of their children sees.
 const visible = `
 	p.status = 'published' and p.published_at <= now()
-	and (cardinality(p.group_ids) = 0 or (select group_id from app.students where account_id = $1) = any(p.group_ids))
-	and (not p.requires_contract or exists (
-	      select 1 from app.students s where s.account_id = $1 and s.contract_signed_at is not null))`
+	and ((cardinality(p.group_ids) = 0 and not p.requires_contract) or exists (
+	      select 1 from app.students s
+	      where (s.account_id = $1 or s.account_id in (
+	              select g.student_id from app.guardian_links g where g.guardian_id = $1 and g.status = 'active'))
+	        and (cardinality(p.group_ids) = 0 or s.group_id = any(p.group_ids))
+	        and (not p.requires_contract or s.contract_signed_at is not null)))`
 
 func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
