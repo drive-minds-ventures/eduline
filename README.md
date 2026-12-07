@@ -133,8 +133,11 @@ On the login screen, tap a card under **"Демо профайл"**, or sign in 
 | Хэлний бэлтгэл академи | test Тэмүүлэн | test.academy@example.com | `demo1234` |
 | Хэлний сургууль | test Номин | test.language@example.com | `demo1234` |
 | Үндсэн хөтөлбөр | test Анужин | test.higher@example.com | `demo1234` |
+| Guardian of test Тэмүүлэн | test Ээж | test.guardian@example.com | `demo1234` |
 
-They exist in your local database only (Docker creates them on start; `make seed` otherwise).
+They exist in your local database only (Docker creates them on start; `make seed` otherwise), with sample
+news posts (one per kind and group, a KT post for students with a contract, and a draft). The seed only adds
+what's missing, so posts you edit in the dashboard stay as they are.
 
 Sign-up uses email + password; the phone is optional and not verified yet (any 6-digit SMS code is accepted).
 Password-reset codes are printed in the API log until an e-mail provider is set up. Switch profile or sign out
