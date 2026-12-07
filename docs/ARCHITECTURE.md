@@ -69,7 +69,7 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 |---|---|---|---|---|
 | 0 Platform | `platform/*`, `bitrix`, `server` | Bel + Myangaa | Auth middleware, roles, DB, migrations, jobs, storage, push, Bitrix client + webhook receiver, CI, Docker | Sentry, staging/prod deploy, Bitrix field map from `portal.generated.json` |
 | 1 Sign-up & Bitrix match | `authn`, `accounts` | Myangaa | Sign-up, login, refresh, logout, password reset/change; `GET /me`, `PUT /me/profile`, Bitrix link, consents, `DELETE /me` | E-mail/SMS provider (codes only go to the log today), phone OTP, wire the reset screen, link only after a package is picked, purge job, access tests |
-| 2 Guardians | `guardians` | Murun | Under-18 wall check, guardian read access check, child status | Invites, link CRUD, Bitrix company write |
+| 2 Guardians | `guardians` | Murun | Under-18 wall check, guardian read access check, child status; invites with a one-time code (no SMS yet), accept after sign-up, list/remove, children list, staff list | Bitrix company write (`PATCH /admin/v1/guardians/{id}`), send the invite by SMS once there is a sender, app screens |
 | 3 Groups & home | `groups` | Bel | `GET /groups` (public) | Admin edit, `/home`, real package names (16 Jan) |
 | 5 Journey | `journey` | Bel | `/application-status` (ported), Bitrix event → notification | `/journey` from `app.stage_maps`, per-school `/applications` (SPA), stage-map admin |
 | Schools | `schools` | Cyber | Search + filters, detail | Admin editor, media, data import |

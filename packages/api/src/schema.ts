@@ -1056,6 +1056,234 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/guardians": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's invited and active guardians (student) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Guardians */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["GuardianLink"][];
+                        };
+                    };
+                };
+                /** @description student accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Invite a parent or guardian (student). Returns a one-time code for the student to pass on (no SMS yet). Inviting the same phone again replaces the code. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GuardianLinkInput"];
+                };
+            };
+            responses: {
+                /** @description Invited */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuardianInvite"];
+                    };
+                };
+                /** @description bad relation */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description profile_required */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/guardians/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a guardian or cancel the invite (student). The guardian loses access. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not one of the caller's guardians */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/guardian/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept an invite with its code, after signing up. An account with no student profile becomes a guardian. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description case and dashes don't matter */
+                        code: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Linked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuardianChild"];
+                    };
+                };
+                /** @description invalid_code (wrong */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description student_account */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/guardian/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The students the caller is an active guardian of (guardian) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Children */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["GuardianChild"][];
+                        };
+                    };
+                };
+                /** @description guardian accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices": {
         parameters: {
             query?: never;
@@ -1803,6 +2031,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/students/{id}/guardians": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every guardian link of a student, removed ones too (consultant) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Guardians */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["GuardianLink"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/posts": {
         parameters: {
             query?: never;
@@ -2224,6 +2492,57 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+        };
+        /** @description One guardian of a student (Module 2). */
+        GuardianLink: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            relation: "mother" | "father" | "other";
+            fullName: string;
+            /** @description +<8–15 digits> */
+            phone: string;
+            email: string | null;
+            /** @enum {string} */
+            status: "invited" | "active" | "revoked";
+            /** @description the guardian accepted with their own account */
+            hasAccount: boolean;
+            /**
+             * Format: date-time
+             * @description set while invited
+             */
+            inviteExpiresAt: string | null;
+            /** Format: date-time */
+            acceptedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description A guardian link with its one-time invite code. The code is only shown in this response. */
+        GuardianInvite: components["schemas"]["GuardianLink"] & {
+            /**
+             * @description XXXX-XXXX, valid 7 days, one use
+             * @example K7QM-2XPA
+             */
+            inviteCode: string;
+        };
+        GuardianLinkInput: {
+            /** @enum {string} */
+            relation: "mother" | "father" | "other";
+            fullName: string;
+            /** @description +97699112233, or 8 digits for a Mongolian number */
+            phone: string;
+            email?: string;
+        };
+        GuardianChild: {
+            /** Format: uuid */
+            studentId: string;
+            firstName: string;
+            lastName: string;
+            group: string;
+            /** @enum {string} */
+            relation: "mother" | "father" | "other";
+            /** Format: date-time */
+            acceptedAt: string | null;
         };
         FeedItem: {
             /** Format: uuid */
