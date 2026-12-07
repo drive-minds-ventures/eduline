@@ -63,9 +63,9 @@ export class FakeApp {
       hasScholarship: sch, hasDorm: i % 2 === 0, published: i !== 5,
     }));
     this.posts = [
-      { id: uuid(), kind: 'news', title: '2027 оны хаврын элсэлт эхэллээ', summary: 'Бүртгэл 1-р сарын 15 хүртэл.', body: 'Хаврын элсэлтийн бүртгэл нээгдлээ…', coverKey: null, groupIds: [], requiresContract: false, status: 'published', publishedAt: iso(3 * DAY), updatedAt: iso(3 * DAY) },
-      { id: uuid(), kind: 'blog', title: 'TOPIK-д хэрхэн бэлдэх вэ', summary: '5 зөвлөгөө', body: '1. Өдөр бүр…', coverKey: null, groupIds: ['academy', 'language'], requiresContract: false, status: 'published', publishedAt: iso(9 * DAY), updatedAt: iso(9 * DAY) },
-      { id: uuid(), kind: 'kt', title: 'KT утасны дугаар авах заавар', summary: 'Гэрээ байгуулсан сурагчдад', body: 'Ирэхээсээ өмнө…', coverKey: null, groupIds: [], requiresContract: true, status: 'draft', publishedAt: null, updatedAt: iso(1 * DAY) },
+      { id: uuid(), kind: 'news', title: '2027 оны хаврын элсэлт эхэллээ', summary: 'Бүртгэл 1-р сарын 15 хүртэл.', body: 'Хаврын элсэлтийн бүртгэл нээгдлээ…', coverKey: null, coverUrl: null, groupIds: [], requiresContract: false, status: 'published', publishedAt: iso(3 * DAY), updatedAt: iso(3 * DAY) },
+      { id: uuid(), kind: 'blog', title: 'TOPIK-д хэрхэн бэлдэх вэ', summary: '5 зөвлөгөө', body: '1. Өдөр бүр…', coverKey: null, coverUrl: null, groupIds: ['academy', 'language'], requiresContract: false, status: 'published', publishedAt: iso(9 * DAY), updatedAt: iso(9 * DAY) },
+      { id: uuid(), kind: 'kt', title: 'KT утасны дугаар авах заавар', summary: 'Гэрээ байгуулсан сурагчдад', body: 'Ирэхээсээ өмнө…', coverKey: null, coverUrl: null, groupIds: [], requiresContract: true, status: 'draft', publishedAt: null, updatedAt: iso(1 * DAY) },
     ];
     this.announcements = [
       { id: uuid(), title: 'Визний материал', body: 'Паспортын хуулбараа энэ долоо хоногт илгээнэ үү.', groupIds: ['higher'], data: { route: '/journey' }, recipients: 14, sentBy: 'demo', createdAt: iso(2 * DAY) },
@@ -244,10 +244,12 @@ export class FakeApp {
     a.post(`${admin}/posts`, async (c) => {
       const b = await c.req.json<Partial<AppPost>>();
       if (!b.title || !['blog', 'news', 'kt'].includes(String(b.kind))) return c.json(err('bad_request', 'kind and title are required'), 400);
-      const p: AppPost = { id: uuid(), kind: b.kind!, title: b.title, summary: b.summary || '', body: b.body || '', coverKey: null, groupIds: b.groupIds || [], requiresContract: !!b.requiresContract, status: 'draft', publishedAt: null, updatedAt: new Date().toISOString() };
+      const p: AppPost = { id: uuid(), kind: b.kind!, title: b.title, summary: b.summary || '', body: b.body || '', coverKey: null, coverUrl: null, groupIds: b.groupIds || [], requiresContract: !!b.requiresContract, status: 'draft', publishedAt: null, updatedAt: new Date().toISOString() };
       this.posts.push(p);
       return c.json(p, 201);
     });
+    // The demo has no file storage, like the API before S3 is set up.
+    a.post(`${admin}/posts/uploads`, (c) => c.json(err('storage_unavailable', 'The demo has no file storage.'), 503));
     a.patch(`${admin}/posts/:id`, async (c) => {
       const p = this.posts.find((x) => x.id === c.req.param('id'));
       if (!p) return c.json(err('not_found'), 404);

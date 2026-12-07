@@ -143,17 +143,18 @@ components:
         data: { type: object, additionalProperties: true }
     FeedItem:
       type: object
-      required: [id, kind, title, summary, coverKey, publishedAt]
+      required: [id, kind, title, summary, coverKey, coverUrl, publishedAt]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [blog, news, kt] }
         title: { type: string }
         summary: { type: string }
         coverKey: { type: [string, 'null'] }
+        coverUrl: { type: [string, 'null'], description: short-lived link to the cover image (12 h); null without a cover }
         publishedAt: { type: string, format: date-time }
     Post:
       type: object
-      required: [id, kind, title, summary, body, coverKey, publishedAt]
+      required: [id, kind, title, summary, body, coverKey, coverUrl, publishedAt]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [blog, news, kt] }
@@ -161,11 +162,12 @@ components:
         summary: { type: string }
         body: { type: string, description: markdown }
         coverKey: { type: [string, 'null'] }
+        coverUrl: { type: [string, 'null'], description: short-lived link to the cover image (12 h); null without a cover }
         publishedAt: { type: string, format: date-time }
     AdminPost:
       type: object
       description: A post as staff see it in the editor (every status).
-      required: [id, kind, title, summary, body, coverKey, groupIds, requiresContract, status, publishedAt, updatedAt]
+      required: [id, kind, title, summary, body, coverKey, coverUrl, groupIds, requiresContract, status, publishedAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [blog, news, kt] }
@@ -173,6 +175,7 @@ components:
         summary: { type: string }
         body: { type: string, description: markdown }
         coverKey: { type: [string, 'null'] }
+        coverUrl: { type: [string, 'null'], description: short-lived link to the cover image (12 h); null without a cover }
         groupIds: { type: array, items: { type: string }, description: empty = every group }
         requiresContract: { type: boolean, description: only students with a signed contract see it (KT content) }
         status: { type: string, enum: [draft, published, archived] }
@@ -188,6 +191,7 @@ components:
         body: { type: string, description: markdown }
         groupIds: { type: array, items: { type: string }, description: "group ids (academy, language, higher); empty = every group" }
         requiresContract: { type: boolean }
+        coverKey: { type: string, description: "key from POST /admin/v1/posts/uploads; empty string removes the cover" }
         status: { type: string, enum: [draft, archived], description: "PATCH only: draft unpublishes, archived hides. Publish with POST /admin/v1/posts/{id}/publish" }
     TrainingCourse:
       type: object
@@ -680,6 +684,19 @@ paths:
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPost' } } } }
         '400': { description: missing or bad kind or title, unknown group, or status sent }
+  /admin/v1/posts/uploads:
+    post:
+      summary: Where to upload a post cover (editor). PUT the image to url, then save key as the post's coverKey.
+      tags: [admin, content]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [filename], properties: { filename: { type: string, description: .jpg, .jpeg, .png or .webp } } } } }
+      responses:
+        '200':
+          description: Presigned upload (15 min)
+          content: { application/json: { schema: { type: object, required: [key, url], properties: { key: { type: string }, url: { type: string } } } } }
+        '400': { description: not an image file name }
+        '503': { description: storage_unavailable (file storage isn't configured) }
   /admin/v1/posts/{id}:
     patch:
       summary: Change a post (editor). Editing a published post changes it in the feed straight away.

@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { goBack } from '@/features/navigation';
 import { usePost } from '@/features/news/api';
-import { ArticleBody, formatDate, kindMeta, readMinutes } from '@/features/news/components';
+import { ArticleBody, Cover, formatDate, kindMeta, readMinutes } from '@/features/news/components';
 import { palette } from '@/theme';
-import { Button, Card, IconButton, IconTile, ImagePlaceholder, Screen, ScreenHeader, Tag, Text } from '@/ui';
+import { Button, Card, IconButton, IconTile, Screen, ScreenHeader, Tag, Text } from '@/ui';
 
 /** M41 — Нийтлэл: cover, kind, title, byline with reading time, markdown body, link to the schools. */
 export default function ArticleScreen() {
@@ -41,7 +41,7 @@ export default function ArticleScreen() {
   return (
     <Screen safeTop={false} padding="none" gap={0} background={palette.white}>
       <View>
-        <ImagePlaceholder height={220} label="Нийтлэлийн зураг" />
+        <Cover post={post} height={220} label="Нийтлэлийн зураг" />
         <View style={[styles.heroButtons, { top: insets.top + 12 }]}>
           <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={back} />
           <IconButton icon={Share2} accessibilityLabel="Хуваалцах" onPress={share} />

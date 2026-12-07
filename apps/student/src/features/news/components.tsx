@@ -1,9 +1,10 @@
 import type { FeedItem } from '@eduline/api';
+import { Image } from 'expo-image';
 import { BookOpen, Megaphone, Newspaper, Smartphone, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { palette } from '@/theme';
-import { IconTile, Text, type TagTone } from '@/ui';
+import { IconTile, ImagePlaceholder, Text, type TagTone } from '@/ui';
 
 import type { PostKind } from './api';
 
@@ -33,6 +34,31 @@ export function formatDate(iso: string, withYear = false) {
 /** Reading time at ~200 words a minute, at least 1. */
 export function readMinutes(text: string) {
   return Math.max(1, Math.round(text.trim().split(/\s+/).filter(Boolean).length / 200));
+}
+
+/**
+ * The post's cover, or the placeholder while there is none. Links are short-lived and change on every
+ * fetch, so the cache is keyed on the storage key.
+ */
+export function Cover({ post, height, width, radius = 0, label }: {
+  post: { coverKey: string | null; coverUrl: string | null };
+  height: number;
+  width?: number;
+  radius?: number;
+  label?: string;
+}) {
+  if (!post.coverUrl) {
+    return width ? null : <ImagePlaceholder height={height} radius={radius} label={label} />;
+  }
+  return (
+    <Image
+      source={{ uri: post.coverUrl, cacheKey: post.coverKey ?? undefined }}
+      style={{ height, width: width ?? '100%', borderRadius: radius, backgroundColor: palette.blueSoft }}
+      contentFit="cover"
+      transition={150}
+      accessibilityIgnoresInvertColors
+    />
+  );
 }
 
 /** Navy announcement banner on top of M40 (the newest "news" post). */
@@ -68,7 +94,11 @@ export function ArticleRow({ post, onPress, divider = true }: { post: FeedItem; 
       accessibilityLabel={post.title}
       onPress={onPress}
       style={({ pressed }) => [styles.row, divider && styles.rowDivider, pressed && { opacity: 0.7 }]}>
-      <IconTile icon={m.icon} size={64} radius={12} bg={m.bg} fg={m.fg} iconSize={22} />
+      {post.coverUrl ? (
+        <Cover post={post} height={64} width={76} radius={12} />
+      ) : (
+        <IconTile icon={m.icon} size={64} radius={12} bg={m.bg} fg={m.fg} iconSize={22} />
+      )}
       <View style={{ flex: 1, gap: 4 }}>
         <Text variant="smallStrong" color={m.text}>
           {m.label}

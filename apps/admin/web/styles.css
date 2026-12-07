@@ -1650,6 +1650,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .app-toolbar .page-sub { max-width: none; }
 .app-kind { display: inline-grid; place-items: center; height: 20px; padding: 0 6px; border-radius: 7px; background: var(--brand-50); color: var(--brand-ink); font-size: 11.5px; font-weight: 650; }
 .app-check { display: flex; align-items: center; gap: 8px; font-weight: 520; }
+.app-cover { width: 100%; max-width: 420px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
 .app-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 99px; background: var(--brand-light); vertical-align: 2px; }
 
 .app-chat { display: grid; grid-template-columns: minmax(240px, 320px) 1fr; min-height: 480px; overflow: hidden; }

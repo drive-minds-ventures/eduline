@@ -84,7 +84,13 @@ export type AppPost = AdminPost;
 export type PostKind = AppPost['kind'];
 export type PostStatus = AppPost['status'];
 
-export type PostInput = Pick<AppPost, 'kind' | 'title' | 'summary' | 'body' | 'groupIds' | 'requiresContract'>;
+export type PostInput = Pick<AppPost, 'kind' | 'title' | 'summary' | 'body' | 'groupIds' | 'requiresContract'> & {
+  /** Key from POST /admin/v1/posts/uploads; '' removes the cover; left out = unchanged. */
+  coverKey?: string;
+};
+
+/** POST /admin/v1/posts/uploads: PUT the image to url, then save key as coverKey. */
+export interface CoverUpload { key: string; url: string }
 
 export interface AppAnnouncement {
   id: string;

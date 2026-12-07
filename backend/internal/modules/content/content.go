@@ -28,6 +28,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleEditor))
 		r.Get("/posts", httpx.H(m.adminListPosts))
 		r.Post("/posts", httpx.H(m.adminCreatePost))
+		r.Post("/posts/uploads", httpx.H(m.adminUploadCover))
 		r.Patch("/posts/{id}", httpx.H(m.adminPatchPost))
 		r.Post("/posts/{id}/publish", httpx.H(m.adminPublishPost))
 		r.Delete("/posts/{id}", httpx.H(m.adminArchivePost))
@@ -64,7 +65,8 @@ func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
 		Kind        string  `json:"kind"`
 		Title       string  `json:"title"`
 		Summary     string  `json:"summary"`
-		CoverKey    *string `json:"coverKey"` // TODO(Murun): return a CDN/presigned URL instead
+		CoverKey    *string `json:"coverKey"`
+		CoverURL    *string `json:"coverUrl"` // short-lived link to the image; null without a cover
 		PublishedAt any     `json:"publishedAt"`
 	}
 	items := []item{}
@@ -73,6 +75,7 @@ func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
 		if err := rows.Scan(&it.ID, &it.Kind, &it.Title, &it.Summary, &it.CoverKey, &it.PublishedAt); err != nil {
 			return err
 		}
+		it.CoverURL = m.coverURL(r.Context(), it.CoverKey)
 		items = append(items, it)
 	}
 	return httpx.OK(w, map[string]any{"items": items})
@@ -91,5 +94,7 @@ func (m *Module) post(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	key, _ := out["coverKey"].(string)
+	out["coverUrl"] = m.coverURL(r.Context(), &key)
 	return httpx.OK(w, out)
 }

@@ -4,9 +4,9 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { goBack } from '@/features/navigation';
 import { useFeed, type PostKind } from '@/features/news/api';
-import { AnnouncementBanner, ArticleRow, formatDate, kindFilters, kindMeta } from '@/features/news/components';
+import { AnnouncementBanner, ArticleRow, Cover, formatDate, kindFilters, kindMeta } from '@/features/news/components';
 import { palette, screen } from '@/theme';
-import { Button, Card, Chip, ImagePlaceholder, Screen, ScreenHeader, Tag, Text } from '@/ui';
+import { Button, Card, Chip, Screen, ScreenHeader, Tag, Text } from '@/ui';
 
 const open = (id: string) => router.push({ pathname: '/news/[id]', params: { id } });
 
@@ -58,7 +58,7 @@ export default function NewsScreen() {
         <>
           {featured && (
             <Card padding={0} onPress={() => open(featured.id)} accessibilityLabel={featured.title} style={{ overflow: 'hidden' }}>
-              <ImagePlaceholder height={150} />
+              <Cover post={featured} height={150} />
               <View style={styles.featuredText}>
                 <Tag label={kindMeta[featured.kind].label} tone={kindMeta[featured.kind].tone} />
                 <Text variant="title" color="primary" style={{ fontSize: 17, lineHeight: 22 }}>

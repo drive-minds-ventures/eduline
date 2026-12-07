@@ -1886,6 +1886,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/posts/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Where to upload a post cover (editor). PUT the image to url, then save key as the post's coverKey. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description .jpg */
+                        filename: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Presigned upload (15 min) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                            url: string;
+                        };
+                    };
+                };
+                /** @description not an image file name */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description storage_unavailable (file storage isn't configured) */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/posts/{id}": {
         parameters: {
             query?: never;
@@ -2173,6 +2233,8 @@ export interface components {
             title: string;
             summary: string;
             coverKey: string | null;
+            /** @description short-lived link to the cover image (12 h); null without a cover */
+            coverUrl: string | null;
             /** Format: date-time */
             publishedAt: string;
         };
@@ -2186,6 +2248,8 @@ export interface components {
             /** @description markdown */
             body: string;
             coverKey: string | null;
+            /** @description short-lived link to the cover image (12 h); null without a cover */
+            coverUrl: string | null;
             /** Format: date-time */
             publishedAt: string;
         };
@@ -2200,6 +2264,8 @@ export interface components {
             /** @description markdown */
             body: string;
             coverKey: string | null;
+            /** @description short-lived link to the cover image (12 h); null without a cover */
+            coverUrl: string | null;
             /** @description empty = every group */
             groupIds: string[];
             /** @description only students with a signed contract see it (KT content) */
@@ -2226,6 +2292,8 @@ export interface components {
             /** @description group ids (academy, language, higher); empty = every group */
             groupIds?: string[];
             requiresContract?: boolean;
+            /** @description key from POST /admin/v1/posts/uploads; empty string removes the cover */
+            coverKey?: string;
             /**
              * @description PATCH only: draft unpublishes, archived hides. Publish with POST /admin/v1/posts/{id}/publish
              * @enum {string}

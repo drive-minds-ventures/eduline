@@ -5,7 +5,10 @@ package content
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
+	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +21,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 )
 
 // AdminPost is the dashboard's AppPost.
@@ -28,6 +32,7 @@ type AdminPost struct {
 	Summary          string     `json:"summary"`
 	Body             string     `json:"body"`
 	CoverKey         *string    `json:"coverKey"`
+	CoverURL         *string    `json:"coverUrl"`
 	GroupIDs         []string   `json:"groupIds"`
 	RequiresContract bool       `json:"requiresContract"`
 	Status           string     `json:"status"`
@@ -56,10 +61,16 @@ type postIn struct {
 	Body             *string   `json:"body"`
 	GroupIDs         *[]string `json:"groupIds"`
 	RequiresContract *bool     `json:"requiresContract"`
-	Status           *string   `json:"status"` // PATCH only: draft (unpublish) or archived; publishing has its own route
+	CoverKey         *string   `json:"coverKey"` // from POST /admin/v1/posts/uploads; "" removes the cover
+	Status           *string   `json:"status"`   // PATCH only: draft (unpublish) or archived; publishing has its own route
 }
 
 var postKinds = []string{"blog", "news", "kt"}
+
+// coverKeyRE matches the keys POST /admin/v1/posts/uploads hands out (storage.Key("posts", …)).
+var coverKeyRE = regexp.MustCompile(`^posts/[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$`)
+
+var coverExts = []string{".jpg", ".jpeg", ".png", ".webp"}
 
 const maxTitle = 200
 
@@ -85,6 +96,9 @@ func (in *postIn) validate(ctx context.Context, q rowQuerier, creating bool) err
 		}
 	} else if creating {
 		return httpx.BadRequest("Give the post a title.")
+	}
+	if in.CoverKey != nil && *in.CoverKey != "" && !coverKeyRE.MatchString(*in.CoverKey) {
+		return httpx.BadRequest("coverKey must come from POST /admin/v1/posts/uploads")
 	}
 	if in.Status != nil {
 		if creating {
@@ -149,7 +163,7 @@ func (m *Module) adminListPosts(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		items = append(items, p)
+		items = append(items, m.withCover(r.Context(), p))
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -183,10 +197,10 @@ func (m *Module) adminCreatePost(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 	after, err := scanAdminPost(tx.QueryRow(ctx, `
-		insert into app.posts as p (kind, title, summary, body, group_ids, requires_contract, author_id)
-		values ($1, $2, coalesce($3, ''), coalesce($4, ''), $5, coalesce($6, false), $7)
+		insert into app.posts as p (kind, title, summary, body, group_ids, requires_contract, author_id, cover_key)
+		values ($1, $2, coalesce($3, ''), coalesce($4, ''), $5, coalesce($6, false), $7, nullif($8, ''))
 		returning `+adminPostCols,
-		*in.Kind, *in.Title, in.Summary, in.Body, groups, in.RequiresContract, p.AccountID))
+		*in.Kind, *in.Title, in.Summary, in.Body, groups, in.RequiresContract, p.AccountID, in.CoverKey))
 	if err != nil {
 		return err
 	}
@@ -197,7 +211,7 @@ func (m *Module) adminCreatePost(w http.ResponseWriter, r *http.Request) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	return httpx.JSON(w, http.StatusCreated, after)
+	return httpx.JSON(w, http.StatusCreated, m.withCover(ctx, after))
 }
 
 // PATCH /admin/v1/posts/{id}: change some fields. Editing a published post changes it live.
@@ -217,12 +231,13 @@ func (m *Module) adminPatchPost(w http.ResponseWriter, r *http.Request) error {
 		body              = coalesce($5, body),
 		group_ids         = coalesce($6, group_ids),
 		requires_contract = coalesce($7, requires_contract),
-		status            = coalesce($8, status)`,
-		in.Kind, in.Title, in.Summary, in.Body, in.GroupIDs, in.RequiresContract, in.Status)
+		status            = coalesce($8, status),
+		cover_key         = case when $9 then nullif($10, '') else cover_key end`,
+		in.Kind, in.Title, in.Summary, in.Body, in.GroupIDs, in.RequiresContract, in.Status, in.CoverKey != nil, in.CoverKey)
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, after)
+	return httpx.OK(w, m.withCover(ctx, after))
 }
 
 // POST /admin/v1/posts/{id}/publish: show it in the feed. A post published before (then unpublished or
@@ -232,7 +247,7 @@ func (m *Module) adminPublishPost(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, after)
+	return httpx.OK(w, m.withCover(r.Context(), after))
 }
 
 // DELETE /admin/v1/posts/{id}: archive it (hidden from the feed, kept for the record). 204.
@@ -274,4 +289,45 @@ func (m *Module) changePost(r *http.Request, action, set string, args ...any) (A
 		return AdminPost{}, err
 	}
 	return after, nil
+}
+
+// POST /admin/v1/posts/uploads {"filename": "cover.jpg"} → {key, url}: PUT the image to url, then save key
+// as the post's coverKey. jpg, png or webp.
+func (m *Module) adminUploadCover(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Filename string `json:"filename"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if !slices.Contains(coverExts, strings.ToLower(path.Ext(in.Filename))) {
+		return httpx.BadRequest("the cover must be a .jpg, .png or .webp image")
+	}
+	key := storage.Key("posts", auth.MustFrom(r.Context()).AccountID, in.Filename)
+	url, err := m.d.Storage.PresignPut(r.Context(), key, 15*time.Minute)
+	if err != nil {
+		return httpx.NewError(http.StatusServiceUnavailable, "storage_unavailable", err.Error())
+	}
+	return httpx.OK(w, map[string]string{"key": key, "url": url})
+}
+
+// coverURLTTL: how long a cover link in a response works. Apps fetch the feed again long before.
+const coverURLTTL = 12 * time.Hour
+
+// coverURL signs a short-lived link to the cover; nil without a cover or when storage is off.
+func (m *Module) coverURL(ctx context.Context, key *string) *string {
+	if key == nil || *key == "" {
+		return nil
+	}
+	u, err := m.d.Storage.PresignGet(ctx, *key, coverURLTTL)
+	if err != nil {
+		slog.DebugContext(ctx, "cover url", "key", *key, "err", err)
+		return nil
+	}
+	return &u
+}
+
+func (m *Module) withCover(ctx context.Context, p AdminPost) AdminPost {
+	p.CoverURL = m.coverURL(ctx, p.CoverKey)
+	return p
 }

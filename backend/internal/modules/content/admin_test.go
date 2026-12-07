@@ -207,3 +207,38 @@ func TestAdminPostAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminPostCover(t *testing.T) {
+	env := testutil.Open(t) // storage is off in tests
+	editorID, _ := env.SeedStaff(t, auth.RoleEditor)
+	editor := env.Token(t, editorID)
+
+	if rec := env.Do(t, "POST", "/admin/v1/posts/uploads", editor, map[string]any{"filename": "virus.exe"}); rec.Code != http.StatusBadRequest {
+		t.Errorf("upload .exe: got %d, want 400", rec.Code)
+	}
+	if rec := env.Do(t, "POST", "/admin/v1/posts/uploads", editor, map[string]any{"filename": "cover.JPG"}); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("upload without storage: got %d, want 503", rec.Code)
+	}
+
+	key := "posts/" + editorID + "/" + "0b9f1c2e-1111-4222-8333-944455556666.jpg"
+	for _, bad := range []string{"students/" + editorID + "/x.jpg", "posts/../secret.jpg", key + ".exe"} {
+		if rec := env.Do(t, "POST", "/admin/v1/posts", editor, map[string]any{"kind": "news", "title": "t", "coverKey": bad}); rec.Code != http.StatusBadRequest {
+			t.Errorf("coverKey %q: got %d, want 400", bad, rec.Code)
+		}
+	}
+
+	rec := env.Do(t, "POST", "/admin/v1/posts", editor, map[string]any{"kind": "news", "title": "with cover", "coverKey": key})
+	p := decode[content.AdminPost](t, rec.Body.Bytes())
+	if rec.Code != http.StatusCreated || p.CoverKey == nil || *p.CoverKey != key || p.CoverURL != nil {
+		t.Fatalf("create with cover: %d %+v", rec.Code, p)
+	}
+	// Leaving coverKey out keeps it; "" removes it.
+	rec = env.Do(t, "PATCH", "/admin/v1/posts/"+p.ID, editor, map[string]any{"title": "renamed"})
+	if got := decode[content.AdminPost](t, rec.Body.Bytes()); got.CoverKey == nil || *got.CoverKey != key {
+		t.Fatalf("patch without coverKey dropped it: %+v", got)
+	}
+	rec = env.Do(t, "PATCH", "/admin/v1/posts/"+p.ID, editor, map[string]any{"coverKey": ""})
+	if got := decode[content.AdminPost](t, rec.Body.Bytes()); got.CoverKey != nil {
+		t.Fatalf(`patch coverKey "" kept it: %+v`, got)
+	}
+}

@@ -18,7 +18,7 @@
    ├─ /webhooks/bitrix  outbound events → job queue
    ├─ Postgres (schema app.*)  — source of truth for app data + job queue
    ├─ Bitrix24 REST   — CRM source of truth (contacts, deals, SPA); rate-limited, cached, allowlisted
-   ├─ S3 storage      — presigned URLs (provider not chosen yet; off until S3_ENDPOINT is set)
+   ├─ S3 storage      — presigned URLs (production provider not chosen yet; local Docker runs SeaweedFS S3)
    └─ Expo Push       — APNs + FCM
 ```
 
@@ -73,7 +73,7 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 | 3 Groups & home | `groups` | Bel | `GET /groups` (public) | Admin edit, `/home`, real package names (16 Jan) |
 | 5 Journey | `journey` | Bel | `/application-status` (ported), Bitrix event → notification | `/journey` from `app.stage_maps`, per-school `/applications` (SPA), stage-map admin |
 | Schools | `schools` | Cyber | Search + filters, detail | Admin editor, media, data import |
-| 6 Content | `content` | Murun | Feed + post with group/KT visibility (guardians see what their children see); admin editor (`/admin/v1/posts`: list, draft, edit, publish, archive; audited) | Cover URLs, Word/PDF import |
+| 6 Content | `content` | Murun | Feed + post with group/KT visibility (guardians see what their children see); admin editor (`/admin/v1/posts`: list, draft, edit, publish, archive, cover upload; audited); covers as 12 h presigned links | Word/PDF import |
 | 7 Admin | `staff` + `apps/admin` | Cyber | `/admin/v1/me` (with dashboard teams and role), staff list/add/edit, audit log, presigned uploads; staff sign-in with Bitrix24 (`authn/staffweb.go`, cookies; tokens sealed in `app.crm_bitrix_tokens`); `app.crm_*` tables for the dashboard's own data; dashboard imported with app admin screens | Moving the dashboard's Worker into the API (plan: phases 2–5 — Bitrix24 reads, writes and flows, the React app on `/admin/v1`, switch-over), `/admin/v1` handlers the dashboard calls (see `apps/admin/docs/app-backend-api.md`) |
 | 8 Notifications | `notifications` | Bel | Devices, inbox, `Notify()` send service + push log | Announcements, receipts, app tap routing |
 | 9 Training centre | `training` | Tushig | Tables + route placeholders | Scope first |
