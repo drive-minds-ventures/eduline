@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { advisorFor, documentList, type DocDef } from '@/features/step3/definitions';
 import { docStatusLabel } from '@/features/step3/components';
+import { DocumentBoxBody } from '@/features/documents/DocumentBoxBody';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { pickAndAttach, resolveDocState } from '@/features/step3/upload';
 import { goBack } from '@/features/navigation';
@@ -26,6 +27,7 @@ export default function DocumentsScreen() {
   const started = useStep3((s) => s.started);
   const storeDocs = useStep3((s) => s.docs);
   const box = useDocumentBox((s) => s.data);
+  const sending = useDocumentBox((s) => Object.keys(s.sending).length > 0);
   useDocumentBoxOnFocus(user);
 
   useEffect(() => {
@@ -38,10 +40,19 @@ export default function DocumentsScreen() {
   const local = started ? storeDocs : seedDocs(user);
   const lines = box?.groups.flatMap((g) => g.items) ?? [];
   const states: Record<string, DocState | undefined> = Object.fromEntries(
-    list.map((d) => [d.id, resolveDocState(local[d.id], lines.find((l) => l.id === `app:${d.id}`))]),
+    list.map((d) => [
+      d.id,
+      resolveDocState(
+        local[d.id],
+        lines.find((l) => l.id === `app:${d.id}`),
+      ),
+    ]),
   );
   const ready = list.filter((d) => states[d.id] && states[d.id]!.status !== 'missing' && states[d.id]!.status !== 'uploading').length;
-  const uploading = list.some((d) => states[d.id]?.status === 'uploading');
+  const uploading = sending || list.some((d) => states[d.id]?.status === 'uploading');
+  // Real accounts see the document box itself (same list and states as the Home box icon); demo profiles,
+  // which have no account, keep the offline list.
+  const live = !!user.account && box != null && box.groups.length > 0;
   const advisor = advisorFor(user);
 
   const send = () => {
@@ -65,23 +76,29 @@ export default function DocumentsScreen() {
         </View>
       }
       footer={<Button label="Зөвлөхөд илгээх" disabled={uploading} onPress={send} />}>
-      <Card style={{ gap: 10 }}>
-        <View style={styles.between}>
-          <Text variant="bodyBold" color="primary">
-            {list.length}-аас {ready} нь бэлэн
-          </Text>
-          <Text variant="caption" color="textMuted">
-            {title}
-          </Text>
-        </View>
-        <ProgressBar value={ready / list.length} height={8} />
-      </Card>
+      {live ? (
+        <DocumentBoxBody />
+      ) : (
+        <>
+          <Card style={{ gap: 10 }}>
+            <View style={styles.between}>
+              <Text variant="bodyBold" color="primary">
+                {list.length}-аас {ready} нь бэлэн
+              </Text>
+              <Text variant="caption" color="textMuted">
+                {title}
+              </Text>
+            </View>
+            <ProgressBar value={ready / list.length} height={8} />
+          </Card>
 
-      <Card padding={0} style={{ overflow: 'hidden' }}>
-        {list.map((d, i) => (
-          <DocumentRow key={d.id} doc={d} state={states[d.id]} divider={i < list.length - 1} />
-        ))}
-      </Card>
+          <Card padding={0} style={{ overflow: 'hidden' }}>
+            {list.map((d, i) => (
+              <DocumentRow key={d.id} doc={d} state={states[d.id]} divider={i < list.length - 1} />
+            ))}
+          </Card>
+        </>
+      )}
 
       <View style={styles.note}>
         <Icon icon={Lock} size={18} color="textMuted" />
@@ -169,6 +186,14 @@ const styles = StyleSheet.create({
   docRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   divider: { borderBottomWidth: 1, borderBottomColor: palette.divider },
   docIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  up: { height: 36, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: palette.navy, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  up: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    backgroundColor: palette.navy,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   note: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
 });

@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import type { DocumentBox, DocumentLine } from '@eduline/api';
 
 import type { User } from '@/data/types';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 
 export type { DocumentBox, DocumentLine };
 
@@ -48,8 +48,15 @@ export const useDocumentBox = create<State>((set, get) => ({
       const data = await api<DocumentBox>('/v1/documents');
       if (get().userId === userId) set({ data, error: false, loading: false, fetchedAt: Date.now() });
     } catch (e) {
+      if (get().userId !== userId) return;
+      // 403/404: this account has no document box (not a student account). Nothing is asked of it: show the
+      // calm empty state, not an error.
+      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
+        set({ data: { linked: false, groups: [], outstanding: 0 }, error: false, loading: false, fetchedAt: Date.now() });
+        return;
+      }
       console.warn('[documents] load failed', e instanceof Error ? e.message : e);
-      if (get().userId === userId) set({ error: true, loading: false, fetchedAt: Date.now() });
+      set({ error: true, loading: false, fetchedAt: Date.now() });
     }
   },
 }));
