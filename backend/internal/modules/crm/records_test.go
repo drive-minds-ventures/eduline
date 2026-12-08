@@ -1,0 +1,299 @@
+package crm_test
+
+import (
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+)
+
+const (
+	bankAccount = "UF_CRM_1782113268" // deal field "Данс": financial
+	nationalID  = "UF_CRM_1779882720" // contact field "Регистрийн дугаар": Never
+)
+
+var fakeDeals = []map[string]any{
+	{"id": 101, "title": "test Claude A", "stageId": "C7:NEW", "categoryId": 7, "assignedById": 10, "contactId": 501, "updatedTime": "2026-12-08T10:00:00+08:00"},
+	{"id": 102, "title": "test Claude B", "stageId": "C7:NEW", "categoryId": 7, "assignedById": 11, "contactId": 502, "updatedTime": "2026-12-08T11:00:00+08:00"},
+	{"id": 103, "title": "[ТЕСТ] Claude C", "stageId": "C1:NEW", "categoryId": 1, "assignedById": 20, "contactId": 501, "updatedTime": "2026-12-07T10:00:00+08:00", bankAccount: "123"},
+}
+
+var fakeContacts = []map[string]any{
+	{"ID": "501", "NAME": "Бат", "LAST_NAME": "Дорж", "PHONE": []map[string]string{{"VALUE": "+97699112233"}}, "EMAIL": []map[string]string{{"VALUE": "bat@test.mn"}},
+		nationalID: "УБ99010101", "UF_CRM_1788404690": "M", "IM": []map[string]string{{"VALUE": "imol|telegram|5|1|7"}}},
+	{"ID": "502", "NAME": "Сараа", "LAST_NAME": "Бат", "PHONE": []any{}, "EMAIL": []any{}},
+}
+
+// matches applies the crm.item.list filters the routes send (PHP-style keys from the batch query).
+func matches(d map[string]any, q url.Values) bool {
+	val := func(k string) string { return strconv.Itoa(toInt(d[k])) }
+	for key, vs := range q {
+		name, ok := strings.CutPrefix(key, "filter[")
+		if !ok {
+			continue
+		}
+		name, _, _ = strings.Cut(name, "]")
+		switch name {
+		case "categoryId", "assignedById", "parentId2":
+			if val(name) != vs[0] {
+				return false
+			}
+		case "%title":
+			if !strings.Contains(d["title"].(string), vs[0]) {
+				return false
+			}
+		case "@stageId", "@contactId", "@id":
+			field := strings.TrimPrefix(name, "@")
+			var all []string
+			for k2, v2 := range q {
+				if strings.HasPrefix(k2, "filter["+name+"]") {
+					all = append(all, v2...)
+				}
+			}
+			got := val(field)
+			if field == "stageId" {
+				got, _ = d["stageId"].(string)
+			}
+			if !slices.Contains(all, got) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func toInt(v any) int {
+	switch x := v.(type) {
+	case int:
+		return x
+	case string:
+		n, _ := strconv.Atoi(x)
+		return n
+	}
+	return 0
+}
+
+func answerRecords(method string, q url.Values) (any, string) {
+	switch method {
+	case "crm.item.list":
+		items := []map[string]any{}
+		if q.Get("entityTypeId") == "2" {
+			for _, d := range fakeDeals {
+				if matches(d, q) {
+					items = append(items, d)
+				}
+			}
+		}
+		return map[string]any{"items": items}, ""
+	case "crm.item.get":
+		for _, d := range fakeDeals {
+			if q.Get("entityTypeId") == "2" && strconv.Itoa(d["id"].(int)) == q.Get("id") {
+				return map[string]any{"item": d}, ""
+			}
+		}
+		return nil, "Not found"
+	case "crm.contact.list":
+		out := []map[string]any{}
+		var wantIDs []string
+		for k, vs := range q {
+			if strings.HasPrefix(k, "filter[@ID]") {
+				wantIDs = append(wantIDs, vs...)
+			}
+		}
+		for _, c := range fakeContacts {
+			name, last := c["NAME"].(string), c["LAST_NAME"].(string)
+			if (wantIDs != nil && !slices.Contains(wantIDs, c["ID"].(string))) ||
+				(q.Has("filter[%NAME]") && !strings.Contains(name, q.Get("filter[%NAME]"))) ||
+				(q.Has("filter[%LAST_NAME]") && !strings.Contains(last, q.Get("filter[%LAST_NAME]"))) {
+				continue
+			}
+			out = append(out, c)
+		}
+		return out, ""
+	case "crm.contact.get":
+		for _, c := range fakeContacts {
+			if c["ID"] == q.Get("id") {
+				return c, ""
+			}
+		}
+		return nil, "Not found"
+	case "crm.duplicate.findbycomm":
+		if q.Get("values[0]") == "99112233" || q.Get("values[0]") == "97699112233" {
+			return map[string]any{"CONTACT": []int{501}}, ""
+		}
+		return []any{}, ""
+	case "crm.timeline.comment.list":
+		return []map[string]any{{"ID": "9", "CREATED": "2026-12-08T09:00:00+08:00", "AUTHOR_ID": "10", "COMMENT": "Утсаар ярьсан"}}, ""
+	case "imopenlines.crm.chat.getLastId":
+		return 0, ""
+	}
+	return nil, "unknown"
+}
+
+type listOut struct {
+	Rows []struct {
+		Key     string         `json:"key"`
+		ID      int64          `json:"id"`
+		Values  map[string]any `json:"values"`
+		CanEdit bool           `json:"canEdit"`
+		Contact *struct {
+			Name  string `json:"name"`
+			Phone string `json:"phone"`
+		} `json:"contact"`
+	} `json:"rows"`
+	Truncated bool `json:"truncated"`
+}
+
+func ids(l listOut) []int64 {
+	out := []int64{}
+	for _, r := range l.Rows {
+		out = append(out, r.ID)
+	}
+	return out
+}
+
+func TestRecordsListOnlyWhatThePersonMaySee(t *testing.T) {
+	e := open(t)
+	id, _, tok := e.staff(t, auth.RoleConsultant, "staff", "d2mn")
+	e.Exec(t, `update app.staff_members set bitrix_user_id = 10 where account_id = $1`, id)
+	_, _, boss := e.staff(t, auth.RoleConsultant, "manager", "d2mn")
+	_, _, ccTok := e.staff(t, auth.RoleConsultant, "manager", "cc")
+
+	// A consultant sees only their own students (Bitrix24's "SELF" permission).
+	l := decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=d2mn", tok, nil), 200)
+	if !slices.Equal(ids(l), []int64{101}) || !l.Rows[0].CanEdit || l.Rows[0].Contact == nil || l.Rows[0].Contact.Name != "Дорж Бат" || l.Rows[0].Contact.Phone != "+97699112233" {
+		t.Fatalf("consultant list: %+v", l)
+	}
+	// The manager sees the whole team, newest first.
+	l = decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=d2mn", boss, nil), 200)
+	if !slices.Equal(ids(l), []int64{102, 101}) {
+		t.Fatalf("manager list: %v", ids(l))
+	}
+	// A team the person isn't in gives nothing.
+	l = decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=cc", boss, nil), 200)
+	if len(l.Rows) != 0 {
+		t.Fatalf("other team: %v", ids(l))
+	}
+	// Customer Center can't see the bank account (financial) even when it asks for the column.
+	l = decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=cc&columns="+bankAccount, ccTok, nil), 200)
+	if !slices.Equal(ids(l), []int64{103}) {
+		t.Fatalf("cc list: %v", ids(l))
+	}
+	if _, ok := l.Rows[0].Values[bankAccount]; ok {
+		t.Fatalf("cc sees the bank account: %v", l.Rows[0].Values)
+	}
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	l = decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=cc&columns="+bankAccount, admin, nil), 200)
+	if l.Rows[0].Values[bankAccount] != "123" {
+		t.Fatalf("admin bank account: %v", l.Rows[0].Values)
+	}
+}
+
+type recordOut struct {
+	ID       int64          `json:"id"`
+	Values   map[string]any `json:"values"`
+	Hidden   []string       `json:"hidden"`
+	CanEdit  bool           `json:"canEdit"`
+	IsTest   bool           `json:"isTest"`
+	Comments []struct {
+		Text string `json:"text"`
+	} `json:"comments"`
+	Contact *struct {
+		Name   string         `json:"name"`
+		Phones []string       `json:"phones"`
+		Values map[string]any `json:"values"`
+	} `json:"contact"`
+	Chat *struct {
+		URL string `json:"url"`
+	} `json:"chat"`
+	Required map[string][]string `json:"required"`
+	Log      []any               `json:"log"`
+}
+
+func TestRecordCard(t *testing.T) {
+	e := open(t)
+	id, _, tok := e.staff(t, auth.RoleConsultant, "staff", "d2mn")
+	e.Exec(t, `update app.staff_members set bitrix_user_id = 10 where account_id = $1`, id)
+	_, _, ccTok := e.staff(t, auth.RoleConsultant, "manager", "cc")
+
+	r := decode[recordOut](t, e.do(t, "GET", "/admin/v1/crm/record/2/101", tok, nil), 200)
+	if r.ID != 101 || !r.CanEdit || r.IsTest || len(r.Comments) != 1 || r.Contact == nil || r.Contact.Name != "Дорж Бат" ||
+		r.Values["TITLE"] != "test Claude A" || r.Log == nil || len(r.Required) == 0 {
+		t.Fatalf("record: %+v", r)
+	}
+	// Never fields stay out for everyone, even a team that may see identity fields.
+	if _, ok := r.Contact.Values[nationalID]; ok || r.Contact.Values["UF_CRM_1788404690"] != "M" {
+		t.Fatalf("contact values: %v", r.Contact.Values)
+	}
+	if r.Chat == nil || r.Chat.URL != "https://eduline.bitrix24.com/online/?IM_DIALOG=imol%7Ctelegram%7C5%7C1%7C7" {
+		t.Fatalf("chat: %+v", r.Chat)
+	}
+	// Someone else's student, and a record that doesn't exist.
+	if rec := e.do(t, "GET", "/admin/v1/crm/record/2/102", tok, nil); rec.Code != 403 {
+		t.Fatalf("other's record: %d", rec.Code)
+	}
+	if rec := e.do(t, "GET", "/admin/v1/crm/record/2/999", tok, nil); rec.Code != 502 && rec.Code != 404 {
+		t.Fatalf("missing record: %d", rec.Code)
+	}
+	r = decode[recordOut](t, e.do(t, "GET", "/admin/v1/crm/record/2/103", ccTok, nil), 200)
+	if _, ok := r.Values[bankAccount]; ok || !slices.Contains(r.Hidden, bankAccount) || !r.IsTest {
+		t.Fatalf("cc record: hidden %v", r.Hidden)
+	}
+}
+
+func TestSearchAndEvents(t *testing.T) {
+	e := open(t)
+	_, _, boss := e.staff(t, auth.RoleConsultant, "manager", "d2mn")
+	id, _, mine := e.staff(t, auth.RoleConsultant, "staff", "d2mn")
+	e.Exec(t, `update app.staff_members set bitrix_user_id = 10 where account_id = $1`, id)
+	type searchOut struct {
+		Rows []struct {
+			ID int64 `json:"id"`
+		} `json:"rows"`
+	}
+	got := func(q string, tok ...string) []int64 {
+		who := boss
+		if len(tok) > 0 {
+			who = tok[0]
+		}
+		s := decode[searchOut](t, e.do(t, "GET", "/admin/v1/crm/search?q="+url.QueryEscape(q), who, nil), 200)
+		out := []int64{}
+		for _, r := range s.Rows {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+	// By phone: the contact's deals (a manager may also read the other consultant teams', like 103).
+	if ids := got("9911 2233"); !slices.Equal(ids, []int64{101, 103}) {
+		t.Fatalf("phone search: %v", ids)
+	}
+	if ids := got("Claude"); !slices.Equal(ids, []int64{102, 101, 103}) {
+		t.Fatalf("title search: %v", ids)
+	}
+	// A consultant finds only their own students.
+	if ids := got("Claude", mine); !slices.Equal(ids, []int64{101}) {
+		t.Fatalf("consultant search: %v", ids)
+	}
+	if ids := got("x"); len(ids) != 0 {
+		t.Fatalf("short query: %v", ids)
+	}
+
+	// A Bitrix24 event marks the lists stale and is recorded for Health.
+	form := url.Values{"event": {"ONCRMDYNAMICITEMUPDATE"}, "data[FIELDS][ID]": {"777001"}, "data[FIELDS][ENTITY_TYPE_ID]": {"1050"},
+		"auth[application_token]": {"app-token"}}
+	req := httptest.NewRequest("POST", "/webhooks/bitrix", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	e.Router.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("event: %d %s", rec.Code, rec.Body.String())
+	}
+	var event string
+	if err := e.Pool.QueryRow(t.Context(), `select event from app.crm_record_changes where entity_type_id = 1050 and item_id = 777001`).Scan(&event); err != nil || event != "ONCRMDYNAMICITEMUPDATE" {
+		t.Fatalf("record change: %q %v", event, err)
+	}
+}

@@ -56,6 +56,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
+	crmMod := crm.New(d)
 
 	mods := []module{
 		authMod,
@@ -69,8 +70,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		chat.New(d, notif),
 		training.New(d),
 		staff.New(d),
-		crm.New(d), // the staff dashboard's Bitrix24 side, under /admin/v1/crm
-		dev,        // registers nothing unless DEV_TOOLS_ENABLED
+		crmMod, // the staff dashboard's Bitrix24 side, under /admin/v1/crm
+		dev,    // registers nothing unless DEV_TOOLS_ENABLED
 	}
 
 	acc.RegisterJobs(d.Jobs)
@@ -102,7 +103,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		w.Write([]byte(docsHTML)) //nolint:errcheck
 	})
 
-	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs))
+	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs, crmMod.OnBitrixEvent))
 
 	if dev.Enabled() {
 		r.Get("/dev/bitrix", dev.Page) // stage tool for test deals; its API calls need an admin token

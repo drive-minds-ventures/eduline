@@ -2196,6 +2196,169 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Records across the persona's pipelines, newest first (at most 1,000 per pipeline). Consultants get only their own students; sensitive and Never fields are left out */
+        get: {
+            parameters: {
+                query?: {
+                    team?: string;
+                    mine?: "1";
+                    entityTypeId?: number;
+                    categoryId?: number;
+                    /** @description comma-separated */
+                    categoryIds?: string;
+                    stage?: string;
+                    /** @description 0 = closed stages too */
+                    active?: string;
+                    /** @description title contains */
+                    text?: string;
+                    /** @description UF_ codes (and COMMENTS on deals), comma-separated, at most 80 */
+                    columns?: string;
+                    /** @description 1 = include pipelines the persona may only read */
+                    readonly?: string;
+                    assignedTo?: number;
+                    /** @description the parent deal's UF_ codes */
+                    parentColumns?: string;
+                    /** @description LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes */
+                    contactColumns?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["CrmRow"][];
+                            /** @description a pipeline had more than 1 */
+                            truncated: boolean;
+                        };
+                    };
+                };
+                /** @description bitrix_unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description forbidden (not this persona's to open) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such record */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Phone, e-mail or name across everything the persona may read (top 40) */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["CrmRow"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/views": {
         parameters: {
             query?: never;
@@ -3111,6 +3274,43 @@ export interface components {
         CrmOption: {
             id: string;
             value: string;
+        };
+        CrmRow: {
+            /** @description <entityTypeId>:<id> */
+            key: string;
+            entityTypeId: number;
+            id: number;
+            title: string | null;
+            stageId: string;
+            categoryId: number;
+            assignedById: number | null;
+            updatedTime: string;
+            createdTime?: string;
+            movedTime?: string;
+            contactId: number | null;
+            parentId2?: number;
+            opportunity?: unknown;
+            values?: {
+                [key: string]: unknown;
+            };
+            canEdit: boolean;
+            contact?: {
+                id: number;
+                name: string;
+                phone: string;
+                email: string;
+                values?: {
+                    [key: string]: unknown;
+                };
+            };
+            parent?: {
+                id: number;
+                title: string | null;
+                stageId: string;
+                values: {
+                    [key: string]: unknown;
+                };
+            };
         };
         CrmView: {
             id: number;

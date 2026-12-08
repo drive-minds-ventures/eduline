@@ -19,10 +19,11 @@ type Module struct {
 	d      *deps.Deps
 	portal *portalCache
 	cache  *ttlCache
+	lists  *listCache
 }
 
 func New(d *deps.Deps) *Module {
-	return &Module{d: d, portal: &portalCache{}, cache: newTTLCache()}
+	return &Module{d: d, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache()}
 }
 
 // Routes: none for students; the dashboard is staff only.
@@ -37,6 +38,9 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/portal", httpx.H(m.getPortal))
 		r.Get("/users", httpx.H(m.users))
 		r.Get("/list-options/{iblockID}", httpx.H(m.listOptionsRoute))
+		r.Get("/records", httpx.H(m.records))
+		r.Get("/record/{et}/{id}", httpx.H(m.record))
+		r.Get("/search", httpx.H(m.search))
 		r.Get("/views", httpx.H(m.listViews))
 		r.With(write).Post("/views", httpx.H(m.createView))
 		r.With(write).Patch("/views/{id}", httpx.H(m.patchView))

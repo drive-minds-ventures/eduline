@@ -245,6 +245,42 @@ components:
       properties:
         id: { type: string }
         value: { type: string }
+    CrmRow:
+      type: object
+      required: [key, entityTypeId, id, title, stageId, categoryId, assignedById, updatedTime, contactId, canEdit]
+      properties:
+        key: { type: string, description: "<entityTypeId>:<id>" }
+        entityTypeId: { type: integer }
+        id: { type: integer }
+        title: { type: [string, 'null'] }
+        stageId: { type: string }
+        categoryId: { type: integer }
+        assignedById: { type: [integer, 'null'] }
+        updatedTime: { type: string }
+        createdTime: { type: string }
+        movedTime: { type: string }
+        contactId: { type: [integer, 'null'] }
+        parentId2: { type: integer }
+        opportunity: {}
+        values: { type: object, additionalProperties: true }
+        canEdit: { type: boolean }
+        contact:
+          type: object
+          required: [id, name, phone, email]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            phone: { type: string }
+            email: { type: string }
+            values: { type: object, additionalProperties: true }
+        parent:
+          type: object
+          required: [id, title, stageId, values]
+          properties:
+            id: { type: integer }
+            title: { type: [string, 'null'] }
+            stageId: { type: string }
+            values: { type: object, additionalProperties: true }
     CrmView:
       type: object
       required: [id, owner_email, team, name, config, shared, audience, fromTeam, mine, canEdit]
@@ -924,6 +960,56 @@ paths:
       responses:
         '200': { description: Options, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CrmOption' } } } } }
         '502': { description: bitrix_unavailable }
+  /admin/v1/crm/records:
+    get:
+      summary: Records across the persona's pipelines, newest first (at most 1,000 per pipeline). Consultants get only their own students; sensitive and Never fields are left out
+      tags: [admin, crm]
+      parameters:
+        - { name: team, in: query, schema: { type: string } }
+        - { name: mine, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: entityTypeId, in: query, schema: { type: integer } }
+        - { name: categoryId, in: query, schema: { type: integer } }
+        - { name: categoryIds, in: query, description: comma-separated, schema: { type: string } }
+        - { name: stage, in: query, schema: { type: string } }
+        - { name: active, in: query, description: "0 = closed stages too", schema: { type: string } }
+        - { name: text, in: query, description: title contains, schema: { type: string } }
+        - { name: columns, in: query, description: "UF_ codes (and COMMENTS on deals), comma-separated, at most 80", schema: { type: string } }
+        - { name: readonly, in: query, description: "1 = include pipelines the persona may only read", schema: { type: string } }
+        - { name: assignedTo, in: query, schema: { type: integer } }
+        - { name: parentColumns, in: query, description: the parent deal's UF_ codes, schema: { type: string } }
+        - { name: contactColumns, in: query, description: "LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes", schema: { type: string } }
+      responses:
+        '200':
+          description: Rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, truncated]
+                properties:
+                  rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } }
+                  truncated: { type: boolean, description: a pipeline had more than 1,000 }
+        '502': { description: bitrix_unavailable }
+  /admin/v1/crm/record/{et}/{id}:
+    get:
+      summary: One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Record, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        '403': { description: forbidden (not this persona's to open) }
+        '404': { description: no such record }
+  /admin/v1/crm/search:
+    get:
+      summary: Phone, e-mail or name across everything the persona may read (top 40)
+      tags: [admin, crm]
+      parameters: [{ name: q, in: query, required: true, schema: { type: string, minLength: 2 } }]
+      responses:
+        '200':
+          description: Rows
+          content: { application/json: { schema: { type: object, required: [rows], properties: { rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } } } } } }
   /admin/v1/crm/views:
     get:
       summary: Saved sheet views. Mine in this team (all of mine with no team), the team's shared views, and views other teams shared with it

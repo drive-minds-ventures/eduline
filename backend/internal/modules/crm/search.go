@@ -1,0 +1,126 @@
+package crm
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+var nonDigits = regexp.MustCompile(`\D`)
+var onlyDigits = regexp.MustCompile(`^\d+$`)
+
+// GET /admin/v1/crm/search?q=: phone, e-mail or name across everything this persona may read (top 40).
+func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len([]rune(q)) < 2 {
+		return httpx.OK(w, map[string]any{"rows": []any{}})
+	}
+	ctx := r.Context()
+	p := personaFrom(ctx)
+	digits := nonDigits.ReplaceAllString(q, "")
+	contactCmds := map[string]bitrix.Cmd{}
+	switch {
+	case strings.Contains(q, "@"):
+		contactCmds["email"] = bitrix.Cmd{Method: "crm.duplicate.findbycomm", Params: map[string]any{"entity_type": "CONTACT", "type": "EMAIL", "values": []string{q}}}
+	case len(digits) >= 6:
+		contactCmds["phone"] = bitrix.Cmd{Method: "crm.duplicate.findbycomm", Params: map[string]any{"entity_type": "CONTACT", "type": "PHONE", "values": []string{digits}}}
+	default:
+		contactCmds["name"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%NAME": q}, "select": []string{"ID"}}}
+		contactCmds["last"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%LAST_NAME": q}, "select": []string{"ID"}}}
+	}
+	found, err := m.d.Bitrix.Batch(ctx, contactCmds)
+	if err != nil {
+		return bitrixUnavailable(err)
+	}
+	var contactIDs []int64
+	addID := func(id int64) {
+		if id != 0 && !slices.Contains(contactIDs, id) {
+			contactIDs = append(contactIDs, id)
+		}
+	}
+	for k, raw := range found.Results {
+		if k == "email" || k == "phone" {
+			var dup struct {
+				Contact []json.Number `json:"CONTACT"`
+			}
+			_ = json.Unmarshal(raw, &dup)
+			for _, id := range dup.Contact {
+				addID(num(id))
+			}
+			continue
+		}
+		for _, x := range decodeItems(raw, "") {
+			addID(num(x["ID"]))
+		}
+	}
+	slices.Sort(contactIDs)
+	if len(contactIDs) > 50 {
+		contactIDs = contactIDs[:50]
+	}
+
+	var types []int
+	for _, s := range ScopesFor(p) {
+		ts := []int{s.EntityTypeID}
+		if s.EntityTypeID == -1 {
+			ts = []int{2, spSurgalt, spD4, spD2MN, spD2KR}
+		}
+		for _, t := range ts {
+			if t != spSeasons && !slices.Contains(types, t) {
+				types = append(types, t)
+			}
+		}
+	}
+	sel := []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "contactId"}
+	cmds := map[string]bitrix.Cmd{}
+	for _, t := range types {
+		if !onlyDigits.MatchString(q) && !strings.Contains(q, "@") {
+			cmds[fmt.Sprintf("t%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": map[string]any{"%title": q}, "select": sel}}
+		}
+		if len(contactIDs) > 0 {
+			cmds[fmt.Sprintf("c%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": map[string]any{"@contactId": contactIDs}, "select": sel}}
+		}
+	}
+	rows := []*Row{}
+	if len(cmds) > 0 {
+		res, err := m.d.Bitrix.Batch(ctx, cmds)
+		if err != nil {
+			return bitrixUnavailable(err)
+		}
+		keys := make([]string, 0, len(res.Results))
+		for k := range res.Results {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		seen := map[string]bool{}
+		for _, k := range keys {
+			t, _ := strconv.Atoi(k[1:])
+			for _, it := range decodeItems(res.Results[k], "items") {
+				key := fmt.Sprintf("%d:%d", t, num(it["id"]))
+				ref := refOf(t, it)
+				if seen[key] || !CanRead(p, ref) {
+					continue
+				}
+				seen[key] = true
+				rows = append(rows, &Row{Key: key, EntityTypeID: t, ID: num(it["id"]), Title: it["title"], StageID: ref.StageID,
+					CategoryID: ref.CategoryID, AssignedByID: ref.AssignedByID, UpdatedTime: it["updatedTime"], ContactID: nullable(num(it["contactId"])),
+					CanEdit: CanEdit(p, ref)})
+			}
+		}
+	}
+	sort.SliceStable(rows, func(a, b int) bool { return str(rows[a].UpdatedTime) > str(rows[b].UpdatedTime) })
+	if len(rows) > 40 {
+		rows = rows[:40]
+	}
+	if err := m.attachContacts(ctx, rows, nil); err != nil {
+		return bitrixUnavailable(err)
+	}
+	return httpx.OK(w, map[string]any{"rows": rows})
+}

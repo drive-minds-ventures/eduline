@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
@@ -52,10 +53,8 @@ func newFakeBitrix(t *testing.T) *fakeBitrix {
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"result": res, "result_error": errs}})
 			return
 		}
-		vals := url.Values{}
-		for k, v := range body {
-			vals.Set(k, toString(v))
-		}
+		enc, _ := bitrix.EncodeQuery(body)
+		vals, _ := url.ParseQuery(enc)
 		out, err := fb.answer(method, vals)
 		if err != "" {
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "ERR", "error_description": err})
@@ -65,17 +64,6 @@ func newFakeBitrix(t *testing.T) *fakeBitrix {
 	}))
 	t.Cleanup(fb.srv.Close)
 	return fb
-}
-
-func toString(v any) string {
-	switch x := v.(type) {
-	case float64:
-		return strconv.FormatFloat(x, 'f', -1, 64)
-	case string:
-		return x
-	}
-	b, _ := json.Marshal(v)
-	return string(b)
 }
 
 func (fb *fakeBitrix) answer(method string, q url.Values) (any, string) {
@@ -103,7 +91,7 @@ func (fb *fakeBitrix) answer(method string, q url.Values) (any, string) {
 		return nil, "no fields here"
 	case "user.get":
 		start, _ := strconv.Atoi(q.Get("start"))
-		if q.Get("FILTER") == "" {
+		if q.Get("FILTER[USER_TYPE]") != "employee" || q.Get("FILTER[ACTIVE]") != "Y" {
 			return nil, "no filter"
 		}
 		var page []map[string]any
@@ -116,6 +104,9 @@ func (fb *fakeBitrix) answer(method string, q url.Values) (any, string) {
 			return []any{}, ""
 		}
 		return []map[string]any{{"ID": "3", "NAME": "Өглөө"}, {"ID": "1", "NAME": "Бусад"}, {"ID": "2", "NAME": "Анги А"}}, ""
+	case "crm.item.list", "crm.item.get", "crm.contact.list", "crm.contact.get", "crm.duplicate.findbycomm",
+		"crm.timeline.comment.list", "imopenlines.crm.chat.getLastId":
+		return answerRecords(method, q)
 	case "server.time":
 		return "2026-12-08T10:00:00+08:00", ""
 	}
@@ -132,6 +123,7 @@ func open(t *testing.T) env {
 	e := testutil.Open(t, func(c *config.Config) {
 		c.BitrixWebhookURL = fb.srv.URL + "/rest/1/secret/"
 		c.BitrixPortalURL = "https://eduline.bitrix24.com"
+		c.BitrixAppToken = "app-token"
 	})
 	return env{e, fb}
 }
