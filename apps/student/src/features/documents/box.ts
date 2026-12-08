@@ -83,21 +83,25 @@ const setSending = (lineId: string, name: string | null) =>
     return { sending };
   });
 
-/**
- * Pick a PDF or photo and send it for one line: the API hands out a presigned URL, the file goes straight to
- * storage, then the API checks it arrived. Returns an error message for the screen, or null.
- */
-export async function pickAndUpload(line: DocumentLine): Promise<string | null> {
+/** Open the picker for a PDF or photo. null = cancelled; a string = why it can't be sent. */
+export async function pickFile(): Promise<DocumentPicker.DocumentPickerAsset | string | null> {
   const res = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true });
   if (res.canceled || !res.assets?.[0]) return null;
   const file = res.assets[0];
   if (file.size && file.size > MAX_BYTES) return 'Файл 10MB-аас их байна.';
+  return file;
+}
 
-  setSending(line.id, file.name);
+/**
+ * Send one picked file for checklist line `lineId`: the API hands out a presigned URL, the file goes straight
+ * to storage, then the API checks it arrived. Returns an error message, or null.
+ */
+export async function uploadFile(lineId: string, file: DocumentPicker.DocumentPickerAsset): Promise<string | null> {
+  setSending(lineId, file.name);
   try {
     const up = await api<{ id: string; url: string }>('/v1/documents/uploads', {
       method: 'POST',
-      body: { requirement: line.id, filename: file.name, contentType: file.mimeType ?? '', sizeBytes: file.size ?? 0 },
+      body: { requirement: lineId, filename: file.name, contentType: file.mimeType ?? '', sizeBytes: file.size ?? 0 },
     });
     const blob = await (await fetch(file.uri)).blob();
     const put = await fetch(up.url, { method: 'PUT', body: blob, headers: file.mimeType ? { 'Content-Type': file.mimeType } : undefined });
@@ -109,8 +113,20 @@ export async function pickAndUpload(line: DocumentLine): Promise<string | null> 
     console.warn('[documents] upload failed', e instanceof Error ? e.message : e);
     return 'Илгээж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.';
   } finally {
-    setSending(line.id, null);
+    setSending(lineId, null);
   }
+}
+
+/** Picker + upload for one line of the box. */
+export async function pickAndUpload(line: DocumentLine): Promise<string | null> {
+  const file = await pickFile();
+  if (file == null || typeof file === 'string') return file;
+  return uploadFile(line.id, file);
+}
+
+/** The box line for one of the app's own step 3/4 documents ("app:passport"), if the box has it. */
+export function useAppLine(docId: string): DocumentLine | undefined {
+  return useDocumentBox((s) => s.data?.groups.flatMap((g) => g.items).find((l) => l.id === `app:${docId}`));
 }
 
 export async function openFile(fileId: string) {
@@ -130,4 +146,8 @@ export async function removeFile(fileId: string) {
   }
 }
 
-export const fmtSize = (bytes?: number | null) => (bytes ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : '');
+export const fmtSize = (bytes?: number | null) => {
+  if (!bytes) return '';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))}KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+};

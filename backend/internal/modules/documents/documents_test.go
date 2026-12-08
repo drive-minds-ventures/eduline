@@ -151,12 +151,36 @@ func TestDocumentBox(t *testing.T) {
 		t.Fatalf("after delete outstanding = %d, want %d", out.Outstanding, total-1)
 	}
 
-	// Not linked to Bitrix24 yet: an empty box, not an error.
+	// Academy, not linked: no documents step, an empty box (not an error).
 	var notLinked listResp
 	res := e.Do(t, "GET", "/v1/documents", otok, nil)
 	_ = json.Unmarshal(res.Body.Bytes(), &notLinked)
 	if res.Code != http.StatusOK || notLinked.Linked || len(notLinked.Groups) != 0 {
-		t.Fatalf("unlinked: %d %s", res.Code, res.Body)
+		t.Fatalf("academy unlinked: %d %s", res.Code, res.Body)
+	}
+
+	// Higher-ed from Mongolia, no Bitrix24 checklist yet: the app's own step 3/4 list.
+	e.Exec(t, `update app.students set group_id = 'higher', apply_from = 'mn' where account_id = $1`, other)
+	var early listResp
+	res = e.Do(t, "GET", "/v1/documents", otok, nil)
+	_ = json.Unmarshal(res.Body.Bytes(), &early)
+	if len(early.Groups) != 1 || early.Groups[0].ID != "app" || len(early.Groups[0].Items) != 5 || early.Outstanding != 5 {
+		t.Fatalf("app list: %s", res.Body)
+	}
+	if res := e.Do(t, "POST", "/v1/documents/uploads", otok, map[string]any{"requirement": "app:passport", "filename": "p.pdf"}); res.Code != http.StatusServiceUnavailable {
+		t.Errorf("app line upload (storage off): %d %s", res.Code, res.Body)
+	}
+
+	// Once Bitrix24 has a checklist it takes over; app lines with files stay under "Өмнө илгээсэн".
+	e.Exec(t, `update app.students set group_id = 'higher' where account_id = $1`, student)
+	e.Exec(t, `insert into app.student_documents (student_id, requirement, label, object_key, filename, status, uploaded_at)
+		values ($1, 'app:passport', 'Гадаад паспорт', 'students/x/2.pdf', 'p.pdf', 'uploaded', now())`, student)
+	out = get()
+	if len(out.Groups) != 3 || out.Groups[2].Title != "Өмнө илгээсэн" || len(out.Groups[2].Items) != 1 {
+		t.Fatalf("after Bitrix takes over: %+v", out.Groups)
+	}
+	if res := e.Do(t, "POST", "/v1/documents/uploads", tok, map[string]any{"requirement": "app:diploma", "filename": "d.pdf"}); res.Code != http.StatusUnprocessableEntity {
+		t.Errorf("app line after Bitrix took over: %d", res.Code)
 	}
 
 	// Staff use the dashboard, not the box.

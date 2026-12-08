@@ -87,11 +87,11 @@ type listOut struct {
 
 func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	groups, linked, err := m.checklist(r.Context(), p.AccountID)
+	files, err := m.files(r.Context(), p.AccountID)
 	if err != nil {
 		return err
 	}
-	files, err := m.files(r.Context(), p.AccountID)
+	groups, linked, err := m.checklist(r.Context(), p.AccountID, files)
 	if err != nil {
 		return err
 	}
@@ -113,22 +113,53 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, out)
 }
 
-// checklist is the student's live list. linked=false: no deal yet (or Bitrix24 isn't set up here).
-func (m *Module) checklist(ctx context.Context, studentID string) ([]Group, bool, error) {
+// checklist is the student's list: the Bitrix24 checklist of their open items, or the app's own step 3/4
+// list while Bitrix24 has none yet (applist.go). When the Bitrix24 list has taken over, app lines the student
+// already sent files for stay visible (files: line id → uploads; nil hides them).
+// linked=false: no deal yet (or Bitrix24 isn't set up here).
+func (m *Module) checklist(ctx context.Context, studentID string, files map[string][]fileOut) ([]Group, bool, error) {
+	var group, applyFrom *string
 	var dealID *int64
-	err := m.d.DB.QueryRow(ctx, `select bitrix_deal_id from app.students where account_id = $1`, studentID).Scan(&dealID)
-	if db.IsNoRows(err) || (err == nil && dealID == nil) || !m.d.Bitrix.Configured() {
-		return nil, false, nil
-	}
-	if err != nil {
+	err := m.d.DB.QueryRow(ctx, `select group_id, apply_from, bitrix_deal_id from app.students where account_id = $1`, studentID).
+		Scan(&group, &applyFrom, &dealID)
+	if err != nil && !db.IsNoRows(err) {
 		return nil, false, err
 	}
-	items, err := m.items(ctx, *dealID)
-	if err != nil {
-		slog.ErrorContext(ctx, "documents: bitrix items", "deal", *dealID, "err", err)
-		return nil, true, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
+	var groups []Group
+	linked := dealID != nil && m.d.Bitrix.Configured()
+	if linked {
+		items, err := m.items(ctx, *dealID)
+		if err != nil {
+			slog.ErrorContext(ctx, "documents: bitrix items", "deal", *dealID, "err", err)
+			return nil, true, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
+		}
+		groups = loadIndex().checklist(items)
 	}
-	return loadIndex().checklist(items), true, nil
+	app := appChecklist(deref(group), deref(applyFrom))
+	switch {
+	case app == nil:
+	case len(groups) == 0:
+		groups = append(groups, *app)
+	default:
+		kept := app.Lines[:0]
+		for _, l := range app.Lines {
+			if len(files[l.ID]) > 0 {
+				kept = append(kept, l)
+			}
+		}
+		if len(kept) > 0 {
+			app.Lines, app.Title = kept, "Өмнө илгээсэн"
+			groups = append(groups, *app)
+		}
+	}
+	return groups, linked, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 // bitrixItems: one uncached batch (staff tick lines while the student watches), one list per smart process.
@@ -197,7 +228,7 @@ func (m *Module) startUpload(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusRequestEntityTooLarge, "too_large", "max 10 MB")
 	}
 	// The line must be on the student's own, current checklist.
-	groups, _, err := m.checklist(r.Context(), p.AccountID)
+	groups, _, err := m.checklist(r.Context(), p.AccountID, nil)
 	if err != nil {
 		return err
 	}

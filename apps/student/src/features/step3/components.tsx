@@ -1,4 +1,5 @@
 import { Check, ChevronDown, FileUp, FolderOpen, ChevronRight } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useStep3, type DocState } from '@/state/step3';
@@ -6,7 +7,7 @@ import { palette, radius } from '@/theme';
 import { Card, Chip, Icon, NumberBadge, ProgressBar, Text, TextField } from '@/ui';
 
 import type { Field, Section, Values } from './definitions';
-import { pickAndAttach } from './upload';
+import { pickAndAttach, useDocState } from './upload';
 
 /* ───────────── Form section card (M25–M27) ───────────── */
 
@@ -143,29 +144,35 @@ export const docStatusLabel: Record<Exclude<DocState['status'], 'uploading'>, st
 };
 
 export function UploadTile({ docId, title }: { docId: string; title: string }) {
-  const doc = useStep3((s) => s.docs[docId]);
+  const doc = useDocState(docId);
+  const [err, setErr] = useState<string | null>(null);
   const attached = doc && doc.status !== 'missing';
-  const subtitle = !attached
-    ? 'PDF, JPG · 10MB хүртэл'
-    : doc.status === 'uploading'
-      ? `${doc.fileName} · илгээж байна ${doc.progress ?? 0}%`
-      : `${doc.fileName}${doc.size ? ` · ${doc.size}` : ''} · ${docStatusLabel[doc.status]}`;
+  const subtitle = err
+    ? err
+    : !attached
+      ? 'PDF, JPG · 10MB хүртэл'
+      : doc.status === 'uploading'
+        ? `${doc.fileName} · илгээж байна${doc.progress != null ? ` ${doc.progress}%` : '…'}`
+        : `${doc.fileName}${doc.size ? ` · ${doc.size}` : ''} · ${docStatusLabel[doc.status]}`;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
       disabled={doc?.status === 'uploading'}
-      onPress={() => pickAndAttach(docId)}
+      onPress={async () => {
+        setErr(null);
+        setErr((await pickAndAttach(docId)) ?? null);
+      }}
       style={[styles.upload, attached && styles.uploadDone]}>
       <Icon icon={attached ? Check : FileUp} size={22} color={attached ? palette.greenText : palette.navy} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="bodyBold" color="primary">
           {attached ? title.replace(' оруулах', '') : title}
         </Text>
-        <Text variant="small" color={attached ? 'success' : 'textMuted'}>
+        <Text variant="small" color={err ? palette.redDeep : attached ? 'success' : 'textMuted'}>
           {subtitle}
         </Text>
-        {doc?.status === 'uploading' && <ProgressBar value={(doc.progress ?? 0) / 100} height={4} color={palette.navy} />}
+        {doc?.status === 'uploading' && doc.progress != null && <ProgressBar value={(doc.progress ?? 0) / 100} height={4} color={palette.navy} />}
       </View>
     </Pressable>
   );
