@@ -53,8 +53,8 @@ export const DEMO_MIN_PER_STAGE = 2;
 const DAY = 86_400_000;
 
 /** The demo's Bitrix24 lists (schools, years, programs…): element ids are <list id>·100 + position. */
-const SCHOOL_LISTS = [37, 39, 41, 43, 45, 55];
-function demoList(iblock: number): string[] {
+export const SCHOOL_LISTS = [37, 39, 41, 43, 45, 55];
+export function demoList(iblock: number): string[] {
   const demo: Record<string, string[]> = {
     37: ['Gachon University', 'Hanyang University', 'Hongik University', 'Inha University', 'Korea University', 'Sunmoon University'],
     47: ['2026', '2027', '2028'], 49: ['Хавар', 'Намар'], 61: ['Бакалавр', 'Магистр', 'Коллеж'], 63: ['Англи хэл', 'Солонгос хэл'],

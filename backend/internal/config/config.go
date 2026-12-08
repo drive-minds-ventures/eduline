@@ -26,6 +26,9 @@ type Config struct {
 	BitrixRatePerSec  float64
 	BitrixCacheTTL    time.Duration
 	BitrixWriteEnable bool // false = never create contacts/deals (safe default outside prod)
+	// BitrixDemo answers every Bitrix24 call from a made-up portal (internal/bitrix/demo) instead of the real one.
+	// Refused in prod: the student app shares this API.
+	BitrixDemo bool
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -77,6 +80,7 @@ func Load() (Config, error) {
 		BitrixRatePerSec:    getFloat("BITRIX_RATE_PER_SEC", 2),
 		BitrixCacheTTL:      getDuration("BITRIX_CACHE_TTL", 60*time.Second),
 		BitrixWriteEnable:   get("BITRIX_WRITE_ENABLED", "false") == "true",
+		BitrixDemo:          get("BITRIX_DEMO", "") == "1",
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
@@ -101,6 +105,9 @@ func Load() (Config, error) {
 		DevToolsEnabled:     get("DEV_TOOLS_ENABLED", "false") == "true",
 	}
 	c.StaffPasswordLogin = !c.IsProd() && get("STAFF_PASSWORD_LOGIN", "true") == "true"
+	if c.BitrixDemo && c.IsProd() {
+		return c, fmt.Errorf("BITRIX_DEMO=1 is not allowed in prod: the student app would see made-up students")
+	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}

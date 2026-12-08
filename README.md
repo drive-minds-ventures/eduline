@@ -95,7 +95,8 @@ database and JWT settings.
 
 - **Bitrix24** is optional locally. Set `BITRIX_WEBHOOK_URL` and `BITRIX_APP_TOKEN` in `backend/.env` to read live
   data. Writes (creating contacts and deals) stay off unless `BITRIX_WRITE_ENABLED=true`, because Bitrix robots
-  fire on them. Name test records "test <your name>" so staff can delete them.
+  fire on them. Name test records "test <your name>" so staff can delete them. Without a webhook, `BITRIX_DEMO=1`
+  runs the API on a made-up portal (the same students as the dashboard's demo mode); it is refused in production.
 - **Production** needs its own random `AUTH_JWT_SECRET` (`openssl rand -hex 32`), never the example value.
 - **File storage** isn't set up yet, so uploads are off.
 
