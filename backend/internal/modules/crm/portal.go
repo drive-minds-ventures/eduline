@@ -1,0 +1,226 @@
+package crm
+
+// The portal's pipelines, stages and fields (apps/admin/shared/portal.ts): the export snapshot
+// (data/portal.json), refreshed with live names and options from Bitrix24 by live.go.
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+//go:embed data/portal.json
+var portalJSON []byte
+
+type Stage struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Sort      int     `json:"sort"`
+	Color     *string `json:"color"`
+	Semantics string  `json:"semantics"` // process | success | failure
+}
+
+type Pipeline struct {
+	EntityTypeID int     `json:"entityTypeId"`
+	CategoryID   int     `json:"categoryId"`
+	Name         string  `json:"name"`
+	Stages       []Stage `json:"stages"`
+}
+
+type Item struct {
+	ID    string `json:"id"`
+	Value string `json:"value"`
+}
+
+type FieldDef struct {
+	Label     string `json:"label"`
+	Type      string `json:"type"`
+	Multiple  bool   `json:"multiple"`
+	Mandatory bool   `json:"mandatory"`
+	Items     []Item `json:"items,omitempty"`
+	IblockID  int    `json:"iblockId,omitempty"`
+	Readonly  *bool  `json:"readonly,omitempty"`
+}
+
+// Portal is the shape the dashboard's web app reads from /portal. Parts Go doesn't use yet stay raw.
+type Portal struct {
+	GeneratedFrom string                            `json:"generatedFrom,omitempty"`
+	GeneratedAt   string                            `json:"generatedAt,omitempty"`
+	Types         map[string]json.RawMessage        `json:"types"`
+	Pipelines     []Pipeline                        `json:"pipelines"`
+	Fields        map[string]map[string]*FieldDef   `json:"fields"`
+	Required      map[string]map[string][][2]string `json:"required"`
+	Cards         json.RawMessage                   `json:"cards"`
+	Triggers      json.RawMessage                   `json:"triggers,omitempty"`
+}
+
+// Snapshot returns a fresh copy of the export snapshot (callers may change it).
+func Snapshot() *Portal {
+	var p Portal
+	if err := json.Unmarshal(portalJSON, &p); err != nil {
+		panic(fmt.Sprintf("crm: data/portal.json: %v", err))
+	}
+	return &p
+}
+
+func (p *Portal) PipelineOf(et, cat int) *Pipeline {
+	for i := range p.Pipelines {
+		if p.Pipelines[i].EntityTypeID == et && p.Pipelines[i].CategoryID == cat {
+			return &p.Pipelines[i]
+		}
+	}
+	return nil
+}
+
+func (p *Portal) PipelineOfStage(stageID string) *Pipeline {
+	for i := range p.Pipelines {
+		for _, s := range p.Pipelines[i].Stages {
+			if s.ID == stageID {
+				return &p.Pipelines[i]
+			}
+		}
+	}
+	return nil
+}
+
+func (pipe *Pipeline) stage(id string) *Stage {
+	for i := range pipe.Stages {
+		if pipe.Stages[i].ID == id {
+			return &pipe.Stages[i]
+		}
+	}
+	return nil
+}
+
+func (p *Portal) StageOf(stageID string) *Stage {
+	if pipe := p.PipelineOfStage(stageID); pipe != nil {
+		return pipe.stage(stageID)
+	}
+	return nil
+}
+
+// RequiredAt lists the codes required while an item sits in stageID (Bitrix24 "required from stage X to Y"),
+// plus always-required fields, minus retired and robot fields. Order is not meaningful.
+func (p *Portal) RequiredAt(et, cat int, stageID string) []string {
+	out := []string{}
+	add := func(code string) {
+		if !slices.Contains(out, code) {
+			out = append(out, code)
+		}
+	}
+	if pipe := p.PipelineOf(et, cat); pipe != nil {
+		if here := pipe.stage(stageID); here != nil {
+			for code, ranges := range p.Required[strconv.Itoa(et)+":"+strconv.Itoa(cat)] {
+				for _, rg := range ranges {
+					a, b := pipe.stage(rg[0]), pipe.stage(rg[1])
+					if a == nil || b == nil {
+						continue
+					}
+					// A failure stage is only covered by ranges that name failure stages; the progress range
+					// covers process + success.
+					if (here.Semantics == "failure") != (a.Semantics == "failure") {
+						continue
+					}
+					if here.Sort >= min(a.Sort, b.Sort) && here.Sort <= max(a.Sort, b.Sort) {
+						add(code)
+					}
+				}
+			}
+		}
+	}
+	defs := p.Fields[strconv.Itoa(et)]
+	for code, f := range defs {
+		if f.Mandatory {
+			add(code)
+		}
+	}
+	return slices.DeleteFunc(out, func(code string) bool { return IsHiddenField(defs[code]) })
+}
+
+// NextStage is the next process stage after the current one by sort order, skipping side entrances.
+func NextStage(pipe *Pipeline, stageID string) *Stage {
+	var order []Stage
+	for _, s := range pipe.Stages {
+		if s.Semantics != "failure" && (!sideStages[s.ID] || s.ID == stageID) {
+			order = append(order, s)
+		}
+	}
+	for i, s := range order {
+		if s.ID == stageID && i+1 < len(order) {
+			return &order[i+1]
+		}
+	}
+	return nil
+}
+
+// SensitiveGroup says which sensitive group a field belongs to ("" = none). Checkbox fields
+// (document checklists) are never sensitive. Port of apps/admin/shared/sensitive.ts.
+func SensitiveGroup(code, label, typ string) string {
+	if g := rules.Sensitive.Codes[code]; g != "" {
+		return g
+	}
+	if typ == "boolean" {
+		return ""
+	}
+	for _, p := range sensitivePatterns {
+		if p.re.MatchString(label) {
+			return p.group
+		}
+	}
+	return ""
+}
+
+// IsHiddenField: retired fields, fields replaced by others, and robot bookkeeping are never shown,
+// filtered on or asked for. Port of isHiddenField in apps/admin/shared/fieldmeta.ts.
+func IsHiddenField(def *FieldDef) bool {
+	if def == nil {
+		return false
+	}
+	if retiredRe.MatchString(def.Label) {
+		return true
+	}
+	for _, re := range robotLabelRes {
+		if re.MatchString(def.Label) {
+			return true
+		}
+	}
+	vals := make([]string, len(def.Items))
+	for i, it := range def.Items {
+		vals[i] = strings.ToLower(strings.TrimFunc(it.Value, isJSSpace))
+	}
+	for _, set := range hiddenItemSets {
+		if len(vals) != len(set) {
+			continue
+		}
+		all := true
+		for _, re := range set {
+			if !slices.ContainsFunc(vals, re.MatchString) {
+				all = false
+				break
+			}
+		}
+		if all {
+			return true
+		}
+	}
+	return false
+}
+
+// isJSSpace is what JavaScript's String.prototype.trim removes.
+func isJSSpace(r rune) bool { return unicode.IsSpace(r) || r == '\ufeff' }
+
+// HiddenCodes: the sensitive fields of an entity type this persona may not see.
+func HiddenCodes(p *Portal, persona Persona, et int) map[string]bool {
+	allowed := SensitiveGroupsFor(persona)
+	out := map[string]bool{}
+	for code, f := range p.Fields[strconv.Itoa(et)] {
+		if g := SensitiveGroup(code, f.Label, f.Type); g != "" && !slices.Contains(allowed, g) {
+			out[code] = true
+		}
+	}
+	return out
+}

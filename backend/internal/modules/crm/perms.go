@@ -1,0 +1,159 @@
+package crm
+
+// Who may see and change what: a port of apps/admin/shared/perms.ts. It mirrors the Bitrix24 CRM roles:
+// consultants (staff) see only records assigned to them, managers the whole team plus the other consultant
+// teams read-only, admins everything. Queue teams (accounting, documents, KT) work on other people's
+// students, so their stage queues are not limited to their own records.
+// testdata/rule-cases.json holds the TypeScript's answers; perms_test.go checks these functions agree.
+
+import "slices"
+
+// Persona is who the dashboard acts for: the signed-in staff member, or who an admin is viewing as.
+type Persona struct {
+	Email        string   `json:"email"`
+	Name         string   `json:"name"`
+	Teams        []string `json:"teams"`
+	Role         Role     `json:"role"`
+	BitrixUserID *int64   `json:"bitrixUserId"`
+	ViewAs       *struct {
+		Label string `json:"label"`
+	} `json:"viewAs,omitempty"`
+}
+
+// RecordRef is what the rules need to know about a record. AssignedByID nil = nobody (or not loaded),
+// which never passes an "own" check.
+type RecordRef struct {
+	EntityTypeID int
+	CategoryID   int
+	StageID      string
+	AssignedByID *int64
+}
+
+var allGroups = []string{"identity", "financial", "credentials", "immigration"}
+
+func pipeKey(et, cat int) [2]int { return [2]int{et, cat} }
+
+func IsManager(p Persona) bool { return p.Role == RoleManager || p.Role == RoleAdmin }
+func IsAdmin(p Persona) bool   { return p.Role == RoleAdmin }
+
+// teamScopes is a team's pipelines as this person may use them: consultants get only their own records.
+func teamScopes(p Persona, t *Team) []Scope {
+	own := p.Role != RoleAdmin && p.Role != RoleManager && t.Kind == "consultant"
+	out := make([]Scope, 0, len(t.Scopes))
+	for _, s := range t.Scopes {
+		s.Own = own
+		out = append(out, s)
+	}
+	if p.Role == RoleManager && t.Kind == "consultant" {
+		out = append(out, peekScopes(p)...)
+	}
+	return out
+}
+
+// peekScopes: managers of consultant teams may look at the other consultant teams' pipelines, read-only.
+func peekScopes(p Persona) []Scope {
+	mine := map[[2]int]bool{}
+	for _, t := range rules.Teams {
+		if slices.Contains(p.Teams, t.ID) {
+			for _, s := range t.Scopes {
+				mine[pipeKey(s.EntityTypeID, s.CategoryID)] = true
+			}
+		}
+	}
+	seen := map[[2]int]bool{}
+	var out []Scope
+	for _, t := range rules.Teams {
+		if t.Kind != "consultant" || slices.Contains(p.Teams, t.ID) {
+			continue
+		}
+		for _, s := range t.Scopes {
+			k := pipeKey(s.EntityTypeID, s.CategoryID)
+			if mine[k] || seen[k] {
+				continue
+			}
+			seen[k] = true
+			out = append(out, Scope{EntityTypeID: s.EntityTypeID, CategoryID: s.CategoryID, Access: "read"})
+		}
+	}
+	return out
+}
+
+// ScopesFor lists every part of the CRM the persona may use. An admin gets one scope matching everything (-1).
+func ScopesFor(p Persona) []Scope {
+	if p.Role == RoleAdmin {
+		return []Scope{{EntityTypeID: -1, CategoryID: -1, Access: "edit"}}
+	}
+	out := []Scope{}
+	peeks := map[[2]int]bool{}
+	for _, id := range p.Teams {
+		t := teamByID[id]
+		if t == nil {
+			continue
+		}
+		for _, s := range teamScopes(p, t) {
+			if s.Access == "read" && s.Stages == nil {
+				k := pipeKey(s.EntityTypeID, s.CategoryID)
+				if peeks[k] {
+					continue
+				}
+				peeks[k] = true
+			}
+			out = append(out, s)
+		}
+	}
+	for _, s := range rules.SeasonScope {
+		s.Access = "read"
+		if p.Role == RoleManager {
+			s.Access = "edit"
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func scopeMatches(s Scope, r RecordRef) bool {
+	return (s.EntityTypeID == -1 || s.EntityTypeID == r.EntityTypeID) && (s.CategoryID == -1 || s.CategoryID == r.CategoryID)
+}
+
+func ownOK(s Scope, p Persona, r RecordRef) bool {
+	return !s.Own || (p.BitrixUserID != nil && r.AssignedByID != nil && *r.AssignedByID == *p.BitrixUserID)
+}
+
+// CanRead: queue teams may read the whole pipeline (to see where a student went next), but list and
+// edit only their stages.
+func CanRead(p Persona, r RecordRef) bool {
+	for _, s := range ScopesFor(p) {
+		if scopeMatches(s, r) && ownOK(s, p, r) {
+			return true
+		}
+	}
+	return false
+}
+
+func CanEdit(p Persona, r RecordRef) bool {
+	for _, s := range ScopesFor(p) {
+		if scopeMatches(s, r) && ownOK(s, p, r) && s.Access == "edit" &&
+			(s.Stages == nil || (r.StageID != "" && slices.Contains(s.Stages, r.StageID))) {
+			return true
+		}
+	}
+	return false
+}
+
+// SensitiveGroupsFor: which groups of sensitive fields the persona may see.
+func SensitiveGroupsFor(p Persona) []string {
+	if p.Role == RoleAdmin {
+		return slices.Clone(allGroups)
+	}
+	out := []string{}
+	for _, id := range p.Teams {
+		if t := teamByID[id]; t != nil {
+			for _, g := range t.Sensitive {
+				if !slices.Contains(out, g) {
+					out = append(out, g)
+				}
+			}
+		}
+	}
+	return out
+}

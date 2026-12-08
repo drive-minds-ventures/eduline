@@ -3,11 +3,12 @@
 import type { FieldDef } from './portal';
 
 /** Fields being phased out carry "(ашиглалтаас гарах)" in their name. They are never shown. */
-export const isRetired = (label?: string) => /ашиглалтаас\s*гарах/i.test(label || '');
+export const RETIRED = /ашиглалтаас\s*гарах/i;
+export const isRetired = (label?: string) => RETIRED.test(label || '');
 
 /** Fields nobody should fill in any more, recognised by their list entries:
  *  "Бүртгэлийн хураамжийн төрөл KR" (Төлбөртэй / Үнэгүй / Урамшуулал) was replaced by "Хөнгөлөлт % (Урамшуулал)". */
-const HIDDEN_ITEM_SETS: RegExp[][] = [[/^төлбөртэй$/, /^үнэгүй$/, /^урамшуулал(тай)?$/]];
+export const HIDDEN_ITEM_SETS: RegExp[][] = [[/^төлбөртэй$/, /^үнэгүй$/, /^урамшуулал(тай)?$/]];
 
 /** Bookkeeping for Bitrix24 robots, never for people: "Сургууль N item үүссэн" (UF_CRM_AUTO_SLOTn_ITEMS) says the
  *  БАТАЛГААЖСАН robot already created slot N's university items. The dashboard clears it with the slot. */
@@ -15,7 +16,7 @@ export const isRobotFlag = (label?: string) => ROBOT_LABELS.some((re) => re.test
 /** Run-once guards and helper values the robots write for themselves (3 Dec 2026 export): "Автомат: …",
  *  "Ярилцлагын сануулга тохируулсан", "Сургуулийн нэр (имэйлд)", "Зуучлалын нэхэмжлэл илгээсэн", and the 4.1 marker
  *  "Хураамж нэмэгдсэн" that lets D4 deals reach the invoice. Changing them by hand would re-send or skip e-mails. */
-const ROBOT_LABELS = [/item\s*үүссэн/i, /^\s*автомат\s*:/i, /сануулга\s+тохируулсан/i, /\(имэйлд\)/i, /^\s*зуучлалын\s+нэхэмжлэл\s+илгээсэн\s*$/i, /^\s*хураамж\s+нэмэгдсэн\s*$/i];
+export const ROBOT_LABELS = [/item\s*үүссэн/i, /^\s*автомат\s*:/i, /сануулга\s+тохируулсан/i, /\(имэйлд\)/i, /^\s*зуучлалын\s+нэхэмжлэл\s+илгээсэн\s*$/i, /^\s*хураамж\s+нэмэгдсэн\s*$/i];
 
 /** Never shown, filtered on or asked for: retired fields, fields replaced by others, and robot bookkeeping. */
 export function isHiddenField(def?: Pick<FieldDef, 'label' | 'items'>): boolean {

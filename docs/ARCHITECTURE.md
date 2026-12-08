@@ -74,7 +74,7 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 | 5 Journey | `journey` | Bel | `/application-status` (ported), Bitrix event → notification | `/journey` from `app.stage_maps`, per-school `/applications` (SPA), stage-map admin |
 | Schools | `schools` | Cyber | Search + filters, detail | Admin editor, media, data import |
 | 6 Content | `content` | Murun | Feed + post with group/KT visibility (guardians see what their children see); admin editor (`/admin/v1/posts`: list, draft, edit, publish, archive, cover upload; audited); covers as 12 h presigned links | Word/PDF import |
-| 7 Admin | `staff` + `apps/admin` | Cyber | `/admin/v1/me` (with dashboard teams and role), staff list/add/edit, audit log, presigned uploads; staff sign-in with Bitrix24 (`authn/staffweb.go`, cookies; tokens sealed in `app.crm_bitrix_tokens`); `app.crm_*` tables for the dashboard's own data; dashboard imported with app admin screens | Moving the dashboard's Worker into the API (plan: phases 2–5 — Bitrix24 reads, writes and flows, the React app on `/admin/v1`, switch-over), `/admin/v1` handlers the dashboard calls (see `apps/admin/docs/app-backend-api.md`) |
+| 7 Admin | `staff` + `apps/admin` | Cyber | `/admin/v1/me` (with dashboard teams and role), staff list/add/edit, audit log, presigned uploads; staff sign-in with Bitrix24 (`authn/staffweb.go`, cookies; tokens sealed in `app.crm_bitrix_tokens`); `app.crm_*` tables for the dashboard's own data; dashboard imported with app admin screens | `modules/crm` (`/admin/v1/crm`, phase 2a): the dashboard's persona and view-as, live portal, Bitrix24 users and list options, saved views, change log, health; its rules are generated from `apps/admin/shared` | Moving the rest of the dashboard's Worker into the API (phases 2b–5 — record lists and cards, writes and flows, the React app on `/admin/v1`, switch-over), `/admin/v1` handlers the dashboard calls (see `apps/admin/docs/app-backend-api.md`) |
 | 8 Notifications | `notifications` | Bel | Devices, inbox, `Notify()` send service + push log | Announcements, receipts, app tap routing |
 | 9 Training centre | `training` | Tushig | Tables + route placeholders | Scope first |
 | 10 Chat | `chat` | Myangaa | Student conversation, messages, WebSocket, offline push | Staff inbox, assignment, attachments |
@@ -86,7 +86,7 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 ## Rules every module follows
 
 1. **Own record only.** Student handlers never take a student id from the URL; they use `auth.MustFrom(ctx).AccountID`. Guardians go through `guardians.CanRead`. Staff go through `/admin/v1`.
-2. **Bitrix data leaves the API only through `bitrix.Filter`** with the right audience. Unknown fields are dropped. `Never` fields are never returned, even to staff.
+2. **Bitrix data leaves the API only through `bitrix.Filter`** with the right audience. Unknown fields are dropped. `Never` fields are never returned, even to staff. The dashboard's `/admin/v1/crm` routes hide fields per person instead (sensitive groups by team and role, `modules/crm/perms.go`), and drop `Never` fields too.
 3. **One way to notify:** `notifications.Notify(...)`. Put the screen to open in `data.route`.
 4. **Anything that can fail remotely goes through a job** (`jobs.Enqueue` / `EnqueueTx`), not inline in the request.
 5. **Schema changes are migrations** (`make migration name=...`), never edits to an applied file.

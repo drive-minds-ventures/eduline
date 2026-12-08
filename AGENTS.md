@@ -28,7 +28,7 @@ Rules that follow from it:
 
 - Only server code talks to Bitrix24: the Go API (`backend/internal/bitrix`) and the staff dashboard's Worker (`apps/admin/worker/bitrix`). The student app never holds a webhook URL.
 - The dashboard gets student information from Bitrix24 and everything else (app accounts, posts, push, chat, schools, groups) from the Go API's `/admin/v1`, through `apps/admin/worker/appapi`. It never opens the database.
-- Every Bitrix record leaving the Go API goes through `bitrix.Filter` (the allowlist in `backend/internal/bitrix/fields.go`). Add a field there only after checking it in `fields.csv` and its App use in `BITRIX24_FIELDS.md`.
+- Every Bitrix record leaving the Go API for the student app goes through `bitrix.Filter` (the allowlist in `backend/internal/bitrix/fields.go`). Add a field there only after checking it in `fields.csv` and its App use in `BITRIX24_FIELDS.md`. The dashboard's routes (`/admin/v1/crm`, `backend/internal/modules/crm`) instead hide fields per person: sensitive groups by team and role, the same rules as `apps/admin/shared/perms.ts` (generated with `npm run export-rules` in `apps/admin`; `rules_test.go` checks Go and TypeScript agree). `Never` fields stay out for everyone.
 - Never move a stage from the student app. Set a field and let staff or a robot move it. (Staff move stages in the dashboard, which checks the Bitrix24 triggers first: `apps/admin/shared/process.ts`.)
 - Test records in the live portal are named `test <your name>`; tell the team their IDs so staff can delete them.
 - The export zip behind these files holds real secrets. Never commit it; the files here have them masked as `***`.

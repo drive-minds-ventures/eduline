@@ -12,7 +12,7 @@ export const SENSITIVE_CODES: Record<string, SensitiveGroup> = {
   UF_CRM_1792212830688: 'immigration',// Deal: G1 визний хүсэлт
 };
 
-const PATTERNS: [RegExp, SensitiveGroup][] = [
+export const PATTERNS: [RegExp, SensitiveGroup][] = [
   [/регистрийн дугаар|пасс?портын дугаар|passport (no|number)|여권번호|주민등록번호/i, 'identity'],
   [/данс(ны дугаар)?$|bank account|계좌/i, 'financial'],
   [/нууц үг|password|비밀번호/i, 'credentials'],
