@@ -26,6 +26,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -166,18 +167,23 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		pool.Close()
 		return nil, err
 	}
+	bx := bitrix.New(bitrix.Options{
+		WebhookURL: cfg.BitrixWebhookURL, RatePerSec: cfg.BitrixRatePerSec,
+		CacheTTL: cfg.BitrixCacheTTL, WriteEnabled: cfg.BitrixWriteEnable,
+	})
+	if cfg.BitrixDemo {
+		slog.Warn("BITRIX_DEMO=1: every Bitrix24 call is answered by the made-up demo portal")
+		bx = demo.NewClient(cfg.BitrixCacheTTL)
+	}
 	return &deps.Deps{
 		Config:      cfg,
 		DB:          pool,
 		BitrixOAuth: oauth,
-		Bitrix: bitrix.New(bitrix.Options{
-			WebhookURL: cfg.BitrixWebhookURL, RatePerSec: cfg.BitrixRatePerSec,
-			CacheTTL: cfg.BitrixCacheTTL, WriteEnabled: cfg.BitrixWriteEnable,
-		}),
-		Jobs:    jobs.New(pool),
-		Storage: store,
-		Push:    push.New(cfg.PushDriver, cfg.ExpoPushToken),
-		Mail:    mail.New(cfg.MailDriver, cfg.MailFrom),
+		Bitrix:      bx,
+		Jobs:        jobs.New(pool),
+		Storage:     store,
+		Push:        push.New(cfg.PushDriver, cfg.ExpoPushToken),
+		Mail:        mail.New(cfg.MailDriver, cfg.MailFrom),
 	}, nil
 }
 
