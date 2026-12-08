@@ -1,0 +1,467 @@
+package crm
+
+// Changing students (worker/records.ts writeRecord, writeContact, addNote): field edits, stage moves and notes
+// from the record card. Every change checks the person's rights (perms.go) and, for a stage move, the fields
+// Bitrix24 requires there and the automation trigger's guards (process.go). It is made with the person's own
+// Bitrix24 token when they signed in with Bitrix24, otherwise through the webhook, and logged either way.
+// Nothing is written unless BITRIX_WRITE_ENABLED is on.
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+// systemWritable: the non-UF fields the record card may change.
+var systemWritable = []string{"TITLE", "ASSIGNED_BY_ID", "COMMENTS", "OPPORTUNITY"}
+
+// contactWritable: the student's own (contact) fields besides UF ones.
+var contactWritable = []string{"LAST_NAME", "NAME", "SECOND_NAME", "BIRTHDATE"}
+
+var (
+	errCantEdit   = httpx.NewError(http.StatusForbidden, "forbidden", "You can view this record but not change it.")
+	errCantOpen   = httpx.NewError(http.StatusForbidden, "forbidden", "You can’t open this record.")
+	errWritesOff  = httpx.NewError(http.StatusServiceUnavailable, "writes_off", "Changes to Bitrix24 are switched off on this server.")
+	errFeeConfirm = httpx.NewError(http.StatusForbidden, "fee_confirm",
+		"Only accounting or a manager can confirm the fee. To go ahead before the student pays, use “Continue unpaid”.")
+)
+
+type writeOpts struct {
+	allowUnpaid bool // the "continue unpaid" flow may confirm a Seoul deal before the fee
+}
+
+type writeResult struct {
+	Item    item
+	Changes []Change
+	Via     string // person | webhook
+}
+
+// loadItem reads one record (crm.item.get, original UF names).
+func (m *Module) loadItem(ctx context.Context, et int, id int64) (item, RecordRef, error) {
+	res, err := m.d.Bitrix.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"})
+	if err != nil {
+		return nil, RecordRef{}, bitrixErr(err)
+	}
+	it := decodeItem(res.Result, "item")
+	if it == nil {
+		return nil, RecordRef{}, httpx.ErrNotFound
+	}
+	return it, refOf(et, it), nil
+}
+
+// via says how a change is made: with the person's token, or through the webhook. In demo mode a person
+// with a Bitrix24 user counts as signed in.
+func (m *Module) via(ctx context.Context, a Actual) (token, via string) {
+	token = m.userToken(ctx, a.AccountID)
+	if token != "" || (m.d.Config.BitrixDemo && a.BitrixUserID != nil) {
+		return token, "person"
+	}
+	return "", "webhook"
+}
+
+// logAction writes one row of the dashboard's change log (app.audit_log).
+func (m *Module) logAction(ctx context.Context, action string, et int, id int64, d LogData) {
+	a, p := actualFrom(ctx), personaFrom(ctx)
+	if p.ViewAs != nil {
+		d.ViewAs = p.ViewAs.Label
+	}
+	target := "crm"
+	if et != 0 {
+		target = RecordTarget(et, id)
+	}
+	if err := audit.Log(ctx, m.d.DB, a.AccountID, action, target, d); err != nil {
+		// The change itself happened in Bitrix24; a lost log row must not turn it into an error.
+		logWarn(ctx, "crm: change not logged", err)
+	}
+}
+
+func falsePtr() *bool { f := false; return &f }
+
+// timelineComment adds a comment to a record's Bitrix24 timeline; a missing comment never blocks the change.
+func (m *Module) timelineComment(ctx context.Context, et int, id int64, text, token string) bool {
+	err := m.d.Bitrix.CallAs(ctx, token, "crm.timeline.comment.add", map[string]any{
+		"fields": map[string]any{"ENTITY_ID": id, "ENTITY_TYPE": timelineType(et), "COMMENT": text}}, nil)
+	return err == nil
+}
+
+// toItemFields keeps the fields this person may change and names the rest.
+func toItemFields(p *Portal, persona Persona, et int, input map[string]any) (fields map[string]any, bad []string) {
+	defs := p.Fields[strconv.Itoa(et)]
+	hidden := HiddenFor(p, persona, et)
+	fields = map[string]any{}
+	for _, code := range sortedKeys(input) {
+		v := input[code]
+		if slices.Contains(systemWritable, code) {
+			fields[systemFields[code]] = v
+			continue
+		}
+		d := defs[code]
+		if d == nil || (d.Readonly != nil && *d.Readonly) || hidden[code] || d.Type == "file" {
+			bad = append(bad, code)
+			continue
+		}
+		fields[code] = v
+	}
+	return fields, bad
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func isTestTitle(title any) bool { return strings.HasPrefix(str(title), "[ТЕСТ]") }
+
+// writeRecord changes fields and, with stageID, moves the record.
+func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int64, input map[string]any, stageID string, o writeOpts) (*writeResult, error) {
+	if !m.d.Bitrix.WriteEnabled() {
+		return nil, errWritesOff
+	}
+	a, persona := actualFrom(ctx), personaFrom(ctx)
+	it, ref, err := m.loadItem(ctx, et, id)
+	if err != nil {
+		return nil, err
+	}
+	if !CanEdit(persona, ref) {
+		return nil, errCantEdit
+	}
+	kr := rules.KR.Deal
+	// D2 Korea: only accounting or a manager confirms the fee (4.2 → БАТАЛГААЖСАН); a consultant going ahead before
+	// the student pays uses /flow/deal/{id}/defer-fee, which leaves a reminder on the deal.
+	if et == 2 && str(it["stageId"]) == kr["FEE"] && stageID == kr["WON"] && persona.Role == RoleStaff && !o.allowUnpaid {
+		return nil, errFeeConfirm
+	}
+
+	fields, bad := toItemFields(portal, persona, et, input)
+	// The contract confirmation belongs to eduline-forms; only demo mode and [ТЕСТ] students may fake it here.
+	if !m.d.Config.BitrixDemo && !isTestTitle(it["title"]) {
+		for _, code := range sortedKeys(input) {
+			if isFormsOwned(code) && !slices.Contains(bad, code) {
+				bad = append(bad, code)
+			}
+		}
+	}
+	if len(bad) > 0 {
+		return nil, httpx.NewError(http.StatusBadRequest, "bad_fields", "These fields can't be changed here: "+strings.Join(bad, ", "))
+	}
+
+	defs := portal.Fields[strconv.Itoa(et)]
+	if stageID != "" {
+		pipe := portal.PipelineOf(et, ref.CategoryID)
+		if pipe == nil || pipe.stage(stageID) == nil {
+			return nil, httpx.NewError(http.StatusBadRequest, "bad_stage", "That stage is not in this pipeline.")
+		}
+		after := merged(it, fields)
+		missing := missingFor(portal, et, after, stageID)
+		isOther := m.otherChecker(ctx, portal, []int{et})
+		for _, code := range otherNamesMissing(et, after, isOther) {
+			if defs[code] != nil && !slices.Contains(missing, code) {
+				missing = append(missing, code)
+			}
+		}
+		if len(missing) > 0 {
+			return nil, httpx.NewError(http.StatusUnprocessableEntity, "missing_fields", "Fill the required fields first.").With("missing", missing)
+		}
+		// Bitrix24's own trigger would never move this student there (e.g. stage 3 is closed while the parents stay
+		// in Korea illegally). A manager can still decide to.
+		if persona.Role == RoleStaff && len(guardsBroken(entryRule(portal, et, stageID, str(it["stageId"])), after)) > 0 {
+			return nil, httpx.NewError(http.StatusForbidden, "not_eligible", "Bitrix24 would not move this student to that stage. Ask your manager.")
+		}
+		fields["stageId"] = stageID
+	}
+	if len(fields) == 0 {
+		return &writeResult{Item: it, Changes: []Change{}, Via: "person"}, nil
+	}
+
+	token, via := m.via(ctx, a)
+	changes := make([]Change, 0, len(input)+1)
+	for _, code := range sortedKeys(input) {
+		label := code
+		if d := defs[code]; d != nil && d.Label != "" {
+			label = d.Label
+		} else if l, ok := systemLabels[code]; ok {
+			label = l
+		}
+		changes = append(changes, Change{Code: code, Label: label, Before: fieldValue(it, code), After: input[code]})
+	}
+	if stageID != "" {
+		changes = append(changes, Change{Code: "STAGE", Label: "Үе шат", Before: stageName(portal, str(it["stageId"])), After: stageName(portal, stageID)})
+	}
+	action := "update"
+	if stageID != "" {
+		action = "stage"
+	}
+	var out struct {
+		Item item `json:"item"`
+	}
+	err = m.d.Bitrix.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, &out)
+	if err != nil {
+		m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error()})
+		return nil, bitrixErr(err)
+	}
+	m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via})
+	if via == "webhook" && stageID != "" {
+		parts := make([]string, len(changes))
+		for i, c := range changes {
+			parts[i] = c.Label + " → " + fmtValue(c.After)
+		}
+		m.timelineComment(ctx, et, id, a.Name+" via dashboard: "+strings.Join(parts, "; "), "")
+	}
+	m.Bump(et)
+	if out.Item == nil {
+		out.Item = merged(it, fields)
+	}
+	return &writeResult{Item: out.Item, Changes: changes, Via: via}, nil
+}
+
+func merged(it item, fields map[string]any) item {
+	out := item{}
+	for k, v := range it {
+		out[k] = v
+	}
+	for k, v := range fields {
+		out[k] = v
+	}
+	return out
+}
+
+func stageName(p *Portal, id string) any {
+	if s := p.StageOf(id); s != nil && s.Name != "" {
+		return s.Name
+	}
+	return id
+}
+
+func fmtValue(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "—"
+	case []any:
+		parts := make([]string, len(x))
+		for i, e := range x {
+			parts[i] = jsString(e)
+		}
+		return strings.Join(parts, ", ")
+	}
+	return jsString(v)
+}
+
+// addNote puts a note on the record's Bitrix24 timeline, in the person's name when they signed in with Bitrix24.
+func (m *Module) addNote(ctx context.Context, et int, id int64, text string) (string, error) {
+	if !m.d.Bitrix.WriteEnabled() {
+		return "", errWritesOff
+	}
+	a, persona := actualFrom(ctx), personaFrom(ctx)
+	it, ref, err := m.loadItem(ctx, et, id)
+	if err != nil {
+		return "", err
+	}
+	if !CanRead(persona, ref) {
+		return "", errCantOpen
+	}
+	clean := utf16Cut(strings.TrimFunc(text, isJSSpace), 4000)
+	if clean == "" {
+		return "", httpx.NewError(http.StatusBadRequest, "empty", "Write something first.")
+	}
+	token, via := m.via(ctx, a)
+	body := clean
+	if token == "" {
+		body = a.Name + " (dashboard): " + clean
+	}
+	ok := m.timelineComment(ctx, et, id, body, token)
+	d := LogData{Title: str(it["title"]), Changes: []Change{{Code: "NOTE", Label: "Тэмдэглэл", After: clean}}, Via: via}
+	if !ok {
+		d.OK, d.Error = falsePtr(), "Bitrix24 did not accept the comment"
+	}
+	m.logAction(ctx, "note", et, id, d)
+	if !ok {
+		return "", httpx.NewError(http.StatusBadGateway, "note_failed", "Bitrix24 did not accept the note. Try again.")
+	}
+	return via, nil
+}
+
+// writeContact changes the student's own (contact) fields from a record they belong to.
+func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id int64, input map[string]any) ([]Change, string, error) {
+	if !m.d.Bitrix.WriteEnabled() {
+		return nil, "", errWritesOff
+	}
+	a, persona := actualFrom(ctx), personaFrom(ctx)
+	it, ref, err := m.loadItem(ctx, et, id)
+	if err != nil {
+		return nil, "", err
+	}
+	if !CanEdit(persona, ref) {
+		return nil, "", errCantEdit
+	}
+	contactID := num(it["contactId"])
+	if contactID == 0 {
+		return nil, "", httpx.NewError(http.StatusBadRequest, "no_contact", "This record has no student contact.")
+	}
+	defs := portal.Fields["3"]
+	hidden := HiddenFor(portal, persona, 3)
+	fields := map[string]any{}
+	for _, k := range sortedKeys(input) {
+		d := defs[k]
+		if slices.Contains(contactWritable, k) || (strings.HasPrefix(k, "UF_") && d != nil && (d.Readonly == nil || !*d.Readonly) && !hidden[k]) {
+			fields[k] = input[k]
+			continue
+		}
+		return nil, "", httpx.NewError(http.StatusBadRequest, "bad_fields", "This field can't be changed here: "+k)
+	}
+	var before map[string]any
+	if err := m.d.Bitrix.Call(ctx, "crm.contact.get", map[string]any{"id": contactID}, &before); err != nil {
+		return nil, "", bitrixErr(err)
+	}
+	token, via := m.via(ctx, a)
+	changes := []Change{}
+	for _, k := range sortedKeys(fields) {
+		label := k
+		if d := defs[k]; d != nil && d.Label != "" {
+			label = d.Label
+		}
+		changes = append(changes, Change{Code: "CONTACT." + k, Label: label, Before: before[k], After: fields[k]})
+	}
+	if err := m.d.Bitrix.CallAs(ctx, token, "crm.contact.update", map[string]any{"id": contactID, "fields": fields}, nil); err != nil {
+		m.logAction(ctx, "update", et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error()})
+		return nil, "", bitrixErr(err)
+	}
+	m.logAction(ctx, "update", et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via})
+	m.Bump(et)
+	return changes, via, nil
+}
+
+/* ───────────── routes ───────────── */
+
+func etID(r *http.Request) (int, int64, error) {
+	et, err1 := strconv.Atoi(chi.URLParam(r, "et"))
+	id, err2 := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err1 != nil || err2 != nil || et <= 0 || id <= 0 {
+		return 0, 0, httpx.BadRequest("et and id must be numbers")
+	}
+	return et, id, nil
+}
+
+type writeOut struct {
+	OK      bool     `json:"ok"`
+	Changes []Change `json:"changes"`
+	Via     string   `json:"via"`
+}
+
+// PATCH /admin/v1/crm/record/{et}/{id}  {fields}
+func (m *Module) patchRecord(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Fields map[string]any `json:"fields"`
+	}
+	if err := decodeLoose(r, &in); err != nil {
+		return err
+	}
+	res, err := m.writeRecord(r.Context(), m.portalNow(r.Context(), false).Portal, et, id, in.Fields, "", writeOpts{})
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, writeOut{OK: true, Changes: res.Changes, Via: res.Via})
+}
+
+// PATCH /admin/v1/crm/record/{et}/{id}/contact  {fields}
+func (m *Module) patchContact(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Fields map[string]any `json:"fields"`
+	}
+	if err := decodeLoose(r, &in); err != nil {
+		return err
+	}
+	changes, via, err := m.writeContact(r.Context(), m.portalNow(r.Context(), false).Portal, et, id, in.Fields)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, writeOut{OK: true, Changes: changes, Via: via})
+}
+
+// POST /admin/v1/crm/record/{et}/{id}/stage  {stageId, fields?}
+func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		StageID string         `json:"stageId"`
+		Fields  map[string]any `json:"fields"`
+	}
+	if err := decodeLoose(r, &in); err != nil {
+		return err
+	}
+	if in.StageID == "" {
+		return httpx.NewError(http.StatusBadRequest, "bad_stage", "That stage is not in this pipeline.")
+	}
+	ctx := r.Context()
+	portal := m.portalNow(ctx, false).Portal
+	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{})
+	if err != nil {
+		return err
+	}
+	// A Seoul student picked this school: their other offers become "Сонгоогүй".
+	if et == rules.KR.SPA["ET"] && in.StageID == rules.KR.Item["CHOSEN"] {
+		m.afterChosen(ctx, portal, res.Item)
+	}
+	return httpx.OK(w, writeOut{OK: true, Changes: res.Changes, Via: res.Via})
+}
+
+// POST /admin/v1/crm/record/{et}/{id}/note  {text}
+func (m *Module) note(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Text string `json:"text"`
+	}
+	if err := decodeLoose(r, &in); err != nil {
+		return err
+	}
+	via, err := m.addNote(r.Context(), et, id, in.Text)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"ok": true, "via": via})
+}
+
+// decodeLoose reads a JSON body (max 1 MB); unknown keys are ignored, as the Worker did.
+func decodeLoose(r *http.Request, dst any) error {
+	if r.Body == nil || r.ContentLength == 0 {
+		return nil
+	}
+	if err := jsonDecode(http.MaxBytesReader(nil, r.Body, 1<<20), dst); err != nil {
+		return httpx.BadRequest("invalid JSON body")
+	}
+	return nil
+}
+
+func jsonDecode(r io.Reader, dst any) error {
+	dec := json.NewDecoder(r)
+	dec.UseNumber()
+	return dec.Decode(dst)
+}
+
+func logWarn(ctx context.Context, msg string, err error) { slog.WarnContext(ctx, msg, "err", err) }

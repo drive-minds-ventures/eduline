@@ -77,6 +77,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	acc.RegisterJobs(d.Jobs)
 	jour.RegisterJobs(d.Jobs)
 	notif.RegisterJobs(d.Jobs)
+	crmMod.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, requestLogger, middleware.Recoverer, securityHeaders)

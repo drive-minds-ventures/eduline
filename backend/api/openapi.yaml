@@ -33,6 +33,21 @@ components:
         refreshToken: { type: string }
         refreshExpiresAt: { type: string, format: date-time }
         accountId: { type: string, format: uuid }
+    CrmWrite:
+      type: object
+      required: [ok, changes, via]
+      properties:
+        ok: { type: boolean }
+        via: { type: string, enum: [person, webhook], description: "person = the person's own Bitrix24 token, so Bitrix24 shows their name" }
+        changes: { type: array, items: { type: object, required: [code, label], properties: { code: { type: string }, label: { type: string }, before: {}, after: {} } } }
+    CrmReason:
+      type: object
+      properties:
+        reason: { type: string, maxLength: 1000 }
+        outcome: { type: string, enum: [later] }
+        date: { type: string, format: date }
+        fields: { type: object, additionalProperties: true }
+        items: { type: array, items: { type: integer }, description: the applications to drop or add }
     Error:
       type: object
       required: [error]
@@ -40,7 +55,12 @@ components:
         error:
           type: object
           required: [code]
-          properties: { code: { type: string }, message: { type: string } }
+          properties:
+            code: { type: string }
+            message: { type: string }
+            missing: { type: array, items: { type: string }, description: "missing_fields: the field codes to fill first (dashboard writes)" }
+            items: { type: array, items: { type: string }, description: "too_late: the applications already submitted (dashboard flows)" }
+          additionalProperties: true
     Profile:
       type: object
       required: [id, kind, email, phone, firstName, lastName, birthDate, group, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, hasProfile, createdAt, isMinor]
@@ -1004,6 +1024,66 @@ paths:
         '200': { description: Record, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
         '403': { description: forbidden (not this persona's to open) }
         '404': { description: no such record }
+    patch:
+      summary: "Change a record's fields as the person (their Bitrix24 token, or the webhook when they have none). Logged"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true } } } } } }
+      responses:
+        '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
+        '400': { description: "bad_fields, bad_stage or not_eligible (a Bitrix24 trigger rules the move out)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: forbidden (not this persona's to change) or fee_confirm (only accounting confirms the fee) }
+        '422': { description: missing_fields, with missing, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
+  /admin/v1/crm/record/{et}/{id}/contact:
+    patch:
+      summary: Change the record's student (contact) fields
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true } } } } } }
+      responses:
+        '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
+        '400': { description: "bad_fields, bad_stage or not_eligible (a Bitrix24 trigger rules the move out)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: forbidden (not this persona's to change) or fee_confirm (only accounting confirms the fee) }
+        '422': { description: missing_fields, with missing, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
+  /admin/v1/crm/record/{et}/{id}/stage:
+    post:
+      summary: "Move a record to a stage of its pipeline, with the fields that stage needs. Checks the stage's required fields and the Bitrix24 trigger guards (staff; managers may override). Choosing a Seoul school closes the student's other offers"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stageId], properties: { stageId: { type: string }, fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true } } } } } }
+      responses:
+        '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
+        '400': { description: "bad_fields, bad_stage or not_eligible (a Bitrix24 trigger rules the move out)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: forbidden (not this persona's to change) or fee_confirm (only accounting confirms the fee) }
+        '422': { description: missing_fields, with missing, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
+  /admin/v1/crm/record/{et}/{id}/note:
+    post:
+      summary: Add a note to the record's Bitrix24 timeline
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 5000 } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, via: { type: string, enum: [person, webhook] } } } } } }
+        '400': { description: empty }
+        '403': { description: forbidden }
+        '503': { description: writes_off }
+  /admin/v1/crm/bitrix/disconnect:
+    post:
+      summary: Forget the person's Bitrix24 token (their changes go through the webhook until they sign in again)
+      tags: [admin, crm]
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
   /admin/v1/crm/search:
     get:
       summary: Phone, e-mail or name across everything the persona may read (top 40)
@@ -1059,6 +1139,28 @@ paths:
       responses:
         '200': { description: Extras by key, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
         '403': { description: forbidden }
+  /admin/v1/crm/flow/extras/{et}/{id}/{key}:
+    put:
+      summary: "Keep a value beside a record (exam, materials, admissions, later…); null removes it. Admissions values copy into the deal's Bitrix24 fields where they have one"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: key, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { value: {} } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '400': { description: bad_key or too_big }
+        '403': { description: forbidden }
+  /admin/v1/crm/flow/admissions/{id}/copy:
+    post:
+      summary: "Copy a Seoul application's admissions answers to the student's other applications (only the per-item ones)"
+      tags: [admin, crm]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [to], properties: { to: { type: array, items: { type: integer } } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, copied: { type: array, items: { type: integer } } } } } } }
+        '403': { description: forbidden }
   /admin/v1/crm/flow/school/{key}:
     get:
       summary: A Seoul university's own step order and extra materials
@@ -1078,12 +1180,145 @@ paths:
                   materials: { type: array, items: { type: object, required: [id, label], properties: { id: { type: string }, label: { type: string } } } }
                   by: { type: [string, 'null'] }
                   at: { type: [string, 'null'] }
+    put:
+      summary: Save a Seoul university's own step order and extra materials (people who work on applications)
+      tags: [admin, crm]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { steps: { type: object, additionalProperties: true }, materials: { type: array, items: { type: object, additionalProperties: true } } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '403': { description: not a manager }
+  /admin/v1/crm/flow/deal/{id}/defer-fee:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "Go ahead to БАТАЛГААЖСАН before the fee is paid, with a note (and when it will be paid)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string }, due: { type: string, format: date } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '400': { description: note_needed or bad_stage }
+        '403': { description: forbidden }
+        '503': { description: writes_off }
+  /admin/v1/crm/flow/deal/{id}/fee-paid:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "Accounting confirms the fee: the fee date goes in (the deal goes to БАТАЛГААЖСАН if it is not there yet) and the «payment confirmed» e-mail process starts for a deal that went ahead unpaid"
+      tags: [admin, crm]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { date: { type: string, format: date } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, emailSent: { type: [boolean, 'null'] } } } } } }
+        '403': { description: "forbidden, or not accounting" }
+        '503': { description: writes_off }
+  /admin/v1/crm/flow/deal/{id}/later:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "Not now: the deal goes to ЭРГЭН ХОЛБОГДОХ with the reason and the date Bitrix24 reminds the owner"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string }, date: { type: string, format: date }, fields: { type: object, additionalProperties: true } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '400': { description: reason_needed }
+        '403': { description: forbidden }
+        '503': { description: writes_off }
+  /admin/v1/crm/flow/deal/{id}/revive:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "Back from the contact-later list to 3 Бүртгэх боломжтой (or 2 Зөвлөгөө with to = consult)"
+      tags: [admin, crm]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { to: { type: string, enum: [consult, possible] } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, stageId: { type: string } } } } } }
+        '400': { description: bad_stage }
+        '403': { description: forbidden }
+        '503': { description: writes_off }
+  /admin/v1/crm/flow/deal/{id}/cancel:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "Cancel the contract before any application is submitted: open applications close and the deal goes to АМЖИЛТГҮЙ (ЭРГЭН ХОЛБОГДОХ with outcome = later)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } } } } } } }
+        '409': { description: too_late, with items }
+        '403': { description: forbidden }
+        '503': { description: writes_off }
+  /admin/v1/crm/flow/deal/{id}/swap:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "Change schools after the contract: dropped schools close (only before their online application), new ones get applications; back to 3 so 4.1 makes a new contract"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } } } } } } }
+        '409': { description: too_late, with items }
+        '403': { description: forbidden }
+        '503': { description: writes_off }
+  /admin/v1/crm/flow/deal/{id}/reapply:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "Every application ended with no school: apply again with new schools from 3"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } }, slots: { type: array, items: { type: integer } } } } } } }
+        '400': { description: bad_stage }
+        '403': { description: forbidden }
+        '503': { description: writes_off }
+  /admin/v1/crm/flow/deal/{id}/decline-offers:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    post:
+      summary: "The student turns down the schools that accepted them"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } }, decision: { type: [string, 'null'] } } } } } }
+        '409': { description: chosen (a school is already chosen) }
+        '403': { description: forbidden }
+        '503': { description: writes_off }
+  /admin/v1/crm/flow/item/{id}/choose:
+    post:
+      summary: "The student picks this Seoul school: it goes to Сонгосон сургууль and their other accepted schools to Сонгоогүй"
+      tags: [admin, crm]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, notChosen: { type: array, items: { type: integer } } } } } } }
+        '400': { description: bad_item }
+        '403': { description: forbidden }
   /admin/v1/crm/flow/kr/followups:
     get:
       summary: "Seoul follow-ups: confirmed students whose every application ended with no school (decisions), and the contact-later list with dates"
       tags: [admin, crm]
       responses:
         '200': { description: Follow-ups, content: { application/json: { schema: { type: object, required: [decisions, later], properties: { decisions: { type: array, items: { type: object, additionalProperties: true } }, later: { type: array, items: { type: object, additionalProperties: true } } } } } } }
+  /admin/v1/crm/test/records:
+    get:
+      summary: "Test students ([ТЕСТ] deals) still open, with their applications (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Test records, content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: true } } } } }
+    post:
+      summary: "Make a [ТЕСТ] student and deal in a pipeline (dashboard admin)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [categoryId], properties: { categoryId: { type: integer }, email: { type: string }, phone: { type: string } } } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, entityTypeId: { type: integer }, id: { type: integer } } } } } }
+        '503': { description: writes_off }
+    delete:
+      summary: "Delete every [ТЕСТ] record: applications, invoices, deals and their contacts (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Removed, content: { application/json: { schema: { type: object, required: [removed, problems], properties: { removed: { type: integer }, problems: { type: array, items: { type: string } } } } } } }
+  /admin/v1/crm/test/fill/{et}/{id}:
+    post:
+      summary: "Fill a test record's fields for its next stage (or stageId) with made-up values (dashboard admin)"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { stageId: { type: string } } } } } }
+      responses:
+        '200': { description: Filled, content: { application/json: { schema: { type: object, required: [stageId, values, skipped], properties: { stageId: { type: [string, 'null'] }, values: { type: object, additionalProperties: true }, skipped: { type: array, items: { type: string } } } } } } }
+        '400': { description: not_test }
   /admin/v1/crm/views:
     get:
       summary: Saved sheet views. Mine in this team (all of mine with no team), the team's shared views, and views other teams shared with it

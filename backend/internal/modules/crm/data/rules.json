@@ -500,6 +500,13 @@
     "C7:UC_CRYD6T",
     "C9:UC_GUHVWY"
   ],
+  "formsOwned": [
+    "UF_CRM_1795160621745",
+    "UF_CRM_1795160647816",
+    "UF_CRM_1795160668496",
+    "UF_CRM_1795160679776",
+    "UF_CRM_1795011715"
+  ],
   "schools": {
     "fields": {
       "2": [
@@ -661,243 +668,353 @@
     "schoolField": "UF_CRM_13_1786430297",
     "otherName": "UF_CRM_13_1795444548",
     "recontactDate": "UF_CRM_RECONTACT_DATE",
-    "recontactReason": "UF_CRM_RECONTACT_REASON"
+    "recontactReason": "UF_CRM_RECONTACT_REASON",
+    "feeDate": "UF_CRM_1789181770267",
+    "slots": [
+      {
+        "n": 1,
+        "school": "UF_CRM_1785406192",
+        "major": "UF_CRM_1789722943",
+        "lang": "UF_CRM_1795352324",
+        "other": "UF_CRM_1795444427",
+        "flag": "UF_CRM_AUTO_SLOT1_ITEMS"
+      },
+      {
+        "n": 2,
+        "school": "UF_CRM_1785639619",
+        "major": "UF_CRM_1789722957",
+        "lang": "UF_CRM_1795352351",
+        "other": "UF_CRM_1795444442",
+        "flag": "UF_CRM_AUTO_SLOT2_ITEMS"
+      },
+      {
+        "n": 3,
+        "school": "UF_CRM_1785639651",
+        "major": "UF_CRM_1789722976",
+        "lang": "UF_CRM_1795352374",
+        "other": "UF_CRM_1795444453",
+        "flag": "UF_CRM_AUTO_SLOT3_ITEMS"
+      },
+      {
+        "n": 4,
+        "school": "UF_CRM_1785639689",
+        "major": "UF_CRM_1789723007",
+        "lang": "UF_CRM_1795352400",
+        "other": "UF_CRM_1795444464",
+        "flag": "UF_CRM_AUTO_SLOT4_ITEMS"
+      },
+      {
+        "n": 5,
+        "school": "UF_CRM_1785639714",
+        "major": "UF_CRM_1789723054",
+        "lang": "UF_CRM_1795352431",
+        "other": "UF_CRM_1795444477",
+        "flag": "UF_CRM_AUTO_SLOT5_ITEMS"
+      }
+    ],
+    "onlineDone": "UF_CRM_13_1791991270094",
+    "mnDropped": "DT1050_33:FAIL",
+    "mnDone": "DT1050_33:SUCCESS"
   },
   "admissions": [
     {
       "key": "lastNameLatin",
-      "type": "text"
+      "type": "text",
+      "label": "Овог (латинаар)"
     },
     {
       "key": "firstNameLatin",
-      "type": "text"
+      "type": "text",
+      "label": "Нэр (латинаар)"
     },
     {
       "key": "nameKorean",
-      "type": "text"
+      "type": "text",
+      "label": "Нэр (солонгосоор)"
     },
     {
       "key": "gender",
-      "type": "select"
+      "type": "select",
+      "label": "Хүйс"
     },
     {
       "key": "birthDate",
-      "type": "date"
+      "type": "date",
+      "label": "Төрсөн огноо"
     },
     {
       "key": "nationality",
-      "type": "text"
+      "type": "text",
+      "label": "Иргэншил"
     },
     {
       "key": "passportNo",
       "type": "text",
+      "label": "Гадаад пасспортын дугаар",
       "sensitive": "identity"
     },
     {
       "key": "passportExpiry",
       "type": "date",
+      "label": "Пасспорт дуусах огноо",
       "sensitive": "identity"
     },
     {
       "key": "registrationNo",
       "type": "text",
+      "label": "Регистрийн дугаар",
       "sensitive": "identity"
     },
     {
       "key": "arcNo",
       "type": "text",
+      "label": "Гадаадын иргэний үнэмлэхний дугаар (Солонгос)",
       "sensitive": "identity"
     },
     {
       "key": "phoneKr",
-      "type": "phone"
+      "type": "phone",
+      "label": "Солонгос дахь утас"
     },
     {
       "key": "email",
-      "type": "email"
+      "type": "email",
+      "label": "И-мэйл"
     },
     {
       "key": "addressKr",
-      "type": "textarea"
+      "type": "textarea",
+      "label": "Солонгос дахь хаяг"
     },
     {
       "key": "addressMn",
-      "type": "textarea"
+      "type": "textarea",
+      "label": "Монгол дахь хаяг"
     },
     {
       "key": "highSchool",
-      "type": "text"
+      "type": "text",
+      "label": "Төгссөн ахлах сургууль"
     },
     {
       "key": "highSchoolYear",
-      "type": "text"
+      "type": "text",
+      "label": "Төгссөн он"
     },
     {
       "key": "highSchoolGpa",
-      "type": "text"
+      "type": "text",
+      "label": "Голч дүн (GPA)"
     },
     {
       "key": "university",
-      "type": "text"
+      "type": "text",
+      "label": "Их, дээд сургууль (байгаа бол)"
     },
     {
       "key": "universityMajor",
-      "type": "text"
+      "type": "text",
+      "label": "Мэргэжил"
     },
     {
       "key": "universityYears",
-      "type": "text"
+      "type": "text",
+      "label": "Суралцсан хугацаа"
     },
     {
       "key": "universityGpa",
-      "type": "text"
+      "type": "text",
+      "label": "Голч дүн (их сургууль)"
     },
     {
       "key": "langSchool",
-      "type": "text"
+      "type": "text",
+      "label": "Хэлний бэлтгэлийн сургууль"
     },
     {
       "key": "langSchoolPeriod",
-      "type": "text"
+      "type": "text",
+      "label": "Хэлний бэлтгэлд суралцсан хугацаа"
     },
     {
       "key": "fatherName",
-      "type": "text"
+      "type": "text",
+      "label": "Эцгийн овог нэр"
     },
     {
       "key": "fatherPhone",
-      "type": "phone"
+      "type": "phone",
+      "label": "Эцгийн утас"
     },
     {
       "key": "fatherJob",
-      "type": "text"
+      "type": "text",
+      "label": "Эцгийн ажил"
     },
     {
       "key": "fatherBirth",
-      "type": "date"
+      "type": "date",
+      "label": "Эцгийн төрсөн огноо"
     },
     {
       "key": "motherName",
-      "type": "text"
+      "type": "text",
+      "label": "Эхийн овог нэр"
     },
     {
       "key": "motherPhone",
-      "type": "phone"
+      "type": "phone",
+      "label": "Эхийн утас"
     },
     {
       "key": "motherJob",
-      "type": "text"
+      "type": "text",
+      "label": "Эхийн ажил"
     },
     {
       "key": "motherBirth",
-      "type": "date"
+      "type": "date",
+      "label": "Эхийн төрсөн огноо"
     },
     {
       "key": "emergencyName",
-      "type": "text"
+      "type": "text",
+      "label": "Яаралтай үед холбоо барих хүн"
     },
     {
       "key": "emergencyRelation",
-      "type": "text"
+      "type": "text",
+      "label": "Таны хэн болох"
     },
     {
       "key": "emergencyPhone",
-      "type": "phone"
+      "type": "phone",
+      "label": "Яаралтай үеийн утас"
     },
     {
       "key": "topikLevel",
-      "type": "select"
+      "type": "select",
+      "label": "TOPIK түвшин"
     },
     {
       "key": "topikDate",
-      "type": "date"
+      "type": "date",
+      "label": "TOPIK өгсөн огноо"
     },
     {
       "key": "topikNo",
-      "type": "text"
+      "type": "text",
+      "label": "TOPIK шалгалтын дугаар"
     },
     {
       "key": "englishTest",
-      "type": "text"
+      "type": "text",
+      "label": "Англи хэлний оноо (IELTS/TOEFL)"
     },
     {
       "key": "otherLanguage",
-      "type": "text"
+      "type": "text",
+      "label": "Бусад хэлний мэдлэг"
     },
     {
       "key": "sponsorName",
-      "type": "text"
+      "type": "text",
+      "label": "Батлан даагчийн овог нэр"
     },
     {
       "key": "sponsorRelation",
-      "type": "text"
+      "type": "text",
+      "label": "Таны хэн болох"
     },
     {
       "key": "sponsorJob",
-      "type": "text"
+      "type": "text",
+      "label": "Батлан даагчийн ажил, албан тушаал"
     },
     {
       "key": "bankBalanceOwner",
       "type": "text",
+      "label": "Банкны баталгаа хэний нэр дээр",
       "sensitive": "financial"
     },
     {
       "key": "bankBalance",
       "type": "text",
+      "label": "Банкны баталгааны дүн",
       "sensitive": "financial"
     },
     {
       "key": "visaType",
       "type": "text",
+      "label": "Одоогийн визний ангилал",
       "sensitive": "immigration"
     },
     {
       "key": "visaExpiry",
       "type": "date",
+      "label": "Виз дуусах огноо",
       "sensitive": "immigration"
     },
     {
       "key": "visaRefused",
       "type": "yesno",
+      "label": "Солонгосын виз татгалзуулж байсан эсэх",
       "sensitive": "immigration"
     },
     {
       "key": "illegalStay",
       "type": "yesno",
+      "label": "Хууль бусаар оршин сууж байсан эсэх",
       "sensitive": "immigration"
     },
     {
       "key": "portalId",
-      "type": "text"
+      "type": "text",
+      "label": "Портал нэвтрэх нэр",
+      "perItem": true
     },
     {
       "key": "portalPassword",
       "type": "text",
-      "sensitive": "credentials"
+      "label": "Портал нууц үг",
+      "sensitive": "credentials",
+      "perItem": true
     },
     {
       "key": "applicationNo",
-      "type": "text"
+      "type": "text",
+      "label": "Бүртгэлийн / шалгалтын дугаар",
+      "perItem": true
     },
     {
       "key": "appliedAt",
-      "type": "date"
+      "type": "date",
+      "label": "Бүртгэл илгээсэн огноо",
+      "perItem": true
     },
     {
       "key": "interviewAt",
-      "type": "date"
+      "type": "date",
+      "label": "Ярилцлагын огноо",
+      "perItem": true
     },
     {
       "key": "examAt",
-      "type": "date"
+      "type": "date",
+      "label": "Шалгалтын огноо",
+      "perItem": true
     },
     {
       "key": "resultAt",
-      "type": "date"
+      "type": "date",
+      "label": "Хариу гарах огноо",
+      "perItem": true
     },
     {
       "key": "portalNote",
-      "type": "textarea"
+      "type": "textarea",
+      "label": "Тэмдэглэл",
+      "perItem": true
     }
   ]
 }

@@ -1,0 +1,138 @@
+package crm
+
+// Changes "as the person": staff who signed in with Bitrix24 have their OAuth tokens sealed in
+// app.crm_bitrix_tokens (authn saves them). A change made with their token shows their name in Bitrix24's
+// history and follows their own Bitrix24 permissions; without one it goes through the webhook and the
+// dashboard adds "<name> via dashboard" to the timeline (worker/bitrix/oauth.ts).
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+)
+
+// KindTokenKeepAlive refreshes tokens nobody used for 3 weeks, so they don't expire while someone is on
+// holiday (Bitrix24 refresh tokens last about 4 weeks). It runs daily and schedules its next run.
+const KindTokenKeepAlive = "crm.tokens.keepalive"
+
+// userToken is a valid access token for this person, refreshed if needed; "" when they haven't connected
+// Bitrix24 (or sign-in with Bitrix24 isn't set up).
+func (m *Module) userToken(ctx context.Context, accountID string) string {
+	o := m.d.BitrixOAuth
+	if o == nil || accountID == "" {
+		return ""
+	}
+	var access, refresh string
+	var expires time.Time
+	err := m.d.DB.QueryRow(ctx, `select access_sealed, refresh_sealed, expires_at from app.crm_bitrix_tokens where account_id = $1`,
+		accountID).Scan(&access, &refresh, &expires)
+	if err != nil {
+		if !db.IsNoRows(err) {
+			slog.WarnContext(ctx, "crm: token lookup failed", "err", err)
+		}
+		return ""
+	}
+	if time.Until(expires) > 2*time.Minute {
+		tok, err := o.Open(access)
+		if err == nil {
+			return tok
+		}
+	}
+	return m.refreshToken(ctx, accountID, refresh)
+}
+
+// refreshToken trades the sealed refresh token for new tokens. When Bitrix24 refuses (unused for weeks, or
+// the app was removed) the row goes: the person must sign in with Bitrix24 again.
+func (m *Module) refreshToken(ctx context.Context, accountID, refreshSealed string) string {
+	o := m.d.BitrixOAuth
+	rt, err := o.Open(refreshSealed)
+	if err == nil {
+		t, err2 := o.Refresh(ctx, rt)
+		if err = err2; err == nil {
+			a, err3 := o.Seal(t.Access)
+			r, err4 := o.Seal(t.Refresh)
+			if err3 == nil && err4 == nil {
+				_, err = m.d.DB.Exec(ctx, `update app.crm_bitrix_tokens set access_sealed = $2, refresh_sealed = $3, expires_at = $4,
+					refreshed_at = now() where account_id = $1`, accountID, a, r, t.ExpiresAt)
+				if err == nil {
+					return t.Access
+				}
+			}
+		}
+	}
+	slog.WarnContext(ctx, "crm: Bitrix24 token refresh failed, the person must sign in again", "account", accountID, "err", err)
+	if _, err := m.d.DB.Exec(ctx, `delete from app.crm_bitrix_tokens where account_id = $1`, accountID); err != nil {
+		slog.WarnContext(ctx, "crm: token delete failed", "err", err)
+	}
+	return ""
+}
+
+// POST /admin/v1/crm/bitrix/disconnect: forget the person's Bitrix24 tokens; changes go through the webhook.
+func (m *Module) disconnect(w http.ResponseWriter, r *http.Request) error {
+	if _, err := m.d.DB.Exec(r.Context(), `delete from app.crm_bitrix_tokens where account_id = $1`, actualFrom(r.Context()).AccountID); err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]bool{"ok": true})
+}
+
+// RegisterJobs: the daily token keep-alive. The first run is scheduled when none is pending.
+func (m *Module) RegisterJobs(q *jobs.Queue) {
+	q.Handle(KindTokenKeepAlive, func(ctx context.Context, _ json.RawMessage) error {
+		n, err := m.keepAlive(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			slog.InfoContext(ctx, "crm: refreshed idle Bitrix24 tokens", "count", n)
+		}
+		return q.EnqueueAt(ctx, KindTokenKeepAlive, struct{}{}, time.Now().Add(24*time.Hour))
+	})
+	if m.d.BitrixOAuth == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var pending bool
+	if err := m.d.DB.QueryRow(ctx, `select exists (select 1 from app.jobs where kind = $1 and done_at is null and failed_at is null)`,
+		KindTokenKeepAlive).Scan(&pending); err != nil {
+		slog.Warn("crm: token keep-alive not scheduled", "err", err)
+		return
+	}
+	if !pending {
+		if err := q.EnqueueAt(ctx, KindTokenKeepAlive, struct{}{}, time.Now().Add(time.Hour)); err != nil {
+			slog.Warn("crm: token keep-alive not scheduled", "err", err)
+		}
+	}
+}
+
+// keepAlive refreshes the tokens not refreshed for 3 weeks.
+func (m *Module) keepAlive(ctx context.Context) (int, error) {
+	if m.d.BitrixOAuth == nil {
+		return 0, nil
+	}
+	rows, err := m.d.DB.Query(ctx, `select account_id::text, refresh_sealed from app.crm_bitrix_tokens where refreshed_at < now() - interval '21 days'`)
+	if err != nil {
+		return 0, err
+	}
+	type row struct{ id, refresh string }
+	var stale []row
+	for rows.Next() {
+		var x row
+		if err := rows.Scan(&x.id, &x.refresh); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		stale = append(stale, x)
+	}
+	rows.Close()
+	for _, x := range stale {
+		m.refreshToken(ctx, x.id, x.refresh)
+	}
+	return len(stale), rows.Err()
+}
