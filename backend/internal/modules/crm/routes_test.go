@@ -104,7 +104,7 @@ func (fb *fakeBitrix) answer(method string, q url.Values) (any, string) {
 			return []any{}, ""
 		}
 		return []map[string]any{{"ID": "3", "NAME": "Өглөө"}, {"ID": "1", "NAME": "Бусад"}, {"ID": "2", "NAME": "Анги А"}}, ""
-	case "crm.item.list", "crm.item.get", "crm.contact.list", "crm.contact.get", "crm.duplicate.findbycomm",
+	case "crm.item.list", "crm.item.get", "crm.contact.list", "crm.contact.get", "crm.duplicate.findbycomm", "tasks.task.list",
 		"crm.timeline.comment.list", "imopenlines.crm.chat.getLastId":
 		return answerRecords(method, q)
 	case "server.time":

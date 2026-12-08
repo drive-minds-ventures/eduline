@@ -15,7 +15,10 @@ import { fileURLToPath } from 'node:url';
 import { TEAMS, SEASON_SCOPE, ROLES, type Role } from '../shared/teams';
 import { scopesFor, canRead, canEdit, sensitiveGroupsFor, type Persona, type RecordRef } from '../shared/perms';
 import { SENSITIVE_CODES, PATTERNS, sensitiveGroup } from '../shared/sensitive';
-import { RETIRED, ROBOT_LABELS, HIDDEN_ITEM_SETS, isHiddenField } from '../shared/fieldmeta';
+import { RETIRED, ROBOT_LABELS, HIDDEN_ITEM_SETS, isHiddenField, OTHER_SCHOOL_NAME, OTHER_OPTION, isOtherOption } from '../shared/fieldmeta';
+import { MILESTONES, SCHOOL_FIELDS, shortSchool } from '../shared/milestones';
+import { KR, KR_SPA, ITEM, F, KR_STEPS, MOVABLE, SKIPPABLE, DEFAULT_PREFS, SCHOOL_FIELD, OTHER_NAME, cleanPrefs, stepsFor, schoolKey, needsDecision } from '../shared/krflow';
+import { ADMISSIONS_FIELDS } from '../shared/admissions';
 import { requiredAt, nextStage, SIDE_STAGES } from '../shared/portal';
 import { SNAPSHOT } from '../shared/snapshot';
 
@@ -40,6 +43,13 @@ function rules() {
       itemSets: HIDDEN_ITEM_SETS.map((set) => set.map(re)),
     },
     sideStages: [...SIDE_STAGES],
+    schools: { fields: SCHOOL_FIELDS, otherName: OTHER_SCHOOL_NAME, otherOption: re(OTHER_OPTION) },
+    milestones: MILESTONES,
+    kr: {
+      deal: KR, spa: KR_SPA, item: ITEM, steps: KR_STEPS, movable: MOVABLE, skippable: SKIPPABLE, defaultOrder: DEFAULT_PREFS.order,
+      schoolField: SCHOOL_FIELD, otherName: OTHER_NAME, recontactDate: F.RECONTACT_DATE, recontactReason: F.RECONTACT_REASON,
+    },
+    admissions: ADMISSIONS_FIELDS.map((x) => ({ key: x.key, type: x.type, ...(x.sensitive ? { sensitive: x.sensitive } : {}) })),
   };
 }
 
@@ -108,6 +118,18 @@ const EDGE_HIDDEN: { label: string; items?: { id: string; value: string }[] }[] 
   { label: 'Энгийн талбар' },
 ];
 
+const SCHOOL_NAMES = ['Gachon University', 'Korea University', 'Seoul National University', 'Ханян их сургууль', 'Дунгук сургууль (Сөүл)',
+  'University of Seoul', '서울대학교', 'Busan University', 'Kyung Hee  College', '  Inha Institute of Technology ', 'Sejong Cyber University (online)'];
+const OTHER_LABELS = ['Бусад', 'БУСАД СУРГУУЛЬ', 'Бусад / Сургуулийн нэр бичих/', 'Сургууль (бусад)', 'Сургууль/бусад', 'Бусадын', 'Сайн бусад', 'Ихбусад', ' бусад ', ''];
+const PREFS: unknown[] = [null, {}, { order: ['exam', 'online'] }, { order: ['interview', 'interview', 'zzz'], skip: ['exam', 'online', 'exam'] }, { skip: ['interview', 'exam'] }];
+const SCHOOL_VALUES: Record<string, unknown>[] = [{}, { [SCHOOL_FIELD]: '12' }, { [SCHOOL_FIELD]: ['12'], [OTHER_NAME]: '  Gachon  ' }, { [SCHOOL_FIELD]: '', [OTHER_NAME]: 'x' }, { [SCHOOL_FIELD]: 0 }, { [SCHOOL_FIELD]: '7', [OTHER_NAME]: 'Ж'.repeat(100) }];
+const DECISION_SETS: { categoryId: number; stageId: string }[][] = [
+  [], [{ categoryId: 27, stageId: ITEM.REJECTED }], [{ categoryId: 27, stageId: ITEM.REJECTED }, { categoryId: 27, stageId: ITEM.NOT_CHOSEN }],
+  [{ categoryId: 27, stageId: ITEM.REJECTED }, { categoryId: 27, stageId: ITEM.PASSED }], [{ categoryId: 27, stageId: ITEM.SWAPPED }],
+  [{ categoryId: 27, stageId: ITEM.REJECTED }, { categoryId: 27, stageId: ITEM.CANCELLED }, { categoryId: 33, stageId: 'DT1050_33:NEW' }],
+  [{ categoryId: 27, stageId: ITEM.CHOSEN }, { categoryId: 27, stageId: ITEM.REJECTED }],
+];
+
 function cases() {
   const ps = personas();
   const rs = refs();
@@ -135,6 +157,11 @@ function cases() {
     sensitive: fields.map(([code, label, type]) => [code, label, type, sensitiveGroup(code, label, type)]),
     hidden: hidden.map((h) => [h.label, h.items ?? null, isHiddenField(h)]),
     stages,
+    shortSchool: SCHOOL_NAMES.map((n) => [n, shortSchool(n)]),
+    otherOption: OTHER_LABELS.map((l) => [l, isOtherOption(l)]),
+    steps: PREFS.map((p) => [p, cleanPrefs(p as never), stepsFor(cleanPrefs(p as never)).map((x) => x.key)]),
+    schoolKey: SCHOOL_VALUES.map((v) => [v, schoolKey(v)]),
+    needsDecision: DECISION_SETS.map((set) => [set, needsDecision(set)]),
   };
 }
 

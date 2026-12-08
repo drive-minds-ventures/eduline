@@ -1010,6 +1010,77 @@ paths:
         '200':
           description: Rows
           content: { application/json: { schema: { type: object, required: [rows], properties: { rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } } } } } }
+  /admin/v1/crm/mywork:
+    get:
+      summary: "My work: the persona's open records with their next stage and what's missing for it, and their Bitrix24 tasks"
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: "Rows and tasks, or needsUser: true when the person has no Bitrix24 user"
+          content: { application/json: { schema: { type: object, required: [rows, tasks], properties: { needsUser: { type: boolean }, rows: { type: array, items: { type: object, additionalProperties: true } }, tasks: { type: array, items: { type: object, additionalProperties: true } } } } } }
+  /admin/v1/crm/cheer:
+    get:
+      summary: "The home screen's wins this week (up to 12, a mix of milestones) and how many students the person (or team) helped forward"
+      tags: [admin, crm]
+      parameters: [{ name: team, in: query, schema: { type: string } }]
+      responses:
+        '200':
+          description: Cheer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [wins, helped]
+                properties:
+                  wins:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, first, school, milestone, at, mine, dest]
+                      properties:
+                        key: { type: string }
+                        first: { type: string }
+                        school: { type: [string, 'null'] }
+                        milestone: { type: string, enum: [contract, admitted, visa, departed, level] }
+                        at: { type: string }
+                        mine: { type: boolean }
+                        dest: { type: string, enum: [KR, MN] }
+                  helped: { type: object, required: [count, scope], properties: { count: { type: integer }, scope: { type: string, enum: [me, team, all] } } }
+  /admin/v1/crm/flow/extras/{et}/{id}:
+    get:
+      summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Extras by key, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        '403': { description: forbidden }
+  /admin/v1/crm/flow/school/{key}:
+    get:
+      summary: A Seoul university's own step order and extra materials
+      tags: [admin, crm]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: Preferences (the default order when none are saved)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [steps, custom, materials, by, at]
+                properties:
+                  steps: { type: object, required: [order, skip], properties: { order: { type: array, items: { type: string } }, skip: { type: array, items: { type: string } } } }
+                  custom: { type: boolean }
+                  materials: { type: array, items: { type: object, required: [id, label], properties: { id: { type: string }, label: { type: string } } } }
+                  by: { type: [string, 'null'] }
+                  at: { type: [string, 'null'] }
+  /admin/v1/crm/flow/kr/followups:
+    get:
+      summary: "Seoul follow-ups: confirmed students whose every application ended with no school (decisions), and the contact-later list with dates"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Follow-ups, content: { application/json: { schema: { type: object, required: [decisions, later], properties: { decisions: { type: array, items: { type: object, additionalProperties: true } }, later: { type: array, items: { type: object, additionalProperties: true } } } } } } }
   /admin/v1/crm/views:
     get:
       summary: Saved sheet views. Mine in this team (all of mine with no team), the team's shared views, and views other teams shared with it

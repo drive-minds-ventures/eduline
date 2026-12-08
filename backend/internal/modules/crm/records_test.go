@@ -19,7 +19,14 @@ const (
 var fakeDeals = []map[string]any{
 	{"id": 101, "title": "test Claude A", "stageId": "C7:NEW", "categoryId": 7, "assignedById": 10, "contactId": 501, "updatedTime": "2026-12-08T10:00:00+08:00"},
 	{"id": 102, "title": "test Claude B", "stageId": "C7:NEW", "categoryId": 7, "assignedById": 11, "contactId": 502, "updatedTime": "2026-12-08T11:00:00+08:00"},
+	{"id": 104, "title": "test win", "stageId": "C9:WON", "categoryId": 9, "assignedById": 30, "contactId": 502, "movedTime": "2026-12-08T09:00:00+08:00", "updatedTime": "2026-12-06T10:00:00+08:00"},
+	{"id": 105, "title": "test later", "stageId": "C9:LOSE", "categoryId": 9, "assignedById": 30, "contactId": 502, "updatedTime": "2026-12-05T10:00:00+08:00", "UF_CRM_RECONTACT_REASON": "Шалгалт"},
 	{"id": 103, "title": "[ТЕСТ] Claude C", "stageId": "C1:NEW", "categoryId": 1, "assignedById": 20, "contactId": 501, "updatedTime": "2026-12-07T10:00:00+08:00", bankAccount: "123"},
+}
+
+// One Seoul university item of deal 104, rejected: 104 needs a decision.
+var fakeSeoulItems = []map[string]any{
+	{"id": 301, "title": "Gachon", "stageId": "DT1050_27:FAIL", "categoryId": 27, "assignedById": 30, "parentId2": 104},
 }
 
 var fakeContacts = []map[string]any{
@@ -38,6 +45,10 @@ func matches(d map[string]any, q url.Values) bool {
 		}
 		name, _, _ = strings.Cut(name, "]")
 		switch name {
+		case "stageId":
+			if d["stageId"] != vs[0] {
+				return false
+			}
 		case "categoryId", "assignedById", "parentId2":
 			if val(name) != vs[0] {
 				return false
@@ -46,7 +57,7 @@ func matches(d map[string]any, q url.Values) bool {
 			if !strings.Contains(d["title"].(string), vs[0]) {
 				return false
 			}
-		case "@stageId", "@contactId", "@id":
+		case "@stageId", "@contactId", "@id", "@parentId2":
 			field := strings.TrimPrefix(name, "@")
 			var all []string
 			for k2, v2 := range q {
@@ -81,11 +92,15 @@ func answerRecords(method string, q url.Values) (any, string) {
 	switch method {
 	case "crm.item.list":
 		items := []map[string]any{}
-		if q.Get("entityTypeId") == "2" {
-			for _, d := range fakeDeals {
-				if matches(d, q) {
-					items = append(items, d)
-				}
+		src := fakeDeals
+		if q.Get("entityTypeId") == "1050" {
+			src = fakeSeoulItems
+		} else if q.Get("entityTypeId") != "2" {
+			src = nil
+		}
+		for _, d := range src {
+			if matches(d, q) {
+				items = append(items, d)
 			}
 		}
 		return map[string]any{"items": items}, ""
@@ -130,6 +145,8 @@ func answerRecords(method string, q url.Values) (any, string) {
 		return []map[string]any{{"ID": "9", "CREATED": "2026-12-08T09:00:00+08:00", "AUTHOR_ID": "10", "COMMENT": "Утсаар ярьсан"}}, ""
 	case "imopenlines.crm.chat.getLastId":
 		return 0, ""
+	case "tasks.task.list":
+		return map[string]any{"tasks": []map[string]any{{"id": "77", "title": "Бат руу залгах", "deadline": "2026-12-09T10:00:00+08:00", "ufCrmTask": []string{"D_101"}}}}, ""
 	}
 	return nil, "unknown"
 }

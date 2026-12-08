@@ -218,7 +218,8 @@ export const otherNameFor = (code: string): string | undefined => {
   return undefined;
 };
 /** The list option that means "a school not on the list": "Бусад / Сургуулийн нэр бичих/", "БУСАД СУРГУУЛЬ"… */
-export const isOtherOption = (label: string | undefined) => !!label && /(^|[\s/(])бусад/i.test(label.trim());
+export const OTHER_OPTION = /(^|[\s/(])бусад/i;
+export const isOtherOption = (label: string | undefined) => !!label && OTHER_OPTION.test(label.trim());
 /** Name fields still empty while their school says "Бусад". `isOther(code, value)` answers for one school field. */
 export function otherNamesMissing(entityTypeId: number, values: Record<string, unknown>, isOther: (code: string, value: unknown) => boolean): string[] {
   const out = new Set<string>();

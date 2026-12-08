@@ -7143,5 +7143,54 @@
     {"et":1068,"cat":67,"stage":"DT1068_67:CLIENT","required":[],"next":"DT1068_67:SUCCESS"},
     {"et":1068,"cat":67,"stage":"DT1068_67:SUCCESS","required":[],"next":null},
     {"et":1068,"cat":67,"stage":"DT1068_67:FAIL","required":[],"next":null}
+  ],
+  "shortSchool": [
+    ["Gachon University","Gachon"],
+    ["Korea University","Korea University"],
+    ["Seoul National University","Seoul National"],
+    ["Ханян их сургууль","Ханян"],
+    ["Дунгук сургууль (Сөүл)","Дунгук"],
+    ["University of Seoul","University of Seoul"],
+    ["서울대학교","서울"],
+    ["Busan University","Busan University"],
+    ["Kyung Hee  College","Kyung Hee"],
+    ["  Inha Institute of Technology ","Inha Technology"],
+    ["Sejong Cyber University (online)","Sejong Cyber"]
+  ],
+  "otherOption": [
+    ["Бусад",true],
+    ["БУСАД СУРГУУЛЬ",true],
+    ["Бусад / Сургуулийн нэр бичих/",true],
+    ["Сургууль (бусад)",true],
+    ["Сургууль/бусад",true],
+    ["Бусадын",true],
+    ["Сайн бусад",true],
+    ["Ихбусад",false],
+    [" бусад ",true],
+    ["",false]
+  ],
+  "steps": [
+    [null,{"order":["online","interview","exam"],"skip":[]},["materials","info","online","interview","exam","result","passed","chosen"]],
+    [{},{"order":["online","interview","exam"],"skip":[]},["materials","info","online","interview","exam","result","passed","chosen"]],
+    [{"order":["exam","online"]},{"order":["exam","online","interview"],"skip":[]},["materials","info","exam","online","interview","result","passed","chosen"]],
+    [{"order":["interview","interview","zzz"],"skip":["exam","online","exam"]},{"order":["interview","online","exam"],"skip":["exam"]},["materials","info","interview","online","result","passed","chosen"]],
+    [{"skip":["interview","exam"]},{"order":["online","interview","exam"],"skip":["interview","exam"]},["materials","info","online","result","passed","chosen"]]
+  ],
+  "schoolKey": [
+    [{},null],
+    [{"UF_CRM_13_1786430297":"12"},"12"],
+    [{"UF_CRM_13_1786430297":["12"],"UF_CRM_13_1795444548":"  Gachon  "},"12:gachon"],
+    [{"UF_CRM_13_1786430297":"","UF_CRM_13_1795444548":"x"},null],
+    [{"UF_CRM_13_1786430297":0},"0"],
+    [{"UF_CRM_13_1786430297":"7","UF_CRM_13_1795444548":"ЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖЖ"},"7:жжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжжж"]
+  ],
+  "needsDecision": [
+    [[],null],
+    [[{"categoryId":27,"stageId":"DT1050_27:FAIL"}],"rejected"],
+    [[{"categoryId":27,"stageId":"DT1050_27:FAIL"},{"categoryId":27,"stageId":"DT1050_27:UC_OW1CBD"}],"declined"],
+    [[{"categoryId":27,"stageId":"DT1050_27:FAIL"},{"categoryId":27,"stageId":"DT1050_27:UC_ME3XE2"}],null],
+    [[{"categoryId":27,"stageId":"DT1050_27:UC_OLUV5K"}],null],
+    [[{"categoryId":27,"stageId":"DT1050_27:FAIL"},{"categoryId":27,"stageId":"DT1050_27:UC_9RTVKX"},{"categoryId":33,"stageId":"DT1050_33:NEW"}],"rejected"],
+    [[{"categoryId":27,"stageId":"DT1050_27:SUCCESS"},{"categoryId":27,"stageId":"DT1050_27:FAIL"}],null]
   ]
 }

@@ -72,6 +72,33 @@ var rules struct {
 		ItemSets    [][]jsRegex `json:"itemSets"`
 	} `json:"hidden"`
 	SideStages []string `json:"sideStages"`
+	Schools    struct {
+		Fields      map[string][]string          `json:"fields"`
+		OtherName   map[string]map[string]string `json:"otherName"`
+		OtherOption jsRegex                      `json:"otherOption"`
+	} `json:"schools"`
+	Milestones map[string][]string `json:"milestones"`
+	KR         struct {
+		Deal            map[string]any    `json:"deal"`
+		SPA             map[string]int    `json:"spa"`
+		Item            map[string]string `json:"item"`
+		Steps           []Step            `json:"steps"`
+		Movable         []string          `json:"movable"`
+		Skippable       []string          `json:"skippable"`
+		DefaultOrder    []string          `json:"defaultOrder"`
+		SchoolField     string            `json:"schoolField"`
+		OtherName       string            `json:"otherName"`
+		RecontactDate   string            `json:"recontactDate"`
+		RecontactReason string            `json:"recontactReason"`
+	} `json:"kr"`
+	Admissions []admissionsField `json:"admissions"`
+}
+
+// admissionsField is one field of the Seoul admissions form (apps/admin/shared/admissions.ts).
+type admissionsField struct {
+	Key       string `json:"key"`
+	Type      string `json:"type"`
+	Sensitive string `json:"sensitive"`
 }
 
 type groupPattern struct {
@@ -86,6 +113,8 @@ var (
 	robotLabelRes     []*regexp.Regexp
 	hiddenItemSets    [][]*regexp.Regexp
 	sideStages        = map[string]bool{}
+	otherOptionRe     *regexp.Regexp
+	milestoneByStage  = map[string]string{}
 )
 
 func init() {
@@ -111,6 +140,12 @@ func init() {
 	}
 	for _, s := range rules.SideStages {
 		sideStages[s] = true
+	}
+	otherOptionRe = mustJS(rules.Schools.OtherOption)
+	for m, stages := range rules.Milestones {
+		for _, s := range stages {
+			milestoneByStage[s] = m
+		}
 	}
 }
 
