@@ -1,0 +1,55 @@
+# Dev server on the Raspberry Pi: the API, Postgres and S3 from compose.yaml, with the API on the internet
+# through an ngrok tunnel. With COMPOSE_FILE=compose.yaml:compose.pi.yaml in ./.env, from the repo root:
+#   docker compose up -d --build     API + Postgres + S3 + ngrok (not the student web app)
+#   docker compose logs -f backend
+#   docker compose down              stop; data stays (down -v wipes it)
+# Without COMPOSE_FILE, add -f compose.yaml -f compose.pi.yaml to each command.
+#
+# Put these in ./.env (gitignored; docker compose reads it):
+#   NGROK_AUTHTOKEN=...                  https://dashboard.ngrok.com/get-started/your-authtoken
+#   NGROK_DOMAIN=xxxx.ngrok-free.app     your free static domain: https://dashboard.ngrok.com/domains
+#   AUTH_JWT_SECRET=...                  openssl rand -hex 32
+#   COMPOSE_FILE=compose.yaml:compose.pi.yaml
+#   SEED_DEMO=true                       optional: demo accounts (password demo1234; the address is public)
+# Optional: BITRIX_WEBHOOK_URL etc. in backend/.env, exactly as on your computer (writes stay off).
+#
+# Phones and Expo: EXPO_PUBLIC_API_URL=https://<NGROK_DOMAIN> in apps/student/.env.
+# Only the API goes through the tunnel. S3 (port 9000) stays on the local network, so images (post covers)
+# load only for devices that set S3_PUBLIC_ENDPOINT=<Pi's IP>:9000 and are on the same Wi-Fi.
+services:
+  # Backend only: the student web app starts only when asked (docker compose --profile student up -d).
+  student:
+    profiles: [student]
+
+  backend:
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: https://${NGROK_DOMAIN:?set NGROK_DOMAIN in .env}
+      # Required here: the default in compose.yaml is public knowledge.
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?set AUTH_JWT_SECRET in .env (openssl rand -hex 32)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8081,http://localhost:8082,https://edulineteam.cyberiomn.workers.dev}
+      # Demo accounts have known passwords; the /dev/bitrix stage tool must not be on the internet.
+      SEED_DEMO: ${SEED_DEMO:-false}
+      DEV_TOOLS_ENABLED: "false"
+      BITRIX_WRITE_ENABLED: "false"
+
+  db:
+    restart: unless-stopped
+    # Pi only: no Postgres for the rest of the network (its password is "eduline").
+    ports: !override
+      - "127.0.0.1:5432:5432"
+
+  s3:
+    restart: unless-stopped
+
+  ngrok:
+    image: ngrok/ngrok:latest
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?set NGROK_AUTHTOKEN in .env}
+    command: ["http", "--url=${NGROK_DOMAIN}", "backend:8080"]
+    ports:
+      - "127.0.0.1:4040:4040" # ngrok's request inspector: http://localhost:4040 on the Pi
