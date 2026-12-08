@@ -1,9 +1,19 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Check } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { formIntro, formKicker, formSections, formTitle, hasDocuments, initialDone, initialValues } from '@/features/step3/definitions';
+import {
+  formIntro,
+  formKicker,
+  formSections,
+  formTitle,
+  hasDocuments,
+  initialDone,
+  initialValues,
+  partSections,
+  type FormPart,
+} from '@/features/step3/definitions';
 import { SectionCard } from '@/features/step3/components';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
@@ -11,52 +21,74 @@ import { useStep3 } from '@/state/step3';
 import { groupThemes, palette } from '@/theme';
 import { Button, Icon, IconButton, Mascot, Screen, Text } from '@/ui';
 
-/** M25 (academy) · M26 (language) · M27 (higher-ed) — Step 3 information form, one open section at a time. */
+/**
+ * M25 (academy) · M26 (language) · M27 (higher-ed) — Step 3 information form, one open section at a time.
+ * `?part=visa` is higher-ed's step 4 (sponsor + visa documents, with the consultant); see FormPart.
+ */
 export default function Step3FormScreen() {
+  const { part: partParam } = useLocalSearchParams<{ part?: string }>();
+  const part: FormPart = partParam === 'visa' ? 'visa' : 'info';
   const user = useSession((s) => s.user);
   const completeStep3 = useSession((s) => s.completeStep3);
   const store = useStep3();
   const { started, start, openSection, complete } = store;
 
+  const shown = user ? partSections(user, part) : [];
+  const doneNow = started ? store.done : user ? initialDone(user) : [];
+  const firstOpen = shown.find((i) => !doneNow.includes(i)) ?? null;
+
   useEffect(() => {
     if (user) start(user);
   }, [user, start]);
+
+  // The store's open section may belong to the other part: open this part's first unfinished one instead.
+  useEffect(() => {
+    if (started && (store.open == null || !shown.includes(store.open)) && firstOpen != null) openSection(firstOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [started, part]);
 
   if (!user) return null;
 
   // Before the store is seeded (first frame), show the same initial state it will be seeded with.
   const values = started ? store.values : initialValues(user);
-  const done = started ? store.done : initialDone(user);
-  const open = started ? store.open : ([0, 1, 2, 3].find((i) => !done.includes(i)) ?? null);
+  const done = doneNow;
+  const open = started && store.open != null && shown.includes(store.open) ? store.open : started ? null : firstOpen;
 
-  const sections = formSections(user);
+  const all = formSections(user);
   const theme = groupThemes[user.group];
-  const allDone = sections.every((_, i) => done.includes(i));
-  const openIsDocuments = open != null && sections[open].fields.some((f) => f.kind === 'documents');
+  const allDone = shown.every((i) => done.includes(i));
+  const openIsDocuments = open != null && all[open].fields.some((f) => f.kind === 'documents');
+  const withDocuments = hasDocuments(user, part);
 
-  const toDocuments = () => router.push('/step3/documents');
+  /** Mark section i done and open this part's next unfinished section. */
+  const completeInPart = (i: number) => {
+    complete(i, all.length);
+    openSection(shown.find((k) => k !== i && !done.includes(k)) ?? null);
+  };
+
+  const toDocuments = () => router.push({ pathname: '/step3/documents', params: { part } });
   const finish = () => {
-    if (hasDocuments(user)) return toDocuments();
+    if (withDocuments) return toDocuments();
     completeStep3();
     router.replace('/step3/submitted');
   };
 
   const onContinue = () => {
-    if (open == null) return allDone ? finish() : openSection(sections.findIndex((_, i) => !done.includes(i)));
+    if (open == null) return allDone ? finish() : firstOpen != null && openSection(firstOpen);
     if (openIsDocuments) {
-      complete(open, sections.length);
+      completeInPart(open);
       return toDocuments();
     }
-    const willBeDone = sections.every((_, i) => i === open || done.includes(i));
-    complete(open, sections.length);
+    const willBeDone = shown.every((i) => i === open || done.includes(i));
+    completeInPart(open);
     if (willBeDone) finish();
   };
 
-  const lastStep = open == null ? allDone : sections.every((_, i) => i === open || done.includes(i));
+  const lastStep = open == null ? allDone : shown.every((i) => i === open || done.includes(i));
   const label = openIsDocuments
     ? 'Бичиг баримт руу'
     : lastStep
-      ? hasDocuments(user)
+      ? withDocuments
         ? 'Хадгалаад бичиг баримт руу'
         : 'Зөвлөхөд илгээх'
       : 'Хадгалаад үргэлжлүүлэх';
@@ -71,10 +103,10 @@ export default function Step3FormScreen() {
             <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => goBack('/journey')} />
             <View style={{ flex: 1 }}>
               <Text variant="kicker" color={user.group === 'higher' ? palette.navy : theme.accentText}>
-                {formKicker(user)}
+                {formKicker(user, part)}
               </Text>
               <Text variant="h4" style={{ fontSize: 19 }}>
-                {formTitle(user)}
+                {formTitle(user, part)}
               </Text>
             </View>
             <View style={styles.saved}>
@@ -84,8 +116,8 @@ export default function Step3FormScreen() {
               </Text>
             </View>
           </View>
-          <View style={styles.bars} accessibilityLabel={`${done.length}/${sections.length} хэсэг бөглөсөн`}>
-            {sections.map((_, i) => (
+          <View style={styles.bars} accessibilityLabel={`${shown.filter((i) => done.includes(i)).length}/${shown.length} хэсэг бөглөсөн`}>
+            {shown.map((i) => (
               <View
                 key={i}
                 style={[styles.bar, { backgroundColor: i === open ? palette.navy : done.includes(i) ? palette.green : palette.line }]}
@@ -98,20 +130,20 @@ export default function Step3FormScreen() {
       <View style={[styles.intro, { backgroundColor: theme.soft }]}>
         <Mascot group={user.group} height={56} />
         <Text variant="caption" color={theme.softText} style={{ flex: 1, lineHeight: 19 }}>
-          {formIntro(user)}
+          {formIntro(user, part)}
         </Text>
       </View>
 
-      {sections.map((s, i) => (
+      {shown.map((i, k) => (
         <SectionCard
-          key={s.title}
-          n={i + 1}
-          section={s}
+          key={all[i].title}
+          n={k + 1}
+          section={all[i]}
           values={values}
           state={i === open ? 'open' : done.includes(i) ? 'done' : 'idle'}
           onOpen={() => openSection(i)}
           onDocuments={() => {
-            complete(i, sections.length);
+            completeInPart(i);
             toDocuments();
           }}
         />

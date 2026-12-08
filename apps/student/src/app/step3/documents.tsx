@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Check, Clock, FileText, Info, Lock, Upload } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -12,8 +12,13 @@ import { seedDocs, useStep3, type DocState } from '@/state/step3';
 import { palette, radius } from '@/theme';
 import { Button, Card, Icon, IconButton, ProgressBar, Screen, Tag, Text } from '@/ui';
 
-/** M28 — Бичиг баримт: checklist with upload status per document, then send to the advisor. */
+/**
+ * M28 — Бичиг баримт: checklist with upload status per document, then send to the advisor.
+ * `?part=visa`: higher-ed's step 4 (with the consultant); sending doesn't end the step, the consultant does.
+ */
 export default function DocumentsScreen() {
+  const { part } = useLocalSearchParams<{ part?: string }>();
+  const visa = part === 'visa';
   const user = useSession((s) => s.user);
   const completeStep3 = useSession((s) => s.completeStep3);
   const start = useStep3((s) => s.start);
@@ -34,9 +39,9 @@ export default function DocumentsScreen() {
   const advisor = advisorFor(user);
 
   const send = () => {
-    completeStep3();
+    if (!visa) completeStep3();
     router.dismissAll();
-    router.replace('/step3/submitted');
+    router.replace({ pathname: '/step3/submitted', params: visa ? { part: 'visa' } : {} });
   };
 
   return (
@@ -44,10 +49,10 @@ export default function DocumentsScreen() {
       gap={16}
       header={
         <View style={styles.header}>
-          <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => goBack('/step3/form')} />
+          <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => goBack(visa ? '/step3/form?part=visa' : '/step3/form')} />
           <View style={{ flex: 1 }}>
             <Text variant="kicker" color="primary">
-              3-р алхам · 4/4 хэсэг
+              {visa ? '4-р алхам · Зөвлөгөө' : '3-р алхам · 4/4 хэсэг'}
             </Text>
             <Text variant="h3">Бичиг баримт</Text>
           </View>

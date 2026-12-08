@@ -2427,6 +2427,8 @@ export interface components {
                     name: string;
                 }[];
                 updatedAt: string;
+                /** @description Still before the pipeline's consultation stage (new registration, nobody assigned). The app shows "contact a consultant" instead of the stage, and consultant is null. */
+                waitingForConsultant: boolean;
                 consultant: null | {
                     name: string;
                     position: string | null;

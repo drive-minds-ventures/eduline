@@ -63,6 +63,21 @@ func (c *Client) DealStages(ctx context.Context, category int) ([]Stage, error) 
 	return out, nil
 }
 
+// BeforeConsultation: the deal is still on the road before its pipeline's ConsultStage (new registration,
+// no consultant working on it yet). Failure and success stages are never "before".
+func BeforeConsultation(category int, road []Stage, index int) bool {
+	consult, ok := ConsultStage[category]
+	if !ok || index < 0 {
+		return false
+	}
+	for i, s := range road {
+		if s.ID == consult {
+			return index < i && road[index].Semantics == "process"
+		}
+	}
+	return false
+}
+
 // Road is the path a student sees: in-progress stages plus the success stage. Failure stages are not a
 // step, and side-lane stages (SideStages) only count when the deal is in one. Returns the road and the
 // current stage's index on it (-1 when the deal is in a failure stage).

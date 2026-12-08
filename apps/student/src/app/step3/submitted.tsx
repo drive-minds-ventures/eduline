@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Check } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
@@ -8,8 +8,13 @@ import { useSession } from '@/state/session';
 import { palette, radius } from '@/theme';
 import { Button, Card, Icon, Mascot, Screen, Text } from '@/ui';
 
-/** M29 — Мэдээлэл илгээгдлээ: step 3 done, advisor card, next step → chat. */
+/**
+ * M29 — Мэдээлэл илгээгдлээ: step 3 done, advisor card, next step → chat.
+ * `?part=visa`: higher-ed's step 4 documents were sent; the step ends when the consultant moves the deal.
+ */
 export default function SubmittedScreen() {
+  const { part } = useLocalSearchParams<{ part?: string }>();
+  const visa = part === 'visa';
   const user = useSession((s) => s.user);
   if (!user) return null;
 
@@ -36,10 +41,12 @@ export default function SubmittedScreen() {
 
       <View style={{ gap: 8 }}>
         <Text variant="h1" align="center">
-          Мэдээлэл илгээгдлээ!
+          {visa ? 'Бичиг баримт илгээгдлээ!' : 'Мэдээлэл илгээгдлээ!'}
         </Text>
         <Text variant="bodyLg" color="textMuted" align="center">
-          3-р алхам дууслаа. Зөвлөх тань мэдээллийг тань хараад холбогдоно.
+          {visa
+            ? 'Зөвлөх тань батлан даагч, бичиг баримтыг шалгаад тантай холбогдоно.'
+            : '3-р алхам дууслаа. Зөвлөх тань мэдээллийг тань хараад холбогдоно.'}
         </Text>
       </View>
 

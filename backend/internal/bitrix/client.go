@@ -84,6 +84,18 @@ func New(o Options) *Client {
 
 func (c *Client) Configured() bool { return c != nil && c.base != "/" }
 
+// WebhookUserID is the Bitrix24 user the inbound webhook acts as (…/rest/<userID>/<token>/). Records created
+// through the webhook get this user as "responsible", so it is never shown to students as a consultant.
+func (c *Client) WebhookUserID() string {
+	parts := strings.Split(strings.Trim(c.base, "/"), "/")
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] == "rest" {
+			return parts[i+1]
+		}
+	}
+	return ""
+}
+
 // WriteEnabled guards anything that creates/updates records in the live CRM (robots fire on writes).
 func (c *Client) WriteEnabled() bool { return c.Configured() && c.writeEnabled }
 
