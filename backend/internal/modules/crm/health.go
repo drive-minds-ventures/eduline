@@ -24,7 +24,9 @@ func (m *Module) health(w http.ResponseWriter, r *http.Request) error {
 	add := func(id string, ok *bool, detail string) { checks = append(checks, check{id, ok, detail}) }
 	cfg := m.d.Config
 
-	if m.d.Bitrix.Configured() {
+	if m.d.Config.BitrixDemo {
+		add("webhook", nil, "Demo portal (BITRIX_DEMO=1): made-up students, nothing reaches Bitrix24")
+	} else if m.d.Bitrix.Configured() {
 		add("webhook", tri(true), "Set")
 	} else {
 		add("webhook", tri(false), "BITRIX_WEBHOOK_URL is not set")

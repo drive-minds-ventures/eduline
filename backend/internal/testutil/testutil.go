@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -86,11 +87,16 @@ func Open(t *testing.T, opts ...Option) *Env {
 	for _, o := range opts {
 		o(&cfg)
 	}
+	bx := bitrix.New(bitrix.Options{WebhookURL: cfg.BitrixWebhookURL, RatePerSec: 1000, WriteEnabled: cfg.BitrixWriteEnable})
+	if cfg.BitrixDemo {
+		bx = demo.NewClient(0)
+	}
 	d := &deps.Deps{
 		Config: cfg,
 		DB:     pool,
-		// Not configured unless a test points BitrixWebhookURL at a fake portal: no call ever reaches a real one.
-		Bitrix:  bitrix.New(bitrix.Options{WebhookURL: cfg.BitrixWebhookURL, RatePerSec: 1000, WriteEnabled: cfg.BitrixWriteEnable}),
+		// Not configured unless a test points BitrixWebhookURL at a fake portal or sets BitrixDemo: no call ever
+		// reaches a real one.
+		Bitrix:  bx,
 		Jobs:    jobs.New(pool),
 		Storage: store,
 		Push:    push.New("log", ""),
@@ -99,6 +105,9 @@ func Open(t *testing.T, opts ...Option) *Env {
 	app := server.New(d, v)
 	return &Env{Pool: pool, Verifier: v, Router: app.Router}
 }
+
+// WithBitrixDemo builds the API on the made-up demo portal (internal/bitrix/demo), fresh for this test.
+func WithBitrixDemo() Option { return func(c *config.Config) { c.BitrixDemo = true } }
 
 // WithDevTools builds the API with the /dev/bitrix stage tool switched on.
 func WithDevTools() Option { return func(c *config.Config) { c.DevToolsEnabled = true } }

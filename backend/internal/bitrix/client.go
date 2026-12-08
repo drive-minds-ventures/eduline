@@ -66,6 +66,8 @@ type Options struct {
 	RatePerSec   float64
 	CacheTTL     time.Duration
 	WriteEnabled bool
+	// Transport replaces the network, e.g. with the demo portal (internal/bitrix/demo). nil = the real one.
+	Transport http.RoundTripper
 }
 
 func New(o Options) *Client {
@@ -74,7 +76,7 @@ func New(o Options) *Client {
 	}
 	return &Client{
 		base:         strings.TrimRight(o.WebhookURL, "/") + "/",
-		http:         &http.Client{Timeout: 20 * time.Second},
+		http:         &http.Client{Timeout: 20 * time.Second, Transport: o.Transport},
 		limiter:      rate.NewLimiter(rate.Limit(o.RatePerSec), 2),
 		cacheTTL:     o.CacheTTL,
 		writeEnabled: o.WriteEnabled,

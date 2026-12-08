@@ -85,7 +85,7 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 		"config": map[string]any{
 			"portalUrl": m.d.Config.BitrixPortalURL,
 			"writeMode": "user-preferred",
-			"demo":      false,
+			"demo":      m.d.Config.BitrixDemo,
 			"access":    true,
 		},
 	})

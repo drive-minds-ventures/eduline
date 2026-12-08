@@ -1,0 +1,773 @@
+// Package demo is a made-up Bitrix24 for the dashboard's demo (BITRIX_DEMO=1; never in production): the real
+// pipelines, stages and fields with fake students. It is a port of apps/admin/worker/bitrix/fake.ts. The
+// students themselves are seeded by that TypeScript and exported to portal.json.gz (npm run export-rules in
+// apps/admin), so both demos show the same people; dates are shifted so the demo always looks current.
+//
+// Portal is an http.RoundTripper: give it to bitrix.Options.Transport and every call stays in memory.
+package demo
+
+import (
+	"bytes"
+	"compress/gzip"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+)
+
+//go:embed portal.json.gz
+var portalGz []byte
+
+// WebhookURL is the made-up webhook the client is pointed at; nothing ever leaves the process.
+const WebhookURL = "https://demo.invalid/rest/0/demo/"
+
+type record = map[string]any
+
+type stage struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Sort      int     `json:"sort"`
+	Color     *string `json:"color"`
+	Semantics string  `json:"semantics"`
+}
+
+type pipeline struct {
+	EntityTypeID int     `json:"entityTypeId"`
+	CategoryID   int     `json:"categoryId"`
+	Stages       []stage `json:"stages"`
+}
+
+type fieldDef struct {
+	Label     string `json:"label"`
+	Type      string `json:"type"`
+	Multiple  bool   `json:"multiple"`
+	Mandatory bool   `json:"mandatory"`
+	Items     []struct {
+		ID    string `json:"id"`
+		Value string `json:"value"`
+	} `json:"items"`
+	IblockID int `json:"iblockId"`
+}
+
+type comment struct {
+	EntityType string `json:"entityType"`
+	ID         int64  `json:"id"`
+	Text       string `json:"text"`
+	At         string `json:"at"`
+}
+
+// Portal is the demo's whole state. Changes (stage moves, notes) live until the process restarts.
+type Portal struct {
+	mu          sync.Mutex
+	seq         int64
+	users       []record
+	items       map[int]map[int64]record
+	contacts    map[int64]record
+	comments    []comment
+	pipelines   []pipeline
+	fields      map[string]map[string]fieldDef
+	lists       map[int][]string
+	schoolLists []int
+	Workflows   [][2]int64 // business processes started: [template id, deal id]
+	now         func() time.Time
+}
+
+type seed struct {
+	Anchor      time.Time                      `json:"anchor"`
+	Seq         int64                          `json:"seq"`
+	Users       []record                       `json:"users"`
+	Items       map[string][]record            `json:"items"`
+	Contacts    []record                       `json:"contacts"`
+	Comments    []comment                      `json:"comments"`
+	Pipelines   []pipeline                     `json:"pipelines"`
+	Fields      map[string]map[string]fieldDef `json:"fields"`
+	Lists       map[string][]string            `json:"lists"`
+	SchoolLists []int                          `json:"schoolLists"`
+}
+
+// New loads the demo, with every date moved forward by the time since it was seeded.
+func New() *Portal { return newAt(time.Now) }
+
+func newAt(now func() time.Time) *Portal {
+	zr, err := gzip.NewReader(bytes.NewReader(portalGz))
+	if err != nil {
+		panic(fmt.Sprintf("demo: portal.json.gz: %v", err))
+	}
+	dec := json.NewDecoder(zr)
+	dec.UseNumber()
+	var s seed
+	if err := dec.Decode(&s); err != nil {
+		panic(fmt.Sprintf("demo: portal.json.gz: %v", err))
+	}
+	shift := now().Sub(s.Anchor)
+	p := &Portal{seq: s.Seq, users: s.Users, items: map[int]map[int64]record{}, contacts: map[int64]record{},
+		pipelines: s.Pipelines, fields: s.Fields, lists: map[int][]string{}, schoolLists: s.SchoolLists, now: now}
+	for et, list := range s.Items {
+		n, _ := strconv.Atoi(et)
+		t := map[int64]record{}
+		for _, it := range list {
+			shiftDates(it, shift)
+			t[toInt(it["id"])] = it
+		}
+		p.items[n] = t
+	}
+	for _, c := range s.Contacts {
+		shiftDates(c, shift)
+		p.contacts[toInt(c["ID"])] = c
+	}
+	for _, c := range s.Comments {
+		c.At = shiftOne(c.At, shift).(string)
+		p.comments = append(p.comments, c)
+	}
+	for id, names := range s.Lists {
+		n, _ := strconv.Atoi(id)
+		p.lists[n] = names
+	}
+	return p
+}
+
+var (
+	reDateTime = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$`)
+	reDate     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+)
+
+const jsISO = "2006-01-02T15:04:05.000Z"
+
+func shiftDates(r record, d time.Duration) {
+	for k, v := range r {
+		r[k] = shiftOne(v, d)
+	}
+}
+
+func shiftOne(v any, d time.Duration) any {
+	s, ok := v.(string)
+	if !ok {
+		return v
+	}
+	if reDateTime.MatchString(s) {
+		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+			return t.Add(d).UTC().Format(jsISO)
+		}
+	}
+	if reDate.MatchString(s) {
+		if t, err := time.Parse("2006-01-02", s); err == nil {
+			return t.AddDate(0, 0, int(d/(24*time.Hour))).Format("2006-01-02")
+		}
+	}
+	return v
+}
+
+func (p *Portal) nowISO() string { return p.now().UTC().Format(jsISO) }
+
+func (p *Portal) table(et int) map[int64]record {
+	if p.items[et] == nil {
+		p.items[et] = map[int64]record{}
+	}
+	return p.items[et]
+}
+
+/* ───────────── values the way JavaScript compares them ───────────── */
+
+func toInt(v any) int64 {
+	switch x := v.(type) {
+	case json.Number:
+		if n, err := x.Int64(); err == nil {
+			return n
+		}
+		f, _ := x.Float64()
+		return int64(f)
+	case float64:
+		return int64(x)
+	case int:
+		return int64(x)
+	case int64:
+		return x
+	case string:
+		n, _ := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+		return n
+	}
+	return 0
+}
+
+// jsStr is JavaScript's String(v).
+func jsStr(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "null"
+	case string:
+		return x
+	case json.Number:
+		return x.String()
+	case bool:
+		return strconv.FormatBool(x)
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(x)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case []any:
+		parts := make([]string, len(x))
+		for i, e := range x {
+			if e != nil {
+				parts[i] = jsStr(e)
+			}
+		}
+		return strings.Join(parts, ",")
+	}
+	return fmt.Sprint(v)
+}
+
+// jsStrOrEmpty is String(v ?? ”).
+func jsStrOrEmpty(v any) string {
+	if v == nil {
+		return ""
+	}
+	return jsStr(v)
+}
+
+func asList(v any) []any {
+	if l, ok := v.([]any); ok {
+		return l
+	}
+	return []any{v}
+}
+
+var reFilterKey = regexp.MustCompile(`^([@%!>]=?|<=?)?(.+)$`)
+
+// match is fake.ts's filter: @ in, % contains, ! not, >= and <= as strings, else equal (or "contains" for lists).
+func match(it record, filter map[string]any) bool {
+	for raw, want := range filter {
+		m := reFilterKey.FindStringSubmatch(raw)
+		op, key := m[1], m[2]
+		v := it[key]
+		switch op {
+		case "@":
+			found := false
+			for _, w := range asList(want) {
+				if jsStr(w) == jsStr(v) {
+					found = true
+				}
+			}
+			if !found {
+				return false
+			}
+		case "%":
+			if !strings.Contains(strings.ToLower(jsStrOrEmpty(v)), strings.ToLower(jsStr(want))) {
+				return false
+			}
+		case "!":
+			if jsStr(v) == jsStr(want) {
+				return false
+			}
+		case ">=":
+			if !(jsStr(v) >= jsStr(want)) {
+				return false
+			}
+		case "<=":
+			if !(jsStr(v) <= jsStr(want)) {
+				return false
+			}
+		default:
+			if l, ok := v.([]any); ok {
+				if !slices.ContainsFunc(l, func(e any) bool { return jsStr(e) == jsStr(want) }) {
+					return false
+				}
+			} else if jsStrOrEmpty(v) != jsStr(want) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func asMap(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	return m
+}
+
+/* ───────────── transport ───────────── */
+
+// RoundTrip answers a Bitrix24 REST call (POST <webhook>/<method>.json with a JSON body).
+func (p *Portal) RoundTrip(req *http.Request) (*http.Response, error) {
+	method := strings.TrimSuffix(req.URL.Path[strings.LastIndex(req.URL.Path, "/")+1:], ".json")
+	params := map[string]any{}
+	if req.Body != nil {
+		b, _ := io.ReadAll(req.Body)
+		_ = req.Body.Close()
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.UseNumber()
+		_ = dec.Decode(&params)
+	}
+	p.mu.Lock()
+	out, err := p.dispatch(method, params)
+	p.mu.Unlock()
+	status := http.StatusOK
+	if err != nil {
+		status = http.StatusBadRequest
+		out = response{"error": "FAKE_ERROR", "error_description": err.Error()}
+	}
+	body, _ := json.Marshal(out)
+	return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(body)),
+		ContentLength: int64(len(body)), Request: req}, nil
+}
+
+type response map[string]any
+
+func ok(result any) response { return response{"result": result} }
+
+func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
+	switch method {
+	case "server.time":
+		return ok(p.nowISO()), nil
+	case "profile", "user.current":
+		return ok(p.users[0]), nil
+	case "user.get":
+		ids := asMap(q["filter"])["ID"]
+		if ids == nil {
+			ids = q["ID"]
+		}
+		list := p.users
+		if ids != nil {
+			want := asList(ids)
+			list = slices.DeleteFunc(slices.Clone(p.users), func(u record) bool {
+				return !slices.ContainsFunc(want, func(w any) bool { return jsStr(w) == jsStr(u["ID"]) })
+			})
+		}
+		return response{"result": list, "total": len(list)}, nil
+	case "crm.item.fields":
+		fields := map[string]any{}
+		for code, f := range p.fields[jsStr(q["entityTypeId"])] {
+			var items []map[string]string
+			for _, x := range f.Items {
+				items = append(items, map[string]string{"ID": x.ID, "VALUE": x.Value})
+			}
+			settings := map[string]any{}
+			if f.IblockID != 0 {
+				settings["IBLOCK_ID"] = f.IblockID
+			}
+			fields[code] = map[string]any{"title": code, "formLabel": f.Label, "type": f.Type, "isMultiple": f.Multiple, "isRequired": f.Mandatory,
+				"upperName": code, "items": items, "settings": settings}
+		}
+		return ok(map[string]any{"fields": fields}), nil
+	case "crm.status.list":
+		return ok(p.statuses(jsStrOrEmpty(asMap(q["filter"])["ENTITY_ID"]))), nil
+	case "crm.item.list":
+		return p.itemList(q), nil
+	case "crm.item.get":
+		it := p.table(int(toInt(q["entityTypeId"])))[toInt(q["id"])]
+		if it == nil {
+			return nil, fmt.Errorf("Not found")
+		}
+		return ok(map[string]any{"item": it}), nil
+	case "crm.item.add":
+		et := int(toInt(q["entityTypeId"]))
+		f := map[string]any{}
+		for k, v := range asMap(q["fields"]) {
+			f[k] = v
+		}
+		if f["stageId"] == nil || f["stageId"] == "" {
+			for _, pipe := range p.pipelines {
+				if pipe.EntityTypeID == et && int64(pipe.CategoryID) == toInt(f["categoryId"]) && len(pipe.Stages) > 0 {
+					f["stageId"] = pipe.Stages[0].ID
+				}
+			}
+		}
+		if ids, ok := f["contactIds"].([]any); ok && len(ids) > 0 && f["contactId"] == nil {
+			f["contactId"] = ids[0]
+		}
+		return ok(map[string]any{"item": p.add(et, f)}), nil
+	case "crm.item.update":
+		et := int(toInt(q["entityTypeId"]))
+		it := p.table(et)[toInt(q["id"])]
+		if it == nil {
+			return nil, fmt.Errorf("Not found")
+		}
+		now := p.nowISO()
+		prev := it["stageId"]
+		fields := asMap(q["fields"])
+		if s, ok := fields["stageId"]; ok && s != nil && s != "" && jsStr(s) != jsStr(it["stageId"]) {
+			it["movedTime"] = now
+		}
+		for k, v := range fields {
+			it[k] = v
+		}
+		it["updatedTime"] = now
+		if jsStr(it["stageId"]) != jsStr(prev) {
+			p.robots(et, it)
+		}
+		return ok(map[string]any{"item": it}), nil
+	case "crm.item.delete":
+		delete(p.table(int(toInt(q["entityTypeId"]))), toInt(q["id"]))
+		return ok([]any{}), nil
+	case "imopenlines.crm.chat.getLastId":
+		// Every other deal came in through an open channel.
+		id := toInt(q["CRM_ENTITY"])
+		if id%2 != 0 {
+			return nil, fmt.Errorf("Chat not found")
+		}
+		return ok(7000 + id), nil
+	case "crm.contact.get":
+		id := q["id"]
+		if id == nil {
+			id = q["ID"]
+		}
+		c := p.contacts[toInt(id)]
+		if c == nil {
+			return nil, fmt.Errorf("Not found")
+		}
+		return ok(c), nil
+	case "crm.contact.list":
+		ids := sortedIDs(p.contacts)
+		all := []record{}
+		for _, id := range ids {
+			if c := p.contacts[id]; match(c, asMap(q["filter"])) {
+				all = append(all, c)
+			}
+		}
+		return response{"result": all[:min(50, len(all))], "total": len(all)}, nil
+	case "crm.contact.add":
+		return ok(p.addContact(asMap(q["fields"]))), nil
+	case "crm.contact.update":
+		c := p.contacts[toInt(q["id"])]
+		if c == nil {
+			return nil, fmt.Errorf("Not found")
+		}
+		for k, v := range asMap(q["fields"]) {
+			c[k] = v
+		}
+		return ok(true), nil
+	case "crm.contact.delete":
+		delete(p.contacts, toInt(q["id"]))
+		return ok(true), nil
+	case "crm.duplicate.findbycomm":
+		return ok(p.findByComm(jsStr(q["type"]), asList(q["values"]))), nil
+	case "crm.timeline.comment.add":
+		f := asMap(q["fields"])
+		p.comments = append(p.comments, comment{EntityType: jsStr(f["ENTITY_TYPE"]), ID: toInt(f["ENTITY_ID"]), Text: jsStrOrEmpty(f["COMMENT"]), At: p.nowISO()})
+		return ok(len(p.comments)), nil
+	case "crm.timeline.comment.list":
+		f := asMap(q["filter"])
+		out := []map[string]any{}
+		for i := len(p.comments) - 1; i >= 0; i-- {
+			c := p.comments[i]
+			if c.ID == toInt(f["ENTITY_ID"]) && c.EntityType == jsStr(f["ENTITY_TYPE"]) {
+				out = append(out, map[string]any{"ID": strconv.Itoa(i + 1), "CREATED": c.At, "AUTHOR_ID": "1", "COMMENT": c.Text})
+			}
+		}
+		return ok(out), nil
+	case "tasks.task.list":
+		return response{"result": map[string]any{"tasks": []any{}}, "total": 0}, nil
+	case "bizproc.workflow.template.list":
+		return ok([]map[string]any{{"ID": "77", "NAME": "Хураамж баталгаажсан и-мэйл", "DOCUMENT_TYPE": []string{"crm", "CCrmDocumentDeal", "DEAL"}}}), nil
+	case "bizproc.workflow.start":
+		doc := ""
+		if l := asList(q["DOCUMENT_ID"]); len(l) > 2 {
+			doc = jsStrOrEmpty(l[2])
+		}
+		p.Workflows = append(p.Workflows, [2]int64{toInt(q["TEMPLATE_ID"]), toInt(strings.TrimPrefix(doc, "DEAL_"))})
+		return ok(fmt.Sprintf("wf%d", len(p.Workflows))), nil
+	case "lists.element.get":
+		id := int(toInt(q["IBLOCK_ID"]))
+		names := p.list(id)
+		out := make([]map[string]string, len(names))
+		for i, n := range names {
+			out[i] = map[string]string{"ID": strconv.Itoa(id*100 + i + 1), "NAME": n}
+		}
+		return response{"result": out, "total": len(names)}, nil
+	case "batch":
+		return p.batch(asMap(q["cmd"])), nil
+	}
+	return nil, fmt.Errorf("Fake portal has no %s", method)
+}
+
+func sortedIDs[T any](m map[int64]T) []int64 {
+	ids := make([]int64, 0, len(m))
+	for id := range m {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+func (p *Portal) statuses(entityID string) []map[string]any {
+	var et, cat int
+	if m := regexp.MustCompile(`^DEAL_STAGE(?:_(\d+))?$`).FindStringSubmatch(entityID); m != nil {
+		et = 2
+		cat, _ = strconv.Atoi(m[1])
+	} else if m := regexp.MustCompile(`^DYNAMIC_(\d+)_STAGE_(\d+)$`).FindStringSubmatch(entityID); m != nil {
+		et, _ = strconv.Atoi(m[1])
+		cat, _ = strconv.Atoi(m[2])
+	} else {
+		return []map[string]any{}
+	}
+	out := []map[string]any{}
+	for _, pipe := range p.pipelines {
+		if pipe.EntityTypeID != et || pipe.CategoryID != cat {
+			continue
+		}
+		for _, s := range pipe.Stages {
+			var sem any
+			switch s.Semantics {
+			case "success":
+				sem = "S"
+			case "failure":
+				sem = "F"
+			}
+			out = append(out, map[string]any{"STATUS_ID": s.ID, "NAME": s.Name, "SORT": strconv.Itoa(s.Sort), "COLOR": s.Color, "SEMANTICS": sem})
+		}
+	}
+	return out
+}
+
+func (p *Portal) itemList(q map[string]any) response {
+	t := p.table(int(toInt(q["entityTypeId"])))
+	all := []record{}
+	for _, id := range sortedIDs(t) { // Map order in fake.ts is insertion order: ids ascend
+		if it := t[id]; match(it, asMap(q["filter"])) {
+			all = append(all, it)
+		}
+	}
+	key, dir := "id", "ASC"
+	if o := asMap(q["order"]); len(o) > 0 {
+		for k, v := range o { // fake.ts reads the first entry; the dashboard always sends one
+			key, dir = k, strings.ToUpper(jsStr(v))
+		}
+	}
+	sort.SliceStable(all, func(a, b int) bool {
+		x, y := jsStr(all[a][key]), jsStr(all[b][key])
+		if x == y {
+			return false
+		}
+		if dir == "DESC" {
+			return x > y
+		}
+		return x < y
+	})
+	start := int(toInt(q["start"]))
+	page := all[min(start, len(all)):min(start+50, len(all))]
+	r := response{"result": map[string]any{"items": page}, "total": len(all)}
+	if start+50 < len(all) {
+		r["next"] = start + 50
+	}
+	return r
+}
+
+var nonDigit = regexp.MustCompile(`\D`)
+
+func (p *Portal) findByComm(typ string, values []any) any {
+	want := make([]string, len(values))
+	for i, v := range values {
+		s := jsStr(v)
+		if d := nonDigit.ReplaceAllString(s, ""); d != "" {
+			want[i] = d
+		} else {
+			want[i] = strings.ToLower(s)
+		}
+	}
+	var ids []int64
+	for _, id := range sortedIDs(p.contacts) {
+		c := p.contacts[id]
+		list := c["EMAIL"]
+		if typ == "PHONE" {
+			list = c["PHONE"]
+		}
+		l, _ := list.([]any)
+		hit := false
+		for _, x := range l {
+			val := jsStrOrEmpty(asMap(x)["VALUE"])
+			for _, v := range want {
+				if typ == "PHONE" {
+					tail := v
+					if len(tail) > 8 {
+						tail = tail[len(tail)-8:]
+					}
+					if strings.HasSuffix(nonDigit.ReplaceAllString(val, ""), tail) {
+						hit = true
+					}
+				} else if strings.ToLower(val) == v {
+					hit = true
+				}
+			}
+		}
+		if hit {
+			ids = append(ids, toInt(c["ID"]))
+		}
+	}
+	if len(ids) == 0 {
+		return []any{}
+	}
+	return map[string]any{"CONTACT": ids}
+}
+
+func (p *Portal) batch(cmds map[string]any) response {
+	result, errs, totals, next := map[string]any{}, map[string]any{}, map[string]any{}, map[string]any{}
+	for k, c := range cmds {
+		cmd := jsStr(c)
+		method, query, _ := strings.Cut(cmd, "?")
+		r, err := p.dispatch(method, DecodeQuery(query))
+		if err != nil {
+			errs[k] = map[string]string{"error": "FAKE_ERROR", "error_description": err.Error()}
+			continue
+		}
+		result[k] = r["result"]
+		if t, ok := r["total"]; ok {
+			totals[k] = t
+		}
+		if n, ok := r["next"]; ok {
+			next[k] = n
+		}
+	}
+	return ok(map[string]any{"result": result, "result_error": errs, "result_total": totals, "result_next": next})
+}
+
+func (p *Portal) list(iblock int) []string {
+	if l, ok := p.lists[iblock]; ok {
+		return l
+	}
+	base := []string{"Сонголт 1", "Сонголт 2"}
+	if slices.Contains(p.schoolLists, iblock) {
+		return []string{"Gachon University", "Inha University", "Бусад / Сургуулийн нэр бичих/"}
+	}
+	return base
+}
+
+func (p *Portal) addContact(fields map[string]any) int64 {
+	p.seq++
+	c := record{"ID": strconv.FormatInt(p.seq, 10)}
+	for k, v := range fields {
+		c[k] = v
+	}
+	p.contacts[p.seq] = c
+	return p.seq
+}
+
+func (p *Portal) add(et int, fields map[string]any) record {
+	p.seq++
+	now := p.nowISO()
+	it := record{"id": p.seq, "entityTypeId": et, "createdTime": now, "updatedTime": now, "assignedById": 1}
+	for k, v := range fields {
+		it[k] = v
+	}
+	p.table(et)[p.seq] = it
+	return it
+}
+
+// sameSchool: the same school in another slot's list (each choice slot has its own Bitrix24 list).
+func (p *Portal) sameSchool(id any, to int) any {
+	n := int(toInt(id))
+	from := n / 100
+	names := p.list(from)
+	i := n - from*100 - 1
+	if i < 0 || i >= len(names) {
+		return nil
+	}
+	j := slices.Index(p.list(to), names[i])
+	if j < 0 {
+		return nil
+	}
+	return strconv.Itoa(to*100 + j + 1)
+}
+
+// robots: the few Bitrix24 robots the D2 Korea card depends on. 4.1 makes a confirmation link, 4.2 with a 0 fee
+// confirms itself, and БАТАЛГААЖСАН creates one item per chosen university in "1. МОНГОЛ" and "2. СОЛОНГОС",
+// only for slots whose "item created" flag is empty, then sets it.
+func (p *Portal) robots(et int, it record) {
+	if et != 2 || toInt(it["categoryId"]) != 9 {
+		return
+	}
+	if it["stageId"] == "C9:EXECUTING" {
+		it["UF_CRM_1795160647816"] = fmt.Sprintf("https://eduline-forms.example/contract/%d", toInt(it["id"]))
+		it["UF_CRM_1795160621745"] = nil
+	}
+	if it["stageId"] == "C9:PREPAYMENT_INVOICE" && toFloat(it["opportunity"]) == 0 {
+		it["stageId"], it["movedTime"] = "C9:WON", p.nowISO()
+	}
+	if it["stageId"] != "C9:WON" {
+		return
+	}
+	slots := [][3]string{
+		{"UF_CRM_1785406192", "UF_CRM_1789722943", "UF_CRM_1795444427"}, {"UF_CRM_1785639619", "UF_CRM_1789722957", "UF_CRM_1795444442"},
+		{"UF_CRM_1785639651", "UF_CRM_1789722976", "UF_CRM_1795444453"}, {"UF_CRM_1785639689", "", "UF_CRM_1795444464"}, {"UF_CRM_1785639714", "", "UF_CRM_1795444477"},
+	}
+	name, _, _ := strings.Cut(jsStrOrEmpty(it["title"]), " — ")
+	for n, s := range slots {
+		school, major, other := s[0], s[1], s[2]
+		flag := fmt.Sprintf("UF_CRM_AUTO_SLOT%d_ITEMS", n+1)
+		if !truthy(it[school]) || truthy(it[flag]) {
+			continue
+		}
+		it[flag] = "Y"
+		for _, cat := range []int{33, 27} {
+			label := "1. МОНГОЛ"
+			if cat == 27 {
+				label = "2. СОЛОНГОС"
+			}
+			var majorV any
+			if major != "" {
+				majorV = it[major]
+			}
+			otherV := it[other]
+			if !truthy(otherV) {
+				otherV = nil
+			}
+			now := p.nowISO()
+			p.add(1050, map[string]any{
+				"title": name + " — " + label, "categoryId": cat, "stageId": fmt.Sprintf("DT1050_%d:NEW", cat), "parentId2": it["id"],
+				"contactId": it["contactId"], "assignedById": it["assignedById"], "UF_CRM_13_1786430297": p.sameSchool(it[school], 37),
+				"UF_CRM_13_1788612651": it["UF_CRM_1785657202"], "UF_CRM_13_1789723148": majorV, "UF_CRM_13_1795444548": otherV,
+				"createdTime": now, "updatedTime": now, "movedTime": now,
+			})
+		}
+	}
+}
+
+// truthy is JavaScript's !!v.
+func truthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case string:
+		return x != ""
+	case bool:
+		return x
+	case json.Number:
+		return toFloat(x) != 0
+	case float64:
+		return x != 0
+	case int, int64:
+		return toInt(x) != 0
+	}
+	return true
+}
+
+func toFloat(v any) float64 {
+	switch x := v.(type) {
+	case json.Number:
+		f, _ := x.Float64()
+		return f
+	case float64:
+		return x
+	case string:
+		f, _ := strconv.ParseFloat(strings.TrimSpace(x), 64)
+		return f
+	case int, int64:
+		return float64(toInt(x))
+	}
+	return 0
+}
+
+// NewClient is a Bitrix24 client on a fresh demo portal. Writes are on: they only change the demo.
+func NewClient(cacheTTL time.Duration) *bitrix.Client {
+	return bitrix.New(bitrix.Options{WebhookURL: WebhookURL, RatePerSec: 1000, CacheTTL: cacheTTL, WriteEnabled: true, Transport: New()})
+}
