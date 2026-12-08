@@ -29,6 +29,7 @@ docker compose up --build
 ```
 
 - App (Expo web): http://localhost:8081
+- Staff dashboard: http://localhost:8082 (made-up Bitrix24 students, the real API for everything else)
 - API: http://localhost:8080, docs at http://localhost:8080/docs
 - Postgres: `localhost:5432`, user / password / database `eduline`
 
@@ -44,6 +45,8 @@ docker compose down               # stop (add -v to also wipe the database)
 - Added an npm package? `docker compose up --build --renew-anon-volumes student`
 - Changed the API contract (`backend/api/openapi.yaml`)? `npm run api:generate` updates the shared types.
 - Changed Go code? `docker compose up --build backend`
+- Dashboard changes reload live too (`apps/admin` web, worker and shared are mounted). Added an npm package there?
+  `docker compose up --build admin`
 
 ## B. App on your phone
 
@@ -107,14 +110,18 @@ app on http://localhost:8082. It reads and writes student information in **Bitri
 Bitrix24 can't hold (app accounts, posts, push notifications, chat, schools, groups) through this repo's **Go API**
 (`/admin/v1`). Staff sign in with Cloudflare Access; the Worker calls the API as one service account.
 
+In Docker it needs no setup: `docker compose up --build admin` (with the API) runs it on the made-up Bitrix24 and
+signs in to the API as `dashboard@example.com` / `demo1234`, which the API's demo seed creates. On your machine:
+
 ```bash
 cd apps/admin
 cp .dev.vars.example .dev.vars   # DEMO=1: made-up Bitrix24 and a made-up app server
 npm install && npm run db:migrate:local && npm run dev
 ```
 
-To point it at your local API instead of the made-up app server, make a staff account for it and add the
-`APP_API_*` lines from `.dev.vars.example`:
+To point it at your local API instead of the made-up app server, add the `APP_API_*` lines from `.dev.vars.example`.
+With `SEED_DEMO=true` (Docker's default, or `make seed`) the `dashboard@example.com` account already exists with
+password `demo1234`; otherwise make one:
 
 ```bash
 curl -X POST localhost:8080/v1/auth/signup -H 'Content-Type: application/json' \
@@ -135,6 +142,7 @@ On the login screen, tap a card under **"Демо профайл"**, or sign in 
 | Хэлний сургууль | test Номин | test.language@example.com | `demo1234` |
 | Үндсэн хөтөлбөр | test Анужин | test.higher@example.com | `demo1234` |
 | Guardian of test Тэмүүлэн | test Ээж | test.guardian@example.com | `demo1234` |
+| Staff dashboard's API account (admin) | — | dashboard@example.com | `demo1234` |
 
 They exist in your local database only (Docker creates them on start; `make seed` otherwise), with sample
 news posts (one per kind and group, a KT post for students with a contract, and a draft). The seed only adds

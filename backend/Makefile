@@ -16,7 +16,7 @@ run:           ## API with the inline job worker
 	go run ./cmd/eduline serve
 migrate:
 	go run ./cmd/eduline migrate up
-seed:          ## the 3 demo students + training sample data (password demo1234)
+seed:          ## the 3 demo students, the dashboard's staff account + training sample data (password demo1234)
 	go run ./cmd/eduline seed-demo
 seed-training: ## sample Korean language courses, classes, sessions, attendance & progress
 	go run ./cmd/eduline seed-training

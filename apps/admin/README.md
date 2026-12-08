@@ -81,6 +81,8 @@ Clicking any student opens a **side panel** without leaving the list: stage prog
 
 ## Run it on your computer (no secrets needed)
 
+With Docker, from the repo root: `docker compose up --build admin`, then open http://localhost:8082. It starts the Go API too and signs in to it as the seeded `dashboard@example.com`; Bitrix24 is the made-up portal. Settings live in the `admin` service of `compose.yaml` (the container doesn't read `.dev.vars`). Without Docker:
+
 From the repo root, `cd apps/admin`, then:
 
 ```powershell
