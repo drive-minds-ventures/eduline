@@ -144,6 +144,191 @@ components:
         action: { type: string, description: "e.g. staff.add, staff.update, update, stage, note" }
         target: { type: string, description: "e.g. staff:<accountId>, crm:<entityTypeId>:<itemId>" }
         data: { type: object, additionalProperties: true }
+    Ok:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+    CrmPersona:
+      type: object
+      description: Who the dashboard acts for (the signed-in person, or who an admin is viewing as).
+      required: [email, name, teams, role, bitrixUserId]
+      properties:
+        email: { type: string }
+        name: { type: string }
+        teams: { type: array, items: { type: string } }
+        role: { type: string, enum: [staff, accountant, manager, admin] }
+        bitrixUserId: { type: [integer, 'null'] }
+        viewAs: { type: object, required: [label], properties: { label: { type: string } } }
+    CrmMe:
+      type: object
+      required: [persona, actual, bitrix, teams, config]
+      properties:
+        persona: { $ref: '#/components/schemas/CrmPersona' }
+        actual:
+          type: object
+          required: [email, name, role, isOwner, lang]
+          properties:
+            email: { type: string }
+            name: { type: string }
+            role: { type: string, enum: [staff, accountant, manager, admin] }
+            isOwner: { type: boolean }
+            lang: { type: [string, 'null'], enum: [mn, en, ko, null] }
+        bitrix:
+          type: object
+          required: [connected, userId, oauthReady]
+          properties:
+            connected: { type: boolean, description: has signed in with Bitrix24 (changes are made as them) }
+            userId: { type: [integer, 'null'] }
+            oauthReady: { type: boolean }
+        teams:
+          type: array
+          items:
+            type: object
+            required: [id, name, kind]
+            properties:
+              id: { type: string }
+              name: { type: object, required: [mn, en, ko], properties: { mn: { type: string }, en: { type: string }, ko: { type: string } } }
+              kind: { type: string, enum: [consultant, queue] }
+              note: { type: string }
+        config:
+          type: object
+          required: [portalUrl, writeMode, demo, access]
+          properties:
+            portalUrl: { type: string }
+            writeMode: { type: string }
+            demo: { type: boolean }
+            access: { type: boolean }
+    CrmPortal:
+      type: object
+      description: Pipelines, stages and fields (apps/admin/shared/portal.ts), refreshed live from Bitrix24.
+      required: [types, pipelines, fields, required, cards, live, warnings]
+      properties:
+        types: { type: object, additionalProperties: true }
+        pipelines:
+          type: array
+          items:
+            type: object
+            required: [entityTypeId, categoryId, name, stages]
+            properties:
+              entityTypeId: { type: integer }
+              categoryId: { type: integer }
+              name: { type: string }
+              stages:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, sort, color, semantics]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    sort: { type: integer }
+                    color: { type: [string, 'null'] }
+                    semantics: { type: string, enum: [process, success, failure] }
+        fields: { type: object, description: "entityTypeId → UF_ code → field", additionalProperties: { type: object, additionalProperties: { $ref: '#/components/schemas/CrmField' } } }
+        required: { type: object, additionalProperties: true }
+        cards: { type: object, additionalProperties: true }
+        triggers: { type: object, additionalProperties: true }
+        live: { type: boolean }
+        warnings: { type: array, items: { type: string }, description: why a live refresh failed (admins only; empty for everyone else) }
+    CrmField:
+      type: object
+      required: [label, type, multiple, mandatory]
+      properties:
+        label: { type: string }
+        type: { type: string }
+        multiple: { type: boolean }
+        mandatory: { type: boolean }
+        readonly: { type: boolean }
+        items: { type: array, items: { $ref: '#/components/schemas/CrmOption' } }
+        iblockId: { type: integer }
+    CrmOption:
+      type: object
+      required: [id, value]
+      properties:
+        id: { type: string }
+        value: { type: string }
+    CrmRow:
+      type: object
+      required: [key, entityTypeId, id, title, stageId, categoryId, assignedById, updatedTime, contactId, canEdit]
+      properties:
+        key: { type: string, description: "<entityTypeId>:<id>" }
+        entityTypeId: { type: integer }
+        id: { type: integer }
+        title: { type: [string, 'null'] }
+        stageId: { type: string }
+        categoryId: { type: integer }
+        assignedById: { type: [integer, 'null'] }
+        updatedTime: { type: string }
+        createdTime: { type: string }
+        movedTime: { type: string }
+        contactId: { type: [integer, 'null'] }
+        parentId2: { type: integer }
+        opportunity: {}
+        values: { type: object, additionalProperties: true }
+        canEdit: { type: boolean }
+        contact:
+          type: object
+          required: [id, name, phone, email]
+          properties:
+            id: { type: integer }
+            name: { type: string }
+            phone: { type: string }
+            email: { type: string }
+            values: { type: object, additionalProperties: true }
+        parent:
+          type: object
+          required: [id, title, stageId, values]
+          properties:
+            id: { type: integer }
+            title: { type: [string, 'null'] }
+            stageId: { type: string }
+            values: { type: object, additionalProperties: true }
+    CrmView:
+      type: object
+      required: [id, owner_email, team, name, config, shared, audience, fromTeam, mine, canEdit]
+      properties:
+        id: { type: integer }
+        owner_email: { type: string }
+        team: { type: string }
+        name: { type: string }
+        config: { type: object, additionalProperties: true }
+        shared: { type: boolean }
+        audience: { type: array, items: { type: string }, description: other teams it is shared with }
+        fromTeam: { type: [string, 'null'], description: the team it belongs to, when not the one asked for }
+        mine: { type: boolean }
+        canEdit: { type: boolean }
+    CrmViewInput:
+      type: object
+      properties:
+        team: { type: string }
+        name: { type: string, maxLength: 80 }
+        config: { type: object, additionalProperties: true, description: at most 20,000 characters as JSON }
+        shared: { type: boolean, description: managers and admins only; ignored for everyone else }
+        audience: { type: array, items: { type: string } }
+    CrmLogRow:
+      type: object
+      description: One dashboard action, in the Worker's row shape.
+      required: [id, at, actor_email, actor_name, view_as, action, entity_type_id, item_id, title, changes, via, ok, error]
+      properties:
+        id: { type: integer }
+        at: { type: string, description: "UTC, 2006-01-02 15:04:05" }
+        actor_email: { type: string }
+        actor_name: { type: string }
+        view_as: { type: [string, 'null'] }
+        action: { type: string }
+        entity_type_id: { type: [integer, 'null'] }
+        item_id: { type: [integer, 'null'] }
+        title: { type: [string, 'null'] }
+        changes:
+          type: array
+          items:
+            type: object
+            required: [code, label, before, after]
+            properties: { code: { type: string }, label: { type: string }, before: {}, after: {} }
+        via: { type: [string, 'null'], enum: [person, webhook, null] }
+        ok: { type: integer, enum: [0, 1] }
+        error: { type: [string, 'null'] }
     GuardianLink:
       type: object
       description: One guardian of a student (Module 2).
@@ -745,6 +930,244 @@ paths:
         '200':
           description: Entries
           content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } } } } } }
+  /admin/v1/crm/me:
+    get:
+      summary: The dashboard's persona, the person behind it, their Bitrix24 teams and the setup
+      tags: [admin, crm]
+      responses:
+        '200': { description: Me, content: { application/json: { schema: { $ref: '#/components/schemas/CrmMe' } } } }
+  /admin/v1/crm/portal:
+    get:
+      summary: Pipelines, stages and fields, refreshed from Bitrix24 every 10 minutes
+      tags: [admin, crm]
+      responses:
+        '200': { description: Portal, content: { application/json: { schema: { $ref: '#/components/schemas/CrmPortal' } } } }
+  /admin/v1/crm/users:
+    get:
+      summary: Active Bitrix24 employees (who a record can be assigned to), kept for an hour
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: object, required: [id, name, email, active], properties: { id: { type: integer }, name: { type: string }, email: { type: string }, active: { type: boolean } } }
+        '502': { description: bitrix_unavailable }
+  /admin/v1/crm/list-options/{iblockID}:
+    get:
+      summary: Options of a field that points at a Bitrix24 list (schools, programs, years), sorted by name
+      tags: [admin, crm]
+      parameters: [{ name: iblockID, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Options, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CrmOption' } } } } }
+        '502': { description: bitrix_unavailable }
+  /admin/v1/crm/records:
+    get:
+      summary: Records across the persona's pipelines, newest first (at most 1,000 per pipeline). Consultants get only their own students; sensitive and Never fields are left out
+      tags: [admin, crm]
+      parameters:
+        - { name: team, in: query, schema: { type: string } }
+        - { name: mine, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: entityTypeId, in: query, schema: { type: integer } }
+        - { name: categoryId, in: query, schema: { type: integer } }
+        - { name: categoryIds, in: query, description: comma-separated, schema: { type: string } }
+        - { name: stage, in: query, schema: { type: string } }
+        - { name: active, in: query, description: "0 = closed stages too", schema: { type: string } }
+        - { name: text, in: query, description: title contains, schema: { type: string } }
+        - { name: columns, in: query, description: "UF_ codes (and COMMENTS on deals), comma-separated, at most 80", schema: { type: string } }
+        - { name: readonly, in: query, description: "1 = include pipelines the persona may only read", schema: { type: string } }
+        - { name: assignedTo, in: query, schema: { type: integer } }
+        - { name: parentColumns, in: query, description: the parent deal's UF_ codes, schema: { type: string } }
+        - { name: contactColumns, in: query, description: "LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes", schema: { type: string } }
+      responses:
+        '200':
+          description: Rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, truncated]
+                properties:
+                  rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } }
+                  truncated: { type: boolean, description: a pipeline had more than 1,000 }
+        '502': { description: bitrix_unavailable }
+  /admin/v1/crm/record/{et}/{id}:
+    get:
+      summary: One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Record, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        '403': { description: forbidden (not this persona's to open) }
+        '404': { description: no such record }
+  /admin/v1/crm/search:
+    get:
+      summary: Phone, e-mail or name across everything the persona may read (top 40)
+      tags: [admin, crm]
+      parameters: [{ name: q, in: query, required: true, schema: { type: string, minLength: 2 } }]
+      responses:
+        '200':
+          description: Rows
+          content: { application/json: { schema: { type: object, required: [rows], properties: { rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } } } } } }
+  /admin/v1/crm/mywork:
+    get:
+      summary: "My work: the persona's open records with their next stage and what's missing for it, and their Bitrix24 tasks"
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: "Rows and tasks, or needsUser: true when the person has no Bitrix24 user"
+          content: { application/json: { schema: { type: object, required: [rows, tasks], properties: { needsUser: { type: boolean }, rows: { type: array, items: { type: object, additionalProperties: true } }, tasks: { type: array, items: { type: object, additionalProperties: true } } } } } }
+  /admin/v1/crm/cheer:
+    get:
+      summary: "The home screen's wins this week (up to 12, a mix of milestones) and how many students the person (or team) helped forward"
+      tags: [admin, crm]
+      parameters: [{ name: team, in: query, schema: { type: string } }]
+      responses:
+        '200':
+          description: Cheer
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [wins, helped]
+                properties:
+                  wins:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, first, school, milestone, at, mine, dest]
+                      properties:
+                        key: { type: string }
+                        first: { type: string }
+                        school: { type: [string, 'null'] }
+                        milestone: { type: string, enum: [contract, admitted, visa, departed, level] }
+                        at: { type: string }
+                        mine: { type: boolean }
+                        dest: { type: string, enum: [KR, MN] }
+                  helped: { type: object, required: [count, scope], properties: { count: { type: integer }, scope: { type: string, enum: [me, team, all] } } }
+  /admin/v1/crm/flow/extras/{et}/{id}:
+    get:
+      summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Extras by key, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        '403': { description: forbidden }
+  /admin/v1/crm/flow/school/{key}:
+    get:
+      summary: A Seoul university's own step order and extra materials
+      tags: [admin, crm]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200':
+          description: Preferences (the default order when none are saved)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [steps, custom, materials, by, at]
+                properties:
+                  steps: { type: object, required: [order, skip], properties: { order: { type: array, items: { type: string } }, skip: { type: array, items: { type: string } } } }
+                  custom: { type: boolean }
+                  materials: { type: array, items: { type: object, required: [id, label], properties: { id: { type: string }, label: { type: string } } } }
+                  by: { type: [string, 'null'] }
+                  at: { type: [string, 'null'] }
+  /admin/v1/crm/flow/kr/followups:
+    get:
+      summary: "Seoul follow-ups: confirmed students whose every application ended with no school (decisions), and the contact-later list with dates"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Follow-ups, content: { application/json: { schema: { type: object, required: [decisions, later], properties: { decisions: { type: array, items: { type: object, additionalProperties: true } }, later: { type: array, items: { type: object, additionalProperties: true } } } } } } }
+  /admin/v1/crm/views:
+    get:
+      summary: Saved sheet views. Mine in this team (all of mine with no team), the team's shared views, and views other teams shared with it
+      tags: [admin, crm]
+      parameters: [{ name: team, in: query, schema: { type: string } }]
+      responses:
+        '200': { description: Views, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CrmView' } } } } }
+    post:
+      summary: Save a view (consultant, editor). Only managers and admins can share
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmViewInput' } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { type: object, required: [ok, id], properties: { ok: { type: boolean }, id: { type: integer } } } } } }
+        '400': { description: name (no name) or too_big }
+  /admin/v1/crm/views/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    patch:
+      summary: Change a view (its owner, a manager of the team it is shared in, or an admin)
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmViewInput' } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '403': { description: not theirs to change (or no such view) }
+    delete:
+      summary: Delete a view (same people as PATCH)
+      tags: [admin, crm]
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '403': { description: not theirs to delete (or no such view) }
+  /admin/v1/crm/log:
+    get:
+      summary: "With entityTypeId and itemId: one record's history. Otherwise (managers): the latest 300 actions of their teams' people; admins see everyone's"
+      tags: [admin, crm]
+      parameters:
+        - { name: entityTypeId, in: query, schema: { type: integer } }
+        - { name: itemId, in: query, schema: { type: integer } }
+        - { name: actor, in: query, description: e-mail, schema: { type: string } }
+      responses:
+        '200': { description: Rows, newest first, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CrmLogRow' } } } } }
+        '403': { description: not a manager }
+  /admin/v1/crm/admin/view-as:
+    post:
+      summary: Look at the dashboard as another team and role for 8 hours (dashboard admin). Sets the eduline_view_as cookie
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                teams: { type: array, items: { type: string } }
+                role: { type: string, enum: [staff, accountant, manager, admin] }
+                bitrixUserId: { type: [integer, 'null'] }
+                label: { type: string, maxLength: 80 }
+      responses:
+        '200': { description: Set, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '400': { description: bad_role }
+    delete:
+      summary: Stop viewing as someone else (dashboard admin)
+      tags: [admin, crm]
+      responses:
+        '200': { description: Cleared, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+  /admin/v1/crm/admin/refresh-portal:
+    post:
+      summary: Reload pipelines, stages and fields from Bitrix24 now (dashboard admin)
+      tags: [admin, crm]
+      responses:
+        '200': { description: Refreshed, content: { application/json: { schema: { type: object, required: [live, warnings], properties: { live: { type: boolean }, warnings: { type: array, items: { type: string } } } } } } }
+  /admin/v1/crm/admin/health:
+    get:
+      summary: Is everything the dashboard needs set up and answering? (dashboard admin)
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: Checks (ok null = not checked or not needed)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checks]
+                properties:
+                  checks: { type: array, items: { type: object, required: [id, ok, detail], properties: { id: { type: string }, ok: { type: [boolean, 'null'] }, detail: { type: string } } } }
   /admin/v1/students/{id}/guardians:
     get:
       summary: Every guardian link of a student, removed ones too (consultant)

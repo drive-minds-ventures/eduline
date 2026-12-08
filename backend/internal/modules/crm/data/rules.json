@@ -1,0 +1,903 @@
+{
+  "note": "Generated from apps/admin/shared by test/rules-export.test.ts (npm run export-rules). Do not edit.",
+  "roles": [
+    "staff",
+    "accountant",
+    "manager",
+    "admin"
+  ],
+  "teams": [
+    {
+      "id": "cc",
+      "name": {
+        "mn": "Customer Center",
+        "en": "Customer Center",
+        "ko": "고객 센터"
+      },
+      "kind": "consultant",
+      "workspace": "intake",
+      "scopes": [
+        {
+          "entityTypeId": 2,
+          "categoryId": 1,
+          "access": "edit"
+        }
+      ],
+      "sensitive": [],
+      "roles": [
+        "staff",
+        "manager"
+      ],
+      "note": "Mongolian open channels: the receptionist. Seoul open channels: the Seoul team manager."
+    },
+    {
+      "id": "d2mn",
+      "name": {
+        "mn": "D2 Монгол",
+        "en": "D2 Mongolia",
+        "ko": "D2 몽골"
+      },
+      "kind": "consultant",
+      "workspace": "consultant",
+      "scopes": [
+        {
+          "entityTypeId": 2,
+          "categoryId": 7,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1046,
+          "categoryId": 25,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1046,
+          "categoryId": 31,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1046,
+          "categoryId": 37,
+          "access": "edit"
+        }
+      ],
+      "sensitive": [
+        "identity",
+        "financial",
+        "credentials",
+        "immigration"
+      ],
+      "roles": [
+        "staff",
+        "manager"
+      ]
+    },
+    {
+      "id": "d2kr",
+      "name": {
+        "mn": "D2 Солонгос",
+        "en": "D2 Korea",
+        "ko": "D2 한국"
+      },
+      "kind": "consultant",
+      "workspace": "consultant",
+      "scopes": [
+        {
+          "entityTypeId": 2,
+          "categoryId": 9,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1050,
+          "categoryId": 33,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1050,
+          "categoryId": 27,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1050,
+          "categoryId": 35,
+          "access": "edit"
+        }
+      ],
+      "sensitive": [
+        "identity",
+        "financial",
+        "credentials",
+        "immigration"
+      ],
+      "roles": [
+        "staff",
+        "manager"
+      ]
+    },
+    {
+      "id": "d4mn",
+      "name": {
+        "mn": "D4 Монгол",
+        "en": "D4 Mongolia",
+        "ko": "D4 몽골"
+      },
+      "kind": "consultant",
+      "workspace": "consultant",
+      "scopes": [
+        {
+          "entityTypeId": 2,
+          "categoryId": 5,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 19,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 21,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 41,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 43,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 47,
+          "access": "edit"
+        }
+      ],
+      "sensitive": [
+        "identity",
+        "financial",
+        "credentials",
+        "immigration"
+      ],
+      "roles": [
+        "staff",
+        "manager"
+      ]
+    },
+    {
+      "id": "surgalt",
+      "name": {
+        "mn": "Сургалт",
+        "en": "Training",
+        "ko": "교육"
+      },
+      "kind": "consultant",
+      "workspace": "consultant",
+      "scopes": [
+        {
+          "entityTypeId": 2,
+          "categoryId": 3,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1038,
+          "categoryId": 15,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1038,
+          "categoryId": 29,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1038,
+          "categoryId": 49,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1038,
+          "categoryId": 51,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1038,
+          "categoryId": 53,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1038,
+          "categoryId": 55,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1062,
+          "categoryId": 59,
+          "access": "edit"
+        }
+      ],
+      "sensitive": [
+        "identity",
+        "financial"
+      ],
+      "roles": [
+        "staff",
+        "manager"
+      ]
+    },
+    {
+      "id": "acc_mn",
+      "name": {
+        "mn": "Нягтлан (Монгол)",
+        "en": "Accounting (Mongolia)",
+        "ko": "회계 (몽골)"
+      },
+      "kind": "queue",
+      "workspace": "payments",
+      "scopes": [
+        {
+          "entityTypeId": 2,
+          "categoryId": 3,
+          "access": "edit",
+          "stages": [
+            "C3:UC_OQQN2T"
+          ]
+        },
+        {
+          "entityTypeId": 2,
+          "categoryId": 5,
+          "access": "edit",
+          "stages": [
+            "C5:PREPAYMENT_INVOICE"
+          ]
+        },
+        {
+          "entityTypeId": 2,
+          "categoryId": 7,
+          "access": "edit",
+          "stages": [
+            "C7:EXECUTING"
+          ]
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 21,
+          "access": "edit",
+          "stages": [
+            "DT1042_21:PREPARATION"
+          ]
+        },
+        {
+          "entityTypeId": 1046,
+          "categoryId": 31,
+          "access": "edit",
+          "stages": [
+            "DT1046_31:PREPARATION"
+          ]
+        },
+        {
+          "entityTypeId": 31,
+          "categoryId": 11,
+          "access": "edit"
+        }
+      ],
+      "sensitive": [
+        "financial"
+      ],
+      "roles": [
+        "accountant",
+        "manager"
+      ]
+    },
+    {
+      "id": "acc_kr",
+      "name": {
+        "mn": "Нягтлан (Солонгос)",
+        "en": "Accounting (Korea)",
+        "ko": "회계 (한국)"
+      },
+      "kind": "queue",
+      "workspace": "payments",
+      "scopes": [
+        {
+          "entityTypeId": 2,
+          "categoryId": 9,
+          "access": "edit",
+          "stages": [
+            "C9:PREPAYMENT_INVOICE"
+          ]
+        }
+      ],
+      "sensitive": [
+        "financial"
+      ],
+      "roles": [
+        "accountant",
+        "manager"
+      ]
+    },
+    {
+      "id": "docs",
+      "name": {
+        "mn": "Бичиг баримт, орчуулга",
+        "en": "Documents and translation",
+        "ko": "서류·번역"
+      },
+      "kind": "queue",
+      "workspace": "documents",
+      "scopes": [
+        {
+          "entityTypeId": 1050,
+          "categoryId": 33,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1046,
+          "categoryId": 25,
+          "access": "edit",
+          "stages": [
+            "DT1046_25:UC_DGBEVJ",
+            "DT1046_25:UC_67QD00"
+          ]
+        },
+        {
+          "entityTypeId": 1046,
+          "categoryId": 31,
+          "access": "edit",
+          "stages": [
+            "DT1046_31:NEW"
+          ]
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 19,
+          "access": "edit",
+          "stages": [
+            "DT1042_19:UC_RSS1BZ"
+          ]
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 21,
+          "access": "edit",
+          "stages": [
+            "DT1042_21:NEW"
+          ]
+        }
+      ],
+      "sensitive": [
+        "identity",
+        "immigration"
+      ],
+      "roles": [
+        "staff",
+        "manager"
+      ],
+      "note": "Stages follow the 3 Dec 2026 Bitrix24 export and its triggers."
+    },
+    {
+      "id": "kt",
+      "name": {
+        "mn": "KT утас",
+        "en": "KT phones",
+        "ko": "KT 휴대폰"
+      },
+      "kind": "queue",
+      "workspace": "phones",
+      "scopes": [
+        {
+          "entityTypeId": 1042,
+          "categoryId": 47,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1046,
+          "categoryId": 37,
+          "access": "edit"
+        }
+      ],
+      "sensitive": [
+        "identity"
+      ],
+      "roles": [
+        "staff",
+        "manager"
+      ]
+    }
+  ],
+  "seasonScope": [
+    {
+      "entityTypeId": 1056,
+      "categoryId": 57,
+      "access": "read"
+    }
+  ],
+  "sensitive": {
+    "codes": {
+      "UF_CRM_1779882720": "identity",
+      "UF_CRM_1779882735": "identity",
+      "UF_CRM_1782113268": "financial",
+      "UF_CRM_1782113338": "financial",
+      "UF_CRM_9_1788074866": "credentials",
+      "UF_CRM_1779887855": "immigration",
+      "UF_CRM_1779949846": "immigration",
+      "UF_CRM_1792212830688": "immigration"
+    },
+    "patterns": [
+      {
+        "source": "регистрийн дугаар|пасс?портын дугаар|passport (no|number)|여권번호|주민등록번호",
+        "flags": "i",
+        "group": "identity"
+      },
+      {
+        "source": "данс(ны дугаар)?$|bank account|계좌",
+        "flags": "i",
+        "group": "financial"
+      },
+      {
+        "source": "нууц үг|password|비밀번호",
+        "flags": "i",
+        "group": "credentials"
+      },
+      {
+        "source": "хууль бус|G1|яс үндэс|ethnic|виз мэдүүлж байсан",
+        "flags": "i",
+        "group": "immigration"
+      }
+    ]
+  },
+  "hidden": {
+    "retired": {
+      "source": "ашиглалтаас\\s*гарах",
+      "flags": "i"
+    },
+    "robotLabels": [
+      {
+        "source": "item\\s*үүссэн",
+        "flags": "i"
+      },
+      {
+        "source": "^\\s*автомат\\s*:",
+        "flags": "i"
+      },
+      {
+        "source": "сануулга\\s+тохируулсан",
+        "flags": "i"
+      },
+      {
+        "source": "\\(имэйлд\\)",
+        "flags": "i"
+      },
+      {
+        "source": "^\\s*зуучлалын\\s+нэхэмжлэл\\s+илгээсэн\\s*$",
+        "flags": "i"
+      },
+      {
+        "source": "^\\s*хураамж\\s+нэмэгдсэн\\s*$",
+        "flags": "i"
+      }
+    ],
+    "itemSets": [
+      [
+        {
+          "source": "^төлбөртэй$",
+          "flags": ""
+        },
+        {
+          "source": "^үнэгүй$",
+          "flags": ""
+        },
+        {
+          "source": "^урамшуулал(тай)?$",
+          "flags": ""
+        }
+      ]
+    ]
+  },
+  "sideStages": [
+    "C5:UC_QRD8L1",
+    "C7:UC_CRYD6T",
+    "C9:UC_GUHVWY"
+  ],
+  "schools": {
+    "fields": {
+      "2": [
+        "UF_CRM_1787655271",
+        "UF_CRM_1785406192"
+      ],
+      "1042": [
+        "UF_CRM_9_1787655637"
+      ],
+      "1046": [
+        "UF_CRM_11_1785406270"
+      ],
+      "1050": [
+        "UF_CRM_13_1786430297"
+      ]
+    },
+    "otherName": {
+      "2": {
+        "UF_CRM_1785406192": "UF_CRM_1795444427",
+        "UF_CRM_1785639619": "UF_CRM_1795444442",
+        "UF_CRM_1785639651": "UF_CRM_1795444453",
+        "UF_CRM_1785639689": "UF_CRM_1795444464",
+        "UF_CRM_1785639714": "UF_CRM_1795444477",
+        "UF_CRM_1787655271": "UF_CRM_1795444427"
+      },
+      "1042": {
+        "UF_CRM_9_1787655637": "UF_CRM_9_1795444592"
+      },
+      "1046": {
+        "UF_CRM_11_1785406270": "UF_CRM_11_1795444574",
+        "UF_CRM_11_1785641792": "UF_CRM_11_1795444574",
+        "UF_CRM_11_1785641824": "UF_CRM_11_1795444574",
+        "UF_CRM_11_1785641852": "UF_CRM_11_1795444574",
+        "UF_CRM_11_1785641877": "UF_CRM_11_1795444574"
+      },
+      "1050": {
+        "UF_CRM_13_1786430297": "UF_CRM_13_1795444548",
+        "UF_CRM_13_1786430324": "UF_CRM_13_1795444548",
+        "UF_CRM_13_1786430340": "UF_CRM_13_1795444548",
+        "UF_CRM_13_1786430379": "UF_CRM_13_1795444548",
+        "UF_CRM_13_1786430399": "UF_CRM_13_1795444548"
+      }
+    },
+    "otherOption": {
+      "source": "(^|[\\s/(])бусад",
+      "flags": "i"
+    }
+  },
+  "milestones": {
+    "contract": [
+      "C3:WON",
+      "C5:WON",
+      "C7:WON",
+      "C9:WON"
+    ],
+    "admitted": [
+      "DT1042_19:UC_4C7R12",
+      "DT1046_25:UC_1NFBPZ",
+      "DT1050_27:UC_ME3XE2"
+    ],
+    "visa": [
+      "DT1042_21:SUCCESS",
+      "DT1046_31:SUCCESS",
+      "DT1050_35:SUCCESS"
+    ],
+    "departed": [
+      "DT1042_41:SUCCESS"
+    ],
+    "level": [
+      "DT1038_15:SUCCESS",
+      "DT1038_29:SUCCESS",
+      "DT1038_49:SUCCESS",
+      "DT1038_51:SUCCESS",
+      "DT1038_53:SUCCESS",
+      "DT1038_55:SUCCESS"
+    ]
+  },
+  "kr": {
+    "deal": {
+      "CAT": 9,
+      "NEW": "C9:NEW",
+      "LANG_SCHOOL": "C9:UC_GUHVWY",
+      "CONSULT": "C9:PREPARATION",
+      "POSSIBLE": "C9:UC_2V8BP4",
+      "CONTRACT": "C9:EXECUTING",
+      "FEE": "C9:PREPAYMENT_INVOICE",
+      "WON": "C9:WON",
+      "LATER": "C9:LOSE",
+      "FAILED": "C9:UC_3PNRTD"
+    },
+    "spa": {
+      "ET": 1050,
+      "KR": 27,
+      "MN": 33,
+      "CHOSEN": 35
+    },
+    "item": {
+      "MATERIALS": "DT1050_27:NEW",
+      "INFO": "DT1050_27:UC_LCDFHV",
+      "ONLINE": "DT1050_27:PREPARATION",
+      "INTERVIEW": "DT1050_27:CLIENT",
+      "EXAM": "DT1050_27:UC_O5ALGL",
+      "RESULT": "DT1050_27:UC_658QFR",
+      "PASSED": "DT1050_27:UC_ME3XE2",
+      "CHOSEN": "DT1050_27:SUCCESS",
+      "REJECTED": "DT1050_27:FAIL",
+      "NOT_CHOSEN": "DT1050_27:UC_OW1CBD",
+      "SWAPPED": "DT1050_27:UC_OLUV5K",
+      "CANCELLED": "DT1050_27:UC_9RTVKX"
+    },
+    "steps": [
+      {
+        "key": "materials",
+        "stage": "DT1050_27:NEW"
+      },
+      {
+        "key": "info",
+        "stage": "DT1050_27:UC_LCDFHV"
+      },
+      {
+        "key": "online",
+        "stage": "DT1050_27:PREPARATION"
+      },
+      {
+        "key": "interview",
+        "stage": "DT1050_27:CLIENT"
+      },
+      {
+        "key": "exam",
+        "stage": "DT1050_27:UC_O5ALGL"
+      },
+      {
+        "key": "result",
+        "stage": "DT1050_27:UC_658QFR"
+      },
+      {
+        "key": "passed",
+        "stage": "DT1050_27:UC_ME3XE2"
+      },
+      {
+        "key": "chosen",
+        "stage": "DT1050_27:SUCCESS"
+      }
+    ],
+    "movable": [
+      "online",
+      "interview",
+      "exam"
+    ],
+    "skippable": [
+      "interview",
+      "exam"
+    ],
+    "defaultOrder": [
+      "online",
+      "interview",
+      "exam"
+    ],
+    "schoolField": "UF_CRM_13_1786430297",
+    "otherName": "UF_CRM_13_1795444548",
+    "recontactDate": "UF_CRM_RECONTACT_DATE",
+    "recontactReason": "UF_CRM_RECONTACT_REASON"
+  },
+  "admissions": [
+    {
+      "key": "lastNameLatin",
+      "type": "text"
+    },
+    {
+      "key": "firstNameLatin",
+      "type": "text"
+    },
+    {
+      "key": "nameKorean",
+      "type": "text"
+    },
+    {
+      "key": "gender",
+      "type": "select"
+    },
+    {
+      "key": "birthDate",
+      "type": "date"
+    },
+    {
+      "key": "nationality",
+      "type": "text"
+    },
+    {
+      "key": "passportNo",
+      "type": "text",
+      "sensitive": "identity"
+    },
+    {
+      "key": "passportExpiry",
+      "type": "date",
+      "sensitive": "identity"
+    },
+    {
+      "key": "registrationNo",
+      "type": "text",
+      "sensitive": "identity"
+    },
+    {
+      "key": "arcNo",
+      "type": "text",
+      "sensitive": "identity"
+    },
+    {
+      "key": "phoneKr",
+      "type": "phone"
+    },
+    {
+      "key": "email",
+      "type": "email"
+    },
+    {
+      "key": "addressKr",
+      "type": "textarea"
+    },
+    {
+      "key": "addressMn",
+      "type": "textarea"
+    },
+    {
+      "key": "highSchool",
+      "type": "text"
+    },
+    {
+      "key": "highSchoolYear",
+      "type": "text"
+    },
+    {
+      "key": "highSchoolGpa",
+      "type": "text"
+    },
+    {
+      "key": "university",
+      "type": "text"
+    },
+    {
+      "key": "universityMajor",
+      "type": "text"
+    },
+    {
+      "key": "universityYears",
+      "type": "text"
+    },
+    {
+      "key": "universityGpa",
+      "type": "text"
+    },
+    {
+      "key": "langSchool",
+      "type": "text"
+    },
+    {
+      "key": "langSchoolPeriod",
+      "type": "text"
+    },
+    {
+      "key": "fatherName",
+      "type": "text"
+    },
+    {
+      "key": "fatherPhone",
+      "type": "phone"
+    },
+    {
+      "key": "fatherJob",
+      "type": "text"
+    },
+    {
+      "key": "fatherBirth",
+      "type": "date"
+    },
+    {
+      "key": "motherName",
+      "type": "text"
+    },
+    {
+      "key": "motherPhone",
+      "type": "phone"
+    },
+    {
+      "key": "motherJob",
+      "type": "text"
+    },
+    {
+      "key": "motherBirth",
+      "type": "date"
+    },
+    {
+      "key": "emergencyName",
+      "type": "text"
+    },
+    {
+      "key": "emergencyRelation",
+      "type": "text"
+    },
+    {
+      "key": "emergencyPhone",
+      "type": "phone"
+    },
+    {
+      "key": "topikLevel",
+      "type": "select"
+    },
+    {
+      "key": "topikDate",
+      "type": "date"
+    },
+    {
+      "key": "topikNo",
+      "type": "text"
+    },
+    {
+      "key": "englishTest",
+      "type": "text"
+    },
+    {
+      "key": "otherLanguage",
+      "type": "text"
+    },
+    {
+      "key": "sponsorName",
+      "type": "text"
+    },
+    {
+      "key": "sponsorRelation",
+      "type": "text"
+    },
+    {
+      "key": "sponsorJob",
+      "type": "text"
+    },
+    {
+      "key": "bankBalanceOwner",
+      "type": "text",
+      "sensitive": "financial"
+    },
+    {
+      "key": "bankBalance",
+      "type": "text",
+      "sensitive": "financial"
+    },
+    {
+      "key": "visaType",
+      "type": "text",
+      "sensitive": "immigration"
+    },
+    {
+      "key": "visaExpiry",
+      "type": "date",
+      "sensitive": "immigration"
+    },
+    {
+      "key": "visaRefused",
+      "type": "yesno",
+      "sensitive": "immigration"
+    },
+    {
+      "key": "illegalStay",
+      "type": "yesno",
+      "sensitive": "immigration"
+    },
+    {
+      "key": "portalId",
+      "type": "text"
+    },
+    {
+      "key": "portalPassword",
+      "type": "text",
+      "sensitive": "credentials"
+    },
+    {
+      "key": "applicationNo",
+      "type": "text"
+    },
+    {
+      "key": "appliedAt",
+      "type": "date"
+    },
+    {
+      "key": "interviewAt",
+      "type": "date"
+    },
+    {
+      "key": "examAt",
+      "type": "date"
+    },
+    {
+      "key": "resultAt",
+      "type": "date"
+    },
+    {
+      "key": "portalNote",
+      "type": "textarea"
+    }
+  ]
+}

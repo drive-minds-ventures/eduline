@@ -87,9 +87,10 @@ func Open(t *testing.T, opts ...Option) *Env {
 		o(&cfg)
 	}
 	d := &deps.Deps{
-		Config:  cfg,
-		DB:      pool,
-		Bitrix:  bitrix.New(bitrix.Options{}), // not configured: no call ever reaches a real portal
+		Config: cfg,
+		DB:     pool,
+		// Not configured unless a test points BitrixWebhookURL at a fake portal: no call ever reaches a real one.
+		Bitrix:  bitrix.New(bitrix.Options{WebhookURL: cfg.BitrixWebhookURL, RatePerSec: 1000, WriteEnabled: cfg.BitrixWriteEnable}),
 		Jobs:    jobs.New(pool),
 		Storage: store,
 		Push:    push.New("log", ""),

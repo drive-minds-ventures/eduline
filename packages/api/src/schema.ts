@@ -2031,6 +2031,928 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The dashboard's persona, the person behind it, their Bitrix24 teams and the setup */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Me */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CrmMe"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pipelines, stages and fields, refreshed from Bitrix24 every 10 minutes */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Portal */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CrmPortal"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active Bitrix24 employees (who a record can be assigned to), kept for an hour */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Users */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: number;
+                            name: string;
+                            email: string;
+                            active: boolean;
+                        }[];
+                    };
+                };
+                /** @description bitrix_unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/list-options/{iblockID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Options of a field that points at a Bitrix24 list (schools, programs, years), sorted by name */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    iblockID: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CrmOption"][];
+                    };
+                };
+                /** @description bitrix_unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Records across the persona's pipelines, newest first (at most 1,000 per pipeline). Consultants get only their own students; sensitive and Never fields are left out */
+        get: {
+            parameters: {
+                query?: {
+                    team?: string;
+                    mine?: "1";
+                    entityTypeId?: number;
+                    categoryId?: number;
+                    /** @description comma-separated */
+                    categoryIds?: string;
+                    stage?: string;
+                    /** @description 0 = closed stages too */
+                    active?: string;
+                    /** @description title contains */
+                    text?: string;
+                    /** @description UF_ codes (and COMMENTS on deals), comma-separated, at most 80 */
+                    columns?: string;
+                    /** @description 1 = include pipelines the persona may only read */
+                    readonly?: string;
+                    assignedTo?: number;
+                    /** @description the parent deal's UF_ codes */
+                    parentColumns?: string;
+                    /** @description LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes */
+                    contactColumns?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["CrmRow"][];
+                            /** @description a pipeline had more than 1 */
+                            truncated: boolean;
+                        };
+                    };
+                };
+                /** @description bitrix_unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description forbidden (not this persona's to open) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such record */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Phone, e-mail or name across everything the persona may read (top 40) */
+        get: {
+            parameters: {
+                query: {
+                    q: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["CrmRow"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/mywork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My work: the persona's open records with their next stage and what's missing for it, and their Bitrix24 tasks */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows and tasks, or needsUser: true when the person has no Bitrix24 user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            needsUser?: boolean;
+                            rows: {
+                                [key: string]: unknown;
+                            }[];
+                            tasks: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/cheer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The home screen's wins this week (up to 12, a mix of milestones) and how many students the person (or team) helped forward */
+        get: {
+            parameters: {
+                query?: {
+                    team?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cheer */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            wins: {
+                                key: string;
+                                first: string;
+                                school: string | null;
+                                /** @enum {string} */
+                                milestone: "contract" | "admitted" | "visa" | "departed" | "level";
+                                at: string;
+                                mine: boolean;
+                                /** @enum {string} */
+                                dest: "KR" | "MN";
+                            }[];
+                            helped: {
+                                count: number;
+                                /** @enum {string} */
+                                scope: "me" | "team" | "all";
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/flow/extras/{et}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Extras by key */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/flow/school/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A Seoul university's own step order and extra materials */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Preferences (the default order when none are saved) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            steps: {
+                                order: string[];
+                                skip: string[];
+                            };
+                            custom: boolean;
+                            materials: {
+                                id: string;
+                                label: string;
+                            }[];
+                            by: string | null;
+                            at: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/flow/kr/followups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Seoul follow-ups: confirmed students whose every application ended with no school (decisions), and the contact-later list with dates */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Follow-ups */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            decisions: {
+                                [key: string]: unknown;
+                            }[];
+                            later: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved sheet views. Mine in this team (all of mine with no team), the team's shared views, and views other teams shared with it */
+        get: {
+            parameters: {
+                query?: {
+                    team?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Views */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CrmView"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Save a view (consultant, editor). Only managers and admins can share */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CrmViewInput"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            id: number;
+                        };
+                    };
+                };
+                /** @description name (no name) or too_big */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/views/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a view (same people as PATCH) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description not theirs to delete (or no such view) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change a view (its owner, a manager of the team it is shared in, or an admin) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CrmViewInput"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description not theirs to change (or no such view) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/crm/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** With entityTypeId and itemId: one record's history. Otherwise (managers): the latest 300 actions of their teams' people; admins see everyone's */
+        get: {
+            parameters: {
+                query?: {
+                    entityTypeId?: number;
+                    itemId?: number;
+                    /** @description e-mail */
+                    actor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CrmLogRow"][];
+                    };
+                };
+                /** @description not a manager */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/admin/view-as": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Look at the dashboard as another team and role for 8 hours (dashboard admin). Sets the eduline_view_as cookie */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        teams?: string[];
+                        /** @enum {string} */
+                        role: "staff" | "accountant" | "manager" | "admin";
+                        bitrixUserId?: number | null;
+                        label?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Set */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+                /** @description bad_role */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Stop viewing as someone else (dashboard admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cleared */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ok"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/admin/refresh-portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reload pipelines, stages and fields from Bitrix24 now (dashboard admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Refreshed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            live: boolean;
+                            warnings: string[];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/admin/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Is everything the dashboard needs set up and answering? (dashboard admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Checks (ok null = not checked or not needed) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            checks: {
+                                id: string;
+                                ok: boolean | null;
+                                detail: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/students/{id}/guardians": {
         parameters: {
             query?: never;
@@ -2494,6 +3416,194 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+        };
+        Ok: {
+            ok: boolean;
+        };
+        /** @description Who the dashboard acts for (the signed-in person, or who an admin is viewing as). */
+        CrmPersona: {
+            email: string;
+            name: string;
+            teams: string[];
+            /** @enum {string} */
+            role: "staff" | "accountant" | "manager" | "admin";
+            bitrixUserId: number | null;
+            viewAs?: {
+                label: string;
+            };
+        };
+        CrmMe: {
+            persona: components["schemas"]["CrmPersona"];
+            actual: {
+                email: string;
+                name: string;
+                /** @enum {string} */
+                role: "staff" | "accountant" | "manager" | "admin";
+                isOwner: boolean;
+                /** @enum {string|null} */
+                lang: "mn" | "en" | "ko" | null;
+            };
+            bitrix: {
+                /** @description has signed in with Bitrix24 (changes are made as them) */
+                connected: boolean;
+                userId: number | null;
+                oauthReady: boolean;
+            };
+            teams: {
+                id: string;
+                name: {
+                    mn: string;
+                    en: string;
+                    ko: string;
+                };
+                /** @enum {string} */
+                kind: "consultant" | "queue";
+                note?: string;
+            }[];
+            config: {
+                portalUrl: string;
+                writeMode: string;
+                demo: boolean;
+                access: boolean;
+            };
+        };
+        /** @description Pipelines, stages and fields (apps/admin/shared/portal.ts), refreshed live from Bitrix24. */
+        CrmPortal: {
+            types: {
+                [key: string]: unknown;
+            };
+            pipelines: {
+                entityTypeId: number;
+                categoryId: number;
+                name: string;
+                stages: {
+                    id: string;
+                    name: string;
+                    sort: number;
+                    color: string | null;
+                    /** @enum {string} */
+                    semantics: "process" | "success" | "failure";
+                }[];
+            }[];
+            /** @description entityTypeId → UF_ code → field */
+            fields: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["CrmField"];
+                };
+            };
+            required: {
+                [key: string]: unknown;
+            };
+            cards: {
+                [key: string]: unknown;
+            };
+            triggers?: {
+                [key: string]: unknown;
+            };
+            live: boolean;
+            /** @description why a live refresh failed (admins only; empty for everyone else) */
+            warnings: string[];
+        };
+        CrmField: {
+            label: string;
+            type: string;
+            multiple: boolean;
+            mandatory: boolean;
+            readonly?: boolean;
+            items?: components["schemas"]["CrmOption"][];
+            iblockId?: number;
+        };
+        CrmOption: {
+            id: string;
+            value: string;
+        };
+        CrmRow: {
+            /** @description <entityTypeId>:<id> */
+            key: string;
+            entityTypeId: number;
+            id: number;
+            title: string | null;
+            stageId: string;
+            categoryId: number;
+            assignedById: number | null;
+            updatedTime: string;
+            createdTime?: string;
+            movedTime?: string;
+            contactId: number | null;
+            parentId2?: number;
+            opportunity?: unknown;
+            values?: {
+                [key: string]: unknown;
+            };
+            canEdit: boolean;
+            contact?: {
+                id: number;
+                name: string;
+                phone: string;
+                email: string;
+                values?: {
+                    [key: string]: unknown;
+                };
+            };
+            parent?: {
+                id: number;
+                title: string | null;
+                stageId: string;
+                values: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        CrmView: {
+            id: number;
+            owner_email: string;
+            team: string;
+            name: string;
+            config: {
+                [key: string]: unknown;
+            };
+            shared: boolean;
+            /** @description other teams it is shared with */
+            audience: string[];
+            /** @description the team it belongs to */
+            fromTeam: string | null;
+            mine: boolean;
+            canEdit: boolean;
+        };
+        CrmViewInput: {
+            team?: string;
+            name?: string;
+            /** @description at most 20 */
+            config?: {
+                [key: string]: unknown;
+            };
+            /** @description managers and admins only; ignored for everyone else */
+            shared?: boolean;
+            audience?: string[];
+        };
+        /** @description One dashboard action, in the Worker's row shape. */
+        CrmLogRow: {
+            id: number;
+            /** @description UTC, 2006-01-02 15:04:05 */
+            at: string;
+            actor_email: string;
+            actor_name: string;
+            view_as: string | null;
+            action: string;
+            entity_type_id: number | null;
+            item_id: number | null;
+            title: string | null;
+            changes: {
+                code: string;
+                label: string;
+                before: unknown;
+                after: unknown;
+            }[];
+            /** @enum {string|null} */
+            via: "person" | "webhook" | null;
+            /** @enum {integer} */
+            ok: 0 | 1;
+            error: string | null;
         };
         /** @description One guardian of a student (Module 2). */
         GuardianLink: {

@@ -58,6 +58,7 @@ var adminOnlyPrefixes = []string{
 	"/admin/v1/staff",
 	"/admin/v1/audit",
 	"/admin/v1/dev/",
+	"/admin/v1/crm/admin/", // the dashboard's admin tools (view as, refresh, health)
 }
 
 type route struct{ method, pattern string }

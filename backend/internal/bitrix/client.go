@@ -143,8 +143,25 @@ func (c *Client) Invalidate(substr string) {
 }
 
 func (c *Client) do(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	r, err := c.doFull(ctx, method, params)
+	return r.Result, err
+}
+
+// Response is a whole Bitrix24 answer: result, plus total and next for list methods.
+type Response struct {
+	Result json.RawMessage `json:"result"`
+	Total  *int            `json:"total"`
+	Next   *int            `json:"next"`
+}
+
+// CallFull runs a method and returns the whole answer (lists need total to page). No caching.
+func (c *Client) CallFull(ctx context.Context, method string, params any) (Response, error) {
+	return c.doFull(ctx, method, params)
+}
+
+func (c *Client) doFull(ctx context.Context, method string, params any) (Response, error) {
 	if !c.Configured() {
-		return nil, ErrNotConfigured
+		return Response{}, ErrNotConfigured
 	}
 	body := []byte(mustJSON(params))
 	var last error
@@ -152,49 +169,49 @@ func (c *Client) do(ctx context.Context, method string, params any) (json.RawMes
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return nil, ctx.Err()
+				return Response{}, ctx.Err()
 			case <-time.After(time.Duration(1<<attempt) * 250 * time.Millisecond):
 			}
 		}
 		if err := c.limiter.Wait(ctx); err != nil {
-			return nil, err
+			return Response{}, err
 		}
-		raw, err := c.once(ctx, method, body)
+		res, err := c.once(ctx, method, body)
 		if err == nil {
-			return raw, nil
+			return res, nil
 		}
 		last = err
 		var apiErr *APIError
 		if errors.As(err, &apiErr) && !apiErr.retryable() {
-			return nil, err
+			return Response{}, err
 		}
 	}
-	return nil, last
+	return Response{}, last
 }
 
-func (c *Client) once(ctx context.Context, method string, body []byte) (json.RawMessage, error) {
+func (c *Client) once(ctx context.Context, method string, body []byte) (Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+method+".json", bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return Response{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := c.http.Do(req)
 	if err != nil {
 		// Strip the URL (it contains the webhook secret) from network errors.
-		return nil, fmt.Errorf("bitrix %s: network error", method)
+		return Response{}, fmt.Errorf("bitrix %s: network error", method)
 	}
 	defer res.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(res.Body, 10<<20))
+	b, _ := io.ReadAll(io.LimitReader(res.Body, 20<<20))
 	var env struct {
-		Result      json.RawMessage `json:"result"`
-		Error       string          `json:"error"`
-		Description string          `json:"error_description"`
+		Response
+		Error       string `json:"error"`
+		Description string `json:"error_description"`
 	}
 	_ = json.Unmarshal(b, &env)
 	if res.StatusCode >= 300 || env.Error != "" {
-		return nil, &APIError{Method: method, Status: res.StatusCode, Code: env.Error, Description: env.Description}
+		return Response{}, &APIError{Method: method, Status: res.StatusCode, Code: env.Error, Description: env.Description}
 	}
-	return env.Result, nil
+	return env.Response, nil
 }
 
 func mustJSON(v any) string {

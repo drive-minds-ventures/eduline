@@ -78,3 +78,9 @@ func Filter(e Entity, rec map[string]any, a Audience) map[string]any {
 
 // Writable reports whether a student may write this field (Collect only).
 func Writable(e Entity, field string) bool { return allowlist[e][field] == UseCollect }
+
+// Never reports a field no endpoint may return, not even to staff (passport, national ID…).
+func Never(e Entity, field string) bool {
+	use, ok := allowlist[e][field]
+	return ok && use == UseNever
+}

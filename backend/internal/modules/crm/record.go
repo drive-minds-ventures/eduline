@@ -1,0 +1,324 @@
+package crm
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+var childTypes = []int{spSurgalt, spD4, spD2MN, spD2KR, spClasses, spAlumni}
+
+func timelineType(et int) string {
+	switch et {
+	case 2:
+		return "deal"
+	case 3:
+		return "contact"
+	}
+	return fmt.Sprintf("dynamic_%d", et)
+}
+
+func (p *Portal) entityTitle(et int) string {
+	switch et {
+	case 2:
+		return "Deals"
+	case 31:
+		return "Нэхэмжлэх"
+	}
+	var t struct {
+		Title string `json:"title"`
+	}
+	if raw, ok := p.Types[strconv.Itoa(et)]; ok && json.Unmarshal(raw, &t) == nil && t.Title != "" {
+		return t.Title
+	}
+	return fmt.Sprintf("#%d", et)
+}
+
+func (p *Portal) card(key string) any {
+	var cards map[string]any
+	if json.Unmarshal(p.Cards, &cards) == nil {
+		if c, ok := cards[key]; ok {
+			return c
+		}
+	}
+	return []any{}
+}
+
+// bitrixErr turns a Bitrix24 failure into an answer: not found stays 404, anything else is 502.
+func bitrixErr(err error) error {
+	var apiErr *bitrix.APIError
+	if errors.As(err, &apiErr) && (apiErr.Status == http.StatusNotFound || apiErr.Code == "NOT_FOUND") {
+		return httpx.ErrNotFound
+	}
+	return bitrixUnavailable(err)
+}
+
+// Record is one record as the record card shows it.
+type Record struct {
+	EntityTypeID int                 `json:"entityTypeId"`
+	ID           int64               `json:"id"`
+	Title        any                 `json:"title"`
+	StageID      string              `json:"stageId"`
+	CategoryID   int                 `json:"categoryId"`
+	AssignedByID *int64              `json:"assignedById"`
+	CreatedTime  any                 `json:"createdTime"`
+	UpdatedTime  any                 `json:"updatedTime"`
+	MovedTime    any                 `json:"movedTime"`
+	Comments     []comment           `json:"comments"`
+	TypeTitle    string              `json:"typeTitle"`
+	Values       map[string]any      `json:"values"`
+	Hidden       []string            `json:"hidden"`
+	Contact      *recordContact      `json:"contact"`
+	Parent       *related            `json:"parent"`
+	Children     []child             `json:"children"`
+	Siblings     []related           `json:"siblings"`
+	Chat         *chatLink           `json:"chat"`
+	Required     map[string][]string `json:"required"`
+	Card         any                 `json:"card"`
+	CanEdit      bool                `json:"canEdit"`
+	IsTest       bool                `json:"isTest"`
+	Log          []logRow            `json:"log"`
+}
+
+type comment struct {
+	ID       int64  `json:"id"`
+	At       any    `json:"at"`
+	AuthorID *int64 `json:"authorId"`
+	Text     string `json:"text"`
+}
+
+type recordContact struct {
+	ID     int64          `json:"id"`
+	Name   string         `json:"name"`
+	Phones []string       `json:"phones"`
+	Emails []string       `json:"emails"`
+	Values map[string]any `json:"values"`
+}
+
+type related struct {
+	EntityTypeID int    `json:"entityTypeId"`
+	ID           int64  `json:"id"`
+	Title        any    `json:"title"`
+	StageID      string `json:"stageId"`
+	CategoryID   *int   `json:"categoryId,omitempty"`
+	CanRead      bool   `json:"canRead"`
+}
+
+type child struct {
+	EntityTypeID int    `json:"entityTypeId"`
+	ID           int64  `json:"id"`
+	Title        any    `json:"title"`
+	StageID      string `json:"stageId"`
+	CategoryID   int    `json:"categoryId"`
+	AssignedByID *int64 `json:"assignedById"`
+	UpdatedTime  any    `json:"updatedTime"`
+	MovedTime    any    `json:"movedTime"`
+	TypeTitle    string `json:"typeTitle"`
+	CanEdit      bool   `json:"canEdit"`
+}
+
+func movedOr(it item) any {
+	if v := it["movedTime"]; v != nil && v != "" {
+		return v
+	}
+	return it["updatedTime"]
+}
+
+func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et int, id int64) (*Record, error) {
+	var got struct {
+		Item item `json:"item"`
+	}
+	raw, err := m.d.Bitrix.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"})
+	if err != nil {
+		return nil, bitrixErr(err)
+	}
+	got.Item = decodeItem(raw.Result, "item")
+	it := got.Item
+	if it == nil {
+		return nil, httpx.ErrNotFound
+	}
+	ref := refOf(et, it)
+	if !CanRead(p, ref) {
+		return nil, httpx.NewError(http.StatusForbidden, "forbidden", "You can’t open this record.")
+	}
+	hidden := HiddenFor(portal, p, et)
+	contactHidden := HiddenFor(portal, p, 3)
+
+	cmds := map[string]bitrix.Cmd{}
+	contactID, parentID := num(it["contactId"]), num(it["parentId2"])
+	if contactID != 0 {
+		cmds["contact"] = bitrix.Cmd{Method: "crm.contact.get", Params: map[string]any{"id": contactID}}
+	}
+	if parentID != 0 {
+		cmds["parent"] = bitrix.Cmd{Method: "crm.item.get", Params: map[string]any{"entityTypeId": 2, "id": parentID}}
+	}
+	childSelect := []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "movedTime"}
+	if et == 2 {
+		for _, t := range childTypes {
+			cmds[fmt.Sprintf("ch%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
+				"entityTypeId": t, "filter": map[string]any{"parentId2": id}, "select": childSelect, "useOriginalUfNames": "Y"}}
+		}
+	}
+	// The same student's other items in this smart process (1. Сургууль, 2. Виз…), for the journey strip.
+	if et != 2 && parentID != 0 {
+		cmds["siblings"] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
+			"entityTypeId": et, "filter": map[string]any{"parentId2": parentID}, "select": childSelect, "useOriginalUfNames": "Y"}}
+	}
+	// The open-channel chat with the student lives on the deal.
+	dealID := parentID
+	if et == 2 {
+		dealID = id
+	}
+	if dealID != 0 {
+		cmds["chat"] = bitrix.Cmd{Method: "imopenlines.crm.chat.getLastId", Params: map[string]any{"CRM_ENTITY_TYPE": "DEAL", "CRM_ENTITY": dealID}}
+	}
+	cmds["comments"] = bitrix.Cmd{Method: "crm.timeline.comment.list", Params: map[string]any{
+		"filter": map[string]any{"ENTITY_ID": id, "ENTITY_TYPE": timelineType(et)}, "select": []string{"ID", "CREATED", "AUTHOR_ID", "COMMENT"},
+		"order": map[string]string{"CREATED": "DESC"}}}
+	res, err := m.d.Bitrix.Batch(ctx, cmds)
+	if err != nil {
+		return nil, bitrixUnavailable(err)
+	}
+
+	rec := &Record{EntityTypeID: et, ID: id, Title: it["title"], StageID: str(it["stageId"]), CategoryID: ref.CategoryID,
+		AssignedByID: ref.AssignedByID, CreatedTime: it["createdTime"], UpdatedTime: it["updatedTime"], MovedTime: movedOr(it),
+		Comments: []comment{}, TypeTitle: portal.entityTitle(et), Values: map[string]any{}, Hidden: []string{}, Children: []child{},
+		Siblings: []related{}, Required: map[string][]string{}, Card: portal.card(fmt.Sprintf("%d:%d", et, ref.CategoryID)), CanEdit: CanEdit(p, ref)}
+
+	if et == 2 {
+		for _, t := range childTypes {
+			for _, ch := range decodeItems(res.Results[fmt.Sprintf("ch%d", t)], "items") {
+				r := refOf(t, ch)
+				if CanRead(p, r) {
+					rec.Children = append(rec.Children, child{EntityTypeID: t, ID: num(ch["id"]), Title: ch["title"], StageID: r.StageID,
+						CategoryID: r.CategoryID, AssignedByID: r.AssignedByID, UpdatedTime: ch["updatedTime"], MovedTime: movedOr(ch),
+						TypeTitle: portal.entityTitle(t), CanEdit: CanEdit(p, r)})
+				}
+			}
+		}
+	}
+	for _, x := range decodeItems(res.Results["siblings"], "items") {
+		if num(x["id"]) == id {
+			continue
+		}
+		r := refOf(et, x)
+		cat := r.CategoryID
+		rec.Siblings = append(rec.Siblings, related{EntityTypeID: et, ID: num(x["id"]), Title: x["title"], StageID: r.StageID, CategoryID: &cat, CanRead: CanRead(p, r)})
+	}
+	var parentTitle any
+	if pi := decodeItem(res.Results["parent"], "item"); pi != nil {
+		parentTitle = pi["title"]
+		rec.Parent = &related{EntityTypeID: 2, ID: num(pi["id"]), Title: pi["title"], StageID: str(pi["stageId"]), CanRead: CanRead(p, refOf(2, pi))}
+	}
+	c := decodeItem(res.Results["contact"], "")
+	base := strings.TrimRight(m.d.Config.BitrixPortalURL, "/")
+	var chatID int64
+	if raw := res.Results["chat"]; len(raw) > 0 {
+		chatID = num(strings.Trim(string(raw), `"`))
+	}
+	if chatID != 0 {
+		rec.Chat = &chatLink{fmt.Sprintf("%s/online/?IM_DIALOG=chat%d", base, chatID)}
+	} else if c != nil {
+		var imol []string
+		for _, v := range allValues(c["IM"]) {
+			if strings.HasPrefix(v, "imol|") {
+				imol = append(imol, v)
+			}
+		}
+		if len(imol) > 0 {
+			rec.Chat = &chatLink{base + "/online/?IM_DIALOG=" + uriEscape(imol[len(imol)-1])}
+		}
+	}
+	if c != nil {
+		rc := &recordContact{ID: num(c["ID"]), Name: joinNonEmpty(str(c["LAST_NAME"]), str(c["NAME"]), str(c["SECOND_NAME"])),
+			Phones: allValues(c["PHONE"]), Emails: allValues(c["EMAIL"]), Values: map[string]any{}}
+		for k, v := range c {
+			if strings.HasPrefix(k, "UF_") && !contactHidden[k] && !bitrix.Never(bitrix.EntityContact, k) {
+				rc.Values[k] = v
+			}
+		}
+		rec.Contact = rc
+	}
+	if pipe := portal.PipelineOf(et, ref.CategoryID); pipe != nil {
+		for _, s := range pipe.Stages {
+			req := slices.DeleteFunc(portal.RequiredAt(et, ref.CategoryID, s.ID), func(code string) bool { return hidden[code] })
+			if req == nil {
+				req = []string{}
+			}
+			rec.Required[s.ID] = req
+		}
+	}
+	for code := range portal.Fields[strconv.Itoa(et)] {
+		if !hidden[code] {
+			rec.Values[code] = it[code]
+		}
+	}
+	for code, key := range systemFields {
+		rec.Values[code] = it[key]
+	}
+	for code := range hidden {
+		rec.Hidden = append(rec.Hidden, code)
+	}
+	slices.Sort(rec.Hidden)
+	for i, x := range decodeItems(res.Results["comments"], "") {
+		if i == 30 {
+			break
+		}
+		rec.Comments = append(rec.Comments, comment{ID: num(x["ID"]), At: x["CREATED"], AuthorID: nullable(num(x["AUTHOR_ID"])), Text: str(x["COMMENT"])})
+	}
+	for _, t := range []any{it["title"], parentTitle} {
+		if strings.HasPrefix(str(t), "[ТЕСТ]") {
+			rec.IsTest = true
+		}
+	}
+	return rec, nil
+}
+
+// uriEscape is JavaScript's encodeURIComponent.
+func uriEscape(s string) string { return strings.ReplaceAll(url.QueryEscape(s), "+", "%20") }
+
+/* ───────────── routes ───────────── */
+
+// GET /admin/v1/crm/records: a list across the persona's pipelines (see ListQuery for the query).
+func (m *Module) records(w http.ResponseWriter, r *http.Request) error {
+	portal := m.portalNow(r.Context(), false).Portal
+	res, err := m.listRecords(r.Context(), portal, personaFrom(r.Context()), listQueryFrom(r.URL.Query()))
+	if err != nil {
+		return bitrixUnavailable(err)
+	}
+	return httpx.OK(w, res)
+}
+
+// GET /admin/v1/crm/record/{et}/{id}: one record with its student, parent, children, comments and log.
+func (m *Module) record(w http.ResponseWriter, r *http.Request) error {
+	et, err1 := strconv.Atoi(chi.URLParam(r, "et"))
+	id, err2 := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err1 != nil || err2 != nil || et <= 0 || id <= 0 {
+		return httpx.BadRequest("et and id must be numbers")
+	}
+	portal := m.portalNow(r.Context(), false).Portal
+	rec, err := m.getRecord(r.Context(), portal, personaFrom(r.Context()), et, id)
+	if err != nil {
+		return err
+	}
+	if rec.Log, err = m.readLog(r.Context(), audit.Filter{Target: RecordTarget(et, id), Limit: 50}); err != nil {
+		return err
+	}
+	return httpx.OK(w, rec)
+}
+
+type chatLink struct {
+	URL string `json:"url"`
+}
