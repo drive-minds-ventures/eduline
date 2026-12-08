@@ -20,6 +20,38 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    DocumentBox:
+      type: object
+      required: [linked, groups, outstanding]
+      properties:
+        linked: { type: boolean, description: 'false until the student has a Bitrix24 deal' }
+        outstanding: { type: integer }
+        groups: { type: array, items: { $ref: '#/components/schemas/DocumentGroup' } }
+    DocumentGroup:
+      type: object
+      required: [id, title, stage, items]
+      properties:
+        id: { type: string, description: '<entityTypeId>:<itemId>' }
+        title: { type: string }
+        stage: { type: string, description: Staff stage name of the item }
+        items: { type: array, items: { $ref: '#/components/schemas/DocumentLine' } }
+    DocumentLine:
+      type: object
+      required: [id, label, section, received, files]
+      properties:
+        id: { type: string, description: '<entityTypeId>:<itemId>:<field code>' }
+        label: { type: string }
+        section: { type: string }
+        received: { type: boolean, description: Staff ticked it in Bitrix24 }
+        files: { type: array, items: { $ref: '#/components/schemas/DocumentFile' } }
+    DocumentFile:
+      type: object
+      required: [id, filename, sizeBytes, uploadedAt]
+      properties:
+        id: { type: string, format: uuid }
+        filename: { type: string }
+        sizeBytes: { type: integer, format: int64, nullable: true }
+        uploadedAt: { type: string, format: date-time, nullable: true }
     Credentials:
       type: object
       required: [email, password]
@@ -804,6 +836,71 @@ paths:
     post: { summary: Send a message to my consultant, tags: [chat], responses: { '201': { description: message } } }
   /v1/chat/ws:
     get: { summary: 'WebSocket: live messages (token via ?access_token=)', tags: [chat], responses: { '101': { description: upgrade } } }
+  /v1/documents:
+    get:
+      summary: Document box — what the student's current Bitrix24 stage still needs, and the files they sent
+      description: |
+        The checklist is the yes/no document fields on the student's open smart-process items (staff tick them when a
+        document is accepted). `outstanding` counts lines with neither a tick nor an uploaded file. Students only.
+      tags: [documents]
+      responses:
+        '200': { description: Document box, content: { application/json: { schema: { $ref: '#/components/schemas/DocumentBox' } } } }
+        '502': { description: Bitrix24 unavailable }
+  /v1/documents/uploads:
+    post:
+      summary: Start an upload for one checklist line; PUT the file to the returned URL, then call complete
+      tags: [documents]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requirement, filename]
+              properties:
+                requirement: { type: string, description: 'DocumentLine.id' }
+                filename: { type: string, description: 'pdf, jpg, jpeg, png, heic or webp' }
+                contentType: { type: string }
+                sizeBytes: { type: integer, format: int64, description: 'max 10 MB' }
+      responses:
+        '200':
+          description: Presigned upload
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, url, method]
+                properties:
+                  id: { type: string, format: uuid }
+                  url: { type: string }
+                  method: { type: string, enum: [PUT] }
+        '400': { description: Bad file name or type }
+        '413': { description: Larger than 10 MB }
+        '422': { description: Not a line on the student's list }
+        '503': { description: Storage not configured }
+  /v1/documents/{id}/complete:
+    post:
+      summary: Mark an upload finished (the API checks the file is in storage)
+      tags: [documents]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: '{id, status}' }
+        '404': { description: Not found }
+        '409': { description: The file hasn't reached storage }
+  /v1/documents/{id}/file:
+    get:
+      summary: Short-lived link to view one of the student's own files
+      tags: [documents]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Link, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string } } } } } }
+        '404': { description: Not found }
+  /v1/documents/{id}:
+    delete:
+      summary: Take back an uploaded file
+      tags: [documents]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '204': { description: Deleted }, '404': { description: Not found } }
   /v1/uploads:
     post:
       summary: Presigned upload URL under the caller's own folder

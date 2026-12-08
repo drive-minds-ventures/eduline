@@ -21,6 +21,8 @@ type Store interface {
 	PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error)
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 	Delete(ctx context.Context, key string) error
+	// Size of a stored object; an error if it doesn't exist (e.g. an upload that never finished).
+	Size(ctx context.Context, key string) (int64, error)
 }
 
 type Options struct {
@@ -94,6 +96,14 @@ func (s *s3Store) Delete(ctx context.Context, key string) error {
 	return s.c.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
 }
 
+func (s *s3Store) Size(ctx context.Context, key string) (int64, error) {
+	info, err := s.c.StatObject(ctx, s.bucket, key, minio.StatObjectOptions{})
+	if err != nil {
+		return 0, err
+	}
+	return info.Size, nil
+}
+
 type disabled struct{}
 
 func (disabled) PresignPut(context.Context, string, time.Duration) (string, error) {
@@ -103,6 +113,9 @@ func (disabled) PresignGet(context.Context, string, time.Duration) (string, erro
 	return "", fmt.Errorf("storage not configured (S3_ENDPOINT)")
 }
 func (disabled) Delete(context.Context, string) error { return nil }
+func (disabled) Size(context.Context, string) (int64, error) {
+	return 0, fmt.Errorf("storage not configured (S3_ENDPOINT)")
+}
 
 // Key builds an object key scoped to an owner: "<scope>/<ownerID>/<uuid>.<ext>".
 // Scopes: "students" (private docs), "chat", "schools", "posts" (public-ish media).
