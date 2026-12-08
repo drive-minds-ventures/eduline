@@ -28,8 +28,8 @@ systemctl list-timers eduline-deploy     # when it runs next
 sudo systemctl disable --now eduline-deploy.timer   # stop deploying
 ```
 
-`DEPLOY_BRANCH=<branch>` (a systemd override: `sudo systemctl edit eduline-deploy`, `Environment=DEPLOY_BRANCH=…`)
-deploys another branch.
+To follow another branch: `DEPLOY_BRANCH=<branch> deploy/pi/install.sh` (plain `deploy/pi/install.sh` goes back to
+`main`). A deploy runs the `deploy.sh` of the branch it deploys, so that branch needs this folder.
 
 ## Setting up a Pi
 
