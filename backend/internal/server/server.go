@@ -26,6 +26,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/content"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/devtools"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/documents"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/groups"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/guardians"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/journey"
@@ -69,6 +70,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		notif,
 		chat.New(d, notif),
 		training.New(d),
+		documents.New(d),
 		staff.New(d),
 		crmMod, // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		dev,    // registers nothing unless DEV_TOOLS_ENABLED

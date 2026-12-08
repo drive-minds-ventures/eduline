@@ -14,6 +14,7 @@ import {
   partSections,
   type FormPart,
 } from '@/features/step3/definitions';
+import { useDocumentBoxOnFocus } from '@/features/documents/box';
 import { SectionCard } from '@/features/step3/components';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
@@ -32,6 +33,7 @@ export default function Step3FormScreen() {
   const completeStep3 = useSession((s) => s.completeStep3);
   const store = useStep3();
   const { started, start, openSection, complete } = store;
+  useDocumentBoxOnFocus(user); // the upload tiles show what the document box has
 
   const shown = user ? partSections(user, part) : [];
   const doneNow = started ? store.done : user ? initialDone(user) : [];

@@ -1,11 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Check, Clock, FileText, Info, Lock, Upload } from 'lucide-react-native';
-import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { advisorFor, documentList, type DocDef } from '@/features/step3/definitions';
 import { docStatusLabel } from '@/features/step3/components';
-import { pickAndAttach } from '@/features/step3/upload';
+import { DocumentBoxBody } from '@/features/documents/DocumentBoxBody';
+import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
+import { pickAndAttach, resolveDocState } from '@/features/step3/upload';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { seedDocs, useStep3, type DocState } from '@/state/step3';
@@ -24,6 +26,9 @@ export default function DocumentsScreen() {
   const start = useStep3((s) => s.start);
   const started = useStep3((s) => s.started);
   const storeDocs = useStep3((s) => s.docs);
+  const box = useDocumentBox((s) => s.data);
+  const sending = useDocumentBox((s) => Object.keys(s.sending).length > 0);
+  useDocumentBoxOnFocus(user);
 
   useEffect(() => {
     if (user) start(user);
@@ -31,11 +36,23 @@ export default function DocumentsScreen() {
 
   if (!user) return null;
 
-  const docs = started ? storeDocs : seedDocs(user);
-
   const { title, docs: list } = documentList(user);
-  const ready = list.filter((d) => docs[d.id] && docs[d.id].status !== 'missing' && docs[d.id].status !== 'uploading').length;
-  const uploading = list.some((d) => docs[d.id]?.status === 'uploading');
+  const local = started ? storeDocs : seedDocs(user);
+  const lines = box?.groups.flatMap((g) => g.items) ?? [];
+  const states: Record<string, DocState | undefined> = Object.fromEntries(
+    list.map((d) => [
+      d.id,
+      resolveDocState(
+        local[d.id],
+        lines.find((l) => l.id === `app:${d.id}`),
+      ),
+    ]),
+  );
+  const ready = list.filter((d) => states[d.id] && states[d.id]!.status !== 'missing' && states[d.id]!.status !== 'uploading').length;
+  const uploading = sending || list.some((d) => states[d.id]?.status === 'uploading');
+  // Real accounts see the document box itself (same list and states as the Home box icon); demo profiles,
+  // which have no account, keep the offline list.
+  const live = !!user.account && box != null && box.groups.length > 0;
   const advisor = advisorFor(user);
 
   const send = () => {
@@ -59,23 +76,29 @@ export default function DocumentsScreen() {
         </View>
       }
       footer={<Button label="Зөвлөхөд илгээх" disabled={uploading} onPress={send} />}>
-      <Card style={{ gap: 10 }}>
-        <View style={styles.between}>
-          <Text variant="bodyBold" color="primary">
-            {list.length}-аас {ready} нь бэлэн
-          </Text>
-          <Text variant="caption" color="textMuted">
-            {title}
-          </Text>
-        </View>
-        <ProgressBar value={ready / list.length} height={8} />
-      </Card>
+      {live ? (
+        <DocumentBoxBody />
+      ) : (
+        <>
+          <Card style={{ gap: 10 }}>
+            <View style={styles.between}>
+              <Text variant="bodyBold" color="primary">
+                {list.length}-аас {ready} нь бэлэн
+              </Text>
+              <Text variant="caption" color="textMuted">
+                {title}
+              </Text>
+            </View>
+            <ProgressBar value={ready / list.length} height={8} />
+          </Card>
 
-      <Card padding={0} style={{ overflow: 'hidden' }}>
-        {list.map((d, i) => (
-          <DocumentRow key={d.id} doc={d} state={docs[d.id]} divider={i < list.length - 1} />
-        ))}
-      </Card>
+          <Card padding={0} style={{ overflow: 'hidden' }}>
+            {list.map((d, i) => (
+              <DocumentRow key={d.id} doc={d} state={states[d.id]} divider={i < list.length - 1} />
+            ))}
+          </Card>
+        </>
+      )}
 
       <View style={styles.note}>
         <Icon icon={Lock} size={18} color="textMuted" />
@@ -104,6 +127,11 @@ const visual = {
 function DocumentRow({ doc, state, divider }: { doc: DocDef; state?: DocState; divider: boolean }) {
   const status = state?.status ?? 'missing';
   const v = visual[status];
+  const [err, setErr] = useState<string | null>(null);
+  const upload = async () => {
+    setErr(null);
+    setErr((await pickAndAttach(doc.id)) ?? null);
+  };
   return (
     <View style={[styles.doc, divider && styles.divider]}>
       <View style={styles.docRow}>
@@ -124,21 +152,29 @@ function DocumentRow({ doc, state, divider }: { doc: DocDef; state?: DocState; d
           )}
         </View>
         {status === 'missing' && (
-          <Pressable accessibilityRole="button" accessibilityLabel={`${doc.title} оруулах`} onPress={() => pickAndAttach(doc.id)} style={styles.up}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${doc.title} оруулах`} onPress={upload} style={styles.up}>
             <Icon icon={Upload} size={16} color={palette.white} />
             <Text variant="captionStrong" color={palette.white} style={{ fontFamily: 'Inter_700Bold' }}>
               Оруулах
             </Text>
           </Pressable>
         )}
-        {status === 'uploading' && (
-          <Text variant="captionStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
-            {state?.progress ?? 0}%
-          </Text>
-        )}
+        {status === 'uploading' &&
+          (state?.progress != null ? (
+            <Text variant="captionStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
+              {state.progress}%
+            </Text>
+          ) : (
+            <ActivityIndicator color={palette.navy} />
+          ))}
         {(status === 'verified' || status === 'reviewing') && <Tag label={docStatusLabel[status]} tone={v.tone} />}
       </View>
-      {status === 'uploading' && <ProgressBar value={(state?.progress ?? 0) / 100} height={4} color={palette.navy} />}
+      {status === 'uploading' && state?.progress != null && <ProgressBar value={state.progress / 100} height={4} color={palette.navy} />}
+      {err && (
+        <Text variant="small" color={palette.redDeep}>
+          {err}
+        </Text>
+      )}
     </View>
   );
 }
@@ -150,6 +186,14 @@ const styles = StyleSheet.create({
   docRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   divider: { borderBottomWidth: 1, borderBottomColor: palette.divider },
   docIcon: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
-  up: { height: 36, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: palette.navy, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  up: {
+    height: 36,
+    paddingHorizontal: 12,
+    borderRadius: radius.md,
+    backgroundColor: palette.navy,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   note: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
 });
