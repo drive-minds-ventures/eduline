@@ -14,4 +14,6 @@ COPY apps/admin ./
 # Settings come from the environment (compose.yaml), not .dev.vars, which never goes into the image.
 ENV CLOUDFLARE_INCLUDE_PROCESS_ENV=true WRANGLER_SEND_METRICS=false
 EXPOSE 8082
-ENTRYPOINT ["sh", "docker-entrypoint.sh"]
+# Bring the local D1 tables up to date, then start the dev server. Inline rather than a .sh file, which a
+# Windows checkout would give CRLF line endings that sh can't run.
+CMD ["sh", "-c", "npx wrangler d1 migrations apply edulineteam --local && exec npx vite --host 0.0.0.0 --port 8082 --strictPort"]
