@@ -244,7 +244,8 @@ func grantStaff(ctx context.Context, d *deps.Deps, email, role string) error {
 	return nil
 }
 
-// seedDemo creates the demo students the login screen offers (apps/student/src/data/mock/users.ts).
+// seedDemo creates the demo students the login screen offers (apps/student/src/data/mock/users.ts) and the
+// dashboard@example.com staff account the dashboard signs in with in docker compose (all with password demo1234).
 // Safe to re-run. Bitrix linking follows the normal job (skipped unless BITRIX_WRITE_ENABLED).
 func seedDemo(ctx context.Context, d *deps.Deps) error {
 	hash, err := bcrypt.GenerateFromPassword([]byte("demo1234"), 12)
@@ -275,6 +276,23 @@ func seedDemo(ctx context.Context, d *deps.Deps) error {
 			return err
 		}
 		fmt.Printf("%-28s %s (%s)\n", u.email, id, u.group)
+	}
+	// The staff dashboard's service account in docker compose (apps/admin signs in as it, see compose.yaml).
+	var dash string
+	if err := d.DB.QueryRow(ctx, `
+		with ins as (insert into app.accounts (id, kind, email) values (gen_random_uuid(), 'staff', 'dashboard@example.com')
+		             on conflict do nothing returning id)
+		select id from ins union all select id from app.accounts where lower(email) = 'dashboard@example.com' and deleted_at is null
+		limit 1`).Scan(&dash); err != nil {
+		return err
+	}
+	// Keeps a password someone already set (README's older signup steps used another one).
+	if _, err := d.DB.Exec(ctx, `insert into app.credentials (account_id, password_hash) values ($1, $2)
+		on conflict (account_id) do nothing`, dash, string(hash)); err != nil {
+		return err
+	}
+	if err := grantStaff(ctx, d, "dashboard@example.com", "admin"); err != nil {
+		return err
 	}
 	if err := seedTraining(ctx, d, string(hash)); err != nil {
 		return err
