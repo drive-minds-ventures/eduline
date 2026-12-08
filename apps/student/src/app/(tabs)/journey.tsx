@@ -14,7 +14,7 @@ import { IconButton, JourneyTimeline, ProgressRing, Screen, Text } from '@/ui';
 /** M24 — Үйл явц. Five steps per group; the current one is highlighted with a "continue" action. */
 export default function JourneyScreen() {
   const user = useSession((s) => s.user);
-  const step3Done = useStep3Progress(user);
+  const formDone = useStep3Progress(user);
   const { refresh, refreshing } = useApplicationStatusOnFocus(user);
   if (!user) return null;
 
@@ -48,7 +48,7 @@ export default function JourneyScreen() {
 
       <ApplicationStatusCard user={user} />
 
-      <JourneyTimeline steps={timelineSteps(user, step3Done)} />
+      <JourneyTimeline steps={timelineSteps(user, formDone)} />
     </Screen>
   );
 }

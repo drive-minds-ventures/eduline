@@ -90,10 +90,10 @@ export const useStep3 = create<Step3State>((set, get) => ({
   },
 }));
 
-/** Sections done, for the Journey card ("2/4 хэсэг") — works before the form was opened. */
-export function useStep3Progress(user: User | null) {
+/** Indexes of the form sections done, for the Journey progress ("1/2 хэсэг") — works before the form was opened. */
+export function useStep3Progress(user: User | null): number[] {
   const started = useStep3((s) => s.started);
-  const done = useStep3((s) => s.done.length);
-  if (!user) return 0;
-  return started ? done : initialDone(user).length;
+  const done = useStep3((s) => s.done);
+  if (!user) return [];
+  return started ? done : initialDone(user);
 }

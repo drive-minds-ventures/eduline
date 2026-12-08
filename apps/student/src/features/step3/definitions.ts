@@ -32,6 +32,22 @@ export type Section = {
 
 export type DocDef = { id: string; title: string };
 
+/**
+ * Higher-ed splits its form across two journey steps: step 3 asks only about the student (personal info,
+ * education and language scores); the sponsor and visa documents (sections 3–4) are done in step 4, with
+ * the consultant. Other groups keep all four sections in step 3. Section indexes stay global (0–3), so
+ * saved answers don't move.
+ */
+export type FormPart = 'info' | 'visa';
+
+export const splitsVisa = (user: User) => user.group === 'higher';
+
+/** Which of the four sections (0-based) a part shows. */
+export function partSections(user: User, part: FormPart): number[] {
+  if (!splitsVisa(user)) return part === 'info' ? [0, 1, 2, 3] : [];
+  return part === 'info' ? [0, 1] : [2, 3];
+}
+
 const str = (v: Values, k: string) => {
   const x = v[k];
   return Array.isArray(x) ? x.join(', ') : (x ?? '');
@@ -227,24 +243,34 @@ export function documentList(user: User): { title: string; docs: DocDef[] } {
   };
 }
 
-/** Academy has no documents step: the form goes straight to M29. */
-export const hasDocuments = (user: User) => user.group !== 'academy';
+/** Academy has no documents step: the form goes straight to M29. Higher-ed's documents are in step 4. */
+export function hasDocuments(user: User, part: FormPart = 'info') {
+  if (splitsVisa(user)) return part === 'visa';
+  return user.group !== 'academy';
+}
 
 /** Step-3 header kicker, eg. "3-Р АЛХАМ · ҮНДСЭН · МОНГОЛООС". */
-export function formKicker(user: User) {
+export function formKicker(user: User, part: FormPart = 'info') {
+  if (part === 'visa') return `4-р алхам · Зөвлөгөө · ${user.applyFrom === 'kr' ? 'Солонгосоос' : 'Монголоос'}`;
   if (user.group === 'academy') return '3-р алхам · Бэлтгэл академи';
   if (user.group === 'language') return '3-р алхам · Хэлний сургууль';
   return `3-р алхам · Үндсэн · ${user.applyFrom === 'kr' ? 'Солонгосоос' : 'Монголоос'}`;
 }
 
-export function formTitle(user: User) {
+export function formTitle(user: User, part: FormPart = 'info') {
+  if (part === 'visa') return user.applyFrom === 'kr' ? 'Санхүү ба өргөдлийн бичиг баримт' : 'Санхүү ба визийн бичиг баримт';
   if (user.group === 'academy') return 'Бүртгэлийн мэдээлэл';
   if (user.group === 'language') return 'Элсэлтийн мэдээлэл';
   return 'Мэдээлэл ба бичиг баримт';
 }
 
 /** The short intro under the header, mentioning what was chosen in step 2. */
-export function formIntro(user: User) {
+export function formIntro(user: User, part: FormPart = 'info') {
+  if (part === 'visa') {
+    return user.applyFrom === 'kr'
+      ? 'Батлан даагч болон өргөдлийн бичиг баримтаа зөвлөхтэйгөө хамт бүрдүүлнэ. Бөглөсөн мэдээлэл зөвлөхөд харагдана.'
+      : 'Батлан даагч болон визийн бичиг баримтаа зөвлөхтэйгөө хамт бүрдүүлнэ. Бөглөсөн мэдээлэл зөвлөхөд харагдана.';
+  }
   if (user.group === 'academy') return 'Энэ мэдээллээр танд тохирох анги, цагийг санал болгоно. Зөвхөн Eduline-ийн зөвлөхүүдэд харагдана.';
   if (user.group === 'language') return 'D-4 визэд батлан даагчийн мэдээлэл заавал хэрэгтэй. Бөглөсөн мэдээлэл хадгалагдана.';
   const choice = user.choice?.kind === 'program' ? user.choice : null;

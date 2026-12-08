@@ -9,6 +9,7 @@ import type { Group } from '@/theme';
 import type { StepState, TimelineStep } from '@/ui';
 
 import { openSoon } from './home/navigation';
+import { partSections, splitsVisa } from './step3/definitions';
 import { programName } from './universities/logic';
 
 /** The five steps per group (M24). Titles are long-form; short labels live in groupThemes[g].steps. */
@@ -32,8 +33,8 @@ const steps: Record<Group, StepDef[]> = {
   higher: [
     { title: 'Бүртгэл', description: 'Бүлэг, түвшин, хаанаас өргөдөл гаргахаа сонгосон', icon: FileText },
     { title: 'Их сургууль сонгох', description: 'Шаардлага, тэтгэлгээр нь харьцуулж сонгоно', icon: GraduationCap },
-    { title: 'Мэдээлэл ба бичиг баримт', description: 'Боловсрол, TOPIK, батлан даагч, визийн бичиг баримт', estimate: '≈ 10 мин', icon: FileText },
-    { title: 'Зөвлөгөө авах', description: 'Сургууль, тэтгэлэг, D-2 виз, визийн бичиг баримт', icon: MessageSquare },
+    { title: 'Мэдээлэл ба бичиг баримт', description: 'Хувийн мэдээлэл, боловсрол, хэлний оноо', estimate: '≈ 5 мин', icon: FileText },
+    { title: 'Зөвлөгөө авах', description: 'Зөвлөхтэйгөө: батлан даагч, D-2 визийн бичиг баримт', icon: MessageSquare },
     { title: 'Гэрээ ба төлбөр', description: 'Элсэлтийн үйлчилгээний гэрээ', icon: FileText },
   ],
 };
@@ -43,7 +44,7 @@ function stepDefs(user: User): StepDef[] {
   const defs = steps[user.group];
   if (user.group !== 'higher' || user.applyFrom !== 'kr') return defs;
   return defs.map((d, i) =>
-    i === 2 ? { ...d, description: 'Боловсрол, TOPIK, хэлний сургуулийн тодорхойлолт' } : i === 3 ? { ...d, description: 'Сургууль, тэтгэлэг, өргөдлийн материал' } : d,
+    i === 3 ? { ...d, description: 'Зөвлөхтэйгөө: батлан даагч, өргөдлийн бичиг баримт' } : d,
   );
 }
 
@@ -75,12 +76,22 @@ function stateFor(n: number, current: number): StepState {
 export function openStep(user: User, n: number) {
   if (n === 2) return router.navigate('/choose');
   if (n === 3) return router.push('/step3/form');
+  if (n === 4 && splitsVisa(user)) return router.push({ pathname: '/step3/form', params: { part: 'visa' } });
   const def = stepDefs(user)[n - 1];
   openSoon(def.title);
 }
 
-/** `step3Done` = sections finished in the step 3 form (see useStep3Progress). */
-export function timelineSteps(user: User, step3Done = 0): TimelineStep[] {
+/** Progress of a form step ("1/2 хэсэг"): step 3 = the info part, step 4 = higher-ed's visa part. */
+function formProgress(user: User, n: number, done: number[]) {
+  const part = n === 3 ? 'info' : n === 4 && splitsVisa(user) ? 'visa' : null;
+  if (!part) return undefined;
+  const shown = partSections(user, part);
+  const k = shown.filter((i) => done.includes(i)).length;
+  return { value: k / shown.length, label: `${k}/${shown.length} хэсэг` };
+}
+
+/** `formDone` = indexes of the form sections finished (see useStep3Progress). */
+export function timelineSteps(user: User, formDone: number[] = []): TimelineStep[] {
   const current = user.journeyStep;
   return stepDefs(user).map((def, i) => {
     const n = i + 1;
@@ -94,7 +105,7 @@ export function timelineSteps(user: User, step3Done = 0): TimelineStep[] {
       description,
       state,
       meta,
-      progress: state === 'now' && n === 3 ? { value: step3Done / 4, label: `${step3Done}/4 хэсэг` } : undefined,
+      progress: state === 'now' ? formProgress(user, n, formDone) : undefined,
       action: state === 'now' ? { label: n === 2 ? 'Сонгох' : 'Үргэлжлүүлэх', onPress: () => openStep(user, n) } : undefined,
     };
   });
