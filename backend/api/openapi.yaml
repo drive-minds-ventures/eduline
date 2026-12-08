@@ -74,7 +74,7 @@ components:
             linked: { type: boolean, const: true }
             deal:
               type: object
-              required: [id, pipeline, stage, stages, updatedAt, consultant]
+              required: [id, pipeline, stage, stages, updatedAt, consultant, waitingForConsultant]
               properties:
                 id: { type: integer }
                 pipeline: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
@@ -90,6 +90,9 @@ components:
                     total: { type: integer }
                 stages: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
                 updatedAt: { type: string }
+                waitingForConsultant:
+                  type: boolean
+                  description: Still before the pipeline's consultation stage (new registration, nobody assigned). The app shows "contact a consultant" instead of the stage, and consultant is null.
                 consultant:
                   oneOf:
                     - type: 'null'

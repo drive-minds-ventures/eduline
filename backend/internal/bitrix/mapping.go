@@ -61,5 +61,16 @@ var SideStages = map[string]bool{
 	"C5:UC_QRD8L1": true, // 1.2. ЭДҮЛАЙН СУРГАЛТЫН СУРАГЧ
 }
 
+// ConsultStage is the stage where a consultant starts working with the student ("2. Зөвлөгөө"). Before it
+// the deal is a new registration nobody has picked up yet, so the app shows "contact a consultant" instead
+// of the stage card. Academy (C3) has no consultation stage: its card starts at the invoice.
+// TODO(Bel): move into app.stage_maps (Module 5) so staff can change it without a deploy.
+var ConsultStage = map[int]string{
+	PipelineCourse:   "C3:UC_OQQN2T", // ТӨЛБӨР НЭХЭМЖЛЭХ
+	PipelineLanguage: "C5:UC_8O3XVR", // 2. ЗӨВЛӨГӨӨ МЭДЭЭЛЭЛ АВАХ
+	PipelineDegreeMN: "C7:PREPARATION",
+	PipelineDegreeKR: "C9:PREPARATION",
+}
+
 // Consultant user field on deals (Хариуцсан зөвлөх); falls back to ASSIGNED_BY_ID.
 const FieldDealConsultant = "UF_CRM_1785660288"

@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
-import { RefreshCw, UserRound } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { MessageSquare, RefreshCw, UserRound } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import type { User } from '@/data/types';
 import { palette } from '@/theme';
-import { Avatar, Card, Divider, Icon, IconTile, ProgressSegments, Tag, Text, type TagTone } from '@/ui';
+import { Avatar, Button, Card, Divider, Icon, IconTile, ProgressSegments, Tag, Text, type TagTone } from '@/ui';
 
 import { fmtUpdated, prettyStage, useApplicationStatus } from './status';
 
@@ -15,8 +16,10 @@ const stateTag: Record<'process' | 'success' | 'failure', { label: string; tone:
 };
 
 /**
- * Live application status from Bitrix24 (student-status edge function): where the student's deal is
- * in Eduline's pipeline and who their consultant is. Read-only; staff move the stage in Bitrix24.
+ * Live application status from Bitrix24 (GET /v1/application-status): where the student's deal is in
+ * Eduline's pipeline and who their consultant is. Read-only; staff move the stage in Bitrix24.
+ * Until a consultant starts on the deal ("2. Зөвлөгөө"), or while the account isn't in Bitrix24 yet, it
+ * shows ConsultCard instead: there is no progress worth showing and no consultant yet.
  * Screens call useApplicationStatusOnFocus() to load it.
  */
 export function ApplicationStatusCard({ user }: { user: User }) {
@@ -37,7 +40,7 @@ export function ApplicationStatusCard({ user }: { user: User }) {
     );
   }
   if (!data || !data.linked) {
-    if (!error) return null; // not linked to Bitrix24 yet: nothing to show
+    if (!error) return <ConsultCard />; // not in Bitrix24 yet: same as a registration nobody has picked up
     return (
       <Card style={styles.row}>
         <Icon icon={RefreshCw} size={18} color="textMuted" />
@@ -47,6 +50,8 @@ export function ApplicationStatusCard({ user }: { user: User }) {
       </Card>
     );
   }
+
+  if (data.deal.waitingForConsultant) return <ConsultCard />;
 
   const { stage, stages, pipeline, consultant, updatedAt } = data.deal;
   const tag = stateTag[stage.semantics];
@@ -101,6 +106,29 @@ export function ApplicationStatusCard({ user }: { user: User }) {
       <Text variant="small" color="textMuted">
         Шинэчлэгдсэн: {fmtUpdated(updatedAt)}
       </Text>
+    </Card>
+  );
+}
+
+/** Before a consultant is working with the student: invite them to start the conversation. */
+function ConsultCard() {
+  return (
+    <Card style={{ gap: 12 }} accessibilityLabel="Зөвлөхтэй холбогдох">
+      <View style={styles.row}>
+        <IconTile icon={MessageSquare} size={40} radius={20} bg={palette.blueSoft} fg={palette.navy} iconSize={20} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="kicker" color="textMuted">
+            Бүртгэлийн явц
+          </Text>
+          <Text variant="bodyStrong" color="primary">
+            Бүртгэл хүлээн авлаа
+          </Text>
+        </View>
+      </View>
+      <Text variant="body" color="textMuted">
+        Зөвлөх тантай удахгүй холбогдоно. Асуух зүйл байвал одоо зөвлөхөд бичээрэй.
+      </Text>
+      <Button label="Зөвлөхтэй холбогдох" onPress={() => router.navigate('/chat')} />
     </Card>
   );
 }

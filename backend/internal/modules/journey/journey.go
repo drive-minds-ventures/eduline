@@ -107,25 +107,35 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 		pipelineName = fmt.Sprintf("Pipeline %d", category)
 	}
 	dealOut := bitrix.Filter(bitrix.EntityDeal, deal, bitrix.AudienceStudent)
+	// Before the consultation stage nobody is working on the deal yet: the app asks the student to contact a
+	// consultant instead of showing the stage, and there is no consultant to show.
+	waiting := bitrix.BeforeConsultation(category, road, index)
+	var consultant map[string]any
+	if !waiting {
+		consultant = m.consultant(ctx, deal)
+	}
 	return map[string]any{
 		"linked": true,
 		"deal": map[string]any{
-			"id":         *dealID,
-			"pipeline":   map[string]any{"id": category, "name": pipelineName},
-			"stage":      map[string]any{"id": current.ID, "name": current.Name, "semantics": current.Semantics, "color": current.Color, "index": index, "total": len(path)},
-			"stages":     path,
-			"updatedAt":  dealOut["DATE_MODIFY"],
-			"consultant": m.consultant(ctx, deal),
+			"id":                   *dealID,
+			"pipeline":             map[string]any{"id": category, "name": pipelineName},
+			"stage":                map[string]any{"id": current.ID, "name": current.Name, "semantics": current.Semantics, "color": current.Color, "index": index, "total": len(path)},
+			"stages":               path,
+			"updatedAt":            dealOut["DATE_MODIFY"],
+			"consultant":           consultant,
+			"waitingForConsultant": waiting,
 		},
 	}, nil
 }
 
+// consultant: "Хариуцсан зөвлөх" if set, else the deal's responsible person, but never the webhook's own user
+// (deals created through the API get it as responsible; it is not a person).
 func (m *Module) consultant(ctx context.Context, deal map[string]any) map[string]any {
 	id := strings.TrimSpace(fmt.Sprint(deal[bitrix.FieldDealConsultant]))
-	if id == "" || id == "<nil>" {
-		id = fmt.Sprint(deal["ASSIGNED_BY_ID"])
+	if id == "" || id == "<nil>" || id == "0" {
+		id = strings.TrimSpace(fmt.Sprint(deal["ASSIGNED_BY_ID"]))
 	}
-	if id == "" || id == "<nil>" {
+	if id == "" || id == "<nil>" || id == "0" || id == m.d.Bitrix.WebhookUserID() {
 		return nil
 	}
 	var users []struct {
