@@ -1134,6 +1134,93 @@ paths:
         '403': { description: forbidden (not this persona's to change) or fee_confirm (only accounting confirms the fee) }
         '422': { description: missing_fields, with missing, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
+  /admin/v1/crm/record/{et}/{id}/documents:
+    get:
+      summary: "The files the record's student sent from the app's document box, newest first. inApp false: no app account is linked to the student"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inApp, items]
+                properties:
+                  inApp: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, requirement, label, filename, contentType, sizeBytes, uploadedAt]
+                      properties:
+                        id: { type: string, format: uuid }
+                        requirement: { type: string, description: "<entityTypeId>:<itemId>:<field code>" }
+                        label: { type: string }
+                        filename: { type: string }
+                        contentType: { type: string }
+                        sizeBytes: { type: [integer, 'null'] }
+                        uploadedAt: { type: [string, 'null'], format: date-time }
+        '403': { description: forbidden }
+  /admin/v1/crm/record/{et}/{id}/documents/{docID}/file:
+    get:
+      summary: A link to one of the student's files that works for 5 minutes. Every opening is logged
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: docID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Link, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string } } } } } }
+        '403': { description: forbidden }
+        '404': { description: no such file for this student }
+        '503': { description: storage_unavailable }
+  /admin/v1/crm/app/access:
+    get:
+      summary: Which app-admin areas the persona may use (managers the app menu; admins schools and groups)
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: Access
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [menu, users, posts, announce, chatInbox, schools, groups, training, configured, demo]
+                properties:
+                  menu: { type: boolean }
+                  users: { type: boolean }
+                  posts: { type: boolean }
+                  announce: { type: boolean }
+                  chatInbox: { type: boolean }
+                  schools: { type: boolean }
+                  groups: { type: boolean }
+                  training: { type: boolean }
+                  configured: { type: boolean }
+                  demo: { type: boolean }
+  /admin/v1/crm/app/record/{et}/{id}:
+    get:
+      summary: "The record's student in the app: their account (or null), the chat (null until the staff chat exists) and whether this persona may write to them"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Link, content: { application/json: { schema: { type: object, required: [student, conversation, configured, canWrite], properties: { student: { type: [object, 'null'], additionalProperties: true }, conversation: { type: 'null' }, configured: { type: boolean }, canWrite: { type: boolean } } } } } }
+        '403': { description: forbidden }
+  /admin/v1/crm/app/record/{et}/{id}/messages:
+    get:
+      summary: The app chat with the record's student (empty until the staff chat exists)
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Messages, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { type: object, additionalProperties: true } } } } } } }
+        '403': { description: forbidden }
   /admin/v1/crm/record/{et}/{id}/contact:
     patch:
       summary: Change the record's student (contact) fields

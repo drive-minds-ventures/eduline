@@ -21,6 +21,7 @@ type rowOut struct {
 	ID           int64          `json:"id"`
 	StageID      string         `json:"stageId"`
 	AssignedByID *int64         `json:"assignedById"`
+	ContactID    *int64         `json:"contactId"`
 	Title        any            `json:"title"`
 	Values       map[string]any `json:"values"`
 }

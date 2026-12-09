@@ -1,0 +1,229 @@
+package crm
+
+// The student app, seen from the dashboard. These replace the Worker's /api/app/* routes that needed
+// a Bitrix24 record first (the student card's "App" tab and its documents). Everything else the app admin
+// shows (posts, groups, schools, training) the web app reads from the real /admin/v1 routes directly.
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+// AppAccess: which app-admin areas a persona may use (shared/perms.ts appAccess). The screens only hide
+// what is off; the /admin/v1 routes behind them check the person's app role.
+type AppAccess struct {
+	Menu      bool `json:"menu"`
+	Users     bool `json:"users"`
+	Posts     bool `json:"posts"`
+	Announce  bool `json:"announce"`
+	ChatInbox bool `json:"chatInbox"`
+	Schools   bool `json:"schools"`
+	Groups    bool `json:"groups"`
+	Training  bool `json:"training"`
+}
+
+func appAccessFor(p Persona) AppAccess {
+	mgr, adm := IsManager(p), IsAdmin(p)
+	training := adm
+	if mgr {
+		for _, t := range p.Teams {
+			training = training || t == "surgalt"
+		}
+	}
+	return AppAccess{Menu: mgr, Users: mgr, Posts: mgr, Announce: mgr, ChatInbox: mgr, Schools: adm, Groups: adm, Training: training}
+}
+
+// GET /admin/v1/crm/app/access
+func (m *Module) appAccess(w http.ResponseWriter, r *http.Request) error {
+	return httpx.OK(w, struct {
+		AppAccess
+		Configured bool `json:"configured"`
+		Demo       bool `json:"demo"`
+	}{appAccessFor(personaFrom(r.Context())), true, m.d.Config.BitrixDemo})
+}
+
+// appStudent is shared/appapi.ts AppStudent.
+type appStudent struct {
+	ID               string     `json:"id"`
+	Email            *string    `json:"email"`
+	Phone            *string    `json:"phone"`
+	FirstName        string     `json:"firstName"`
+	LastName         string     `json:"lastName"`
+	BirthDate        *string    `json:"birthDate"`
+	Group            *string    `json:"group"`
+	PackageID        *string    `json:"packageId"`
+	ApplyFrom        string     `json:"applyFrom"`
+	Degree           string     `json:"degree"`
+	BitrixStatus     string     `json:"bitrixStatus"`
+	BitrixContactID  *int64     `json:"bitrixContactId"`
+	BitrixDealID     *int64     `json:"bitrixDealId"`
+	BitrixError      *string    `json:"bitrixError"`
+	BitrixLinkedAt   *time.Time `json:"bitrixLinkedAt"`
+	ContractSignedAt *time.Time `json:"contractSignedAt"`
+	CreatedAt        time.Time  `json:"createdAt"`
+}
+
+// recordContact: the Bitrix24 record, if this persona may open it, and the student (contact) behind it.
+// A smart-process item uses its deal's contact.
+func (m *Module) recordContact(ctx context.Context, et int, id int64) (contactID int64, canEdit bool, title string, err error) {
+	it, ref, err := m.loadItem(ctx, et, id)
+	if err != nil {
+		return 0, false, "", err
+	}
+	p := personaFrom(ctx)
+	if !CanRead(p, ref) {
+		return 0, false, "", errCantOpen
+	}
+	contactID = num(it["contactId"])
+	if contactID == 0 && et != 2 && num(it["parentId2"]) != 0 {
+		if deal, _, err := m.loadItem(ctx, 2, num(it["parentId2"])); err == nil {
+			contactID = num(deal["contactId"])
+		}
+	}
+	return contactID, CanEdit(p, ref), str(it["title"]), nil
+}
+
+// studentByContact: the app account linked to a Bitrix24 contact, or nil.
+func (m *Module) studentByContact(ctx context.Context, contactID int64) (*appStudent, error) {
+	if contactID == 0 {
+		return nil, nil
+	}
+	var s appStudent
+	err := m.d.DB.QueryRow(ctx, `
+		select s.account_id::text, a.email, a.phone, s.first_name, s.last_name, to_char(s.birth_date, 'YYYY-MM-DD'),
+		       s.group_id, s.package_id::text, s.apply_from, s.degree, s.bitrix_status, s.bitrix_contact_id, s.bitrix_deal_id,
+		       s.bitrix_error, s.bitrix_linked_at, s.contract_signed_at, s.created_at
+		from app.students s join app.accounts a on a.id = s.account_id
+		where s.bitrix_contact_id = $1 and a.deleted_at is null`, contactID).Scan(
+		&s.ID, &s.Email, &s.Phone, &s.FirstName, &s.LastName, &s.BirthDate, &s.Group, &s.PackageID, &s.ApplyFrom, &s.Degree,
+		&s.BitrixStatus, &s.BitrixContactID, &s.BitrixDealID, &s.BitrixError, &s.BitrixLinkedAt, &s.ContractSignedAt, &s.CreatedAt)
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	return &s, err
+}
+
+// GET /admin/v1/crm/app/record/{et}/{id} → {student, conversation, configured, canWrite}: the student card's
+// App tab. The staff chat inbox isn't built in the API yet, so conversation is always null for now.
+func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	contactID, canEdit, _, err := m.recordContact(r.Context(), et, id)
+	if err != nil {
+		return err
+	}
+	s, err := m.studentByContact(r.Context(), contactID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"student": s, "conversation": nil, "configured": true, "canWrite": canEdit})
+}
+
+// GET /admin/v1/crm/app/record/{et}/{id}/messages: empty until the staff chat exists (modules/chat).
+func (m *Module) appMessages(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	if _, _, _, err := m.recordContact(r.Context(), et, id); err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"items": []any{}})
+}
+
+/* ───────────── The student's documents (PR 19's document box) ───────────── */
+
+type studentDoc struct {
+	ID          string     `json:"id"`
+	Requirement string     `json:"requirement"`
+	Label       string     `json:"label"`
+	Filename    string     `json:"filename"`
+	ContentType string     `json:"contentType"`
+	SizeBytes   *int64     `json:"sizeBytes"`
+	UploadedAt  *time.Time `json:"uploadedAt"`
+}
+
+// GET /admin/v1/crm/record/{et}/{id}/documents → {inApp, items}: the files the student sent from the app, newest
+// first. inApp false = no app account is linked to this record's student.
+func (m *Module) documents(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	contactID, _, _, err := m.recordContact(ctx, et, id)
+	if err != nil {
+		return err
+	}
+	s, err := m.studentByContact(ctx, contactID)
+	if err != nil {
+		return err
+	}
+	items := []studentDoc{}
+	if s == nil {
+		return httpx.OK(w, map[string]any{"inApp": false, "items": items})
+	}
+	rows, err := m.d.DB.Query(ctx, `select id::text, requirement, label, filename, content_type, size_bytes, uploaded_at
+		from app.student_documents where student_id = $1 and status = 'uploaded' and deleted_at is null
+		order by uploaded_at desc, id`, s.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d studentDoc
+		if err := rows.Scan(&d.ID, &d.Requirement, &d.Label, &d.Filename, &d.ContentType, &d.SizeBytes, &d.UploadedAt); err != nil {
+			return err
+		}
+		items = append(items, d)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"inApp": true, "items": items})
+}
+
+// GET /admin/v1/crm/record/{et}/{id}/documents/{docID}/file → {url}: a link to the file that works for 5 minutes.
+// Asked for on each click, never stored or put in Bitrix24, and every opening is logged.
+func (m *Module) documentFile(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	contactID, _, title, err := m.recordContact(ctx, et, id)
+	if err != nil {
+		return err
+	}
+	s, err := m.studentByContact(ctx, contactID)
+	if err != nil {
+		return err
+	}
+	if s == nil {
+		return httpx.ErrNotFound
+	}
+	var key, label, filename string
+	err = m.d.DB.QueryRow(ctx, `select object_key, label, filename from app.student_documents
+		where id::text = $1 and student_id = $2 and status = 'uploaded' and deleted_at is null`,
+		chi.URLParam(r, "docID"), s.ID).Scan(&key, &label, &filename)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	url, err := m.d.Storage.PresignGet(ctx, key, 5*time.Minute)
+	if err != nil {
+		return httpx.NewError(http.StatusServiceUnavailable, "storage_unavailable", "Files can’t be opened right now.")
+	}
+	m.logAction(ctx, "document.open", et, id, LogData{Title: title, Changes: []Change{{Code: "DOCUMENT", Label: label, After: filename}}})
+	return httpx.OK(w, map[string]string{"url": url})
+}

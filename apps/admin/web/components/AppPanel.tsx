@@ -2,8 +2,9 @@
 // whether the student uses the mobile app and lets their consultant chat with them there.
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Construction, PlugZap, Send, Smartphone } from 'lucide-react';
+import { Construction, ExternalLink, FileText, PlugZap, Send, Smartphone } from 'lucide-react';
 import { api, ApiError } from '../api';
+import { GO } from '../backend';
 import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
@@ -105,12 +106,60 @@ export function AppPanel({ et, id }: { et: number; id: number }) {
         <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
         <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}</span>
       </div>
+      {GO && <StudentDocuments et={et} id={id} />}
       <div className="app-panel-chat">
         <div className="form-label">{a.chatTitle}</div>
         {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={2} /> : (
           <ChatThread messages={msgs.data?.items || []} canWrite={!!d.canWrite} sending={send.isPending} emptyText={a.noMessages} onSend={(b) => send.mutateAsync(b)} />
         )}
       </div>
+    </div>
+  );
+}
+
+interface StudentDoc { id: string; requirement: string; label: string; filename: string; contentType: string; sizeBytes: number | null; uploadedAt: string | null }
+
+const kb = (n: number | null) => (n == null ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+/** The files the student sent from the app's document box. Each "Open" asks the API for a fresh 5-minute link. */
+function StudentDocuments({ et, id }: { et: number; id: number }) {
+  const a = useAppT();
+  const { lang } = useT();
+  const toast = useToast();
+  const q = useQuery({
+    queryKey: ['app', 'docs', et, id], staleTime: 30_000,
+    queryFn: () => api.get<{ inApp: boolean; items: StudentDoc[] }>(`/api/record/${et}/${id}/documents`),
+  });
+  const open = async (d: StudentDoc) => {
+    // Open the tab first (a pop-up blocker allows it only straight from the click), then point it at the file.
+    const w = window.open('', '_blank');
+    try {
+      const { url } = await api.get<{ url: string }>(`/api/record/${et}/${id}/documents/${d.id}/file`);
+      if (w) { w.opener = null; w.location.href = url; } else window.location.assign(url);
+    } catch (e) {
+      w?.close();
+      toast((e as Error).message, 'error');
+    }
+  };
+  return (
+    <div className="app-panel-docs">
+      <div className="form-label">{a.docsTitle}</div>
+      {q.isLoading ? <Skeleton lines={2} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : !q.data!.items.length ? (
+        <p className="muted small">{a.noDocs}</p>
+      ) : (
+        <>
+          <ul className="doc-list">
+            {q.data!.items.map((d) => (
+              <li key={d.id}>
+                <FileText size={16} aria-hidden />
+                <span className="doc-name"><b>{d.label}</b><small className="muted">{d.filename}{d.sizeBytes != null ? ` · ${kb(d.sizeBytes)}` : ''}{d.uploadedAt ? ` · ${shortDate(d.uploadedAt, lang)}` : ''}</small></span>
+                <button className="btn btn-sm" onClick={() => void open(d)}><ExternalLink size={14} /> {a.openDoc}</button>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">{a.docsHint}</p>
+        </>
+      )}
     </div>
   );
 }

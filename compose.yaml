@@ -62,7 +62,9 @@ services:
       APP_API_PASSWORD: demo1234
 
   backend:
-    build: ./backend
+    build: # the repo root: the image also builds the staff dashboard (served at http://localhost:8080/admin)
+      context: .
+      dockerfile: backend/Dockerfile
     depends_on:
       db:
         condition: service_healthy

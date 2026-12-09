@@ -6,6 +6,7 @@ import {
   FileCheck, Smartphone, ListTodo, Play, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine,
 } from 'lucide-react';
 import { api, qs } from '../api';
+import { bitrixSignInHref } from '../backend';
 import { useT } from '../i18n';
 import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
 import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage } from '../components/ui';
@@ -34,7 +35,7 @@ function ConnectCallout({ me }: { me: Me }) {
   if (hidden || me.bitrix.connected || !me.bitrix.oauthReady || me.persona.viewAs) return null;
   return (
     <Callout tone="brand" icon={<Link2 size={18} />} title={t.connectCallout}
-      action={<div className="row-actions"><button className="btn btn-ghost btn-sm" onClick={() => { setHidden(true); try { sessionStorage.setItem('et_hide_connect', '1'); } catch { /* ignore */ } }}>{t.later}</button><a className="btn btn-primary btn-sm" href="/auth/bitrix/start">{t.connectBitrix}</a></div>}>
+      action={<div className="row-actions"><button className="btn btn-ghost btn-sm" onClick={() => { setHidden(true); try { sessionStorage.setItem('et_hide_connect', '1'); } catch { /* ignore */ } }}>{t.later}</button><a className="btn btn-primary btn-sm" href={bitrixSignInHref()}>{t.connectBitrix}</a></div>}>
       {t.connectCalloutText}
     </Callout>
   );
@@ -124,7 +125,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     return (
       <div className="page home-focus home-anim">{hero}<PageHeader title={t.today} />
         <EmptyState icon={<Link2 size={22} />} title={me.persona.viewAs ? t.viewAs : t.connectCallout}
-          action={!me.persona.viewAs && me.bitrix.oauthReady ? <a className="btn btn-primary" href="/auth/bitrix/start">{t.connectBitrix}</a> : <Link className="btn" to="/admin">{t.viewAs}</Link>}>
+          action={!me.persona.viewAs && me.bitrix.oauthReady ? <a className="btn btn-primary" href={bitrixSignInHref()}>{t.connectBitrix}</a> : <Link className="btn" to="/admin">{t.viewAs}</Link>}>
           {me.persona.viewAs ? t.viewAsUser : t.connectCalloutText}
         </EmptyState>
       </div>

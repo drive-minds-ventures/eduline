@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FlaskConical, Users, History, Activity, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle } from 'lucide-react';
 import { api } from '../api';
+import { GO } from '../backend';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, type Me } from '../lib';
 import { Skeleton, ErrorBox, EmptyState, Modal, useToast, StageBadge, PageHeader, Card, Avatar, Badge, Callout } from '../components/ui';
@@ -150,11 +151,32 @@ function TestLab({ me }: { me: Me }) {
 }
 
 // ---------------- Staff
-interface StaffRow { email: string; name: string; teams: string; role: Role; bitrix_user_id: number | null; active: number; lang: string | null }
+interface StaffRow { email: string; name: string; teams: string; role: Role; bitrix_user_id: number | null; active: number; lang: string | null; appRole?: AppRole }
+
+/** Go API only: what the person may do in the API (viewers only read). Dashboard writes need consultant or editor. */
+type AppRole = 'admin' | 'consultant' | 'editor' | 'viewer';
+const APP_ROLES: AppRole[] = ['viewer', 'consultant', 'editor', 'admin'];
+
+interface GoMember { email: string; name: string; role: AppRole; dashboardRole: Role; teams: string[]; bitrixUserId: number | null; lang: string | null; active: boolean }
+
+/** The staff list: the Worker's D1 rows, or the Go API's staff members in the same shape. */
+async function loadStaff(): Promise<{ staff: StaffRow[]; owners: string[] }> {
+  if (!GO) return api.get('/api/admin/staff');
+  const r = await api.get<{ staff: GoMember[] }>('/api/admin/staff');
+  return {
+    owners: [],
+    staff: r.staff.map((m) => ({ email: m.email, name: m.name, teams: m.teams.join(','), role: m.dashboardRole, bitrix_user_id: m.bitrixUserId, active: m.active ? 1 : 0, lang: m.lang, appRole: m.role })),
+  };
+}
+
+function saveStaff(f: StaffRow & { teamList: string[] }) {
+  if (!GO) return api.put('/api/admin/staff', { email: f.email, name: f.name, teams: f.teamList, role: f.role, active: !!f.active, lang: f.lang, bitrixUserId: f.bitrix_user_id });
+  return api.post('/api/admin/staff', { email: f.email, name: f.name, teams: f.teamList, dashboardRole: f.role, role: f.appRole || 'viewer', active: !!f.active, lang: f.lang || '', bitrixUserId: f.bitrix_user_id });
+}
 
 function Staff() {
   const { t, lang } = useT();
-  const q = useQuery({ queryKey: ['staff'], queryFn: () => api.get<{ staff: StaffRow[]; owners: string[] }>('/api/admin/staff') });
+  const q = useQuery({ queryKey: ['staff'], queryFn: loadStaff });
   const users = useUsers().data;
   const [edit, setEdit] = useState<StaffRow | null>(null);
   if (q.isLoading) return <Loading />;
@@ -162,8 +184,8 @@ function Staff() {
   const teamName = (id: string) => TEAMS.find((x) => x.id === id)?.name[lang] || id;
   return (
     <div>
-      <Card title={t.staff} count={q.data!.staff.length} flush actions={<button className="btn btn-primary btn-sm" onClick={() => setEdit({ email: '', name: '', teams: '', role: 'staff', bitrix_user_id: null, active: 1, lang: 'mn' })}><Plus size={15} /> {t.addPerson}</button>}>
-      <p className="card-note muted small">{t.owners}: {q.data!.owners.join(', ')}</p>
+      <Card title={t.staff} count={q.data!.staff.length} flush actions={<button className="btn btn-primary btn-sm" onClick={() => setEdit({ email: '', name: '', teams: '', role: 'staff', bitrix_user_id: null, active: 1, lang: 'mn', appRole: 'consultant' })}><Plus size={15} /> {t.addPerson}</button>}>
+      {!GO && <p className="card-note muted small">{t.owners}: {q.data!.owners.join(', ')}</p>}
       {q.data!.staff.length === 0 ? <Empty /> : (
         <div>
           <table className="table">
@@ -173,7 +195,7 @@ function Staff() {
                 <tr key={s.email} className={s.active ? '' : 'muted'}>
                   <td><span className="person"><Avatar name={s.name} size={26} />{s.name}</span></td><td>{s.email}</td>
                   <td>{s.teams.split(',').filter(Boolean).map((x) => <Badge key={x}>{teamName(x)}</Badge>)}</td>
-                  <td>{t.roles[s.role]}</td>
+                  <td>{t.roles[s.role]}{GO && s.appRole === 'viewer' && <> <Badge tone="warning">{t.appRoles.viewer}</Badge></>}</td>
                   <td>{s.bitrix_user_id ? users?.find((u) => u.id === s.bitrix_user_id)?.name || `#${s.bitrix_user_id}` : '—'}</td>
                   <td>{s.active ? <Badge tone="success">{t.yes}</Badge> : <Badge>{t.no}</Badge>}</td>
                   <td><button className="btn btn-ghost btn-sm" onClick={() => setEdit(s)}>{t.edit}</button></td>
@@ -196,7 +218,7 @@ function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
   const toast = useToast();
   const [f, setF] = useState({ ...row, teamList: row.teams.split(',').filter(Boolean) });
   const save = useMutation({
-    mutationFn: () => api.put('/api/admin/staff', { email: f.email, name: f.name, teams: f.teamList, role: f.role, active: !!f.active, lang: f.lang, bitrixUserId: f.bitrix_user_id }),
+    mutationFn: () => saveStaff(f),
     onSuccess: () => { toast(t.saved); qc.invalidateQueries({ queryKey: ['staff'] }); onClose(); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -216,6 +238,12 @@ function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
         <label className="form-row"><span className="form-label">{t.role}</span>
           <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{t.roles[r]}</option>)}</select>
         </label>
+        {GO && (
+          <label className="form-row"><span className="form-label">{t.appRole}</span>
+            <select value={f.appRole || 'viewer'} onChange={(e) => setF({ ...f, appRole: e.target.value as AppRole })}>{APP_ROLES.map((r) => <option key={r} value={r}>{t.appRoles[r]}</option>)}</select>
+            <span className="muted small">{t.appRoleHint}</span>
+          </label>
+        )}
         <label className="form-row"><span className="form-label">{t.bitrixUser}</span>
           <select value={f.bitrix_user_id ?? ''} onChange={(e) => setF({ ...f, bitrix_user_id: e.target.value ? Number(e.target.value) : null })}>
             <option value="">—</option>{(users || []).map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
