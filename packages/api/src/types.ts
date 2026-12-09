@@ -22,6 +22,8 @@ export type GuardianChild = Schemas['GuardianChild'];
 export type FeedItem = Schemas['FeedItem'];
 export type Post = Schemas['Post'];
 export type AdminPost = Schemas['AdminPost'];
+export type AppStudent = Schemas['AppStudent'];
+export type AdminSchool = Schemas['AdminSchool'];
 export type PostInput = Schemas['PostInput'];
 
 export type StaffRole = StaffMe['role'];

@@ -32,8 +32,8 @@ the two, for whoever builds the `/admin/v1` handlers. The full API contract is `
 | Group names, Бүлэг, багц | `GET /admin/v1/groups` → `[{id, name, mascot, packages: [{id, name, description}]}]` | ✅ |
 | | `PATCH /admin/v1/groups/{id}` `{name?, mascot?}` → group | Bel |
 | | `POST /admin/v1/packages` `{groupId, name, description}` → package · `PATCH /admin/v1/packages/{id}` `{name?, description?, active?}` | Bel |
-| Хэрэглэгчид, student card | `GET /admin/v1/students?q=&group=&bitrixStatus=&bitrixContactId=&limit=&cursor=` → `{items: AppStudent[], nextCursor}` | Cyber |
-| | `POST /admin/v1/students/{id}/relink` → AppStudent (queue the Bitrix match again) | Cyber |
+| Хэрэглэгчид, student card | `GET /admin/v1/students?q=&group=&bitrixStatus=&bitrixContactId=&limit=&cursor=` → `{items: AppStudent[], nextCursor}` · `GET /admin/v1/students/{id}` | ✅ |
+| | `POST /admin/v1/students/{id}/relink` → AppStudent (queue the Bitrix match again) | ✅ |
 | Чат, student card | `GET /admin/v1/chat/conversations?studentId=&cursor=` → `{items: AppConversation[]}` | Myangaa |
 | | `POST /admin/v1/chat/conversations {studentId}` → AppConversation (open one if the student has none) | Myangaa |
 | | `GET /admin/v1/chat/conversations/{id}/messages` → `{items: AppMessage[]}` (marks them read) | Myangaa |
@@ -44,11 +44,11 @@ the two, for whoever builds the `/admin/v1` handlers. The full API contract is `
 | | `GET /admin/v1/training/classes/{id}/enrollments` → `{items: [{accountId, fullName, bitrixContactId, status, enrolledAt}]}` | Tushig |
 | Сургалт: class attendance | `GET /admin/v1/training/classes/{id}/attendance?date=YYYY-MM-DD` → `AttendanceDay` · `PUT` same path `{date, marks: [{accountId, mark, reason?}]}` → `AttendanceDay` | — |
 | Сургалт: class fees | `GET /admin/v1/training/classes/{id}/fees?period=YYYY-MM` → `ClassFees` | — |
-| Сургууль | `GET /admin/v1/schools?q=` → `{items: AppSchool[]}` incl. unpublished (falls back to `GET /v1/schools` ✅) · `PATCH /admin/v1/schools/{id}` `{published?, name?, …}` | Cyber |
+| Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?}` | ✅ (new schools, photos: Cyber) |
 
 ### Shapes
 
-Shapes with a schema in `openapi.yaml` (`StaffMe`, `TrainingCourse`, `TrainingCourseDetail`, `TrainingClass`, `AdminPost` = `AppPost`) are
+Shapes with a schema in `openapi.yaml` (`StaffMe`, `TrainingCourse`, `TrainingCourseDetail`, `TrainingClass`, `AdminPost` = `AppPost`; `AppStudent` and `AdminSchool` are in it too, but the dashboard still uses its own copies because the demo app server leaves some fields out) are
 imported from `@eduline/api`, so they follow the contract automatically. The ones below aren't in the contract yet;
 add them to `openapi.yaml` with their handlers, regenerate (`npm run api:generate`), and the dashboard switches to the
 generated types in `apps/admin/shared/appapi.ts`.

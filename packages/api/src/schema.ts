@@ -4864,6 +4864,254 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The app's students and their Bitrix24 link, newest sign-ups first (staff) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description name, e-mail or phone */
+                    q?: string;
+                    group?: string;
+                    bitrixStatus?: "pending" | "matched" | "created" | "skipped" | "error";
+                    bitrixContactId?: number;
+                    limit?: number;
+                    /** @description nextCursor of the previous page */
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AppStudent"][];
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+                /** @description bad bitrixStatus */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/students/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One student's app account (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Student */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppStudent"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/students/{id}/relink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Match the student to Bitrix24 again (consultant). Status is pending until the job has run; never moves a stage. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Student */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppStudent"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every school, hidden ones too (staff) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description name or city */
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Schools */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AdminSchool"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Show or hide a school in the app, or fix its name, city and flags (editor) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        published?: boolean;
+                        name?: string;
+                        city?: string;
+                        hasScholarship?: boolean;
+                        hasDorm?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description School */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSchool"];
+                    };
+                };
+                /** @description bad name */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/v1/posts": {
         parameters: {
             query?: never;
@@ -5630,6 +5878,62 @@ export interface components {
             coverUrl: string | null;
             /** Format: date-time */
             publishedAt: string;
+        };
+        /** @description A student's app account and its link to Bitrix24, for the staff dashboard. Student information itself is in Bitrix24. */
+        AppStudent: {
+            /** Format: uuid */
+            id: string;
+            email: string | null;
+            phone: string | null;
+            firstName: string;
+            lastName: string;
+            /** Format: date */
+            birthDate: string | null;
+            group: string | null;
+            /** Format: uuid */
+            packageId: string | null;
+            /** @enum {string} */
+            applyFrom: "mn" | "kr";
+            /** @enum {string} */
+            degree: "ba" | "ma" | "phd";
+            /** @enum {string} */
+            bitrixStatus: "pending" | "matched" | "created" | "skipped" | "error";
+            /** Format: int64 */
+            bitrixContactId: number | null;
+            /** Format: int64 */
+            bitrixDealId: number | null;
+            bitrixError: string | null;
+            /** Format: date-time */
+            bitrixLinkedAt: string | null;
+            /** Format: date-time */
+            contractSignedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description under 18 today */
+            isMinor: boolean;
+            /**
+             * Format: date-time
+             * @description last time one of their devices checked in
+             */
+            lastSeenAt: string | null;
+            /** @description devices registered for push */
+            devices: number;
+        };
+        /** @description A school as the dashboard's school list shows it, hidden ones too. */
+        AdminSchool: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            city: string;
+            /** @enum {string} */
+            kind: "university" | "college" | "language_school" | "academy";
+            degrees: string[];
+            languages: string[];
+            hasScholarship: boolean;
+            hasDorm: boolean;
+            /** @description shown in the app */
+            published: boolean;
         };
         /** @description A post as staff see it in the editor (every status). */
         AdminPost: {

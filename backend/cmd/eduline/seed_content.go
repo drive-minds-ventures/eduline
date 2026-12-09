@@ -3,11 +3,15 @@ package main
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 )
 
-// seedContent adds sample posts (Module 6) and a demo guardian (Module 2) so the news screens and the
+var nonAlpha = regexp.MustCompile(`[^a-z]+`)
+
+// seedContent adds sample posts (Module 6), a few schools (Module 3) and a demo guardian (Module 2) so the news screens and the
 // guardian views have something to show. Fixed ids + ON CONFLICT DO NOTHING: safe to re-run, and edits made
 // in the dashboard are kept. Sample text only, not checked facts. Needs the demo students (seedDemo).
 func seedContent(ctx context.Context, d *deps.Deps, passwordHash string) error {
@@ -128,6 +132,33 @@ func seedContent(ctx context.Context, d *deps.Deps, passwordHash string) error {
 		}
 	}
 	fmt.Printf("%d sample posts\n", len(posts))
+
+	// A few schools for the dashboard's Сургууль tab, one of them hidden from the app. Real names; the flags
+	// are made up. The app's real school list is still to be imported.
+	type school struct {
+		name, city, kind  string
+		degrees           []string
+		scholarship, dorm bool
+		published         bool
+	}
+	schools := []school{
+		{"Seoul National University", "Seoul", "university", []string{"ba", "ma", "phd"}, true, true, true},
+		{"Yonsei University", "Seoul", "university", []string{"ba", "ma"}, true, false, true},
+		{"Korea University", "Seoul", "university", []string{"ba", "ma"}, true, true, true},
+		{"Pusan National University", "Busan", "university", []string{"ba", "ma"}, false, false, true},
+		{"Shinansan University", "Ansan", "college", []string{"ba"}, false, true, true},
+		{"Sogang Korean Language Center", "Seoul", "language_school", []string{}, false, false, false},
+	}
+	for i, sc := range schools {
+		slug := strings.Trim(nonAlpha.ReplaceAllString(strings.ToLower(sc.name), "-"), "-")
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.schools (slug, name, city, kind, degrees, languages, has_scholarship, has_dorm, published, sort)
+			values ($1, $2, $3, $4, $5, '{ko}', $6, $7, $8, $9) on conflict (slug) do nothing`,
+			slug, sc.name, sc.city, sc.kind, sc.degrees, sc.scholarship, sc.dorm, sc.published, i); err != nil {
+			return err
+		}
+	}
+	fmt.Printf("%d sample schools\n", len(schools))
 
 	// A guardian of the academy demo student.
 	var guardianID string
