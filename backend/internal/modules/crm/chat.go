@@ -1,0 +1,176 @@
+package crm
+
+// The app chat from the dashboard: a consultant reads and answers their own students' chat in the student
+// card's App tab. Messages live in the chat module's tables (app.conversations, app.messages) and go to the
+// student's phone through it, live over the app's WebSocket or as a push. Who may write is the same rule as
+// changing the record: the persona must be able to edit it (their own students, or their team's for a
+// manager), and the signed-in person needs an app role that may write.
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+// Chat is the part of the chat module the dashboard uses (set with SetChat).
+type Chat interface {
+	ConversationFor(ctx context.Context, studentID string) (string, error)
+	Messages(ctx context.Context, conv string, before int64, limit int) ([]chat.Message, error)
+	Send(ctx context.Context, conv, senderID, body string) (chat.Message, error)
+}
+
+// SetChat connects the app chat. Without it the App tab shows the chat as read-only and empty.
+func (m *Module) SetChat(c Chat) { m.chat = c }
+
+const maxChatBody = 4000
+
+var errNotInApp = httpx.NewError(http.StatusConflict, "not_in_app", "This student doesn’t use the app yet.")
+
+func canWriteApp(a Actual) bool {
+	return a.AppRole == auth.RoleAdmin || a.AppRole == auth.RoleConsultant || a.AppRole == auth.RoleEditor
+}
+
+// appConversation is shared/appapi.ts AppConversation.
+type appConversation struct {
+	ID              string     `json:"id"`
+	StudentID       string     `json:"studentId"`
+	StudentName     string     `json:"studentName"`
+	BitrixContactID *int64     `json:"bitrixContactId"`
+	ConsultantID    *string    `json:"consultantId"`
+	LastMessageAt   *time.Time `json:"lastMessageAt"`
+	LastMessage     *string    `json:"lastMessage"`
+	Unread          int        `json:"unread"`
+}
+
+// conversationOf: the student's conversation as `reader` sees it (unread = student messages after their last
+// read), or nil when nobody has written yet. It never creates one.
+func (m *Module) conversationOf(ctx context.Context, s *appStudent, reader string) (*appConversation, error) {
+	c := appConversation{StudentID: s.ID, StudentName: strings.TrimSpace(s.FirstName + " " + s.LastName), BitrixContactID: s.BitrixContactID}
+	err := m.d.DB.QueryRow(ctx, `
+		select c.id::text, c.consultant_id::text, c.last_message_at,
+		       (select body from app.messages where conversation_id = c.id order by id desc limit 1),
+		       (select count(*) from app.messages x where x.conversation_id = c.id and x.sender_id = c.student_id
+		          and x.id > coalesce((select last_read_id from app.conversation_reads r
+		                               where r.conversation_id = c.id and r.account_id::text = $2), 0))
+		from app.conversations c where c.student_id = $1`, s.ID, reader).
+		Scan(&c.ID, &c.ConsultantID, &c.LastMessageAt, &c.LastMessage, &c.Unread)
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// GET /admin/v1/crm/app/record/{et}/{id}/messages[?before=] → {items}: oldest first, the latest 100 (or the 100
+// before `before`). Reading marks the student's messages read for the signed-in person.
+func (m *Module) appMessages(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	contactID, _, _, err := m.recordContact(ctx, et, id)
+	if err != nil {
+		return err
+	}
+	s, err := m.studentByContact(ctx, contactID)
+	if err != nil {
+		return err
+	}
+	items := []chat.Message{}
+	if s == nil || m.chat == nil {
+		return httpx.OK(w, map[string]any{"items": items})
+	}
+	var conv string
+	if err := m.d.DB.QueryRow(ctx, `select id::text from app.conversations where student_id = $1`, s.ID).Scan(&conv); db.IsNoRows(err) {
+		return httpx.OK(w, map[string]any{"items": items})
+	} else if err != nil {
+		return err
+	}
+	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	if items, err = m.chat.Messages(ctx, conv, before, 100); err != nil {
+		return err
+	}
+	slices.Reverse(items)
+	if len(items) > 0 && before == 0 {
+		m.markRead(ctx, conv, actualFrom(ctx).AccountID, items[len(items)-1].ID)
+	}
+	return httpx.OK(w, map[string]any{"items": items})
+}
+
+func (m *Module) markRead(ctx context.Context, conv, account string, last int64) {
+	_, _ = m.d.DB.Exec(ctx, `insert into app.conversation_reads (conversation_id, account_id, last_read_id) values ($1, $2, $3)
+		on conflict (conversation_id, account_id) do update set last_read_id = greatest(app.conversation_reads.last_read_id, excluded.last_read_id)`,
+		conv, account, last)
+}
+
+// POST /admin/v1/crm/app/record/{et}/{id}/messages {body} → the message: the signed-in person writes to the
+// record's student in the app. The first staff message also makes the record's consultant (their Bitrix24
+// responsible person, when they have a dashboard account) the conversation's consultant, so the student's
+// answers push to them; otherwise the sender.
+func (m *Module) appSend(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Body string `json:"body"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	body := strings.TrimSpace(in.Body)
+	if body == "" {
+		return httpx.BadRequest("empty message")
+	}
+	if utf8.RuneCountInString(body) > maxChatBody {
+		return httpx.NewError(http.StatusBadRequest, "too_long", "The message is too long.").With("max", maxChatBody)
+	}
+	ctx := r.Context()
+	rc, err := m.recordStudentRef(ctx, et, id)
+	if err != nil {
+		return err
+	}
+	if !rc.canEdit {
+		return errCantEdit
+	}
+	s, err := m.studentByContact(ctx, rc.contactID)
+	if err != nil {
+		return err
+	}
+	if s == nil {
+		return errNotInApp
+	}
+	if m.chat == nil {
+		return httpx.NewError(http.StatusServiceUnavailable, "chat_unavailable", "The app chat isn’t available on this server.")
+	}
+	a := actualFrom(ctx)
+	conv, err := m.chat.ConversationFor(ctx, s.ID)
+	if err != nil {
+		return err
+	}
+	if _, err := m.d.DB.Exec(ctx, `update app.conversations set consultant_id = coalesce(
+			(select account_id from app.staff_members where bitrix_user_id = $2 and active limit 1), $3::uuid)
+		where id = $1 and consultant_id is null`, conv, rc.ref.AssignedByID, a.AccountID); err != nil {
+		return err
+	}
+	msg, err := m.chat.Send(ctx, conv, a.AccountID, body)
+	if err != nil {
+		return err
+	}
+	m.markRead(ctx, conv, a.AccountID, msg.ID)
+	// The log says who wrote to whom, not what: the words stay in the chat.
+	m.logAction(ctx, "app.chat", et, id, LogData{Title: rc.title})
+	return httpx.JSON(w, http.StatusCreated, msg)
+}

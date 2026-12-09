@@ -477,7 +477,9 @@ export function Tabs({ r, me }: { r: Rec; me: Me }) {
   const a = useAppT();
   // The mobile app's side of this student (account, chat), when the app server is connected
   const appOn = !!useAppAccess().data?.configured;
-  const inApp = !!useAppLink(r.entityTypeId, r.id, appOn).data?.student;
+  const link = useAppLink(r.entityTypeId, r.id, appOn).data;
+  const inApp = !!link?.student;
+  const unread = link?.conversation?.unread || 0;
   const { tick } = useContext(InfoCtx);
   const box = useRef<HTMLDivElement>(null);
   const jump = useRef(false);
@@ -494,7 +496,7 @@ export function Tabs({ r, me }: { r: Rec; me: Me }) {
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>{t.details}</button>
         <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>{t.notesHistory} <span className="count">{r.comments.length + r.log.length}</span></button>
-        {appOn && <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>{a.cardTab}{inApp && <span className="app-dot" aria-label={a.inApp} title={a.inApp} />}</button>}
+        {appOn && <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>{a.cardTab}{inApp && <span className="app-dot" aria-label={a.inApp} title={a.inApp} />}{unread > 0 && tab !== 'app' && <span className="count count-alert" title={a.unreadMsgs(unread)}>{unread}</span>}</button>}
       </div>
       {tab === 'details' ? <Details r={r} /> : tab === 'notes' ? <Notes r={r} me={me} /> : <AppPanel et={r.entityTypeId} id={r.id} />}
     </div>

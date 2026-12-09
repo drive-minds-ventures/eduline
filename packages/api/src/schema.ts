@@ -1367,7 +1367,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** My conversation's messages */
+        /** My conversation's messages, newest first (fromStudent, and senderName for my consultant) */
         get: {
             parameters: {
                 query?: never;
@@ -1382,7 +1382,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ChatMessage"][];
+                        };
+                    };
                 };
             };
         };
@@ -2832,7 +2836,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The record's student in the app: their account (or null), the chat (null until the staff chat exists) and whether this persona may write to them */
+        /** The record's student in the app: their account (or null), their chat (null until someone writes; unread counts the student's messages the signed-in person hasn't read) and whether this persona may write to them */
         get: {
             parameters: {
                 query?: never;
@@ -2855,7 +2859,17 @@ export interface paths {
                             student: {
                                 [key: string]: unknown;
                             } | null;
-                            conversation: null;
+                            conversation: {
+                                id?: string;
+                                studentId?: string;
+                                studentName?: string;
+                                bitrixContactId?: number | null;
+                                consultantId?: string | null;
+                                /** Format: date-time */
+                                lastMessageAt?: string | null;
+                                lastMessage?: string | null;
+                                unread?: number;
+                            } | null;
                             configured: boolean;
                             canWrite: boolean;
                         };
@@ -2885,10 +2899,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The app chat with the record's student (empty until the staff chat exists) */
+        /** The app chat with the record's student, oldest first (the latest 100, or the 100 before ?before=). Reading marks it read for the signed-in person. */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    before?: number;
+                };
                 header?: never;
                 path: {
                     et: number;
@@ -2905,9 +2921,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            items: {
-                                [key: string]: unknown;
-                            }[];
+                            items: components["schemas"]["ChatMessage"][];
                         };
                     };
                 };
@@ -2921,7 +2935,57 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Write to the record's student in the app (live, or a push when they're offline). Needs edit rights on the record and an app role that may write; logged without the words. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatMessage"];
+                    };
+                };
+                /** @description empty or too long */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_in_app: the student doesn't use the app */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5075,6 +5139,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ChatMessage: {
+            id: number;
+            conversationId: string;
+            senderId: string | null;
+            fromStudent: boolean;
+            /** @description A staff sender's display name; null for the student */
+            senderName: string | null;
+            body: string;
+            attachments: unknown[];
+            /** Format: date-time */
+            createdAt: string;
+        };
         DocumentBox: {
             /** @description false until the student has a Bitrix24 deal */
             linked: boolean;

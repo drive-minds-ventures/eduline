@@ -1290,6 +1290,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .home-sec-quiet { background: transparent; box-shadow: none; }
 .home-sec-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; padding: 12px 20px; border: 0; background: none; font: inherit; color: var(--text); text-align: left; cursor: pointer; }
 .home-sec-toggle .count { margin-left: 0; }
+.count.count-alert { background: var(--danger); color: #fff; margin-left: 6px; }
 .home-sec-toggle:hover { background: var(--surface-2); }
 /* A student's other steps: folded by default */
 .wrow-name-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
