@@ -20,6 +20,7 @@ type Module struct {
 	portal *portalCache
 	cache  *ttlCache
 	lists  *listCache
+	chat   Chat
 }
 
 func New(d *deps.Deps) *Module {
@@ -50,6 +51,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/app/access", httpx.H(m.appAccess))
 		r.Get("/app/record/{et}/{id}", httpx.H(m.appRecord))
 		r.Get("/app/record/{et}/{id}/messages", httpx.H(m.appMessages))
+		r.With(write).Post("/app/record/{et}/{id}/messages", httpx.H(m.appSend))
 		r.Get("/search", httpx.H(m.search))
 		r.Get("/mywork", httpx.H(m.mywork))
 		r.Get("/cheer", httpx.H(m.cheer))

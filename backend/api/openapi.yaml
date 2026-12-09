@@ -20,6 +20,18 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    ChatMessage:
+      type: object
+      required: [id, conversationId, senderId, fromStudent, senderName, body, attachments, createdAt]
+      properties:
+        id: { type: integer }
+        conversationId: { type: string }
+        senderId: { type: [string, 'null'] }
+        fromStudent: { type: boolean }
+        senderName: { type: [string, 'null'], description: "A staff sender's display name; null for the student" }
+        body: { type: string }
+        attachments: { type: array, items: {} }
+        createdAt: { type: string, format: date-time }
     DocumentBox:
       type: object
       required: [linked, groups, outstanding]
@@ -852,7 +864,7 @@ paths:
   /v1/notifications:
     get: { summary: Inbox (cursor paginated), tags: [notifications], responses: { '200': { description: '{items, nextCursor}' } } }
   /v1/chat/messages:
-    get: { summary: My conversation's messages, tags: [chat], responses: { '200': { description: '{items}' } } }
+    get: { summary: "My conversation's messages, newest first (fromStudent, and senderName for my consultant)", tags: [chat], responses: { '200': { description: '{items}', content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } } } } } } } } }
     post: { summary: Send a message to my consultant, tags: [chat], responses: { '201': { description: message } } }
   /v1/chat/ws:
     get: { summary: 'WebSocket: live messages (token via ?access_token=)', tags: [chat], responses: { '101': { description: upgrade } } }
@@ -1203,24 +1215,39 @@ paths:
                   demo: { type: boolean }
   /admin/v1/crm/app/record/{et}/{id}:
     get:
-      summary: "The record's student in the app: their account (or null), the chat (null until the staff chat exists) and whether this persona may write to them"
+      summary: "The record's student in the app: their account (or null), their chat (null until someone writes; unread counts the student's messages the signed-in person hasn't read) and whether this persona may write to them"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
       responses:
-        '200': { description: Link, content: { application/json: { schema: { type: object, required: [student, conversation, configured, canWrite], properties: { student: { type: [object, 'null'], additionalProperties: true }, conversation: { type: 'null' }, configured: { type: boolean }, canWrite: { type: boolean } } } } } }
+        '200': { description: Link, content: { application/json: { schema: { type: object, required: [student, conversation, configured, canWrite], properties: { student: { type: [object, 'null'], additionalProperties: true }, conversation: { type: [object, 'null'], properties: { id: { type: string }, studentId: { type: string }, studentName: { type: string }, bitrixContactId: { type: [integer, 'null'] }, consultantId: { type: [string, 'null'] }, lastMessageAt: { type: [string, 'null'], format: date-time }, lastMessage: { type: [string, 'null'] }, unread: { type: integer } } }, configured: { type: boolean }, canWrite: { type: boolean } } } } } }
         '403': { description: forbidden }
   /admin/v1/crm/app/record/{et}/{id}/messages:
     get:
-      summary: The app chat with the record's student (empty until the staff chat exists)
+      summary: "The app chat with the record's student, oldest first (the latest 100, or the 100 before ?before=). Reading marks it read for the signed-in person."
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: before, in: query, required: false, schema: { type: integer } }
       responses:
-        '200': { description: Messages, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { type: object, additionalProperties: true } } } } } } }
+        '200': { description: Messages, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } } } } } } }
         '403': { description: forbidden }
+    post:
+      summary: "Write to the record's student in the app (live, or a push when they're offline). Needs edit rights on the record and an app role that may write; logged without the words."
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 4000 } } } } }
+      responses:
+        '201': { description: The message, content: { application/json: { schema: { $ref: '#/components/schemas/ChatMessage' } } } }
+        '400': { description: empty or too long }
+        '403': { description: forbidden }
+        '409': { description: "not_in_app: the student doesn't use the app" }
   /admin/v1/crm/record/{et}/{id}/contact:
     patch:
       summary: Change the record's student (contact) fields

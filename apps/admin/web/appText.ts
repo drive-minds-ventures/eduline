@@ -58,7 +58,7 @@ const mn = {
   notInApp: 'Аппад бүртгэлгүй',
   notInAppHint: 'Сурагч аппад энэ картын утас эсвэл и-мэйлээр бүртгүүлбэл автоматаар холбогдоно.',
   docsTitle: 'Илгээсэн бичиг баримт', noDocs: 'Сурагч аппаас бичиг баримт илгээгээгүй байна.', openDoc: 'Нээх', docsHint: 'Холбоос 5 минут ажиллана. Нээх бүрт бүртгэгдэнэ.',
-  inApp: 'Аппад бүртгэлтэй', chatTitle: 'Аппын чат', noMessages: 'Одоогоор чат алга. Доор бичиж эхлүүлээрэй.', readOnlyChat: 'Та энэ сурагчид бичих эрхгүй.',
+  inApp: 'Аппад бүртгэлтэй', chatTitle: 'Аппын чат', noMessages: 'Одоогоор чат алга. Доор бичиж эхлүүлээрэй.', readOnlyChat: 'Та энэ сурагчид бичих эрхгүй.', unreadMsgs: (n: number) => `${n} уншаагүй мессеж`,
 };
 
 type AppDict = typeof mn;
@@ -113,7 +113,7 @@ const en: AppDict = {
   cardTab: 'App', notInApp: 'Not in the app',
   notInAppHint: 'When the student signs up in the app with this card’s phone or e-mail, they are linked automatically.',
   docsTitle: 'Documents sent', noDocs: 'The student hasn’t sent any documents from the app.', openDoc: 'Open', docsHint: 'Each link works for 5 minutes. Every opening is logged.',
-  inApp: 'Uses the app', chatTitle: 'App chat', noMessages: 'No messages yet. Write below to start.', readOnlyChat: 'You can’t write to this student.',
+  inApp: 'Uses the app', chatTitle: 'App chat', noMessages: 'No messages yet. Write below to start.', readOnlyChat: 'You can’t write to this student.', unreadMsgs: (n: number) => `${n} unread message${n === 1 ? '' : 's'}`,
 };
 
 const ko: AppDict = {
@@ -127,7 +127,7 @@ const ko: AppDict = {
   newPost: '새 게시물', edit: '수정', publish: '게시', archive: '보관', save: '저장', cancel: '취소', send: '보내기',
   docsTitle: '보낸 서류', noDocs: '학생이 앱에서 보낸 서류가 없어요.', openDoc: '열기', docsHint: '링크는 5분 동안 유효하며, 열 때마다 기록됩니다.',
   newAnnouncement: '알림 보내기', everyone: '전체', cardTab: '앱', notInApp: '앱 미가입', inApp: '앱 사용 중', chatTitle: '앱 채팅',
-  reply: '답장 쓰기…', you: '직원',
+  reply: '답장 쓰기…', you: '직원', unreadMsgs: (n: number) => `읽지 않은 메시지 ${n}개`,
   tabPeople: '학생', tabAttendance: '출결', tabFees: '수강료',
   marks: { present: '출석', late: '지각', absent: '결석', excused: '공결' },
   day: '날짜', reason: '사유', reasonPh: '예: 버스 지연', saveAttendance: '출결 저장', attendanceSaved: '출결이 저장되었습니다',

@@ -297,7 +297,77 @@ func seedDemo(ctx context.Context, d *deps.Deps) error {
 	if err := seedTraining(ctx, d, string(hash)); err != nil {
 		return err
 	}
+	if d.Config.BitrixDemo {
+		if err := linkDemoStudents(ctx, d); err != nil {
+			return err
+		}
+	}
 	return seedContent(ctx, d, string(hash))
+}
+
+// linkDemoStudents: on the made-up demo portal (BITRIX_DEMO=1), ties each demo app student to an open deal
+// of their programme so the dashboard shows them in a student card's App tab, and starts their chat with one
+// message from the student. Each student keeps the deal they got the first time.
+func linkDemoStudents(ctx context.Context, d *deps.Deps) error {
+	byGroup := []struct {
+		email, hello string
+		category     int
+	}{
+		{"test.academy@example.com", "Сайн байна уу! Хичээлийн хуваарь хэзээ гарах вэ?", 3},                     // Сургалт
+		{"test.language@example.com", "Сайн байна уу, визний бичиг баримтаа илгээчихлээ. Шалгаад хэлээрэй.", 5}, // D4
+		{"test.higher@example.com", "Сайн байна уу! Сургуулийн хариу хэзээ ирэх вэ?", 7},                        // D2 Mongolia
+	}
+	for _, u := range byGroup {
+		var id string
+		var linked *int64
+		if err := d.DB.QueryRow(ctx, `select s.account_id::text, s.bitrix_contact_id from app.students s
+			join app.accounts a on a.id = s.account_id where lower(a.email) = $1 and a.deleted_at is null`, u.email).
+			Scan(&id, &linked); err != nil {
+			return err
+		}
+		if linked == nil {
+			var page struct {
+				Items []struct {
+					ID        int64  `json:"id"`
+					ContactID *int64 `json:"contactId"`
+					StageID   string `json:"stageId"`
+				} `json:"items"`
+			}
+			if err := d.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": 2,
+				"filter": map[string]any{"categoryId": u.category}, "order": map[string]any{"id": "asc"}}, &page); err != nil {
+				return fmt.Errorf("demo portal deals: %w", err)
+			}
+			for _, it := range page.Items {
+				if it.ContactID == nil || strings.HasSuffix(it.StageID, ":WON") || strings.HasSuffix(it.StageID, ":LOSE") {
+					continue
+				}
+				tag, err := d.DB.Exec(ctx, `update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3,
+					bitrix_status = 'matched', bitrix_linked_at = now(), bitrix_error = null
+					where account_id = $1 and bitrix_contact_id is null
+					  and not exists (select 1 from app.students where bitrix_contact_id = $2)`, id, *it.ContactID, it.ID)
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() == 1 {
+					fmt.Printf("%-28s linked to demo deal %d (contact %d)\n", u.email, it.ID, *it.ContactID)
+					break
+				}
+			}
+		}
+		if _, err := d.DB.Exec(ctx, `
+			with c as (insert into app.conversations (student_id) values ($1)
+			           on conflict (student_id) do update set student_id = excluded.student_id returning id)
+			insert into app.messages (conversation_id, sender_id, body)
+			select c.id, $1, $2 from c where not exists (select 1 from app.messages m where m.conversation_id = c.id)`,
+			id, u.hello); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `update app.conversations set last_message_at = coalesce(last_message_at, now())
+			where student_id = $1`, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // seedTraining seeds representative Korean language courses, steps, classes, sessions, attendance, and progress

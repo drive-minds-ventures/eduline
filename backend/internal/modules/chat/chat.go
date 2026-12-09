@@ -19,7 +19,6 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
-	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -63,6 +62,8 @@ type Message struct {
 	ID             int64     `json:"id"`
 	ConversationID string    `json:"conversationId"`
 	SenderID       *string   `json:"senderId"`
+	FromStudent    bool      `json:"fromStudent"`
+	SenderName     *string   `json:"senderName"` // a staff sender's display name; nil for the student
 	Body           string    `json:"body"`
 	Attachments    []any     `json:"attachments"`
 	CreatedAt      time.Time `json:"createdAt"`
@@ -94,23 +95,9 @@ func (m *Module) studentMessages(w http.ResponseWriter, r *http.Request) error {
 	}
 	page := httpx.PageFrom(r)
 	before, _ := strconv.ParseInt(page.Cursor, 10, 64)
-	if before == 0 {
-		before = 1 << 62
-	}
-	rows, err := m.d.DB.Query(r.Context(), `
-		select id, conversation_id, sender_id, body, attachments, created_at from app.messages
-		where conversation_id = $1 and id < $2 order by id desc limit $3`, conv, before, page.Limit)
+	items, err := m.Messages(r.Context(), conv, before, page.Limit)
 	if err != nil {
 		return err
-	}
-	defer rows.Close()
-	items := []Message{}
-	for rows.Next() {
-		var msg Message
-		if err := rows.Scan(&msg.ID, &msg.ConversationID, &msg.SenderID, &msg.Body, &msg.Attachments, &msg.CreatedAt); err != nil {
-			return err
-		}
-		items = append(items, msg)
 	}
 	return httpx.OK(w, map[string]any{"items": items})
 }
@@ -138,12 +125,66 @@ func (m *Module) studentSend(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, http.StatusCreated, msg)
 }
 
+// ConversationFor is the student's one conversation (made on first use). The staff dashboard uses it too.
+func (m *Module) ConversationFor(ctx context.Context, studentID string) (string, error) {
+	return m.conversationFor(ctx, studentID)
+}
+
+// Messages: a conversation's messages, newest first, older than before (0 = from the newest).
+func (m *Module) Messages(ctx context.Context, conv string, before int64, limit int) ([]Message, error) {
+	if before <= 0 {
+		before = 1 << 62
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := m.d.DB.Query(ctx, `
+		select m.id, m.conversation_id, m.sender_id, m.sender_id is not distinct from c.student_id,
+		       nullif(s.display_name, ''), m.body, m.attachments, m.created_at
+		from app.messages m join app.conversations c on c.id = m.conversation_id
+		left join app.staff_members s on s.account_id = m.sender_id and m.sender_id <> c.student_id
+		where m.conversation_id = $1 and m.id < $2 order by m.id desc limit $3`, conv, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Message{}
+	for rows.Next() {
+		var msg Message
+		if err := rows.Scan(&msg.ID, &msg.ConversationID, &msg.SenderID, &msg.FromStudent, &msg.SenderName, &msg.Body,
+			&msg.Attachments, &msg.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, msg)
+	}
+	return items, rows.Err()
+}
+
+// Send stores a message, publishes it live and pushes it to the other side if they are offline. The staff
+// dashboard calls it with the staff member's account as sender (its routes check who may write first).
+func (m *Module) Send(ctx context.Context, conv, senderID, body string) (Message, error) {
+	return m.send(ctx, conv, senderID, body, nil)
+}
+
 // send stores, publishes live, and pushes to the other side if they are offline.
 func (m *Module) send(ctx context.Context, conv, senderID, body string, attachments []any) (Message, error) {
 	if attachments == nil {
 		attachments = []any{}
 	}
-	msg := Message{ConversationID: conv, SenderID: &senderID, Body: body, Attachments: attachments}
+	var studentID string
+	var consultantID *string
+	if err := m.d.DB.QueryRow(ctx, `select student_id, consultant_id from app.conversations where id = $1`, conv).
+		Scan(&studentID, &consultantID); err != nil {
+		return Message{}, err
+	}
+	msg := Message{ConversationID: conv, SenderID: &senderID, FromStudent: senderID == studentID, Body: body, Attachments: attachments}
+	if !msg.FromStudent {
+		var name string
+		_ = m.d.DB.QueryRow(ctx, `select display_name from app.staff_members where account_id = $1`, senderID).Scan(&name)
+		if name != "" {
+			msg.SenderName = &name
+		}
+	}
 	err := m.d.DB.QueryRow(ctx, `
 		with ins as (insert into app.messages (conversation_id, sender_id, body, attachments) values ($1, $2, $3, $4)
 		             returning id, created_at)
@@ -154,12 +195,6 @@ func (m *Module) send(ctx context.Context, conv, senderID, body string, attachme
 	}
 	m.hub.Publish(conv, msg)
 
-	var studentID string
-	var consultantID *string
-	if err := m.d.DB.QueryRow(ctx, `select student_id, consultant_id from app.conversations where id = $1`, conv).
-		Scan(&studentID, &consultantID); err != nil && !db.IsNoRows(err) {
-		return msg, err
-	}
 	recipient := studentID
 	if senderID == studentID {
 		if consultantID == nil {

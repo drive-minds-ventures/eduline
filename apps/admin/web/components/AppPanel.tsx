@@ -70,7 +70,8 @@ type LinkInfo = AppLink & { configured: boolean; canWrite?: boolean };
 /** Whether this Bitrix24 record's student uses the app (null while unknown or when the app server isn't connected). */
 export function useAppLink(et: number, id: number, enabled = true) {
   return useQuery({
-    queryKey: ['app', 'link', et, id], enabled, staleTime: 60_000, retry: false,
+    // On the Go API the card's unread count comes from here, so it refreshes while the card is open.
+    queryKey: ['app', 'link', et, id], enabled, staleTime: 60_000, retry: false, refetchInterval: GO ? 30_000 : false,
     queryFn: () => api.get<LinkInfo>(`/api/app/record/${et}/${id}`),
   });
 }
@@ -84,7 +85,8 @@ export function AppPanel({ et, id }: { et: number; id: number }) {
   const link = useAppLink(et, id);
   const hasStudent = !!link.data?.student;
   const msgs = useQuery({
-    queryKey: ['app', 'cardmsgs', et, id], enabled: hasStudent, refetchInterval: 20_000,
+    // Polls while the chat is on screen: every 5 seconds on the Go API (the app gets staff messages live).
+    queryKey: ['app', 'cardmsgs', et, id], enabled: hasStudent, refetchInterval: GO ? 5_000 : 20_000,
     queryFn: () => api.get<Page<AppMessage>>(`/api/app/record/${et}/${id}/messages`),
   });
   const send = useMutation({

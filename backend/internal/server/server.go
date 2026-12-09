@@ -58,6 +58,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
 	crmMod := crm.New(d)
+	chatMod := chat.New(d, notif)
+	crmMod.SetChat(chatMod) // consultants answer the app chat from the student card
 
 	mods := []module{
 		authMod,
@@ -68,7 +70,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		schools.New(d),
 		content.New(d),
 		notif,
-		chat.New(d, notif),
+		chatMod,
 		training.New(d),
 		documents.New(d),
 		staff.New(d),

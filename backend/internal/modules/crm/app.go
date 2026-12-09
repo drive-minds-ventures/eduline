@@ -72,21 +72,33 @@ type appStudent struct {
 // recordContact: the Bitrix24 record, if this persona may open it, and the student (contact) behind it.
 // A smart-process item uses its deal's contact.
 func (m *Module) recordContact(ctx context.Context, et int, id int64) (contactID int64, canEdit bool, title string, err error) {
+	rc, err := m.recordStudentRef(ctx, et, id)
+	return rc.contactID, rc.canEdit, rc.title, err
+}
+
+type recordInfo struct {
+	contactID int64
+	canEdit   bool
+	title     string
+	ref       RecordRef
+}
+
+func (m *Module) recordStudentRef(ctx context.Context, et int, id int64) (recordInfo, error) {
 	it, ref, err := m.loadItem(ctx, et, id)
 	if err != nil {
-		return 0, false, "", err
+		return recordInfo{}, err
 	}
 	p := personaFrom(ctx)
 	if !CanRead(p, ref) {
-		return 0, false, "", errCantOpen
+		return recordInfo{}, errCantOpen
 	}
-	contactID = num(it["contactId"])
+	contactID := num(it["contactId"])
 	if contactID == 0 && et != 2 && num(it["parentId2"]) != 0 {
 		if deal, _, err := m.loadItem(ctx, 2, num(it["parentId2"])); err == nil {
 			contactID = num(deal["contactId"])
 		}
 	}
-	return contactID, CanEdit(p, ref), str(it["title"]), nil
+	return recordInfo{contactID: contactID, canEdit: CanEdit(p, ref), title: str(it["title"]), ref: ref}, nil
 }
 
 // studentByContact: the app account linked to a Bitrix24 contact, or nil.
@@ -110,33 +122,29 @@ func (m *Module) studentByContact(ctx context.Context, contactID int64) (*appStu
 }
 
 // GET /admin/v1/crm/app/record/{et}/{id} → {student, conversation, configured, canWrite}: the student card's
-// App tab. The staff chat inbox isn't built in the API yet, so conversation is always null for now.
+// App tab. conversation is null until someone writes; canWrite is whether this persona may chat with them.
 func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
 	et, id, err := etID(r)
 	if err != nil {
 		return err
 	}
-	contactID, canEdit, _, err := m.recordContact(r.Context(), et, id)
+	ctx := r.Context()
+	contactID, canEdit, _, err := m.recordContact(ctx, et, id)
 	if err != nil {
 		return err
 	}
-	s, err := m.studentByContact(r.Context(), contactID)
+	s, err := m.studentByContact(ctx, contactID)
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"student": s, "conversation": nil, "configured": true, "canWrite": canEdit})
-}
-
-// GET /admin/v1/crm/app/record/{et}/{id}/messages: empty until the staff chat exists (modules/chat).
-func (m *Module) appMessages(w http.ResponseWriter, r *http.Request) error {
-	et, id, err := etID(r)
-	if err != nil {
-		return err
+	var conv *appConversation
+	if s != nil {
+		if conv, err = m.conversationOf(ctx, s, actualFrom(ctx).AccountID); err != nil {
+			return err
+		}
 	}
-	if _, _, _, err := m.recordContact(r.Context(), et, id); err != nil {
-		return err
-	}
-	return httpx.OK(w, map[string]any{"items": []any{}})
+	return httpx.OK(w, map[string]any{"student": s, "conversation": conv, "configured": true,
+		"canWrite": canEdit && m.chat != nil && canWriteApp(actualFrom(ctx))})
 }
 
 /* ───────────── The student's documents (PR 19's document box) ───────────── */
