@@ -123,6 +123,10 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		})
 	})
 
+	if d.Config.AdminWebDir != "" {
+		mountAdminWeb(r, d.Config.AdminPath, d.Config.AdminWebDir)
+	}
+
 	r.Route("/admin/v1", func(r chi.Router) {
 		r.Use(auth.Middleware(verifier, d.DB), auth.RequireStaff())
 		for _, m := range mods {

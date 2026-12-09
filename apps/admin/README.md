@@ -99,6 +99,21 @@ npm test            # permissions, required fields, stage moves, view-as, test s
 npm run typecheck
 ```
 
+## On the Go API (the next home)
+
+The dashboard is moving off Cloudflare into the Go API (`backend/`). The same web app builds two ways (`web/backend.ts`):
+
+| | Worker (today) | Go API |
+|---|---|---|
+| Serves the app | the Worker, at `/` | the Go API, at `/admin` (`ADMIN_WEB_DIR`; the API's Docker image builds it in) |
+| The app calls | `/api/*` | `/admin/v1/crm/*` for Bitrix24, the real `/admin/v1/*` routes for the app admin |
+| Sign-in | Cloudflare Access | Bitrix24 (httpOnly cookies); e-mail and password outside production |
+| App admin as | one service account, with the person in `X-Eduline-Actor` | the person who signed in |
+| Run it | `npm run dev` | `npm run dev:go` with the API on :8080 (`API_URL` to change), or `docker compose up --build backend` → http://localhost:8080/admin |
+| Build it | `npm run build` → `dist` | `npm run build:go` → `dist-go` |
+
+The screens still call the Worker's `/api/...` paths; `goPath()` maps each to its Go route (`test/backend.test.ts` lists them). On the Go API, a person's dashboard role and teams decide what they see, and their **API access** (Тохиргоо → Ажилтнууд) decides whether they may change anything: viewers only read; consultants and editors can change students. App-admin areas the API hasn't built yet (staff chat, the students list, announcements, school editing) show "not built yet", as they do through the Worker. The student card's App tab also lists the documents the student sent from the app; each "Open" gets a link that works for 5 minutes and is logged.
+
 ## Put it online (one-time setup)
 
 Run these from `apps/admin`. Steps 1–2 create the database and cache, 3 locks the site, 4–6 connect Bitrix24, 7 connects the app backend.

@@ -57,6 +57,7 @@ const mn = {
   cardTab: 'Апп',
   notInApp: 'Аппад бүртгэлгүй',
   notInAppHint: 'Сурагч аппад энэ картын утас эсвэл и-мэйлээр бүртгүүлбэл автоматаар холбогдоно.',
+  docsTitle: 'Илгээсэн бичиг баримт', noDocs: 'Сурагч аппаас бичиг баримт илгээгээгүй байна.', openDoc: 'Нээх', docsHint: 'Холбоос 5 минут ажиллана. Нээх бүрт бүртгэгдэнэ.',
   inApp: 'Аппад бүртгэлтэй', chatTitle: 'Аппын чат', noMessages: 'Одоогоор чат алга. Доор бичиж эхлүүлээрэй.', readOnlyChat: 'Та энэ сурагчид бичих эрхгүй.',
 };
 
@@ -111,6 +112,7 @@ const en: AppDict = {
   noSchools: 'No schools found', packages: 'Packages', addPackage: 'Add package', name: 'Name', description: 'Description', remove: 'Remove', rename: 'Rename',
   cardTab: 'App', notInApp: 'Not in the app',
   notInAppHint: 'When the student signs up in the app with this card’s phone or e-mail, they are linked automatically.',
+  docsTitle: 'Documents sent', noDocs: 'The student hasn’t sent any documents from the app.', openDoc: 'Open', docsHint: 'Each link works for 5 minutes. Every opening is logged.',
   inApp: 'Uses the app', chatTitle: 'App chat', noMessages: 'No messages yet. Write below to start.', readOnlyChat: 'You can’t write to this student.',
 };
 
@@ -123,6 +125,7 @@ const ko: AppDict = {
   link: { pending: '연결 중', matched: 'Bitrix24 연결됨', created: 'Bitrix24에 생성됨', skipped: '연결 안 됨', error: '연결 오류' },
   relink: '다시 연결', openCard: '카드 열기', search: '이름, 전화, 이메일 검색', allGroups: '모든 그룹', allStatuses: '모든 상태',
   newPost: '새 게시물', edit: '수정', publish: '게시', archive: '보관', save: '저장', cancel: '취소', send: '보내기',
+  docsTitle: '보낸 서류', noDocs: '학생이 앱에서 보낸 서류가 없어요.', openDoc: '열기', docsHint: '링크는 5분 동안 유효하며, 열 때마다 기록됩니다.',
   newAnnouncement: '알림 보내기', everyone: '전체', cardTab: '앱', notInApp: '앱 미가입', inApp: '앱 사용 중', chatTitle: '앱 채팅',
   reply: '답장 쓰기…', you: '직원',
   tabPeople: '학생', tabAttendance: '출결', tabFees: '수강료',

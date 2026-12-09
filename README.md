@@ -30,6 +30,7 @@ docker compose up --build
 
 - App (Expo web): http://localhost:8081
 - Staff dashboard: http://localhost:8082 (made-up Bitrix24 students, the real API for everything else)
+- Staff dashboard on the Go API (replacing the Worker, see below): http://localhost:8080/admin
 - API: http://localhost:8080, docs at http://localhost:8080/docs
 - Postgres: `localhost:5432`, user / password / database `eduline`
 
@@ -131,6 +132,13 @@ docker compose exec backend /eduline grant-staff dashboard@example.com admin    
 ```
 
 Which API routes it uses: [`apps/admin/docs/app-backend-api.md`](./apps/admin/docs/app-backend-api.md).
+
+**Moving to the Go API.** The same web app also runs on the Go API alone, with no Worker: the API serves it at
+http://localhost:8080/admin (Docker builds it into the API image), and it calls `/admin/v1` directly as the person
+who signed in. Staff sign in with Bitrix24; outside production there is also an e-mail and password form
+(`dashboard@example.com` / `demo1234` with the demo seed). For made-up students set `BITRIX_DEMO=1` in
+`backend/.env`. Working on it without Docker: `cd backend && make run`, then `cd apps/admin && npm run dev:go`
+(http://localhost:8082/admin). The Worker stays until the switch-over.
 
 ## Demo accounts
 

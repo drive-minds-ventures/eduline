@@ -1,20 +1,45 @@
 import { celebrateWrite } from './celebrate';
+import { GO, goPath } from './backend';
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public data: any = {}) { super(message); }
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
+/** The Worker answers {error, message, …}; the Go API {error: {code, message, …}}. Both become an ApiError
+ *  whose data has the details (missing, items, owner) at the top. A route the API hasn't built yet (501) is
+ *  "app_not_ready", as the Worker's app proxy called it. */
+function toError(status: number, data: any): ApiError {
+  const nested = !!data && typeof data.error === 'object' && data.error !== null;
+  const details: Record<string, any> = nested ? { ...data.error } : { ...(data || {}) };
+  const code: string = (nested ? details.code : details.error) || 'error';
+  if (GO && (status === 501 || status === 405 || code === 'not_implemented')) {
+    const owner = /TODO\(([^)]+)\)/.exec(String(details.message || ''))?.[1];
+    return new ApiError(501, 'app_not_ready', 'This part of the app server is not built yet.', { ...details, owner });
+  }
+  return new ApiError(status, code, details.message || code || `HTTP ${status}`, details);
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+/** Go: the sign-in cookie lasts 15 minutes; the refresh cookie gets a new one. One refresh at a time. */
+function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch('/v1/auth/staff/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'x-requested-with': 'eduline-admin' } })
+    .then((r) => r.ok).catch(() => false).finally(() => { setTimeout(() => { refreshing = null; }, 0); });
+  return refreshing;
+}
+
+async function call<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+  const res = await fetch(GO ? goPath(path) : path, {
     method,
     credentials: 'same-origin',
-    headers: { 'x-requested-with': 'edulineteam', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    headers: { 'x-requested-with': GO ? 'eduline-admin' : 'edulineteam', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+  if (GO && res.status === 401 && !retried && await refreshSession()) return call<T>(method, path, body, true);
   const text = await res.text();
   let data: any = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { error: 'bad_response', message: text.slice(0, 200) }; }
-  if (!res.ok) throw new ApiError(res.status, data.error || 'error', data.message || data.error || `HTTP ${res.status}`, data);
+  if (!res.ok) throw toError(res.status, data);
   return data as T;
 }
 

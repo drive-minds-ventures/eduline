@@ -1,4 +1,4 @@
-# Build context for apps/student/Dockerfile (the repo root). backend/ has its own context and .dockerignore.
+# Build context for apps/student/Dockerfile (the repo root). backend/Dockerfile and apps/admin/Dockerfile have their own <Dockerfile>.dockerignore.
 **/node_modules
 **/.expo
 **/dist

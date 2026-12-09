@@ -8,6 +8,8 @@ import { ModeProvider, ToastProvider, Skeleton, EmptyState } from './components/
 import { Layout } from './components/Layout';
 import { useMe, useTeam, homeFor } from './lib';
 import { ApiError } from './api';
+import { BASE, GO } from './backend';
+import { SignIn } from './screens/SignIn';
 import { ConsultantHome, ManagerHome, QueueHome } from './screens/Homes';
 import { FlowScreen } from './screens/Flow';
 import { SheetScreen } from './screens/Sheet';
@@ -33,6 +35,7 @@ function Gate() {
   if (me.isLoading) return <div className="center"><div style={{ width: 320 }}><Skeleton lines={3} /></div></div>;
   if (me.error) {
     const e = me.error as ApiError;
+    if (GO && (e.status === 401 || e.code === 'not_staff')) return <SignIn notStaff={e.code === 'not_staff'} />;
     const msg = e.code === 'not_staff' ? t.notStaff : e.code === 'access_not_configured' ? t.accessMissing : e.status === 401 ? t.signedOut : e.message;
     return (
       <div className="center">
@@ -89,7 +92,7 @@ createRoot(document.getElementById('root')!).render(
       <I18nProvider>
         <ModeProvider>
           <ToastProvider>
-            <BrowserRouter>
+            <BrowserRouter basename={BASE || undefined}>
               <Gate />
             </BrowserRouter>
           </ToastProvider>

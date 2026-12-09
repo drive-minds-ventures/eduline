@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:go": "VITE_BACKEND=go vite",
     "build": "vite build",
+    "build:go": "VITE_BACKEND=go vite build",
     "preview": "npm run build && vite preview",
     "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",

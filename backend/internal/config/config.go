@@ -40,6 +40,7 @@ type Config struct {
 	CRMTokenKey         string // base64url, 32 bytes: openssl rand -base64 32 | tr '+/' '-_' | tr -d '='
 	PublicURL           string // this API's public address, e.g. https://api.eduline.mn
 	AdminPath           string // where the dashboard is served; sign-in returns here ("/admin")
+	AdminWebDir         string // the dashboard's built files (apps/admin, npm run build:go); empty = not served here
 	StaffPasswordLogin  bool   // e-mail + password staff sign-in (dev and demo only; never in prod)
 
 	// S3-compatible storage (R2, S3…; off while S3_ENDPOINT is empty).
@@ -88,6 +89,7 @@ func Load() (Config, error) {
 		CRMTokenKey:         os.Getenv("CRM_TOKEN_KEY"),
 		PublicURL:           strings.TrimRight(get("PUBLIC_URL", "http://localhost:8080"), "/"),
 		AdminPath:           get("ADMIN_PATH", "/admin"),
+		AdminWebDir:         os.Getenv("ADMIN_WEB_DIR"),
 		S3Endpoint:          os.Getenv("S3_ENDPOINT"),
 		S3Region:            get("S3_REGION", "ap-northeast-1"),
 		S3Bucket:            get("S3_BUCKET", "eduline"),

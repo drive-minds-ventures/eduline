@@ -106,6 +106,10 @@ const mn = {
   notStaff: 'Таны и-мэйл ажилтны жагсаалтад алга. Менежерээсээ нэмүүлэхийг хүснэ үү.',
   accessMissing: 'Нэвтрэх систем (Cloudflare Access) хараахан тохируулагдаагүй байна.', signedOut: 'Дахин нэвтрэх шаардлагатай. Хуудсаа дахин ачаална уу.',
   errorGeneric: 'Алдаа гарлаа', notFound: 'Хуудас олдсонгүй',
+  appRole: 'API-н эрх', appRoleHint: 'Өөрчлөлт хийхэд «Зөвлөх» эсвэл «Редактор» хэрэгтэй. «Үзэгч» зөвхөн харна.', appRoles: { viewer: 'Үзэгч', consultant: 'Зөвлөх', editor: 'Редактор', admin: 'Админ' },
+  signOut: 'Гарах', signInLead: 'Bitrix24 бүртгэлээрээ нэвтэрнэ үү.', signInBitrix: 'Bitrix24-өөр нэвтрэх',
+  signInPassword: 'И-мэйл, нууц үгээр нэвтрэх', signInEmail: 'И-мэйл', signInPass: 'Нууц үг', signInGo: 'Нэвтрэх',
+  signInWhy: { expired: 'Нэвтрэх хугацаа дууссан. Дахин оролдоно уу.', failed: 'Bitrix24-өөр нэвтэрч чадсангүй. Дахин оролдоно уу.', not_staff: 'Таны Bitrix24 бүртгэл ажилтны жагсаалтад алга. Админаас нэмүүлэхийг хүснэ үү.', not_set_up: 'Bitrix24-өөр нэвтрэх хараахан тохируулагдаагүй байна.' } as Record<string, string>,
   // admin
   staff: 'Ажилтнууд', viewAs: 'Өөр хүнээр харах', testStudents: 'Туршилтын сурагч', health: 'Төлөв', log: 'Үйлдлийн түүх',
   role: 'Эрх', roles: { staff: 'Ажилтан', accountant: 'Нягтлан', manager: 'Менежер', admin: 'Админ' } as Record<string, string>,
@@ -320,6 +324,10 @@ const en: Dict = {
   later: 'Later', demo: 'DEMO', demoHint: 'Made-up data. Nothing changes in Bitrix24.', connected: 'Bitrix24 connected.', connectFailed: 'Bitrix24 connection failed',
   notStaff: 'Your e-mail is not on the staff list. Ask your manager to add you.', accessMissing: 'Sign-in (Cloudflare Access) is not set up yet.',
   signedOut: 'Please sign in again: reload the page.', errorGeneric: 'Something went wrong', notFound: 'Page not found',
+  appRole: 'API access', appRoleHint: 'Changing students needs Consultant or Editor. A Viewer only reads.', appRoles: { viewer: 'Viewer', consultant: 'Consultant', editor: 'Editor', admin: 'Admin' },
+  signOut: 'Sign out', signInLead: 'Sign in with your Bitrix24 account.', signInBitrix: 'Sign in with Bitrix24',
+  signInPassword: 'Sign in with e-mail and password', signInEmail: 'E-mail', signInPass: 'Password', signInGo: 'Sign in',
+  signInWhy: { expired: 'The sign-in took too long. Try again.', failed: 'Signing in with Bitrix24 didn’t work. Try again.', not_staff: 'Your Bitrix24 account is not on the staff list. Ask an admin to add you.', not_set_up: 'Bitrix24 sign-in is not set up yet.' } as Record<string, string>,
   staff: 'Staff', viewAs: 'View as', testStudents: 'Test students', health: 'Health', log: 'Activity log', role: 'Role',
   roles: { staff: 'Staff', accountant: 'Accountant', manager: 'Manager', admin: 'Admin' }, teams: 'Teams', activeCol: 'Active',
   addPerson: 'Add a person', bitrixUser: 'Bitrix24 user',
@@ -357,6 +365,10 @@ const en: Dict = {
 
 const ko: Dict = {
   ...en,
+  appRole: 'API 권한', appRoleHint: '학생 정보를 바꾸려면 상담사 또는 편집자 권한이 필요해요. 열람자는 보기만 해요.', appRoles: { viewer: '열람자', consultant: '상담사', editor: '편집자', admin: '관리자' },
+  signOut: '로그아웃', signInLead: 'Bitrix24 계정으로 로그인하세요.', signInBitrix: 'Bitrix24로 로그인',
+  signInPassword: '이메일과 비밀번호로 로그인', signInEmail: '이메일', signInPass: '비밀번호', signInGo: '로그인',
+  signInWhy: { expired: '로그인 시간이 지났어요. 다시 시도해 주세요.', failed: 'Bitrix24 로그인에 실패했어요. 다시 시도해 주세요.', not_staff: 'Bitrix24 계정이 직원 목록에 없어요. 관리자에게 추가를 요청하세요.', not_set_up: 'Bitrix24 로그인이 아직 설정되지 않았어요.' } as Record<string, string>,
   briefTitle: (n: number) => `${n}명의 학생이 기다리고 있어요`, briefStart: (name: string) => `먼저: ${name}`,
   briefClear: '오늘 할 일이 없어요', briefClearText: '새 학생이나 오래 멈춘 상담이 여기에 표시됩니다.', openSheet: '시트 열기',
   nextUp: '다음 할 일', secReach: '연락하기', secReachHint: '새로 배정됐거나 상담 단계에서 7일 이상 멈춤.',

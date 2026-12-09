@@ -6,7 +6,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   Users, MessageCircle, Newspaper, BellRing, School, Boxes, GraduationCap, Plus, Send, RefreshCw, ExternalLink, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
 } from 'lucide-react';
-import { api, qs } from '../api';
+import { api, ApiError, qs } from '../api';
+import { GO } from '../backend';
 import { useAppT } from '../appText';
 import { Avatar, Badge, Callout, Card, EmptyState, ErrorBox, Modal, PageHeader, Progress, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
@@ -56,6 +57,18 @@ export function MobileAppScreen({ me }: { me: Me }) {
 }
 
 /* ───────────── Users ───────────── */
+
+/** Schools for the editor. The Worker answers with `full`; on the Go API the admin list (with hidden schools) may
+ *  not exist yet, so fall back to the app's own public list, as the Worker did. */
+async function loadSchools(q: string): Promise<Page<AppSchool> & { full: boolean }> {
+  if (!GO) return api.get(`/api/app/schools?${qs({ q })}`);
+  try {
+    return { ...(await api.get<Page<AppSchool>>(`/api/app/schools?${qs({ q })}`)), full: true };
+  } catch (e) {
+    if (!(e instanceof ApiError) || ![404, 405, 501].includes(e.status) && e.code !== 'app_not_ready') throw e;
+    return { ...(await api.get<Page<AppSchool>>(`/v1/schools?${qs({ q, limit: 200 })}`)), full: false };
+  }
+}
 
 function AppUsers() {
   const a = useAppT();
@@ -622,7 +635,7 @@ function Schools() {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
-  const list = useQuery({ queryKey: ['app', 'schools', q], queryFn: () => api.get<Page<AppSchool> & { full: boolean }>(`/api/app/schools?${qs({ q })}`) });
+  const list = useQuery({ queryKey: ['app', 'schools', q], queryFn: () => loadSchools(q) });
   const toggle = useMutation({
     mutationFn: (s: AppSchool) => api.patch<AppSchool>(`/api/app/schools/${s.id}`, { published: s.published === false }),
     onSuccess: () => { toast(a.saved); qc.invalidateQueries({ queryKey: ['app', 'schools'] }); },
