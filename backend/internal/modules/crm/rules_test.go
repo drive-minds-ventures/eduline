@@ -156,3 +156,52 @@ func TestJSRegexTranslation(t *testing.T) {
 		t.Error(`\b must be refused: JavaScript's is ASCII-only, Go's is too, but the intent is usually Unicode`)
 	}
 }
+
+func TestEntryRulesMatchTypeScript(t *testing.T) {
+	b, err := os.ReadFile("testdata/rule-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Entry [][]json.RawMessage `json:"entry"`
+	}
+	if err := json.Unmarshal(b, &c); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Entry) == 0 {
+		t.Fatal("no entry cases: run npm run export-rules in apps/admin")
+	}
+	type want struct {
+		Trigger int     `json:"trigger"`
+		Need    []Need  `json:"need"`
+		Guards  []Guard `json:"guards"`
+		ByForms bool    `json:"byForms"`
+	}
+	p := Snapshot()
+	for _, row := range c.Entry {
+		var et int
+		var to string
+		var from *string
+		var w *want
+		_ = json.Unmarshal(row[0], &et)
+		_ = json.Unmarshal(row[1], &to)
+		_ = json.Unmarshal(row[2], &from)
+		_ = json.Unmarshal(row[3], &w)
+		f := ""
+		if from != nil {
+			f = *from
+		}
+		got := entryRule(p, et, to, f)
+		if (got == nil) != (w == nil) {
+			t.Errorf("entryRule(%d, %s, %q): got %v, want %v", et, to, f, got, w)
+			continue
+		}
+		if got == nil {
+			continue
+		}
+		g := want{Trigger: got.Trigger.ID, Need: got.Need, Guards: got.Guards, ByForms: got.ByForms}
+		if !reflect.DeepEqual(g, *w) {
+			t.Errorf("entryRule(%d, %s, %q):\n got %+v\nwant %+v", et, to, f, g, *w)
+		}
+	}
+}

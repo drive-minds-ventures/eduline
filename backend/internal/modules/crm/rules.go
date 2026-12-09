@@ -72,6 +72,7 @@ var rules struct {
 		ItemSets    [][]jsRegex `json:"itemSets"`
 	} `json:"hidden"`
 	SideStages []string `json:"sideStages"`
+	FormsOwned []string `json:"formsOwned"`
 	Schools    struct {
 		Fields      map[string][]string          `json:"fields"`
 		OtherName   map[string]map[string]string `json:"otherName"`
@@ -90,15 +91,32 @@ var rules struct {
 		OtherName       string            `json:"otherName"`
 		RecontactDate   string            `json:"recontactDate"`
 		RecontactReason string            `json:"recontactReason"`
+		FeeDate         string            `json:"feeDate"`
+		Slots           []dealSlot        `json:"slots"`
+		OnlineDone      string            `json:"onlineDone"`
+		MNDropped       string            `json:"mnDropped"`
+		MNDone          string            `json:"mnDone"`
 	} `json:"kr"`
 	Admissions []admissionsField `json:"admissions"`
+}
+
+// dealSlot is one of the Seoul deal's five school choices (krflow.ts DEAL_SLOTS).
+type dealSlot struct {
+	N      int    `json:"n"`
+	School string `json:"school"`
+	Major  string `json:"major"`
+	Lang   string `json:"lang"`
+	Other  string `json:"other"`
+	Flag   string `json:"flag"`
 }
 
 // admissionsField is one field of the Seoul admissions form (apps/admin/shared/admissions.ts).
 type admissionsField struct {
 	Key       string `json:"key"`
 	Type      string `json:"type"`
+	Label     string `json:"label"` // Mongolian, for the change log
 	Sensitive string `json:"sensitive"`
+	PerItem   bool   `json:"perItem"` // differs per university: not copied to the student's other items
 }
 
 type groupPattern struct {

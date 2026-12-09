@@ -161,11 +161,52 @@ func (c *Client) CallFull(ctx context.Context, method string, params any) (Respo
 	return c.doFull(ctx, method, params)
 }
 
+// CallAs runs a method as a person, with their OAuth access token (staff who signed in with Bitrix24), so
+// Bitrix24 shows them as the author and applies their own permissions. It shares the webhook's rate limit.
+// No caching.
+func (c *Client) CallAs(ctx context.Context, accessToken, method string, params, out any) error {
+	if accessToken == "" {
+		return c.Call(ctx, method, params, out)
+	}
+	if !c.Configured() {
+		return ErrNotConfigured
+	}
+	body := map[string]any{}
+	if params != nil {
+		b, err := json.Marshal(params)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(b, &body); err != nil {
+			return fmt.Errorf("bitrix %s: params must be an object", method)
+		}
+	}
+	body["auth"] = accessToken
+	r, err := c.send(ctx, c.restBase()+method+".json", method, []byte(mustJSON(body)))
+	if err != nil || out == nil {
+		return err
+	}
+	return json.Unmarshal(r.Result, out)
+}
+
+// restBase is the portal's REST root for OAuth calls: https://<portal>/rest/ (the webhook URL without
+// "<userID>/<secret>/").
+func (c *Client) restBase() string {
+	if i := strings.Index(c.base, "/rest/"); i >= 0 {
+		return c.base[:i] + "/rest/"
+	}
+	return c.base
+}
+
 func (c *Client) doFull(ctx context.Context, method string, params any) (Response, error) {
 	if !c.Configured() {
 		return Response{}, ErrNotConfigured
 	}
-	body := []byte(mustJSON(params))
+	return c.send(ctx, c.base+method+".json", method, []byte(mustJSON(params)))
+}
+
+// send posts with retries (network errors, 5xx, rate limits) under the shared limiter.
+func (c *Client) send(ctx context.Context, url, method string, body []byte) (Response, error) {
 	var last error
 	for attempt := range 4 {
 		if attempt > 0 {
@@ -178,7 +219,7 @@ func (c *Client) doFull(ctx context.Context, method string, params any) (Respons
 		if err := c.limiter.Wait(ctx); err != nil {
 			return Response{}, err
 		}
-		res, err := c.once(ctx, method, body)
+		res, err := c.once(ctx, url, method, body)
 		if err == nil {
 			return res, nil
 		}
@@ -191,8 +232,8 @@ func (c *Client) doFull(ctx context.Context, method string, params any) (Respons
 	return Response{}, last
 }
 
-func (c *Client) once(ctx context.Context, method string, body []byte) (Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+method+".json", bytes.NewReader(body))
+func (c *Client) once(ctx context.Context, url, method string, body []byte) (Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return Response{}, err
 	}

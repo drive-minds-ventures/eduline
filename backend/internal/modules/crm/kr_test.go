@@ -14,6 +14,7 @@ type krCases struct {
 	Steps         [][]json.RawMessage `json:"steps"`
 	SchoolKey     [][]json.RawMessage `json:"schoolKey"`
 	NeedsDecision [][]json.RawMessage `json:"needsDecision"`
+	MatchKey      [][]json.RawMessage `json:"schoolMatchKey"`
 }
 
 func loadKRCases(t *testing.T) krCases {
@@ -25,7 +26,7 @@ func loadKRCases(t *testing.T) krCases {
 	if err := json.Unmarshal(b, &c); err != nil {
 		t.Fatal(err)
 	}
-	if len(c.ShortSchool) == 0 || len(c.Steps) == 0 || len(c.SchoolKey) == 0 || len(c.NeedsDecision) == 0 {
+	if len(c.ShortSchool) == 0 || len(c.Steps) == 0 || len(c.SchoolKey) == 0 || len(c.NeedsDecision) == 0 || len(c.MatchKey) == 0 {
 		t.Fatal("rule-cases.json has no school/step cases: run npm run export-rules in apps/admin")
 	}
 	return c
@@ -106,5 +107,19 @@ func TestMilestonesAndOtherNames(t *testing.T) {
 	a := cleanAdmissions(map[string]any{"lastNameLatin": "Bat", "zzz": "x"}, nil)
 	if len(a) != 1 || a["lastNameLatin"] != "Bat" {
 		t.Fatalf("cleanAdmissions: %v", a)
+	}
+}
+
+// The key that pairs a Seoul application with its Mongolia-side twin when plans change.
+func TestSchoolMatchKeyMatchesTypeScript(t *testing.T) {
+	for _, x := range loadKRCases(t).MatchKey {
+		var name, want string
+		var other any
+		if json.Unmarshal(x[0], &name) != nil || json.Unmarshal(x[1], &other) != nil || json.Unmarshal(x[2], &want) != nil {
+			t.Fatalf("bad case %s", x)
+		}
+		if got := schoolMatchKey(name, other); got != want {
+			t.Errorf("schoolMatchKey(%q, %v) = %q, TypeScript %q", name, other, got, want)
+		}
 	}
 }

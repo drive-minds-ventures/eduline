@@ -14,9 +14,33 @@ type Error struct {
 	Status  int    `json:"-"`
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
+	// Details are extra keys beside code and message, e.g. "missing": the fields to fill first.
+	Details map[string]any `json:"-"`
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
+
+func (e *Error) MarshalJSON() ([]byte, error) {
+	out := map[string]any{"code": e.Code}
+	for k, v := range e.Details {
+		out[k] = v
+	}
+	if e.Message != "" {
+		out["message"] = e.Message
+	}
+	return json.Marshal(out)
+}
+
+// With returns a copy of the error with an extra detail key.
+func (e *Error) With(key string, v any) *Error {
+	c := *e
+	c.Details = map[string]any{key: v}
+	for k, x := range e.Details {
+		c.Details[k] = x
+	}
+	c.Details[key] = v
+	return &c
+}
 
 func NewError(status int, code, msg string) *Error {
 	return &Error{Status: status, Code: code, Message: msg}
