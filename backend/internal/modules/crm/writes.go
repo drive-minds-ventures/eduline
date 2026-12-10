@@ -33,7 +33,7 @@ var (
 	errCantOpen   = httpx.NewError(http.StatusForbidden, "forbidden", "You can’t open this record.")
 	errWritesOff  = httpx.NewError(http.StatusServiceUnavailable, "writes_off", "Changes to Bitrix24 are switched off on this server.")
 	errFeeConfirm = httpx.NewError(http.StatusForbidden, "fee_confirm",
-		"Only accounting or a manager can confirm the fee. To go ahead before the student pays, use “Continue unpaid”.")
+		"Only accounting, a manager or the Seoul team can confirm the fee. To go ahead before the student pays, use “Continue unpaid”.")
 )
 
 type writeOpts struct {
@@ -140,9 +140,9 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		return nil, errCantEdit
 	}
 	kr := rules.KR.Deal
-	// D2 Korea: only accounting or a manager confirms the fee (4.2 → БАТАЛГААЖСАН); a consultant going ahead before
-	// the student pays uses /flow/deal/{id}/defer-fee, which leaves a reminder on the deal.
-	if et == 2 && str(it["stageId"]) == kr["FEE"] && stageID == kr["WON"] && persona.Role == RoleStaff && !o.allowUnpaid {
+	// D2 Korea: accounting, a manager or a Seoul consultant confirms the fee (4.2 → БАТАЛГААЖСАН); anyone else going
+	// ahead before the student pays uses /flow/deal/{id}/defer-fee, which leaves a reminder on the deal.
+	if et == 2 && str(it["stageId"]) == kr["FEE"] && stageID == kr["WON"] && !CanConfirmFee(persona) && !o.allowUnpaid {
 		return nil, errFeeConfirm
 	}
 

@@ -42,6 +42,11 @@ export const DEMO_STAFF: { id: number; name: string; last: string; email: string
   { id: 62, name: 'Дөлгөөн', last: 'А.', email: 'cc.manager@example.com', team: 'cc', role: 'manager' },
   { id: 71, name: 'Мишээл', last: 'Х.', email: 'docs@example.com', team: 'docs', role: 'staff' },
   { id: 72, name: 'Хулан', last: 'Я.', email: 'docs.manager@example.com', team: 'docs', role: 'manager' },
+  { id: 75, name: 'Номин', last: 'Ш.', email: 'fr@example.com', team: 'fr', role: 'staff' },
+  { id: 76, name: 'Эрдэнэбат', last: 'Ж.', email: 'fr.manager@example.com', team: 'fr', role: 'manager' },
+  { id: 63, name: 'Солонго', last: 'Б.', email: 'reception@example.com', team: 'deposit', role: 'staff' },
+  { id: 64, name: 'Ариунаа', last: 'Г.', email: 'reception.manager@example.com', team: 'deposit', role: 'manager' },
+  { id: 91, name: 'Батбаяр', last: 'Д.', email: 'exec.director@example.com', team: 'mgmt', role: 'manager' },
   { id: 81, name: 'Баясгалан', last: 'Ч.', email: 'kt@example.com', team: 'kt', role: 'staff' },
   { id: 82, name: 'Төгс', last: 'У.', email: 'kt.manager@example.com', team: 'kt', role: 'manager' },
 ];
@@ -293,6 +298,8 @@ export class FakeBitrix {
       [mn, 21, 1046, 'DT1046_25:FAIL'], [mn, 22, 1046, 'DT1046_25:UC_4RXEOX'], [mn, 23, 1046, 'DT1046_31:FAIL'], [mn, 21, 2, 'C7:UC_1AJE9D'], [mn, 22, 2, 'C7:UC_V03C74'],
       [kr, 31, 1050, 'DT1050_27:FAIL'], [kr, 32, 1050, 'DT1050_35:FAIL'], [kr, 33, 2, 'C9:UC_3PNRTD'],
     ] as const) this.student(t, owner, et, stageId, [], owner);
+    // Back in Mongolia a while ago, collateral still held: reception's release queue (process map CP-014-02)
+    for (const [i, owner] of [11, 12, 13, 11, 12].entries()) this.student(d4, owner, 1042, 'DT1042_43:FAIL', [], 10 + i, { movedMs: (4 + i * 3) * DAY });
   }
 
   private pipe(et: number, cat: number) { return SNAPSHOT.pipelines.find((p) => p.entityTypeId === et && p.categoryId === cat); }

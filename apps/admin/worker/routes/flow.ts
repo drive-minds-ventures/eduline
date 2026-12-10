@@ -11,7 +11,7 @@ import { userToken } from '../bitrix/oauth';
 import { refOf, writeRecord, timelineComment, bump, attachContacts, BASE_SELECT } from '../records';
 import { listOptions } from '../lists';
 import { logAction } from '../log';
-import { canEdit, canRead, scopesFor, sensitiveGroupsFor, isManager, type Persona } from '../../shared/perms';
+import { canConfirmFee, canEdit, canRead, scopesFor, sensitiveGroupsFor, type Persona } from '../../shared/perms';
 import { stageOf, type Portal } from '../../shared/portal';
 import {
   KR, KR_SPA, F, ITEM, MN_DROPPED, MN_DONE, DEAL_SLOTS, ONLINE_DONE, SCHOOL_FIELD, OTHER_NAME, cleanPrefs, isKrDeal, beforeSubmit, isOpen27,
@@ -195,7 +195,7 @@ async function startPaidEmail(c: Context<AppEnv>, dealId: number): Promise<boole
 flow.post('/deal/:id/fee-paid', async (c) => {
   const id = Number(c.req.param('id'));
   const persona = c.get('persona');
-  if (!(isManager(persona) || persona.role === 'accountant')) throw new BitrixError('forbidden', 'Only accounting or a manager can confirm a payment.', 403);
+  if (!canConfirmFee(persona)) throw new BitrixError('forbidden', 'Only accounting, a manager or the Seoul team can confirm a payment.', 403);
   const { item, ref } = await krDeal(c, id);
   if (!canRead(persona, ref)) throw new BitrixError('forbidden', 'You can’t open this record.', 403);
   const b = await c.req.json<{ date?: string }>().catch(() => ({} as { date?: string }));

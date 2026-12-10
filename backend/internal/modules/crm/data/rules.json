@@ -377,6 +377,137 @@
       "note": "Stages follow the 3 Dec 2026 Bitrix24 export and its triggers."
     },
     {
+      "id": "fr",
+      "name": {
+        "mn": "Гадаад харилцаа",
+        "en": "Foreign relations",
+        "ko": "대외협력"
+      },
+      "kind": "queue",
+      "workspace": "schools",
+      "scopes": [
+        {
+          "entityTypeId": 1042,
+          "categoryId": 19,
+          "access": "edit",
+          "stages": [
+            "DT1042_19:PREPARATION",
+            "DT1042_19:CLIENT",
+            "DT1042_19:UC_T9JOE9",
+            "DT1042_19:UC_SA20MK",
+            "DT1042_19:UC_0CK6X6",
+            "DT1042_19:UC_C8L9ZE"
+          ]
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 41,
+          "access": "edit",
+          "stages": [
+            "DT1042_41:NEW"
+          ]
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 43,
+          "access": "edit"
+        }
+      ],
+      "sensitive": [
+        "identity",
+        "financial",
+        "credentials",
+        "immigration"
+      ],
+      "roles": [
+        "staff",
+        "manager"
+      ],
+      "note": "D4 foreign-relations specialist (process maps CP-011..016)."
+    },
+    {
+      "id": "deposit",
+      "name": {
+        "mn": "Барьцаа (ресепшн)",
+        "en": "Collateral (reception)",
+        "ko": "담보 (리셉션)"
+      },
+      "kind": "queue",
+      "workspace": "collateral",
+      "scopes": [
+        {
+          "entityTypeId": 1042,
+          "categoryId": 43,
+          "access": "edit",
+          "stages": [
+            "DT1042_43:FAIL"
+          ]
+        }
+      ],
+      "sensitive": [
+        "identity"
+      ],
+      "roles": [
+        "staff",
+        "manager"
+      ],
+      "note": "Receptionist: collateral release (process map CP-014-02)."
+    },
+    {
+      "id": "mgmt",
+      "name": {
+        "mn": "Удирдлага",
+        "en": "Directors",
+        "ko": "경영진"
+      },
+      "kind": "queue",
+      "workspace": "approvals",
+      "scopes": [
+        {
+          "entityTypeId": 1046,
+          "categoryId": 25,
+          "access": "read",
+          "stages": [
+            "DT1046_25:UC_67QD00"
+          ]
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 41,
+          "access": "edit",
+          "stages": [
+            "DT1042_41:NEW"
+          ]
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 43,
+          "access": "edit",
+          "stages": [
+            "DT1042_43:UC_95DQXS"
+          ]
+        },
+        {
+          "entityTypeId": 1042,
+          "categoryId": 43,
+          "access": "read",
+          "stages": [
+            "DT1042_43:UC_11GMBR"
+          ]
+        }
+      ],
+      "sensitive": [
+        "identity",
+        "financial",
+        "credentials",
+        "immigration"
+      ],
+      "roles": [
+        "manager"
+      ],
+      "note": "General, executive and Seoul branch directors (process maps CP-002, CP-015, CP-016)."
+    },
+    {
       "id": "kt",
       "name": {
         "mn": "KT утас",

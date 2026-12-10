@@ -19,7 +19,7 @@ export interface Scope {
 export type SensitiveGroup = 'identity' | 'financial' | 'credentials' | 'immigration';
 
 /** What a team's home screen is built around. */
-export type Workspace = 'consultant' | 'intake' | 'payments' | 'documents' | 'phones';
+export type Workspace = 'consultant' | 'intake' | 'payments' | 'documents' | 'phones' | 'schools' | 'collateral' | 'approvals';
 
 export interface Team {
   id: string;
@@ -146,6 +146,61 @@ export const TEAMS: Team[] = [
     roles: ['staff', 'manager'],
     // 1046/25 1.3 ШУУДАНД ИЛГЭЭСЭН is not a queue: a robot moves the item straight on to 1.4 (and tasks user 1233).
     note: 'Stages follow the 3 Dec 2026 Bitrix24 export and its triggers.',
+  },
+  {
+    // CP-011..016 (to-be process maps, 10 Dec 2026): the D4 foreign-relations specialist orders invitations, sends each
+    // school's documents, enters interview dates and results, tuition and dorm invoices, the pick-up list, and the
+    // students' grades, attendance and news once they are in Korea.
+    id: 'fr',
+    name: { mn: 'Гадаад харилцаа', en: 'Foreign relations', ko: '대외협력' },
+    kind: 'queue',
+    workspace: 'schools',
+    scopes: [
+      ...sp(SP.D4, [19], 'edit', [
+        'DT1042_19:PREPARATION', // 1.2 online registration / invitation order: send the school's documents (CP-011)
+        'DT1042_19:CLIENT',      // 1.3 interview: date, translate, notes (CP-012)
+        'DT1042_19:UC_T9JOE9',   // 1.4 school result (CP-012)
+        'DT1042_19:UC_SA20MK',   // 1.5 tuition: the school's invoice and login (triggers 23, 47; CP-013)
+        'DT1042_19:UC_0CK6X6',   // 1.7 dorm list to the school (CP-012-01)
+        'DT1042_19:UC_C8L9ZE',   // 1.9 dorm invoice (CP-013)
+      ]),
+      ...sp(SP.D4, [41], 'edit', ['DT1042_41:NEW']), // 3.3 pick-up list and "picked up" (CP-015)
+      ...sp(SP.D4, [43]),                              // in Korea: grades, attendance, status (CP-016)
+    ],
+    sensitive: ['identity', 'financial', 'credentials', 'immigration'],
+    roles: ['staff', 'manager'],
+    note: 'D4 foreign-relations specialist (process maps CP-011..016).',
+  },
+  {
+    // CP-014-02/04/05: reception releases the property collateral once the student is back in Mongolia (or has a
+    // residence card), and keeps the originals. Bitrix24 has no collateral stages besides 4. СОЛОНГОСТ БАЙГАА's
+    // "МОНГОЛД ИРСЭН" (status field, trigger 167) and "ҮЛ ХӨДЛӨХ ХӨРӨНГӨ СУЛЛАСАН".
+    id: 'deposit',
+    name: { mn: 'Барьцаа (ресепшн)', en: 'Collateral (reception)', ko: '담보 (리셉션)' },
+    kind: 'queue',
+    workspace: 'collateral',
+    scopes: [...sp(SP.D4, [43], 'edit', ['DT1042_43:FAIL'])],
+    sensitive: ['identity'],
+    roles: ['staff', 'manager'],
+    note: 'Receptionist: collateral release (process map CP-014-02).',
+  },
+  {
+    // The directors' own steps in the process maps: the general director pays application fees (CP-002) and arranges
+    // the pick-up drivers (CP-015); the executive director handles students at risk of overstaying (CP-016).
+    // Refund and cancellation approvals (CP-014-01, CP-017, CP-023, CP-006-01) have no Bitrix24 stage yet.
+    id: 'mgmt',
+    name: { mn: 'Удирдлага', en: 'Directors', ko: '경영진' },
+    kind: 'queue',
+    workspace: 'approvals',
+    scopes: [
+      ...sp(SP.D2_MN, [25], 'read', ['DT1046_25:UC_67QD00']),          // 1.2.2 online registration: application fee to pay
+      ...sp(SP.D4, [41], 'edit', ['DT1042_41:NEW']),                   // 3.3 pick-up: driver arranged → "Солонгос явсан"
+      ...sp(SP.D4, [43], 'edit', ['DT1042_43:UC_95DQXS']),             // "Анхаарах шаардлагатай": contact the family
+      ...sp(SP.D4, [43], 'read', ['DT1042_43:UC_11GMBR']),             // ХАРЛАСАН: overstayed (legal follow-up)
+    ],
+    sensitive: ['identity', 'financial', 'credentials', 'immigration'],
+    roles: ['manager'],
+    note: 'General, executive and Seoul branch directors (process maps CP-002, CP-015, CP-016).',
   },
   {
     id: 'kt',

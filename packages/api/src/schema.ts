@@ -5563,7 +5563,7 @@ export interface components {
             role: "admin" | "consultant" | "editor" | "viewer";
             /** @enum {string} */
             dashboardRole: "staff" | "accountant" | "manager" | "admin";
-            teams: ("cc" | "d2mn" | "d2kr" | "d4mn" | "surgalt" | "acc_mn" | "acc_kr" | "docs" | "kt")[];
+            teams: ("cc" | "d2mn" | "d2kr" | "d4mn" | "surgalt" | "acc_mn" | "acc_kr" | "docs" | "fr" | "deposit" | "mgmt" | "kt")[];
             bitrixUserId: number | null;
             /** @enum {string|null} */
             lang: "mn" | "en" | "ko" | null;
@@ -5581,7 +5581,7 @@ export interface components {
             role?: "admin" | "consultant" | "editor" | "viewer";
             /** @enum {string} */
             dashboardRole?: "staff" | "accountant" | "manager" | "admin";
-            teams?: ("cc" | "d2mn" | "d2kr" | "d4mn" | "surgalt" | "acc_mn" | "acc_kr" | "docs" | "kt")[];
+            teams?: ("cc" | "d2mn" | "d2kr" | "d4mn" | "surgalt" | "acc_mn" | "acc_kr" | "docs" | "fr" | "deposit" | "mgmt" | "kt")[];
             bitrixUserId?: number;
             /**
              * @description empty string clears it

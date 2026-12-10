@@ -90,6 +90,11 @@ export function sensitiveGroupsFor(p: Persona): SensitiveGroup[] {
 }
 
 export const isManager = (p: Persona) => p.role === 'manager' || p.role === 'admin';
+/**
+ * Who may confirm a Seoul (D2 Korea) registration fee: accounting and managers, and (process map CP-006 to-be) the
+ * Seoul consultants themselves, who check the receipt the student sends.
+ */
+export const canConfirmFee = (p: Persona) => isManager(p) || p.role === 'accountant' || p.teams.includes('d2kr');
 export const isAdmin = (p: Persona) => p.role === 'admin';
 /** A consultant who only sees their own students. */
 export const ownOnly = (p: Persona, t?: Team) => !!t && t.kind === 'consultant' && !isManager(p);

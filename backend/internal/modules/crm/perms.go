@@ -36,6 +36,13 @@ func pipeKey(et, cat int) [2]int { return [2]int{et, cat} }
 func IsManager(p Persona) bool { return p.Role == RoleManager || p.Role == RoleAdmin }
 func IsAdmin(p Persona) bool   { return p.Role == RoleAdmin }
 
+// CanConfirmFee: who may confirm a Seoul (D2 Korea) registration fee. Accounting and managers, and (process map
+// CP-006 to-be) the Seoul consultants, who check the receipt the student sends. Mirrors canConfirmFee in
+// apps/admin/shared/perms.ts.
+func CanConfirmFee(p Persona) bool {
+	return IsManager(p) || p.Role == RoleAccountant || slices.Contains(p.Teams, "d2kr")
+}
+
 // teamScopes is a team's pipelines as this person may use them: consultants get only their own records.
 func teamScopes(p Persona, t *Team) []Scope {
 	own := p.Role != RoleAdmin && p.Role != RoleManager && t.Kind == "consultant"

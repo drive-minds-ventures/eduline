@@ -452,6 +452,9 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
     documents: { title: ux.docsTitle, lead: ux.docsLead, list: t.listDocuments },
     phones: { title: t.phonesTitle, lead: t.phonesLead, list: t.listPhones },
     intake: { title: t.intakeTitle, lead: t.intakeLead, list: t.listIntake },
+    schools: { title: t.schoolsTitle, lead: t.schoolsLead, list: t.listSchools },
+    collateral: { title: t.collateralTitle, lead: t.collateralLead, list: t.listCollateral },
+    approvals: { title: t.approvalsTitle, lead: t.approvalsLead, list: t.listApprovals },
     consultant: { title: '', lead: '', list: '' },
   }[ws];
   const enumLabel = (r: Row, code: string) => {
@@ -522,6 +525,11 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       const won = pipe.stages.find((s) => s.semantics === 'success')!;
       const lost = pipe.stages.find((s) => s.semantics === 'failure');
       return <div className="row-actions">{lost && <QuickMove r={r} stageId={lost.id} label={t.markUnpaid} tone="danger" />}<StepMove r={r} stageId={won.id} label={t.markPaid} /></div>;
+    }
+    // Collateral: a student back in Mongolia leaves 4. СОЛОНГОСТ БАЙГАА at "ҮЛ ХӨДЛӨХ ХӨРӨНГӨ СУЛЛАСАН" (process map CP-014-02)
+    if (ws === 'collateral') {
+      const released = pipe.stages.find((s) => s.semantics === 'success');
+      return released ? <StepMove r={r} stageId={released.id} label={t.releaseCollateral} /> : undefined;
     }
     const next = nextStage(pipe, r.stageId);
     if (!next) return undefined;

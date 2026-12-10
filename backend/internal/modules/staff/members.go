@@ -21,7 +21,7 @@ import (
 
 // Teams and DashboardRoles mirror apps/admin/shared/teams.ts (TEAMS ids, ROLES).
 var (
-	Teams          = []string{"cc", "d2mn", "d2kr", "d4mn", "surgalt", "acc_mn", "acc_kr", "docs", "kt"}
+	Teams          = []string{"cc", "d2mn", "d2kr", "d4mn", "surgalt", "acc_mn", "acc_kr", "docs", "fr", "deposit", "mgmt", "kt"}
 	DashboardRoles = []string{"staff", "accountant", "manager", "admin"}
 	AppRoles       = []string{string(auth.RoleAdmin), string(auth.RoleConsultant), string(auth.RoleEditor), string(auth.RoleViewer)}
 	Langs          = []string{"mn", "en", "ko"}

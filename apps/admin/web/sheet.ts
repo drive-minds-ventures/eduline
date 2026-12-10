@@ -90,7 +90,10 @@ export function presetsFor(team: Team, portal: Portal | undefined, datasets: Dat
       const st = pipe.stages.find((x) => x.id === id);
       if (!st || out.some((p) => p.id === `q-${id}`)) continue;
       const name = nice(st.name);
-      out.push({ id: `q-${id}`, icon: 'inbox', kind: 'hand', phase: phaseOf(s.entityTypeId), group: nice(pipe.name), color: stageColor(st.color), name: l(name, name, name), dataset: String(s.entityTypeId), filters: [{ field: 'STAGE', op: 'is', value: [id] }], columns: cols, sort: { key: 'DAYS_IN_STAGE', dir: -1 } });
+      // A stage the team only watches (read) lives in the read-only dataset ("1042:ro"), unless the person is an admin
+      const ds = datasets.filter((d) => d.entityTypeId === s.entityTypeId && d.categoryIds.includes(s.categoryId));
+      const dataset = (ds.find((d) => d.readOnly === (s.access === 'read')) || ds[0])?.id || String(s.entityTypeId);
+      out.push({ id: `q-${id}`, icon: 'inbox', kind: 'hand', phase: phaseOf(s.entityTypeId), group: nice(pipe.name), color: stageColor(st.color), name: l(name, name, name), dataset, filters: [{ field: 'STAGE', op: 'is', value: [id] }], columns: cols, sort: { key: 'DAYS_IN_STAGE', dir: -1 } });
     }
   }
   const first = out[0]?.dataset || '2';

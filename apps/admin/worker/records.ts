@@ -4,7 +4,7 @@ import { otherChecker } from './lists';
 import { otherNamesMissing, OTHER_SCHOOL_NAME } from '../shared/fieldmeta';
 import { bx, batch, BitrixError, isDemo } from './bitrix/client';
 import { userToken } from './bitrix/oauth';
-import { canEdit, canRead, scopesFor, sensitiveGroupsFor, teamScopes, type Persona, type RecordRef } from '../shared/perms';
+import { canConfirmFee, canEdit, canRead, scopesFor, sensitiveGroupsFor, teamScopes, type Persona, type RecordRef } from '../shared/perms';
 import { TEAMS, SP, type Scope } from '../shared/teams';
 import { sensitiveGroup } from '../shared/sensitive';
 import {
@@ -300,10 +300,10 @@ export async function writeRecord(c: Context<AppEnv>, portal: Portal, et: number
   const { item } = await bx<{ item: any }>(env, 'crm.item.get', { entityTypeId: et, id, useOriginalUfNames: 'Y' });
   const ref = refOf(et, item);
   if (!canEdit(persona, ref)) throw new BitrixError('forbidden', 'You can view this record but not change it.', 403);
-  // D2 Korea: only accounting or a manager confirms the fee (4.2 → БАТАЛГААЖСАН); a consultant who goes ahead
-  // before the student pays uses /api/flow/deal/:id/defer-fee, which leaves a reminder on the deal.
-  if (et === 2 && item.stageId === KR.FEE && stageId === KR.WON && persona.role === 'staff' && !opts.allowUnpaid) {
-    throw new BitrixError('fee_confirm', 'Only accounting or a manager can confirm the fee. To go ahead before the student pays, use “Continue unpaid”.', 403);
+  // D2 Korea: accounting, a manager or a Seoul consultant confirms the fee (4.2 → БАТАЛГААЖСАН); anyone else who goes
+  // ahead before the student pays uses /api/flow/deal/:id/defer-fee, which leaves a reminder on the deal.
+  if (et === 2 && item.stageId === KR.FEE && stageId === KR.WON && !canConfirmFee(persona) && !opts.allowUnpaid) {
+    throw new BitrixError('fee_confirm', 'Only accounting, a manager or the Seoul team can confirm the fee. To go ahead before the student pays, use “Continue unpaid”.', 403);
   }
 
   const { fields, bad } = toItemFields(portal, persona, et, input);

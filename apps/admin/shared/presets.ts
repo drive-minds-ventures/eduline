@@ -143,7 +143,7 @@ export const PRESETS: Record<string, Preset[]> = {
 };
 
 /** Queue teams get one view per stage group plus "waiting longest", built from their scopes on screen. */
-export const QUEUE_TEAMS = ['acc_mn', 'acc_kr', 'docs', 'kt'];
+export const QUEUE_TEAMS = ['acc_mn', 'acc_kr', 'docs', 'fr', 'deposit', 'mgmt', 'kt'];
 
 // =====================================================================================
 // Lists to hand to someone else: an embassy, a university, the Seoul team, the accountant.

@@ -484,7 +484,7 @@ func (m *Module) startPaidEmail(ctx context.Context, dealID int64) bool {
 		"DOCUMENT_ID": []string{"crm", "CCrmDocumentDeal", fmt.Sprintf("DEAL_%d", dealID)}}, nil) == nil
 }
 
-// POST /admin/v1/crm/flow/deal/{id}/fee-paid  {date?}: accounting or a manager confirms the fee. A deal waiting at
+// POST /admin/v1/crm/flow/deal/{id}/fee-paid  {date?}: accounting, a manager or a Seoul consultant confirms the fee. A deal waiting at
 // 4.2 is confirmed (the stage robot sends the e-mail); a deal that went ahead unpaid gets the fee date and the
 // "payment confirmed" e-mail, and loses its reminder.
 func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
@@ -494,8 +494,8 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	persona, a := personaFrom(ctx), actualFrom(ctx)
-	if !IsManager(persona) && persona.Role != RoleAccountant {
-		return httpx.NewError(http.StatusForbidden, "forbidden", "Only accounting or a manager can confirm a payment.")
+	if !CanConfirmFee(persona) {
+		return httpx.NewError(http.StatusForbidden, "forbidden", "Only accounting, a manager or the Seoul team can confirm a payment.")
 	}
 	it, ref, err := m.krDeal(ctx, id)
 	if err != nil {
