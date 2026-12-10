@@ -3,13 +3,13 @@ import { Bell, BookOpen, Building2, GraduationCap, Heart, Search, type LucideIco
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { useAcademyCourses, useLanguageSchools, useUniversities } from '@/data/hooks';
+import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { findProgram, useUniversityDataVersion } from '@/data/universityData';
 import { goToProgram, goToUniversity, uniTint } from '@/features/universities/components';
 import { admission, fmtDate, levelLabel, programName, regionLabel, topikShort } from '@/features/universities/logic';
 import { goBack } from '@/features/navigation';
 import { goToSchool, openIntakeLabel } from '@/features/languageSchools/logic';
-import { goToCourse } from '@/features/academy/logic';
+import { useTrainingCourses } from '@/features/training/api';
 import { useSaved, useSavedIds, type SavedKind } from '@/state/saved';
 import { useSession } from '@/state/session';
 import { palette, radius } from '@/theme';
@@ -125,7 +125,7 @@ function SavedRow({ row: r, divider }: { row: Row; divider: boolean }) {
 function useSavedRows() {
   useUniversityDataVersion(); // findProgram reads programme pages as they load
   const { data: unis } = useUniversities();
-  const { data: courses } = useAcademyCourses();
+  const { courses } = useTrainingCourses();
   const { data: schools } = useLanguageSchools();
   const uniIds = useSavedIds('university');
   const programIds = useSavedIds('program');
@@ -180,12 +180,12 @@ function useSavedRows() {
         kind: 'course' as const,
         id,
         title: c.title,
-        meta: `${c.location} · ${c.times}`,
-        tag: { label: `${c.seatsLeft} сул суудал`, tone: c.seatsLeft <= 3 ? ('warning' as const) : ('success' as const) },
+        meta: `${c.stepCount} бүлэг · ${c.openClassCount} нээлттэй анги`,
+        tag: c.levelCode ? { label: c.levelCode, tone: 'info' as const } : undefined,
         icon: BookOpen,
-        tint: c.tint,
+        tint: palette.eggshell,
         fg: palette.navy,
-        onPress: () => router.push(goToCourse(c.id)),
+        onPress: () => router.push({ pathname: '/training/register', params: { courseId: c.id } }),
       },
     ];
   });
