@@ -1,16 +1,18 @@
 import { router } from 'expo-router';
+import { Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { demoAccounts } from '@/data/mock/users';
+import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import { useSession } from '@/state/session';
 import { colors, groupThemes, palette, radius } from '@/theme';
-import { Avatar, Button, Logo, Mascot, Screen, Text, TextField } from '@/ui';
+import { Avatar, Button, IconTile, Logo, Mascot, Screen, Text, TextField } from '@/ui';
 
 /** M04 — Нэвтрэх (email + password via the Eduline API while there is no SMS), plus a demo-profile picker (not in the mockup) for quick switching during demos. */
 export default function LoginScreen() {
   const signIn = useSession((s) => s.signIn);
   const signInDemo = useSession((s) => s.signInDemo);
+  const signInDemoGuardian = useSession((s) => s.signInDemoGuardian);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
@@ -21,7 +23,7 @@ export default function LoginScreen() {
     if (demoBusy) return;
     setDemoBusy(userId);
     setError(undefined);
-    const message = await signInDemo(userId);
+    const message = userId === 'guardian' ? await signInDemoGuardian() : await signInDemo(userId);
     // On success the (auth) layout redirects home.
     setDemoBusy(undefined);
     if (message) setError(message);
@@ -127,6 +129,23 @@ export default function LoginScreen() {
             </Pressable>
           ))}
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Эцэг эхийн демо профайлаар нэвтрэх"
+          accessibilityState={{ busy: demoBusy === 'guardian', disabled: !!demoBusy }}
+          disabled={!!demoBusy}
+          onPress={() => pickDemo('guardian')}
+          style={({ pressed }) => [styles.guardianCard, (pressed || demoBusy === 'guardian') && { opacity: 0.6 }]}>
+          <IconTile icon={Users} size={40} radius={20} bg={palette.white} fg={palette.navy} iconSize={20} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="smallStrong" color="primary">
+              {demoGuardian.label}
+            </Text>
+            <Text variant="small" color="textMuted" style={{ fontSize: 11 }} numberOfLines={1}>
+              {demoGuardian.name} · test Тэмүүлэнгийн ээж
+            </Text>
+          </View>
+        </Pressable>
       </View>
     </Screen>
   );
@@ -146,5 +165,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   demo: { gap: 10, paddingTop: 4, borderTopWidth: 1, borderTopColor: colors.border, marginTop: 4 },
+  guardianCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: radius.card,
+    backgroundColor: palette.blueSoft,
+  },
   demoCard: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 6, borderRadius: radius.card },
 });

@@ -1,4 +1,4 @@
-import type { Profile, Tokens } from '@eduline/api';
+import type { GuardianChild, Profile, Tokens } from '@eduline/api';
 
 import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
 import { api, ApiError } from '@/lib/api';
@@ -53,11 +53,32 @@ function toUser(p: Profile & { group: Group }): User {
   };
 }
 
-/** Loads the signed-in student. Null = no session, or an account without a finished sign-up (no group). */
-export async function loadCurrentStudent(): Promise<User | null> {
+/** A parent or guardian (Module 2): read-only, sees their linked children and what the children see. */
+export type Guardian = {
+  id: string;
+  email: string;
+  children: GuardianChild[];
+};
+
+/** Who is signed in: a student, a guardian, or nobody (no session, or a sign-up that isn't finished). */
+export type Account = { user: User; guardian?: undefined } | { guardian: Guardian; user?: undefined } | null;
+
+async function loadGuardian(me: Profile): Promise<Guardian> {
+  const { items } = await api<{ items: GuardianChild[] }>('/v1/guardian/children');
+  return { id: me.id, email: me.email ?? '', children: items };
+}
+
+/** Loads the signed-in account. A student without a group yet counts as not signed in. */
+export async function loadCurrentAccount(): Promise<Account> {
   if (!(await hasSession())) return null;
   const me = await api<Profile>('/v1/me');
-  return me.hasProfile && me.group ? toUser({ ...me, group: me.group }) : null;
+  if (me.kind === 'guardian') return { guardian: await loadGuardian(me) };
+  return me.hasProfile && me.group ? { user: toUser({ ...me, group: me.group }) } : null;
+}
+
+/** Loads the signed-in student. Null = no session, a guardian, or an account without a finished sign-up. */
+export async function loadCurrentStudent(): Promise<User | null> {
+  return (await loadCurrentAccount())?.user ?? null;
 }
 
 function authMessage(e: unknown) {
@@ -79,6 +100,7 @@ function authMessage(e: unknown) {
 }
 
 export type Result = { user: User; error?: undefined } | { user?: undefined; error: string };
+export type SignInResult = { account: NonNullable<Account>; error?: undefined } | { account?: undefined; error: string };
 
 /**
  * Creates the account, then the student profile. The API links the profile to a Bitrix24 contact + deal
@@ -115,7 +137,8 @@ export async function registerStudent(reg: Registration): Promise<Result> {
   }
 }
 
-export async function signInStudent(email: string, password: string): Promise<Result> {
+/** Signs in a student or a guardian. */
+export async function signIn(email: string, password: string): Promise<SignInResult> {
   try {
     const tokens = await api<Tokens>('/v1/auth/login', {
       method: 'POST',
@@ -123,12 +146,12 @@ export async function signInStudent(email: string, password: string): Promise<Re
       body: { email: email.trim(), password },
     });
     await setTokens(tokens);
-    const user = await loadCurrentStudent();
-    if (!user) {
+    const account = await loadCurrentAccount();
+    if (!account) {
       await signOut();
       return { error: 'Бүртгэл бүрэн биш байна. Дахин бүртгүүлнэ үү.' };
     }
-    return { user };
+    return { account };
   } catch (e) {
     return { error: authMessage(e) };
   }
