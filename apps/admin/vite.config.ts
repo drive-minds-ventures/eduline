@@ -1,21 +1,24 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // The staff dashboard. The Go API serves the built app at /admin (backend/Dockerfile copies dist/ in);
-// `npm run dev` serves it on :8082 with hot reload and passes the API's paths to API_URL.
-const api = process.env.API_URL || 'http://localhost:8080';
-
-export default defineConfig({
-  root: '.',
-  base: '/admin/',
-  plugins: [react()],
-  // The shared API package (packages/api). Only its types are used today, so nothing from it reaches the bundle.
-  resolve: { alias: { '@eduline/api': fileURLToPath(new URL('../../packages/api/src/types.ts', import.meta.url)) } },
-  build: { outDir: 'dist', sourcemap: false },
-  // 8082: the student app's web build uses 8081 and the Go API 8080 (see the repo README)
-  server: {
-    port: 8082,
-    proxy: { '/admin/v1': { target: api, ws: true }, '/v1': api },
-  },
+// `npm run dev` serves it on :8082 with hot reload and passes the API's paths to API_URL: from the shell,
+// else apps/admin/.env (gitignored, never in the Docker image), else the local Go API.
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), '');
+  const api = env.API_URL || 'http://localhost:8080';
+  return {
+    root: '.',
+    base: '/admin/',
+    plugins: [react()],
+    // The shared API package (packages/api). Only its types are used today, so nothing from it reaches the bundle.
+    resolve: { alias: { '@eduline/api': fileURLToPath(new URL('../../packages/api/src/types.ts', import.meta.url)) } },
+    build: { outDir: 'dist', sourcemap: false },
+    // 8082: the student app's web build uses 8081 and the Go API 8080 (see the repo README)
+    server: {
+      port: 8082,
+      proxy: { '/admin/v1': { target: api, ws: true }, '/v1': api },
+    },
+  };
 });
