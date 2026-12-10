@@ -21,7 +21,7 @@ export default function TrainingAttendanceScreen() {
 
   return (
     <Screen
-      header={<ScreenHeader title="Ирцийн түүх" onBack={() => goBack('/training')} />}
+      header={<ScreenHeader title="Ирцийн түүх" onBack={() => goBack('/choose')} />}
       onRefresh={refresh}
       refreshing={refreshing}>
       {data && <AttendanceSummaryRow summary={data.summary} />}

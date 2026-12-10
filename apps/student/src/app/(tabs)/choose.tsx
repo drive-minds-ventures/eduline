@@ -12,7 +12,7 @@ import { useSession } from '@/state/session';
 export default function ChooseScreen() {
   const user = useSession((s) => s.user);
   if (!user) return null;
-  if (user.group === 'academy') return <AcademyProgramsScreen user={user} />;
+  if (user.group === 'academy') return <AcademyProgramsScreen />;
   if (user.group === 'language') return <LanguageSchoolsScreen user={user} />;
   return <UniversitiesScreen user={user} />;
 }

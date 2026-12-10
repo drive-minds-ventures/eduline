@@ -3,16 +3,17 @@ import { Building2, Calendar, ChartColumn, ChevronRight, Clock, Newspaper, Smart
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useAcademyCourses, useLanguageSchools, useUniversities } from '@/data/hooks';
+import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { useFeed } from '@/features/news/api';
 import { formatDate, kindMeta } from '@/features/news/components';
 import { koreanCities } from '@/data/mock/languageSchools';
 import type { User } from '@/data/types';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
+import { useTrainingCourses, useTrainingMe } from '@/features/training/api';
 import { UniversityMiniCard } from '@/features/universities/components';
 import { admission, fmtDate, homePicks } from '@/features/universities/logic';
 import { mascots, palette, radius, screen } from '@/theme';
-import { Card, Chip, Icon, IconTile, JourneyStepper, QuickActions, QuickActionTile, SectionHeader, Tag, Text } from '@/ui';
+import { Card, Chip, Icon, IconTile, JourneyStepper, QuickActions, QuickActionTile, SectionHeader, Tag, Text, type TagTone } from '@/ui';
 
 import { openSoon } from './navigation';
 
@@ -148,51 +149,83 @@ function KtBanner() {
 
 /* ───────────── Academy (M09) ───────────── */
 
-export function AcademySections({ user }: { user: User }) {
-  const { data: courses } = useAcademyCourses();
+const accessStateMeta: Record<string, { label: string; tone: TagTone; tint: string }> = {
+  enrolled: { label: 'Суралцаж буй', tone: 'primary', tint: palette.blueSoft },
+  eligible: { label: 'Нээлттэй', tone: 'success', tint: palette.greenSoft },
+  completed: { label: 'Дууссан', tone: 'info', tint: palette.greenSoft },
+  locked: { label: 'Түгжээтэй', tone: 'neutral', tint: palette.eggshell },
+};
+
+export function AcademySections({ user: _user }: { user: User }) {
+  const { courses } = useTrainingCourses();
+  const { data: me } = useTrainingMe();
+  const eligibleCode = me?.eligibility.eligibleLevelCode;
+  const hasOpenAssessment =
+    me?.latestAssessment?.status === 'requested' || me?.latestAssessment?.status === 'scheduled';
+
+  const bannerTitle = eligibleCode
+    ? `${eligibleCode} түвшин нээлттэй байна`
+    : hasOpenAssessment
+      ? 'Түвшин тогтоох хүсэлт илгээгдсэн'
+      : 'Түвшин тогтоох шалгалт';
+  const bannerBody = eligibleCode
+    ? 'Өөрт тохирох хичээлийн хуваарьтай ангиа сонгож бүртгүүлээрэй.'
+    : hasOpenAssessment
+      ? 'Багш цаг эсвэл онлайн шалгалтын холбоос товлосны дараа энд харагдана.'
+      : 'Багштай танхимаар уулзах эсвэл онлайн шалгалт өгч түвшнээ тогтоолгоорой.';
+
   return (
     <>
       <View style={{ gap: 12 }}>
         <SectionHeader
-          title="Eduline академийн хөтөлбөр"
-          subtitle="Улаанбаатар дахь сургалтын төв"
+          title="Солонгос хэлний хөтөлбөр"
+          subtitle="Нэгдсэн сурах бичгийн дараалсан түвшнүүд"
           action="Бүгд"
           onAction={() => router.navigate('/choose')}
         />
         <Carousel>
-          {courses.map((c) => (
-            <Card key={c.id} padding={0} onPress={() => router.push({ pathname: '/academy/[id]', params: { id: c.id } })} style={styles.courseCard} accessibilityLabel={c.title}>
-              <View style={[styles.courseTop, { backgroundColor: c.tint }]}>
-                <Tag label={c.tag.label} tone={c.tag.tone} />
-              </View>
-              <View style={styles.cardBody}>
-                <Text variant="title" color="primary">
-                  {c.title}
-                </Text>
-                <Text variant="caption" color="textMuted">
-                  {c.subtitle}
-                </Text>
-                <Text variant="smallStrong" style={{ fontFamily: 'Inter_600SemiBold' }}>
-                  {c.schedule}
-                </Text>
-              </View>
-            </Card>
-          ))}
+          {courses.map((c) => {
+            const meta = accessStateMeta[c.accessState ?? 'locked'] ?? accessStateMeta.locked;
+            return (
+              <Card
+                key={c.id}
+                padding={0}
+                onPress={() => router.push({ pathname: '/training/register', params: { courseId: c.id } })}
+                style={styles.courseCard}
+                accessibilityLabel={c.title}>
+                <View style={[styles.courseTop, { backgroundColor: meta.tint }]}>
+                  <View style={styles.courseTopRow}>
+                    {c.levelCode && <Tag label={c.levelCode} tone="primary" size="sm" />}
+                    <Tag label={meta.label} tone={meta.tone} size="sm" />
+                  </View>
+                </View>
+                <View style={styles.cardBody}>
+                  <Text variant="title" color="primary" numberOfLines={2}>
+                    {c.title}
+                  </Text>
+                  <Text variant="caption" color="textMuted" numberOfLines={2}>
+                    {c.description || `${c.stepCount} үндсэн бүлэг`}
+                  </Text>
+                  <Text variant="smallStrong" style={{ fontFamily: 'Inter_600SemiBold' }}>
+                    {c.openClassCount > 0 ? `${c.openClassCount} нээлттэй анги` : `${c.stepCount} бүлэг`}
+                  </Text>
+                </View>
+              </Card>
+            );
+          })}
         </Carousel>
       </View>
 
       <PromoBanner
-        kicker="Үнэгүй"
+        kicker={eligibleCode ? 'Бүртгэл нээлттэй' : 'Алхам 1'}
         kickerColor={palette.eggshellText}
-        title="Түвшин тогтоох уулзалт"
-        body="20 минутын ярилцлагаар тохирох ангиа олоорой."
+        title={bannerTitle}
+        body={bannerBody}
         bodyColor={palette.eggshellTextDeep}
         tint={palette.eggshell}
-        onPress={() => openSoon('Уулзалт товлох')}
+        onPress={() => router.push('/training/register')}
         right={<IconTile icon={Calendar} size={44} bg={palette.navy} fg={palette.white} iconSize={20} />}
       />
-
-      <TopikTestBanner />
 
       <NewsRow />
     </>
@@ -298,7 +331,8 @@ const styles = StyleSheet.create({
   newsRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   promo: { borderRadius: radius.lgCard, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   courseCard: { width: 210, overflow: 'hidden' },
-  courseTop: { height: 86, padding: 10, alignItems: 'flex-start' },
+  courseTop: { height: 74, padding: 10, justifyContent: 'flex-start' },
+  courseTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   cardBody: { padding: 12, gap: 6 },
   schoolCard: { flexDirection: 'row', gap: 12 },
   schoolThumb: { width: 84, height: 84, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
