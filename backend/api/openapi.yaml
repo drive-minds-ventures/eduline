@@ -892,6 +892,16 @@ paths:
           description: Children
           content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/GuardianChild' } } } } } }
         '403': { description: guardian accounts only }
+  /v1/guardian/children/{studentID}/status:
+    get:
+      summary: A child's live application status, as the child sees it on /v1/application-status (guardian, read-only)
+      tags: [guardians]
+      parameters:
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Status, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationStatus' } } } }
+        '403': { description: guardian accounts only }
+        '404': { description: not one of the caller's active children }
   /v1/devices:
     put:
       summary: Register an Expo push token for the caller

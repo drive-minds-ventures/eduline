@@ -1,8 +1,8 @@
 import { router } from "expo-router";
-import { BookOpen, LogOut, Repeat } from "lucide-react-native";
+import { BookOpen, LogOut, Repeat, Users } from "lucide-react-native";
 import { View } from "react-native";
 
-import { demoAccounts } from "@/data/mock/users";
+import { demoAccounts, demoGuardian } from "@/data/mock/users";
 import { useSession } from "@/state/session";
 import { groupThemes } from "@/theme";
 import { Avatar, Card, ListRow, Screen, Tag, Text } from "@/ui";
@@ -14,6 +14,7 @@ import { Avatar, Card, ListRow, Screen, Tag, Text } from "@/ui";
 export default function ProfileScreen() {
   const user = useSession((s) => s.user);
   const signInDemo = useSession((s) => s.signInDemo);
+  const signInDemoGuardian = useSession((s) => s.signInDemoGuardian);
   const signOut = useSession((s) => s.signOut);
   if (!user) return null;
   const theme = groupThemes[user.group];
@@ -48,7 +49,7 @@ export default function ProfileScreen() {
           Демо профайл солих
         </Text>
         <Card padding={0}>
-          {demoAccounts.map((a, i) => {
+          {demoAccounts.map((a) => {
             const current = a.email === user.email;
             return (
               <ListRow
@@ -61,10 +62,17 @@ export default function ProfileScreen() {
                 }
                 chevron={!current}
                 onPress={current ? undefined : () => void signInDemo(a.user.id)}
-                divider={i < demoAccounts.length - 1}
+                divider
               />
             );
           })}
+          <ListRow
+            icon={Users}
+            title={`${demoGuardian.label} · ${demoGuardian.name}`}
+            subtitle="Хүүхдийнхээ явцыг харах (зөвхөн унших)"
+            onPress={() => void signInDemoGuardian()}
+            divider={false}
+          />
         </Card>
       </View>
 

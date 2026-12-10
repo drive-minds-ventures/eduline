@@ -3,6 +3,8 @@ import { router } from 'expo-router';
 import { MessageSquare, RefreshCw, UserRound } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
+import type { ApplicationStatus } from '@eduline/api';
+
 import type { User } from '@/data/types';
 import { palette } from '@/theme';
 import { Avatar, Button, Card, Divider, Icon, IconTile, ProgressSegments, Tag, Text, type TagTone } from '@/ui';
@@ -27,7 +29,25 @@ export function ApplicationStatusCard({ user }: { user: User }) {
   const mine = userId === user.id;
 
   if (!user.account) return null;
-  if (!mine || (!data && loading)) {
+  return <ApplicationStatusView data={mine ? data : null} error={mine && error} loading={!mine || loading} />;
+}
+
+/**
+ * The card itself, for any reader. `forGuardian` words it for a parent and drops the chat button
+ * (guardians have no chat).
+ */
+export function ApplicationStatusView({
+  data,
+  error,
+  loading,
+  forGuardian,
+}: {
+  data: ApplicationStatus | null;
+  error: boolean;
+  loading: boolean;
+  forGuardian?: boolean;
+}) {
+  if (!data && loading) {
     return (
       <Card style={{ gap: 6 }}>
         <Text variant="kicker" color="textMuted">
@@ -40,7 +60,7 @@ export function ApplicationStatusCard({ user }: { user: User }) {
     );
   }
   if (!data || !data.linked) {
-    if (!error) return <ConsultCard />; // not in Bitrix24 yet: same as a registration nobody has picked up
+    if (!error) return <ConsultCard forGuardian={forGuardian} />; // not in Bitrix24 yet: same as a registration nobody has picked up
     return (
       <Card style={styles.row}>
         <Icon icon={RefreshCw} size={18} color="textMuted" />
@@ -51,7 +71,7 @@ export function ApplicationStatusCard({ user }: { user: User }) {
     );
   }
 
-  if (data.deal.waitingForConsultant) return <ConsultCard />;
+  if (data.deal.waitingForConsultant) return <ConsultCard forGuardian={forGuardian} />;
 
   const { stage, stages, pipeline, consultant, updatedAt } = data.deal;
   const tag = stateTag[stage.semantics];
@@ -98,7 +118,11 @@ export function ApplicationStatusCard({ user }: { user: User }) {
             {consultant ? consultant.name : 'Eduline зөвлөх'}
           </Text>
           <Text variant="caption" color="textMuted">
-            {consultant ? (consultant.position ?? 'Таны зөвлөх') : 'Тантай удахгүй холбогдоно'}
+            {consultant
+              ? (consultant.position ?? (forGuardian ? 'Хүүхдийн тань зөвлөх' : 'Таны зөвлөх'))
+              : forGuardian
+                ? 'Удахгүй холбогдоно'
+                : 'Тантай удахгүй холбогдоно'}
           </Text>
         </View>
       </View>
@@ -111,7 +135,7 @@ export function ApplicationStatusCard({ user }: { user: User }) {
 }
 
 /** Before a consultant is working with the student: invite them to start the conversation. */
-function ConsultCard() {
+function ConsultCard({ forGuardian }: { forGuardian?: boolean }) {
   return (
     <Card style={{ gap: 12 }} accessibilityLabel="Зөвлөхтэй холбогдох">
       <View style={styles.row}>
@@ -125,10 +149,18 @@ function ConsultCard() {
           </Text>
         </View>
       </View>
-      <Text variant="body" color="textMuted">
-        Зөвлөх тантай удахгүй холбогдоно. Асуух зүйл байвал одоо зөвлөхөд бичээрэй.
-      </Text>
-      <Button label="Зөвлөхтэй холбогдох" onPress={() => router.navigate('/chat')} />
+      {forGuardian ? (
+        <Text variant="body" color="textMuted">
+          Eduline-ийн зөвлөх хүүхэдтэй тань удахгүй холбогдоно.
+        </Text>
+      ) : (
+        <>
+          <Text variant="body" color="textMuted">
+            Зөвлөх тантай удахгүй холбогдоно. Асуух зүйл байвал одоо зөвлөхөд бичээрэй.
+          </Text>
+          <Button label="Зөвлөхтэй холбогдох" onPress={() => router.navigate('/chat')} />
+        </>
+      )}
     </Card>
   );
 }

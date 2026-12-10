@@ -178,6 +178,7 @@ func seedContent(ctx context.Context, d *deps.Deps, passwordHash string) error {
 		insert into app.guardian_links (student_id, guardian_id, relation, full_name, phone, status, accepted_at)
 		select s.account_id, $1, 'mother', 'test Ээж', '+97699000000', 'active', now()
 		from app.students s join app.accounts a on a.id = s.account_id where lower(a.email) = 'test.academy@example.com'
+		  and not exists (select 1 from app.guardian_links g where g.student_id = s.account_id and g.guardian_id = $1)
 		on conflict (student_id, phone) do nothing`, guardianID); err != nil {
 		return err
 	}

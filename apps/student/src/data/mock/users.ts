@@ -65,3 +65,11 @@ export const demoAccounts: DemoAccount[] = [
     },
   },
 ];
+
+/** The demo parent: an active guardian of test.academy (backend/cmd/eduline/seed_content.go). */
+export const demoGuardian = {
+  label: 'Эцэг эх',
+  name: 'test Ээж',
+  email: 'test.guardian@example.com',
+  password: 'demo1234',
+};

@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 
-import { demoAccounts } from '@/data/mock/users';
+import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/data/types';
-import { loadCurrentStudent, registerStudent, signInStudent, signOutStudent } from '@/features/account';
+import { loadCurrentAccount, registerStudent, signIn, signOutStudent, type Guardian } from '@/features/account';
 import { onSignedOut } from '@/lib/auth';
 
 import { useSaved } from './saved';
@@ -22,7 +22,10 @@ export type SignUpDraft = {
 };
 
 type SessionState = {
+  /** The signed-in student. Null for a guardian. */
   user: User | null;
+  /** The signed-in parent or guardian (read-only view under /guardian). Null for a student. */
+  guardian: Guardian | null;
   draft: SignUpDraft | null;
   /** False until the stored session has been checked on launch. */
   ready: boolean;
@@ -33,6 +36,10 @@ type SessionState = {
   signIn: (email: string, password: string) => Promise<string | null>;
   /** Signs in to one of the demo accounts (`eduline seed-demo`). Resolves to an error message, or null. */
   signInDemo: (userId: string) => Promise<string | null>;
+  /** Signs in to the demo guardian (`eduline seed-demo`). Resolves to an error message, or null. */
+  signInDemoGuardian: () => Promise<string | null>;
+  /** Reloads the guardian's children (pull to refresh). */
+  reloadGuardian: () => Promise<void>;
   startSignUp: (draft: SignUpDraft) => void;
   /** Creates the account after M07; the API links it to Bitrix24. Resolves to an error message, or null. */
   completeSignUp: (choice: { group: Group; applyFrom: ApplyFrom; degree: Degree }) => Promise<string | null>;
@@ -65,6 +72,7 @@ let initStarted = false;
  */
 export const useSession = create<SessionState>((set, get) => ({
   user: null,
+  guardian: null,
   draft: null,
   ready: false,
 
@@ -73,14 +81,14 @@ export const useSession = create<SessionState>((set, get) => ({
     initStarted = true;
     onSignedOut(() => {
       // The refresh token expired or was revoked (password reset, sign-out elsewhere, account deleted).
-      if (get().user) {
+      if (get().user || get().guardian) {
         resetUserScopedState();
-        set({ user: null });
+        set({ user: null, guardian: null });
       }
     });
     try {
-      const user = await loadCurrentStudent();
-      if (user) set({ user });
+      const account = await loadCurrentAccount();
+      if (account) set({ user: account.user ?? null, guardian: account.guardian ?? null });
     } catch (e) {
       console.warn('[session] restore failed', e);
     } finally {
@@ -89,10 +97,10 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   signIn: async (email, password) => {
-    const result = await signInStudent(email, password);
+    const result = await signIn(email, password);
     if (result.error !== undefined) return result.error;
     resetUserScopedState();
-    set({ user: result.user, draft: null });
+    set({ user: result.account.user ?? null, guardian: result.account.guardian ?? null, draft: null });
     return null;
   },
 
@@ -100,6 +108,18 @@ export const useSession = create<SessionState>((set, get) => ({
     const account = demoAccounts.find((a) => a.user.id === userId);
     if (!account) return 'Демо профайл олдсонгүй.';
     return get().signIn(account.email, account.password);
+  },
+
+  signInDemoGuardian: () => get().signIn(demoGuardian.email, demoGuardian.password),
+
+  reloadGuardian: async () => {
+    if (!get().guardian) return;
+    try {
+      const account = await loadCurrentAccount();
+      if (account?.guardian && get().guardian) set({ guardian: account.guardian });
+    } catch (e) {
+      console.warn('[session] guardian reload failed', e);
+    }
   },
 
   startSignUp: (draft) => set({ draft }),
@@ -143,7 +163,7 @@ export const useSession = create<SessionState>((set, get) => ({
 
   signOut: () => {
     resetUserScopedState();
-    set({ user: null, draft: null });
+    set({ user: null, guardian: null, draft: null });
     signOutStudent().catch((e) => console.warn('[session] sign out failed', e));
   },
 }));
