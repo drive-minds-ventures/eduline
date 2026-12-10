@@ -1,4 +1,4 @@
-// Pipelines, stages, fields and "required from stage" rules, shared by the Worker and the web app.
+// Pipelines, stages, fields and "required from stage" rules, shared by the web app, the demo portal and the Go API (npm run export-rules).
 import { isHiddenField } from './fieldmeta';
 export interface Stage { id: string; name: string; sort: number; color: string | null; semantics: 'process' | 'success' | 'failure' }
 export interface Pipeline { entityTypeId: number; categoryId: number; name: string; stages: Stage[] }

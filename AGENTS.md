@@ -5,7 +5,7 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 | Folder | What | Read |
 |---|---|---|
 | `apps/student/` | Student app: Expo (iOS, Android) | `apps/student/AGENTS.md` |
-| `apps/admin/` | Staff dashboard: Cloudflare Worker + React (separate app). The staff's Bitrix24 interface and the student app's admin. Uses only the types from `packages/api` | `apps/admin/README.md`, then `apps/admin/docs/app-backend-api.md` |
+| `apps/admin/` | Staff dashboard: React, served by the Go API at `/admin` (no server of its own). The staff's Bitrix24 interface and the student app's admin. Uses only the types from `packages/api` | `apps/admin/README.md`, then `apps/admin/docs/app-backend-api.md` |
 | `packages/api/` | Typed API client for both apps, generated from `backend/api/openapi.yaml` | `packages/api/README.md` |
 | `backend/` | Go API, Postgres migrations, Bitrix24 integration | `docs/ARCHITECTURE.md` |
 
@@ -26,8 +26,8 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 
 Rules that follow from it:
 
-- Only server code talks to Bitrix24: the Go API (`backend/internal/bitrix`) and the staff dashboard's Worker (`apps/admin/worker/bitrix`). The student app never holds a webhook URL.
-- The dashboard gets student information from Bitrix24 and everything else (app accounts, posts, push, chat, schools, groups) from the Go API's `/admin/v1`, through `apps/admin/worker/appapi`. It never opens the database.
+- Only server code talks to Bitrix24: the Go API (`backend/internal/bitrix`). Neither app holds a webhook URL; the dashboard reaches Bitrix24 through the API's `/admin/v1/crm` routes.
+- The dashboard gets student information from Bitrix24 (through `/admin/v1/crm`) and everything else (app accounts, posts, push, chat, schools, groups) from the Go API's other `/admin/v1` routes, as the person who signed in. Nothing of it runs on Cloudflare any more.
 - Every Bitrix record leaving the Go API for the student app goes through `bitrix.Filter` (the allowlist in `backend/internal/bitrix/fields.go`). Add a field there only after checking it in `fields.csv` and its App use in `BITRIX24_FIELDS.md`. The dashboard's routes (`/admin/v1/crm`, `backend/internal/modules/crm`) instead hide fields per person: sensitive groups by team and role, the same rules as `apps/admin/shared/perms.ts` (generated with `npm run export-rules` in `apps/admin`; `rules_test.go` checks Go and TypeScript agree). `Never` fields stay out for everyone.
 - Never move a stage from the student app. Set a field and let staff or a robot move it. (Staff move stages in the dashboard, which checks the Bitrix24 triggers first: `apps/admin/shared/process.ts`.)
 - Test records in the live portal are named `test <your name>`; tell the team their IDs so staff can delete them.

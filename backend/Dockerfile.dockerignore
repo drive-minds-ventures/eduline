@@ -1,8 +1,6 @@
 # Build context for backend/Dockerfile (the repo root): the API and the dashboard's web app.
 **/node_modules
 **/dist
-**/dist-go
-**/.wrangler
 **/bin
 .git
 docs

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { GO, goPath } from './backend';
+import { goPath } from './backend';
 import { useQueryClient } from '@tanstack/react-query';
 
-/** The same-origin Worker handles dashboard auth and the upstream Go connection. */
+/** Live chat updates from the Go API's WebSocket (same origin, so the sign-in cookie goes along). */
 export function useChatSocket(conversationId: string | null, recordType?: number, recordId?: number) {
   const client = useQueryClient();
   const [connectedId, setConnectedId] = useState<string | null>(null);
@@ -24,10 +24,9 @@ export function useChatSocket(conversationId: string | null, recordType?: number
 
     function connect() {
       const path = recordType !== undefined && recordId !== undefined
-        ? `/api/app/record/${recordType}/${recordId}/ws`
-        : `/api/app/conversations/${encodeURIComponent(id)}/ws`;
-      const goSocket = recordType !== undefined && recordId !== undefined ? goPath(path) : `/admin/v1/chat/ws?conversationId=${encodeURIComponent(id)}`;
-      const url = new URL(GO ? goSocket : path, window.location.href);
+        ? goPath(`/api/app/record/${recordType}/${recordId}/ws`)
+        : `/admin/v1/chat/ws?conversationId=${encodeURIComponent(id)}`;
+      const url = new URL(path, window.location.href);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       socket = new WebSocket(url);
       socket.onopen = () => {

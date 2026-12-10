@@ -5,7 +5,7 @@
 //
 // Bitrix24 stays the source of truth: every button is a stage move or a field change through the API, and robots
 // still send the e-mails. What Bitrix24 has no field for (exam step, extra documents, admissions details, an unpaid
-// fee reminder) is kept by the dashboard (worker/routes/flow.ts).
+// fee reminder) is kept by the dashboard (backend/internal/modules/crm/flow.go).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {

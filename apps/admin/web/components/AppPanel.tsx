@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Construction, ExternalLink, FileText, Paperclip, PlugZap, Send, Smartphone, X } from 'lucide-react';
 import { api, ApiError } from '../api';
-import { GO, goPath } from '../backend';
+import { goPath } from '../backend';
 import { useChatSocket } from '../useChatSocket';
 import { useAppT } from '../appText';
 import { useT } from '../i18n';
@@ -31,7 +31,7 @@ export function AppError({ error, onRetry }: { error: unknown; onRetry?: () => v
 
 const chatDownloadPath = (base: string, id: string) => {
   const path = `${base}/attachments/${encodeURIComponent(id)}`;
-  return GO ? goPath(path) : path;
+  return goPath(path);
 };
 
 const chatLinkPattern = /(https?:\/\/[^\s<>]+)/gi;
@@ -186,7 +186,7 @@ type LinkInfo = AppLink & { configured: boolean; canWrite?: boolean };
 export function useAppLink(et: number, id: number, enabled = true) {
   return useQuery({
     queryKey: ['app', 'link', et, id], enabled, staleTime: 60_000, retry: false,
-    refetchInterval: (query) => query.state.data?.student && !query.state.data.conversation ? 20_000 : GO ? 30_000 : false,
+    refetchInterval: (query) => query.state.data?.student && !query.state.data.conversation ? 20_000 : 30_000,
     queryFn: () => api.get<LinkInfo>(`/api/app/record/${et}/${id}`),
   });
 }
@@ -201,7 +201,7 @@ export function AppPanel({ et, id, inline = false }: { et: number; id: number; i
   const hasStudent = !!link.data?.student;
   const live = useChatSocket(link.data?.conversation?.id ?? null, et, id);
   const msgs = useQuery({
-    queryKey: ['app', 'cardmsgs', et, id], enabled: hasStudent, refetchInterval: live ? false : GO ? 5_000 : 20_000,
+    queryKey: ['app', 'cardmsgs', et, id], enabled: hasStudent, refetchInterval: live ? false : 5_000,
     queryFn: () => api.get<Page<AppMessage>>(`/api/app/record/${et}/${id}/messages`),
   });
   const send = useMutation({
@@ -223,7 +223,7 @@ export function AppPanel({ et, id, inline = false }: { et: number; id: number; i
         <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
         <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}</span>
       </div>}
-      {GO && !inline && <StudentDocuments et={et} id={id} />}
+      {!inline && <StudentDocuments et={et} id={id} />}
       <div className="app-panel-chat">
         <div className="app-chat-label"><span className="form-label">{a.chatTitle}</span>{live && <Badge tone="success">{a.chatLive}</Badge>}</div>
         {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={2} /> : (

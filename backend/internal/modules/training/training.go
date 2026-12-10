@@ -47,6 +47,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Patch("/training/courses/{id}", httpx.NotImplemented("Tushig"))
 		r.Post("/training/courses/{id}/classes", httpx.NotImplemented("Tushig"))
 		r.Get("/training/classes/{id}/enrollments", httpx.NotImplemented("Tushig"))
+		// The dashboard's class sheet (apps/admin/docs/app-backend-api.md): attendance by day and monthly fees.
+		r.Get("/training/classes/{id}/attendance", httpx.NotImplemented("Tushig"))
+		r.Put("/training/classes/{id}/attendance", httpx.NotImplemented("Tushig"))
+		r.Get("/training/classes/{id}/fees", httpx.NotImplemented("Tushig"))
 	})
 }
 

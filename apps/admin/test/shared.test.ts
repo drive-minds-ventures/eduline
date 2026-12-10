@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { encode, decode } from '../worker/bitrix/qs';
+import { encode, decode } from '../demo/qs';
 import { requiredAt, missingFor, nextStage, pipelineOf } from '../shared/portal';
 import { SNAPSHOT } from '../shared/snapshot';
 import { canEdit, canRead, peekScopes, sensitiveGroupsFor, type Persona } from '../shared/perms';

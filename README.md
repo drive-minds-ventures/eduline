@@ -5,7 +5,7 @@ Student journey platform for Mongolian students heading to Korea.
 | Folder | What |
 |---|---|
 | [`apps/student/`](./apps/student) | Student app: Expo / React Native (iOS & Android) |
-| [`apps/admin/`](./apps/admin) | Staff dashboard (Cloudflare Worker + React): the staff's Bitrix24 interface and the student app's admin |
+| [`apps/admin/`](./apps/admin) | Staff dashboard (React, served by the Go API at `/admin`): the staff's Bitrix24 interface and the student app's admin |
 | [`packages/api/`](./packages/api) | Typed API client shared by both apps, generated from the API contract |
 | [`backend/`](./backend) | Go API (student + admin), Postgres migrations, Bitrix24 integration, jobs, push, chat — see [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) |
 | [`docs/`](./docs) | Architecture, the Bitrix24 portal contract (`bitrix-architecture/`) and which Bitrix fields the apps may expose (`BITRIX24_FIELDS.md`) |
@@ -29,8 +29,7 @@ docker compose up --build
 ```
 
 - App (Expo web): http://localhost:8081
-- Staff dashboard: http://localhost:8082 (made-up Bitrix24 students, the real API for everything else)
-- Staff dashboard on the Go API (replacing the Worker, see below): http://localhost:8080/admin
+- Staff dashboard: http://localhost:8080/admin (and its hot-reload dev server at http://localhost:8082/admin), see below
 - API: http://localhost:8080, docs at http://localhost:8080/docs
 - Postgres: `localhost:5432`, user / password / database `eduline`
 
@@ -100,45 +99,23 @@ database and JWT settings.
 - **Bitrix24** is optional locally. Set `BITRIX_WEBHOOK_URL` and `BITRIX_APP_TOKEN` in `backend/.env` to read live
   data. Writes (creating contacts and deals) stay off unless `BITRIX_WRITE_ENABLED=true`, because Bitrix robots
   fire on them. Name test records "test <your name>" so staff can delete them. Without a webhook, `BITRIX_DEMO=1`
-  runs the API on a made-up portal (the same students as the dashboard's demo mode); it is refused in production.
+  runs the API on a made-up portal (made-up students from `apps/admin/demo/fake.ts`); it is refused in production.
 - **Production** needs its own random `AUTH_JWT_SECRET` (`openssl rand -hex 32`), never the example value.
 - **File storage** isn't set up yet, so uploads are off.
 
 ## Admin dashboard
 
-The staff dashboard is its own app in [`apps/admin/`](./apps/admin): a Cloudflare Worker that serves a React web
-app on http://localhost:8082. It reads and writes student information in **Bitrix24** directly, and everything
-Bitrix24 can't hold (app accounts, posts, push notifications, chat, schools, groups) through this repo's **Go API**
-(`/admin/v1`). Staff sign in with Cloudflare Access; the Worker calls the API as one service account.
+The staff dashboard is a React web app in [`apps/admin/`](./apps/admin) that the Go API serves at
+http://localhost:8080/admin (the API's Docker image builds it in). It calls `/admin/v1` as the person who signed in:
+student information in **Bitrix24** through `/admin/v1/crm`, and everything Bitrix24 can't hold (app accounts,
+posts, push notifications, chat, schools, groups) through the other `/admin/v1` routes. Nothing runs on Cloudflare.
 
-In Docker it needs no setup: `docker compose up --build admin` (with the API) runs it on the made-up Bitrix24 and
-signs in to the API as `dashboard@example.com` / `demo1234`, which the API's demo seed creates. On your machine:
-
-```bash
-cd apps/admin
-cp .dev.vars.example .dev.vars   # DEMO=1: made-up Bitrix24 and a made-up app server
-npm install && npm run db:migrate:local && npm run dev
-```
-
-To point it at your local API instead of the made-up app server, add the `APP_API_*` lines from `.dev.vars.example`.
-With `SEED_DEMO=true` (Docker's default, or `make seed`) the `dashboard@example.com` account already exists with
-password `demo1234`; otherwise make one:
-
-```bash
-curl -X POST localhost:8080/v1/auth/signup -H 'Content-Type: application/json' \
-  -d '{"email":"dashboard@example.com","password":"dashboard-pass-123"}'
-cd backend && make staff email=dashboard@example.com role=admin                 # setup C
-docker compose exec backend /eduline grant-staff dashboard@example.com admin    # setup A or B
-```
+Staff sign in with Bitrix24; outside production there is also an e-mail and password form (`dashboard@example.com` /
+`demo1234` with the demo seed, `SEED_DEMO=true`, Docker's default). For made-up students set `BITRIX_DEMO=1` in
+`backend/.env`. To work on the screens with hot reload: `docker compose up --build admin` (http://localhost:8082/admin),
+or without Docker `cd backend && make run`, then `cd apps/admin && npm install && npm run dev`.
 
 Which API routes it uses: [`apps/admin/docs/app-backend-api.md`](./apps/admin/docs/app-backend-api.md).
-
-**Moving to the Go API.** The same web app also runs on the Go API alone, with no Worker: the API serves it at
-http://localhost:8080/admin (Docker builds it into the API image), and it calls `/admin/v1` directly as the person
-who signed in. Staff sign in with Bitrix24; outside production there is also an e-mail and password form
-(`dashboard@example.com` / `demo1234` with the demo seed). For made-up students set `BITRIX_DEMO=1` in
-`backend/.env`. Working on it without Docker: `cd backend && make run`, then `cd apps/admin && npm run dev:go`
-(http://localhost:8082/admin). The Worker stays until the switch-over.
 
 ## Demo accounts
 

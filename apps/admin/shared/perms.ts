@@ -22,7 +22,7 @@ export interface Persona {
 
 export interface RecordRef {
   entityTypeId: number; categoryId: number; stageId?: string; assignedById?: number | null;
-  /** The record's values of the fields a scope's `where` reads (WHERE_FIELDS); refOf in worker/records.ts fills them. */
+  /** The record's values of the fields a scope's `where` reads (WHERE_FIELDS); the API's crm module fills them. */
   values?: Record<string, unknown>;
 }
 

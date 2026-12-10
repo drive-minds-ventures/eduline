@@ -1563,6 +1563,13 @@ paths:
                   training: { type: boolean }
                   configured: { type: boolean }
                   demo: { type: boolean }
+  /admin/v1/crm/app/status:
+    get:
+      summary: "The app page's connection line (managers): this API is the app's server, so it is always connected"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Status, content: { application/json: { schema: { type: object, required: [configured, demo, ok, detail], properties: { configured: { type: boolean }, demo: { type: boolean }, ok: { type: boolean }, detail: { type: string } } } } } }
+        '403': { description: forbidden }
   /admin/v1/crm/app/record/{et}/{id}:
     get:
       summary: "The record's student in the app: their account (or null), their chat (null until someone writes; unread counts the student's messages the signed-in person hasn't read) and whether this persona may write to them"

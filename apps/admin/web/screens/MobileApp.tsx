@@ -1,5 +1,5 @@
 import { useChatSocket } from '../useChatSocket';
-// "Апп": admin for the students' mobile app. Data comes from the app backend through /api/app (worker/routes/app.ts).
+// "Апп": admin for the students' mobile app. Data comes from the Go API's /admin/v1 routes (see web/backend.ts).
 // Simple by default: one list and one main button per tab; filters appear in Дэлгэрэнгүй (advanced) mode.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
@@ -9,7 +9,6 @@ import {
   ChevronDown, Check, Copy, IdCard, BookOpen, Smartphone, ArrowLeft, ArrowRight, X,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
-import { GO } from '../backend';
 import { useAppT } from '../appText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Progress, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
@@ -121,10 +120,9 @@ const isProblem = (s: AppStudent) => s.bitrixStatus === 'error' || s.bitrixStatu
 
 /* ───────────── Users ───────────── */
 
-/** Schools for the editor. The Worker answers with `full`; on the Go API the admin list (with hidden schools) may
- *  not exist yet, so fall back to the app's own public list, as the Worker did. */
+/** Schools for the editor: the admin list (with hidden schools), or the app's own public list where the API
+ *  doesn't have the admin list (full: false). */
 async function loadSchools(q: string): Promise<Page<AppSchool> & { full: boolean }> {
-  if (!GO) return api.get(`/api/app/schools?${qs({ q })}`);
   try {
     return { ...(await api.get<Page<AppSchool>>(`/api/app/schools?${qs({ q })}`)), full: true };
   } catch (e) {

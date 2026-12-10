@@ -1,13 +1,31 @@
-// A small in-memory Bitrix24 for demo mode (DEMO=1 in .dev.vars) and tests. It answers the REST methods the
-// dashboard uses, with the real pipelines, stages and fields from shared/portal.generated.json and made-up students.
-import { SNAPSHOT } from '../../shared/snapshot';
+// The demo portal's made-up students: a small in-memory Bitrix24 with the real pipelines, stages and fields from
+// shared/portal.generated.json. `npm run export-rules` (test/demo-export.test.ts) writes its starting data to
+// backend/internal/bitrix/demo/portal.json.gz, which the Go API serves when BITRIX_DEMO=1. It still answers the
+// REST methods the dashboard's old Worker used, which keeps the seeding code (robots, journeys) honest.
+import { SNAPSHOT } from '../shared/snapshot';
 import { decode } from './qs';
-import { LISTS, PRESETS, type Cond } from '../../shared/presets';
-import { SP, TEAMS, type Team } from '../../shared/teams';
-import { requiredAt } from '../../shared/portal';
-import { MILESTONES } from '../../shared/milestones';
-import { DATE_FIELDS } from '../../shared/dates';
-import type { BxRequest, BxResponse } from './gateway';
+import { LISTS, PRESETS, type Cond } from '../shared/presets';
+import { SP, TEAMS, type Team } from '../shared/teams';
+import { requiredAt } from '../shared/portal';
+import { MILESTONES } from '../shared/milestones';
+import { DATE_FIELDS } from '../shared/dates';
+
+/** One Bitrix24 REST call, as the dashboard's server made it. */
+export interface BxRequest {
+  method: string;
+  params?: Record<string, unknown>;
+  /** A person's OAuth access token. Without it the inbound webhook is used. */
+  token?: string;
+}
+
+export interface BxResponse {
+  result?: unknown;
+  total?: number;
+  next?: number;
+  error?: string;
+  error_description?: string;
+  status: number;
+}
 
 type Item = Record<string, unknown> & { id: number; entityTypeId: number };
 
