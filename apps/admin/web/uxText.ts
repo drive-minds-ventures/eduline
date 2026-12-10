@@ -61,14 +61,14 @@ const mn = {
   helpSteps: [
     { title: 'Өнөөдөр хийх ажлаа хар', body: 'Нүүр хуудас таны хамгийн яаралтай 5 ажлыг дарааллаар нь харуулна. «Эхлэх» дарвал нэг нэгээр нь нээнэ.' },
     { title: 'Сурагч дээр дарж дараагийн алхмаа хий', body: 'Сурагчийн карт нэг алхмыг л харуулна. Имэйл явуулах алхам бол эхлээд юу болохыг асууна.' },
-    { title: 'Илүү ихийг «Дэлгэрэнгүй» горимоос', body: 'Дээд талын «Дэлгэрэнгүй» товч хүснэгт, шүүлтүүр, шатны дугаар, олноор шилжүүлэхийг нээнэ.' },
+    { title: 'Илүү ихийг «Дэлгэрэнгүй» горимоос', body: 'Дээд талын «Дэлгэрэнгүй» товч шатны дугаар, олон шүүлтүүр, жагсаалтаас шууд шилжүүлэхийг нээнэ.' },
   ],
   helpReplay: 'Танилцуулгыг дахин үзэх', helpScreens: 'Хуудас бүр юунд зориулагдсан бэ',
   helpScreenList: [
     { title: 'Өнөөдөр', body: 'Таны өнөөдөр хийх ажил, хамгийн яаралтай нь дээрээ.' },
     { title: 'Сурагчид', body: 'Таны бүх сурагч. Дээд талын товчоор шатаар нь шүүнэ.' },
     { title: 'Хуваарь', body: 'Ойрын ярилцлага, төлбөр, материалын хугацаа, нислэг. Хугацаа хэтэрсэн нь улаанаар.' },
-    { title: 'Хүснэгт', body: 'Excel шиг хүснэгт: шүүлтүүр, багана, олноор засах. Зөвхөн «Дэлгэрэнгүй» горимд.' },
+    { title: 'Хүснэгт', body: 'Excel шиг хүснэгт: шүүлтүүр, багана, олноор засах. «Татах» товчоор Excel, CSV, Google Sheets руу гаргана.' },
     { title: 'Хайх', body: 'Дээд талын хайлтад нэр, утас, имэйл бичнэ (Ctrl K).' },
   ],
   tourNext: 'Дараагийнх', tourDone: 'Ойлголоо', tourSkip: 'Алгасах', tourStep: (i: number, n: number) => `${i}/${n}`,
@@ -151,14 +151,14 @@ const en: UX = {
   helpSteps: [
     { title: "Look at today's list", body: 'The home page shows your 5 most urgent things in order. “Start” opens them one by one.' },
     { title: 'Click a student and do the next step', body: 'The card shows one step. If a step sends an e-mail, it tells you what will happen first.' },
-    { title: 'More in “Advanced”', body: 'The “Advanced” switch at the top adds the spreadsheet, filters, stage numbers and bulk moves.' },
+    { title: 'More in “Advanced”', body: 'The “Advanced” switch at the top adds stage numbers, more filters and moving students straight from lists.' },
   ],
   helpReplay: 'Show the tour again', helpScreens: 'What each page is for',
   helpScreenList: [
     { title: 'Today', body: 'What to do today, most urgent first.' },
     { title: 'Calendar', body: 'Interviews, payments, document deadlines and flights coming up. Overdue ones in red.' },
     { title: 'Students', body: 'All your students. The buttons on top filter by stage.' },
-    { title: 'Spreadsheet', body: 'A sheet with filters, columns and bulk edits. Advanced view only.' },
+    { title: 'Spreadsheet', body: 'A sheet with filters, columns and bulk edits. “Download” saves it as Excel or CSV, or copies it for Google Sheets.' },
     { title: 'Search', body: 'Type a name, phone or e-mail in the search at the top (Ctrl K).' },
   ],
   tourNext: 'Next', tourDone: 'Got it', tourSkip: 'Skip', tourStep: (i, n) => `${i}/${n}`,

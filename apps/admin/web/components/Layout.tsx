@@ -90,15 +90,15 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             {team?.workspace === 'consultant' && <NavLink to="/students" title={ux.students} data-tour="students"><Users size={18} />{ux.students}</NavLink>}
             {(team?.workspace === 'consultant' || director) && <NavLink to="/calendar" title={cal.nav}><CalendarClock size={18} />{cal.nav}</NavLink>}
             {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
-            {advanced && hasJourney(team) && (
+            {hasJourney(team) && (
               <>
                 <div className="nav-label">{t.journey}</div>
-                <NavLink to="/flow/deal" className="nav-phase-link" title={`${t.phaseDeal} · ${t.phaseDealLong}`}><span className="nav-phase phase-deal">1</span><span className="nav-two"><b>{t.phaseDeal}</b><small>{t.phaseDealLong}</small></span></NavLink>
-                <NavLink to="/flow/spa" className="nav-phase-link" title={`${t.phaseSpa} · ${t.phaseSpaLong}`}><span className="nav-phase phase-spa">2</span><span className="nav-two"><b>{t.phaseSpa}</b><small>{t.phaseSpaLong}</small></span></NavLink>
+                <NavLink to="/flow/deal" className="nav-phase-link" title={`${t.phaseDeal} · ${t.phaseDealLong}`}><span className="nav-phase phase-deal">1</span><span className="nav-two"><b>{advanced ? t.phaseDeal : ux.beforeContract}</b><small>{t.phaseDealLong}</small></span></NavLink>
+                <NavLink to="/flow/spa" className="nav-phase-link" title={`${t.phaseSpa} · ${t.phaseSpaLong}`}><span className="nav-phase phase-spa">2</span><span className="nav-two"><b>{advanced ? t.phaseSpa : ux.afterContract}</b><small>{t.phaseSpaLong}</small></span></NavLink>
                 <div className="nav-sep" />
               </>
             )}
-            {advanced && <NavLink to="/sheet" title={t.sheet}><Table2 size={18} />{t.sheet}</NavLink>}
+            {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
             {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}</NavLink>}
             {isAdmin && <NavLink to="/admin" title={t.settings}><Settings size={18} />{t.settings}</NavLink>}

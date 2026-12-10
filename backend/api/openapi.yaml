@@ -457,6 +457,46 @@ components:
         coverKey: { type: [string, 'null'] }
         coverUrl: { type: [string, 'null'], description: short-lived link to the cover image (12 h); null without a cover }
         publishedAt: { type: string, format: date-time }
+    AppStudent:
+      type: object
+      description: A student's app account and its link to Bitrix24, for the staff dashboard. Student information itself is in Bitrix24.
+      required: [id, email, phone, firstName, lastName, birthDate, group, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, bitrixError, bitrixLinkedAt, contractSignedAt, createdAt, isMinor, lastSeenAt, devices]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        firstName: { type: string }
+        lastName: { type: string }
+        birthDate: { type: [string, 'null'], format: date }
+        group: { type: [string, 'null'] }
+        packageId: { type: [string, 'null'], format: uuid }
+        applyFrom: { type: string, enum: [mn, kr] }
+        degree: { type: string, enum: [ba, ma, phd] }
+        bitrixStatus: { type: string, enum: [pending, matched, created, skipped, error] }
+        bitrixContactId: { type: [integer, 'null'], format: int64 }
+        bitrixDealId: { type: [integer, 'null'], format: int64 }
+        bitrixError: { type: [string, 'null'] }
+        bitrixLinkedAt: { type: [string, 'null'], format: date-time }
+        contractSignedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        isMinor: { type: boolean, description: under 18 today }
+        lastSeenAt: { type: [string, 'null'], format: date-time, description: last time one of their devices checked in }
+        devices: { type: integer, description: devices registered for push }
+    AdminSchool:
+      type: object
+      description: A school as the dashboard's school list shows it, hidden ones too.
+      required: [id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm, published]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        city: { type: string }
+        kind: { type: string, enum: [university, college, language_school, academy] }
+        degrees: { type: array, items: { type: string } }
+        languages: { type: array, items: { type: string } }
+        hasScholarship: { type: boolean }
+        hasDorm: { type: boolean }
+        published: { type: boolean, description: shown in the app }
     AdminPost:
       type: object
       description: A post as staff see it in the editor (every status).
@@ -1623,6 +1663,77 @@ paths:
         '200':
           description: Guardians
           content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/GuardianLink' } } } } } }
+  /admin/v1/students:
+    get:
+      summary: The app's students and their Bitrix24 link, newest sign-ups first (staff)
+      tags: [admin]
+      parameters:
+        - { name: q, in: query, description: 'name, e-mail or phone', schema: { type: string } }
+        - { name: group, in: query, schema: { type: string } }
+        - { name: bitrixStatus, in: query, schema: { type: string, enum: [pending, matched, created, skipped, error] } }
+        - { name: bitrixContactId, in: query, schema: { type: integer, format: int64 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        '200':
+          description: Students
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AppStudent' } }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { description: bad bitrixStatus, bitrixContactId or cursor }
+  /admin/v1/students/{id}:
+    get:
+      summary: One student's app account (staff)
+      tags: [admin]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Student, content: { application/json: { schema: { $ref: '#/components/schemas/AppStudent' } } } }
+        '404': { description: Not found }
+  /admin/v1/students/{id}/relink:
+    post:
+      summary: Match the student to Bitrix24 again (consultant). Status is pending until the job has run; never moves a stage.
+      tags: [admin]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Student, content: { application/json: { schema: { $ref: '#/components/schemas/AppStudent' } } } }
+        '404': { description: Not found }
+  /admin/v1/schools:
+    get:
+      summary: Every school, hidden ones too (staff)
+      tags: [admin, schools]
+      parameters: [{ name: q, in: query, description: name or city, schema: { type: string } }]
+      responses:
+        '200':
+          description: Schools
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminSchool' } } } }
+  /admin/v1/schools/{id}:
+    patch:
+      summary: Show or hide a school in the app, or fix its name, city and flags (editor)
+      tags: [admin, schools]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                published: { type: boolean }
+                name: { type: string, minLength: 1, maxLength: 200 }
+                city: { type: string }
+                hasScholarship: { type: boolean }
+                hasDorm: { type: boolean }
+      responses:
+        '200': { description: School, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchool' } } } }
+        '400': { description: bad name }
+        '404': { description: Not found }
   /admin/v1/posts:
     get:
       summary: Every post for the editor, most recently changed first (editor)

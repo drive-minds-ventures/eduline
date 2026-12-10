@@ -107,6 +107,8 @@ export function download(name: string, data: Uint8Array | string, type: string) 
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
+  a.style.display = 'none';
+  document.body.appendChild(a); // Firefox and Safari only download from a link that is on the page
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 1000);
 }

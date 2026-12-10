@@ -1,0 +1,218 @@
+package staff
+
+// The app's students, for the dashboard's Апп → Хэрэглэгчид tab and the student card: who signed up in the app
+// and whether they are linked to their Bitrix24 contact. Student information itself stays in Bitrix24 (the
+// dashboard reads it there); this is only the app account and its link.
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+)
+
+// AppStudent is the AppStudent schema in api/openapi.yaml.
+type AppStudent struct {
+	ID               string     `json:"id"`
+	Email            *string    `json:"email"`
+	Phone            *string    `json:"phone"`
+	FirstName        string     `json:"firstName"`
+	LastName         string     `json:"lastName"`
+	BirthDate        *string    `json:"birthDate"`
+	Group            *string    `json:"group"`
+	PackageID        *string    `json:"packageId"`
+	ApplyFrom        string     `json:"applyFrom"`
+	Degree           string     `json:"degree"`
+	BitrixStatus     string     `json:"bitrixStatus"`
+	BitrixContactID  *int64     `json:"bitrixContactId"`
+	BitrixDealID     *int64     `json:"bitrixDealId"`
+	BitrixError      *string    `json:"bitrixError"`
+	BitrixLinkedAt   *time.Time `json:"bitrixLinkedAt"`
+	ContractSignedAt *time.Time `json:"contractSignedAt"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	IsMinor          bool       `json:"isMinor"`
+	LastSeenAt       *time.Time `json:"lastSeenAt"`
+	Devices          int        `json:"devices"`
+}
+
+const studentCols = `
+	s.account_id::text, a.email, a.phone, s.first_name, s.last_name, to_char(s.birth_date, 'YYYY-MM-DD'),
+	s.group_id, s.package_id::text, s.apply_from, s.degree, s.bitrix_status, s.bitrix_contact_id, s.bitrix_deal_id,
+	s.bitrix_error, s.bitrix_linked_at, s.contract_signed_at, s.created_at,
+	coalesce(s.birth_date > current_date - interval '18 years', false),
+	(select max(d.updated_at) from app.devices d where d.account_id = s.account_id),
+	(select count(*) from app.devices d where d.account_id = s.account_id)::int
+	from app.students s join app.accounts a on a.id = s.account_id`
+
+type scanner interface{ Scan(dest ...any) error }
+
+func scanStudent(row scanner) (AppStudent, error) {
+	var s AppStudent
+	err := row.Scan(&s.ID, &s.Email, &s.Phone, &s.FirstName, &s.LastName, &s.BirthDate, &s.Group, &s.PackageID,
+		&s.ApplyFrom, &s.Degree, &s.BitrixStatus, &s.BitrixContactID, &s.BitrixDealID, &s.BitrixError,
+		&s.BitrixLinkedAt, &s.ContractSignedAt, &s.CreatedAt, &s.IsMinor, &s.LastSeenAt, &s.Devices)
+	return s, err
+}
+
+var bitrixStatuses = map[string]bool{"pending": true, "matched": true, "created": true, "skipped": true, "error": true}
+
+// GET /admin/v1/students?q=&group=&bitrixStatus=&bitrixContactId=&limit=&cursor= → {items, nextCursor}
+// Newest sign-ups first. q matches the name, e-mail or phone.
+func (m *Module) listStudents(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	where := []string{"a.deleted_at is null"}
+	args := []any{}
+	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
+
+	if v := strings.TrimSpace(q.Get("q")); v != "" {
+		like := arg("%" + strings.ToLower(v) + "%")
+		digits := strings.Map(func(c rune) rune {
+			if c >= '0' && c <= '9' {
+				return c
+			}
+			return -1
+		}, v)
+		cond := "(lower(s.last_name || ' ' || s.first_name) like " + like + " or lower(s.first_name || ' ' || s.last_name) like " + like +
+			" or lower(coalesce(a.email, '')) like " + like
+		if len(digits) >= 3 {
+			cond += " or coalesce(a.phone, '') like " + arg("%"+digits+"%")
+		}
+		where = append(where, cond+")")
+	}
+	if v := q.Get("group"); v != "" {
+		where = append(where, "s.group_id = "+arg(v))
+	}
+	if v := q.Get("bitrixStatus"); v != "" {
+		if !bitrixStatuses[v] {
+			return httpx.BadRequest("bitrixStatus must be pending, matched, created, skipped or error")
+		}
+		where = append(where, "s.bitrix_status = "+arg(v))
+	}
+	if v := q.Get("bitrixContactId"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return httpx.BadRequest("bitrixContactId must be a number")
+		}
+		where = append(where, "s.bitrix_contact_id = "+arg(id))
+	}
+	if c := q.Get("cursor"); c != "" {
+		at, id, ok := decodeCursor(c)
+		if !ok {
+			return httpx.BadRequest("bad cursor")
+		}
+		where = append(where, "(s.created_at, s.account_id) < ("+arg(at)+", "+arg(id)+"::uuid)")
+	}
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	sql := "select " + studentCols + " where " + strings.Join(where, " and ") +
+		" order by s.created_at desc, s.account_id desc limit " + arg(limit+1)
+
+	rows, err := m.d.DB.Query(r.Context(), sql, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	items := []AppStudent{}
+	for rows.Next() {
+		s, err := scanStudent(rows)
+		if err != nil {
+			return err
+		}
+		items = append(items, s)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var next *string
+	if len(items) > limit {
+		items = items[:limit]
+		c := encodeCursor(items[limit-1].CreatedAt, items[limit-1].ID)
+		next = &c
+	}
+	return httpx.OK(w, map[string]any{"items": items, "nextCursor": next})
+}
+
+func encodeCursor(at time.Time, id string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(at.UTC().Format(time.RFC3339Nano) + "|" + id))
+}
+
+func decodeCursor(c string) (time.Time, string, bool) {
+	raw, err := base64.RawURLEncoding.DecodeString(c)
+	if err != nil {
+		return time.Time{}, "", false
+	}
+	ts, id, ok := strings.Cut(string(raw), "|")
+	at, err := time.Parse(time.RFC3339Nano, ts)
+	if !ok || err != nil || uuid.Validate(id) != nil {
+		return time.Time{}, "", false
+	}
+	return at, id, true
+}
+
+func (m *Module) loadStudent(ctx context.Context, id string) (AppStudent, error) {
+	if uuid.Validate(id) != nil {
+		return AppStudent{}, httpx.ErrNotFound
+	}
+	s, err := scanStudent(m.d.DB.QueryRow(ctx, "select "+studentCols+" where s.account_id = $1 and a.deleted_at is null", id))
+	if db.IsNoRows(err) {
+		return AppStudent{}, httpx.ErrNotFound
+	}
+	return s, err
+}
+
+// GET /admin/v1/students/{id} → AppStudent
+func (m *Module) getStudent(w http.ResponseWriter, r *http.Request) error {
+	s, err := m.loadStudent(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, s)
+}
+
+// POST /admin/v1/students/{id}/relink → AppStudent: match the student to Bitrix24 again (the same job that runs
+// when they save their profile). It finds the contact by phone, then e-mail, or creates one; it never moves a stage.
+// The answer shows status "pending" until the job has run.
+func (m *Module) relinkStudent(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	id := chi.URLParam(r, "id")
+	before, err := m.loadStudent(ctx, id)
+	if err != nil {
+		return err
+	}
+	tx, err := m.d.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err := tx.Exec(ctx, `update app.students set bitrix_status = 'pending', bitrix_error = null where account_id = $1`, id); err != nil {
+		return err
+	}
+	if err := jobs.EnqueueTx(ctx, tx, jobs.KindBitrixLink, map[string]string{"accountId": id}); err != nil {
+		return err
+	}
+	if err := audit.Log(ctx, tx, auth.MustFrom(ctx).AccountID, "student.relink", "student:"+id,
+		map[string]any{"before": map[string]any{"bitrixStatus": before.BitrixStatus, "bitrixContactId": before.BitrixContactID}}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s, err := m.loadStudent(ctx, id)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, s)
+}

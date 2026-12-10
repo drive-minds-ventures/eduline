@@ -25,7 +25,8 @@ import './styles.css';
 
 const client = new QueryClient({
   defaultOptions: {
-    queries: { refetchOnWindowFocus: true, retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 2 },
+    queries: { refetchOnWindowFocus: true, // 4xx and 501 ("not built yet") won't change on a retry: show them at once
+    retry: (n, e) => !(e instanceof ApiError && (e.status < 500 || e.status === 501)) && n < 2 },
   },
 });
 
