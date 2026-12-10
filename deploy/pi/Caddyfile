@@ -9,7 +9,7 @@
 	encode zstd gzip
 
 	# Every route of the API (`eduline routes`). A new top-level path in the API needs a line here.
-	@api path /v1/* /admin/* /docs /docs/* /openapi.yaml /healthz /readyz /webhooks/*
+	@api path /v1/* /admin /admin/* /docs /docs/* /openapi.yaml /healthz /readyz /webhooks/*
 	handle @api {
 		reverse_proxy backend:8080
 	}
