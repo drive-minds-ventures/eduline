@@ -40,7 +40,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
 
   const list = useMemo(() => {
     const needle = text.trim().toLowerCase();
-    const pick = rows.filter((r) => (!group || groupOf(r) === group) && (!needle || (r.contact?.name || r.title).toLowerCase().includes(needle)));
+    const pick = rows.filter((r) => (!group || groupOf(r) === group) && (!needle || (r.contact?.name || r.title || '').toLowerCase().includes(needle)));
     // One line per student: their most urgent item
     const by = new Map<string, Row>();
     for (const r of pick) {
@@ -52,7 +52,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   }, [rows, group, text]);
 
   const who = assigned ? users?.find((u) => u.id === assigned)?.name : undefined;
-  const nameOf = (r: Row) => r.contact?.name || r.title.split(' — ')[0];
+  const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
 
   return (
     <div className="page home-focus">

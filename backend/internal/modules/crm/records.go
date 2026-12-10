@@ -538,6 +538,9 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		et := x.scope.EntityTypeID
 		for _, it := range items {
 			id := num(it["id"])
+			if id == 0 {
+				continue // not a record (an empty answer from Bitrix24)
+			}
 			key := fmt.Sprintf("%d:%d", et, id)
 			ref := refOf(et, it)
 			// The filter above already did this; checked again in case Bitrix24 ignored it.

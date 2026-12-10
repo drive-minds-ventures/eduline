@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -35,7 +36,7 @@ func (c *Client) Batch(ctx context.Context, cmds map[string]Cmd) (BatchResult, e
 	for i := 0; i < len(keys); i += 50 {
 		cmd := map[string]string{}
 		for _, k := range keys[i:min(i+50, len(keys))] {
-			q, err := EncodeQuery(cmds[k].Params)
+			q, err := EncodeQuery(withAllSystemFields(cmds[k].Method, cmds[k].Params))
 			if err != nil {
 				return out, err
 			}
@@ -178,4 +179,38 @@ func sortedKeys(m map[string]any) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// withAllSystemFields works around how the portal answers crm.item.* when a request asks for original UF names
+// (useOriginalUfNames=Y) and lists its fields (select): it returns only the UF_ fields and drops every system
+// field (id, title, stageId, contactId…), so every item looks empty. With "*" in select the system fields come
+// back again, with the UF_ fields under their original names. Other params are returned unchanged.
+func withAllSystemFields(method string, params any) any {
+	if !strings.HasPrefix(method, "crm.item.") {
+		return params
+	}
+	p, ok := params.(map[string]any)
+	if !ok || fmt.Sprint(p["useOriginalUfNames"]) != "Y" {
+		return params
+	}
+	var sel []string
+	switch s := p["select"].(type) {
+	case []string:
+		sel = s
+	case []any:
+		for _, v := range s {
+			sel = append(sel, fmt.Sprint(v))
+		}
+	default:
+		return params
+	}
+	if len(sel) == 0 || slices.Contains(sel, "*") {
+		return params
+	}
+	out := make(map[string]any, len(p))
+	for k, v := range p {
+		out[k] = v
+	}
+	out["select"] = append([]string{"*"}, sel...)
+	return out
 }

@@ -56,7 +56,7 @@ export function useTeamDates(teams: Team[], opts: { ahead?: number; past?: numbe
   };
 }
 
-const nameOf = (r: Row) => r.contact?.name || r.title.split(' — ')[0];
+const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
 
 /** "Өнөөдөр 14:00", "Маргааш", "3 хоногийн дараа", "2 хоног хэтэрсэн". */
 export function useWhen() {

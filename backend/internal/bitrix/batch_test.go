@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -73,5 +74,29 @@ func TestBatchSplitsAt50AndKeepsErrors(t *testing.T) {
 	_ = json.Unmarshal(r.Results["kAa"], &cmd)
 	if cmd != "crm.item.list?entityTypeId=2" {
 		t.Fatalf("cmd %q", cmd)
+	}
+}
+
+// The portal drops system fields when select lists fields and useOriginalUfNames=Y; "*" brings them back.
+func TestWithAllSystemFields(t *testing.T) {
+	in := map[string]any{"entityTypeId": 2, "select": []string{"id", "title", "UF_CRM_1"}, "useOriginalUfNames": "Y"}
+	out := withAllSystemFields("crm.item.list", in).(map[string]any)
+	if got := out["select"].([]string); len(got) != 4 || got[0] != "*" {
+		t.Fatalf("select = %v, want * first", got)
+	}
+	if len(in["select"].([]string)) != 3 {
+		t.Fatal("the caller's params were changed")
+	}
+	for _, p := range []any{
+		map[string]any{"select": []string{"id"}},                                       // camelCase names: fine as is
+		map[string]any{"select": []string{"*", "UF_CRM_1"}, "useOriginalUfNames": "Y"}, // already has *
+		map[string]any{"id": 5, "useOriginalUfNames": "Y"},                             // crm.item.get, no select
+	} {
+		if got := withAllSystemFields("crm.item.list", p); !reflect.DeepEqual(got, p) {
+			t.Fatalf("changed %v to %v", p, got)
+		}
+	}
+	if got := withAllSystemFields("crm.deal.list", in); !reflect.DeepEqual(got, in) {
+		t.Fatal("only crm.item.* methods are rewritten")
 	}
 }
