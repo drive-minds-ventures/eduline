@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -70,21 +71,38 @@ func (m *Module) staffConversations(w http.ResponseWriter, r *http.Request) erro
 		}
 	}
 	limit := httpx.PageFrom(r).Limit
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	unread := r.URL.Query().Get("unread") == "1"
+	var deals, contacts []int64
+	if p.StaffRole != auth.RoleAdmin {
+		deals, contacts, err = m.assignedDeals(r.Context(), p.AccountID)
+		if err != nil {
+			return err
+		}
+	}
 	rows, err := m.d.DB.Query(r.Context(), `
-		select c.id, c.student_id, trim(concat_ws(' ', s.first_name, s.last_name)), s.bitrix_contact_id,
+		with visible as (
+		select c.id, c.student_id, trim(concat_ws(' ', s.first_name, s.last_name)) as student_name, s.bitrix_contact_id,
 		       c.consultant_id, c.last_message_at,
-		       (select x.body from app.messages x where x.conversation_id = c.id order by x.id desc limit 1),
+		       (select x.body from app.messages x where x.conversation_id = c.id order by x.id desc limit 1) as last_message,
 		       (select count(*) from app.messages x where x.conversation_id = c.id and x.sender_id = c.student_id
 		         and x.id > coalesce((select last_read_id from app.conversation_reads
-		           where conversation_id = c.id and account_id = $1), 0))
+		           where conversation_id = c.id and account_id = $1), 0)) as unread
 		from app.conversations c join app.students s on s.account_id = c.student_id
 		join app.accounts student on student.id = s.account_id and student.deleted_at is null
-		where ($2 or c.consultant_id = $1)
+		where ($2 or (
+		    case when coalesce(s.bitrix_deal_id, c.routing_deal_id) is null then c.consultant_id = $1 and (s.bitrix_contact_id is null or not $10)
+		    else exists (select 1 from unnest($6::bigint[], $7::bigint[]) as owned(deal_id, contact_id)
+		                 where owned.deal_id = coalesce(s.bitrix_deal_id, c.routing_deal_id)
+		                   and owned.contact_id = s.bitrix_contact_id) end))
 		  and (nullif($3, '')::uuid is null or c.student_id = nullif($3, '')::uuid)
 		  and (nullif($4, '')::uuid is null or (coalesce(c.last_message_at, '-infinity'::timestamptz), c.id) <
 		       (select coalesce(k.last_message_at, '-infinity'::timestamptz), k.id from app.conversations k
-		         where k.id = nullif($4, '')::uuid and ($2 or k.consultant_id = $1)))
-		order by c.last_message_at desc nulls last, c.id desc limit $5`, p.AccountID, p.StaffRole == auth.RoleAdmin, student, cursor, limit+1)
+		         where k.id = nullif($4, '')::uuid))
+		)
+		select * from visible where (not $8 or unread > 0) and ($9 = '' or
+			strpos(lower(student_name), lower($9)) > 0 or strpos(lower(coalesce(last_message, '')), lower($9)) > 0)
+		order by last_message_at desc nulls last, id desc limit $5`, p.AccountID, p.StaffRole == auth.RoleAdmin, student, cursor, limit+1, deals, contacts, unread, search, m.d.Bitrix.Configured())
 	if err != nil {
 		return err
 	}
@@ -115,6 +133,7 @@ func (m *Module) openStaffConversation(w http.ResponseWriter, r *http.Request) e
 	}
 	var in struct {
 		StudentID string `json:"studentId"`
+		DealID    int64  `json:"dealId"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -122,20 +141,49 @@ func (m *Module) openStaffConversation(w http.ResponseWriter, r *http.Request) e
 	if _, err := uuid.Parse(in.StudentID); err != nil {
 		return httpx.ErrNotFound
 	}
-	var id string
-	if p.StaffRole == auth.RoleAdmin {
-		err = m.d.DB.QueryRow(r.Context(), `
-			insert into app.conversations (student_id)
-			select s.account_id from app.students s join app.accounts a on a.id = s.account_id
-			where s.account_id = $1 and a.deleted_at is null
-			on conflict (student_id) do update set student_id = excluded.student_id returning id`, in.StudentID).Scan(&id)
-	} else {
-		err = m.d.DB.QueryRow(r.Context(), `select id from app.conversations where student_id = $1 and consultant_id = $2`,
-			in.StudentID, p.AccountID).Scan(&id)
-	}
+	ctx := r.Context()
+	var deal, contact int64
+	var previous *string
+	err = m.d.DB.QueryRow(ctx, `
+		select coalesce(s.bitrix_deal_id, c.routing_deal_id, nullif($2::bigint, 0), 0),
+		       coalesce(s.bitrix_contact_id, 0), c.consultant_id
+		from app.students s join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		left join app.conversations c on c.student_id = s.account_id where s.account_id = $1`,
+		in.StudentID, in.DealID).Scan(&deal, &contact, &previous)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
+	if err != nil {
+		return err
+	}
+	var assigned *string
+	if deal > 0 && m.d.Bitrix.Configured() {
+		owner, err := m.actorOwnsDeal(ctx, p, deal, contact)
+		if err != nil {
+			return err
+		}
+		if p.StaffRole == auth.RoleConsultant {
+			assigned = &p.AccountID
+		} else {
+			assigned, err = m.accountForBitrixOwner(ctx, owner.AssignedID)
+			if err != nil {
+				return err
+			}
+		}
+	} else if p.StaffRole != auth.RoleAdmin {
+		if deal > 0 || (contact > 0 && m.d.Bitrix.Configured()) || previous == nil || *previous != p.AccountID {
+			return httpx.ErrNotFound
+		}
+		assigned = previous
+	}
+	var id string
+	err = m.d.DB.QueryRow(ctx, `
+		insert into app.conversations (student_id, consultant_id, routing_deal_id)
+		values ($1, $2, nullif($3::bigint, 0))
+		on conflict (student_id) do update set
+			routing_deal_id = coalesce(app.conversations.routing_deal_id, excluded.routing_deal_id),
+			consultant_id = coalesce(excluded.consultant_id, app.conversations.consultant_id)
+		returning id`, in.StudentID, assigned, deal).Scan(&id)
 	if err != nil {
 		return err
 	}
@@ -146,15 +194,36 @@ func (m *Module) staffStudent(ctx context.Context, p auth.Principal, conv string
 	if _, err := uuid.Parse(conv); err != nil {
 		return "", httpx.ErrNotFound
 	}
-	var student string
+	var student, role string
+	var consultant *string
+	var deal, contact int64
 	err := m.d.DB.QueryRow(ctx, `
-		select c.student_id from app.conversations c join app.accounts a on a.id = c.student_id
+		select c.student_id, s.role, c.consultant_id, coalesce(u.bitrix_deal_id, c.routing_deal_id, 0),
+		       coalesce(u.bitrix_contact_id, 0)
+		from app.conversations c join app.accounts a on a.id = c.student_id
+		join app.students u on u.account_id = c.student_id
 		join app.staff_members s on s.account_id = $2 and s.active
 		join app.accounts staff on staff.id = s.account_id and staff.deleted_at is null
-		where c.id = $1 and a.deleted_at is null and (s.role = 'admin' or (s.role = 'consultant' and c.consultant_id = $2))`,
-		conv, p.AccountID).Scan(&student)
+		where c.id = $1 and a.deleted_at is null and s.role in ('admin','consultant')`, conv, p.AccountID).
+		Scan(&student, &role, &consultant, &deal, &contact)
 	if db.IsNoRows(err) {
 		return "", httpx.ErrNotFound
+	}
+	if err != nil || role == string(auth.RoleAdmin) {
+		return student, err
+	}
+	if deal == 0 {
+		if (contact > 0 && m.d.Bitrix.Configured()) || consultant == nil || *consultant != p.AccountID {
+			return "", httpx.ErrNotFound
+		}
+		return student, nil
+	}
+	p.StaffRole = auth.RoleConsultant
+	if _, err := m.actorOwnsDeal(ctx, p, deal, contact); err != nil {
+		return "", err
+	}
+	if consultant == nil || *consultant != p.AccountID {
+		_, err = m.d.DB.Exec(ctx, `update app.conversations set consultant_id = $2 where id = $1`, conv, p.AccountID)
 	}
 	return student, err
 }
@@ -271,22 +340,44 @@ func (m *Module) staffLinkedStudent(w http.ResponseWriter, r *http.Request) erro
 	if err != nil || contact <= 0 {
 		return httpx.BadRequest("invalid contactId")
 	}
+	proposed, _ := strconv.ParseInt(r.URL.Query().Get("dealId"), 10, 64)
+	var deal int64
+	var assigned, conversation *string
 	var student struct {
 		ID           string    `json:"id"`
 		BitrixStatus string    `json:"bitrixStatus"`
 		CreatedAt    time.Time `json:"createdAt"`
 	}
 	err = m.d.DB.QueryRow(r.Context(), `
-		select s.account_id, s.bitrix_status, a.created_at from app.students s
-		join app.accounts a on a.id = s.account_id and a.deleted_at is null
-		where s.bitrix_contact_id = $1 and ($2 or exists (
-			select 1 from app.conversations c where c.student_id = s.account_id and c.consultant_id = $3))`,
-		contact, p.StaffRole == auth.RoleAdmin, p.AccountID).Scan(&student.ID, &student.BitrixStatus, &student.CreatedAt)
+		select s.account_id, s.bitrix_status, a.created_at,
+		       coalesce(s.bitrix_deal_id, c.routing_deal_id, nullif($2::bigint, 0), 0), c.consultant_id, c.id
+		from app.students s join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		left join app.conversations c on c.student_id = s.account_id
+		where s.bitrix_contact_id = $1`, contact, proposed).
+		Scan(&student.ID, &student.BitrixStatus, &student.CreatedAt, &deal, &assigned, &conversation)
 	if db.IsNoRows(err) {
 		return httpx.OK(w, map[string]any{"student": nil})
 	}
 	if err != nil {
 		return err
+	}
+	if p.StaffRole != auth.RoleAdmin {
+		if deal == 0 {
+			if m.d.Bitrix.Configured() || assigned == nil || *assigned != p.AccountID {
+				return httpx.OK(w, map[string]any{"student": nil})
+			}
+		} else if _, err := m.actorOwnsDeal(r.Context(), p, deal, contact); err != nil {
+			if errors.Is(err, httpx.ErrNotFound) {
+				return httpx.OK(w, map[string]any{"student": nil})
+			}
+			return err
+		} else if conversation != nil {
+			// A verified card can supply the parent deal for a contact-only link.
+			if _, err := m.d.DB.Exec(r.Context(), `update app.conversations set routing_deal_id = $2
+				where id = $1 and routing_deal_id is null`, *conversation, deal); err != nil {
+				return err
+			}
+		}
 	}
 	return httpx.OK(w, map[string]any{"student": student})
 }

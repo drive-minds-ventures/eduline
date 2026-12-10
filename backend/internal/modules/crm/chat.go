@@ -172,9 +172,7 @@ func (m *Module) appSend(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := m.d.DB.Exec(ctx, `update app.conversations set consultant_id = coalesce(
-			(select account_id from app.staff_members where bitrix_user_id = $2 and active limit 1), $3::uuid)
-		where id = $1 and consultant_id is null`, conv, rc.ref.AssignedByID, a.AccountID); err != nil {
+	if err := m.routeRecordChat(ctx, conv, a.AccountID, rc); err != nil {
 		return err
 	}
 	msg, err := m.chat.Send(ctx, conv, a.AccountID, body, in.ClientMessageID)

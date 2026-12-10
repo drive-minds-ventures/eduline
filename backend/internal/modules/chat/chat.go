@@ -8,6 +8,7 @@ package chat
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -252,10 +253,16 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 
 	recipient := studentID
 	if senderID == studentID {
-		if consultantID == nil {
-			return msg, true, nil // unassigned: shows in the staff queue
+		check, cancel := context.WithTimeout(ctx, 5*time.Second)
+		assigned, err := m.studentMessageRecipient(check, conv, consultantID)
+		cancel()
+		if err != nil {
+			slog.WarnContext(ctx, "chat notification owner unavailable", "conversation", conv, "err", err)
 		}
-		recipient = *consultantID
+		if err != nil || assigned == nil {
+			return msg, true, nil
+		}
+		recipient = *assigned
 	}
 	if !m.hub.Online(conv, recipient) {
 		preview := body

@@ -256,42 +256,51 @@ function ChatInbox() {
   const toast = useToast();
   const qc = useQueryClient();
   const openStudent = useOpenStudent();
-  const [sel, setSel] = useState<string | null>(null);
+  const [selected, setSelected] = useState<AppConversation>();
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<'' | 'unread'>('');
-  const live = useChatSocket(sel);
-  const convs = useQuery({ queryKey: ['app', 'convs'], queryFn: () => api.get<Page<AppConversation>>('/api/app/conversations'), refetchInterval: 30_000 });
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const delay = window.setTimeout(() => setSearch(text.trim()), 250);
+    return () => window.clearTimeout(delay);
+  }, [text]);
+  const convs = useInfiniteQuery({
+    queryKey: ['app', 'convs', search, filter],
+    initialPageParam: '',
+    queryFn: ({ pageParam }) => api.get<Page<AppConversation>>(`/api/app/conversations?${qs({ cursor: pageParam, q: search, unread: filter === 'unread', limit: 50 })}`),
+    getNextPageParam: (page) => page.nextCursor || undefined,
+    refetchInterval: 30_000,
+    staleTime: 5_000,
+  });
+  const threads = convs.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = [...new Map(threads.map((thread) => [thread.id, thread])).values()];
+  const cur = items.find((thread) => thread.id === selected?.id)
+    ?? (filter === 'unread' ? selected : items[0]);
+  const id = cur?.id;
+  const connected = useChatSocket(id ?? null);
   const msgs = useQuery({
-    queryKey: ['app', 'msgs', sel], enabled: !!sel, refetchInterval: live ? false : 15_000,
-    queryFn: () => api.get<Page<AppMessage>>(`/api/app/conversations/${sel}/messages`),
+    queryKey: ['app', 'msgs', id], enabled: !!id, refetchInterval: connected ? false : 15_000,
+    queryFn: () => api.get<Page<AppMessage>>(`/api/app/conversations/${id}/messages`),
   });
   const send = useMutation({
-    mutationFn: ({ body, file, clientMessageId }: { body: string; file?: File; clientMessageId: string }) => postChatMessage(`/api/app/conversations/${sel}`, body, file, clientMessageId),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['app', 'msgs', sel] }); qc.invalidateQueries({ queryKey: ['app', 'convs'] }); },
+    mutationFn: ({ body, file, clientMessageId }: { body: string; file?: File; clientMessageId: string }) => postChatMessage(`/api/app/conversations/${id}`, body, file, clientMessageId),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['app', 'msgs', id] }); qc.invalidateQueries({ queryKey: ['app', 'convs'] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
-  const all = useMemo(() => [...(convs.data?.items || [])].sort((x, y) => Number(y.unread > 0) - Number(x.unread > 0) || String(y.lastMessageAt).localeCompare(String(x.lastMessageAt))), [convs.data]);
-  const first = all[0]?.id;
-  useEffect(() => { if (!sel && first) setSel(first); }, [sel, first]);
-  if (convs.isLoading) return <Skeleton lines={5} />;
-  if (convs.error) return <AppError error={convs.error} onRetry={() => convs.refetch()} />;
-  if (!all.length) return <EmptyState icon={<MessageCircle size={22} />} title={a.chatEmpty}>{a.intro.chat}</EmptyState>;
-  const unread = all.filter((c) => c.unread > 0).length;
-  const needle = text.trim().toLowerCase();
-  const items = all.filter((c) => (!filter || c.unread > 0) && (!needle || (c.studentName || '').toLowerCase().includes(needle) || (c.lastMessage || '').toLowerCase().includes(needle)));
-  const cur = all.find((c) => c.id === sel);
+  if (convs.error && !convs.data) return <AppError error={convs.error} onRetry={() => convs.refetch()} />;
   return (
     <div className="app-chat card card-flush">
       <div className="app-convs-col">
         <div className="app-convs-tools">
           <label className="app-search app-search-sm"><Search size={15} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchChats} aria-label={a.x.searchChats} /></label>
-          <Chips value={filter} onChange={setFilter} options={[{ value: '', label: a.x.all, count: all.length }, { value: 'unread', label: a.x.onlyUnread, count: unread, tone: unread ? 'warning' : undefined }]} />
+          <Chips value={filter} onChange={setFilter} options={[{ value: '', label: a.x.all }, { value: 'unread', label: a.x.onlyUnread }]} />
         </div>
         <ul className="app-convs">
-          {items.length === 0 && <li className="muted small app-convs-none">{a.x.noChatsFound}</li>}
+          {convs.isLoading && <li><Skeleton lines={3} /></li>}
+          {!convs.isLoading && items.length === 0 && <li className="muted small app-convs-none">{a.x.noChatsFound}</li>}
           {items.map((c) => (
             <li key={c.id}>
-              <button className={`app-conv ${c.id === sel ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} onClick={() => { setSel(c.id); qc.invalidateQueries({ queryKey: ['app', 'convs'] }); }}>
+              <button className={`app-conv ${c.id === id ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} onClick={() => setSelected(c)}>
                 <Avatar name={c.studentName || '?'} size={34} />
                 <span className="app-conv-main"><b>{c.studentName || '—'}</b><small>{c.lastMessage || ''}</small></span>
                 <span className="app-conv-side">
@@ -301,6 +310,7 @@ function ChatInbox() {
               </button>
             </li>
           ))}
+          {convs.hasNextPage && <li><button type="button" className="btn btn-ghost" disabled={convs.isFetching} onClick={() => { void convs.fetchNextPage(); }}>{a.more}</button></li>}
         </ul>
       </div>
       <div className="app-chat-pane">
@@ -315,7 +325,7 @@ function ChatInbox() {
               <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {a.x.studentCard}</button>
             </div>
             {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={3} /> : (
-              <ChatThread key={sel} messages={msgs.data?.items || []} studentName={cur.studentName} canWrite basePath={`/api/app/conversations/${sel}`} nextCursor={msgs.data?.nextCursor} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} sending={send.isPending} emptyText={a.noMessages} />
+              <ChatThread key={id} messages={msgs.data?.items || []} studentName={cur.studentName} canWrite basePath={`/api/app/conversations/${id}`} nextCursor={msgs.data?.nextCursor} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} sending={send.isPending} emptyText={a.noMessages} />
             )}
           </>
         )}

@@ -1645,6 +1645,8 @@ export interface paths {
             parameters: {
                 query: {
                     contactId: number;
+                    /** @description Parent deal of a contact-only link */
+                    dealId?: number;
                 };
                 header?: never;
                 path?: never;
@@ -1693,6 +1695,10 @@ export interface paths {
                 query?: {
                     studentId?: string;
                     cursor?: string;
+                    /** @description Search for a student name or most recent message */
+                    q?: string;
+                    /** @description Only unread conversations */
+                    unread?: "1";
                     limit?: number;
                 };
                 header?: never;
@@ -1729,6 +1735,8 @@ export interface paths {
                     "application/json": {
                         /** Format: uuid */
                         studentId: string;
+                        /** Format: int64 */
+                        dealId?: number;
                     };
                 };
             };

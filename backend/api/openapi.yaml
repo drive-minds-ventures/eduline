@@ -1020,6 +1020,7 @@ paths:
       tags: [chat]
       parameters:
         - { in: query, name: contactId, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: dealId, schema: { type: integer, format: int64 }, description: Parent deal of a contact-only link }
       responses:
         '200':
           description: Linked student account or null
@@ -1043,6 +1044,8 @@ paths:
       parameters:
         - { in: query, name: studentId, schema: { type: string, format: uuid } }
         - { in: query, name: cursor, schema: { type: string, format: uuid } }
+        - { in: query, name: q, schema: { type: string }, description: Search for a student name or most recent message }
+        - { in: query, name: unread, schema: { type: string, enum: ['1'] }, description: Only unread conversations }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
         '200':
@@ -1065,7 +1068,7 @@ paths:
             schema:
               type: object
               required: [studentId]
-              properties: { studentId: { type: string, format: uuid } }
+              properties: { studentId: { type: string, format: uuid }, dealId: { type: integer, format: int64 } }
       responses:
         '200': { description: Conversation identifier, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
   /admin/v1/chat/conversations/{id}/messages:

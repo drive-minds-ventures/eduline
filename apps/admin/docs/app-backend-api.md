@@ -34,11 +34,15 @@ uploads. The API checks conversation access before issuing a download URL valid 
 
 Set `CHAT_SERVICE_EMAIL` in the Go API environment to the Worker service account's email. Go accepts
 the Worker's forwarded identity only from this account and checks the actor's active staff role. Admins
-can open student threads. Consultants can open conversations assigned to their Go staff account.
+can open student threads. For a Bitrix-linked chat, the Worker's assigned consultant is checked
+against the linked deal's current responsible user. On a contact-only link, the API verifies the card's
+parent deal belongs to that contact before using it for routing. Link the consultant’s Go staff account
+to the matching Bitrix24 user so the API can verify ownership. The inbox applies search and unread
+filters before pagination.
 
 ### Chat rollout
 
-- Apply migration `00008_chat_delivery.sql` before replacing the API. Each API process needs a
+- Apply migrations `00008_chat_delivery.sql` and `00009_chat_routing.sql` before replacing the API. Each API process needs a
   dedicated session to the same Postgres primary for `LISTEN`. Use a direct or session-pooled
   connection. In production, `/readyz` requires the listener to be connected.
 - Serve the API and attachment endpoint over HTTPS. Keep the bucket private and reachable from

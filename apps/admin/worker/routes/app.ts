@@ -55,18 +55,19 @@ async function recordContact(c: C, et: number, id: number) {
   const { item } = await bx<{ item: any }>(c.env, 'crm.item.get', { entityTypeId: et, id, useOriginalUfNames: 'Y' });
   const ref = refOf(et, item);
   if (!canRead(persona, ref)) throw new AppApiError('forbidden', 'You can’t open this record.', 403);
+  const dealId = et === 2 ? id : Number(item.parentId2) || 0;
   let contactId = Number(item.contactId) || 0;
-  if (!contactId && et !== 2 && Number(item.parentId2)) {
-    const deal = await bx<{ item: any }>(c.env, 'crm.item.get', { entityTypeId: 2, id: Number(item.parentId2) }).catch(() => null);
+  if (!contactId && et !== 2 && dealId) {
+    const deal = await bx<{ item: any }>(c.env, 'crm.item.get', { entityTypeId: 2, id: dealId }).catch(() => null);
     contactId = Number(deal?.item?.contactId) || 0;
   }
-  return { contactId, canEdit: canEdit(persona, ref), title: String(item.title || '') };
+  return { contactId, dealId, canEdit: canEdit(persona, ref), title: String(item.title || '') };
 }
 
-async function linkFor(c: C, contactId: number): Promise<AppLink> {
+async function linkFor(c: C, contactId: number, dealId: number): Promise<AppLink> {
   if (!contactId) return { student: null, conversation: null };
   const student = c.env.APP_API_URL
-    ? (await appCall<{ student: AppLink['student'] }>(c.env, 'GET', '/admin/v1/chat/student', { query: { contactId }, actor: actor(c) })).student
+    ? (await appCall<{ student: AppLink['student'] }>(c.env, 'GET', '/admin/v1/chat/student', { query: { contactId, dealId }, actor: actor(c) })).student
     : (await appGet<Page<AppStudent>>(c.env, '/admin/v1/students', { bitrixContactId: contactId, limit: 1 })).items[0] || null;
   if (!student) return { student: null, conversation: null };
   const conv = await appCall<Page<AppConversation>>(c.env, 'GET', '/admin/v1/chat/conversations', { query: { studentId: student.id }, actor: actor(c) })
@@ -78,7 +79,7 @@ async function linkFor(c: C, contactId: number): Promise<AppLink> {
 appRoutes.get('/record/:et/:id', async (c) => {
   if (!appConfigured(c.env)) return c.json({ student: null, conversation: null, configured: false });
   const r = await recordContact(c, Number(c.req.param('et')), Number(c.req.param('id')));
-  return c.json({ ...(await linkFor(c, r.contactId)), configured: true, canWrite: r.canEdit });
+  return c.json({ ...(await linkFor(c, r.contactId, r.dealId)), configured: true, canWrite: r.canEdit });
 });
 
 function validSocketOrigin(c: C) {
@@ -91,14 +92,14 @@ appRoutes.get('/record/:et/:id/ws', async (c) => {
   if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') return c.text('WebSocket upgrade required.', 426);
   if (!validSocketOrigin(c)) return c.text('Forbidden.', 403);
   const record = await recordContact(c, Number(c.req.param('et')), Number(c.req.param('id')));
-  const link = await linkFor(c, record.contactId);
+  const link = await linkFor(c, record.contactId, record.dealId);
   if (!link.conversation) return c.text('Conversation unavailable.', 404);
   return appChatSocket(c.env, link.conversation.id, actor(c));
 });
 
 appRoutes.get('/record/:et/:id/messages', async (c) => {
   const r = await recordContact(c, Number(c.req.param('et')), Number(c.req.param('id')));
-  const link = await linkFor(c, r.contactId);
+  const link = await linkFor(c, r.contactId, r.dealId);
   if (!link.conversation) return c.json({ items: [] });
   return c.json(await appCall<Page<AppMessage>>(c.env, 'GET', `/admin/v1/chat/conversations/${link.conversation.id}/messages`, { query: { cursor: c.req.query('cursor') }, actor: actor(c) }));
 });
@@ -107,13 +108,13 @@ appRoutes.post('/record/:et/:id/messages', async (c) => {
   const et = Number(c.req.param('et')); const id = Number(c.req.param('id'));
   const r = await recordContact(c, et, id);
   if (!r.canEdit) throw new AppApiError('forbidden', 'You can read this student but not write to them.', 403);
-  const link = await linkFor(c, r.contactId);
+  const link = await linkFor(c, r.contactId, r.dealId);
   if (!link.student) throw new AppApiError('not_in_app', 'This student doesn’t use the app yet.', 404);
   const input = await c.req.json<{ body: string; clientMessageId?: string }>();
   const body = String(input.body || '').trim().slice(0, 4000);
   if (!body) return c.json({ error: 'empty', message: 'Write a message first.' }, 400);
   const conv = link.conversation
-    ?? await appCall<AppConversation>(c.env, 'POST', '/admin/v1/chat/conversations', { body: { studentId: link.student.id }, actor: actor(c) });
+    ?? await appCall<AppConversation>(c.env, 'POST', '/admin/v1/chat/conversations', { body: { studentId: link.student.id, dealId: r.dealId }, actor: actor(c) });
   const m = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${conv.id}/messages`, { body: { body, clientMessageId: input.clientMessageId }, actor: actor(c) });
   await logAction(c.env, { actual: c.get('actual'), persona: c.get('persona') }, { action: 'app.chat', entityTypeId: et, itemId: id, title: r.title, changes: [] });
   return c.json(m);
@@ -129,10 +130,10 @@ appRoutes.post('/record/:et/:id/attachments', attachmentLimit, async (c) => {
   const id = Number(c.req.param('id'));
   const record = await recordContact(c, et, id);
   if (!record.canEdit) throw new AppApiError('forbidden', 'You can’t write to this student.', 403);
-  const link = await linkFor(c, record.contactId);
+  const link = await linkFor(c, record.contactId, record.dealId);
   if (!link.student) throw new AppApiError('not_in_app', 'This student doesn’t use the app yet.', 404);
   const conversation = link.conversation ?? await appCall<{ id: string }>(c.env, 'POST', '/admin/v1/chat/conversations', {
-    body: { studentId: link.student.id }, actor: actor(c),
+    body: { studentId: link.student.id, dealId: record.dealId }, actor: actor(c),
   });
   const result = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${conversation.id}/attachments`, {
     body: await c.req.formData(), actor: actor(c),
@@ -145,7 +146,7 @@ appRoutes.post('/record/:et/:id/attachments', attachmentLimit, async (c) => {
 
 appRoutes.get('/record/:et/:id/attachments/:attachmentId', async (c) => {
   const record = await recordContact(c, Number(c.req.param('et')), Number(c.req.param('id')));
-  const link = await linkFor(c, record.contactId);
+  const link = await linkFor(c, record.contactId, record.dealId);
   if (!link.conversation) return c.notFound();
   return attachmentRedirect(c, link.conversation.id);
 });
@@ -187,7 +188,7 @@ appRoutes.post('/students/:id/relink', async (c) => {
 
 appRoutes.get('/conversations', async (c) => {
   need(c, 'chatInbox');
-  return c.json(await appCall<Page<AppConversation>>(c.env, 'GET', '/admin/v1/chat/conversations', { query: { cursor: c.req.query('cursor') }, actor: actor(c) }));
+  return c.json(await appCall<Page<AppConversation>>(c.env, 'GET', '/admin/v1/chat/conversations', { query: { cursor: c.req.query('cursor'), q: c.req.query('q'), unread: c.req.query('unread'), limit: c.req.query('limit') }, actor: actor(c) }));
 });
 
 appRoutes.get('/conversations/:id/ws', async (c) => {

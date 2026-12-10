@@ -3,6 +3,7 @@ package crm
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -40,13 +41,27 @@ func (m *Module) recordChat(ctx context.Context, r *http.Request, write bool) (r
 }
 
 func (m *Module) checkRecordChat(ctx context.Context, r *http.Request, conv string, write bool) error {
-	var active bool
-	err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.staff_members s join app.accounts a on a.id = s.account_id
-		where a.id = $1 and a.deleted_at is null and s.active)`, actualFrom(ctx).AccountID).Scan(&active)
+	actual := actualFrom(ctx)
+	var role, dashboardRole string
+	var teams []string
+	var bitrixID *int64
+	err := m.d.DB.QueryRow(ctx, `
+		select s.role, s.dashboard_role, s.teams, coalesce(s.bitrix_user_id, t.bitrix_user_id)
+		from app.staff_members s join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		left join app.crm_bitrix_tokens t on t.account_id = s.account_id
+		where s.account_id = $1 and s.active`, actual.AccountID).Scan(&role, &dashboardRole, &teams, &bitrixID)
+	if db.IsNoRows(err) {
+		return httpx.ErrForbidden
+	}
 	if err != nil {
 		return err
 	}
-	if !active {
+	if role == "admin" {
+		dashboardRole = string(RoleAdmin)
+	}
+	sameIdentity := bitrixID == nil && actual.BitrixUserID == nil ||
+		bitrixID != nil && actual.BitrixUserID != nil && *bitrixID == *actual.BitrixUserID
+	if role != string(actual.AppRole) || dashboardRole != string(actual.Role) || !slices.Equal(teams, actual.Teams) || !sameIdentity {
 		return httpx.ErrForbidden
 	}
 	_, current, err := m.recordChat(ctx, r, write)
@@ -66,9 +81,7 @@ func (m *Module) appAttachmentUpload(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	actor := actualFrom(ctx).AccountID
-	if _, err := m.d.DB.Exec(ctx, `update app.conversations set consultant_id = coalesce(
-		(select account_id from app.staff_members where bitrix_user_id = $2 and active limit 1), $3::uuid)
-		where id = $1 and consultant_id is null`, conv, record.ref.AssignedByID, actor); err != nil {
+	if err := m.routeRecordChat(ctx, conv, actor, record); err != nil {
 		return err
 	}
 	if err := m.chat.RecordUpload(w, r, conv, actor, func(ctx context.Context) error {
@@ -99,4 +112,14 @@ func (m *Module) appSocket(w http.ResponseWriter, r *http.Request) {
 	m.chat.RecordSocket(w, r, conv, actualFrom(ctx).AccountID, func(ctx context.Context) error {
 		return m.checkRecordChat(ctx, r, conv, false)
 	})
+}
+
+// Record authorization is checked before establishing routing for a contact-only link.
+func (m *Module) routeRecordChat(ctx context.Context, conv, actor string, record recordInfo) error {
+	_, err := m.d.DB.Exec(ctx, `update app.conversations set
+		routing_deal_id = coalesce(routing_deal_id, nullif($4::bigint, 0)),
+		consultant_id = coalesce(consultant_id,
+			(select account_id from app.staff_members where bitrix_user_id = $2 and active limit 1), $3::uuid)
+		where id = $1`, conv, record.ref.AssignedByID, actor, record.dealID)
+	return err
 }

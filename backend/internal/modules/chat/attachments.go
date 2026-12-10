@@ -47,7 +47,7 @@ func (m *Module) studentUpload(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return m.upload(w, r, conv, p.AccountID, nil)
+	return m.upload(w, r, conv, p.AccountID, nil, false)
 }
 
 func (m *Module) staffUpload(w http.ResponseWriter, r *http.Request) error {
@@ -62,10 +62,13 @@ func (m *Module) staffUpload(w http.ResponseWriter, r *http.Request) error {
 	if _, err := m.d.DB.Exec(r.Context(), `update app.conversations set consultant_id = $2 where id = $1 and consultant_id is null`, conv, p.AccountID); err != nil {
 		return err
 	}
-	return m.upload(w, r, conv, p.AccountID, nil)
+	return m.upload(w, r, conv, p.AccountID, func(ctx context.Context) error {
+		_, err := m.staffStudent(ctx, p, conv)
+		return err
+	}, false)
 }
 
-func (m *Module) upload(w http.ResponseWriter, r *http.Request, conv, sender string, recordAuthorize func(context.Context) error) error {
+func (m *Module) upload(w http.ResponseWriter, r *http.Request, conv, sender string, authorize func(context.Context) error, recordAuthorized bool) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAttachmentBytes+(64<<10))
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		var tooLarge *http.MaxBytesError
@@ -130,13 +133,13 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request, conv, sender str
 		slog.WarnContext(ctx, "chat attachment storage failed", "err", err)
 		return httpx.NewError(http.StatusServiceUnavailable, "storage_unavailable", "")
 	}
-	if recordAuthorize != nil {
-		err = recordAuthorize(ctx)
+	if authorize != nil {
+		err = authorize(ctx)
 	}
 	var msg Message
 	var inserted bool
 	if err == nil {
-		msg, inserted, err = m.send(ctx, conv, sender, body, clientMessageID, []any{a}, recordAuthorize != nil)
+		msg, inserted, err = m.send(ctx, conv, sender, body, clientMessageID, []any{a}, recordAuthorized)
 	}
 	if !inserted {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -160,7 +163,7 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request, conv, sender str
 
 // RecordUpload sends a file following the CRM record's access check.
 func (m *Module) RecordUpload(w http.ResponseWriter, r *http.Request, conv, sender string, authorize func(context.Context) error) error {
-	return m.upload(w, r, conv, sender, authorize)
+	return m.upload(w, r, conv, sender, authorize, true)
 }
 
 // RecordDownload redirects an authorized CRM record request to the private object.

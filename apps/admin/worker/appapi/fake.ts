@@ -361,9 +361,16 @@ export class FakeApp {
     // Chat
     a.get(`${admin}/chat/conversations`, (c) => {
       const student = c.req.query('studentId');
+      const query = c.req.query('q')?.trim().toLowerCase();
+      const unread = c.req.query('unread') === '1';
+      const cursor = c.req.query('cursor');
+      const limit = Math.min(100, Math.max(1, Number(c.req.query('limit')) || 20));
       const items = this.conversations.filter((x) => !student || x.studentId === student).map((x) => this.convView(x))
-        .sort((x, y) => String(y.lastMessageAt).localeCompare(String(x.lastMessageAt)));
-      return c.json({ items });
+        .filter((x) => (!unread || x.unread > 0) && (!query || x.studentName.toLowerCase().includes(query) || x.lastMessage?.toLowerCase().includes(query)))
+        .sort((x, y) => (y.lastMessageAt || '').localeCompare(x.lastMessageAt || '') || y.id.localeCompare(x.id));
+      const start = cursor ? items.findIndex((item) => item.id === cursor) + 1 : 0;
+      const page = items.slice(start, start + limit);
+      return c.json({ items: page, nextCursor: start + page.length < items.length ? page.at(-1)?.id : null });
     });
     a.post(`${admin}/chat/conversations`, async (c) => {
       const b = await c.req.json<{ studentId: string }>();
