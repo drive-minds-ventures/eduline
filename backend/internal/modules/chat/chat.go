@@ -1,8 +1,7 @@
 // Package chat — Module 10: student ↔ consultant chat. Owner: Myangaa.
 //
 // Messages are stored in Postgres (source of truth) and fanned out live over a WebSocket.
-// The Hub is in-process; with more than one API instance, publish through Postgres LISTEN/NOTIFY
-// (TODO in Hub.Publish). Offline recipients get a push via notifications.Notify.
+// Postgres notifications fan out committed messages between API instances.
 // Open: whether consultants answer here (admin UI) or in Bitrix Open Lines — this design supports the former;
 // a Bitrix imconnector bridge can be added as another publisher later.
 package chat
@@ -11,14 +10,19 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -28,12 +32,16 @@ type Notifier interface {
 }
 
 type Module struct {
-	d      *deps.Deps
-	notify Notifier
-	hub    *Hub
+	d           *deps.Deps
+	notify      Notifier
+	hub         *Hub
+	instance    string
+	fanoutReady atomic.Bool
 }
 
-func New(d *deps.Deps, n Notifier) *Module { return &Module{d: d, notify: n, hub: NewHub()} }
+func New(d *deps.Deps, n Notifier) *Module {
+	return &Module{d: d, notify: n, hub: NewHub(), instance: uuid.NewString()}
+}
 
 // Student side: one conversation per student, with their consultant.
 func (m *Module) Routes(r chi.Router) {
@@ -42,6 +50,8 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/chat", httpx.H(m.studentConversation))
 		r.Get("/chat/messages", httpx.H(m.studentMessages))
 		r.Post("/chat/messages", httpx.H(m.studentSend))
+		r.Post("/chat/attachments", httpx.H(m.studentUpload))
+		r.Get("/chat/attachments/{attachmentID}", httpx.H(m.studentDownload))
 		r.Get("/chat/ws", m.studentWS)
 	})
 }
@@ -50,20 +60,24 @@ func (m *Module) Routes(r chi.Router) {
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleConsultant))
-		r.Get("/chat/conversations", httpx.NotImplemented("Myangaa")) // mine / unassigned, unread counts
-		r.Get("/chat/conversations/{id}/messages", httpx.NotImplemented("Myangaa"))
-		r.Post("/chat/conversations/{id}/messages", httpx.NotImplemented("Myangaa")) // use m.send
+		r.Get("/chat/student", httpx.H(m.staffLinkedStudent))
+		r.Get("/chat/conversations", httpx.H(m.staffConversations))
+		r.Post("/chat/conversations", httpx.H(m.openStaffConversation))
+		r.Get("/chat/conversations/{id}/messages", httpx.H(m.staffMessages))
+		r.Post("/chat/conversations/{id}/messages", httpx.H(m.staffSend))
+		r.Post("/chat/conversations/{id}/attachments", httpx.H(m.staffUpload))
+		r.Get("/chat/conversations/{id}/attachments/{attachmentID}", httpx.H(m.staffDownload))
 		r.Post("/chat/conversations/{id}/assign", httpx.NotImplemented("Myangaa"))
-		r.Get("/chat/ws", httpx.NotImplemented("Myangaa")) // all my conversations
+		r.Get("/chat/ws", m.staffWS)
 	})
 }
 
 type Message struct {
 	ID             int64     `json:"id"`
 	ConversationID string    `json:"conversationId"`
-	SenderID       *string   `json:"senderId"`
 	FromStudent    bool      `json:"fromStudent"`
-	SenderName     *string   `json:"senderName"` // a staff sender's display name; nil for the student
+	SenderName     *string   `json:"senderName"`
+	SenderID       *string   `json:"senderId"`
 	Body           string    `json:"body"`
 	Attachments    []any     `json:"attachments"`
 	CreatedAt      time.Time `json:"createdAt"`
@@ -105,20 +119,25 @@ func (m *Module) studentMessages(w http.ResponseWriter, r *http.Request) error {
 func (m *Module) studentSend(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	var in struct {
-		Body        string `json:"body"`
-		Attachments []any  `json:"attachments"`
+		Body            string `json:"body"`
+		ClientMessageID string `json:"clientMessageId"`
+		Attachments     []any  `json:"attachments"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	if in.Body == "" && len(in.Attachments) == 0 {
-		return httpx.BadRequest("empty message")
+	if len(in.Attachments) != 0 {
+		return httpx.BadRequest("upload chat files through /chat/attachments")
+	}
+	in.Body = strings.TrimSpace(in.Body)
+	if in.Body == "" || utf8.RuneCountInString(in.Body) > 4000 {
+		return httpx.BadRequest("message must have 1–4000 characters")
 	}
 	conv, err := m.conversationFor(r.Context(), p.AccountID)
 	if err != nil {
 		return err
 	}
-	msg, err := m.send(r.Context(), conv, p.AccountID, in.Body, in.Attachments)
+	msg, _, err := m.send(r.Context(), conv, p.AccountID, in.Body, in.ClientMessageID, nil, false)
 	if err != nil {
 		return err
 	}
@@ -140,9 +159,10 @@ func (m *Module) Messages(ctx context.Context, conv string, before int64, limit 
 	}
 	rows, err := m.d.DB.Query(ctx, `
 		select m.id, m.conversation_id, m.sender_id, m.sender_id is not distinct from c.student_id,
-		       nullif(s.display_name, ''), m.body, m.attachments, m.created_at
+		       coalesce(nullif(trim(s.display_name), ''), nullif(trim(concat_ws(' ', u.first_name, u.last_name)), '')), m.body, m.attachments, m.created_at
 		from app.messages m join app.conversations c on c.id = m.conversation_id
 		left join app.staff_members s on s.account_id = m.sender_id and m.sender_id <> c.student_id
+		left join app.students u on u.account_id = m.sender_id
 		where m.conversation_id = $1 and m.id < $2 order by m.id desc limit $3`, conv, before, limit)
 	if err != nil {
 		return nil, err
@@ -162,50 +182,89 @@ func (m *Module) Messages(ctx context.Context, conv string, before int64, limit 
 
 // Send stores a message, publishes it live and pushes it to the other side if they are offline. The staff
 // dashboard calls it with the staff member's account as sender (its routes check who may write first).
-func (m *Module) Send(ctx context.Context, conv, senderID, body string) (Message, error) {
-	return m.send(ctx, conv, senderID, body, nil)
+func (m *Module) Send(ctx context.Context, conv, senderID, body, clientMessageID string) (Message, error) {
+	msg, _, err := m.send(ctx, conv, senderID, body, clientMessageID, nil, true)
+	return msg, err
 }
 
 // send stores, publishes live, and pushes to the other side if they are offline.
-func (m *Module) send(ctx context.Context, conv, senderID, body string, attachments []any) (Message, error) {
+func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID string, attachments []any, recordAuthorized bool) (Message, bool, error) {
+	if err := validateClientMessageID(clientMessageID); err != nil {
+		return Message{}, false, err
+	}
 	if attachments == nil {
 		attachments = []any{}
 	}
+	msg := Message{ConversationID: conv, SenderID: &senderID, Body: body, Attachments: attachments}
 	var studentID string
 	var consultantID *string
-	if err := m.d.DB.QueryRow(ctx, `select student_id, consultant_id from app.conversations where id = $1`, conv).
-		Scan(&studentID, &consultantID); err != nil {
-		return Message{}, err
+	tx, err := m.d.DB.Begin(ctx)
+	if err != nil {
+		return msg, false, err
 	}
-	msg := Message{ConversationID: conv, SenderID: &senderID, FromStudent: senderID == studentID, Body: body, Attachments: attachments}
-	if !msg.FromStudent {
-		var name string
-		_ = m.d.DB.QueryRow(ctx, `select display_name from app.staff_members where account_id = $1`, senderID).Scan(&name)
-		if name != "" {
-			msg.SenderName = &name
+	defer tx.Rollback(ctx) //nolint:errcheck
+	// Serialize inserts in this conversation so message IDs also order committed messages.
+	if err := tx.QueryRow(ctx, `select c.id, c.student_id = sender.id from app.conversations c
+		join app.accounts student on student.id = c.student_id and student.deleted_at is null
+		join app.accounts sender on sender.id = $2 and sender.deleted_at is null
+		left join app.staff_members staff on staff.account_id = sender.id and staff.active
+		where c.id = $1 and ((c.student_id = sender.id and sender.kind = 'student')
+			or (sender.kind = 'staff' and (staff.role = 'admin'
+				or (staff.role = 'consultant' and c.consultant_id = sender.id)
+				or ($3 and staff.role in ('consultant', 'editor')))))
+		for update of c`, conv, senderID, recordAuthorized).Scan(&conv, &msg.FromStudent); err != nil {
+		if db.IsNoRows(err) {
+			err = httpx.ErrNotFound
+		}
+		return msg, false, err
+	}
+	if clientMessageID != "" {
+		err = tx.QueryRow(ctx, `
+			select m.id, m.body, m.attachments, m.created_at,
+			       coalesce((select nullif(trim(display_name), '') from app.staff_members where account_id = $2),
+			                (select nullif(trim(concat_ws(' ', first_name, last_name)), '') from app.students where account_id = $2))
+			from app.messages m where m.conversation_id = $1 and m.sender_id = $2 and m.client_message_id = $3`,
+			conv, senderID, clientMessageID).Scan(&msg.ID, &msg.Body, &msg.Attachments, &msg.CreatedAt, &msg.SenderName)
+		if err == nil {
+			return msg, false, nil
+		}
+		if !db.IsNoRows(err) {
+			return msg, false, err
 		}
 	}
-	err := m.d.DB.QueryRow(ctx, `
-		with ins as (insert into app.messages (conversation_id, sender_id, body, attachments) values ($1, $2, $3, $4)
+	err = tx.QueryRow(ctx, `
+		with ins as (insert into app.messages (conversation_id, sender_id, body, attachments, client_message_id) values ($1, $2, $3, $4, nullif($5, ''))
 		             returning id, created_at)
 		update app.conversations c set last_message_at = ins.created_at from ins where c.id = $1
-		returning ins.id, ins.created_at`, conv, senderID, body, attachments).Scan(&msg.ID, &msg.CreatedAt)
+		returning ins.id, ins.created_at, c.student_id, c.consultant_id,
+		          coalesce((select nullif(trim(display_name), '') from app.staff_members where account_id = $2),
+		                   (select nullif(trim(concat_ws(' ', first_name, last_name)), '') from app.students where account_id = $2))`, conv, senderID, body, attachments, clientMessageID).Scan(&msg.ID, &msg.CreatedAt, &studentID, &consultantID, &msg.SenderName)
 	if err != nil {
-		return msg, err
+		return msg, false, err
+	}
+	if _, err := tx.Exec(ctx, `select pg_notify('eduline_chat', $1)`, m.instance+":"+strconv.FormatInt(msg.ID, 10)); err != nil {
+		return msg, false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return msg, false, err
 	}
 	m.hub.Publish(conv, msg)
 
 	recipient := studentID
 	if senderID == studentID {
 		if consultantID == nil {
-			return msg, nil // unassigned: shows in the staff queue
+			return msg, true, nil // unassigned: shows in the staff queue
 		}
 		recipient = *consultantID
 	}
 	if !m.hub.Online(conv, recipient) {
-		_ = m.notify.Notify(ctx, recipient, "chat", "Шинэ мессеж", truncate(body, 120), map[string]any{"route": "/chat"})
+		preview := body
+		if preview == "" && len(attachments) > 0 {
+			preview = "Хавсралт илгээсэн"
+		}
+		_ = m.notify.Notify(ctx, recipient, "chat", "Шинэ мессеж", truncate(preview, 120), map[string]any{"route": "/chat"})
 	}
-	return msg, nil
+	return msg, true, nil
 }
 
 func (m *Module) studentWS(w http.ResponseWriter, r *http.Request) {
@@ -215,25 +274,76 @@ func (m *Module) studentWS(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: m.d.Config.CORSOrigins})
+	m.stream(w, r, conv, p.AccountID, func(ctx context.Context) error {
+		var active bool
+		err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.accounts
+			where id = $1 and kind = 'student' and deleted_at is null)`, p.AccountID).Scan(&active)
+		if err == nil && !active {
+			return httpx.ErrForbidden
+		}
+		return err
+	})
+}
+
+func (m *Module) stream(w http.ResponseWriter, r *http.Request, conv, account string, authorize func(context.Context) error) {
+	ch := m.hub.Subscribe(conv, account)
+	defer m.hub.Unsubscribe(conv, account, ch)
+	options := &websocket.AcceptOptions{Subprotocols: []string{"eduline-chat"}}
+	if r.URL.Path == "/v1/chat/ws" {
+		options.OriginPatterns = m.d.Config.CORSOrigins
+	}
+	c, err := websocket.Accept(w, r, options)
 	if err != nil {
 		return
 	}
 	defer c.CloseNow() //nolint:errcheck
-	ch := m.hub.Subscribe(conv, p.AccountID)
-	defer m.hub.Unsubscribe(conv, p.AccountID, ch)
-
-	ctx := c.CloseRead(r.Context()) // clients send over POST; the socket is receive-only
+	expires := auth.MustFrom(r.Context()).TokenExpiresAt
+	deadline := time.Now().Add(14 * time.Minute)
+	if !expires.IsZero() && expires.Before(deadline) {
+		deadline = expires
+	}
+	lifetime, cancel := context.WithDeadline(r.Context(), deadline)
+	defer cancel()
+	ctx := c.CloseRead(lifetime) // clients send over POST; the socket is receive-only
+	heartbeat := time.NewTicker(25 * time.Second)
+	defer heartbeat.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case msg := <-ch:
-			if err := wsjson.Write(ctx, c, map[string]any{"type": "message", "message": msg}); err != nil {
+		case <-heartbeat.C:
+			if !canStream(ctx, authorize) {
+				_ = c.Close(websocket.StatusPolicyViolation, "conversation inaccessible")
+				return
+			}
+			pingCtx, done := context.WithTimeout(ctx, 5*time.Second)
+			err := c.Ping(pingCtx)
+			done()
+			if err != nil {
+				return
+			}
+		case msg, ok := <-ch:
+			if !ok {
+				return
+			}
+			if !canStream(ctx, authorize) {
+				_ = c.Close(websocket.StatusPolicyViolation, "conversation inaccessible")
+				return
+			}
+			writeCtx, done := context.WithTimeout(ctx, 5*time.Second)
+			err := wsjson.Write(writeCtx, c, map[string]any{"type": "message", "message": msg})
+			done()
+			if err != nil {
 				return
 			}
 		}
 	}
+}
+
+func canStream(ctx context.Context, authorize func(context.Context) error) bool {
+	check, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return authorize(check) == nil
 }
 
 /* ───────────── Hub ───────────── */
@@ -259,17 +369,22 @@ func (h *Hub) Subscribe(conv, account string) chan Message {
 func (h *Hub) Unsubscribe(conv, _ string, ch chan Message) {
 	h.mu.Lock()
 	delete(h.subs[conv], ch)
+	if len(h.subs[conv]) == 0 {
+		delete(h.subs, conv)
+	}
 	h.mu.Unlock()
 }
 
-// Publish — TODO(Myangaa): for multiple instances, `pg_notify('chat', …)` here and LISTEN in each instance.
+// Publish queues the message or disconnects a slow subscriber so it can catch up from history.
 func (h *Hub) Publish(conv string, msg Message) {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	for ch := range h.subs[conv] {
 		select {
 		case ch <- msg:
-		default: // slow client: it will catch up via GET /chat/messages
+		default:
+			delete(h.subs[conv], ch)
+			close(ch)
 		}
 	}
 }
@@ -283,6 +398,15 @@ func (h *Hub) Online(conv, account string) bool {
 		}
 	}
 	return false
+}
+
+func validateClientMessageID(id string) error {
+	if len(id) > 100 || strings.ContainsFunc(id, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_')
+	}) {
+		return httpx.BadRequest("invalid clientMessageId")
+	}
+	return nil
 }
 
 func truncate(s string, n int) string {

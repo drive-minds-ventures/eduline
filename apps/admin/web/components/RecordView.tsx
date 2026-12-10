@@ -1103,6 +1103,7 @@ function Notes({ r, me }: { r: Rec; me: Me }) {
 function Facts({ r }: { r: Rec }) {
   const { t, lang } = useT();
   const users = useUsers().data;
+  const appOn = !!useAppAccess().data?.configured;
   return (
     <section className="facts">
       <dl className="kv kv-compact">
@@ -1110,6 +1111,11 @@ function Facts({ r }: { r: Rec }) {
         <dt>{t.created}</dt><dd>{shortDate(r.createdTime, lang)}</dd>
         <dt>{t.updated}</dt><dd>{shortDate(r.updatedTime, lang)}</dd>
       </dl>
+      {appOn && (
+        <div className="facts-chat">
+          <AppPanel et={r.entityTypeId} id={r.id} inline />
+        </div>
+      )}
     </section>
   );
 }

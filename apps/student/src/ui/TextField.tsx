@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { Text } from './Text';
 
 export type TextFieldProps = Omit<TextInputProps, 'style'> & {
+  inputStyle?: TextInputProps['style'];
   label?: string;
   /** Appends "(заавал биш)" to the label. */
   optional?: boolean;
@@ -25,6 +26,7 @@ export type TextFieldProps = Omit<TextInputProps, 'style'> & {
 };
 
 export function TextField({
+  inputStyle,
   label,
   optional,
   prefix,
@@ -76,7 +78,7 @@ export function TextField({
               setFocused(false);
               onBlur?.(e);
             }}
-            style={styles.input}
+            style={[styles.input, inputStyle]}
             {...input}
           />
           {password && (

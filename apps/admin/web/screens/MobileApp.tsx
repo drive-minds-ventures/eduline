@@ -1,3 +1,4 @@
+import { useChatSocket } from '../useChatSocket';
 // "Апп": admin for the students' mobile app. Data comes from the app backend through /api/app (worker/routes/app.ts).
 // Simple by default: one list and one main button per tab; filters appear in Дэлгэрэнгүй (advanced) mode.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -12,7 +13,7 @@ import { GO } from '../backend';
 import { useAppT } from '../appText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Progress, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
-import { AppError, ChatThread, useAppAccess } from '../components/AppPanel';
+import { AppError, ChatThread, postChatMessage, useAppAccess } from '../components/AppPanel';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import type {
@@ -258,13 +259,14 @@ function ChatInbox() {
   const [sel, setSel] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<'' | 'unread'>('');
+  const live = useChatSocket(sel);
   const convs = useQuery({ queryKey: ['app', 'convs'], queryFn: () => api.get<Page<AppConversation>>('/api/app/conversations'), refetchInterval: 30_000 });
   const msgs = useQuery({
-    queryKey: ['app', 'msgs', sel], enabled: !!sel, refetchInterval: 15_000,
+    queryKey: ['app', 'msgs', sel], enabled: !!sel, refetchInterval: live ? false : 15_000,
     queryFn: () => api.get<Page<AppMessage>>(`/api/app/conversations/${sel}/messages`),
   });
   const send = useMutation({
-    mutationFn: (body: string) => api.post<AppMessage>(`/api/app/conversations/${sel}/messages`, { body }),
+    mutationFn: ({ body, file, clientMessageId }: { body: string; file?: File; clientMessageId: string }) => postChatMessage(`/api/app/conversations/${sel}`, body, file, clientMessageId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['app', 'msgs', sel] }); qc.invalidateQueries({ queryKey: ['app', 'convs'] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -313,7 +315,7 @@ function ChatInbox() {
               <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {a.x.studentCard}</button>
             </div>
             {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={3} /> : (
-              <ChatThread messages={msgs.data?.items || []} canWrite onSend={(b) => send.mutateAsync(b)} sending={send.isPending} emptyText={a.noMessages} />
+              <ChatThread key={sel} messages={msgs.data?.items || []} studentName={cur.studentName} canWrite basePath={`/api/app/conversations/${sel}`} nextCursor={msgs.data?.nextCursor} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} sending={send.isPending} emptyText={a.noMessages} />
             )}
           </>
         )}

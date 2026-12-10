@@ -2,13 +2,14 @@
 // whether the student uses the mobile app and lets their consultant chat with them there.
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Construction, ExternalLink, FileText, PlugZap, Send, Smartphone } from 'lucide-react';
+import { Construction, ExternalLink, FileText, Paperclip, PlugZap, Send, Smartphone, X } from 'lucide-react';
 import { api, ApiError } from '../api';
-import { GO } from '../backend';
+import { GO, goPath } from '../backend';
+import { useChatSocket } from '../useChatSocket';
 import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
-import { Badge, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
+import { Avatar, Badge, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
 import type { AppAccess, AppLink, AppMessage, BitrixLinkStatus, Page } from '../../shared/appapi';
 
 export type AccessInfo = AppAccess & { configured: boolean; demo: boolean };
@@ -28,38 +29,152 @@ export function AppError({ error, onRetry }: { error: unknown; onRetry?: () => v
 }
 
 
-export function ChatThread({ messages, canWrite, onSend, sending, emptyText }: {
-  messages: AppMessage[]; canWrite: boolean; onSend: (body: string) => Promise<unknown>; sending: boolean; emptyText: string;
+const chatDownloadPath = (base: string, id: string) => {
+  const path = `${base}/attachments/${encodeURIComponent(id)}`;
+  return GO ? goPath(path) : path;
+};
+
+const chatLinkPattern = /(https?:\/\/[^\s<>]+)/gi;
+
+export function ChatThread({ messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName }: {
+  messages: AppMessage[]; canWrite: boolean; onSend: (body: string, file: File | undefined, clientMessageId: string) => Promise<unknown>; sending: boolean; emptyText: string; basePath: string; nextCursor?: string | null;
+  studentName?: string;
 }) {
   const a = useAppT();
   const { lang } = useT();
+  const toast = useToast();
+  const [older, setOlder] = useState<Page<AppMessage>>();
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState('');
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages.length]);
-  const send = async () => { const b = draft.trim(); if (!b) return; await onSend(b); setDraft(''); };
+  const [file, setFile] = useState<File>();
+  const [fileError, setFileError] = useState(false);
+  const thread = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const pending = useRef(false);
+  const attempt = useRef<{ body: string; file?: File; id: string }>(undefined);
+  const latest = messages.at(-1)?.id;
+  const earlierCursor = older ? older.nextCursor : nextCursor;
+  const allMessages = [...new Map([...(older?.items ?? []), ...messages].map((message) => [message.id, message])).values()]
+    .sort((a, b) => a.id - b.id);
+
+  const loadOlder = async () => {
+    if (!earlierCursor || loadingOlder) return;
+    setLoadingOlder(true);
+    const list = thread.current;
+    const height = list?.scrollHeight ?? 0;
+    follow.current = false;
+    try {
+      const page = await api.get<Page<AppMessage>>(`${basePath}/messages?cursor=${encodeURIComponent(earlierCursor)}`);
+      setOlder((current) => ({ items: [...page.items, ...(current?.items ?? []), ...messages], nextCursor: page.nextCursor }));
+      requestAnimationFrame(() => {
+        if (list) list.scrollTop += list.scrollHeight - height;
+      });
+    } catch (error) {
+      toast((error as Error).message, 'error');
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
+  useEffect(() => {
+    const list = thread.current;
+    if (list && follow.current) list.scrollTop = list.scrollHeight;
+  }, [latest]);
+
+  const send = async () => {
+    const body = draft.trim();
+    if ((!body && !file) || sending || pending.current) return;
+    pending.current = true;
+    follow.current = true;
+    if (!attempt.current || attempt.current.body !== body || attempt.current.file !== file) {
+      attempt.current = { body, file, id: `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}` };
+    }
+    try {
+      await onSend(body, file, attempt.current.id);
+      attempt.current = undefined;
+      setFile(undefined);
+      setDraft((current) => current === draft ? '' : current);
+    } catch {
+      // The mutation displays the error. Keep the draft available for retry.
+    } finally {
+      pending.current = false;
+    }
+  };
   return (
     <div className="app-thread">
-      <div className="app-msgs">
+      <div className="app-msgs" role="log" aria-label={a.chatTitle} ref={thread}
+        onScroll={(event) => {
+          const list = event.currentTarget;
+          follow.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48;
+        }}>
         {messages.length === 0 && <p className="muted small app-msgs-empty">{emptyText}</p>}
-        {messages.map((m) => (
-          <div key={m.id} className={`app-msg ${m.fromStudent ? 'them' : 'us'}`}>
-            <div className="app-bubble">{m.body}</div>
-            <div className="app-meta">{m.fromStudent ? '' : `${m.senderName || a.you} · `}{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</div>
-          </div>
-        ))}
-        <div ref={end} />
+        {earlierCursor && <button type="button" className="btn btn-ghost app-chat-history" disabled={loadingOlder} onClick={() => { void loadOlder(); }}>{a.more}</button>}
+        {allMessages.map((m, index) => {
+          const name = m.senderName?.trim() || (m.fromStudent ? studentName || a.chatStudent : a.chatStaff);
+          const previous = allMessages[index - 1];
+          const startsGroup = !previous || previous.senderId !== m.senderId || previous.fromStudent !== m.fromStudent
+            || Date.parse(m.createdAt) - Date.parse(previous.createdAt) >= 5 * 60_000;
+          return (
+            <div key={m.id} className={`app-msg ${m.fromStudent ? 'them' : 'us'}`}>
+              {startsGroup && <div className="app-msg-sender"><Avatar name={name} size={26} /><span>{name}</span></div>}
+              {!!m.body && <div className="app-bubble" dir="auto">
+                {m.body.split(chatLinkPattern).map((part, index) => index % 2 === 0 ? part : (
+                  <a key={index} href={part} target="_blank" rel="noopener noreferrer">{part}</a>
+                ))}
+              </div>}
+              {m.attachments?.filter((file) => !!file?.id).map((file) => (
+                <a className="app-chat-file" key={file.id} href={chatDownloadPath(basePath, file.id)} target="_blank" rel="noopener noreferrer">
+                  <FileText size={16} /> <span>{file.name}</span>
+                </a>
+              ))}
+              <div className="app-meta">{shortDate(m.createdAt, lang)} {new Date(m.createdAt).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' })}</div>
+            </div>
+          );
+        })}
       </div>
       {canWrite ? (
-        <div className="app-reply">
-          <textarea rows={2} value={draft} placeholder={a.reply} aria-label={a.reply} onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
-          <button className="btn btn-primary" disabled={sending || !draft.trim()} onClick={() => void send()}><Send size={15} /> {a.send}</button>
-        </div>
+        <form className="app-reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+          {fileError && <small className="app-reply-status" role="alert">{a.chatAttachmentError}</small>}
+          {file && <div className="app-chat-file app-reply-status"><FileText size={16} /><span>{file.name}</span>
+            <button type="button" className="btn btn-ghost" disabled={sending}
+              aria-label={a.chatRemoveFile} onClick={() => setFile(undefined)}><X size={14} /></button>
+          </div>}
+          <label className="btn app-chat-picker" aria-label={a.chatAttach}>
+            <Paperclip size={16} />
+            <input type="file" aria-label={a.chatAttach} accept="application/pdf,image/jpeg,image/png,image/gif,image/webp"
+              disabled={sending} onChange={(event) => {
+                const picked = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (!picked) return;
+                const invalid = picked.size > 10 * 1024 * 1024
+                  || !['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'].includes(picked.type);
+                setFileError(invalid);
+                if (!invalid) setFile(picked);
+              }} />
+          </label>
+          <textarea rows={1} maxLength={4000} value={draft} placeholder={a.reply} aria-label={a.reply}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.preventDefault();
+              if (!event.repeat) void send();
+            }} />
+          <button type="submit" className="btn btn-primary" disabled={sending || (!draft.trim() && !file)}><Send size={15} /> {a.send}</button>
+          <small className="muted app-reply-hint">{a.chatKeyboardHint}</small>
+        </form>
       ) : <p className="muted small">{a.readOnlyChat}</p>}
     </div>
   );
 }
 
+
+export function postChatMessage(path: string, body: string, file: File | undefined, clientMessageId: string) {
+  if (!file) return api.post<AppMessage>(`${path}/messages`, { body, clientMessageId });
+  const form = new FormData();
+  form.append('body', body);
+  form.append('clientMessageId', clientMessageId);
+  form.append('file', file);
+  return api.post<AppMessage>(`${path}/attachments`, form);
+}
 
 const LINK_TONE: Record<BitrixLinkStatus, 'success' | 'warning' | 'danger' | 'neutral' | 'brand'> = {
   matched: 'success', created: 'brand', pending: 'warning', skipped: 'neutral', error: 'danger',
@@ -70,27 +185,27 @@ type LinkInfo = AppLink & { configured: boolean; canWrite?: boolean };
 /** Whether this Bitrix24 record's student uses the app (null while unknown or when the app server isn't connected). */
 export function useAppLink(et: number, id: number, enabled = true) {
   return useQuery({
-    // On the Go API the card's unread count comes from here, so it refreshes while the card is open.
-    queryKey: ['app', 'link', et, id], enabled, staleTime: 60_000, retry: false, refetchInterval: GO ? 30_000 : false,
+    queryKey: ['app', 'link', et, id], enabled, staleTime: 60_000, retry: false,
+    refetchInterval: (query) => query.state.data?.student && !query.state.data.conversation ? 20_000 : GO ? 30_000 : false,
     queryFn: () => api.get<LinkInfo>(`/api/app/record/${et}/${id}`),
   });
 }
 
 /** The "Апп" tab of a student card. */
-export function AppPanel({ et, id }: { et: number; id: number }) {
+export function AppPanel({ et, id, inline = false }: { et: number; id: number; inline?: boolean }) {
   const a = useAppT();
   const { lang } = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const link = useAppLink(et, id);
   const hasStudent = !!link.data?.student;
+  const live = useChatSocket(link.data?.conversation?.id ?? null, et, id);
   const msgs = useQuery({
-    // Polls while the chat is on screen: every 5 seconds on the Go API (the app gets staff messages live).
-    queryKey: ['app', 'cardmsgs', et, id], enabled: hasStudent, refetchInterval: GO ? 5_000 : 20_000,
+    queryKey: ['app', 'cardmsgs', et, id], enabled: hasStudent, refetchInterval: live ? false : GO ? 5_000 : 20_000,
     queryFn: () => api.get<Page<AppMessage>>(`/api/app/record/${et}/${id}/messages`),
   });
   const send = useMutation({
-    mutationFn: (body: string) => api.post<AppMessage>(`/api/app/record/${et}/${id}/messages`, { body }),
+    mutationFn: ({ body, file, clientMessageId }: { body: string; file?: File; clientMessageId: string }) => postChatMessage(`/api/app/record/${et}/${id}`, body, file, clientMessageId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['app', 'cardmsgs', et, id] }); qc.invalidateQueries({ queryKey: ['app', 'link', et, id] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -102,17 +217,17 @@ export function AppPanel({ et, id }: { et: number; id: number }) {
   const s = d.student;
   return (
     <div className="stack app-panel">
-      <div className="app-panel-head">
+      {!inline && <div className="app-panel-head">
         <Smartphone size={18} />
         <b>{a.inApp}</b>
         <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
         <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}</span>
-      </div>
-      {GO && <StudentDocuments et={et} id={id} />}
+      </div>}
+      {GO && !inline && <StudentDocuments et={et} id={id} />}
       <div className="app-panel-chat">
-        <div className="form-label">{a.chatTitle}</div>
+        <div className="app-chat-label"><span className="form-label">{a.chatTitle}</span>{live && <Badge tone="success">{a.chatLive}</Badge>}</div>
         {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={2} /> : (
-          <ChatThread messages={msgs.data?.items || []} canWrite={!!d.canWrite} sending={send.isPending} emptyText={a.noMessages} onSend={(b) => send.mutateAsync(b)} />
+          <ChatThread key={`${et}/${id}`} messages={msgs.data?.items || []} nextCursor={msgs.data?.nextCursor} canWrite={!!d.canWrite} sending={send.isPending} emptyText={a.noMessages} basePath={`/api/app/record/${et}/${id}`} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} />
         )}
       </div>
     </div>

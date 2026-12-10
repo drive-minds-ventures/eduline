@@ -20,6 +20,9 @@ type Config struct {
 	JWTIssuer   string
 	JWTAudience string
 
+	ChatRetentionDays int    // zero keeps chat history until an explicit deletion
+	ChatServiceEmail  string // dashboard service account authorized to forward the staff identity
+
 	// Bitrix24 inbound webhook (a password: never log it) and the outbound-event application token.
 	BitrixWebhookURL  string
 	BitrixAppToken    string
@@ -105,6 +108,15 @@ func Load() (Config, error) {
 		MigrateOnStart:      get("MIGRATE_ON_START", "false") == "true",
 		SeedDemo:            get("SEED_DEMO", "false") == "true",
 		DevToolsEnabled:     get("DEV_TOOLS_ENABLED", "false") == "true",
+	}
+	retention, err := strconv.Atoi(get("CHAT_RETENTION_DAYS", "0"))
+	if err != nil || retention < 0 || retention > 36500 {
+		return c, fmt.Errorf("CHAT_RETENTION_DAYS must be between 0 and 36500")
+	}
+	c.ChatRetentionDays = retention
+	c.ChatServiceEmail = os.Getenv("CHAT_SERVICE_EMAIL")
+	if c.ChatServiceEmail == "" && c.Env == "dev" {
+		c.ChatServiceEmail = "dashboard@example.com"
 	}
 	c.StaffPasswordLogin = !c.IsProd() && get("STAFF_PASSWORD_LOGIN", "true") == "true"
 	if c.BitrixDemo && c.IsProd() {

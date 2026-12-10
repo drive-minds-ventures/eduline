@@ -9,7 +9,7 @@ Plain TypeScript and `fetch` only, with no React, React Native or browser APIs. 
 |---|---|
 | `src/schema.ts` | **Generated** from `backend/api/openapi.yaml`. Don't edit by hand |
 | `src/types.ts` | Named types picked from the schema: `Tokens`, `Profile`, `ApplicationStatus`, `StaffMe`, … |
-| `src/client.ts` | `createApiClient()`: login / signup / logout, token refresh, `request()`, `ApiError`, `socketUrl()` |
+| `src/client.ts` | `createApiClient()`: login / signup / logout, token refresh, `request()`, `ApiError`, `chatSocketConnection()` |
 
 ## Use it
 

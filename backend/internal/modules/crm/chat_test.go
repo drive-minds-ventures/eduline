@@ -62,7 +62,7 @@ func TestAppChat(t *testing.T) {
 
 	// The consultant reads (which marks it read) and answers.
 	l := decode[struct{ Items []chatMsg }](t, e.do(t, "GET", msgs, cons, nil), 200)
-	if len(l.Items) != 1 || !l.Items[0].FromStudent {
+	if len(l.Items) != 1 || !l.Items[0].FromStudent || l.Items[0].SenderName == nil || *l.Items[0].SenderName != "Тэмүүжин Бат" {
 		t.Fatalf("messages: %+v", l)
 	}
 	sent := decode[chatMsg](t, e.do(t, "POST", msgs, cons, map[string]string{"body": "Хүлээж авлаа, баярлалаа!"}), 201)
@@ -91,6 +91,12 @@ func TestAppChat(t *testing.T) {
 	}
 	if r := e.do(t, "POST", msgs, reader, map[string]string{"body": "hi"}); r.Code != 403 {
 		t.Fatalf("viewer: %d", r.Code)
+	}
+	if r := e.do(t, "POST", card+"/attachments", reader, nil); r.Code != 403 {
+		t.Fatalf("viewer attachment upload: %d", r.Code)
+	}
+	if r := e.do(t, "GET", card+"/attachments/bae2b539-2178-4733-9897-a8fb1d58e03a", cons, nil); r.Code != 404 {
+		t.Fatalf("unrelated attachment download: %d", r.Code)
 	}
 	otherMsgs := fmt.Sprintf("/admin/v1/crm/app/record/2/%d/messages", other.ID)
 	for _, m := range []string{"GET", "POST"} {

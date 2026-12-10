@@ -4,12 +4,13 @@
 // rules for a student's card), then calls the backend as the dashboard's service account, and logs changes to
 // the activity log under the person's name.
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { AppEnv } from '../env';
 import { appAccess, canEdit, canRead } from '../../shared/perms';
 import type {
   AnnouncementInput, AttendanceDay, AttendanceInput, ClassFees, TrainingCourse, TrainingDetail, TrainingEnrollment, AppAnnouncement, AppConversation, AppGroup, AppLink, AppMessage, AppPost, AppSchool, AppStudent, CoverUpload, Page, PostInput,
 } from '../../shared/appapi';
-import { AppApiError, appCall, appGet, appStatus, appConfigured, type Actor } from '../appapi/client';
+import { AppApiError, appCall, appChatSocket, appGet, appStatus, appConfigured, type Actor } from '../appapi/client';
 import { bx, isDemo } from '../bitrix/client';
 import { refOf } from '../records';
 import { logAction } from '../log';
@@ -64,10 +65,11 @@ async function recordContact(c: C, et: number, id: number) {
 
 async function linkFor(c: C, contactId: number): Promise<AppLink> {
   if (!contactId) return { student: null, conversation: null };
-  const page = await appGet<Page<AppStudent>>(c.env, '/admin/v1/students', { bitrixContactId: contactId, limit: 1 });
-  const student = page.items[0] || null;
+  const student = c.env.APP_API_URL
+    ? (await appCall<{ student: AppLink['student'] }>(c.env, 'GET', '/admin/v1/chat/student', { query: { contactId }, actor: actor(c) })).student
+    : (await appGet<Page<AppStudent>>(c.env, '/admin/v1/students', { bitrixContactId: contactId, limit: 1 })).items[0] || null;
   if (!student) return { student: null, conversation: null };
-  const conv = await appGet<Page<AppConversation>>(c.env, '/admin/v1/chat/conversations', { studentId: student.id })
+  const conv = await appCall<Page<AppConversation>>(c.env, 'GET', '/admin/v1/chat/conversations', { query: { studentId: student.id }, actor: actor(c) })
     .then((p) => p.items[0] || null)
     .catch((e) => { if (e instanceof AppApiError && e.status === 501) return null; throw e; });
   return { student, conversation: conv };
@@ -79,11 +81,26 @@ appRoutes.get('/record/:et/:id', async (c) => {
   return c.json({ ...(await linkFor(c, r.contactId)), configured: true, canWrite: r.canEdit });
 });
 
+function validSocketOrigin(c: C) {
+  const origin = c.req.header('Origin');
+  return origin === new URL(c.env.PUBLIC_BASE_URL || c.req.url).origin
+    || (isDemo(c.env) && origin === new URL(c.req.url).origin);
+}
+
+appRoutes.get('/record/:et/:id/ws', async (c) => {
+  if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') return c.text('WebSocket upgrade required.', 426);
+  if (!validSocketOrigin(c)) return c.text('Forbidden.', 403);
+  const record = await recordContact(c, Number(c.req.param('et')), Number(c.req.param('id')));
+  const link = await linkFor(c, record.contactId);
+  if (!link.conversation) return c.text('Conversation unavailable.', 404);
+  return appChatSocket(c.env, link.conversation.id, actor(c));
+});
+
 appRoutes.get('/record/:et/:id/messages', async (c) => {
   const r = await recordContact(c, Number(c.req.param('et')), Number(c.req.param('id')));
   const link = await linkFor(c, r.contactId);
   if (!link.conversation) return c.json({ items: [] });
-  return c.json(await appGet<Page<AppMessage>>(c.env, `/admin/v1/chat/conversations/${link.conversation.id}/messages`));
+  return c.json(await appCall<Page<AppMessage>>(c.env, 'GET', `/admin/v1/chat/conversations/${link.conversation.id}/messages`, { query: { cursor: c.req.query('cursor') }, actor: actor(c) }));
 });
 
 appRoutes.post('/record/:et/:id/messages', async (c) => {
@@ -92,14 +109,55 @@ appRoutes.post('/record/:et/:id/messages', async (c) => {
   if (!r.canEdit) throw new AppApiError('forbidden', 'You can read this student but not write to them.', 403);
   const link = await linkFor(c, r.contactId);
   if (!link.student) throw new AppApiError('not_in_app', 'This student doesn’t use the app yet.', 404);
-  const body = String((await c.req.json<{ body: string }>()).body || '').trim().slice(0, 4000);
+  const input = await c.req.json<{ body: string; clientMessageId?: string }>();
+  const body = String(input.body || '').trim().slice(0, 4000);
   if (!body) return c.json({ error: 'empty', message: 'Write a message first.' }, 400);
   const conv = link.conversation
     ?? await appCall<AppConversation>(c.env, 'POST', '/admin/v1/chat/conversations', { body: { studentId: link.student.id }, actor: actor(c) });
-  const m = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${conv.id}/messages`, { body: { body }, actor: actor(c) });
-  await logAction(c.env, { actual: c.get('actual'), persona: c.get('persona') }, { action: 'app.chat', entityTypeId: et, itemId: id, title: r.title, changes: [{ code: 'chat', label: 'App chat', before: null, after: body.slice(0, 200) }] });
+  const m = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${conv.id}/messages`, { body: { body, clientMessageId: input.clientMessageId }, actor: actor(c) });
+  await logAction(c.env, { actual: c.get('actual'), persona: c.get('persona') }, { action: 'app.chat', entityTypeId: et, itemId: id, title: r.title, changes: [] });
   return c.json(m);
 });
+
+const attachmentLimit = bodyLimit({
+  maxSize: 10 * 1024 * 1024 + 64 * 1024,
+  onError: (c) => c.json({ error: 'file_too_large', message: 'Files must be 10 MB or smaller.' }, 413),
+});
+
+appRoutes.post('/record/:et/:id/attachments', attachmentLimit, async (c) => {
+  const et = Number(c.req.param('et'));
+  const id = Number(c.req.param('id'));
+  const record = await recordContact(c, et, id);
+  if (!record.canEdit) throw new AppApiError('forbidden', 'You can’t write to this student.', 403);
+  const link = await linkFor(c, record.contactId);
+  if (!link.student) throw new AppApiError('not_in_app', 'This student doesn’t use the app yet.', 404);
+  const conversation = link.conversation ?? await appCall<{ id: string }>(c.env, 'POST', '/admin/v1/chat/conversations', {
+    body: { studentId: link.student.id }, actor: actor(c),
+  });
+  const result = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${conversation.id}/attachments`, {
+    body: await c.req.formData(), actor: actor(c),
+  });
+  await logAction(c.env, { actual: c.get('actual'), persona: c.get('persona') }, {
+    action: 'app.chat.attachment', entityTypeId: et, itemId: id, title: record.title, changes: [],
+  });
+  return c.json(result);
+});
+
+appRoutes.get('/record/:et/:id/attachments/:attachmentId', async (c) => {
+  const record = await recordContact(c, Number(c.req.param('et')), Number(c.req.param('id')));
+  const link = await linkFor(c, record.contactId);
+  if (!link.conversation) return c.notFound();
+  return attachmentRedirect(c, link.conversation.id);
+});
+
+async function attachmentRedirect(c: C, conversationId: string) {
+  const attachmentId = encodeURIComponent(c.req.param('attachmentId') || '');
+  const { url } = await appCall<{ url: string }>(c.env, 'GET',
+    `/admin/v1/chat/conversations/${encodeURIComponent(conversationId)}/attachments/${attachmentId}`, { actor: actor(c) });
+  c.header('Cache-Control', 'no-store');
+  c.header('Referrer-Policy', 'no-referrer');
+  return c.redirect(url);
+}
 
 /* ───────────── App users ───────────── */
 
@@ -129,21 +187,44 @@ appRoutes.post('/students/:id/relink', async (c) => {
 
 appRoutes.get('/conversations', async (c) => {
   need(c, 'chatInbox');
-  return c.json(await appGet<Page<AppConversation>>(c.env, '/admin/v1/chat/conversations', { cursor: c.req.query('cursor') }));
+  return c.json(await appCall<Page<AppConversation>>(c.env, 'GET', '/admin/v1/chat/conversations', { query: { cursor: c.req.query('cursor') }, actor: actor(c) }));
+});
+
+appRoutes.get('/conversations/:id/ws', async (c) => {
+  need(c, 'chatInbox');
+  if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket') return c.text('WebSocket upgrade required.', 426);
+  if (!validSocketOrigin(c)) return c.text('Forbidden.', 403);
+  return appChatSocket(c.env, c.req.param('id'), actor(c));
 });
 
 appRoutes.get('/conversations/:id/messages', async (c) => {
   need(c, 'chatInbox');
-  return c.json(await appGet<Page<AppMessage>>(c.env, `/admin/v1/chat/conversations/${encodeURIComponent(c.req.param('id'))}/messages`));
+  return c.json(await appCall<Page<AppMessage>>(c.env, 'GET', `/admin/v1/chat/conversations/${encodeURIComponent(c.req.param('id'))}/messages`, { query: { cursor: c.req.query('cursor') }, actor: actor(c) }));
 });
 
 appRoutes.post('/conversations/:id/messages', async (c) => {
   need(c, 'chatInbox');
-  const body = String((await c.req.json<{ body: string }>()).body || '').trim().slice(0, 4000);
+  const input = await c.req.json<{ body: string; clientMessageId?: string }>();
+  const body = String(input.body || '').trim().slice(0, 4000);
   if (!body) return c.json({ error: 'empty', message: 'Write a message first.' }, 400);
-  const m = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${encodeURIComponent(c.req.param('id'))}/messages`, { body: { body }, actor: actor(c) });
-  await log(c, 'app.chat', c.req.param('id'), body.slice(0, 200));
+  const m = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${encodeURIComponent(c.req.param('id'))}/messages`, { body: { body, clientMessageId: input.clientMessageId }, actor: actor(c) });
+  await log(c, 'app.chat', c.req.param('id'), null);
   return c.json(m);
+});
+
+appRoutes.post('/conversations/:id/attachments', attachmentLimit, async (c) => {
+  need(c, 'chatInbox');
+  const id = c.req.param('id');
+  const result = await appCall<AppMessage>(c.env, 'POST', `/admin/v1/chat/conversations/${encodeURIComponent(id)}/attachments`, {
+    body: await c.req.formData(), actor: actor(c),
+  });
+  await log(c, 'app.chat.attachment', id, null);
+  return c.json(result);
+});
+
+appRoutes.get('/conversations/:id/attachments/:attachmentId', async (c) => {
+  need(c, 'chatInbox');
+  return attachmentRedirect(c, c.req.param('id'));
 });
 
 /* ───────────── Posts ───────────── */

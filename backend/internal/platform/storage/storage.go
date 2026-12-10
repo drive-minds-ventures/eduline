@@ -1,11 +1,12 @@
 // Package storage hands out short-lived presigned URLs for an S3-compatible bucket.
-// The app uploads/downloads directly; the API only decides who may touch which key.
+// Clients use signed URLs for direct transfers. The API can also upload validated files.
 // Works with Cloudflare R2, AWS S3, MinIO or any S3-compatible store. Off while S3_ENDPOINT is empty.
 package storage
 
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"path"
@@ -18,6 +19,7 @@ import (
 )
 
 type Store interface {
+	Put(ctx context.Context, key string, content io.Reader, size int64, contentType string) error
 	PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error)
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 	Delete(ctx context.Context, key string) error
@@ -76,6 +78,13 @@ func New(o Options) (Store, error) {
 	return &s3Store{c: c, pc: pc, bucket: o.Bucket}, nil
 }
 
+func (s *s3Store) Put(ctx context.Context, key string, content io.Reader, size int64, contentType string) error {
+	_, err := s.c.PutObject(ctx, s.bucket, key, content, size, minio.PutObjectOptions{
+		ContentType: contentType, DisableMultipart: true, DisableContentSha256: true, SendContentMd5: true,
+	})
+	return err
+}
+
 func (s *s3Store) PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	u, err := s.pc.PresignedPutObject(ctx, s.bucket, key, ttl)
 	if err != nil {
@@ -106,6 +115,9 @@ func (s *s3Store) Size(ctx context.Context, key string) (int64, error) {
 
 type disabled struct{}
 
+func (disabled) Put(context.Context, string, io.Reader, int64, string) error {
+	return fmt.Errorf("storage not configured (S3_ENDPOINT)")
+}
 func (disabled) PresignPut(context.Context, string, time.Duration) (string, error) {
 	return "", fmt.Errorf("storage not configured (S3_ENDPOINT)")
 }

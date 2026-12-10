@@ -25,7 +25,10 @@ import (
 type Chat interface {
 	ConversationFor(ctx context.Context, studentID string) (string, error)
 	Messages(ctx context.Context, conv string, before int64, limit int) ([]chat.Message, error)
-	Send(ctx context.Context, conv, senderID, body string) (chat.Message, error)
+	Send(ctx context.Context, conv, senderID, body, clientMessageID string) (chat.Message, error)
+	RecordUpload(w http.ResponseWriter, r *http.Request, conv, sender string, authorize func(context.Context) error) error
+	RecordDownload(w http.ResponseWriter, r *http.Request, conv string) error
+	RecordSocket(w http.ResponseWriter, r *http.Request, conv, sender string, authorize func(context.Context) error)
 }
 
 // SetChat connects the app chat. Without it the App tab shows the chat as read-only and empty.
@@ -98,7 +101,11 @@ func (m *Module) appMessages(w http.ResponseWriter, r *http.Request) error {
 	} else if err != nil {
 		return err
 	}
-	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+	cursor := r.URL.Query().Get("cursor")
+	if cursor == "" {
+		cursor = r.URL.Query().Get("before")
+	}
+	before, _ := strconv.ParseInt(cursor, 10, 64)
 	if items, err = m.chat.Messages(ctx, conv, before, 100); err != nil {
 		return err
 	}
@@ -106,7 +113,11 @@ func (m *Module) appMessages(w http.ResponseWriter, r *http.Request) error {
 	if len(items) > 0 && before == 0 {
 		m.markRead(ctx, conv, actualFrom(ctx).AccountID, items[len(items)-1].ID)
 	}
-	return httpx.OK(w, map[string]any{"items": items})
+	var nextCursor string
+	if len(items) == 100 {
+		nextCursor = strconv.FormatInt(items[0].ID, 10)
+	}
+	return httpx.OK(w, map[string]any{"items": items, "nextCursor": nextCursor})
 }
 
 func (m *Module) markRead(ctx context.Context, conv, account string, last int64) {
@@ -125,7 +136,8 @@ func (m *Module) appSend(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var in struct {
-		Body string `json:"body"`
+		Body            string `json:"body"`
+		ClientMessageID string `json:"clientMessageId"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -165,7 +177,7 @@ func (m *Module) appSend(w http.ResponseWriter, r *http.Request) error {
 		where id = $1 and consultant_id is null`, conv, rc.ref.AssignedByID, a.AccountID); err != nil {
 		return err
 	}
-	msg, err := m.chat.Send(ctx, conv, a.AccountID, body)
+	msg, err := m.chat.Send(ctx, conv, a.AccountID, body, in.ClientMessageID)
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,102 @@
+package crm
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+func (m *Module) recordChat(ctx context.Context, r *http.Request, write bool) (recordInfo, string, error) {
+	et, id, err := etID(r)
+	if err != nil {
+		return recordInfo{}, "", err
+	}
+	record, err := m.recordStudentRef(ctx, et, id)
+	if err != nil {
+		return recordInfo{}, "", err
+	}
+	if write && !record.canEdit {
+		return recordInfo{}, "", errCantEdit
+	}
+	student, err := m.studentByContact(ctx, record.contactID)
+	if err != nil {
+		return recordInfo{}, "", err
+	}
+	if student == nil || m.chat == nil {
+		return recordInfo{}, "", httpx.ErrNotFound
+	}
+	if write {
+		conv, err := m.chat.ConversationFor(ctx, student.ID)
+		return record, conv, err
+	}
+	var conv string
+	err = m.d.DB.QueryRow(ctx, `select id from app.conversations where student_id = $1`, student.ID).Scan(&conv)
+	if db.IsNoRows(err) {
+		err = httpx.ErrNotFound
+	}
+	return record, conv, err
+}
+
+func (m *Module) checkRecordChat(ctx context.Context, r *http.Request, conv string, write bool) error {
+	var active bool
+	err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.staff_members s join app.accounts a on a.id = s.account_id
+		where a.id = $1 and a.deleted_at is null and s.active)`, actualFrom(ctx).AccountID).Scan(&active)
+	if err != nil {
+		return err
+	}
+	if !active {
+		return httpx.ErrForbidden
+	}
+	_, current, err := m.recordChat(ctx, r, write)
+	if err != nil {
+		return err
+	}
+	if current != conv {
+		return httpx.ErrNotFound
+	}
+	return nil
+}
+
+func (m *Module) appAttachmentUpload(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	record, conv, err := m.recordChat(ctx, r, true)
+	if err != nil {
+		return err
+	}
+	actor := actualFrom(ctx).AccountID
+	if _, err := m.d.DB.Exec(ctx, `update app.conversations set consultant_id = coalesce(
+		(select account_id from app.staff_members where bitrix_user_id = $2 and active limit 1), $3::uuid)
+		where id = $1 and consultant_id is null`, conv, record.ref.AssignedByID, actor); err != nil {
+		return err
+	}
+	if err := m.chat.RecordUpload(w, r, conv, actor, func(ctx context.Context) error {
+		return m.checkRecordChat(ctx, r, conv, true)
+	}); err != nil {
+		return err
+	}
+	et, id, _ := etID(r)
+	m.logAction(ctx, "app.chat.attachment", et, id, LogData{Title: record.title})
+	return nil
+}
+
+func (m *Module) appAttachmentDownload(w http.ResponseWriter, r *http.Request) error {
+	_, conv, err := m.recordChat(r.Context(), r, false)
+	if err != nil {
+		return err
+	}
+	return m.chat.RecordDownload(w, r, conv)
+}
+
+func (m *Module) appSocket(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	_, conv, err := m.recordChat(ctx, r, false)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	m.chat.RecordSocket(w, r, conv, actualFrom(ctx).AccountID, func(ctx context.Context) error {
+		return m.checkRecordChat(ctx, r, conv, false)
+	})
+}

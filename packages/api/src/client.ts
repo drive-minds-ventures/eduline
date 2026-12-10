@@ -140,14 +140,15 @@ export function createApiClient(opts: ClientOptions) {
             .map(([k, v]) => [k, String(v)]),
         ).toString()
       : '';
+    const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
     return doFetch(`${baseUrl}${path}${qs}`, {
       ...init,
       headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined && !multipart ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(headers as Record<string, string> | undefined),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined,
     });
   }
 
@@ -197,11 +198,15 @@ export function createApiClient(opts: ClientOptions) {
     }
   }
 
-  /** WebSocket URL with the token in the query (React Native can't set WS headers on every platform). */
-  async function socketUrl(path: string) {
+  /** Browsers and React Native can offer protocols without putting a token in the URL. */
+  async function chatSocketConnection() {
     const token = await getAccessToken();
-    return `${baseUrl.replace(/^http/, 'ws')}${path}?access_token=${encodeURIComponent(token ?? '')}`;
+    if (!token) throw new ApiError(401, 'unauthorized');
+    return {
+      url: `${baseUrl.replace(/^http/, 'ws')}/v1/chat/ws`,
+      protocols: ['eduline-chat', `eduline-auth.${token}`],
+    };
   }
 
-  return { baseUrl, request, login, signup, logout, refresh, getAccessToken, hasSession, setTokens, onSignedOut, socketUrl };
+  return { baseUrl, request, login, signup, logout, refresh, getAccessToken, hasSession, setTokens, onSignedOut, chatSocketConnection };
 }

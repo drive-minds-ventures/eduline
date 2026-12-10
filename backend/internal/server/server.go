@@ -47,6 +47,7 @@ type module interface {
 
 type App struct {
 	Router http.Handler
+	Chat   *chat.Module
 }
 
 // New builds every module, registers their job handlers on d.Jobs, and returns the router.
@@ -78,6 +79,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		dev,    // registers nothing unless DEV_TOOLS_ENABLED
 	}
 
+	chatMod.RegisterJobs(d.Jobs)
 	acc.RegisterJobs(d.Jobs)
 	jour.RegisterJobs(d.Jobs)
 	notif.RegisterJobs(d.Jobs)
@@ -96,6 +98,9 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	r.Get("/readyz", httpx.H(func(w http.ResponseWriter, r *http.Request) error {
 		if err := d.DB.Ping(r.Context()); err != nil {
 			return httpx.NewError(http.StatusServiceUnavailable, "db_unavailable", "")
+		}
+		if d.Config.IsProd() && !chatMod.FanoutReady() {
+			return httpx.NewError(http.StatusServiceUnavailable, "chat_fanout_unavailable", "")
 		}
 		return httpx.OK(w, map[string]any{"ok": true, "bitrix": d.Bitrix.Configured()})
 	}))
@@ -136,7 +141,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		}
 	})
 
-	return &App{Router: r}
+	return &App{Router: r, Chat: chatMod}
 }
 
 // accounts has no admin routes of its own (staff read students through modules/staff).

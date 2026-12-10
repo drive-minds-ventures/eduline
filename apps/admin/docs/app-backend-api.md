@@ -21,6 +21,41 @@ the two, for whoever builds the `/admin/v1` handlers. The full API contract is `
 - Errors are `{"error": {"code", "message"}}`. **501** (and 405 for a method with no route) shows "not built yet" in
   the dashboard, with the owner from `TODO(<owner>)` in the message, so unbuilt routes are fine to leave as they are.
 
+## In-app chat
+
+The student card shows chat under the responsible staff member. The Worker resolves the card's contact and
+checks its record permissions before requesting the linked student or opening a live connection. The inbox
+and student card use the same receive-only WebSocket to Go and regular authenticated requests to send and
+reload stored messages. The browser connects to the same origin. The Go-hosted dashboard uses its record-scoped CRM routes for student cards.
+
+Both sides can send one PDF, JPEG, PNG, GIF, or WebP per message, with an optional caption.
+The maximum size is 10 MiB. Configure private S3-compatible storage in the Go API to enable
+uploads. The API checks conversation access before issuing a download URL valid for two minutes.
+
+Set `CHAT_SERVICE_EMAIL` in the Go API environment to the Worker service account's email. Go accepts
+the Worker's forwarded identity only from this account and checks the actor's active staff role. Admins
+can open student threads. Consultants can open conversations assigned to their Go staff account.
+
+### Chat rollout
+
+- Apply migration `00008_chat_delivery.sql` before replacing the API. Each API process needs a
+  dedicated session to the same Postgres primary for `LISTEN`. Use a direct or session-pooled
+  connection. In production, `/readyz` requires the listener to be connected.
+- Serve the API and attachment endpoint over HTTPS. Keep the bucket private and reachable from
+  student devices, and use a storage hostname separate from the app. Exercise upload, signed
+  download, unsigned download denial, and deletion against the actual bucket. Configure the
+  reverse proxy to support WebSocket upgrades and exclude WebSocket protocol headers and query strings from access logs. New student clients send
+  the token in an offered protocol, and the server selects only `eduline-chat`.
+- Run the job worker against the same database. Set `CHAT_RETENTION_DAYS` on the worker to the
+  approved retention period. Zero leaves automatic expiry disabled. Expired messages are removed
+  in batches, and object deletion is retried through the job queue. Monitor failed
+  `chat.attachment.delete` jobs. A student account deletion schedules its chat purge after the
+  existing 30-day grace period.
+- In staging, verify two API instances, both deployed apps, the native attachment picker, uploads
+  and downloads, connection interruptions, and access loss when a consultant is reassigned.
+  A recipient connected through a different instance can still receive a push because online
+  presence is tracked per instance.
+
 ## What the dashboard calls
 
 ✅ = works in the API today. The rest answer 501 until built; the shapes below are what the dashboard expects
