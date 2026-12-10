@@ -13,7 +13,14 @@ export interface Scope {
   stages?: string[];
   /** Only records assigned to the person (Bitrix24 "SELF"). Set by shared/perms.ts, not here. */
   own?: boolean;
+  /**
+   * Only records whose list field holds (in) or doesn't hold (notIn) one of these option ids, e.g. the Seoul
+   * accountant sees only Seoul service-fee refunds. A record with the field empty counts for notIn, not for in.
+   */
+  where?: ScopeWhere;
 }
+
+export interface ScopeWhere { field: string; in?: string[]; notIn?: string[] }
 
 /** Groups of sensitive fields (see shared/sensitive.ts). */
 export type SensitiveGroup = 'identity' | 'financial' | 'credentials' | 'immigration';
@@ -35,8 +42,12 @@ export interface Team {
 
 const deal = (categoryId: number, access: Scope['access'] = 'edit', stages?: string[]): Scope =>
   ({ entityTypeId: 2, categoryId, access, ...(stages ? { stages } : {}) });
-const sp = (entityTypeId: number, categoryIds: number[], access: Scope['access'] = 'edit', stages?: string[]): Scope[] =>
-  categoryIds.map((categoryId) => ({ entityTypeId, categoryId, access, ...(stages ? { stages } : {}) }));
+const sp = (entityTypeId: number, categoryIds: number[], access: Scope['access'] = 'edit', stages?: string[], where?: ScopeWhere): Scope[] =>
+  categoryIds.map((categoryId) => ({ entityTypeId, categoryId, access, ...(stages ? { stages } : {}), ...(where ? { where } : {}) }));
+
+/** Буцаалт, цуцлалт (1080): the refund type list, and its "Сөүл - үйлчилгээний хураамж" option. */
+export const REFUND_TYPE = 'UF_CRM_23_REFUND_TYPE';
+export const REFUND_SEOUL_FEE = '2913';
 
 // Smart processes and their pipelines (categories)
 export const SP = {
@@ -110,7 +121,8 @@ export const TEAMS: Team[] = [
       deal(7, 'edit', ['C7:EXECUTING']),                        // 4.2 ХУРААМЖ ТӨЛӨХ
       ...sp(SP.D4, [21], 'edit', ['DT1042_21:PREPARATION']),   // 2.3 зуучлалын хөлс → "Зуучлалын төлбөр төлсөн" (trigger 57)
       ...sp(SP.D2_MN, [31], 'edit', ['DT1046_31:PREPARATION']),// 2.3 виз гарсан: зуучлалын төлбөр → fee type + paid date (trigger 133)
-      ...sp(SP.REFUND, [71], 'edit', ['DT1080_71:UC_ACCOUNT']), // 4. Нягтлан буцаах: pay the approved refund → Буцаасан
+      // 4. Нягтлан буцаах: pay the approved refund → Буцаасан. Seoul service-fee refunds go to acc_kr instead.
+      ...sp(SP.REFUND, [71], 'edit', ['DT1080_71:UC_ACCOUNT'], { field: REFUND_TYPE, notIn: [REFUND_SEOUL_FEE] }),
       ...sp(SP.INVOICE, [11]),                                  // smart invoices
       // Not here: university tuition and dorm fees (D4 1.5 / 1.9, D2 1.6). The student pays the university, and the
       // consultant moves the item on with the receipt file (triggers 43, 159, 131).
@@ -127,7 +139,7 @@ export const TEAMS: Team[] = [
       deal(9, 'edit', ['C9:PREPAYMENT_INVOICE']),               // 4.2 ХУРААМЖ ТӨЛӨХ → fee date (trigger 91)
       // 4. Нягтлан буцаах: Seoul service-fee refunds. The Seoul accountant isn't on Bitrix24, so this queue is the only
       // place she sees them (no Bitrix24 to-do is made for the Seoul type).
-      ...sp(SP.REFUND, [71], 'edit', ['DT1080_71:UC_ACCOUNT']),
+      ...sp(SP.REFUND, [71], 'edit', ['DT1080_71:UC_ACCOUNT'], { field: REFUND_TYPE, in: [REFUND_SEOUL_FEE] }),
       // Not here: 1050/35 3.1 ТӨЛБӨР ТӨЛӨХ is the university's tuition, which the Seoul consultant follows up.
     ],
     sensitive: ['financial'],

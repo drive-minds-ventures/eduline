@@ -20,7 +20,32 @@ export interface Persona {
   viewAs?: { label: string };
 }
 
-export interface RecordRef { entityTypeId: number; categoryId: number; stageId?: string; assignedById?: number | null }
+export interface RecordRef {
+  entityTypeId: number; categoryId: number; stageId?: string; assignedById?: number | null;
+  /** The record's values of the fields a scope's `where` reads (WHERE_FIELDS); refOf in worker/records.ts fills them. */
+  values?: Record<string, unknown>;
+}
+
+/** Every field a team scope filters on, per entity type: lists and record reads must select them. */
+export const WHERE_FIELDS: Record<number, string[]> = {};
+for (const s of [...TEAMS.flatMap((t) => t.scopes), ...SEASON_SCOPE]) {
+  if (!s.where) continue;
+  const list = (WHERE_FIELDS[s.entityTypeId] ||= []);
+  if (!list.includes(s.where.field)) list.push(s.where.field);
+}
+
+/** Option ids a list field holds, as strings ('' and null left out). */
+const optionIds = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : [v]).filter((x) => x !== null && x !== undefined && x !== '' && x !== false).map(String);
+
+/** Whether a record passes a scope's field condition. */
+export function whereOk(s: Scope, r: RecordRef): boolean {
+  if (!s.where) return true;
+  const got = optionIds(r.values?.[s.where.field]);
+  if (s.where.in && !got.some((x) => s.where!.in!.includes(x))) return false;
+  if (s.where.notIn && got.some((x) => s.where!.notIn!.includes(x))) return false;
+  return true;
+}
 
 const ALL_GROUPS: SensitiveGroup[] = ['identity', 'financial', 'credentials', 'immigration'];
 
@@ -68,7 +93,7 @@ export function scopesFor(p: Persona): Scope[] {
 }
 
 const matches = (s: Scope, r: RecordRef) =>
-  (s.entityTypeId === -1 || s.entityTypeId === r.entityTypeId) && (s.categoryId === -1 || s.categoryId === r.categoryId);
+  (s.entityTypeId === -1 || s.entityTypeId === r.entityTypeId) && (s.categoryId === -1 || s.categoryId === r.categoryId) && whereOk(s, r);
 
 const ownOk = (s: Scope, p: Persona, r: RecordRef) =>
   !s.own || (p.bitrixUserId !== null && r.assignedById !== undefined && r.assignedById !== null && Number(r.assignedById) === p.bitrixUserId);

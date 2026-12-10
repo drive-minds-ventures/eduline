@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -31,6 +32,15 @@ type Scope struct {
 	Access       string   `json:"access"` // edit | read
 	Stages       []string `json:"stages,omitempty"`
 	Own          bool     `json:"own,omitempty"`
+	// Where: only records whose list field holds (In) or doesn't hold (NotIn) one of these option ids.
+	Where *ScopeWhere `json:"where,omitempty"`
+}
+
+// ScopeWhere is a scope's field condition (teams.ts ScopeWhere). An empty field counts for NotIn, not for In.
+type ScopeWhere struct {
+	Field string   `json:"field"`
+	In    []string `json:"in,omitempty"`
+	NotIn []string `json:"notIn,omitempty"`
 }
 
 type L10n struct {
@@ -133,6 +143,8 @@ var (
 	sideStages        = map[string]bool{}
 	otherOptionRe     *regexp.Regexp
 	milestoneByStage  = map[string]string{}
+	// whereFields: every field a team scope filters on, per entity type (perms.ts WHERE_FIELDS).
+	whereFields = map[int][]string{}
 )
 
 func init() {
@@ -141,6 +153,11 @@ func init() {
 	}
 	for i := range rules.Teams {
 		teamByID[rules.Teams[i].ID] = &rules.Teams[i]
+		for _, s := range rules.Teams[i].Scopes {
+			if s.Where != nil && !slices.Contains(whereFields[s.EntityTypeID], s.Where.Field) {
+				whereFields[s.EntityTypeID] = append(whereFields[s.EntityTypeID], s.Where.Field)
+			}
+		}
 	}
 	for _, p := range rules.Sensitive.Patterns {
 		sensitivePatterns = append(sensitivePatterns, groupPattern{mustJS(p.jsRegex), p.Group})

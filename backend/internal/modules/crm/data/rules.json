@@ -302,7 +302,13 @@
           "access": "edit",
           "stages": [
             "DT1080_71:UC_ACCOUNT"
-          ]
+          ],
+          "where": {
+            "field": "UF_CRM_23_REFUND_TYPE",
+            "notIn": [
+              "2913"
+            ]
+          }
         },
         {
           "entityTypeId": 31,
@@ -342,7 +348,13 @@
           "access": "edit",
           "stages": [
             "DT1080_71:UC_ACCOUNT"
-          ]
+          ],
+          "where": {
+            "field": "UF_CRM_23_REFUND_TYPE",
+            "in": [
+              "2913"
+            ]
+          }
         }
       ],
       "sensitive": [

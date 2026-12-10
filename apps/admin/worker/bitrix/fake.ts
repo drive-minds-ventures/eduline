@@ -733,11 +733,12 @@ export class FakeBitrix {
 
   private match(item: Record<string, unknown>, filter: Record<string, unknown> = {}) {
     for (const [rawKey, want] of Object.entries(filter)) {
-      const m = rawKey.match(/^([@%!>]=?|<=?)?(.+)$/)!;
+      const m = rawKey.match(/^(!@|[@%!>]=?|<=?)?(.+)$/)!;
       const op = m[1] || '';
       const key = m[2];
       const v = item[key];
       if (op === '@') { if (!(want as unknown[]).map(String).includes(String(v))) return false; }
+      else if (op === '!@') { if ((want as unknown[]).map(String).includes(String(v))) return false; }
       else if (op === '%') { if (!String(v ?? '').toLowerCase().includes(String(want).toLowerCase())) return false; }
       else if (op === '!') { if (String(v) === String(want)) return false; }
       else if (op === '>=') { if (!(String(v) >= String(want))) return false; }

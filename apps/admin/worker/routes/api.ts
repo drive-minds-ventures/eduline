@@ -7,7 +7,7 @@ import { listRecords, getRecord, writeRecord, writeContact, getUsers, attachCont
 import { readLog } from '../log';
 import { listOptions, otherChecker } from '../lists';
 import { OTHER_SCHOOL_NAME, otherNamesMissing } from '../../shared/fieldmeta';
-import { canRead, canEdit, scopesFor, isManager } from '../../shared/perms';
+import { canRead, canEdit, scopesFor, isManager, WHERE_FIELDS } from '../../shared/perms';
 import { TEAMS, SP } from '../../shared/teams';
 import { pipelineOf, requiredAt, nextStage, isEmpty, stageOf } from '../../shared/portal';
 import { ITEM, KR_SPA, SCHOOL_FIELD, OTHER_NAME, schoolKey, stepsFor, currentStep, cleanPrefs } from '../../shared/krflow';
@@ -190,8 +190,9 @@ api.get('/search', async (c) => {
   const cmds: Record<string, [string, Record<string, unknown>]> = {};
   const select = ['id', 'title', 'stageId', 'categoryId', 'assignedById', 'updatedTime', 'contactId'];
   for (const t of uniq) {
-    if (!/^\d+$/.test(q) && !q.includes('@')) cmds[`t${t}`] = ['crm.item.list', { entityTypeId: t, filter: { '%title': q }, select }];
-    if (contactIds.size) cmds[`c${t}`] = ['crm.item.list', { entityTypeId: t, filter: { '@contactId': [...contactIds].slice(0, 50) }, select }];
+    const sel = [...select, ...(WHERE_FIELDS[t] || [])]; // fields a team's scope filters on, for canRead below
+    if (!/^\d+$/.test(q) && !q.includes('@')) cmds[`t${t}`] = ['crm.item.list', { entityTypeId: t, filter: { '%title': q }, select: sel, useOriginalUfNames: 'Y' }];
+    if (contactIds.size) cmds[`c${t}`] = ['crm.item.list', { entityTypeId: t, filter: { '@contactId': [...contactIds].slice(0, 50) }, select: sel, useOriginalUfNames: 'Y' }];
   }
   const { results } = Object.keys(cmds).length ? await batch(env, cmds) : { results: {} as Record<string, any> };
   const seen = new Set<string>();

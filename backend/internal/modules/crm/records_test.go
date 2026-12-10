@@ -29,6 +29,15 @@ var fakeSeoulItems = []map[string]any{
 	{"id": 301, "title": "Gachon", "stageId": "DT1050_27:FAIL", "categoryId": 27, "assignedById": 30, "parentId2": 104},
 }
 
+// Refunds at the accountants' stage: a Seoul service fee (2913), a D2 mediation fee (2915) and one with no type.
+// The fake returns them only to queries that carry the type filter, but ignores its values, so these also check
+// the rows are filtered again after Bitrix24.
+var fakeRefunds = []map[string]any{
+	{"id": 401, "title": "Seoul fee", "stageId": "DT1080_71:UC_ACCOUNT", "categoryId": 71, "assignedById": 30, "UF_CRM_23_REFUND_TYPE": "2913"},
+	{"id": 402, "title": "D2 fee", "stageId": "DT1080_71:UC_ACCOUNT", "categoryId": 71, "assignedById": 10, "UF_CRM_23_REFUND_TYPE": "2915"},
+	{"id": 403, "title": "No type", "stageId": "DT1080_71:UC_ACCOUNT", "categoryId": 71, "assignedById": 10},
+}
+
 var fakeContacts = []map[string]any{
 	{"ID": "501", "NAME": "Бат", "LAST_NAME": "Дорж", "PHONE": []map[string]string{{"VALUE": "+97699112233"}}, "EMAIL": []map[string]string{{"VALUE": "bat@test.mn"}},
 		nationalID: "УБ99010101", "UF_CRM_1788404690": "M", "IM": []map[string]string{{"VALUE": "imol|telegram|5|1|7"}}},
@@ -95,6 +104,14 @@ func answerRecords(method string, q url.Values) (any, string) {
 		src := fakeDeals
 		if q.Get("entityTypeId") == "1050" {
 			src = fakeSeoulItems
+		} else if q.Get("entityTypeId") == "1080" {
+			// Only the accountants' queries, which must carry the refund-type filter (its values are ignored here).
+			src = nil
+			for k := range q {
+				if strings.HasPrefix(k, "filter[@UF_CRM_23_REFUND_TYPE]") || strings.HasPrefix(k, "filter[!@UF_CRM_23_REFUND_TYPE]") {
+					src = fakeRefunds
+				}
+			}
 		} else if q.Get("entityTypeId") != "2" {
 			src = nil
 		}
@@ -207,6 +224,20 @@ func TestRecordsListOnlyWhatThePersonMaySee(t *testing.T) {
 	l = decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=cc&columns="+bankAccount, admin, nil), 200)
 	if l.Rows[0].Values[bankAccount] != "123" {
 		t.Fatalf("admin bank account: %v", l.Rows[0].Values)
+	}
+}
+
+func TestRefundsSplitBetweenAccountants(t *testing.T) {
+	e := open(t)
+	_, _, kr := e.staff(t, auth.RoleConsultant, "accountant", "acc_kr")
+	_, _, mn := e.staff(t, auth.RoleConsultant, "accountant", "acc_mn")
+	l := decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=acc_kr&entityTypeId=1080", kr, nil), 200)
+	if !slices.Equal(ids(l), []int64{401}) || !l.Rows[0].CanEdit {
+		t.Fatalf("Korean accountant: %+v", l)
+	}
+	l = decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=acc_mn&entityTypeId=1080", mn, nil), 200)
+	if got := ids(l); len(got) != 2 || !slices.Contains(got, 402) || !slices.Contains(got, 403) {
+		t.Fatalf("Mongolian accountant: %v", got)
 	}
 }
 

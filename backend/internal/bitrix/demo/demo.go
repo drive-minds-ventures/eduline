@@ -243,9 +243,9 @@ func asList(v any) []any {
 	return []any{v}
 }
 
-var reFilterKey = regexp.MustCompile(`^([@%!>]=?|<=?)?(.+)$`)
+var reFilterKey = regexp.MustCompile(`^(!@|[@%!>]=?|<=?)?(.+)$`)
 
-// match is fake.ts's filter: @ in, % contains, ! not, >= and <= as strings, else equal (or "contains" for lists).
+// match is fake.ts's filter: @ in, !@ not in, % contains, ! not, >= and <= as strings, else equal (or "contains" for lists).
 func match(it record, filter map[string]any) bool {
 	for raw, want := range filter {
 		m := reFilterKey.FindStringSubmatch(raw)
@@ -261,6 +261,12 @@ func match(it record, filter map[string]any) bool {
 			}
 			if !found {
 				return false
+			}
+		case "!@":
+			for _, w := range asList(want) {
+				if jsStr(w) == jsStr(v) {
+					return false
+				}
 			}
 		case "%":
 			if !strings.Contains(strings.ToLower(jsStrOrEmpty(v)), strings.ToLower(jsStr(want))) {
