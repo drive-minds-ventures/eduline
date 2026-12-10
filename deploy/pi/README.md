@@ -7,11 +7,14 @@ and deploys `main` by itself.
 |---|---|
 | `https://<NGROK_DOMAIN>/` | Student app, web build (`web.Dockerfile`) |
 | `https://<NGROK_DOMAIN>/v1/…`, `/admin/v1/…`, `/docs` | The Go API (`Caddyfile` lists its paths) |
+| `https://<NGROK_DOMAIN>/admin/` | Staff dashboard (served by the API) |
+| `https://<NGROK_DOMAIN>/eduline/…` | Files: signed links to the S3 bucket (chat attachments, documents, covers) |
 | `http://<Pi's IP>:8081` | The same, on the local network |
 | `http://localhost:4040` (on the Pi) | ngrok's request inspector |
 
 ```
 ngrok ──► web (Caddy :80) ──► /v1, /admin, /docs, /healthz, /readyz, /openapi.yaml, /webhooks ──► backend :8080
+                         ├──► /eduline/* (the bucket; signed links only) ──► s3 :9000
                          └──► everything else ──► the app's static web build
 ```
 

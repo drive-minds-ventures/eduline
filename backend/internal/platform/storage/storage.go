@@ -32,7 +32,9 @@ type Options struct {
 	UseSSL                                         bool
 	// PublicEndpoint is the host:port that apps and browsers reach the bucket on, when it differs from
 	// Endpoint (local Docker: the API talks to minio:9000, a phone to <your Mac's IP>:9000). Presigned
-	// URLs are signed for it. Empty = Endpoint.
+	// URLs are signed for it. Empty = Endpoint. With a scheme ("https://dev.example.com") it also sets
+	// whether those URLs use HTTPS, independently of UseSSL (the Pi: plain HTTP inside Docker, HTTPS
+	// through ngrok); without one they follow UseSSL.
 	PublicEndpoint string
 }
 
@@ -65,17 +67,31 @@ func New(o Options) (Store, error) {
 		slog.Warn("storage: bucket check failed; uploads may fail", "bucket", o.Bucket, "err", err)
 	}
 	pc := c
-	if o.PublicEndpoint != "" && o.PublicEndpoint != o.Endpoint {
+	pubHost, pubSSL := publicEndpoint(o.PublicEndpoint, o.UseSSL)
+	if pubHost != "" && (pubHost != o.Endpoint || pubSSL != o.UseSSL) {
 		// Signing is local: with Region set, minio-go doesn't call the public host to look the region up.
-		if pc, err = minio.New(o.PublicEndpoint, &minio.Options{
+		if pc, err = minio.New(pubHost, &minio.Options{
 			Creds:  credentials.NewStaticV4(o.AccessKey, o.SecretKey, ""),
-			Secure: o.UseSSL,
+			Secure: pubSSL,
 			Region: o.Region,
 		}); err != nil {
 			return nil, err
 		}
 	}
 	return &s3Store{c: c, pc: pc, bucket: o.Bucket}, nil
+}
+
+// publicEndpoint splits "https://host[:port]" into the host and whether to use HTTPS; a bare host[:port]
+// keeps useSSL.
+func publicEndpoint(v string, useSSL bool) (host string, ssl bool) {
+	v = strings.TrimRight(strings.TrimSpace(v), "/")
+	switch {
+	case strings.HasPrefix(v, "https://"):
+		return strings.TrimPrefix(v, "https://"), true
+	case strings.HasPrefix(v, "http://"):
+		return strings.TrimPrefix(v, "http://"), false
+	}
+	return v, useSSL
 }
 
 func (s *s3Store) Put(ctx context.Context, key string, content io.Reader, size int64, contentType string) error {

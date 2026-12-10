@@ -1,6 +1,8 @@
 # Dev server on the Raspberry Pi: the API, Postgres and S3 from compose.yaml, plus the student app's web
 # preview, on one public address through an ngrok tunnel:
 #   https://<NGROK_DOMAIN>/v1/…, /admin/v1/…, /docs …   the API
+#   https://<NGROK_DOMAIN>/admin/                        the staff dashboard (served by the API)
+#   https://<NGROK_DOMAIN>/eduline/…                     files (signed links to the S3 bucket)
 #   https://<NGROK_DOMAIN>/                              the student app (static web build)
 # The Pi deploys origin/main by itself (deploy/pi/README.md). By hand, from the deploy checkout:
 #   docker compose up -d --build     everything
@@ -16,8 +18,6 @@
 # Optional: BITRIX_WEBHOOK_URL etc. in backend/.env, exactly as on your computer (writes stay off).
 #
 # Phones and Expo: EXPO_PUBLIC_API_URL=https://<NGROK_DOMAIN> in apps/student/.env.
-# S3 (port 9000) stays on the local network, so images (post covers) load only for devices that set
-# S3_PUBLIC_ENDPOINT=<Pi's IP>:9000 and are on the same Wi-Fi.
 name: eduline-pi
 
 services:
@@ -31,6 +31,8 @@ services:
       PUBLIC_URL: https://${NGROK_DOMAIN:?set NGROK_DOMAIN in .env}
       # Required here: the default in compose.yaml is public knowledge.
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?set AUTH_JWT_SECRET in .env (openssl rand -hex 32)}
+      # Links to files are signed for the public address; Caddy passes /eduline/* (the bucket) to s3.
+      S3_PUBLIC_ENDPOINT: https://${NGROK_DOMAIN}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://${NGROK_DOMAIN},http://localhost:8081,http://localhost:8082}
       # Demo accounts have known passwords; the /dev/bitrix stage tool must not be on the internet.
       SEED_DEMO: ${SEED_DEMO:-false}
