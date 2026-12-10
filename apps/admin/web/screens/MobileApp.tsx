@@ -4,12 +4,13 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Users, MessageCircle, Newspaper, BellRing, School, Boxes, GraduationCap, Plus, Send, RefreshCw, ExternalLink, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
+  Users, MessageCircle, Newspaper, BellRing, School, Boxes, GraduationCap, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
+  ChevronDown, Check, Copy, IdCard, BookOpen, Smartphone, ArrowLeft, ArrowRight, X,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { GO } from '../backend';
 import { useAppT } from '../appText';
-import { Avatar, Badge, Callout, Card, EmptyState, ErrorBox, Modal, PageHeader, Progress, Segmented, Skeleton, useMode, useToast } from '../components/ui';
+import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Progress, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, useAppAccess } from '../components/AppPanel';
 import { shortDate, type Me } from '../lib';
@@ -28,13 +29,19 @@ const LINK_TONE: Record<BitrixLinkStatus, 'success' | 'warning' | 'danger' | 'ne
 export function MobileAppScreen({ me }: { me: Me }) {
   const a = useAppT();
   const access = useAppAccess();
+  // Small counts on the tabs: unread chats, drafts waiting to be published (the same queries the tabs use)
+  const convs = useQuery({ queryKey: ['app', 'convs'], enabled: !!access.data?.chatInbox, refetchInterval: 30_000, retry: false,
+    queryFn: () => api.get<Page<AppConversation>>('/api/app/conversations') });
+  const posts = useQuery({ queryKey: ['app', 'posts', ''], enabled: !!access.data?.posts, retry: false, queryFn: () => api.get<Page<AppPost>>('/api/app/posts') });
+  const unread = (convs.data?.items || []).filter((c) => c.unread > 0).length;
+  const drafts = (posts.data?.items || []).filter((p) => p.status === 'draft').length;
   if (access.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (access.error) return <div className="page"><ErrorBox error={access.error} /></div>;
   const x = access.data!;
-  const tabs: { to: string; label: string; icon: ReactNode; on: boolean; el: ReactNode }[] = [
+  const tabs: { to: string; label: string; icon: ReactNode; on: boolean; el: ReactNode; badge?: number }[] = [
     { to: 'users', label: a.tabs.users, icon: <Users size={15} />, on: x.users, el: <AppUsers /> },
-    { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, on: x.chatInbox, el: <ChatInbox /> },
-    { to: 'posts', label: a.tabs.posts, icon: <Newspaper size={15} />, on: x.posts, el: <Posts /> },
+    { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, on: x.chatInbox, el: <ChatInbox />, badge: unread },
+    { to: 'posts', label: a.tabs.posts, icon: <Newspaper size={15} />, on: x.posts, el: <Posts />, badge: drafts },
     { to: 'announce', label: a.tabs.announce, icon: <BellRing size={15} />, on: x.announce, el: <Announcements /> },
     { to: 'training', label: a.tabs.training, icon: <GraduationCap size={15} />, on: x.training, el: <Training /> },
     { to: 'schools', label: a.tabs.schools, icon: <School size={15} />, on: x.schools, el: <Schools /> },
@@ -46,7 +53,7 @@ export function MobileAppScreen({ me }: { me: Me }) {
       <PageHeader title={a.title} subtitle={a.subtitle} />
       {!x.configured && <Callout tone="warning" title={a.notConfiguredTitle}>{a.notConfiguredBody}</Callout>}
       <div className="tabs tabs-nav">
-        {tabs.map((t) => <NavLink key={t.to} to={`/app/${t.to}`}>{t.icon} {t.label}</NavLink>)}
+        {tabs.map((t) => <NavLink key={t.to} to={`/app/${t.to}`}>{t.icon} {t.label}{t.badge ? <span className="xtab-badge">{t.badge}</span> : null}</NavLink>)}
       </div>
       <Routes>
         <Route index element={tabs[0] ? <Navigate to={`/app/${tabs[0].to}`} replace /> : <EmptyState />} />
@@ -55,6 +62,61 @@ export function MobileAppScreen({ me }: { me: Me }) {
     </div>
   );
 }
+
+/* ───────────── Shared pieces ───────────── */
+
+/** A card that folds: a title line with a count and a hint, the body only when open. */
+function FoldCard({ title, count, hint, tone, defaultOpen = true, actions, children }: {
+  title: ReactNode; count?: number; hint?: ReactNode; tone?: 'warning' | 'brand' | 'neutral'; defaultOpen?: boolean; actions?: ReactNode; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className={`xfold ${open ? 'xfold-open' : ''} ${tone ? `xfold-${tone}` : ''}`}>
+      <div className="xfold-head">
+        <button type="button" className="xfold-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <ChevronDown size={17} className="xfold-chev" />
+          <span className="xfold-title">{title}</span>
+          {count !== undefined && <span className="xfold-count">{count}</span>}
+          {hint && <span className="xfold-hint">{hint}</span>}
+        </button>
+        {actions && <div className="xfold-actions">{actions}</div>}
+      </div>
+      {open && <div className="xfold-body">{children}</div>}
+    </section>
+  );
+}
+
+/** Filter chips with counts: the simple way to narrow a list. */
+function Chips<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number | string; tone?: 'warning' }[] }) {
+  return (
+    <div className="xchips" role="tablist">
+      {options.map((o) => (
+        <button key={o.value} type="button" role="tab" aria-selected={value === o.value}
+          className={`chip ${value === o.value ? 'chip-on' : ''} ${o.tone === 'warning' && value !== o.value ? 'xchip-warn' : ''}`} onClick={() => onChange(o.value)}>
+          {o.label}{o.count !== undefined && <span className="chip-n">{o.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Opens a student's Bitrix24 card from their app account (the deal it is linked to). */
+function useOpenStudent() {
+  const openRec = useOpenRecord();
+  const toast = useToast();
+  const a = useAppT();
+  return async (studentId: string, known?: AppStudent | null) => {
+    try {
+      const s = known ?? await api.get<AppStudent>(`/api/app/students/${encodeURIComponent(studentId)}`);
+      if (s.bitrixDealId) openRec({ entityTypeId: 2, id: s.bitrixDealId });
+      else toast(a.x.notLinked, 'error');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+}
+
+const isProblem = (s: AppStudent) => s.bitrixStatus === 'error' || s.bitrixStatus === 'skipped' || s.bitrixStatus === 'pending';
 
 /* ───────────── Users ───────────── */
 
@@ -70,13 +132,13 @@ async function loadSchools(q: string): Promise<Page<AppSchool> & { full: boolean
   }
 }
 
+/**
+ * App users, simple first: the ones who need attention (not linked to Bitrix24) in their own fold at the top, then
+ * everyone. A row shows who, which group and whether they are linked, with one button; a click unfolds the details.
+ */
 function AppUsers() {
   const a = useAppT();
-  const { lang } = useT();
   const { mode } = useMode();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const openRec = useOpenRecord();
   const groups = useGroups().data || [];
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -89,81 +151,113 @@ function AppUsers() {
     queryFn: ({ pageParam }) => api.get<Page<AppStudent>>(`/api/app/students?${qs({ q, group, status, cursor: pageParam })}`),
     getNextPageParam: (p) => p.nextCursor || undefined,
   });
+  const rows = list.data?.pages.flatMap((p) => p.items) || [];
+  const more = list.hasNextPage ? '+' : '';
+  const problems = rows.filter(isProblem);
+  const ok = rows.filter((s) => !isProblem(s));
+  const byGroup = (id: string) => rows.filter((s) => s.group === id).length;
+  return (
+    <div className="stack">
+      <div className="xbar">
+        <label className="app-search"><Search size={16} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.search} aria-label={a.search} /></label>
+        {mode === 'advanced' && (
+          <select value={status} onChange={(e) => setStatus(e.target.value as BitrixLinkStatus)} aria-label={a.allStatuses}>
+            <option value="">{a.allStatuses}</option>
+            {(Object.keys(a.link) as BitrixLinkStatus[]).map((s) => <option key={s} value={s}>{a.link[s]}</option>)}
+          </select>
+        )}
+      </div>
+      {groups.length > 0 && (
+        <Chips value={group} onChange={setGroup} options={[
+          { value: '', label: a.x.all, count: list.data ? `${rows.length}${more}` : undefined },
+          ...groups.map((g) => ({ value: g.id, label: g.name, count: list.data && !group ? byGroup(g.id) : undefined })),
+        ]} />
+      )}
+      {list.isLoading && <Skeleton lines={5} />}
+      {list.error && <AppError error={list.error} onRetry={() => list.refetch()} />}
+      {list.data && rows.length === 0 && <EmptyState icon={<Users size={22} />} title={a.noUsers} />}
+      {list.data && problems.length > 0 && (
+        <FoldCard title={a.x.attention} count={problems.length} hint={a.x.attentionHint} tone="warning">
+          <ul className="xlist">{problems.map((s) => <UserRow key={s.id} s={s} groups={groups} />)}</ul>
+        </FoldCard>
+      )}
+      {list.data && ok.length > 0 && (
+        <FoldCard title={a.x.linked} count={ok.length}>
+          <ul className="xlist">{ok.map((s) => <UserRow key={s.id} s={s} groups={groups} />)}</ul>
+          {list.hasNextPage && <div className="wlist-more"><button className="btn btn-sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{a.more}</button></div>}
+        </FoldCard>
+      )}
+    </div>
+  );
+}
+
+function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
+  const a = useAppT();
+  const { lang } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const openStudent = useOpenStudent();
+  const [open, setOpen] = useState(false);
   const relink = useMutation({
-    mutationFn: (id: string) => api.post<AppStudent>(`/api/app/students/${id}/relink`),
+    mutationFn: () => api.post<AppStudent>(`/api/app/students/${s.id}/relink`),
     onSuccess: () => { toast(a.relinked); qc.invalidateQueries({ queryKey: ['app', 'students'] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
-  const rows = list.data?.pages.flatMap((p) => p.items) || [];
-  const groupName = (id: string | null) => groups.find((g) => g.id === id)?.name || id || '—';
+  const name = `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '—';
+  const linked = !!s.bitrixDealId;
+  const g = groups.find((x) => x.id === s.group);
+  const pkg = g?.packages.find((p) => p.id === s.packageId);
+  const copy = (v: string) => navigator.clipboard?.writeText(v).then(() => toast(`${a.x.copied}: ${v}`));
   return (
-    <div className="stack">
-      <p className="page-sub">{a.intro.users}</p>
-      <div className="app-toolbar">
-        <label className="app-search"><Search size={16} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.search} aria-label={a.search} /></label>
-        {mode === 'advanced' && (
-          <>
-            <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label={a.allGroups}>
-              <option value="">{a.allGroups}</option>
-              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </select>
-            <select value={status} onChange={(e) => setStatus(e.target.value as BitrixLinkStatus)} aria-label={a.allStatuses}>
-              <option value="">{a.allStatuses}</option>
-              {(Object.keys(a.link) as BitrixLinkStatus[]).map((s) => <option key={s} value={s}>{a.link[s]}</option>)}
-            </select>
-          </>
-        )}
-        {mode !== 'advanced' && <Segmented size="sm" value={status === 'error' ? 'error' : ''} onChange={(v) => setStatus(v as '' | 'error')}
-          options={[{ value: '', label: a.allStatuses }, { value: 'error', label: a.onlyProblems }]} />}
+    <li className={`xrow-wrap ${open ? 'xrow-open' : ''}`}>
+      <div className="xrow">
+        <button type="button" className="xrow-main" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Avatar name={name} size={36} />
+          <span className="xrow-text">
+            <span className="xrow-name">{name}{s.isMinor && <span className="xtag xtag-warn">{a.x.minor}</span>}</span>
+            <span className="xrow-sub">
+              {g && <span className="xtag">{g.name}</span>}
+              {s.contractSignedAt ? <span className="xtag xtag-ok"><Check size={12} /> {a.contract}</span> : null}
+              <span>{a.signedUp} {shortDate(s.createdAt, lang)}</span>
+            </span>
+          </span>
+          <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
+          <ChevronDown size={16} className="xrow-chev" />
+        </button>
+        <div className="xrow-act">
+          {linked
+            ? <button className="btn btn-sm" onClick={() => openStudent(s.id, s)}><IdCard size={15} /> {a.openCard}</button>
+            : <button className="btn btn-sm btn-primary" disabled={relink.isPending} onClick={() => relink.mutate()}><RefreshCw size={14} /> {a.relink}</button>}
+        </div>
       </div>
-      {list.isLoading && <Skeleton lines={5} />}
-      {list.error && <AppError error={list.error} onRetry={() => list.refetch()} />}
-      {list.data && (rows.length === 0 ? <EmptyState title={a.noUsers} /> : (
-        <Card flush>
-          <ul className="wlist">
-            {rows.map((s) => {
-              const name = `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '—';
-              const card = s.bitrixDealId ? { entityTypeId: 2, id: s.bitrixDealId } : null;
-              return (
-                <li key={s.id} className="wrow-wrap">
-                  <div className="wrow app-row" onClick={() => card && openRec(card)} style={{ cursor: card ? 'pointer' : 'default' }}>
-                    <Avatar name={name} size={32} />
-                    <div className="wrow-who">
-                      <div className="wrow-name">{name}</div>
-                      <div className="wrow-sub">{[s.phone, s.email].filter(Boolean).join(' · ')}</div>
-                    </div>
-                    <div className="wrow-stage">
-                      <Badge tone={LINK_TONE[s.bitrixStatus]} title={s.bitrixError || undefined}>{a.link[s.bitrixStatus]}</Badge>
-                      {mode === 'advanced' && s.bitrixError && <span className="wrow-days">{s.bitrixError}</span>}
-                    </div>
-                    <div className="wrow-aside">
-                      <div className="wrow-tag">{groupName(s.group)}</div>
-                      <div className="wrow-days">{a.signedUp} {shortDate(s.createdAt, lang)}{s.contractSignedAt ? ` · ${a.contract}` : ''}</div>
-                    </div>
-                    <div className="wrow-action">
-                      {card ? <button className="icon-btn" title={a.openCard} aria-label={a.openCard} onClick={(e) => { e.stopPropagation(); openRec(card); }}><ExternalLink size={16} /></button>
-                        : <button className="btn btn-sm" disabled={relink.isPending} onClick={(e) => { e.stopPropagation(); relink.mutate(s.id); }}><RefreshCw size={14} /> {a.relink}</button>}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {list.hasNextPage && <div className="wlist-more"><button className="btn btn-sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{a.more}</button></div>}
-        </Card>
-      ))}
-    </div>
+      {open && (
+        <div className="xrow-more">
+          <p className={`xrow-why ${isProblem(s) ? 'text-warning' : ''}`}>{a.x.linkHelp[s.bitrixStatus]}{s.bitrixError ? ` (${s.bitrixError})` : ''}</p>
+          <dl className="xkv">
+            {s.phone && <><dt>{a.x.phone}</dt><dd><button className="xcopy" onClick={() => copy(s.phone!)} title={a.x.copy}>{s.phone} <Copy size={12} /></button></dd></>}
+            {s.email && <><dt>{a.x.email}</dt><dd><button className="xcopy" onClick={() => copy(s.email!)} title={a.x.copy}>{s.email} <Copy size={12} /></button></dd></>}
+            <dt>{a.x.group}</dt><dd>{[g?.name || s.group || '—', pkg?.name].filter(Boolean).join(' · ')}</dd>
+            <dt>{a.x.applyFrom}</dt><dd>{a.x.from[s.applyFrom] || s.applyFrom} · {a.x.degrees[s.degree] || s.degree}</dd>
+            <dt>{a.contract}</dt><dd>{s.contractSignedAt ? shortDate(s.contractSignedAt, lang) : a.noContract}</dd>
+          </dl>
+        </div>
+      )}
+    </li>
   );
 }
 
 /* ───────────── Chat ───────────── */
 
+/** Every app chat: unread first, a search, and the student's name opens their card. */
 function ChatInbox() {
   const a = useAppT();
   const { lang } = useT();
   const toast = useToast();
   const qc = useQueryClient();
+  const openStudent = useOpenStudent();
   const [sel, setSel] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [filter, setFilter] = useState<'' | 'unread'>('');
   const convs = useQuery({ queryKey: ['app', 'convs'], queryFn: () => api.get<Page<AppConversation>>('/api/app/conversations'), refetchInterval: 30_000 });
   const msgs = useQuery({
     queryKey: ['app', 'msgs', sel], enabled: !!sel, refetchInterval: 15_000,
@@ -174,39 +268,55 @@ function ChatInbox() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['app', 'msgs', sel] }); qc.invalidateQueries({ queryKey: ['app', 'convs'] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
-  const first = convs.data?.items[0]?.id;
+  const all = useMemo(() => [...(convs.data?.items || [])].sort((x, y) => Number(y.unread > 0) - Number(x.unread > 0) || String(y.lastMessageAt).localeCompare(String(x.lastMessageAt))), [convs.data]);
+  const first = all[0]?.id;
   useEffect(() => { if (!sel && first) setSel(first); }, [sel, first]);
   if (convs.isLoading) return <Skeleton lines={5} />;
   if (convs.error) return <AppError error={convs.error} onRetry={() => convs.refetch()} />;
-  const items = convs.data!.items;
-  if (!items.length) return <EmptyState icon={<MessageCircle size={22} />} title={a.chatEmpty} />;
-  const cur = items.find((c) => c.id === sel);
+  if (!all.length) return <EmptyState icon={<MessageCircle size={22} />} title={a.chatEmpty}>{a.intro.chat}</EmptyState>;
+  const unread = all.filter((c) => c.unread > 0).length;
+  const needle = text.trim().toLowerCase();
+  const items = all.filter((c) => (!filter || c.unread > 0) && (!needle || (c.studentName || '').toLowerCase().includes(needle) || (c.lastMessage || '').toLowerCase().includes(needle)));
+  const cur = all.find((c) => c.id === sel);
   return (
-    <div className="stack">
-      <p className="page-sub">{a.intro.chat}</p>
-      <div className="app-chat card card-flush">
+    <div className="app-chat card card-flush">
+      <div className="app-convs-col">
+        <div className="app-convs-tools">
+          <label className="app-search app-search-sm"><Search size={15} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchChats} aria-label={a.x.searchChats} /></label>
+          <Chips value={filter} onChange={setFilter} options={[{ value: '', label: a.x.all, count: all.length }, { value: 'unread', label: a.x.onlyUnread, count: unread, tone: unread ? 'warning' : undefined }]} />
+        </div>
         <ul className="app-convs">
+          {items.length === 0 && <li className="muted small app-convs-none">{a.x.noChatsFound}</li>}
           {items.map((c) => (
             <li key={c.id}>
-              <button className={`app-conv ${c.id === sel ? 'on' : ''}`} onClick={() => { setSel(c.id); qc.invalidateQueries({ queryKey: ['app', 'convs'] }); }}>
-                <Avatar name={c.studentName || '?'} size={30} />
+              <button className={`app-conv ${c.id === sel ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} onClick={() => { setSel(c.id); qc.invalidateQueries({ queryKey: ['app', 'convs'] }); }}>
+                <Avatar name={c.studentName || '?'} size={34} />
                 <span className="app-conv-main"><b>{c.studentName || '—'}</b><small>{c.lastMessage || ''}</small></span>
                 <span className="app-conv-side">
                   <small className="muted">{shortDate(c.lastMessageAt, lang)}</small>
-                  {c.unread > 0 && <Badge tone="brand">{a.unread(c.unread)}</Badge>}
+                  {c.unread > 0 && <span className="app-unread" aria-label={a.x.newMsgs(c.unread)}>{c.unread}</span>}
                 </span>
               </button>
             </li>
           ))}
         </ul>
-        <div className="app-chat-pane">
-          {!cur ? <EmptyState title={a.pickChat} /> : msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={3} /> : (
-            <>
-              <div className="app-chat-head"><b>{cur.studentName}</b></div>
+      </div>
+      <div className="app-chat-pane">
+        {!cur ? <EmptyState title={a.pickChat} /> : (
+          <>
+            <div className="app-chat-head">
+              <Avatar name={cur.studentName || '?'} size={38} />
+              <div className="app-chat-who">
+                <button className="app-chat-name" onClick={() => openStudent(cur.studentId)} title={a.x.studentCard}>{cur.studentName || '—'}</button>
+                <small className="muted">{cur.bitrixContactId ? a.inApp : a.x.notLinked}</small>
+              </div>
+              <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {a.x.studentCard}</button>
+            </div>
+            {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={3} /> : (
               <ChatThread messages={msgs.data?.items || []} canWrite onSend={(b) => send.mutateAsync(b)} sending={send.isPending} emptyText={a.noMessages} />
-            </>
-          )}
-        </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
@@ -215,15 +325,22 @@ function ChatInbox() {
 /* ───────────── Posts ───────────── */
 
 const EMPTY_POST: PostInput = { kind: 'news', title: '', summary: '', body: '', groupIds: [], requiresContract: false };
+const KIND_ICON: Record<string, ReactNode> = { news: <Newspaper size={16} />, blog: <BookOpen size={16} />, kt: <Smartphone size={16} /> };
 
 function GroupPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const a = useAppT();
   const groups = useGroups().data || [];
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
   return (
-    <div className="row-actions" role="group">
-      <button type="button" className={`btn btn-sm ${value.length === 0 ? 'btn-on' : ''}`} onClick={() => onChange([])}>{a.everyone}</button>
-      {groups.map((g) => <button key={g.id} type="button" className={`btn btn-sm ${value.includes(g.id) ? 'btn-on' : ''}`} aria-pressed={value.includes(g.id)} onClick={() => toggle(g.id)}>{g.name}</button>)}
+    <div className="xpick" role="group">
+      <button type="button" className={`xpick-opt ${value.length === 0 ? 'on' : ''}`} aria-pressed={value.length === 0} onClick={() => onChange([])}>
+        <Users size={16} /> <span>{a.x.allStudents}</span>{value.length === 0 && <Check size={15} className="xpick-check" />}
+      </button>
+      {groups.map((g) => (
+        <button key={g.id} type="button" className={`xpick-opt ${value.includes(g.id) ? 'on' : ''}`} aria-pressed={value.includes(g.id)} onClick={() => toggle(g.id)}>
+          <span className="xpick-emoji" aria-hidden>{g.mascot || '•'}</span> <span>{g.name}</span>{value.includes(g.id) && <Check size={15} className="xpick-check" />}
+        </button>
+      ))}
     </div>
   );
 }
@@ -251,17 +368,56 @@ function CoverField({ url, onChange }: { url: string | null; onChange: (key: str
     }
   };
   return (
-    <div className="form-row">
-      <span className="form-label">{a.cover}</span>
-      {url && <img src={url} alt="" className="app-cover" />}
-      <div className="row-actions">
-        <label className="btn btn-sm" style={busy ? { opacity: 0.6, pointerEvents: 'none' } : undefined}>
-          <ImagePlus size={15} /> {busy ? a.uploading : url ? a.changeCover : a.addCover}
+    <div className="stack-sm">
+      {url ? <img src={url} alt="" className="app-cover" /> : (
+        <label className={`xdrop ${busy ? 'xdrop-busy' : ''}`}>
+          <ImagePlus size={22} /><b>{busy ? a.uploading : a.addCover}</b><small>{a.coverHint}</small>
           <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
-        {url && !busy && <button type="button" className="btn btn-sm" onClick={() => onChange('', null)}>{a.removeCover}</button>}
+      )}
+      {url && (
+        <div className="row-actions">
+          <label className="btn btn-sm" style={busy ? { opacity: 0.6, pointerEvents: 'none' } : undefined}>
+            <ImagePlus size={15} /> {busy ? a.uploading : a.changeCover}
+            <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          {!busy && <button type="button" className="btn btn-sm btn-ghost" onClick={() => onChange('', null)}>{a.removeCover}</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A numbered step of a form: its number (a tick when done), its title, and its fields. */
+function Step({ n, title, done, optional, children }: { n: number; title: string; done?: boolean; optional?: boolean; children: ReactNode }) {
+  const a = useAppT();
+  return (
+    <section className="xstep">
+      <header className="xstep-head">
+        <span className={`xstep-n ${done ? 'xstep-done' : ''}`}>{done ? <Check size={14} /> : n}</span>
+        <b>{title}</b>{optional && <span className="muted small">· {a.x.optional}</span>}
+      </header>
+      <div className="xstep-body">{children}</div>
+    </section>
+  );
+}
+
+/** What the post looks like in the app's news feed: kind, cover, title, summary, then the text. */
+function PostPreview({ d, cover, groupNames }: { d: PostInput; cover: string | null; groupNames: string }) {
+  const a = useAppT();
+  return (
+    <div className="xphone" aria-label={a.x.preview}>
+      <div className="xphone-notch" />
+      <div className="xphone-screen">
+        {cover ? <img src={cover} alt="" className="xphone-cover" /> : <div className="xphone-cover xphone-cover-empty">{KIND_ICON[d.kind]}</div>}
+        <div className="xphone-body">
+          <span className="app-kind">{a.kinds[d.kind]}</span>
+          <h4>{d.title || a.x.untitled}</h4>
+          {d.summary && <p className="xphone-summary">{d.summary}</p>}
+          {d.body && <p className="xphone-text">{d.body}</p>}
+        </div>
       </div>
-      <span className="muted" style={{ fontSize: 12 }}>{a.coverHint}</span>
+      <div className="xphone-who"><Users size={13} /> {groupNames}{d.requiresContract ? ` · ${a.x.contractShort}` : ''}</div>
     </div>
   );
 }
@@ -270,82 +426,107 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
   const a = useAppT();
   const toast = useToast();
   const qc = useQueryClient();
+  const groups = useGroups().data || [];
   const [d, setD] = useState<PostInput>(post ? { kind: post.kind, title: post.title, summary: post.summary, body: post.body, groupIds: post.groupIds, requiresContract: post.requiresContract } : EMPTY_POST);
   const set = <K extends keyof PostInput>(k: K, v: PostInput[K]) => setD((x) => ({ ...x, [k]: v }));
   const [coverPreview, setCoverPreview] = useState<string | null>(post?.coverUrl ?? null);
   const save = useMutation({
-    mutationFn: () => (post ? api.patch<AppPost>(`/api/app/posts/${post.id}`, d) : api.post<AppPost>('/api/app/posts', d)),
-    onSuccess: () => { toast(a.saved); qc.invalidateQueries({ queryKey: ['app', 'posts'] }); onClose(); },
+    mutationFn: async (publish: boolean) => {
+      const saved = post ? await api.patch<AppPost>(`/api/app/posts/${post.id}`, d) : await api.post<AppPost>('/api/app/posts', d);
+      if (publish) await api.post(`/api/app/posts/${saved.id}/publish`);
+      return publish;
+    },
+    onSuccess: (published) => { toast(published ? a.published : a.saved); qc.invalidateQueries({ queryKey: ['app', 'posts'] }); onClose(); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
+  const names = d.groupIds.length ? d.groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents;
+  const canPublish = !post || post.status === 'draft';
   return (
     <Modal title={post ? a.edit : a.newPost} onClose={onClose} size="lg"
-      footer={<><button className="btn" onClick={onClose}>{a.cancel}</button><button className="btn btn-primary" disabled={!d.title.trim() || save.isPending} onClick={() => save.mutate()}>{a.save}</button></>}>
-      <div className="stack">
-        <label className="form-row"><span className="form-label">{a.kind}</span>
-          <Segmented value={d.kind} onChange={(v) => set('kind', v as PostKind)} options={(['news', 'blog', 'kt'] as PostKind[]).map((k) => ({ value: k, label: a.kinds[k] }))} />
-        </label>
-        <label className="form-row"><span className="form-label">{a.postTitle}</span><input value={d.title} onChange={(e) => set('title', e.target.value)} maxLength={160} autoFocus /></label>
-        <label className="form-row"><span className="form-label">{a.summary}</span><input value={d.summary} onChange={(e) => set('summary', e.target.value)} maxLength={300} /></label>
-        <label className="form-row"><span className="form-label">{a.body}</span><textarea rows={8} value={d.body} onChange={(e) => set('body', e.target.value)} /></label>
-        <CoverField url={coverPreview} onChange={(key, preview) => { set('coverKey', key); setCoverPreview(preview); }} />
-        <div className="form-row"><span className="form-label">{a.forGroups}</span><GroupPicker value={d.groupIds} onChange={(v) => set('groupIds', v)} /></div>
-        <label className="app-check"><input type="checkbox" checked={d.requiresContract} onChange={(e) => set('requiresContract', e.target.checked)} /> {a.contractOnly}</label>
+      footer={<>
+        <button className="btn" onClick={onClose}>{a.cancel}</button>
+        <button className={`btn ${canPublish ? '' : 'btn-primary'}`} disabled={!d.title.trim() || save.isPending} onClick={() => save.mutate(false)}>{canPublish ? a.x.saveDraft : a.save}</button>
+        {canPublish && <button className="btn btn-primary" disabled={!d.title.trim() || save.isPending} onClick={() => save.mutate(true)}><Send size={15} /> {a.x.saveAndPublish}</button>}
+      </>}>
+      <div className="xeditor">
+        <div className="xeditor-form">
+          <Step n={1} title={a.x.stepContent} done={!!d.title.trim() && !!d.body.trim()}>
+            <Segmented value={d.kind} onChange={(v) => set('kind', v as PostKind)} options={(['news', 'blog', 'kt'] as PostKind[]).map((k) => ({ value: k, label: <>{KIND_ICON[k]} {a.kinds[k]}</> }))} />
+            <label className="form-row"><span className="form-label">{a.postTitle}</span><input value={d.title} onChange={(e) => set('title', e.target.value)} maxLength={160} placeholder={a.x.titlePh} autoFocus /></label>
+            <label className="form-row"><span className="form-label">{a.summary}</span><input value={d.summary} onChange={(e) => set('summary', e.target.value)} maxLength={300} placeholder={a.x.summaryPh} /></label>
+            <label className="form-row"><span className="form-label">{a.body}</span><textarea rows={7} value={d.body} onChange={(e) => set('body', e.target.value)} placeholder={a.x.bodyPh} /></label>
+          </Step>
+          <Step n={2} title={a.x.stepCover} done={!!coverPreview} optional>
+            <CoverField url={coverPreview} onChange={(key, preview) => { set('coverKey', key); setCoverPreview(preview); }} />
+          </Step>
+          <Step n={3} title={a.x.stepAudience} done>
+            <GroupPicker value={d.groupIds} onChange={(v) => set('groupIds', v)} />
+            <label className="app-check"><input type="checkbox" checked={d.requiresContract} onChange={(e) => set('requiresContract', e.target.checked)} /> {a.contractOnly}</label>
+          </Step>
+        </div>
+        <aside className="xeditor-preview">
+          <div className="form-label">{a.x.preview}</div>
+          <PostPreview d={d} cover={coverPreview} groupNames={names} />
+        </aside>
       </div>
     </Modal>
   );
 }
 
+/** Posts in three folds: drafts to finish, what students see now, and the archive (closed). */
 function Posts() {
   const a = useAppT();
   const { lang } = useT();
-  const { mode } = useMode();
   const toast = useToast();
   const qc = useQueryClient();
-  const [status, setStatus] = useState<'' | 'draft' | 'published' | 'archived'>('');
+  const groups = useGroups().data || [];
   const [editing, setEditing] = useState<AppPost | 'new' | null>(null);
-  const list = useQuery({ queryKey: ['app', 'posts', status], queryFn: () => api.get<Page<AppPost>>(`/api/app/posts?${qs({ status })}`) });
+  const list = useQuery({ queryKey: ['app', 'posts', ''], queryFn: () => api.get<Page<AppPost>>('/api/app/posts') });
   const act = useMutation({
     mutationFn: ({ p, what }: { p: AppPost; what: 'publish' | 'archive' }) => (what === 'publish' ? api.post(`/api/app/posts/${p.id}/publish`) : api.del(`/api/app/posts/${p.id}`)),
     onSuccess: (_r, v) => { toast(v.what === 'publish' ? a.published : a.archived); qc.invalidateQueries({ queryKey: ['app', 'posts'] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
-  const items = (list.data?.items || []).filter((p) => status || mode === 'advanced' || p.status !== 'archived');
-  const tone = { draft: 'warning', published: 'success', archived: 'neutral' } as const;
+  const all = list.data?.items || [];
+  const names = (ids: string[]) => (ids.length ? ids.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents);
+  const row = (p: AppPost) => (
+    <li key={p.id} className="xpost">
+      <button type="button" className="xpost-main" onClick={() => setEditing(p)}>
+        {p.coverUrl ? <img src={p.coverUrl} alt="" className="xpost-thumb" /> : <span className={`xpost-thumb xpost-icon xpost-${p.kind}`}>{KIND_ICON[p.kind]}</span>}
+        <span className="xrow-text">
+          <span className="xrow-name">{p.title}</span>
+          <span className="xpost-summary">{p.summary}</span>
+          <span className="xrow-sub">
+            <span className="app-kind">{a.kinds[p.kind]}</span>
+            <span className="xtag"><Users size={12} /> {names(p.groupIds)}</span>
+            {p.requiresContract && <span className="xtag">{a.x.contractShort}</span>}
+            <span>{shortDate(p.publishedAt || p.updatedAt, lang)}</span>
+          </span>
+        </span>
+      </button>
+      <div className="xrow-act">
+        {p.status === 'draft' && <button className="btn btn-sm btn-primary" disabled={act.isPending} onClick={() => act.mutate({ p, what: 'publish' })}><Send size={14} /> {a.publish}</button>}
+        <button className="btn btn-sm btn-ghost" onClick={() => setEditing(p)}><Pencil size={14} /> {a.edit}</button>
+        {p.status === 'published' && <button className="btn btn-sm btn-ghost" disabled={act.isPending}
+          onClick={() => { if (confirm(a.archiveConfirm(p.title))) act.mutate({ p, what: 'archive' }); }}><Archive size={14} /> {a.archive}</button>}
+      </div>
+    </li>
+  );
+  const drafts = all.filter((p) => p.status === 'draft');
+  const live = all.filter((p) => p.status === 'published');
+  const old = all.filter((p) => p.status === 'archived');
   return (
     <div className="stack">
-      <div className="app-toolbar">
-        <p className="page-sub" style={{ margin: 0, flex: 1 }}>{a.intro.posts}</p>
+      <div className="xbar">
+        <p className="xbar-text">{a.intro.posts}</p>
         <button className="btn btn-primary" onClick={() => setEditing('new')}><Plus size={16} /> {a.newPost}</button>
       </div>
-      {mode === 'advanced' && (
-        <Segmented size="sm" value={status} onChange={(v) => setStatus(v)} options={[
-          { value: '', label: a.allStatuses }, { value: 'draft', label: a.statuses.draft }, { value: 'published', label: a.statuses.published }, { value: 'archived', label: a.statuses.archived },
-        ]} />
-      )}
       {list.isLoading && <Skeleton lines={4} />}
       {list.error && <AppError error={list.error} onRetry={() => list.refetch()} />}
-      {list.data && (items.length === 0 ? <EmptyState icon={<Newspaper size={22} />} title={a.noPosts} /> : (
-        <Card flush>
-          <ul className="wlist">
-            {items.map((p) => (
-              <li key={p.id} className="wrow-wrap">
-                <div className="wrow app-row" onClick={() => setEditing(p)}>
-                  <Newspaper size={18} className="muted" />
-                  <div className="wrow-who"><div className="wrow-name">{p.title}</div><div className="wrow-sub"><span className="app-kind">{a.kinds[p.kind]}</span>{p.summary}</div></div>
-                  <div className="wrow-stage"><Badge tone={tone[p.status]}>{a.statuses[p.status]}</Badge>{p.requiresContract && <span className="wrow-days">{a.contract}</span>}</div>
-                  <div className="wrow-aside"><div className="wrow-days">{shortDate(p.publishedAt || p.updatedAt, lang)}</div></div>
-                  <div className="wrow-action" onClick={(e) => e.stopPropagation()}>
-                    {p.status === 'draft' && <button className="btn btn-sm btn-primary" disabled={act.isPending} onClick={() => act.mutate({ p, what: 'publish' })}>{a.publish}</button>}
-                    {p.status === 'published' && <button className="icon-btn" title={a.archive} aria-label={a.archive} disabled={act.isPending}
-                      onClick={() => { if (confirm(a.archiveConfirm(p.title))) act.mutate({ p, what: 'archive' }); }}><Archive size={16} /></button>}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ))}
+      {list.data && all.length === 0 && <EmptyState icon={<Newspaper size={22} />} title={a.noPosts} action={<button className="btn btn-primary" onClick={() => setEditing('new')}><Plus size={16} /> {a.newPost}</button>} />}
+      {drafts.length > 0 && <FoldCard title={a.x.drafts} count={drafts.length} hint={a.x.draftsHint} tone="warning"><ul className="xlist">{drafts.map(row)}</ul></FoldCard>}
+      {live.length > 0 && <FoldCard title={a.x.live} count={live.length} hint={a.x.liveHint} tone="brand"><ul className="xlist">{live.map(row)}</ul></FoldCard>}
+      {old.length > 0 && <FoldCard title={a.x.archive} count={old.length} hint={a.x.archiveHint} defaultOpen={false}><ul className="xlist">{old.map(row)}</ul></FoldCard>}
       {editing && <PostEditor post={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </div>
   );
@@ -353,40 +534,87 @@ function Posts() {
 
 /* ───────────── Announcements ───────────── */
 
+const ANN_TITLE_MAX = 120;
+const ANN_BODY_MAX = 1000;
+
+/** A push notification in three steps: what it says (with the phone's lock-screen preview), who gets it, then a
+ *  last look before it goes out, because it can't be taken back. */
 function Composer({ onClose }: { onClose: () => void }) {
   const a = useAppT();
   const toast = useToast();
   const qc = useQueryClient();
   const groups = useGroups().data || [];
+  const [step, setStep] = useState(1);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [groupIds, setGroupIds] = useState<string[]>([]);
   const [route, setRoute] = useState('');
-  const [confirming, setConfirming] = useState(false);
-  const who = groupIds.length ? groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.everyone.toLowerCase();
+  const who = groupIds.length ? groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents;
   const send = useMutation({
     mutationFn: () => api.post<AppAnnouncement>('/api/app/announcements', { title, body, groupIds, route }),
     onSuccess: (x) => { toast(a.sentTo(x.recipients)); qc.invalidateQueries({ queryKey: ['app', 'announcements'] }); onClose(); },
-    onError: (e) => { setConfirming(false); toast((e as Error).message, 'error'); },
+    onError: (e) => toast((e as Error).message, 'error'),
   });
-  const ready = title.trim() && body.trim();
+  const ready = !!title.trim() && !!body.trim();
+  const steps = [a.x.stepWhat, a.x.stepWho, a.x.stepCheck];
+  const preview = (
+    <div className="xlock" aria-label={a.x.lockPreview}>
+      <div className="xlock-note">
+        <div className="xlock-app"><span className="xlock-icon">E</span> Eduline <span className="muted">· {a.x.now}</span></div>
+        <b>{title || a.annTitle}</b>
+        <p>{body || a.annBody}</p>
+      </div>
+    </div>
+  );
   return (
-    <Modal title={a.newAnnouncement} onClose={onClose}
-      footer={confirming
-        ? <><button className="btn" onClick={() => setConfirming(false)}>{a.cancel}</button><button className="btn btn-primary" disabled={send.isPending} onClick={() => send.mutate()}><Send size={15} /> {a.send}</button></>
-        : <><button className="btn" onClick={onClose}>{a.cancel}</button><button className="btn btn-primary" disabled={!ready} onClick={() => setConfirming(true)}>{a.send}…</button></>}>
-      {confirming ? <Callout tone="warning" title={title}>{a.sendConfirm(who)}</Callout> : (
+    <Modal title={a.newAnnouncement} onClose={onClose} size="lg"
+      footer={<>
+        {step > 1 ? <button className="btn" onClick={() => setStep(step - 1)}><ArrowLeft size={15} /> {a.x.back}</button> : <button className="btn" onClick={onClose}>{a.cancel}</button>}
+        {step < 3
+          ? <button className="btn btn-primary" disabled={step === 1 && !ready} onClick={() => setStep(step + 1)}>{a.x.next} <ArrowRight size={15} /></button>
+          : <button className="btn btn-primary" disabled={!ready || send.isPending} onClick={() => send.mutate()}><Send size={15} /> {a.x.sendNow(who)}</button>}
+      </>}>
+      <ol className="xsteps">
+        {steps.map((s, i) => (
+          <li key={s} className={i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''}>
+            <button type="button" disabled={i + 1 > step && !ready} onClick={() => setStep(i + 1)}>
+              <span className="xstep-n">{i + 1 < step ? <Check size={13} /> : i + 1}</span> {s}
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="xcompose">
         <div className="stack">
-          <label className="form-row"><span className="form-label">{a.annTitle}</span><input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} autoFocus /></label>
-          <label className="form-row"><span className="form-label">{a.annBody}</span><textarea rows={4} value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} /></label>
-          <div className="form-row"><span className="form-label">{a.sendTo}</span><GroupPicker value={groupIds} onChange={setGroupIds} /></div>
-          <label className="form-row narrow"><span className="form-label">{a.opens}</span>
-            <select value={route} onChange={(e) => setRoute(e.target.value)}>
-              {Object.entries(a.routes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </label>
+          {step === 1 && (
+            <>
+              <label className="form-row"><span className="form-label">{a.annTitle} <span className="muted small">{a.x.chars(title.length, ANN_TITLE_MAX)}</span></span>
+                <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={ANN_TITLE_MAX} autoFocus /></label>
+              <label className="form-row"><span className="form-label">{a.annBody} <span className="muted small">{a.x.chars(body.length, ANN_BODY_MAX)}</span></span>
+                <textarea rows={5} value={body} onChange={(e) => setBody(e.target.value)} maxLength={ANN_BODY_MAX} /></label>
+            </>
+          )}
+          {step === 2 && (
+            <>
+              <div className="form-row"><span className="form-label">{a.sendTo}</span><GroupPicker value={groupIds} onChange={setGroupIds} /></div>
+              <label className="form-row narrow"><span className="form-label">{a.opens}</span>
+                <select value={route} onChange={(e) => setRoute(e.target.value)}>
+                  {Object.entries(a.routes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </label>
+            </>
+          )}
+          {step === 3 && (
+            <>
+              <dl className="xkv xkv-big">
+                <dt>{a.sendTo}</dt><dd><b>{who}</b></dd>
+                <dt>{a.opens}</dt><dd>{a.routes[route] || route}</dd>
+              </dl>
+              <Callout tone="warning" icon={<BellRing size={18} />} title={a.x.cantUndo}>{a.sendConfirm(who)}</Callout>
+            </>
+          )}
         </div>
-      )}
+        <aside><div className="form-label">{a.x.lockPreview}</div>{preview}</aside>
+      </div>
     </Modal>
   );
 }
@@ -396,33 +624,50 @@ function Announcements() {
   const { lang } = useT();
   const groups = useGroups().data || [];
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const list = useQuery({ queryKey: ['app', 'announcements'], queryFn: () => api.get<Page<AppAnnouncement>>('/api/app/announcements') });
-  const names = (ids: string[]) => (ids.length ? ids.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.everyone);
+  const names = (ids: string[]) => (ids.length ? ids.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents);
+  const items = list.data?.items || [];
+  const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+  const t0 = startOfDay.getTime();
+  const when = (iso: string) => { const t = Date.parse(iso); return t >= t0 ? 'today' : t >= t0 - 6 * 864e5 ? 'week' : 'earlier'; };
+  const buckets: [string, string, boolean][] = [['today', a.x.today, true], ['week', a.x.thisWeek, true], ['earlier', a.x.earlier, false]];
   return (
     <div className="stack">
-      <div className="app-toolbar">
-        <p className="page-sub" style={{ margin: 0, flex: 1 }}>{a.intro.announce}</p>
+      <div className="xbar">
+        <p className="xbar-text">{a.intro.announce}</p>
         <button className="btn btn-primary" onClick={() => setOpen(true)}><BellRing size={16} /> {a.newAnnouncement}</button>
       </div>
       {list.isLoading && <Skeleton lines={3} />}
       {list.error && <AppError error={list.error} onRetry={() => list.refetch()} />}
-      {list.data && (list.data.items.length === 0 ? <EmptyState icon={<BellRing size={22} />} title={a.noAnnouncements} /> : (
-        <Card flush>
-          <ul className="wlist">
-            {list.data.items.map((x) => (
-              <li key={x.id} className="wrow-wrap">
-                <div className="wrow app-row" style={{ cursor: 'default' }}>
-                  <BellRing size={18} className="muted" />
-                  <div className="wrow-who"><div className="wrow-name">{x.title}</div><div className="wrow-sub">{x.body}</div></div>
-                  <div className="wrow-stage"><span className="wrow-tag">{names(x.groupIds)}</span></div>
-                  <div className="wrow-aside"><div className="wrow-days">{shortDate(x.createdAt, lang)} · {a.recipients(x.recipients)}</div></div>
-                  <div />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ))}
+      {list.data && items.length === 0 && <EmptyState icon={<BellRing size={22} />} title={a.noAnnouncements} action={<button className="btn btn-primary" onClick={() => setOpen(true)}><BellRing size={16} /> {a.newAnnouncement}</button>} />}
+      {buckets.map(([k, label, def]) => {
+        const rows = items.filter((x) => when(x.createdAt) === k);
+        if (!rows.length) return null;
+        return (
+          <FoldCard key={k} title={label} count={rows.length} defaultOpen={def || !items.some((x) => when(x.createdAt) !== 'earlier')}>
+            <ul className="xlist">
+              {rows.map((x) => (
+                <li key={x.id} className={`xrow-wrap ${expanded === x.id ? 'xrow-open' : ''}`}>
+                  <button type="button" className="xrow-main xann" aria-expanded={expanded === x.id} onClick={() => setExpanded(expanded === x.id ? null : x.id)}>
+                    <span className="xann-icon"><BellRing size={16} /></span>
+                    <span className="xrow-text">
+                      <span className="xrow-name">{x.title}</span>
+                      <span className={expanded === x.id ? 'xann-body' : 'xpost-summary'}>{x.body}</span>
+                      <span className="xrow-sub">
+                        <span className="xtag"><Users size={12} /> {names(x.groupIds)}</span>
+                        {x.data?.route ? <span className="xtag">{a.x.opensIn(a.routes[x.data.route] || x.data.route)}</span> : null}
+                        <span>{shortDate(x.createdAt, lang)}</span>
+                      </span>
+                    </span>
+                    <span className="xann-count"><b>{x.recipients}</b><small>{a.recipients(x.recipients).replace(String(x.recipients), '').trim()}</small></span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </FoldCard>
+        );
+      })}
       {open && <Composer onClose={() => setOpen(false)} />}
     </div>
   );
@@ -434,6 +679,7 @@ const CLASS_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | '
   open: 'success', full: 'warning', in_progress: 'brand', completed: 'neutral', cancelled: 'danger',
 };
 
+/** Courses as cards; a course unfolds into its classes, and a class opens who is in it, attendance and fees. */
 function Training() {
   const a = useAppT();
   const list = useQuery({ queryKey: ['app', 'training'], queryFn: () => api.get<TrainingOverview>('/api/app/training') });
@@ -443,24 +689,30 @@ function Training() {
   const items = list.data!.items;
   return (
     <div className="stack">
-      <p className="page-sub">{a.intro.training}</p>
+      <p className="xbar-text">{a.intro.training}</p>
       {items.length === 0 ? <EmptyState icon={<GraduationCap size={22} />} title={a.noCourses} /> : (
-        <Card flush>
-          <ul className="wlist">
-            {items.map((c) => (
-              <li key={c.id} className="wrow-wrap">
-                <div className="wrow app-row" onClick={() => setOpen(open === c.id ? null : c.id)} aria-expanded={open === c.id}>
-                  <span className="app-level">{c.level ?? '–'}</span>
-                  <div className="wrow-who"><div className="wrow-name">{c.title}</div><div className="wrow-sub">{c.description}</div></div>
-                  <div className="wrow-stage">{c.mode && <span className="wrow-tag">{a.modes[c.mode] || c.mode}</span>}</div>
-                  <div className="wrow-aside"><Badge tone={c.openClassCount ? 'success' : 'neutral'}>{a.openClasses(c.openClassCount)}</Badge></div>
-                  <div />
-                </div>
-                {open === c.id && <CourseClasses id={c.id} />}
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <div className="xcourses">
+          {items.map((c) => {
+            const on = open === c.id;
+            return (
+              <section key={c.id} className={`xcourse ${on ? 'xcourse-open' : ''}`}>
+                <button type="button" className="xcourse-head" aria-expanded={on} onClick={() => setOpen(on ? null : c.id)}>
+                  <span className="xcourse-level">{c.level ?? '–'}</span>
+                  <span className="xrow-text">
+                    <span className="xrow-name">{c.title}</span>
+                    {c.description && <span className="xpost-summary">{c.description}</span>}
+                    <span className="xrow-sub">
+                      {c.mode && <span className="xtag">{a.modes[c.mode] || c.mode}</span>}
+                      <Badge tone={c.openClassCount ? 'success' : 'neutral'}>{a.openClasses(c.openClassCount)}</Badge>
+                    </span>
+                  </span>
+                  <span className="xcourse-cta">{on ? a.x.hideClasses : a.x.showClasses} <ChevronDown size={15} className="xrow-chev" /></span>
+                </button>
+                {on && <CourseClasses id={c.id} />}
+              </section>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -628,49 +880,65 @@ function ClassFeesView({ cls }: { cls: TrainingClass }) {
 
 /* ───────────── Schools ───────────── */
 
+/** The app's schools: shown or hidden, one switch each. */
 function Schools() {
   const a = useAppT();
   const toast = useToast();
   const qc = useQueryClient();
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
+  const [show, setShow] = useState<'' | 'shown' | 'hidden'>('');
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
   const list = useQuery({ queryKey: ['app', 'schools', q], queryFn: () => loadSchools(q) });
   const toggle = useMutation({
     mutationFn: (s: AppSchool) => api.patch<AppSchool>(`/api/app/schools/${s.id}`, { published: s.published === false }),
-    onSuccess: () => { toast(a.saved); qc.invalidateQueries({ queryKey: ['app', 'schools'] }); },
+    onSuccess: (s) => { toast(s.published === false ? a.hidden : a.visible); qc.invalidateQueries({ queryKey: ['app', 'schools'] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
+  const all = list.data?.items || [];
+  const shownN = all.filter((s) => s.published !== false).length;
+  const items = all.filter((s) => !show || (show === 'shown') === (s.published !== false));
   return (
     <div className="stack">
-      <p className="page-sub">{a.intro.schools}</p>
-      <label className="app-search"><Search size={16} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.search} aria-label={a.search} /></label>
+      <div className="xbar">
+        <label className="app-search"><Search size={16} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchSchools} aria-label={a.x.searchSchools} /></label>
+      </div>
+      {list.data && <Chips value={show} onChange={setShow} options={[
+        { value: '', label: a.x.all, count: all.length }, { value: 'shown', label: a.x.shownN(shownN).replace(/\s*\d+$/, ''), count: shownN },
+        { value: 'hidden', label: a.x.hiddenN(all.length - shownN).replace(/\s*\d+$/, ''), count: all.length - shownN },
+      ]} />}
       {list.data && !list.data.full && <Callout tone="info">{a.schoolsPartial}</Callout>}
       {list.isLoading && <Skeleton lines={4} />}
       {list.error && <AppError error={list.error} onRetry={() => list.refetch()} />}
-      {list.data && (list.data.items.length === 0 ? <EmptyState icon={<School size={22} />} title={a.noSchools} /> : (
-        <Card flush>
-          <ul className="wlist">
-            {list.data.items.map((s) => {
+      {list.data && (items.length === 0 ? <EmptyState icon={<School size={22} />} title={a.noSchools} /> : (
+        <div className="card card-flush">
+          <ul className="xlist">
+            {items.map((s) => {
               const shown = s.published !== false;
               return (
-                <li key={s.id} className="wrow-wrap">
-                  <div className="wrow app-row" style={{ cursor: 'default' }}>
-                    <School size={18} className="muted" />
-                    <div className="wrow-who"><div className="wrow-name">{s.name}</div><div className="wrow-sub">{[s.city, s.degrees.join(', ').toUpperCase()].filter(Boolean).join(' · ')}</div></div>
-                    <div className="wrow-stage"><Badge tone={shown ? 'success' : 'neutral'}>{shown ? a.visible : a.hidden}</Badge></div>
-                    <div className="wrow-aside"><div className="wrow-days">{[s.hasScholarship && a.scholarship, s.hasDorm && a.dorm].filter(Boolean).join(' · ')}</div></div>
-                    <div className="wrow-action">
-                      <button className="icon-btn" title={shown ? a.hide : a.show} aria-label={shown ? a.hide : a.show} disabled={toggle.isPending} onClick={() => toggle.mutate(s)}>
-                        {shown ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                  </div>
+                <li key={s.id} className={`xrow ${shown ? '' : 'xrow-dim'}`}>
+                  <span className="xrow-main xrow-static">
+                    <span className="xpost-thumb xpost-icon"><School size={16} /></span>
+                    <span className="xrow-text">
+                      <span className="xrow-name">{s.name}</span>
+                      <span className="xrow-sub">
+                        {s.city && <span>{s.city}</span>}
+                        {s.degrees.length > 0 && <span className="xtag">{s.degrees.join(', ').toUpperCase()}</span>}
+                        {s.hasScholarship && <span className="xtag xtag-ok">{a.scholarship}</span>}
+                        {s.hasDorm && <span className="xtag">{a.dorm}</span>}
+                      </span>
+                    </span>
+                  </span>
+                  <label className="xswitch" title={shown ? a.hide : a.show}>
+                    <input type="checkbox" role="switch" checked={shown} disabled={toggle.isPending || !list.data!.full} onChange={() => toggle.mutate(s)} />
+                    <span className="xswitch-track"><span className="xswitch-dot" /></span>
+                    <span className="xswitch-label">{shown ? <><Eye size={14} /> {a.x.inApp}</> : <><EyeOff size={14} /> {a.hidden}</>}</span>
+                  </label>
                 </li>
               );
             })}
           </ul>
-        </Card>
+        </div>
       ))}
     </div>
   );
@@ -678,54 +946,80 @@ function Schools() {
 
 /* ───────────── Groups & packages ───────────── */
 
+/** Groups as cards: rename in place, packages listed, add or remove a package without leaving the card. */
 function Groups() {
   const a = useAppT();
-  const toast = useToast();
-  const qc = useQueryClient();
   const groups = useGroups();
-  const [adding, setAdding] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [desc, setDesc] = useState('');
-  const done = () => { toast(a.saved); qc.invalidateQueries({ queryKey: ['app', 'groups'] }); };
-  const fail = (e: unknown) => toast((e as Error).message, 'error');
-  const rename = useMutation({ mutationFn: (v: { id: string; name: string }) => api.patch(`/api/app/groups/${v.id}`, { name: v.name }), onSuccess: done, onError: fail });
-  const add = useMutation({
-    mutationFn: () => api.post('/api/app/packages', { groupId: adding, name, description: desc }),
-    onSuccess: () => { done(); setAdding(null); setName(''); setDesc(''); }, onError: fail,
-  });
-  const remove = useMutation({ mutationFn: (id: string) => api.patch(`/api/app/packages/${id}`, { active: false }), onSuccess: done, onError: fail });
-  const sorted = useMemo(() => groups.data || [], [groups.data]);
   if (groups.isLoading) return <Skeleton lines={3} />;
   if (groups.error) return <AppError error={groups.error} onRetry={() => groups.refetch()} />;
   return (
     <div className="stack">
-      <p className="page-sub">{a.intro.groups}</p>
-      <div className="app-groups">
-        {sorted.map((g) => (
-          <Card key={g.id} title={g.name} count={g.packages.length} actions={
-            <button className="icon-btn" title={a.rename} aria-label={a.rename} onClick={() => { const v = prompt(a.rename, g.name); if (v && v.trim() && v !== g.name) rename.mutate({ id: g.id, name: v.trim() }); }}><Pencil size={15} /></button>
-          }>
-            <ul className="app-packages">
-              {g.packages.map((p) => (
-                <li key={p.id}>
-                  <span><b>{p.name}</b>{p.description && <small className="muted"> · {p.description}</small>}</span>
-                  <button className="icon-btn" title={a.remove} aria-label={a.remove} disabled={remove.isPending} onClick={() => remove.mutate(p.id)}><Trash2 size={15} /></button>
-                </li>
-              ))}
-            </ul>
-            <button className="btn btn-sm" onClick={() => setAdding(g.id)}><Plus size={14} /> {a.addPackage}</button>
-          </Card>
-        ))}
-      </div>
-      {adding && (
-        <Modal title={a.addPackage} onClose={() => setAdding(null)} size="sm"
-          footer={<><button className="btn" onClick={() => setAdding(null)}>{a.cancel}</button><button className="btn btn-primary" disabled={!name.trim() || add.isPending} onClick={() => add.mutate()}>{a.save}</button></>}>
-          <div className="stack">
-            <label className="form-row"><span className="form-label">{a.name}</span><input value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
-            <label className="form-row"><span className="form-label">{a.description}</span><input value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
-          </div>
-        </Modal>
-      )}
+      <p className="xbar-text">{a.intro.groups}</p>
+      <div className="app-groups">{(groups.data || []).map((g) => <GroupCard key={g.id} g={g} />)}</div>
     </div>
+  );
+}
+
+function GroupCard({ g }: { g: AppGroup }) {
+  const a = useAppT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [desc, setDesc] = useState('');
+  const [asking, setAsking] = useState<string | null>(null);
+  const done = () => { toast(a.saved); qc.invalidateQueries({ queryKey: ['app', 'groups'] }); };
+  const fail = (e: unknown) => toast((e as Error).message, 'error');
+  const rename = useMutation({ mutationFn: (v: string) => api.patch(`/api/app/groups/${g.id}`, { name: v }), onSuccess: () => { done(); setRenaming(null); }, onError: fail });
+  const add = useMutation({
+    mutationFn: () => api.post('/api/app/packages', { groupId: g.id, name, description: desc }),
+    onSuccess: () => { done(); setAdding(false); setName(''); setDesc(''); }, onError: fail,
+  });
+  const remove = useMutation({ mutationFn: (id: string) => api.patch(`/api/app/packages/${id}`, { active: false }), onSuccess: () => { done(); setAsking(null); }, onError: fail });
+  return (
+    <section className="card xgroup">
+      <header className="xgroup-head">
+        <span className="xgroup-mascot" aria-hidden>{g.mascot || <Boxes size={18} />}</span>
+        {renaming === null ? (
+          <>
+            <h3>{g.name}</h3>
+            <button className="icon-btn" title={a.rename} aria-label={a.rename} onClick={() => setRenaming(g.name)}><Pencil size={15} /></button>
+          </>
+        ) : (
+          <form className="xinline" onSubmit={(e) => { e.preventDefault(); const v = renaming.trim(); if (v && v !== g.name) rename.mutate(v); else setRenaming(null); }}>
+            <input value={renaming} onChange={(e) => setRenaming(e.target.value)} autoFocus aria-label={a.rename} />
+            <button className="icon-btn" type="submit" title={a.save} aria-label={a.save} disabled={rename.isPending}><Check size={16} /></button>
+            <button className="icon-btn" type="button" title={a.cancel} aria-label={a.cancel} onClick={() => setRenaming(null)}><X size={16} /></button>
+          </form>
+        )}
+        <span className="xfold-count">{g.packages.length}</span>
+      </header>
+      {g.packages.length === 0 ? <p className="muted small">{a.x.noPackages}</p> : (
+        <ul className="xpkgs">
+          {g.packages.map((p) => (
+            <li key={p.id}>
+              <span className="xpkg-text"><b>{p.name}</b>{p.description && <small className="muted">{p.description}</small>}</span>
+              {asking === p.id ? (
+                <span className="xconfirm">{a.x.removeQ}
+                  <button className="btn btn-sm btn-danger" disabled={remove.isPending} onClick={() => remove.mutate(p.id)}>{a.x.yes}</button>
+                  <button className="btn btn-sm btn-ghost" onClick={() => setAsking(null)}>{a.x.no}</button>
+                </span>
+              ) : <button className="icon-btn" title={a.remove} aria-label={a.remove} onClick={() => setAsking(p.id)}><Trash2 size={15} /></button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <form className="xadd" onSubmit={(e) => { e.preventDefault(); if (name.trim()) add.mutate(); }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={a.name} aria-label={a.name} autoFocus />
+          <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder={a.description} aria-label={a.description} />
+          <div className="row-actions">
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAdding(false)}>{a.cancel}</button>
+            <button type="submit" className="btn btn-sm btn-primary" disabled={!name.trim() || add.isPending}>{a.save}</button>
+          </div>
+        </form>
+      ) : <button className="btn btn-sm xgroup-add" onClick={() => setAdding(true)}><Plus size={14} /> {a.addPackage}</button>}
+    </section>
   );
 }
