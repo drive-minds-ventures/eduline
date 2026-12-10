@@ -31,6 +31,7 @@ const (
 	spSeasons = 1056
 	spClasses = 1062
 	spAlumni  = 1068
+	spRefund  = 1080
 )
 
 var baseSelect = []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "createdTime", "movedTime", "contactId", "parentId2", "opportunity"}
@@ -135,7 +136,30 @@ func str(v any) string {
 }
 
 func refOf(et int, it item) RecordRef {
-	return RecordRef{EntityTypeID: et, CategoryID: int(num(it["categoryId"])), StageID: str(it["stageId"]), AssignedByID: nullable(num(it["assignedById"]))}
+	r := RecordRef{EntityTypeID: et, CategoryID: int(num(it["categoryId"])), StageID: str(it["stageId"]), AssignedByID: nullable(num(it["assignedById"]))}
+	if fs := whereFields[et]; fs != nil {
+		r.Values = map[string]any{}
+		for _, f := range fs {
+			v, ok := it[f]
+			if !ok || v == nil {
+				v = it[camelUF(f)]
+			}
+			r.Values[f] = v
+		}
+	}
+	return r
+}
+
+// camelUF: crm.item's camelCase name of a custom field (UF_CRM_23_REFUND_TYPE → ufCrm23RefundType), for reads
+// made without useOriginalUfNames.
+func camelUF(code string) string {
+	parts := strings.Split(strings.ToLower(code), "_")
+	for i := 1; i < len(parts); i++ {
+		if parts[i] != "" {
+			parts[i] = strings.ToUpper(parts[i][:1]) + parts[i][1:]
+		}
+	}
+	return strings.Join(parts, "")
 }
 
 func bitrixEntity(et int) bitrix.Entity {
@@ -304,7 +328,13 @@ func scopesForQuery(p Persona, q ListQuery) []Scope {
 	var order []string
 	merged := map[string]*Scope{}
 	for _, s := range scopes {
-		k := fmt.Sprintf("%d:%d:%v", s.EntityTypeID, s.CategoryID, s.Own)
+		// Own-records scopes and field conditions stay separate queries.
+		w := ""
+		if s.Where != nil {
+			b, _ := json.Marshal(s.Where)
+			w = string(b)
+		}
+		k := fmt.Sprintf("%d:%d:%v:%s", s.EntityTypeID, s.CategoryID, s.Own, w)
 		prev := merged[k]
 		if prev == nil {
 			c := s
@@ -426,6 +456,13 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		if q.Text != "" {
 			filter["%title"] = q.Text
 		}
+		// A team that sees only some types of record (the Seoul accountant: Seoul service-fee refunds).
+		if s.Where != nil && s.Where.In != nil {
+			filter["@"+s.Where.Field] = s.Where.In
+		}
+		if s.Where != nil && s.Where.NotIn != nil {
+			filter["!@"+s.Where.Field] = s.Where.NotIn
+		}
 		hidden := HiddenFor(portal, p, s.EntityTypeID)
 		defs := portal.Fields[strconv.Itoa(s.EntityTypeID)]
 		var extra, sys []string
@@ -438,6 +475,7 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 			}
 		}
 		sel := slices.Clone(baseSelect)
+		sel = append(sel, whereFields[s.EntityTypeID]...)
 		sel = append(sel, extra...)
 		for _, c := range sys {
 			sel = append(sel, listSystem[c].item)
@@ -501,11 +539,12 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		for _, it := range items {
 			id := num(it["id"])
 			key := fmt.Sprintf("%d:%d", et, id)
-			if seen[key] {
+			ref := refOf(et, it)
+			// The filter above already did this; checked again in case Bitrix24 ignored it.
+			if !whereOK(x.scope, ref) || seen[key] {
 				continue
 			}
 			seen[key] = true
-			ref := refOf(et, it)
 			moved := it["movedTime"]
 			if moved == nil || moved == "" {
 				moved = it["updatedTime"]

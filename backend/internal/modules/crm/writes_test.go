@@ -204,6 +204,21 @@ func TestWritesNeedTheSwitch(t *testing.T) {
 	}
 }
 
+// The Seoul consultant checks the receipt and confirms the fee themselves (process map CP-006 to-be).
+func TestSeoulConsultantConfirmsFee(t *testing.T) {
+	e := openDemo(t)
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	deal := e.find(t, admin, "entityTypeId=2&categoryId=9&stage="+url.QueryEscape("C9:PREPAYMENT_INVOICE"), nil)
+	cid, _, cons := e.staff(t, auth.RoleConsultant, "staff", "d2kr")
+	e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, cid, *deal.AssignedByID)
+	path := fmt.Sprintf("/admin/v1/crm/record/2/%d", deal.ID)
+	decode[map[string]any](t, e.do(t, "PATCH", path, cons, map[string]any{"fields": map[string]any{"UF_CRM_1790518341559": "2009"}}), 200)
+	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/flow/deal/%d/fee-paid", deal.ID), cons, map[string]any{"date": "2026-12-09"}), 200)
+	if c := e.card(t, admin, 2, deal.ID); c.StageID != "C9:WON" {
+		t.Fatalf("after the consultant confirmed: %s", c.StageID)
+	}
+}
+
 func TestSeoulFeeLaterAndRevive(t *testing.T) {
 	e := openDemo(t)
 	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
@@ -215,9 +230,11 @@ func TestSeoulFeeLaterAndRevive(t *testing.T) {
 	// Bitrix24 needs the contract type from 4.1 on; the demo deal doesn't have it yet.
 	decode[map[string]any](t, e.do(t, "PATCH", path, cons, map[string]any{"fields": map[string]any{"UF_CRM_1790518341559": "2009"}}), 200) // Онлайн
 
-	// A consultant can't confirm the fee; they go ahead unpaid with a note instead.
-	if r := decode[errOut](t, e.do(t, "POST", path+"/stage", cons, map[string]any{"stageId": "C9:WON"}), 403); r.Error.Code != "fee_confirm" {
-		t.Fatalf("consultant confirms fee: %+v", r)
+	// Someone outside the Seoul team can't confirm the fee. (The Seoul consultant can: process map CP-006 to-be,
+	// TestSeoulConsultantConfirmsFee.) Here the consultant goes ahead unpaid with a note instead.
+	_, _, docs := e.staff(t, auth.RoleConsultant, "staff", "docs")
+	if r := e.do(t, "POST", path+"/stage", docs, map[string]any{"stageId": "C9:WON"}); r.Code != 403 {
+		t.Fatalf("docs confirms fee: %d", r.Code)
 	}
 	flow := fmt.Sprintf("/admin/v1/crm/flow/deal/%d", deal.ID)
 	if r := decode[errOut](t, e.do(t, "POST", flow+"/defer-fee", cons, map[string]any{}), 400); r.Error.Code != "note_needed" {
@@ -233,8 +250,8 @@ func TestSeoulFeeLaterAndRevive(t *testing.T) {
 	}
 
 	// Accounting confirms the payment: the fee date goes in, the reminder goes away, the e-mail process starts.
-	if r := e.do(t, "POST", flow+"/fee-paid", cons, map[string]any{}); r.Code != 403 {
-		t.Fatalf("consultant fee-paid: %d", r.Code)
+	if r := e.do(t, "POST", flow+"/fee-paid", docs, map[string]any{}); r.Code != 403 {
+		t.Fatalf("docs fee-paid: %d", r.Code)
 	}
 	paid := decode[struct {
 		EmailSent *bool `json:"emailSent"`

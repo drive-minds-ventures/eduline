@@ -59,6 +59,33 @@ const mn = {
   notInAppHint: 'Сурагч аппад энэ картын утас эсвэл и-мэйлээр бүртгүүлбэл автоматаар холбогдоно.',
   docsTitle: 'Илгээсэн бичиг баримт', noDocs: 'Сурагч аппаас бичиг баримт илгээгээгүй байна.', openDoc: 'Нээх', docsHint: 'Холбоос 5 минут ажиллана. Нээх бүрт бүртгэгдэнэ.',
   inApp: 'Аппад бүртгэлтэй', chatTitle: 'Аппын чат', noMessages: 'Одоогоор чат алга. Доор бичиж эхлүүлээрэй.', readOnlyChat: 'Та энэ сурагчид бичих эрхгүй.', unreadMsgs: (n: number) => `${n} уншаагүй мессеж`,
+  // ── redesign (10 Dec): folds, steps, previews
+  x: {
+    attention: 'Анхаарах', linked: 'Холбогдсон', all: 'Бүгд',
+    attentionHint: 'Bitrix24-ийн карттай холбогдоогүй хэрэглэгчид. Дахин холбоход ихэнхдээ засагдана.',
+    linkHelp: {
+      matched: 'Bitrix24-ийн карттай холбогдсон.', created: 'Bitrix24-д шинэ карт үүссэн.', pending: 'Bitrix24-ийн карт хайж байна. Хэдэн минутад холбогдоно.',
+      skipped: 'Bitrix24-тэй холбоогүй.', error: 'Bitrix24-тэй холбож чадсангүй. «Дахин холбох» дарж оролдоно уу.',
+    } as Record<string, string>,
+    phone: 'Утас', email: 'И-мэйл', group: 'Бүлэг', applyFrom: 'Хаанаас өргөдөл', degree: 'Зэрэг', minor: '18 нас хүрээгүй',
+    from: { mn: 'Монголоос', kr: 'Солонгосоос' } as Record<string, string>, degrees: { ba: 'Бакалавр', ma: 'Магистр', phd: 'Доктор' } as Record<string, string>,
+    contractOn: (d: string) => `Гэрээ ${d}`, details: 'Дэлгэрэнгүй', copy: 'Хуулах', copied: 'Хууллаа',
+    searchChats: 'Нэрээр хайх', searchSchools: 'Сургуулийн нэр, хотоор хайх', onlyUnread: 'Уншаагүй', studentCard: 'Сурагчийн карт', notLinked: 'Bitrix24-ийн карттай холбогдоогүй',
+    noChatsFound: 'Ийм чат алга', newMsgs: (n: number) => `${n} уншаагүй`,
+    drafts: 'Ноорог', draftsHint: 'Сурагчдад харагдахгүй. Бэлэн болмогц «Нийтлэх».', live: 'Аппад харагдаж буй', liveHint: 'Сурагчид одоо уншиж байна.',
+    archive: 'Архив', archiveHint: 'Аппаас авсан нийтлэлүүд.',
+    stepContent: 'Агуулга', stepCover: 'Нүүр зураг', stepAudience: 'Хэнд харагдах', optional: 'заавал биш',
+    preview: 'Аппад ингэж харагдана', saveDraft: 'Ноорог хадгалах', saveAndPublish: 'Хадгалаад нийтлэх',
+    titlePh: 'Жишээ нь: 2027 оны хаврын элсэлт эхэллээ', summaryPh: 'Жагсаалтад гарах нэг өгүүлбэр', bodyPh: 'Нийтлэлийн бүтэн текст…',
+    allStudents: 'Бүх сурагч', contractShort: 'Гэрээтэй сурагчид', untitled: 'Гарчиггүй',
+    stepWhat: 'Юу гэж бичих', stepWho: 'Хэнд', stepCheck: 'Шалгаад илгээх', next: 'Дараах', back: 'Буцах',
+    lockPreview: 'Утсан дээр ингэж харагдана', now: 'одоо', chars: (n: number, max: number) => `${n}/${max}`,
+    today: 'Өнөөдөр', thisWeek: 'Энэ 7 хоногт', earlier: 'Өмнө нь', opensIn: (r: string) => `Дарвал: ${r}`,
+    cantUndo: 'Илгээсний дараа буцаах боломжгүй.', sendNow: (n: string) => `${n} руу илгээх`,
+    shownN: (n: number) => `Харагдаж буй ${n}`, hiddenN: (n: number) => `Нуусан ${n}`, inApp: 'Аппад харагдана',
+    removeQ: 'Хасах уу?', yes: 'Тийм', no: 'Үгүй', noPackages: 'Багц алга',
+    classesN: (n: number) => `${n} анги`, showClasses: 'Ангиуд', hideClasses: 'Хураах',
+  },
 };
 
 type AppDict = typeof mn;
@@ -114,6 +141,32 @@ const en: AppDict = {
   notInAppHint: 'When the student signs up in the app with this card’s phone or e-mail, they are linked automatically.',
   docsTitle: 'Documents sent', noDocs: 'The student hasn’t sent any documents from the app.', openDoc: 'Open', docsHint: 'Each link works for 5 minutes. Every opening is logged.',
   inApp: 'Uses the app', chatTitle: 'App chat', noMessages: 'No messages yet. Write below to start.', readOnlyChat: 'You can’t write to this student.', unreadMsgs: (n: number) => `${n} unread message${n === 1 ? '' : 's'}`,
+  x: {
+    attention: 'Needs attention', linked: 'Linked', all: 'All',
+    attentionHint: 'Users not linked to a Bitrix24 card. Linking again usually fixes it.',
+    linkHelp: {
+      matched: 'Linked to their Bitrix24 card.', created: 'A new card was made in Bitrix24.', pending: 'Looking for their Bitrix24 card. This takes a few minutes.',
+      skipped: 'Not linked to Bitrix24.', error: 'Couldn’t link to Bitrix24. Press “Link again” to retry.',
+    },
+    phone: 'Phone', email: 'E-mail', group: 'Group', applyFrom: 'Applying from', degree: 'Degree', minor: 'Under 18',
+    from: { mn: 'Mongolia', kr: 'Korea' }, degrees: { ba: 'Bachelor', ma: 'Master', phd: 'PhD' },
+    contractOn: (d: string) => `Contract ${d}`, details: 'Details', copy: 'Copy', copied: 'Copied',
+    searchChats: 'Search by name', searchSchools: 'Search school or city', onlyUnread: 'Unread', studentCard: 'Student card', notLinked: 'Not linked to a Bitrix24 card',
+    noChatsFound: 'No chats match', newMsgs: (n: number) => `${n} unread`,
+    drafts: 'Drafts', draftsHint: 'Students can’t see these. Publish when ready.', live: 'Live in the app', liveHint: 'Students are reading these now.',
+    archive: 'Archive', archiveHint: 'Posts taken out of the app.',
+    stepContent: 'Content', stepCover: 'Cover image', stepAudience: 'Who sees it', optional: 'optional',
+    preview: 'How it looks in the app', saveDraft: 'Save draft', saveAndPublish: 'Save and publish',
+    titlePh: 'e.g. Spring 2027 admissions are open', summaryPh: 'One sentence shown in the list', bodyPh: 'The full text…',
+    allStudents: 'All students', contractShort: 'Students with a contract', untitled: 'Untitled',
+    stepWhat: 'What to say', stepWho: 'Who gets it', stepCheck: 'Check and send', next: 'Next', back: 'Back',
+    lockPreview: 'How it looks on the phone', now: 'now', chars: (n: number, max: number) => `${n}/${max}`,
+    today: 'Today', thisWeek: 'This week', earlier: 'Earlier', opensIn: (r: string) => `Opens: ${r}`,
+    cantUndo: 'Once sent, it can’t be taken back.', sendNow: (n: string) => `Send to ${n}`,
+    shownN: (n: number) => `Shown ${n}`, hiddenN: (n: number) => `Hidden ${n}`, inApp: 'Shown in the app',
+    removeQ: 'Remove?', yes: 'Yes', no: 'No', noPackages: 'No packages',
+    classesN: (n: number) => `${n} classes`, showClasses: 'Classes', hideClasses: 'Hide',
+  },
 };
 
 const ko: AppDict = {
@@ -134,6 +187,14 @@ const ko: AppDict = {
   allPresent: '전원 출석 처리', unmarked: '미입력', rate: (r: number) => `출석률 ${r}%`, lowRate: '출석 저조 (80% 미만)',
   month: '월', paid: '납부', unpaid: '미납', dueOn: (d: string) => `납부일 ${d}`, feesSummary: (a: number, b: number) => `${a}/${b} 납부`,
   feesHint: '미납 학생에게는 앱이 알림을 보냅니다.',
+  x: {
+    ...en.x,
+    attention: '확인 필요', linked: '연결됨', all: '전체', attentionHint: 'Bitrix24 카드에 연결되지 않은 사용자입니다. 다시 연결하면 대부분 해결됩니다.',
+    searchChats: '이름으로 검색', searchSchools: '학교 또는 도시 검색', onlyUnread: '읽지 않음', studentCard: '학생 카드', notLinked: 'Bitrix24 카드에 연결되지 않음',
+    drafts: '임시 저장', live: '앱에 게시 중', archive: '보관함', preview: '앱에서 보이는 모습', saveDraft: '임시 저장', saveAndPublish: '저장 후 게시',
+    stepContent: '내용', stepCover: '대표 이미지', stepAudience: '공개 대상', stepWhat: '내용', stepWho: '받는 사람', stepCheck: '확인 후 보내기',
+    next: '다음', back: '이전', today: '오늘', thisWeek: '이번 주', earlier: '이전', yes: '예', no: '아니요', removeQ: '삭제할까요?',
+  },
 };
 
 const DICTS = { mn, en, ko };

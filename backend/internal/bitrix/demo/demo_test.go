@@ -3,6 +3,7 @@ package demo
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -142,5 +143,55 @@ func TestMethodsThroughTheClient(t *testing.T) {
 	}
 	if err := c.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": 1}, nil); err == nil {
 		t.Fatal("missing item should fail")
+	}
+}
+
+// The other teams' "contract confirmed" robots: a deal moved to WON goes on into its smart process, once.
+func TestWonRobotsMakeTheFirstStep(t *testing.T) {
+	p := New()
+	c := client(p)
+	ctx := context.Background()
+	cases := []struct {
+		cat    int64
+		fields map[string]any
+		et     int
+		stage  string
+	}{
+		{7, map[string]any{"UF_CRM_1785406192": "3701", "UF_CRM_AUTO_SLOT1_ITEMS": nil}, 1046, "DT1046_25:NEW"},
+		{5, map[string]any{"UF_CRM_1787655271": "5501", "UF_CRM_AUTO_WON_RAN": nil}, 1042, "DT1042_19:NEW"},
+		{3, map[string]any{"UF_CRM_1781515601": "697", "UF_CRM_AUTO_WON_RAN": nil}, 1038, "DT1038_29:CLIENT"}, // 2-B
+	}
+	for _, tc := range cases {
+		var deal map[string]any
+		for _, id := range sortedIDs(p.items[2]) {
+			if d := p.items[2][id]; toInt(d["categoryId"]) == tc.cat && !strings.HasSuffix(jsStr(d["stageId"]), "WON") {
+				deal = d
+				break
+			}
+		}
+		id := toInt(deal["id"])
+		count := func() int {
+			n := 0
+			for _, it := range p.items[tc.et] {
+				if toInt(it["parentId2"]) == id && it["stageId"] == tc.stage {
+					n++
+				}
+			}
+			return n
+		}
+		for _, stage := range []string{fmt.Sprintf("C%d:WON", tc.cat), fmt.Sprintf("C%d:LOSE", tc.cat), fmt.Sprintf("C%d:WON", tc.cat)} {
+			f := map[string]any{"stageId": stage}
+			if stage != fmt.Sprintf("C%d:LOSE", tc.cat) && count() == 0 {
+				for k, v := range tc.fields {
+					f[k] = v
+				}
+			}
+			if err := c.Call(ctx, "crm.item.update", map[string]any{"entityTypeId": 2, "id": id, "fields": f}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if count() != 1 {
+			t.Errorf("C%d: %d items at %s, want 1", tc.cat, count(), tc.stage)
+		}
 	}
 }

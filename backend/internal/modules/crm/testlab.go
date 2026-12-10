@@ -20,7 +20,7 @@ const (
 	spInvoice  = 31 // smart invoices
 )
 
-var testChildTypes = []int{spSurgalt, spD4, spD2MN, spD2KR, spClasses, spAlumni, spInvoice}
+var testChildTypes = []int{spSurgalt, spD4, spD2MN, spD2KR, spClasses, spAlumni, spRefund, spInvoice}
 
 type testRecord struct {
 	ID           int64       `json:"id"`

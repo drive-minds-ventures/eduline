@@ -18,7 +18,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-var childTypes = []int{spSurgalt, spD4, spD2MN, spD2KR, spClasses, spAlumni}
+var childTypes = []int{spSurgalt, spD4, spD2MN, spD2KR, spClasses, spAlumni, spRefund}
 
 func timelineType(et int) string {
 	switch et {
@@ -168,13 +168,13 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 	if et == 2 {
 		for _, t := range childTypes {
 			cmds[fmt.Sprintf("ch%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
-				"entityTypeId": t, "filter": map[string]any{"parentId2": id}, "select": childSelect, "useOriginalUfNames": "Y"}}
+				"entityTypeId": t, "filter": map[string]any{"parentId2": id}, "select": append(slices.Clone(childSelect), whereFields[t]...), "useOriginalUfNames": "Y"}}
 		}
 	}
 	// The same student's other items in this smart process (1. Сургууль, 2. Виз…), for the journey strip.
 	if et != 2 && parentID != 0 {
 		cmds["siblings"] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
-			"entityTypeId": et, "filter": map[string]any{"parentId2": parentID}, "select": childSelect, "useOriginalUfNames": "Y"}}
+			"entityTypeId": et, "filter": map[string]any{"parentId2": parentID}, "select": append(slices.Clone(childSelect), whereFields[et]...), "useOriginalUfNames": "Y"}}
 	}
 	// The open-channel chat with the student lives on the deal.
 	dealID := parentID

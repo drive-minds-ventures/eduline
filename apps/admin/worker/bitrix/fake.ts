@@ -3,7 +3,7 @@
 import { SNAPSHOT } from '../../shared/snapshot';
 import { decode } from './qs';
 import { LISTS, PRESETS, type Cond } from '../../shared/presets';
-import { TEAMS, type Team } from '../../shared/teams';
+import { SP, TEAMS, type Team } from '../../shared/teams';
 import { requiredAt } from '../../shared/portal';
 import { MILESTONES } from '../../shared/milestones';
 import { DATE_FIELDS } from '../../shared/dates';
@@ -42,6 +42,11 @@ export const DEMO_STAFF: { id: number; name: string; last: string; email: string
   { id: 62, name: 'Дөлгөөн', last: 'А.', email: 'cc.manager@example.com', team: 'cc', role: 'manager' },
   { id: 71, name: 'Мишээл', last: 'Х.', email: 'docs@example.com', team: 'docs', role: 'staff' },
   { id: 72, name: 'Хулан', last: 'Я.', email: 'docs.manager@example.com', team: 'docs', role: 'manager' },
+  { id: 75, name: 'Номин', last: 'Ш.', email: 'fr@example.com', team: 'fr', role: 'staff' },
+  { id: 76, name: 'Эрдэнэбат', last: 'Ж.', email: 'fr.manager@example.com', team: 'fr', role: 'manager' },
+  { id: 63, name: 'Солонго', last: 'Б.', email: 'reception@example.com', team: 'deposit', role: 'staff' },
+  { id: 64, name: 'Ариунаа', last: 'Г.', email: 'reception.manager@example.com', team: 'deposit', role: 'manager' },
+  { id: 91, name: 'Батбаяр', last: 'Д.', email: 'exec.director@example.com', team: 'mgmt', role: 'manager' },
   { id: 81, name: 'Баясгалан', last: 'Ч.', email: 'kt@example.com', team: 'kt', role: 'staff' },
   { id: 82, name: 'Төгс', last: 'У.', email: 'kt.manager@example.com', team: 'kt', role: 'manager' },
 ];
@@ -89,6 +94,8 @@ const P27 = ['NEW', 'UC_LCDFHV', 'PREPARATION', 'CLIENT', 'UC_O5ALGL', 'UC_658QF
 const MN33 = ['NEW', 'UC_0E6F5U', 'UC_T0Q802', 'UC_XU3GY2', 'SUCCESS'].map((s) => `DT1050_33:${s}`);
 /** School items made in Sep–Oct that were never moved past 1.0. */
 const BACKLOG = ['DT1046_25:NEW', 'DT1042_19:NEW'];
+/** Refund types (Буцаалт, цуцлалт UF_CRM_23_REFUND_TYPE option ids) that fit each deal pipeline. */
+const REFUND_TYPES: Record<number, string[]> = { 7: ['2915', '2919'], 9: ['2913', '2919'], 5: ['2917', '2919'], 3: ['2921'], 0: ['2923'] };
 /** Where the school items of a just-confirmed contract are. */
 const FIRST_STEP: Record<string, string[]> = {
   'C5:WON': ['DT1042_19:UC_RSS1BZ', 'DT1042_19:PREPARATION'],
@@ -293,6 +300,8 @@ export class FakeBitrix {
       [mn, 21, 1046, 'DT1046_25:FAIL'], [mn, 22, 1046, 'DT1046_25:UC_4RXEOX'], [mn, 23, 1046, 'DT1046_31:FAIL'], [mn, 21, 2, 'C7:UC_1AJE9D'], [mn, 22, 2, 'C7:UC_V03C74'],
       [kr, 31, 1050, 'DT1050_27:FAIL'], [kr, 32, 1050, 'DT1050_35:FAIL'], [kr, 33, 2, 'C9:UC_3PNRTD'],
     ] as const) this.student(t, owner, et, stageId, [], owner);
+    // Back in Mongolia a while ago, collateral still held: reception's release queue (process map CP-014-02)
+    for (const [i, owner] of [11, 12, 13, 11, 12].entries()) this.student(d4, owner, 1042, 'DT1042_43:FAIL', [], 10 + i, { movedMs: (4 + i * 3) * DAY });
   }
 
   private pipe(et: number, cat: number) { return SNAPSHOT.pipelines.find((p) => p.entityTypeId === et && p.categoryId === cat); }
@@ -362,6 +371,18 @@ export class FakeBitrix {
       movedTime: new Date(movedAt).toISOString(),
       updatedTime: new Date(opts.movedMs !== undefined ? movedAt : Date.now() - Math.min(moved, n % 4) * DAY).toISOString(),
     };
+    if (et === SP.REFUND) {
+      // A refund request hangs off a confirmed student's deal (CP-014-01): the student first, then the request.
+      const dealCat = team.scopes.find((s) => s.entityTypeId === 2)!.categoryId;
+      const { deal } = this.student(team, owner, 2, `C${dealCat}:WON`, [], j);
+      const types = REFUND_TYPES[dealCat] || REFUND_TYPES[0];
+      const item = this.add(et, {
+        title: `${String(deal.title).split(' — ')[0]} — Буцаалт`, categoryId: cat, stageId, parentId2: deal.id, contactId: deal.contactId,
+        UF_CRM_23_REFUND_TYPE: types[n % types.length], UF_CRM_23_PAID_AMOUNT: [330000, 770000, 100000][n % 3], UF_CRM_23_REASON: 'Явахаа больсон',
+        ...times, ...fields,
+      });
+      return { deal, item };
+    }
     if (et === 1062) {
       const level = 1 + (n % 6);
       const cls = this.add(et, { title: `Солонгос хэл ${level}-р түвшин — ${10 + n % 30}-р анги`, categoryId: cat, stageId, ...times, ...fields });
@@ -491,7 +512,7 @@ export class FakeBitrix {
     const count = swap ? (opts.swapPending ? 2 : 3) : Math.max([2, 3, 1, 2][n % 4], declined || s0.endsWith(':FAIL') ? 2 : 1);
     const slot0 = ['3703', '3705', '3706', '3702'][n % 4], slot1 = ['3901', '3903'][n % 2];
     const schools = [slot0, slot1, slot1 === '3901' ? '4102' : '4101'].slice(0, count);
-    if (s0 === `${S}SUCCESS` && !next) next = kr ? [35, 'DT1050_35:NEW'] : [31, 'DT1046_31:PREPARATION'];
+    if (s0 === `${S}SUCCESS` && !next) next = kr ? [35, 'DT1050_35:NEW'] : [31, 'DT1046_31:NEW'];
     const idx = P.indexOf(s0);
     const chosenPhase = s0 === `${S}SUCCESS` || (!kr && idx >= P25.indexOf('DT1046_25:UC_N5RWDO'));
     const open = (i: number) => P[Math.min(Math.max(i, kr ? 0 : 1), kr ? 6 : 7)];
@@ -506,7 +527,7 @@ export class FakeBitrix {
       if (idx >= (kr ? 5 : 6) && (n + j) % 3 === 0) return `${S}FAIL`;
       return open(idx + ((n + j) % 3) - 1);
     });
-    if (!next && stages.includes(`${S}SUCCESS`)) next = kr ? [35, n % 2 ? 'DT1050_35:CLIENT' : 'DT1050_35:NEW'] : [31, 'DT1046_31:PREPARATION'];
+    if (!next && stages.includes(`${S}SUCCESS`)) next = kr ? [35, n % 2 ? 'DT1050_35:CLIENT' : 'DT1050_35:NEW'] : [31, 'DT1046_31:NEW'];
     const schoolStep = cat === 25 || cat === 27 || cat === 33;
     const W = next && !schoolStep ? tC - STEP : tC;   // when the school items were made (the deal was confirmed)
     const nextAt = schoolStep ? tM : tC;              // when the chosen school was copied on
@@ -603,6 +624,12 @@ export class FakeBitrix {
       if (d.id % 3 === 0) set(d, 'UF_CRM_1795355675', opt(2, 'UF_CRM_1795355675', d.id)); // IELTS
       set(d, 'UF_CRM_1785636985', (2.6 + ((d.id * 7) % 14) / 10).toFixed(1));        // GPA
     }
+    // What the "contract confirmed" robots make the next step from, so a demo deal confirmed from the dashboard goes on
+    // into its smart process: D2 Mongolia's first school (asked for from 4.1 on) and Сургалт's level.
+    for (const d of this.table(2).values()) {
+      if (d.categoryId === 7 && ['C7:PREPAYMENT_INVOICE', 'C7:EXECUTING'].includes(String(d.stageId))) set(d, 'UF_CRM_1785406192', String(3701 + (d.id % 6)));
+      if (d.categoryId === 3 && d.id % 5) set(d, 'UF_CRM_1781515601', opt(2, 'UF_CRM_1781515601', d.id));
+    }
     for (const it of this.table(1042).values()) {
       if (![19, 21, 41].includes(Number(it.categoryId))) continue;
       set(it, 'UF_CRM_9_1787546688', String(49 * 100 + 1 + (it.id % 2)));           // Элсэлтийн улирал (list 49)
@@ -665,6 +692,7 @@ export class FakeBitrix {
    *  4.1 makes a confirmation link, 4.2 with a 0 fee confirms itself, and БАТАЛГААЖСАН creates one item per chosen
    *  university in "1. МОНГОЛ" and "2. СОЛОНГОС", only for slots whose "item created" flag is empty, then sets it. */
   private robots(et: number, it: Item) {
+    if (et === 2 && ['C3:WON', 'C5:WON', 'C7:WON'].includes(String(it.stageId))) this.wonRobots(it);
     if (et !== 2 || Number(it.categoryId) !== 9) return;
     if (it.stageId === 'C9:EXECUTING') {
       it.UF_CRM_1795160647816 = `https://eduline-forms.example/contract/${it.id}`;
@@ -693,6 +721,44 @@ export class FakeBitrix {
     }
   }
 
+  /** The other teams' "contract confirmed" robots (automation-robots.csv, deal stage WON), so a deal confirmed in the
+   *  demo goes on into its smart process as it does on the portal:
+   *  - D2 Mongolia (C7): one 1046 "1. Сургууль" item per chosen school slot whose "item created" flag is empty.
+   *  - D4 (C5): one 1042 "1. Сургууль" item when a school is chosen, once (UF_CRM_AUTO_WON_RAN).
+   *  - Сургалт (C3): one 1038 item in the class of the student's level (1-A → 15 NEW, 1-B → 15 CLIENT, …), once. */
+  private wonRobots(it: Item) {
+    const now = new Date().toISOString();
+    const name = String(it.title).split(' — ')[0];
+    const make = (et: number, categoryId: number, stageId: string, extra: Record<string, unknown> = {}) => this.add(et, {
+      title: `${name} — ${this.pipe(et, categoryId)?.name.replace(/^.*\((.*)\)$/, '$1') ?? ''}`, categoryId, stageId, parentId2: it.id,
+      contactId: it.contactId, assignedById: it.assignedById, createdTime: now, updatedTime: now, movedTime: now, ...extra,
+    });
+    const cat = Number(it.categoryId);
+    if (cat === 7) {
+      const slots = ['UF_CRM_1785406192', 'UF_CRM_1785639619', 'UF_CRM_1785639651', 'UF_CRM_1785639689', 'UF_CRM_1785639714'];
+      slots.forEach((school, n) => {
+        const flag = `UF_CRM_AUTO_SLOT${n + 1}_ITEMS`;
+        if (!it[school] || it[flag] || (n === 1 && String(it[school]) === '987')) return;
+        it[flag] = 'Y';
+        make(1046, 25, 'DT1046_25:NEW', { [ITEM_SLOTS_1046[n]]: it[school] });
+      });
+      return;
+    }
+    if (it.UF_CRM_AUTO_WON_RAN === it.stageId) return;
+    if (cat === 5 && it.UF_CRM_1787655271) {
+      make(1042, 19, 'DT1042_19:NEW');
+      it.UF_CRM_AUTO_WON_RAN = it.stageId;
+    }
+    if (cat === 3) {
+      const items = (SNAPSHOT.fields['2']?.UF_CRM_1781515601 as { items?: { id: string; value: string }[] } | undefined)?.items || [];
+      const level = items.find((x) => x.id === String(it.UF_CRM_1781515601))?.value || '';
+      const c = ({ 1: 15, 2: 29, 3: 49, 4: 51, 5: 53 } as Record<string, number>)[level[0]];
+      if (!c) return;
+      make(1038, c, `DT1038_${c}:${level[2] === 'B' ? 'CLIENT' : 'NEW'}`);
+      it.UF_CRM_AUTO_WON_RAN = it.stageId;
+    }
+  }
+
   add(et: number, fields: Record<string, unknown>): Item {
     const id = ++this.seq;
     const now = new Date().toISOString();
@@ -712,11 +778,12 @@ export class FakeBitrix {
 
   private match(item: Record<string, unknown>, filter: Record<string, unknown> = {}) {
     for (const [rawKey, want] of Object.entries(filter)) {
-      const m = rawKey.match(/^([@%!>]=?|<=?)?(.+)$/)!;
+      const m = rawKey.match(/^(!@|[@%!>]=?|<=?)?(.+)$/)!;
       const op = m[1] || '';
       const key = m[2];
       const v = item[key];
       if (op === '@') { if (!(want as unknown[]).map(String).includes(String(v))) return false; }
+      else if (op === '!@') { if ((want as unknown[]).map(String).includes(String(v))) return false; }
       else if (op === '%') { if (!String(v ?? '').toLowerCase().includes(String(want).toLowerCase())) return false; }
       else if (op === '!') { if (String(v) === String(want)) return false; }
       else if (op === '>=') { if (!(String(v) >= String(want))) return false; }

@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
-  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock,
+  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck,
 } from 'lucide-react';
 import { useAppAccess } from './AppPanel';
 import { useAppT } from '../appText';
@@ -25,6 +25,9 @@ const HOME_NAV = {
   documents: { label: 'documents', icon: FileCheck },
   phones: { label: 'phones', icon: Smartphone },
   intake: { label: 'intake', icon: Inbox },
+  schools: { label: 'schools', icon: School },
+  collateral: { label: 'collateral', icon: ShieldCheck },
+  approvals: { label: 'approvals', icon: ClipboardCheck },
 } as const;
 
 export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; setTeam: (id: string) => void; children: ReactNode }) {

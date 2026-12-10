@@ -118,3 +118,30 @@ describe('demo students follow the journeys', () => {
     expect(deals.filter((d) => ['C7:EXECUTING', 'C9:PREPAYMENT_INVOICE'].includes(String(d.stageId)) && !Number(d.opportunity)).map((d) => d.id)).toEqual([]);
   });
 });
+
+describe('the demo runs the "contract confirmed" robots', () => {
+  const won = async (cat: number, fields: Record<string, unknown>) => {
+    const p = new FakeBitrix();
+    const deal = [...p.items.get(2)!.values()].find((d) => d.categoryId === cat && !String(d.stageId).endsWith('WON'))!;
+    await p.call({ method: 'crm.item.update', params: { entityTypeId: 2, id: deal.id, fields: { ...fields, stageId: `C${cat}:WON` } } });
+    const kids = (et: number) => [...(p.items.get(et)?.values() || [])].filter((x) => Number(x.parentId2) === deal.id);
+    return { p, deal, kids };
+  };
+  it('D2 Mongolia: one school item per chosen school', async () => {
+    const { kids, deal, p } = await won(7, { UF_CRM_1785406192: '3701', UF_CRM_1785639619: '3702', UF_CRM_AUTO_SLOT1_ITEMS: null, UF_CRM_AUTO_SLOT2_ITEMS: null });
+    const before = kids(1046).length;
+    expect(kids(1046).filter((x) => x.stageId === 'DT1046_25:NEW').length).toBeGreaterThanOrEqual(2);
+    // Moving again does not make them twice
+    await p.call({ method: 'crm.item.update', params: { entityTypeId: 2, id: deal.id, fields: { stageId: 'C7:EXECUTING' } } });
+    await p.call({ method: 'crm.item.update', params: { entityTypeId: 2, id: deal.id, fields: { stageId: 'C7:WON' } } });
+    expect(kids(1046).length).toBe(before);
+  });
+  it('D4: the chosen school item', async () => {
+    const { kids } = await won(5, { UF_CRM_1787655271: '5501', UF_CRM_AUTO_WON_RAN: null });
+    expect(kids(1042).some((x) => x.stageId === 'DT1042_19:NEW')).toBe(true);
+  });
+  it('Сургалт: the class of the student\'s level', async () => {
+    const { kids } = await won(3, { UF_CRM_1781515601: '697', UF_CRM_AUTO_WON_RAN: null }); // 2-B
+    expect(kids(1038).some((x) => x.stageId === 'DT1038_29:CLIENT')).toBe(true);
+  });
+});

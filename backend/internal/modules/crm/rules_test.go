@@ -85,6 +85,11 @@ func TestCanReadCanEditMatchTypeScript(t *testing.T) {
 			id := int64(a)
 			r.AssignedByID = &id
 		}
+		if len(row) > 7 {
+			if v, ok := row[7].(map[string]any); ok {
+				r.Values = v
+			}
+		}
 		read, edit := row[5].(bool), row[6].(bool)
 		if CanRead(p, r) != read || CanEdit(p, r) != edit {
 			bad++

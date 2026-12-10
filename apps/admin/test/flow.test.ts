@@ -35,11 +35,16 @@ function feeDeal() {
 }
 
 describe('the fee', () => {
-  it('a consultant cannot confirm the fee with a plain stage move', async () => {
+  it('a Seoul consultant confirms the fee with a plain stage move (process map CP-006 to-be)', async () => {
     const d = feeDeal();
     const r = await json(await req(`/api/record/2/${d.id}/stage`, { method: 'POST', body: JSON.stringify({ stageId: KR.WON }) }, consultant));
-    expect(r.status).toBe(403);
-    expect(r.body.error).toBe('fee_confirm');
+    expect(r.status).toBe(200);
+    expect(d.stageId).toBe(KR.WON);
+  });
+
+  it('someone outside the Seoul team, accounting and management cannot confirm the fee', async () => {
+    const d = feeDeal();
+    expect((await req(`/api/flow/deal/${d.id}/fee-paid`, { method: 'POST' }, docs)).status).toBe(403);
     expect(d.stageId).toBe(KR.FEE);
   });
 
@@ -53,9 +58,9 @@ describe('the fee', () => {
     expect(items.map((x) => x.categoryId).sort()).toEqual([27, 33]);
     const ex = await json(await req(`/api/flow/extras/2/${d.id}`, {}, consultant));
     expect(ex.body.fee).toMatchObject({ deferred: true, note: 'Deadline Friday', due: '2026-12-15' });
-    // Only accounting or a manager clears it
-    expect((await req(`/api/flow/deal/${d.id}/fee-paid`, { method: 'POST' }, consultant)).status).toBe(403);
-    expect((await req(`/api/flow/deal/${d.id}/fee-paid`, { method: 'POST', body: '{}' }, accountant)).status).toBe(200);
+    // Accounting, a manager or the Seoul consultant clears it; nobody else
+    expect((await req(`/api/flow/deal/${d.id}/fee-paid`, { method: 'POST' }, docs)).status).toBe(403);
+    expect((await req(`/api/flow/deal/${d.id}/fee-paid`, { method: 'POST', body: '{}' }, consultant)).status).toBe(200);
     expect((await json(await req(`/api/flow/extras/2/${d.id}`, {}, consultant))).body.fee.deferred).toBe(false);
   });
 

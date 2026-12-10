@@ -159,7 +159,30 @@ describe('teams and view-as', () => {
     const cookie = await viewAs({ teams: ['acc_kr'], role: 'accountant', label: 'acc' });
     firstDeal(9).stageId = 'C9:PREPAYMENT_INVOICE';
     const r = await json(await req('/api/records?team=acc_kr', { headers: { cookie } }));
-    expect(new Set(r.body.rows.map((x: any) => x.stageId))).toEqual(new Set(['C9:PREPAYMENT_INVOICE']));
+    expect(new Set(r.body.rows.map((x: any) => x.stageId))).toEqual(new Set(['C9:PREPAYMENT_INVOICE', 'DT1080_71:UC_ACCOUNT']));
+  });
+  it('splits refunds between the accountants: Seoul service fees to Korea, the rest to Mongolia', async () => {
+    const refunds = [...portal.items.get(1080)!.values()].filter((x) => x.categoryId === 71).slice(0, 3);
+    expect(refunds.length).toBe(3);
+    const [seoul, d2, none] = refunds;
+    for (const x of refunds) x.stageId = 'DT1080_71:UC_ACCOUNT';
+    seoul.UF_CRM_23_REFUND_TYPE = '2913';
+    d2.UF_CRM_23_REFUND_TYPE = '2915';
+    none.UF_CRM_23_REFUND_TYPE = '';
+    const ids = async (team: string) => {
+      const cookie = await viewAs({ teams: [team], role: 'accountant', label: team });
+      const r = await json(await req(`/api/records?team=${team}&entityTypeId=1080`, { headers: { cookie } }));
+      return { cookie, ids: new Set(r.body.rows.filter((x: any) => x.entityTypeId === 1080).map((x: any) => x.id)) };
+    };
+    const kr = await ids('acc_kr');
+    expect(kr.ids.has(seoul.id)).toBe(true);
+    expect(kr.ids.has(d2.id) || kr.ids.has(none.id)).toBe(false);
+    const mn = await ids('acc_mn');
+    expect(mn.ids.has(seoul.id)).toBe(false);
+    expect(mn.ids.has(d2.id) && mn.ids.has(none.id)).toBe(true);
+    // Nor can the Korean accountant open or move a Mongolian refund by its id
+    expect((await req(`/api/record/1080/${d2.id}`, { headers: { cookie: kr.cookie } })).status).toBe(403);
+    expect((await req(`/api/record/1080/${seoul.id}`, { headers: { cookie: kr.cookie } })).status).toBe(200);
   });
 });
 

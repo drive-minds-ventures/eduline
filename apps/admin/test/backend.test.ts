@@ -19,6 +19,7 @@ describe('goPath', () => {
     ['/api/app/posts/7/publish', '/admin/v1/posts/7/publish'],
     ['/api/app/students?q=bat', '/admin/v1/students?q=bat'],
     ['/api/app/students/9/relink', '/admin/v1/students/9/relink'],
+    ['/api/app/students/9', '/admin/v1/students/9'],
     ['/api/app/conversations/3/messages', '/admin/v1/chat/conversations/3/messages'],
     ['/api/app/groups/kr', '/admin/v1/groups/kr'],
     ['/api/app/training', '/v1/training/courses'],

@@ -1,5 +1,5 @@
 {
- "source": "configuration (2).zip export, read-only; secrets masked; no record data",
+ "source": "cfg_dec10 export, read-only; secrets masked; no record data",
  "portal": "eduline.bitrix24.com",
  "smartProcesses": [
   {
@@ -1038,32 +1038,32 @@
      "statusEntityId": "DYNAMIC_1046_STAGE_31",
      "stages": [
       {
-       "statusId": "DT1046_31:PREPARATION",
-       "name": "2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ",
-       "sort": 10,
-       "semantics": "process",
-       "system": false,
-       "color": "#88b9ff"
-      },
-      {
        "statusId": "DT1046_31:NEW",
-       "name": "2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
-       "sort": 20,
+       "name": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
+       "sort": 10,
        "semantics": "process",
        "system": true,
        "color": "#22b9ff"
       },
       {
        "statusId": "DT1046_31:UC_N7DNTQ",
-       "name": "2.2.1. ВИЗ МЭДҮҮЛЭХ",
-       "sort": 30,
+       "name": "2.2. ВИЗ МЭДҮҮЛЭХ",
+       "sort": 20,
        "semantics": "process",
        "system": false,
        "color": "#ace9fb"
       },
       {
+       "statusId": "DT1046_31:PREPARATION",
+       "name": "2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР",
+       "sort": 30,
+       "semantics": "process",
+       "system": false,
+       "color": "#88b9ff"
+      },
+      {
        "statusId": "DT1046_31:UC_1U747V",
-       "name": "2.3. ТИКЕТ ЗАХИАЛАХ",
+       "name": "2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ",
        "sort": 40,
        "semantics": "process",
        "system": false,
@@ -1687,7 +1687,7 @@
        "sort": 10,
        "semantics": "process",
        "system": true,
-       "color": "#22B9FF"
+       "color": "#22b9ff"
       },
       {
        "statusId": "DT1068_67:PREPARATION",
@@ -1695,7 +1695,7 @@
        "sort": 20,
        "semantics": "process",
        "system": false,
-       "color": "#88B9FF"
+       "color": "#88b9ff"
       },
       {
        "statusId": "DT1068_67:CLIENT",
@@ -1720,6 +1720,95 @@
        "semantics": "failure",
        "system": true,
        "color": "#ff0000"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "entityTypeId": 1080,
+   "title": "Буцаалт, цуцлалт",
+   "typeId": 23,
+   "ufEntityId": "CRM_23",
+   "ufPrefix": "UF_CRM_23_",
+   "restCamelPrefix": "ufCrm23_",
+   "bizprocDocumentType": "DYNAMIC_1080",
+   "stagePrefix": "DT1080_<categoryId>:",
+   "features": {
+    "IS_STAGES_ENABLED": true,
+    "IS_CLIENT_ENABLED": true,
+    "IS_USE_IN_USERFIELD_ENABLED": true,
+    "IS_DOCUMENTS_ENABLED": true,
+    "IS_OBSERVERS_ENABLED": true,
+    "IS_RECYCLEBIN_ENABLED": true,
+    "IS_AUTOMATION_ENABLED": true,
+    "IS_BIZ_PROC_ENABLED": true,
+    "IS_INITIALIZED": true
+   },
+   "categories": [
+    {
+     "entityTypeId": 1080,
+     "categoryId": 71,
+     "name": "Буцаалт",
+     "isDefault": true,
+     "stagePrefix": "DT1080_71:",
+     "statusEntityId": "DYNAMIC_1080_STAGE_71",
+     "stages": [
+      {
+       "statusId": "DT1080_71:NEW",
+       "name": "1. Хүсэлт ирсэн",
+       "sort": 10,
+       "semantics": "process",
+       "system": true,
+       "color": "#22b9ff"
+      },
+      {
+       "statusId": "DT1080_71:PREPARATION",
+       "name": "2. Зөвлөх шалгасан",
+       "sort": 20,
+       "semantics": "process",
+       "system": false,
+       "color": "#88b9ff"
+      },
+      {
+       "statusId": "DT1080_71:CLIENT",
+       "name": "3. Менежер батлах",
+       "sort": 30,
+       "semantics": "process",
+       "system": false,
+       "color": "#10e5fc"
+      },
+      {
+       "statusId": "DT1080_71:UC_ACCOUNT",
+       "name": "4. Нягтлан буцаах",
+       "sort": 35,
+       "semantics": "process",
+       "system": false,
+       "color": "#2fc6f6"
+      },
+      {
+       "statusId": "DT1080_71:SUCCESS",
+       "name": "Буцаасан",
+       "sort": 40,
+       "semantics": "success",
+       "system": true,
+       "color": "#00ff00"
+      },
+      {
+       "statusId": "DT1080_71:FAIL",
+       "name": "Татгалзсан",
+       "sort": 50,
+       "semantics": "failure",
+       "system": true,
+       "color": "#ff0000"
+      },
+      {
+       "statusId": "DT1080_71:UC_NOREFUND",
+       "name": "Буцаах боломжгүй",
+       "sort": 60,
+       "semantics": "failure",
+       "system": false,
+       "color": "#ff5752"
       }
      ]
     }
@@ -2220,10 +2309,6 @@
      "name": "Бусад"
     },
     {
-     "statusId": "UC_VFSHM0",
-     "name": "Аав"
-    },
-    {
      "statusId": "SUPPLIER",
      "name": "Ээж"
     },
@@ -2238,6 +2323,10 @@
     {
      "statusId": "OTHER",
      "name": "Өвөө"
+    },
+    {
+     "statusId": "UC_VFSHM0",
+     "name": "Аав"
     },
     {
      "statusId": "UC_E8EEF3",
@@ -2410,7 +2499,7 @@
      "sort": 10,
      "semantics": "process",
      "system": true,
-     "color": "#00A9F4"
+     "color": "#00a9f4"
     },
     {
      "statusId": "DT36_13:PROCESSING",
@@ -2418,7 +2507,7 @@
      "sort": 20,
      "semantics": "process",
      "system": false,
-     "color": "#00C9FA"
+     "color": "#00c9fa"
     },
     {
      "statusId": "DT36_13:SENT",
@@ -2426,7 +2515,7 @@
      "sort": 30,
      "semantics": "process",
      "system": false,
-     "color": "#00D3E2"
+     "color": "#00d3e2"
     },
     {
      "statusId": "DT36_13:SEMISIGNED",
@@ -2434,7 +2523,7 @@
      "sort": 40,
      "semantics": "process",
      "system": false,
-     "color": "#FEA300"
+     "color": "#fea300"
     },
     {
      "statusId": "DT36_13:SIGNED",
@@ -2442,7 +2531,7 @@
      "sort": 50,
      "semantics": "process",
      "system": false,
-     "color": "#47E4C2"
+     "color": "#47e4c2"
     },
     {
      "statusId": "DT36_13:ARCHIVE",
@@ -2450,7 +2539,7 @@
      "sort": 60,
      "semantics": "success",
      "system": false,
-     "color": "#7BD500"
+     "color": "#7bd500"
     },
     {
      "statusId": "DT36_13:NOTSIGNED",
@@ -2458,7 +2547,7 @@
      "sort": 70,
      "semantics": "failure",
      "system": true,
-     "color": "#FF5752"
+     "color": "#ff5752"
     }
    ]
   },
@@ -2489,7 +2578,7 @@
      "sort": 30,
      "semantics": "success",
      "system": true,
-     "color": "#7BD500"
+     "color": "#7bd500"
     },
     {
      "statusId": "DT31_11:D",
@@ -2497,7 +2586,7 @@
      "sort": 40,
      "semantics": "failure",
      "system": true,
-     "color": "#FF5752"
+     "color": "#ff5752"
     }
    ]
   },
@@ -2549,6 +2638,26 @@
      "name": "Online Store"
     },
     {
+     "statusId": "OTHER",
+     "name": "Other"
+    },
+    {
+     "statusId": "REPEAT_SALE",
+     "name": "Eduline LLC - Open channel"
+    },
+    {
+     "statusId": "BOOKING",
+     "name": "Booking"
+    },
+    {
+     "statusId": "1|FACEBOOK",
+     "name": "Eduline SEOUL - Openchannel"
+    },
+    {
+     "statusId": "1|FACEBOOKCOMMENTS",
+     "name": "Eduline Language Center - Open channel"
+    },
+    {
      "statusId": "3|FACEBOOK",
      "name": "Facebook - Eduline SEOUL - Openchannel"
     },
@@ -2563,26 +2672,6 @@
     {
      "statusId": "5|FACEBOOK",
      "name": "Facebook - Eduline Language Center - Open channel"
-    },
-    {
-     "statusId": "OTHER",
-     "name": "Other"
-    },
-    {
-     "statusId": "BOOKING",
-     "name": "Booking"
-    },
-    {
-     "statusId": "REPEAT_SALE",
-     "name": "Eduline LLC - Open channel"
-    },
-    {
-     "statusId": "1|FACEBOOK",
-     "name": "Eduline SEOUL - Openchannel"
-    },
-    {
-     "statusId": "1|FACEBOOKCOMMENTS",
-     "name": "Eduline Language Center - Open channel"
     }
    ]
   },
@@ -17972,6 +18061,601 @@
    "onCards": [],
    "retiring": false,
    "sensitive": false
+  },
+  {
+   "entity": "deal",
+   "entityTypeId": 2,
+   "ufEntityId": "CRM_DEAL",
+   "field": "UF_CRM_FEEDBACK_KIND",
+   "restCamel": "ufCrmFeedbackKind",
+   "label": "Санал хүсэлтийн ангилал",
+   "type": "enumeration",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2213,
+   "sort": 100,
+   "help": "UF_CRM_FEEDBACK_KIND",
+   "options": [
+    {
+     "id": 2961,
+     "value": "Гомдол",
+     "xmlId": "3823b77db5590aa127ceed23ae7c2bcc",
+     "sort": 10,
+     "default": false
+    },
+    {
+     "id": 2963,
+     "value": "Талархал",
+     "xmlId": "ff903926a1d0b153dca4441baa71b9b9",
+     "sort": 20,
+     "default": false
+    },
+    {
+     "id": 2965,
+     "value": "Асуулт",
+     "xmlId": "46077e350ba66b994e77ec8efc656ae7",
+     "sort": 30,
+     "default": false
+    }
+   ],
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "deal",
+   "entityTypeId": 2,
+   "ufEntityId": "CRM_DEAL",
+   "field": "UF_CRM_FEEDBACK_SERIOUS",
+   "restCamel": "ufCrmFeedbackSerious",
+   "label": "Онцгой гомдол",
+   "type": "boolean",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2217,
+   "sort": 100,
+   "help": "UF_CRM_FEEDBACK_SERIOUS",
+   "display": "CHECKBOX",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "deal",
+   "entityTypeId": 2,
+   "ufEntityId": "CRM_DEAL",
+   "field": "UF_CRM_FEEDBACK_STAFF",
+   "restCamel": "ufCrmFeedbackStaff",
+   "label": "Холбогдох ажилтан (зөвлөх)",
+   "type": "employee",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2215,
+   "sort": 100,
+   "help": "UF_CRM_FEEDBACK_STAFF",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1042",
+   "entityTypeId": 1042,
+   "ufEntityId": "CRM_9",
+   "field": "UF_CRM_9_COLL_ARCHIVED",
+   "restCamel": "ufCrm9CollArchived",
+   "label": "Барьцааны гэрээ архивласан огноо",
+   "type": "date",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2203,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1042",
+   "entityTypeId": 1042,
+   "ufEntityId": "CRM_9",
+   "field": "UF_CRM_9_COLL_LETTER",
+   "restCamel": "ufCrm9CollLetter",
+   "label": "Барьцаа чөлөөлөх албан тоот олгосон огноо",
+   "type": "date",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2209,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1042",
+   "entityTypeId": 1042,
+   "ufEntityId": "CRM_9",
+   "field": "UF_CRM_9_COLL_NUMBER",
+   "restCamel": "ufCrm9CollNumber",
+   "label": "Барьцааны гэрээний дугаар",
+   "type": "string",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2199,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1042",
+   "entityTypeId": 1042,
+   "ufEntityId": "CRM_9",
+   "field": "UF_CRM_9_COLL_ORIGINAL",
+   "restCamel": "ufCrm9CollOriginal",
+   "label": "Барьцааны гэрээний эх хувь хүлээн авсан",
+   "type": "boolean",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2201,
+   "sort": 100,
+   "help": "",
+   "display": "CHECKBOX",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1042",
+   "entityTypeId": 1042,
+   "ufEntityId": "CRM_9",
+   "field": "UF_CRM_9_COLL_PROOF",
+   "restCamel": "ufCrm9CollProof",
+   "label": "Барьцаа чөлөөлөх нотлох зураг",
+   "type": "file",
+   "multiple": true,
+   "mandatory": false,
+   "userFieldId": 2207,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1042",
+   "entityTypeId": 1042,
+   "ufEntityId": "CRM_9",
+   "field": "UF_CRM_9_COLL_REASON",
+   "restCamel": "ufCrm9CollReason",
+   "label": "Барьцаа чөлөөлөх шалтгаан",
+   "type": "enumeration",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2205,
+   "sort": 100,
+   "help": "",
+   "options": [
+    {
+     "id": 2953,
+     "value": "Монголд ирсэн",
+     "xmlId": "daf625d4dbbe75ca7b84eb5537aded6c",
+     "sort": 10,
+     "default": false
+    },
+    {
+     "id": 2955,
+     "value": "Цэнхэр үнэмлэх авсан",
+     "xmlId": "e276ec76cb7a140c5229af15fe8e6161",
+     "sort": 20,
+     "default": false
+    },
+    {
+     "id": 2957,
+     "value": "Виз гараагүй",
+     "xmlId": "25d8927bb503f6f7ecfa738f24ebc8d5",
+     "sort": 30,
+     "default": false
+    },
+    {
+     "id": 2959,
+     "value": "Барьцаа сольсон",
+     "xmlId": "999cad772a356badf2987d6d0057e112",
+     "sort": 40,
+     "default": false
+    }
+   ],
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1042",
+   "entityTypeId": 1042,
+   "ufEntityId": "CRM_9",
+   "field": "UF_CRM_9_COLL_SWAPPED",
+   "restCamel": "ufCrm9CollSwapped",
+   "label": "Барьцаа сольсон огноо",
+   "type": "date",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2211,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1046",
+   "entityTypeId": 1046,
+   "ufEntityId": "CRM_11",
+   "field": "UF_CRM_11_SEOUL_VISA",
+   "restCamel": "ufCrm11SeoulVisa",
+   "label": "Визийг Сөүл салбараар зуучлуулах",
+   "type": "boolean",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2219,
+   "sort": 100,
+   "help": "",
+   "display": "CHECKBOX",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": true
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_ACCOUNT",
+   "restCamel": "ufCrm23Account",
+   "label": "Буцаах данс",
+   "type": "string",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2189,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": true
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_APPROVED_AT",
+   "restCamel": "ufCrm23ApprovedAt",
+   "label": "Баталсан огноо",
+   "type": "date",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2195,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_APPROVER",
+   "restCamel": "ufCrm23Approver",
+   "label": "Баталсан",
+   "type": "employee",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2193,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_CURRENCY",
+   "restCamel": "ufCrm23Currency",
+   "label": "Валют",
+   "type": "enumeration",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2179,
+   "sort": 100,
+   "help": "",
+   "options": [
+    {
+     "id": 2925,
+     "value": "MNT (₮)",
+     "xmlId": "55b0b0d955ea796cd8960f809ac47a5f",
+     "sort": 10,
+     "default": false
+    },
+    {
+     "id": 2927,
+     "value": "KRW (₩)",
+     "xmlId": "4ec4c7d4a19569787a0da6106d150cb8",
+     "sort": 20,
+     "default": false
+    }
+   ],
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_DEDUCTION",
+   "restCamel": "ufCrm23Deduction",
+   "label": "Суутгал",
+   "type": "enumeration",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2183,
+   "sort": 100,
+   "help": "",
+   "options": [
+    {
+     "id": 2941,
+     "value": "Бүтэн буцаалт (0%)",
+     "xmlId": "fdfbebfb63cdbc05c79af772f097a445",
+     "sort": 10,
+     "default": false
+    },
+    {
+     "id": 2943,
+     "value": "10% суутгал",
+     "xmlId": "bd1a2811c38c2ad25c1c98cb07b8e188",
+     "sort": 20,
+     "default": false
+    },
+    {
+     "id": 2945,
+     "value": "20% суутгал",
+     "xmlId": "c85807be37d38cbb0c9aede6f2dc818f",
+     "sort": 30,
+     "default": false
+    },
+    {
+     "id": 2947,
+     "value": "30% суутгал",
+     "xmlId": "762ff70f24e932ac232529a67e38b1b8",
+     "sort": 40,
+     "default": false
+    },
+    {
+     "id": 2949,
+     "value": "75% суутгал",
+     "xmlId": "cf0e69f2dc77675d39dc33a9f0c5390f",
+     "sort": 50,
+     "default": false
+    },
+    {
+     "id": 2951,
+     "value": "Материал тутамд 50,000₩",
+     "xmlId": "dc465c9d3126952f6bcfb022b2917c79",
+     "sort": 60,
+     "default": false
+    }
+   ],
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_PAID_AMOUNT",
+   "restCamel": "ufCrm23PaidAmount",
+   "label": "Төлсөн дүн",
+   "type": "double",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2177,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_PAID_HOW",
+   "restCamel": "ufCrm23PaidHow",
+   "label": "Төлсөн хэлбэр",
+   "type": "enumeration",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2181,
+   "sort": 100,
+   "help": "",
+   "options": [
+    {
+     "id": 2929,
+     "value": "Бэлэн",
+     "xmlId": "8dad61d3ace86b417ce12ced02700e7a",
+     "sort": 10,
+     "default": false
+    },
+    {
+     "id": 2931,
+     "value": "Данс",
+     "xmlId": "12b8ed358d064574d8eafe69c0b29d3e",
+     "sort": 20,
+     "default": false
+    },
+    {
+     "id": 2933,
+     "value": "QR",
+     "xmlId": "a3324d934df73367086c332276599eed",
+     "sort": 30,
+     "default": false
+    },
+    {
+     "id": 2935,
+     "value": "POS",
+     "xmlId": "30961dcb1ce20bdbacd011e5519f6f99",
+     "sort": 40,
+     "default": false
+    },
+    {
+     "id": 2937,
+     "value": "Олон улсын карт",
+     "xmlId": "c5b0b0dfb2ada22160d190635d05b4b4",
+     "sort": 50,
+     "default": false
+    },
+    {
+     "id": 2939,
+     "value": "Солонгос данс",
+     "xmlId": "59d315ed3fb34a3643068ce4f3627094",
+     "sort": 60,
+     "default": false
+    }
+   ],
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_REASON",
+   "restCamel": "ufCrm23Reason",
+   "label": "Шалтгаан",
+   "type": "string",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2187,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_RECEIPT",
+   "restCamel": "ufCrm23Receipt",
+   "label": "Буцаалтын баримт",
+   "type": "file",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2191,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_REFUNDED_AT",
+   "restCamel": "ufCrm23RefundedAt",
+   "label": "Буцаасан огноо",
+   "type": "date",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2197,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_REFUND_AMOUNT",
+   "restCamel": "ufCrm23RefundAmount",
+   "label": "Буцаах дүн",
+   "type": "double",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2185,
+   "sort": 100,
+   "help": "",
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
+  },
+  {
+   "entity": "spa_1080",
+   "entityTypeId": 1080,
+   "ufEntityId": "CRM_23",
+   "field": "UF_CRM_23_REFUND_TYPE",
+   "restCamel": "ufCrm23RefundType",
+   "label": "Буцаалтын төрөл",
+   "type": "enumeration",
+   "multiple": false,
+   "mandatory": false,
+   "userFieldId": 2175,
+   "sort": 100,
+   "help": "",
+   "options": [
+    {
+     "id": 2913,
+     "value": "Сөүл - үйлчилгээний хураамж",
+     "xmlId": "28c45eff5ea1de692d331b8ab809d104",
+     "sort": 10,
+     "default": false
+    },
+    {
+     "id": 2915,
+     "value": "Д2 - зуучлалын хөлс",
+     "xmlId": "c6a3063162f238ca51ce4d7ee5f6fc9b",
+     "sort": 20,
+     "default": false
+    },
+    {
+     "id": 2917,
+     "value": "Д4 - бүртгэлийн хураамж",
+     "xmlId": "7b835da7c020375861ae36fa73199282",
+     "sort": 30,
+     "default": false
+    },
+    {
+     "id": 2919,
+     "value": "Сургалтын төлбөр (сургуулиар)",
+     "xmlId": "677cc4583dec7696d63411aee90c9c76",
+     "sort": 40,
+     "default": false
+    },
+    {
+     "id": 2921,
+     "value": "Дотоод сургалтын төлбөр",
+     "xmlId": "db7174f29ccb2ee3ebc3cbc20c347c5f",
+     "sort": 50,
+     "default": false
+    },
+    {
+     "id": 2923,
+     "value": "Бусад",
+     "xmlId": "5a023d8098685db6a0085b20a2139a2c",
+     "sort": 60,
+     "default": false
+    }
+   ],
+   "onCards": [],
+   "retiring": false,
+   "sensitive": false
   }
  ],
  "systemFieldsBizproc": {
@@ -23494,6 +24178,7 @@
   ],
   "DYNAMIC_1068C_65": [],
   "DYNAMIC_1068C_67": [],
+  "DYNAMIC_1080C_71": [],
   "LEADC_1": [],
   "LEADC_2": []
  },
@@ -25020,11 +25705,11 @@
    "kind": "automation (stage robots)",
    "autoExecute": 8,
    "stage": "DT1046_31:NEW",
-   "stageName": "2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
+   "stageName": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "name": "Automation template (DT1046_31:NEW)",
    "parameters": [],
-   "robotCount": 3,
-   "activeRobotCount": 3
+   "robotCount": 6,
+   "activeRobotCount": 6
   },
   {
    "templateId": 467,
@@ -25037,11 +25722,11 @@
    "kind": "automation (stage robots)",
    "autoExecute": 8,
    "stage": "DT1046_31:PREPARATION",
-   "stageName": "2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ",
+   "stageName": "2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР",
    "name": "Automation template (DT1046_31:PREPARATION)",
    "parameters": [],
-   "robotCount": 4,
-   "activeRobotCount": 3
+   "robotCount": 2,
+   "activeRobotCount": 1
   },
   {
    "templateId": 469,
@@ -25054,7 +25739,7 @@
    "kind": "automation (stage robots)",
    "autoExecute": 8,
    "stage": "DT1046_31:UC_N7DNTQ",
-   "stageName": "2.2.1. ВИЗ МЭДҮҮЛЭХ",
+   "stageName": "2.2. ВИЗ МЭДҮҮЛЭХ",
    "name": "Automation template (DT1046_31:UC_N7DNTQ)",
    "parameters": [],
    "robotCount": 1,
@@ -25071,7 +25756,7 @@
    "kind": "automation (stage robots)",
    "autoExecute": 8,
    "stage": "DT1046_31:UC_1U747V",
-   "stageName": "2.3. ТИКЕТ ЗАХИАЛАХ",
+   "stageName": "2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ",
    "name": "Automation template (DT1046_31:UC_1U747V)",
    "parameters": [],
    "robotCount": 2,
@@ -27235,6 +27920,125 @@
    "parameters": [],
    "robotCount": 2,
    "activeRobotCount": 2
+  },
+  {
+   "templateId": 729,
+   "entityTypeId": 1080,
+   "documentType": [
+    "crm",
+    "Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic",
+    "DYNAMIC_1080"
+   ],
+   "kind": "automation (stage robots)",
+   "autoExecute": 8,
+   "stage": "DT1080_71:NEW",
+   "stageName": "1. Хүсэлт ирсэн",
+   "name": "Automation template (DT1080_71:NEW)",
+   "parameters": [],
+   "robotCount": 0,
+   "activeRobotCount": 0
+  },
+  {
+   "templateId": 731,
+   "entityTypeId": 1080,
+   "documentType": [
+    "crm",
+    "Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic",
+    "DYNAMIC_1080"
+   ],
+   "kind": "automation (stage robots)",
+   "autoExecute": 8,
+   "stage": "DT1080_71:PREPARATION",
+   "stageName": "2. Зөвлөх шалгасан",
+   "name": "Automation template (DT1080_71:PREPARATION)",
+   "parameters": [],
+   "robotCount": 0,
+   "activeRobotCount": 0
+  },
+  {
+   "templateId": 733,
+   "entityTypeId": 1080,
+   "documentType": [
+    "crm",
+    "Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic",
+    "DYNAMIC_1080"
+   ],
+   "kind": "automation (stage robots)",
+   "autoExecute": 8,
+   "stage": "DT1080_71:CLIENT",
+   "stageName": "3. Менежер батлах",
+   "name": "Automation template (DT1080_71:CLIENT)",
+   "parameters": [],
+   "robotCount": 2,
+   "activeRobotCount": 2
+  },
+  {
+   "templateId": 735,
+   "entityTypeId": 1080,
+   "documentType": [
+    "crm",
+    "Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic",
+    "DYNAMIC_1080"
+   ],
+   "kind": "automation (stage robots)",
+   "autoExecute": 8,
+   "stage": "DT1080_71:UC_ACCOUNT",
+   "stageName": "4. Нягтлан буцаах",
+   "name": "Automation template (DT1080_71:UC_ACCOUNT)",
+   "parameters": [],
+   "robotCount": 2,
+   "activeRobotCount": 2
+  },
+  {
+   "templateId": 737,
+   "entityTypeId": 1080,
+   "documentType": [
+    "crm",
+    "Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic",
+    "DYNAMIC_1080"
+   ],
+   "kind": "automation (stage robots)",
+   "autoExecute": 8,
+   "stage": "DT1080_71:SUCCESS",
+   "stageName": "Буцаасан",
+   "name": "Automation template (DT1080_71:SUCCESS)",
+   "parameters": [],
+   "robotCount": 0,
+   "activeRobotCount": 0
+  },
+  {
+   "templateId": 739,
+   "entityTypeId": 1080,
+   "documentType": [
+    "crm",
+    "Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic",
+    "DYNAMIC_1080"
+   ],
+   "kind": "automation (stage robots)",
+   "autoExecute": 8,
+   "stage": "DT1080_71:FAIL",
+   "stageName": "Татгалзсан",
+   "name": "Automation template (DT1080_71:FAIL)",
+   "parameters": [],
+   "robotCount": 0,
+   "activeRobotCount": 0
+  },
+  {
+   "templateId": 741,
+   "entityTypeId": 1080,
+   "documentType": [
+    "crm",
+    "Bitrix\\Crm\\Integration\\BizProc\\Document\\Dynamic",
+    "DYNAMIC_1080"
+   ],
+   "kind": "automation (stage robots)",
+   "autoExecute": 8,
+   "stage": "DT1080_71:UC_NOREFUND",
+   "stageName": "Буцаах боломжгүй",
+   "name": "Automation template (DT1080_71:UC_NOREFUND)",
+   "parameters": [],
+   "robotCount": 0,
+   "activeRobotCount": 0
   }
  ],
  "robots": [
@@ -38531,7 +39335,7 @@
    "conditions": [],
    "targetCategoryId": "31",
    "targetStage": "DT1046_31:PREPARATION",
-   "targetStageName": "2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ",
+   "targetStageName": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "reads": [
     "UF_CRM_11_1792010235851_PRINTABLE"
    ]
@@ -57827,67 +58631,7 @@
    "templateId": 465,
    "entityTypeId": 1046,
    "stage": "DT1046_31:NEW",
-   "stageName": "2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
-   "type": "CrmSendEmailActivity",
-   "title": "Send email - Шилдэг магадлан",
-   "active": true,
-   "conditions": [
-    [
-     {
-      "field": "UF_CRM_11_1792015721520",
-      "operator": "=",
-      "value": "b376a2e6aad31cd032a29782aee33b9c",
-      "valueLabel": "Шилдэг магадлан"
-     }
-    ]
-   ],
-   "emailTemplateId": null
-  },
-  {
-   "templateId": 465,
-   "entityTypeId": 1046,
-   "stage": "DT1046_31:NEW",
-   "stageName": "2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
-   "type": "CrmSendEmailActivity",
-   "title": "Send email  - Е виз",
-   "active": true,
-   "conditions": [
-    [
-     {
-      "field": "UF_CRM_11_1792015721520",
-      "operator": "=",
-      "value": "879fda04c108030e4e834602eb32d377",
-      "valueLabel": "Е-ВИЗ"
-     }
-    ]
-   ],
-   "emailTemplateId": null
-  },
-  {
-   "templateId": 465,
-   "entityTypeId": 1046,
-   "stage": "DT1046_31:NEW",
-   "stageName": "2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
-   "type": "CrmSendEmailActivity",
-   "title": "Send email  - Цахим бус",
-   "active": true,
-   "conditions": [
-    [
-     {
-      "field": "UF_CRM_11_1792015721520",
-      "operator": "=",
-      "value": "8820d0cbdab7810b044a70e0b06442d0",
-      "valueLabel": "Цахим бус"
-     }
-    ]
-   ],
-   "emailTemplateId": null
-  },
-  {
-   "templateId": 467,
-   "entityTypeId": 1046,
-   "stage": "DT1046_31:PREPARATION",
-   "stageName": "2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ",
+   "stageName": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "type": "SetFieldActivity",
    "title": "Modify item - Шилдэг магадлан",
    "active": true,
@@ -58032,10 +58776,10 @@
    ]
   },
   {
-   "templateId": 467,
+   "templateId": 465,
    "entityTypeId": 1046,
-   "stage": "DT1046_31:PREPARATION",
-   "stageName": "2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ",
+   "stage": "DT1046_31:NEW",
+   "stageName": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "type": "SetFieldActivity",
    "title": "Modify item",
    "active": true,
@@ -58114,10 +58858,10 @@
    ]
   },
   {
-   "templateId": 467,
+   "templateId": 465,
    "entityTypeId": 1046,
-   "stage": "DT1046_31:PREPARATION",
-   "stageName": "2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ",
+   "stage": "DT1046_31:NEW",
+   "stageName": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "type": "SetFieldActivity",
    "title": "Modify item",
    "active": true,
@@ -58135,10 +58879,70 @@
    ]
   },
   {
+   "templateId": 465,
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:NEW",
+   "stageName": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
+   "type": "CrmSendEmailActivity",
+   "title": "Send email - Шилдэг магадлан",
+   "active": true,
+   "conditions": [
+    [
+     {
+      "field": "UF_CRM_11_1792015721520",
+      "operator": "=",
+      "value": "b376a2e6aad31cd032a29782aee33b9c",
+      "valueLabel": "Шилдэг магадлан"
+     }
+    ]
+   ],
+   "emailTemplateId": null
+  },
+  {
+   "templateId": 465,
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:NEW",
+   "stageName": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
+   "type": "CrmSendEmailActivity",
+   "title": "Send email  - Е виз",
+   "active": true,
+   "conditions": [
+    [
+     {
+      "field": "UF_CRM_11_1792015721520",
+      "operator": "=",
+      "value": "879fda04c108030e4e834602eb32d377",
+      "valueLabel": "Е-ВИЗ"
+     }
+    ]
+   ],
+   "emailTemplateId": null
+  },
+  {
+   "templateId": 465,
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:NEW",
+   "stageName": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
+   "type": "CrmSendEmailActivity",
+   "title": "Send email  - Цахим бус",
+   "active": true,
+   "conditions": [
+    [
+     {
+      "field": "UF_CRM_11_1792015721520",
+      "operator": "=",
+      "value": "8820d0cbdab7810b044a70e0b06442d0",
+      "valueLabel": "Цахим бус"
+     }
+    ]
+   ],
+   "emailTemplateId": null
+  },
+  {
    "templateId": 467,
    "entityTypeId": 1046,
    "stage": "DT1046_31:PREPARATION",
-   "stageName": "2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ",
+   "stageName": "2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР",
    "type": "CrmSendEmailActivity",
    "title": "Send email (OFF: нэхэмжлэлийг БП илгээнэ)",
    "active": false,
@@ -58146,10 +58950,29 @@
    "emailTemplateId": null
   },
   {
+   "templateId": 467,
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:PREPARATION",
+   "stageName": "2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР",
+   "type": "CrmCreateToDoActivity",
+   "title": "Plan activity",
+   "active": true,
+   "conditions": [
+    [
+     {
+      "field": "UF_CRM_11_1792015603677",
+      "operator": "empty",
+      "value": ""
+     }
+    ]
+   ],
+   "responsible": "{=Document:ASSIGNED_BY_ID}"
+  },
+  {
    "templateId": 469,
    "entityTypeId": 1046,
    "stage": "DT1046_31:UC_N7DNTQ",
-   "stageName": "2.2.1. ВИЗ МЭДҮҮЛЭХ",
+   "stageName": "2.2. ВИЗ МЭДҮҮЛЭХ",
    "type": "CrmSendEmailActivity",
    "title": "Send email",
    "active": true,
@@ -58160,7 +58983,7 @@
    "templateId": 471,
    "entityTypeId": 1046,
    "stage": "DT1046_31:UC_1U747V",
-   "stageName": "2.3. ТИКЕТ ЗАХИАЛАХ",
+   "stageName": "2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ",
    "type": "CrmSendEmailActivity",
    "title": "Send email",
    "active": true,
@@ -58180,7 +59003,7 @@
    "templateId": 471,
    "entityTypeId": 1046,
    "stage": "DT1046_31:UC_1U747V",
-   "stageName": "2.3. ТИКЕТ ЗАХИАЛАХ",
+   "stageName": "2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ",
    "type": "CrmChangeStatusActivity",
    "title": "Виз аль хэдийн гарсан бол → ВИЗ ГАРСАН",
    "active": true,
@@ -58742,7 +59565,7 @@
    ],
    "targetCategoryId": "11",
    "targetStage": "DT31_11:N",
-   "targetStageName": "ТӨЛБӨР БАТАЛГААЖУУЛАХ ХҮСЭЛТ"
+   "targetStageName": null
   },
   {
    "templateId": 479,
@@ -64015,6 +64838,86 @@
     ]
    ],
    "emailTemplateId": null
+  },
+  {
+   "templateId": 733,
+   "entityTypeId": 1080,
+   "stage": "DT1080_71:CLIENT",
+   "stageName": "3. Менежер батлах",
+   "type": "CrmCreateToDoActivity",
+   "title": "Plan activity",
+   "active": true,
+   "conditions": [
+    [
+     {
+      "field": "UF_CRM_23_REFUND_TYPE",
+      "operator": "=",
+      "value": "28c45eff5ea1de692d331b8ab809d104",
+      "valueLabel": "Сөүл - үйлчилгээний хураамж"
+     }
+    ]
+   ],
+   "responsible": "user_47"
+  },
+  {
+   "templateId": 733,
+   "entityTypeId": 1080,
+   "stage": "DT1080_71:CLIENT",
+   "stageName": "3. Менежер батлах",
+   "type": "CrmCreateToDoActivity",
+   "title": "Plan activity",
+   "active": true,
+   "conditions": [
+    [
+     {
+      "field": "UF_CRM_23_REFUND_TYPE",
+      "operator": "!=",
+      "value": "28c45eff5ea1de692d331b8ab809d104",
+      "valueLabel": "Сөүл - үйлчилгээний хураамж"
+     }
+    ]
+   ],
+   "responsible": "user_1"
+  },
+  {
+   "templateId": 735,
+   "entityTypeId": 1080,
+   "stage": "DT1080_71:UC_ACCOUNT",
+   "stageName": "4. Нягтлан буцаах",
+   "type": "CrmCreateToDoActivity",
+   "title": "Plan activity",
+   "active": true,
+   "conditions": [
+    [
+     {
+      "field": "UF_CRM_23_REFUND_TYPE",
+      "operator": "!=",
+      "value": "28c45eff5ea1de692d331b8ab809d104",
+      "valueLabel": "Сөүл - үйлчилгээний хураамж"
+     }
+    ]
+   ],
+   "responsible": "user_13"
+  },
+  {
+   "templateId": 735,
+   "entityTypeId": 1080,
+   "stage": "DT1080_71:UC_ACCOUNT",
+   "stageName": "4. Нягтлан буцаах",
+   "type": "CrmCreateToDoActivity",
+   "title": "Plan activity",
+   "active": true,
+   "conditions": [
+    [
+     {
+      "field": "UF_CRM_23_REFUND_TYPE",
+      "operator": "!=",
+      "value": "28c45eff5ea1de692d331b8ab809d104",
+      "valueLabel": "Сөүл - үйлчилгээний хураамж"
+     }
+    ]
+   ],
+   "responsible": "user_15"
   }
  ],
  "triggers": [
@@ -65425,11 +66328,12 @@
    "name": "Төлбөр төлсөн",
    "code": "FIELD_CHANGED",
    "entityTypeId": 1046,
-   "movesToStage": "DT1046_31:NEW",
-   "movesToStageName": "2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
+   "movesToStage": "DT1046_31:UC_1U747V",
+   "movesToStageName": "2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ",
    "watchFields": [
     "UF_CRM_11_1792015589588",
-    "UF_CRM_11_1792015603677"
+    "UF_CRM_11_1792015603677",
+    "UF_CRM_11_1792017834774"
    ],
    "allowBackwards": "N",
    "conditions": [
@@ -65442,6 +66346,12 @@
      "field": "UF_CRM_11_1792015589588",
      "operator": "!empty",
      "value": ""
+    },
+    {
+     "field": "UF_CRM_11_1792017834774",
+     "operator": "=",
+     "value": "2720977a8bfd6bdde69228c1f9d5ec43",
+     "valueLabel": "ВИЗ ГАРСАН"
     }
    ]
   },
@@ -65451,7 +66361,7 @@
    "code": "FIELD_CHANGED",
    "entityTypeId": 1046,
    "movesToStage": "DT1046_31:UC_N7DNTQ",
-   "movesToStageName": "2.2.1. ВИЗ МЭДҮҮЛЭХ",
+   "movesToStageName": "2.2. ВИЗ МЭДҮҮЛЭХ",
    "watchFields": [
     "UF_CRM_11_1792016893294"
    ],
@@ -65471,10 +66381,12 @@
    "code": "FIELD_CHANGED",
    "entityTypeId": 1046,
    "movesToStage": "DT1046_31:UC_1U747V",
-   "movesToStageName": "2.3. ТИКЕТ ЗАХИАЛАХ",
+   "movesToStageName": "2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ",
    "watchFields": [
     "UF_CRM_11_1792016967010",
-    "UF_CRM_11_1792016893294"
+    "UF_CRM_11_1792016893294",
+    "UF_CRM_11_1792015603677",
+    "UF_CRM_11_1792017834774"
    ],
    "allowBackwards": "N",
    "conditions": [
@@ -65489,6 +66401,17 @@
      "operator": "=",
      "value": "ec0fef9f9c28b55200d6a498831820e9",
      "valueLabel": "Тийм"
+    },
+    {
+     "field": "UF_CRM_11_1792015603677",
+     "operator": "!empty",
+     "value": ""
+    },
+    {
+     "field": "UF_CRM_11_1792017834774",
+     "operator": "=",
+     "value": "2720977a8bfd6bdde69228c1f9d5ec43",
+     "valueLabel": "ВИЗ ГАРСАН"
     }
    ]
   },
@@ -65545,7 +66468,7 @@
      "field": "STAGE_ID",
      "operator": "=",
      "value": "DT1046_31:UC_1U747V",
-     "stageName": "2.3. ТИКЕТ ЗАХИАЛАХ"
+     "stageName": "2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ"
     }
    ]
   },
@@ -65868,6 +66791,26 @@
      "operator": "=",
      "value": "b11ab9e00a592bfa86e88db87242a702",
      "valueLabel": "❌ МОНГОЛД ИРСЭН"
+    }
+   ]
+  },
+  {
+   "triggerId": 169,
+   "name": "Виз гарсан",
+   "code": "FIELD_CHANGED",
+   "entityTypeId": 1046,
+   "movesToStage": "DT1046_31:PREPARATION",
+   "movesToStageName": "2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР",
+   "watchFields": [
+    "UF_CRM_11_1792017834774"
+   ],
+   "allowBackwards": "N",
+   "conditions": [
+    {
+     "field": "UF_CRM_11_1792017834774",
+     "operator": "=",
+     "value": "2720977a8bfd6bdde69228c1f9d5ec43",
+     "valueLabel": "ВИЗ ГАРСАН"
     }
    ]
   }

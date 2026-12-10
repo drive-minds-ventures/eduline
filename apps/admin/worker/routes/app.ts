@@ -111,6 +111,13 @@ appRoutes.get('/students', async (c) => {
   }));
 });
 
+/** One app user: the users list and the chat inbox use it to open the student's Bitrix24 card. */
+appRoutes.get('/students/:id', async (c) => {
+  const x = appAccess(c.get('persona'));
+  if (!x.users && !x.chatInbox) throw new AppApiError('forbidden', 'You can’t use this part of the app admin.', 403);
+  return c.json(await appGet<AppStudent>(c.env, `/admin/v1/students/${encodeURIComponent(c.req.param('id'))}`));
+});
+
 appRoutes.post('/students/:id/relink', async (c) => {
   need(c, 'users');
   const s = await appCall<AppStudent>(c.env, 'POST', `/admin/v1/students/${encodeURIComponent(c.req.param('id'))}/relink`, { actor: actor(c) });

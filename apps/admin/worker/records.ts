@@ -4,7 +4,7 @@ import { otherChecker } from './lists';
 import { otherNamesMissing, OTHER_SCHOOL_NAME } from '../shared/fieldmeta';
 import { bx, batch, BitrixError, isDemo } from './bitrix/client';
 import { userToken } from './bitrix/oauth';
-import { canEdit, canRead, scopesFor, sensitiveGroupsFor, teamScopes, type Persona, type RecordRef } from '../shared/perms';
+import { canConfirmFee, canEdit, canRead, scopesFor, sensitiveGroupsFor, teamScopes, WHERE_FIELDS, whereOk, type Persona, type RecordRef } from '../shared/perms';
 import { TEAMS, SP, type Scope } from '../shared/teams';
 import { sensitiveGroup } from '../shared/sensitive';
 import {
@@ -16,7 +16,15 @@ import { entryRule, guardsBroken, FORMS_OWNED } from '../shared/process';
 
 export const BASE_SELECT = ['id', 'title', 'stageId', 'categoryId', 'assignedById', 'updatedTime', 'createdTime', 'movedTime', 'contactId', 'parentId2', 'opportunity'];
 
-export const refOf = (et: number, item: any): RecordRef => ({ entityTypeId: et, categoryId: Number(item.categoryId ?? 0), stageId: item.stageId, assignedById: item.assignedById === undefined ? undefined : Number(item.assignedById) || null });
+/** crm.item's camelCase name of a custom field (UF_CRM_23_REFUND_TYPE → ufCrm23RefundType), for reads made without useOriginalUfNames. */
+const camelUf = (code: string) => code.toLowerCase().replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+
+export const refOf = (et: number, item: any): RecordRef => {
+  const ref: RecordRef = { entityTypeId: et, categoryId: Number(item.categoryId ?? 0), stageId: item.stageId, assignedById: item.assignedById === undefined ? undefined : Number(item.assignedById) || null };
+  const fields = WHERE_FIELDS[et];
+  if (fields) ref.values = Object.fromEntries(fields.map((f) => [f, item[f] ?? item[camelUf(f)] ?? null]));
+  return ref;
+};
 
 // ---------- cache versions: bumped by writes and by Bitrix24 events, so lists refetch
 export async function bump(env: Env, entityTypeId: number) {
@@ -92,10 +100,10 @@ export function scopesForQuery(persona: Persona, q: ListQuery): Scope[] {
   if (q.categoryId !== undefined) scopes = scopes.filter((s) => s.categoryId === q.categoryId);
   if (q.categoryIds?.length) scopes = scopes.filter((s) => q.categoryIds!.includes(s.categoryId));
   if (!q.includeReadOnly && q.categoryId === undefined) scopes = scopes.filter((s) => s.access === 'edit');
-  // One query per pipeline: merge queue stages of the same pipeline (own-records scopes stay separate)
+  // One query per pipeline: merge queue stages of the same pipeline (own-records scopes and field conditions stay separate)
   const merged = new Map<string, Scope>();
   for (const s of scopes) {
-    const k = `${s.entityTypeId}:${s.categoryId}:${s.own ? 'own' : 'all'}`;
+    const k = `${s.entityTypeId}:${s.categoryId}:${s.own ? 'own' : 'all'}:${s.where ? JSON.stringify(s.where) : ''}`;
     const prev = merged.get(k);
     if (!prev) merged.set(k, { ...s, stages: s.stages ? [...s.stages] : undefined });
     else if (prev.stages && s.stages) prev.stages.push(...s.stages);
@@ -118,11 +126,14 @@ export async function listRecords(env: Env, portal: Portal, persona: Persona, q:
     if (s.own) filter.assignedById = persona.bitrixUserId ?? -1;
     if (q.assignedTo) filter.assignedById = q.assignedTo;
     if (q.text) filter['%title'] = q.text;
+    // A team that sees only some types of record (the Seoul accountant: Seoul service-fee refunds)
+    if (s.where?.in) filter[`@${s.where.field}`] = s.where.in;
+    if (s.where?.notIn) filter[`!@${s.where.field}`] = s.where.notIn;
     const hidden = hiddenCodes(portal, persona, s.entityTypeId);
     const defs = portal.fields[String(s.entityTypeId)] || {};
     const extra = (q.columns || []).filter((c) => c.startsWith('UF_') && defs[c] && !hidden.has(c));
     const sys = (q.columns || []).filter((c) => LIST_SYSTEM[c]?.types.includes(s.entityTypeId));
-    return { scope: s, params: { entityTypeId: s.entityTypeId, filter, select: [...BASE_SELECT, ...extra, ...sys.map((c) => LIST_SYSTEM[c].item)], order: { updatedTime: 'DESC' }, useOriginalUfNames: 'Y' }, extra, sys };
+    return { scope: s, params: { entityTypeId: s.entityTypeId, filter, select: [...BASE_SELECT, ...(WHERE_FIELDS[s.entityTypeId] || []), ...extra, ...sys.map((c) => LIST_SYSTEM[c].item)], order: { updatedTime: 'DESC' }, useOriginalUfNames: 'Y' }, extra, sys };
   });
   if (!queries.length) return { rows: [], truncated: false };
 
@@ -147,6 +158,7 @@ export async function listRecords(env: Env, portal: Portal, persona: Persona, q:
     for (let start = 50; start < MAX_PER_PIPE; start += 50) items.push(...((rest.results[`q${i}_${start}`] as any)?.items || []));
     for (const it of items) {
       const ref = refOf(x.scope.entityTypeId, it);
+      if (!whereOk(x.scope, ref)) continue; // the filter above already did this; checked again here in case Bitrix24 ignored it
       if (seen.has(`${x.scope.entityTypeId}:${it.id}`)) continue;
       seen.add(`${x.scope.entityTypeId}:${it.id}`);
       rows.push({
@@ -211,7 +223,7 @@ export async function attachContacts(env: Env, rows: { contactId: number | null;
 }
 
 // ---------- one record
-const CHILD_TYPES = [SP.SURGALT, SP.D4, SP.D2_MN, SP.D2_KR, SP.CLASSES, SP.ALUMNI];
+const CHILD_TYPES = [SP.SURGALT, SP.D4, SP.D2_MN, SP.D2_KR, SP.CLASSES, SP.ALUMNI, SP.REFUND];
 
 export async function getRecord(env: Env, portal: Portal, persona: Persona, et: number, id: number) {
   const { item } = await bx<{ item: any }>(env, 'crm.item.get', { entityTypeId: et, id, useOriginalUfNames: 'Y' });
@@ -224,9 +236,9 @@ export async function getRecord(env: Env, portal: Portal, persona: Persona, et: 
   if (item.contactId) cmds.contact = ['crm.contact.get', { id: item.contactId }];
   if (item.parentId2) cmds.parent = ['crm.item.get', { entityTypeId: 2, id: item.parentId2 }];
   const childSelect = ['id', 'title', 'stageId', 'categoryId', 'assignedById', 'updatedTime', 'movedTime'];
-  if (et === 2) for (const t of CHILD_TYPES) cmds[`ch${t}`] = ['crm.item.list', { entityTypeId: t, filter: { parentId2: id }, select: childSelect, useOriginalUfNames: 'Y' }];
+  if (et === 2) for (const t of CHILD_TYPES) cmds[`ch${t}`] = ['crm.item.list', { entityTypeId: t, filter: { parentId2: id }, select: [...childSelect, ...(WHERE_FIELDS[t] || [])], useOriginalUfNames: 'Y' }];
   // The same student's other items in this smart process (1. Сургууль, 2. Виз…), for the journey strip
-  if (et !== 2 && item.parentId2) cmds.siblings = ['crm.item.list', { entityTypeId: et, filter: { parentId2: item.parentId2 }, select: childSelect, useOriginalUfNames: 'Y' }];
+  if (et !== 2 && item.parentId2) cmds.siblings = ['crm.item.list', { entityTypeId: et, filter: { parentId2: item.parentId2 }, select: [...childSelect, ...(WHERE_FIELDS[et] || [])], useOriginalUfNames: 'Y' }];
   // The open-channel chat with the student lives on the deal
   const dealId = et === 2 ? id : Number(item.parentId2) || 0;
   if (dealId) cmds.chat = ['imopenlines.crm.chat.getLastId', { CRM_ENTITY_TYPE: 'DEAL', CRM_ENTITY: dealId }];
@@ -300,10 +312,10 @@ export async function writeRecord(c: Context<AppEnv>, portal: Portal, et: number
   const { item } = await bx<{ item: any }>(env, 'crm.item.get', { entityTypeId: et, id, useOriginalUfNames: 'Y' });
   const ref = refOf(et, item);
   if (!canEdit(persona, ref)) throw new BitrixError('forbidden', 'You can view this record but not change it.', 403);
-  // D2 Korea: only accounting or a manager confirms the fee (4.2 → БАТАЛГААЖСАН); a consultant who goes ahead
-  // before the student pays uses /api/flow/deal/:id/defer-fee, which leaves a reminder on the deal.
-  if (et === 2 && item.stageId === KR.FEE && stageId === KR.WON && persona.role === 'staff' && !opts.allowUnpaid) {
-    throw new BitrixError('fee_confirm', 'Only accounting or a manager can confirm the fee. To go ahead before the student pays, use “Continue unpaid”.', 403);
+  // D2 Korea: accounting, a manager or a Seoul consultant confirms the fee (4.2 → БАТАЛГААЖСАН); anyone else who goes
+  // ahead before the student pays uses /api/flow/deal/:id/defer-fee, which leaves a reminder on the deal.
+  if (et === 2 && item.stageId === KR.FEE && stageId === KR.WON && !canConfirmFee(persona) && !opts.allowUnpaid) {
+    throw new BitrixError('fee_confirm', 'Only accounting, a manager or the Seoul team can confirm the fee. To go ahead before the student pays, use “Continue unpaid”.', 403);
   }
 
   const { fields, bad } = toItemFields(portal, persona, et, input);

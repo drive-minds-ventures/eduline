@@ -173,7 +173,7 @@ components:
         name: { type: string }
         role: { type: string, enum: [admin, consultant, editor, viewer] }
         dashboardRole: { type: string, enum: [staff, accountant, manager, admin] }
-        teams: { type: array, items: { type: string, enum: [cc, d2mn, d2kr, d4mn, surgalt, acc_mn, acc_kr, docs, kt] } }
+        teams: { type: array, items: { type: string, enum: [cc, d2mn, d2kr, d4mn, surgalt, acc_mn, acc_kr, docs, fr, deposit, mgmt, kt] } }
         bitrixUserId: { type: [integer, 'null'] }
         lang: { type: [string, 'null'], enum: [mn, en, ko, null] }
         active: { type: boolean }
@@ -186,7 +186,7 @@ components:
         name: { type: string, maxLength: 80 }
         role: { type: string, enum: [admin, consultant, editor, viewer] }
         dashboardRole: { type: string, enum: [staff, accountant, manager, admin] }
-        teams: { type: array, items: { type: string, enum: [cc, d2mn, d2kr, d4mn, surgalt, acc_mn, acc_kr, docs, kt] } }
+        teams: { type: array, items: { type: string, enum: [cc, d2mn, d2kr, d4mn, surgalt, acc_mn, acc_kr, docs, fr, deposit, mgmt, kt] } }
         bitrixUserId: { type: integer }
         lang: { type: string, enum: [mn, en, ko, ''], description: empty string clears it }
         active: { type: boolean }

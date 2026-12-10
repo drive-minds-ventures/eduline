@@ -6,7 +6,11 @@ package crm
 // students, so their stage queues are not limited to their own records.
 // testdata/rule-cases.json holds the TypeScript's answers; perms_test.go checks these functions agree.
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"strconv"
+)
 
 // Persona is who the dashboard acts for: the signed-in staff member, or who an admin is viewing as.
 type Persona struct {
@@ -27,6 +31,8 @@ type RecordRef struct {
 	CategoryID   int
 	StageID      string
 	AssignedByID *int64
+	// Values: the record's values of the fields a scope's Where reads (whereFields); refOf fills them.
+	Values map[string]any
 }
 
 var allGroups = []string{"identity", "financial", "credentials", "immigration"}
@@ -35,6 +41,13 @@ func pipeKey(et, cat int) [2]int { return [2]int{et, cat} }
 
 func IsManager(p Persona) bool { return p.Role == RoleManager || p.Role == RoleAdmin }
 func IsAdmin(p Persona) bool   { return p.Role == RoleAdmin }
+
+// CanConfirmFee: who may confirm a Seoul (D2 Korea) registration fee. Accounting and managers, and (process map
+// CP-006 to-be) the Seoul consultants, who check the receipt the student sends. Mirrors canConfirmFee in
+// apps/admin/shared/perms.ts.
+func CanConfirmFee(p Persona) bool {
+	return IsManager(p) || p.Role == RoleAccountant || slices.Contains(p.Teams, "d2kr")
+}
 
 // teamScopes is a team's pipelines as this person may use them: consultants get only their own records.
 func teamScopes(p Persona, t *Team) []Scope {
@@ -112,7 +125,51 @@ func ScopesFor(p Persona) []Scope {
 }
 
 func scopeMatches(s Scope, r RecordRef) bool {
-	return (s.EntityTypeID == -1 || s.EntityTypeID == r.EntityTypeID) && (s.CategoryID == -1 || s.CategoryID == r.CategoryID)
+	return (s.EntityTypeID == -1 || s.EntityTypeID == r.EntityTypeID) && (s.CategoryID == -1 || s.CategoryID == r.CategoryID) && whereOK(s, r)
+}
+
+// optionIDs: the option ids a list field holds, as strings ("" and nil left out).
+func optionIDs(v any) []string {
+	var vs []any
+	if a, ok := v.([]any); ok {
+		vs = a
+	} else {
+		vs = []any{v}
+	}
+	out := []string{}
+	for _, x := range vs {
+		switch x := x.(type) {
+		case nil:
+		case bool:
+			if x {
+				out = append(out, "true")
+			}
+		case string:
+			if x != "" {
+				out = append(out, x)
+			}
+		case float64:
+			out = append(out, strconv.FormatFloat(x, 'f', -1, 64))
+		default:
+			out = append(out, fmt.Sprint(x))
+		}
+	}
+	return out
+}
+
+// whereOK: whether a record passes a scope's field condition.
+func whereOK(s Scope, r RecordRef) bool {
+	if s.Where == nil {
+		return true
+	}
+	got := optionIDs(r.Values[s.Where.Field])
+	if s.Where.In != nil && !slices.ContainsFunc(got, func(x string) bool { return slices.Contains(s.Where.In, x) }) {
+		return false
+	}
+	if s.Where.NotIn != nil && slices.ContainsFunc(got, func(x string) bool { return slices.Contains(s.Where.NotIn, x) }) {
+		return false
+	}
+	return true
 }
 
 func ownOK(s Scope, p Persona, r RecordRef) bool {

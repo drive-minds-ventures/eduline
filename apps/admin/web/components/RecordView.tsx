@@ -106,7 +106,8 @@ function useRecord(et: number, id: number) {
 export function useRefresh(r: { entityTypeId: number; id: number }) {
   const qc = useQueryClient();
   return () => {
-    qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] });
+    // Every open card: a step made from a student's deal card changes its SPA item, and the other way round
+    qc.invalidateQueries({ queryKey: ['record'] });
     qc.invalidateQueries({ queryKey: ['records'] });
     qc.invalidateQueries({ queryKey: ['mywork'] });
   };
@@ -144,7 +145,8 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
     <>
       <JourneyStrip r={r} />
       <StageTrack r={r} pipe={pipe} />
-      {r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+      {closedHere(r, portal) && journeyEt(r) ? <NowAt r={r} />
+        : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
       <Tabs r={r} me={me} />
     </>
   );
@@ -664,6 +666,99 @@ export function choiceLayout(r: Rec, portal: Portal | undefined) {
 export function journeyEt(r: Rec): number | undefined {
   const phase = phaseOf(r.entityTypeId);
   return phase === 'deal' ? SPA_FOR_DEAL[r.categoryId] : phase === 'spa' ? r.entityTypeId : undefined;
+}
+
+/** The record is done here (a confirmed contract, a finished SPA step): the student's work goes on elsewhere. */
+/** The deal field each pipeline's "contract confirmed" robots make the SPA items from (automation-robots.csv, WON). */
+const SPA_GATE: Record<number, string> = { 3: 'UF_CRM_1781515601', 5: 'UF_CRM_1787655271', 7: 'UF_CRM_1785406192', 9: 'UF_CRM_1785406192' };
+
+const closedHere = (r: Rec, portal?: Portal) => portal ? stageInfo(portal, r.stageId).stage?.semantics === 'success' : false;
+
+/**
+ * Where the student is now, on a record that is done (a confirmed deal, a finished SPA step): the open SPA item(s),
+ * each with its stage bar and next step right here, so one card follows the student through the whole journey.
+ * Several open items (one per school) are all listed, each under its school's name.
+ */
+function NowAt({ r }: { r: Rec }) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const open = useOpenRecord();
+  const qc = useQueryClient();
+  const spaEt = journeyEt(r)!;
+  const order = spaSteps(spaEt);
+  const pool = phaseOf(r.entityTypeId) === 'deal'
+    ? r.children.filter((c) => c.entityTypeId === spaEt).map((c) => ({ ...c, canRead: true }))
+    : r.siblings.filter((x) => x.entityTypeId === spaEt);
+  const active = pool.filter((x) => stageInfo(portal, x.stageId).stage?.semantics === 'process')
+    .sort((a, b) => (order.indexOf(a.categoryId) - order.indexOf(b.categoryId)) || a.id - b.id);
+  const gate = r.entityTypeId === 2 ? SPA_GATE[r.categoryId] : undefined;
+  const gateEmpty = !!gate && isEmpty(r.values[gate], fieldDef(portal, 2, gate)?.type);
+  // Bitrix24's robots make the next item a moment after the move: look again for a minute
+  const fresh = Date.now() - Date.parse(r.movedTime) < 60_000;
+  useEffect(() => {
+    if (active.length || !fresh || gateEmpty) return;
+    const timer = setInterval(() => qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] }), 5000);
+    return () => clearInterval(timer);
+  }, [active.length, fresh, gateEmpty, qc, r.entityTypeId, r.id]);
+  const s = stageInfo(portal, r.stageId);
+  if (!active.length) {
+    const any = pool.length > 0;
+    return (
+      <Callout tone={any ? 'success' : 'neutral'} title={nice(s.name)}>
+        {any ? t.journeyDone : gateEmpty ? t.nextNeeds(fieldDef(portal, 2, gate!)?.label || gate!) : fresh ? t.nextCreating : t.nextNotMade}
+      </Callout>
+    );
+  }
+  const steps = [...new Set(active.map((x) => pipelineShort(portal, spaEt, x.categoryId)))].join(', ');
+  return (
+    <section className="nowat">
+      <Callout tone="success" title={`${nice(s.name)} → ${t.nowAt(steps)}`}>{t.nowAtHint}</Callout>
+      {active.map((x) => <NowItem key={x.id} et={x.entityTypeId} id={x.id} onOpen={() => open(x)} />)}
+    </section>
+  );
+}
+
+/** The school fields an SPA item names its university in: D2 Mongolia items carry their own slot's field. */
+const ITEM_SCHOOL_FIELDS: Record<number, string[]> = {
+  1046: ['UF_CRM_11_1785406270', 'UF_CRM_11_1785641792', 'UF_CRM_11_1785641824', 'UF_CRM_11_1785641852', 'UF_CRM_11_1785641877'],
+  1050: ['UF_CRM_13_1786430297', 'UF_CRM_13_1786430324', 'UF_CRM_13_1786430340', 'UF_CRM_13_1786430379', 'UF_CRM_13_1786430399'],
+  1042: ['UF_CRM_9_1787655637'],
+};
+
+/** The item's university, from its school field (or the typed name when the school is "Бусад"). */
+function SchoolName({ it }: { it: Rec }) {
+  const portal = usePortal().data;
+  const code = (ITEM_SCHOOL_FIELDS[it.entityTypeId] || []).find((c) => !isEmpty(it.values[c], fieldDef(portal, it.entityTypeId, c)?.type));
+  if (!code) return null;
+  const typed = otherNameFor(code) && it.values[otherNameFor(code)!];
+  if (typeof typed === 'string' && typed.trim()) return <>{typed.trim()}</>;
+  return <FieldValue def={fieldDef(portal, it.entityTypeId, code)} value={it.values[code]} />;
+}
+
+/** One open SPA item inside its student's card: its school as the title, its stage bar and next step, and a way to
+ *  its own card with every field. */
+function NowItem({ et, id, onOpen }: { et: number; id: number; onOpen: () => void }) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const q = useRecord(et, id);
+  if (q.isLoading) return <Skeleton lines={2} height={48} />;
+  if (q.error || !q.data) return <button className="btn" onClick={onOpen}>{t.open}</button>;
+  const it = q.data;
+  const pipe = portal ? pipelineOf(portal, it.entityTypeId, it.categoryId) : undefined;
+  const school = (ITEM_SCHOOL_FIELDS[et] || []).some((c) => !isEmpty(it.values[c], fieldDef(portal, et, c)?.type));
+  return (
+    <div className="nowat-item">
+      <div className="nowat-item-head">
+        <div className="nowat-item-title">
+          <h3>{school ? <SchoolName it={it} /> : it.title}</h3>
+          <span className="muted small">{pipelineShort(portal, it.entityTypeId, it.categoryId)}</span>
+        </div>
+        <button className="btn btn-sm" onClick={onOpen}>{t.openFull}</button>
+      </div>
+      <StageTrack r={it} pipe={pipe} />
+      {it.canEdit ? <NextStep r={it} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+    </div>
+  );
 }
 
 function JourneyStrip({ r }: { r: Rec }) {

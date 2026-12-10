@@ -81,11 +81,13 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 	sel := []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "contactId"}
 	cmds := map[string]bitrix.Cmd{}
 	for _, t := range types {
+		// Plus the fields a team's scope filters on, for CanRead below.
+		tsel := append(slices.Clone(sel), whereFields[t]...)
 		if !onlyDigits.MatchString(q) && !strings.Contains(q, "@") {
-			cmds[fmt.Sprintf("t%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": map[string]any{"%title": q}, "select": sel}}
+			cmds[fmt.Sprintf("t%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": map[string]any{"%title": q}, "select": tsel, "useOriginalUfNames": "Y"}}
 		}
 		if len(contactIDs) > 0 {
-			cmds[fmt.Sprintf("c%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": map[string]any{"@contactId": contactIDs}, "select": sel}}
+			cmds[fmt.Sprintf("c%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": map[string]any{"@contactId": contactIDs}, "select": tsel, "useOriginalUfNames": "Y"}}
 		}
 	}
 	rows := []*Row{}
