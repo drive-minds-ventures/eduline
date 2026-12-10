@@ -41,11 +41,15 @@ export type PostInput = Schemas['PostInput'];
 export type StaffRole = StaffMe['role'];
 export type Group = NonNullable<Profile['group']>;
 
+export type TrainingScheduleType = Schemas['TrainingScheduleType'];
+export type ScheduleTypeRef = Schemas['ScheduleTypeRef'];
 export type TrainingCourse = Schemas['TrainingCourse'];
 export type CurriculumStep = Schemas['CurriculumStep'];
 export type TrainingClass = Schemas['TrainingClass'];
 export type TrainingCourseDetail = Schemas['TrainingCourseDetail'];
 export type TrainingProfile = Schemas['TrainingProfile'];
+export type TrainingEligibility = Schemas['TrainingEligibility'];
+export type PlacementAssessment = Schemas['PlacementAssessment'];
 export type EnrolledClass = Schemas['EnrolledClass'];
 export type UpcomingSession = Schemas['UpcomingSession'];
 export type CourseProgress = Schemas['CourseProgress'];
@@ -53,6 +57,9 @@ export type AttendanceSummary = Schemas['AttendanceSummary'];
 export type TrainingMe = Schemas['TrainingMe'];
 export type AttendanceRecord = Schemas['AttendanceRecord'];
 export type TrainingAttendanceHistory = Schemas['TrainingAttendanceHistory'];
+export type TrainingEnrollmentItem = Schemas['TrainingEnrollmentItem'];
+export type AttendanceDayItem = Schemas['AttendanceDayItem'];
+export type AttendanceDay = Schemas['AttendanceDay'];
 
 /** The error body every endpoint uses. */
 export type ErrorBody = Schemas['Error'];
