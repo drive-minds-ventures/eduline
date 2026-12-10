@@ -82,6 +82,7 @@ filters before pagination.
 | Сургалт: class attendance | `GET /admin/v1/training/classes/{id}/attendance?date=YYYY-MM-DD` → `AttendanceDay` · `PUT` same path `{date, marks: [{accountId, mark, reason?}]}` → `AttendanceDay` | — |
 | Сургалт: class fees | `GET /admin/v1/training/classes/{id}/fees?period=YYYY-MM` → `ClassFees` | — |
 | Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?}` | ✅ (new schools, photos: Cyber) |
+| Санхүү (budget requests, payroll, bonuses, reports) | `/admin/v1/finance/…`, every route and shape in `openapi.yaml` (tag `finance`); rules below | ✅ |
 
 ### Shapes
 
@@ -122,6 +123,32 @@ contact; `app.students.bitrix_contact_id` is already unique) and `studentId` on 
 | Schools, groups and packages | admins |
 | Training centre (courses, classes, rosters) | admins and the Сургалт team's managers |
 | A student's app account and chat in their card | anyone who may open that Bitrix24 card; writing needs edit rights on it |
+| Санхүү: ask for a budget | team managers, directors (team `mgmt`), accountants, approvers, admins |
+| Санхүү: approve budget requests / payroll | the approvers set per branch in Санхүү → Тохиргоо (payroll defaults to directors and admins) |
+| Санхүү: pay, hours, rules, contracts, ledger, reports | accountants of that branch (team `acc_mn` / `acc_kr`, or dashboard role accountant for both) |
 
 On top of these, the person's own API role (`admin`, `consultant`, `editor`, `viewer`; Тохиргоо → Ажилтнууд)
 decides what the API lets them change: viewers only read.
+
+## Санхүү (finance)
+
+Everything lives in our own Postgres (`backend/migrations/00012_finance.sql`), not in Bitrix24; the only Bitrix24
+read is the contract sync. Every approval, payment, rule change and payroll calculation goes to `app.audit_log` with
+the person who did it.
+
+- **Pay rules and bonus plans are versioned by month.** Saving one adds a version from a month on; old versions are
+  never edited, so a past month always recomputes the same. A version can't start in a month whose payroll is
+  approved (409 `month_locked`).
+- **Bonus tiers** are per part (own signings, or a team's signings for marketing), with a monthly quota per part.
+  `marginal` (default) pays each student at the tier they fall in, like tax brackets; `flat` pays every student at the
+  highest tier reached. Tier edges are % of quota.
+- **Contracts** come from Bitrix24: a deal in a WON stage of C3 Сургалт, C5 D4, C7 D2 mn or C9 D2 kr counts as
+  signed in the month it moved there, credited to the deal's responsible person (staff can re-credit or exclude). A
+  held deal that later moves to a failure stage is cancelled in the first month whose payroll isn't approved yet.
+- **Cancellations reverse the bonus in the month they happen**: for an earlier month M, the reversal is
+  bonus(M's paid students − earlier cancellations) − bonus(… − cancellations through this month), using M's
+  approved snapshot. Summed over the months this always lands on what the remaining students would have earned.
+- **Payroll runs** per branch and month: draft (recalculate freely) → approved (locked, full snapshot) → paid. Only an
+  admin can reopen an approved month, with a reason, and not if a later month is approved.
+- The income/expense report combines signed contracts (income), paid budget requests, approved payroll and manual
+  ledger rows. A balance sheet needs opening balances and accounts: not built yet.

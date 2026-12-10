@@ -755,6 +755,362 @@ components:
         summary: { $ref: '#/components/schemas/AttendanceSummary' }
         items: { type: array, items: { $ref: '#/components/schemas/AttendanceRecord' } }
         nextCursor: { type: string }
+    # ───────────── Finance (the staff dashboard's accounting, /admin/v1/finance) ─────────────
+    FinBranch: { type: string, enum: [mn, kr] }
+    FinCurrency: { type: string, enum: [MNT, KRW, USD] }
+    FinAccess:
+      type: object
+      required: [accountId, name, teams, branch, admin, director, manager, readOnly, accountant, budgetApprover, payrollApprover]
+      properties:
+        accountId: { type: string, format: uuid }
+        name: { type: string }
+        teams: { type: array, items: { type: string } }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        admin: { type: boolean }
+        director: { type: boolean, description: team mgmt (the general director) }
+        manager: { type: boolean, description: dashboard role manager (asks for budgets) }
+        readOnly: { type: boolean }
+        accountant: { type: array, items: { $ref: '#/components/schemas/FinBranch' }, description: branches whose books the person keeps }
+        budgetApprover: { type: array, items: { $ref: '#/components/schemas/FinBranch' } }
+        payrollApprover: { type: array, items: { $ref: '#/components/schemas/FinBranch' } }
+    FinMe:
+      type: object
+      required: [access, branches, canRequestBudget, approversSet, budgetCategories, incomeCategories, expenseCategories]
+      properties:
+        access: { $ref: '#/components/schemas/FinAccess' }
+        branches: { type: array, items: { $ref: '#/components/schemas/FinBranch' }, description: branches whose money the person sees }
+        canRequestBudget: { type: boolean }
+        approversSet: { type: boolean }
+        budgetCategories: { type: array, items: { type: string } }
+        incomeCategories: { type: array, items: { type: string } }
+        expenseCategories: { type: array, items: { type: string } }
+    FinInbox:
+      type: object
+      required: [toApprove, toPay, payrollToApprove, myOpen]
+      properties:
+        toApprove: { type: integer }
+        toPay: { type: integer }
+        payrollToApprove: { type: integer }
+        myOpen: { type: integer }
+    FinSettings:
+      type: object
+      required: [approvers, budgetCategories, incomeCategories, expenseCategories]
+      properties:
+        approvers:
+          type: object
+          required: [budget, payroll]
+          properties:
+            budget: { type: object, additionalProperties: { type: array, items: { type: string, format: uuid } }, description: branch → account ids }
+            payroll: { type: object, additionalProperties: { type: array, items: { type: string, format: uuid } }, description: "branch → account ids (empty: the director and admins)" }
+        budgetCategories: { type: array, items: { type: string } }
+        incomeCategories: { type: array, items: { type: string } }
+        expenseCategories: { type: array, items: { type: string } }
+    FinDeduction:
+      type: object
+      required: [name, pct, base, cap]
+      properties:
+        name: { type: string }
+        pct: { type: number }
+        base: { type: string, enum: [gross, remaining], description: "gross pay, or what is left after the deductions above" }
+        cap: { type: integer, format: int64, description: most per month, 0 = none }
+    FinPayRule:
+      type: object
+      required: [currency, hourlyWage, monthlyBase, overtimeMultiplier, latePerMinute, latePerTime, absencePerDay, deductions]
+      properties:
+        currency: { $ref: '#/components/schemas/FinCurrency' }
+        hourlyWage: { type: integer, format: int64 }
+        monthlyBase: { type: integer, format: int64 }
+        overtimeMultiplier: { type: number }
+        latePerMinute: { type: integer, format: int64 }
+        latePerTime: { type: integer, format: int64 }
+        absencePerDay: { type: integer, format: int64 }
+        deductions: { type: array, items: { $ref: '#/components/schemas/FinDeduction' } }
+    FinTier:
+      type: object
+      required: [upToPct, amount]
+      properties:
+        upToPct: { type: [number, 'null'], description: "students up to this % of the quota; null on the last tier (everything above)" }
+        amount: { type: integer, format: int64, description: per student }
+    FinBonusPart:
+      type: object
+      required: [id, label, basis, teams, quota, mode, tiers]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        basis: { type: string, enum: [own, teams], description: "own: contracts the person signed; teams: every contract of the teams" }
+        teams: { type: array, items: { type: string } }
+        quota: { type: integer, description: students a month (a month's own quota wins) }
+        mode: { type: string, enum: [marginal, flat], description: "marginal: each student at its tier's rate; flat: all at the highest tier reached" }
+        tiers: { type: array, items: { $ref: '#/components/schemas/FinTier' } }
+    FinBonusPlan:
+      type: object
+      required: [currency, parts]
+      properties:
+        currency: { $ref: '#/components/schemas/FinCurrency' }
+        parts: { type: array, items: { $ref: '#/components/schemas/FinBonusPart' } }
+    FinRuleVersion:
+      type: object
+      required: [id, effectiveMonth, rule, note, createdBy, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        effectiveMonth: { type: string, description: YYYY-MM }
+        rule: { $ref: '#/components/schemas/FinPayRule' }
+        note: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+    FinPlanVersion:
+      type: object
+      required: [id, effectiveMonth, plan, note, createdBy, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        effectiveMonth: { type: string, description: YYYY-MM }
+        plan: { $ref: '#/components/schemas/FinBonusPlan' }
+        note: { type: string }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+    FinEmployee:
+      type: object
+      required: [id, accountId, name, branch, position, teams, bitrixUserId, active, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        accountId: { type: [string, 'null'], format: uuid }
+        name: { type: string }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        position: { type: string }
+        teams: { type: array, items: { type: string } }
+        bitrixUserId: { type: [integer, 'null'], format: int64 }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        rule: { $ref: '#/components/schemas/FinRuleVersion' }
+        plan: { $ref: '#/components/schemas/FinPlanVersion' }
+    FinTimesheet:
+      type: object
+      required: [regularHours, overtimeHours, lateMinutes, lateCount, absentDays, otherAdditions, otherDeductions, note]
+      properties:
+        regularHours: { type: number }
+        overtimeHours: { type: number }
+        lateMinutes: { type: integer }
+        lateCount: { type: integer }
+        absentDays: { type: number }
+        otherAdditions: { type: integer, format: int64 }
+        otherDeductions: { type: integer, format: int64 }
+        note: { type: string }
+    FinTimesheetRow:
+      allOf:
+        - $ref: '#/components/schemas/FinTimesheet'
+        - type: object
+          required: [employeeId]
+          properties:
+            employeeId: { type: string, format: uuid }
+            updatedBy: { type: [string, 'null'] }
+            updatedAt: { type: [string, 'null'], format: date-time }
+    FinTierLine:
+      type: object
+      required: [upToPct, amount, students, subtotal]
+      properties:
+        upToPct: { type: [number, 'null'] }
+        amount: { type: integer, format: int64 }
+        students: { type: integer }
+        subtotal: { type: integer, format: int64 }
+    FinPartResult:
+      type: object
+      required: [partId, label, basis, teams, quota, students, contractIds, amount, tiers]
+      properties:
+        partId: { type: string }
+        label: { type: string }
+        basis: { type: string }
+        teams: { type: array, items: { type: string } }
+        quota: { type: integer }
+        students: { type: integer }
+        contractIds: { type: array, items: { type: integer, format: int64 } }
+        amount: { type: integer, format: int64 }
+        tiers: { type: array, items: { $ref: '#/components/schemas/FinTierLine' } }
+    FinReversalLine:
+      type: object
+      description: Bonus taken back this month because contracts of an earlier month were cancelled this month (that month's tiers run again)
+      required: [month, partId, label, cancelled, paidFor, stillValid, amount, explanation]
+      properties:
+        month: { type: string }
+        partId: { type: string }
+        label: { type: string }
+        cancelled: { type: array, items: { type: integer, format: int64 } }
+        paidFor: { type: integer }
+        stillValid: { type: integer }
+        amount: { type: integer, format: int64, description: ≤ 0 }
+        explanation: { type: string }
+    FinPayLine:
+      type: object
+      required: [employeeId, name, position, currency, timesheet, base, overtime, bonus, reversal, additions, latePenalty, absencePenalty, otherDeductions, gross, deductions, net, bonusParts, reversals, payRuleId, bonusPlanId, rule, plan, warnings]
+      properties:
+        employeeId: { type: string, format: uuid }
+        name: { type: string }
+        position: { type: string }
+        currency: { type: string }
+        timesheet: { $ref: '#/components/schemas/FinTimesheet' }
+        base: { type: integer, format: int64 }
+        overtime: { type: integer, format: int64 }
+        bonus: { type: integer, format: int64 }
+        reversal: { type: integer, format: int64 }
+        additions: { type: integer, format: int64 }
+        latePenalty: { type: integer, format: int64 }
+        absencePenalty: { type: integer, format: int64 }
+        otherDeductions: { type: integer, format: int64 }
+        gross: { type: integer, format: int64 }
+        deductions: { type: array, items: { type: object, required: [name, amount], properties: { name: { type: string }, amount: { type: integer, format: int64 } } } }
+        net: { type: integer, format: int64 }
+        bonusParts: { type: array, items: { $ref: '#/components/schemas/FinPartResult' } }
+        reversals: { type: array, items: { $ref: '#/components/schemas/FinReversalLine' } }
+        payRuleId: { type: integer, format: int64 }
+        bonusPlanId: { type: integer, format: int64 }
+        rule: { oneOf: [{ $ref: '#/components/schemas/FinPayRule' }, { type: 'null' }] }
+        plan: { oneOf: [{ $ref: '#/components/schemas/FinBonusPlan' }, { type: 'null' }] }
+        warnings: { type: array, items: { type: string, description: "no_pay_rule | no_hours | bonus_currency_differs | negative_gross" } }
+    FinTotal:
+      type: object
+      required: [currency, people, gross, bonus, reversal, deducted, net]
+      properties:
+        currency: { type: string }
+        people: { type: integer }
+        gross: { type: integer, format: int64 }
+        bonus: { type: integer, format: int64 }
+        reversal: { type: integer, format: int64 }
+        deducted: { type: integer, format: int64 }
+        net: { type: integer, format: int64 }
+    FinRun:
+      type: object
+      required: [branch, month, status, lines, totals, calculatedBy, calculatedAt, approvedBy, approvedAt, paidBy, paidAt]
+      properties:
+        id: { type: integer, format: int64 }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        month: { type: string, description: YYYY-MM }
+        status: { type: string, enum: [none, draft, approved, paid] }
+        lines: { type: array, items: { $ref: '#/components/schemas/FinPayLine' } }
+        totals: { type: array, items: { $ref: '#/components/schemas/FinTotal' } }
+        calculatedBy: { type: [string, 'null'] }
+        calculatedAt: { type: [string, 'null'], format: date-time }
+        approvedBy: { type: [string, 'null'] }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        paidBy: { type: [string, 'null'] }
+        paidAt: { type: [string, 'null'], format: date-time }
+    FinRunAnswer:
+      type: object
+      required: [run, names, lockedThrough, contracts, can]
+      properties:
+        run: { $ref: '#/components/schemas/FinRun' }
+        names: { type: object, additionalProperties: { type: string } }
+        lockedThrough: { type: [string, 'null'], description: newest approved month of the branch }
+        contracts:
+          type: object
+          additionalProperties:
+            type: object
+            required: [title, team, signedAt, cancelledAt]
+            properties: { title: { type: string }, team: { type: string }, signedAt: { type: string, format: date-time }, cancelledAt: { type: [string, 'null'], format: date-time } }
+        can:
+          type: object
+          required: [calculate, approve, paid, reopen]
+          properties: { calculate: { type: boolean }, approve: { type: boolean }, paid: { type: boolean }, reopen: { type: boolean } }
+    FinContract:
+      type: object
+      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, note]
+      properties:
+        id: { type: integer, format: int64 }
+        source: { type: string, enum: [bitrix, manual] }
+        bitrixDealId: { type: [integer, 'null'], format: int64 }
+        categoryId: { type: [integer, 'null'] }
+        team: { type: string }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        title: { type: string }
+        bitrixUserId: { type: [integer, 'null'], format: int64 }
+        employeeId: { type: [string, 'null'], description: set by hand; overrides the Bitrix24 user }
+        creditedTo: { type: [string, 'null'], description: the employee the bonus goes to }
+        creditedName: { type: string }
+        amount: { type: number }
+        currency: { type: string }
+        signedAt: { type: string, format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancelReason: { type: string }
+        excluded: { type: boolean }
+        note: { type: string }
+    FinBudgetRequest:
+      type: object
+      required: [id, branch, team, category, title, description, vendor, amount, currency, neededBy, status, requestedBy, requesterName, paidAmount, paidOn, createdAt, updatedAt, can]
+      properties:
+        id: { type: integer, format: int64 }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        team: { type: string }
+        category: { type: string }
+        title: { type: string }
+        description: { type: string }
+        vendor: { type: string }
+        amount: { type: number }
+        currency: { $ref: '#/components/schemas/FinCurrency' }
+        neededBy: { type: [string, 'null'], format: date }
+        status: { type: string, enum: [pending, approved, paid, rejected, withdrawn] }
+        requestedBy: { type: string, format: uuid }
+        requesterName: { type: string }
+        paidAmount: { type: [number, 'null'] }
+        paidOn: { type: [string, 'null'], format: date }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        events:
+          type: array
+          items:
+            type: object
+            required: [action, note, actorId, actorName, at]
+            properties: { action: { type: string }, note: { type: string }, actorId: { type: [string, 'null'] }, actorName: { type: string }, at: { type: string, format: date-time } }
+        can: { type: array, items: { type: string, enum: [approve, reject, pay, withdraw, comment] }, description: what the caller may do now }
+    FinBudgetInput:
+      type: object
+      required: [category, title, amount, currency]
+      properties:
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        team: { type: string }
+        category: { type: string }
+        title: { type: string }
+        description: { type: string }
+        vendor: { type: string }
+        amount: { type: number }
+        currency: { $ref: '#/components/schemas/FinCurrency' }
+        neededBy: { type: string, format: date }
+    FinLedgerRow:
+      type: object
+      required: [id, branch, team, onDate, direction, category, amount, currency, description, createdBy, createdAt, voidedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        team: { type: string }
+        onDate: { type: string, format: date }
+        direction: { type: string, enum: [income, expense] }
+        category: { type: string }
+        amount: { type: number }
+        currency: { $ref: '#/components/schemas/FinCurrency' }
+        description: { type: string }
+        createdBy: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        voidedAt: { type: [string, 'null'], format: date-time }
+    FinReportRow:
+      type: object
+      required: [date, branch, team, direction, category, description, amount, currency, source, ref]
+      properties:
+        date: { type: string, format: date }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        team: { type: string }
+        direction: { type: string, enum: [income, expense] }
+        category: { type: string }
+        description: { type: string }
+        amount: { type: number }
+        currency: { type: string }
+        source: { type: string, enum: [contract, budget, payroll, manual] }
+        ref: { type: string }
+    FinSummary:
+      type: object
+      required: [currency, income, expense, net, byCategory]
+      properties:
+        currency: { type: string }
+        income: { type: number }
+        expense: { type: number }
+        net: { type: number }
+        byCategory: { type: object, additionalProperties: { type: number }, description: "direction:category → total" }
 paths:
   /v1/auth/signup:
     post:
@@ -2173,3 +2529,275 @@ paths:
       responses:
         '200': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPost' } } } }
         '404': { description: no such post }
+  /admin/v1/finance/me:
+    get:
+      summary: What the caller may do in Санхүү (accountant, approver, director, manager) and the category lists
+      tags: [admin, finance]
+      responses:
+        '200': { description: Me, content: { application/json: { schema: { $ref: '#/components/schemas/FinMe' } } } }
+  /admin/v1/finance/inbox:
+    get:
+      summary: What is waiting on the caller (budget requests to approve or pay, payrolls to approve, their own open requests)
+      tags: [admin, finance]
+      responses:
+        '200': { description: Counts, content: { application/json: { schema: { $ref: '#/components/schemas/FinInbox' } } } }
+  /admin/v1/finance/people:
+    get:
+      summary: Active staff, for choosing approvers and linking employees to an account (accountants, admins)
+      tags: [admin, finance]
+      responses:
+        '200': { description: People, content: { application/json: { schema: { type: object, required: [people], properties: { people: { type: array, items: { type: object } } } } } } }
+  /admin/v1/finance/settings:
+    get:
+      summary: Who approves budgets and payroll per branch, and the categories
+      tags: [admin, finance]
+      responses:
+        '200': { description: Settings, content: { application/json: { schema: { type: object, required: [settings, names], properties: { settings: { $ref: '#/components/schemas/FinSettings' }, names: { type: object, additionalProperties: { type: string } } } } } } }
+    put:
+      summary: Change them (admin). Logged with before and after.
+      tags: [admin, finance]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FinSettings' } } } }
+      responses:
+        '200': { description: Saved }
+        '403': { description: not an admin }
+  /admin/v1/finance/employees:
+    get:
+      summary: People the company pays, in the branches the caller sees, with the pay rule and bonus plan in force that month
+      tags: [admin, finance]
+      parameters:
+        - { name: branch, in: query, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: query, description: YYYY-MM (default this month), schema: { type: string } }
+      responses:
+        '200': { description: Employees, content: { application/json: { schema: { type: object, required: [employees, month], properties: { employees: { type: array, items: { $ref: '#/components/schemas/FinEmployee' } }, month: { type: string } } } } } }
+    post:
+      summary: Add someone (the branch's accountant)
+      tags: [admin, finance]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, branch], properties: { name: { type: string }, branch: { $ref: '#/components/schemas/FinBranch' }, position: { type: string }, teams: { type: array, items: { type: string } }, bitrixUserId: { type: [integer, 'null'] }, accountId: { type: [string, 'null'] } } } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/FinEmployee' } } } }
+        '409': { description: taken (another person has that Bitrix24 user or account) }
+  /admin/v1/finance/employees/import-staff:
+    post:
+      summary: One employee for each active dashboard user who has none (name, teams, Bitrix24 user)
+      tags: [admin, finance]
+      responses:
+        '200': { description: Added, content: { application/json: { schema: { type: object, required: [added], properties: { added: { type: integer } } } } } }
+  /admin/v1/finance/employees/{id}:
+    patch:
+      summary: Change name, branch, position, teams, Bitrix24 user, account or active
+      tags: [admin, finance]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/FinEmployee' } } } }
+  /admin/v1/finance/employees/{id}/rules:
+    get:
+      summary: Every pay rule and bonus plan version (newest first, who set it) and the monthly quotas
+      tags: [admin, finance]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Versions, content: { application/json: { schema: { type: object, required: [employee, payRules, bonusPlans, quotas, names], properties: { employee: { $ref: '#/components/schemas/FinEmployee' }, payRules: { type: array, items: { $ref: '#/components/schemas/FinRuleVersion' } }, bonusPlans: { type: array, items: { $ref: '#/components/schemas/FinPlanVersion' } }, quotas: { type: array, items: { type: object, required: [month, partId, quota], properties: { month: { type: string }, partId: { type: string }, quota: { type: integer } } } }, names: { type: object, additionalProperties: { type: string } } } } } } }
+  /admin/v1/finance/employees/{id}/pay-rules:
+    post:
+      summary: A new pay rule version from a month on. Months whose payroll is approved can't be changed (409 month_locked).
+      tags: [admin, finance]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [effectiveMonth, rule], properties: { effectiveMonth: { type: string }, rule: { $ref: '#/components/schemas/FinPayRule' }, note: { type: string } } } } } }
+      responses:
+        '201': { description: Added }
+        '409': { description: month_locked }
+  /admin/v1/finance/employees/{id}/bonus-plans:
+    post:
+      summary: A new bonus plan version from a month on (tiers per student, own or teams' contracts)
+      tags: [admin, finance]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [effectiveMonth, plan], properties: { effectiveMonth: { type: string }, plan: { $ref: '#/components/schemas/FinBonusPlan' }, note: { type: string } } } } } }
+      responses:
+        '201': { description: Added }
+        '409': { description: month_locked }
+  /admin/v1/finance/employees/{id}/quotas/{month}:
+    put:
+      summary: "That month's quota per bonus part ({partId: quota}); a part left out uses the plan's quota"
+      tags: [admin, finance]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: month, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: { type: integer } } } } }
+      responses:
+        '200': { description: Saved }
+  /admin/v1/finance/timesheets:
+    get:
+      summary: Hours of a branch's month
+      tags: [admin, finance]
+      parameters:
+        - { name: branch, in: query, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: object, required: [rows, month], properties: { rows: { type: array, items: { $ref: '#/components/schemas/FinTimesheetRow' } }, month: { type: string } } } } } }
+  /admin/v1/finance/timesheets/{month}:
+    put:
+      summary: Save hours (typed in or pasted from the attendance export). Refused once the month is approved.
+      tags: [admin, finance]
+      parameters: [{ name: month, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [rows], properties: { rows: { type: array, items: { $ref: '#/components/schemas/FinTimesheetRow' } } } } } } }
+      responses:
+        '200': { description: Saved }
+        '409': { description: month_locked }
+  /admin/v1/finance/contracts:
+    get:
+      summary: Contracts signed or cancelled in a date range (what bonuses are paid on)
+      tags: [admin, finance]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: team, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Contracts, content: { application/json: { schema: { type: object, required: [contracts, lastSync, feed], properties: { contracts: { type: array, items: { $ref: '#/components/schemas/FinContract' } }, lastSync: { type: [string, 'null'], format: date-time }, feed: { type: boolean } } } } } }
+    post:
+      summary: Add a contract Bitrix24 doesn't show as signed (the branch's accountant)
+      tags: [admin, finance]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [team, title, employeeId, signedOn], properties: { team: { type: string }, title: { type: string }, employeeId: { type: string }, signedOn: { type: string, format: date }, amount: { type: number }, currency: { type: string }, note: { type: string } } } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/FinContract' } } } }
+  /admin/v1/finance/contracts/{id}:
+    patch:
+      summary: Credit it to someone else, leave it out of bonuses, or mark it cancelled (cancelledOn "" undoes). Not inside an approved month.
+      tags: [admin, finance]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { employeeId: { type: string }, excluded: { type: boolean }, note: { type: string }, cancelledOn: { type: string }, cancelReason: { type: string } } } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/FinContract' } } } }
+        '409': { description: month_locked }
+  /admin/v1/finance/contracts/sync:
+    post:
+      summary: "Read Bitrix24: the consultant teams' deals at their success stage (signed, last 13 months), and the held ones now at a failure stage (cancelled; booked in the first open month)"
+      tags: [admin, finance]
+      responses:
+        '200': { description: What changed, content: { application/json: { schema: { type: object, required: [added, cancelled, restored, updated], properties: { added: { type: integer }, cancelled: { type: integer }, restored: { type: integer }, updated: { type: integer } } } } } }
+        '502': { description: bitrix_unavailable }
+  /admin/v1/finance/payroll:
+    get:
+      summary: A branch's payrolls, newest first, without lines
+      tags: [admin, finance]
+      parameters: [{ name: branch, in: query, schema: { $ref: '#/components/schemas/FinBranch' } }]
+      responses:
+        '200': { description: Runs, content: { application/json: { schema: { type: object, required: [runs], properties: { runs: { type: array, items: { $ref: '#/components/schemas/FinRun' } } } } } } }
+  /admin/v1/finance/payroll/{branch}/{month}:
+    get:
+      summary: One month's payroll with its lines (status none when not calculated yet)
+      tags: [admin, finance]
+      parameters:
+        - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
+  /admin/v1/finance/payroll/{branch}/{month}/calculate:
+    post:
+      summary: Refresh contracts from Bitrix24 (when it answers) and work out every line again. Only while a draft.
+      tags: [admin, finance]
+      parameters:
+        - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
+        '409': { description: month_locked }
+  /admin/v1/finance/payroll/{branch}/{month}/approve:
+    post:
+      summary: Approve and lock it (the branch's payroll approver; the director and admins when none is named)
+      tags: [admin, finance]
+      parameters:
+        - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
+        '409': { description: wrong_status }
+  /admin/v1/finance/payroll/{branch}/{month}/paid:
+    post:
+      summary: Mark an approved payroll paid (the branch's accountant)
+      tags: [admin, finance]
+      parameters:
+        - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
+  /admin/v1/finance/payroll/{branch}/{month}/reopen:
+    post:
+      summary: Back to draft (admin, with a reason; not once paid, not when a later month is approved)
+      tags: [admin, finance]
+      parameters:
+        - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string } } } } } }
+      responses:
+        '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
+  /admin/v1/finance/budget:
+    get:
+      summary: Budget requests the caller sees (their own; the whole branch for its approvers, accountants and the director)
+      tags: [admin, finance]
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: branch, in: query, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: mine, in: query, schema: { type: string, enum: ['1'] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Requests, content: { application/json: { schema: { type: object, required: [requests], properties: { requests: { type: array, items: { $ref: '#/components/schemas/FinBudgetRequest' } } } } } } }
+    post:
+      summary: Ask for a budget (team managers). It goes to the branch's approver, then the accountant.
+      tags: [admin, finance]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FinBudgetInput' } } } }
+      responses:
+        '201': { description: Sent, content: { application/json: { schema: { $ref: '#/components/schemas/FinBudgetRequest' } } } }
+        '403': { description: not a manager }
+  /admin/v1/finance/budget/{id}:
+    get:
+      summary: One request with its history
+      tags: [admin, finance]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/FinBudgetRequest' } } } }
+  /admin/v1/finance/budget/{id}/{action}:
+    post:
+      summary: "approve | reject (approver; nobody approves their own) · pay | reject (accountant, after approval) · withdraw (requester) · comment. reject and comment need a note."
+      tags: [admin, finance]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [approve, reject, pay, withdraw, comment] } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, paidAmount: { type: number }, paidOn: { type: string, format: date } } } } } }
+      responses:
+        '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/FinBudgetRequest' } } } }
+        '409': { description: not_allowed_now or changed }
+  /admin/v1/finance/ledger:
+    get:
+      summary: Hand-kept income and expenses
+      tags: [admin, finance]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: branch, in: query, schema: { $ref: '#/components/schemas/FinBranch' } }
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: object, required: [rows], properties: { rows: { type: array, items: { $ref: '#/components/schemas/FinLedgerRow' } } } } } } }
+    post:
+      summary: Add one (the branch's accountant)
+      tags: [admin, finance]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FinLedgerRow' } } } }
+      responses:
+        '201': { description: Added }
+  /admin/v1/finance/ledger/{id}/void:
+    post:
+      summary: Void a row (never deleted; left out of reports)
+      tags: [admin, finance]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Voided }
+  /admin/v1/finance/reports/income-expense:
+    get:
+      summary: "Income and expense rows from contracts (income), paid budget requests, approved payrolls and the ledger, with totals per currency"
+      tags: [admin, finance]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: branch, in: query, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: team, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: object, required: [rows, from, to, summary], properties: { rows: { type: array, items: { $ref: '#/components/schemas/FinReportRow' } }, from: { type: string }, to: { type: string }, summary: { type: array, items: { $ref: '#/components/schemas/FinSummary' } } } } } } }

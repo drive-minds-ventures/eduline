@@ -28,6 +28,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/devtools"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/documents"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/finance"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/groups"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/guardians"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/journey"
@@ -62,6 +63,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	crmMod := crm.New(d)
 	chatMod := chat.New(d, notif)
 	crmMod.SetChat(chatMod) // consultants answer the app chat from the student card
+	fin := finance.New(d)
+	fin.SetFeed(crmMod) // bonuses are paid on the contracts Bitrix24 shows as signed
 
 	mods := []module{
 		authMod,
@@ -78,6 +81,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		contracts.New(d),
 		staff.New(d),
 		crmMod, // the staff dashboard's Bitrix24 side, under /admin/v1/crm
+		fin,    // the staff dashboard's accounting, under /admin/v1/finance
 		dev,    // registers nothing unless DEV_TOOLS_ENABLED
 	}
 

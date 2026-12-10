@@ -22,6 +22,7 @@ const APP_ADMIN: [RegExp, string][] = [
   [/^\/api\/app\/students\?(.*)$/, '/admin/v1/students?$1'],
   [/^\/api\/app\//, '/admin/v1/'], // posts, announcements, groups, packages, schools, students/{id}/relink
   [/^\/api\/admin\/staff/, '/admin/v1/staff'],
+  [/^\/api\/finance\//, '/admin/v1/finance/'], // Санхүү: payroll, bonuses, budget requests, reports
   [/^\/api\//, '/admin/v1/crm/'],
 ];
 

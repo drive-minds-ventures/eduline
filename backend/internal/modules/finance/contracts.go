@@ -1,0 +1,408 @@
+package finance
+
+// The contracts bonuses are paid on. Most come from Bitrix24 (sync): a deal at its pipeline's success stage is a
+// signed contract, in the month it moved there, credited to the deal's responsible person; a deal we hold as signed
+// that later sits at a failure stage is cancelled, in the month it moved there. The accountant can add one by hand,
+// credit it to someone else, leave it out of bonuses, or mark it cancelled; each change is logged.
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+type ContractRow struct {
+	ID           int64      `json:"id"`
+	Source       string     `json:"source"`
+	BitrixDealID *int64     `json:"bitrixDealId"`
+	CategoryID   *int       `json:"categoryId"`
+	Team         string     `json:"team"`
+	Branch       string     `json:"branch"`
+	Title        string     `json:"title"`
+	BitrixUserID *int64     `json:"bitrixUserId"`
+	EmployeeID   *string    `json:"employeeId"` // set by hand
+	CreditedTo   *string    `json:"creditedTo"` // who the bonus goes to (EmployeeID, else the Bitrix24 user's employee)
+	CreditedName string     `json:"creditedName"`
+	Amount       float64    `json:"amount"`
+	Currency     string     `json:"currency"`
+	SignedAt     time.Time  `json:"signedAt"`
+	CancelledAt  *time.Time `json:"cancelledAt"`
+	CancelReason string     `json:"cancelReason"`
+	Excluded     bool       `json:"excluded"`
+	Note         string     `json:"note"`
+}
+
+const contractSelect = `
+	select c.id, c.source, c.bitrix_deal_id, c.category_id, c.team, c.title, c.bitrix_user_id, c.employee_id::text,
+	       coalesce(c.employee_id, e.id)::text, coalesce(ce.name, e.name, ''),
+	       c.amount::float8, c.currency, c.signed_at, c.cancelled_at, c.cancel_reason, c.excluded, c.note
+	from app.fin_contracts c
+	left join app.fin_employees e on c.employee_id is null and e.bitrix_user_id = c.bitrix_user_id
+	left join app.fin_employees ce on ce.id = c.employee_id`
+
+func scanContract(row pgx.Row) (ContractRow, error) {
+	var c ContractRow
+	err := row.Scan(&c.ID, &c.Source, &c.BitrixDealID, &c.CategoryID, &c.Team, &c.Title, &c.BitrixUserID, &c.EmployeeID,
+		&c.CreditedTo, &c.CreditedName, &c.Amount, &c.Currency, &c.SignedAt, &c.CancelledAt, &c.CancelReason, &c.Excluded, &c.Note)
+	c.Branch = BranchOfTeam(c.Team)
+	return c, err
+}
+
+func (m *Module) contracts(ctx context.Context, where string, args ...any) ([]ContractRow, error) {
+	rows, err := m.d.DB.Query(ctx, contractSelect+" where "+where+" order by c.signed_at desc, c.id desc", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ContractRow{}
+	for rows.Next() {
+		c, err := scanContract(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// GET /finance/contracts?from=YYYY-MM-DD&to=YYYY-MM-DD (signed or cancelled in [from, to]), team=
+func (m *Module) listContracts(w http.ResponseWriter, r *http.Request) error {
+	a := accessFrom(r.Context())
+	if !a.anyFinance() {
+		return httpx.ErrForbidden
+	}
+	q := r.URL.Query()
+	to := m.now()
+	from := to.AddDate(0, -3, 0)
+	var err error
+	if s := q.Get("from"); s != "" {
+		if from, err = parseDate(s); err != nil {
+			return err
+		}
+	}
+	if s := q.Get("to"); s != "" {
+		if to, err = parseDate(s); err != nil {
+			return err
+		}
+		to = to.AddDate(0, 0, 1)
+	}
+	list, err := m.contracts(r.Context(), `(c.signed_at >= $1 and c.signed_at < $2) or (c.cancelled_at >= $1 and c.cancelled_at < $2)`, from, to)
+	if err != nil {
+		return err
+	}
+	out := []ContractRow{}
+	team := q.Get("team")
+	for _, c := range list {
+		if a.seesBranch(c.Branch) && (team == "" || c.Team == team) {
+			out = append(out, c)
+		}
+	}
+	var last *time.Time
+	if err := m.d.DB.QueryRow(r.Context(), `select max(synced_at) from app.fin_contracts`).Scan(&last); err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"contracts": out, "lastSync": last, "feed": m.feed != nil})
+}
+
+type contractIn struct {
+	Team         string   `json:"team"`
+	Title        string   `json:"title"`
+	EmployeeID   *string  `json:"employeeId"`
+	Amount       *float64 `json:"amount"`
+	Currency     string   `json:"currency"`
+	SignedOn     string   `json:"signedOn"` // YYYY-MM-DD
+	CancelledOn  *string  `json:"cancelledOn"`
+	CancelReason *string  `json:"cancelReason"`
+	Excluded     *bool    `json:"excluded"`
+	Note         *string  `json:"note"`
+}
+
+// dayIn: noon on that day in the branch's zone (so it lands in the right month whatever the zone).
+func dayIn(s, branch string) (time.Time, error) {
+	d, err := parseDate(s)
+	if err != nil {
+		return d, err
+	}
+	return time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, Zone(branch)), nil
+}
+
+// POST /finance/contracts: a contract Bitrix24 doesn't have (or doesn't show as signed).
+func (m *Module) addContract(w http.ResponseWriter, r *http.Request) error {
+	a := accessFrom(r.Context())
+	var in contractIn
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.Team == "" || textIn(in.Title, 200) == "" || in.EmployeeID == nil {
+		return httpx.BadRequest("team, student and who signed are needed")
+	}
+	branch := BranchOfTeam(in.Team)
+	if !a.keepsBooks(branch) {
+		return httpx.ErrForbidden
+	}
+	signed, err := dayIn(in.SignedOn, branch)
+	if err != nil {
+		return err
+	}
+	if _, err := m.employee(r.Context(), *in.EmployeeID); err != nil {
+		return err
+	}
+	amount := 0.0
+	if in.Amount != nil && *in.Amount > 0 {
+		if amount, err = money(*in.Amount); err != nil {
+			return err
+		}
+	}
+	var id int64
+	err = m.inTx(r.Context(), func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `
+			insert into app.fin_contracts (source, team, title, employee_id, amount, currency, signed_at, note)
+			values ('manual', $1, $2, $3::uuid, $4, $5, $6, $7) returning id`,
+			textIn(in.Team, 30), textIn(in.Title, 200), *in.EmployeeID, amount, textIn(in.Currency, 3), signed, textIn(deref(in.Note), 500)).Scan(&id); err != nil {
+			return err
+		}
+		return audit.Log(r.Context(), tx, a.AccountID, "finance.contract.add", target("contract", id), in)
+	})
+	if err != nil {
+		return err
+	}
+	rows, err := m.contracts(r.Context(), "c.id = $1", id)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	return httpx.JSON(w, http.StatusCreated, rows[0])
+}
+
+// PATCH /finance/contracts/{id} {employeeId?, excluded?, note?, cancelledOn?, cancelReason?}
+// cancelledOn "" un-cancels. Signed and cancelled dates inside an approved payroll can't move.
+func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
+	a := accessFrom(r.Context())
+	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	rows, err := m.contracts(r.Context(), "c.id = $1", id)
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return httpx.ErrNotFound
+	}
+	c := rows[0]
+	if !a.keepsBooks(c.Branch) {
+		return httpx.ErrForbidden
+	}
+	var in contractIn
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	before := c
+	ctx := r.Context()
+	if in.EmployeeID != nil || in.Excluded != nil {
+		// Who gets the bonus, and whether it counts, are settled once the signing month's payroll is approved.
+		if err := m.checkPayrollOpen(ctx, c.Branch, monthOf(c.SignedAt, c.Branch)); err != nil {
+			return err
+		}
+	}
+	if in.EmployeeID != nil {
+		if *in.EmployeeID == "" {
+			c.EmployeeID = nil
+		} else {
+			if _, err := m.employee(ctx, *in.EmployeeID); err != nil {
+				return err
+			}
+			c.EmployeeID = in.EmployeeID
+		}
+	}
+	if in.Excluded != nil {
+		c.Excluded = *in.Excluded
+	}
+	if in.Note != nil {
+		c.Note = textIn(*in.Note, 500)
+	}
+	if in.CancelledOn != nil {
+		if c.CancelledAt != nil {
+			if err := m.checkPayrollOpen(ctx, c.Branch, monthOf(*c.CancelledAt, c.Branch)); err != nil {
+				return err
+			}
+		}
+		if *in.CancelledOn == "" {
+			c.CancelledAt, c.CancelReason = nil, ""
+		} else {
+			t, err := dayIn(*in.CancelledOn, c.Branch)
+			if err != nil {
+				return err
+			}
+			if t.Before(c.SignedAt) {
+				return httpx.BadRequest("a contract can't be cancelled before it was signed")
+			}
+			if err := m.checkPayrollOpen(ctx, c.Branch, monthOf(t, c.Branch)); err != nil {
+				return err
+			}
+			c.CancelledAt = &t
+			c.CancelReason = textIn(deref(in.CancelReason), 300)
+		}
+	}
+	err = m.inTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `update app.fin_contracts set employee_id = $2::uuid, excluded = $3, note = $4, cancelled_at = $5, cancel_reason = $6 where id = $1`,
+			c.ID, c.EmployeeID, c.Excluded, c.Note, c.CancelledAt, c.CancelReason); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, a.AccountID, "finance.contract.update", target("contract", c.ID), map[string]any{"before": before, "change": in})
+	})
+	if err != nil {
+		return err
+	}
+	rows, err = m.contracts(ctx, "c.id = $1", id)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	return httpx.OK(w, rows[0])
+}
+
+// monthOf: the first of the month t falls in, in the branch's zone, as a plain date.
+func monthOf(t time.Time, branch string) time.Time {
+	l := t.In(Zone(branch))
+	return time.Date(l.Year(), l.Month(), 1, 0, 0, 0, 0, time.UTC)
+}
+
+// SyncResult says what a sync changed.
+type SyncResult struct {
+	Added     int    `json:"added"`
+	Cancelled int    `json:"cancelled"`
+	Restored  int    `json:"restored"`
+	Updated   int    `json:"updated"`
+	Error     string `json:"error,omitempty"`
+}
+
+// POST /finance/contracts/sync
+func (m *Module) syncContracts(w http.ResponseWriter, r *http.Request) error {
+	a := accessFrom(r.Context())
+	if !a.Admin && len(a.Accountant) == 0 {
+		return httpx.ErrForbidden
+	}
+	res, err := m.sync(r.Context(), a.AccountID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, res)
+}
+
+// sync reads the last 13 months of signed contracts from Bitrix24, and checks every one we hold as signed.
+// A cancellation that would land in an already approved payroll month is booked on the first day of the next open
+// month instead, so approved months never change.
+func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
+	var res SyncResult
+	if m.feed == nil {
+		return res, httpx.NewError(http.StatusServiceUnavailable, "no_feed", "Bitrix24 is not connected.")
+	}
+	since := m.now().AddDate(0, -13, 0)
+	open := []int64{}
+	rows, err := m.d.DB.Query(ctx, `select bitrix_deal_id from app.fin_contracts where source = 'bitrix' and bitrix_deal_id is not null and cancelled_at is null`)
+	if err != nil {
+		return res, err
+	}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return res, err
+		}
+		open = append(open, id)
+	}
+	rows.Close()
+	deals, err := m.feed.ContractDeals(ctx, since, open)
+	if err != nil {
+		return res, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "Bitrix24 didn't answer: "+err.Error())
+	}
+	err = m.inTx(ctx, func(tx pgx.Tx) error {
+		for _, d := range deals {
+			branch := BranchOfTeam(d.Team)
+			var id int64
+			var cancelled *time.Time
+			err := tx.QueryRow(ctx, `select id, cancelled_at from app.fin_contracts where bitrix_deal_id = $1`, d.DealID).Scan(&id, &cancelled)
+			exists := err == nil
+			if err != nil && !db.IsNoRows(err) {
+				return err
+			}
+			switch d.State {
+			case "signed":
+				if !exists {
+					if err := tx.QueryRow(ctx, `
+						insert into app.fin_contracts (source, bitrix_deal_id, category_id, team, title, bitrix_user_id, amount, currency, signed_at, synced_at)
+						values ('bitrix', $1, $2, $3, $4, $5, $6, $7, $8, now()) returning id`,
+						d.DealID, d.CategoryID, d.Team, textIn(d.Title, 200), nilZero(d.AssignedTo), d.Amount, d.Currency, d.At).Scan(&id); err != nil {
+						return err
+					}
+					res.Added++
+					if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": "signed", "at": d.At}); err != nil {
+						return err
+					}
+					continue
+				}
+				if cancelled != nil {
+					// Back at the success stage after being cancelled (a stage moved by mistake): count it again, unless
+					// the cancellation is already inside an approved payroll.
+					if m.checkPayrollOpen(ctx, branch, monthOf(*cancelled, branch)) == nil {
+						if _, err := tx.Exec(ctx, `update app.fin_contracts set cancelled_at = null, cancel_reason = '', synced_at = now() where id = $1`, id); err != nil {
+							return err
+						}
+						res.Restored++
+						if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": "restored"}); err != nil {
+							return err
+						}
+						continue
+					}
+				}
+				if _, err := tx.Exec(ctx, `update app.fin_contracts set title = $2, amount = $3, currency = $4, synced_at = now() where id = $1`,
+					id, textIn(d.Title, 200), d.Amount, d.Currency); err != nil {
+					return err
+				}
+				res.Updated++
+			case "cancelled":
+				if !exists || cancelled != nil {
+					continue
+				}
+				at, err := m.firstOpenMoment(ctx, branch, d.At)
+				if err != nil {
+					return err
+				}
+				if _, err := tx.Exec(ctx, `update app.fin_contracts set cancelled_at = $2, cancel_reason = $3, synced_at = now() where id = $1`,
+					id, at, textIn("Bitrix24: "+d.StageName, 300)); err != nil {
+					return err
+				}
+				res.Cancelled++
+				if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": "cancelled", "at": at, "stage": d.StageName}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	return res, err
+}
+
+// firstOpenMoment moves t past the newest approved payroll month of the branch, if it falls in or before it.
+func (m *Module) firstOpenMoment(ctx context.Context, branch string, t time.Time) (time.Time, error) {
+	locked, err := m.lockedThrough(ctx, branch)
+	if err != nil || locked == nil {
+		return t, err
+	}
+	if monthOf(t, branch).After(*locked) {
+		return t, nil
+	}
+	next := locked.AddDate(0, 1, 0)
+	return time.Date(next.Year(), next.Month(), 1, 12, 0, 0, 0, Zone(branch)), nil
+}
+
+func nilZero(n int64) *int64 {
+	if n == 0 {
+		return nil
+	}
+	return &n
+}

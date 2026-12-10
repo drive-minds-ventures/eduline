@@ -11,6 +11,8 @@ describe('goPath', () => {
     ['/api/flow/deal/5/fee-paid', '/admin/v1/crm/flow/deal/5/fee-paid'],
     ['/api/admin/view-as', '/admin/v1/crm/admin/view-as'],
     ['/api/admin/staff', '/admin/v1/staff'],
+    ['/api/finance/payroll/kr/2026-11/calculate', '/admin/v1/finance/payroll/kr/2026-11/calculate'],
+    ['/api/finance/budget?mine=1', '/admin/v1/finance/budget?mine=1'],
     ['/api/test/records', '/admin/v1/crm/test/records'],
     ['/api/bitrix/disconnect', '/admin/v1/crm/bitrix/disconnect'],
     ['/api/app/access', '/admin/v1/crm/app/access'],

@@ -2040,3 +2040,66 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
   .xrow-more { padding-left: 18px; }
   .xfold-hint { display: none; }
 }
+
+/* ───────────── Санхүү (finance) ───────────── */
+.grow { flex: 1; }
+.nav-count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.table-wrap { overflow-x: auto; }
+.fin .tabs-nav { margin-bottom: 12px; }
+.fin-todo { display: grid; gap: 10px; }
+.fin-todo-item { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); font: inherit; font-size: 15px; font-weight: 560; color: var(--text); text-align: left; cursor: pointer; }
+.fin-todo-item > span:nth-child(2) { flex: 1; }
+.fin-todo-item:hover { background: var(--surface-2); }
+.fin-todo-item.tone-warning { border-color: #f1d9a6; background: #fffaf0; }
+.fin-todo-icon { display: inline-flex; width: 38px; height: 38px; border-radius: 10px; align-items: center; justify-content: center; background: var(--brand-50); color: var(--brand); }
+.fin-quick { display: flex; flex-wrap: wrap; gap: 12px; }
+.fin-amount { font-size: 26px; font-weight: 720; display: flex; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; }
+.fin-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin: 0; }
+.fin-dl dt { color: var(--text-3); font-size: 13px; }
+.fin-dl dd { margin: 0; }
+.fin-desc { white-space: pre-wrap; background: var(--surface-2); padding: 12px 14px; border-radius: 10px; margin: 0; }
+.fin-act { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.fin-h3 { font-size: 14px; margin: 4px 0 8px; }
+.fin-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; border-left: 2px solid var(--border); padding-left: 14px; }
+.fin-note { margin-top: 2px; color: var(--text-2); white-space: pre-wrap; }
+.fin-steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0; flex-wrap: wrap; }
+.fin-steps li { padding: 4px 10px; border-radius: 99px; font-size: 12.5px; background: var(--surface-3); color: var(--text-3); }
+.fin-steps li.on { background: var(--brand); color: #fff; }
+.fin-steps li.done { background: var(--brand-50); color: var(--brand); }
+.fin-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.fin-choices .chip { height: 36px; padding: 0 14px; font-size: 14px; }
+.fin-month { display: inline-flex; align-items: center; gap: 4px; }
+.fin-month input { width: 150px; }
+.fin-stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.fin-stepper li { display: flex; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-3); }
+.fin-stepper li b { display: block; color: var(--text-2); font-size: 14px; }
+.fin-stepper li small { display: block; font-size: 12px; line-height: 1.35; margin-top: 2px; }
+.fin-stepper li.on { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; }
+.fin-stepper li.on b { color: var(--brand); }
+.fin-stepper li.done { background: var(--surface-2); }
+.fin-step-n { flex: none; width: 24px; height: 24px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-3); font-size: 12.5px; font-weight: 700; color: var(--text-2); }
+.fin-stepper li.on .fin-step-n { background: var(--brand); color: #fff; }
+.fin-stepper li.done .fin-step-n { background: var(--brand-50); color: var(--brand); }
+@media (max-width: 1000px) { .fin-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fin-neg { color: var(--danger); }
+.fin-hours input { width: 84px; text-align: right; }
+.fin-hours td { padding: 6px 10px; }
+.fin-edited td { background: #fffaf0; }
+.fin-paste summary { cursor: pointer; font-weight: 580; color: var(--brand); }
+.fin-paste textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 12.5px; }
+.fin-break td { padding: 7px 12px; }
+.fin-sum td { font-weight: 700; background: var(--surface-2); }
+.fin-part { border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: grid; gap: 10px; }
+.fin-list { margin: 6px 0 0; padding-left: 18px; }
+.fin-mini td, .fin-mini th { padding: 6px 10px; }
+.fin-mini input, .fin-mini select { width: 100%; min-width: 70px; }
+.fin-inline { display: inline-flex; align-items: center; gap: 6px; }
+.fin-inline input { width: 80px; }
+.fin-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.fin-tile { display: grid; gap: 4px; justify-items: start; padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); font: inherit; text-align: left; cursor: pointer; color: var(--text-2); }
+.fin-tile b { color: var(--text); }
+.fin-tile small { color: var(--text-3); font-size: 12.5px; }
+.fin-tile:hover { background: var(--surface-2); }
+.fin-tile.on { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; background: var(--brand-50); color: var(--brand); }
+.fin-scroll { max-height: 520px; overflow: auto; }
+.fin-void td { text-decoration: line-through; }

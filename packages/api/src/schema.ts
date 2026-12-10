@@ -6333,6 +6333,1383 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/finance/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the caller may do in Санхүү (accountant, approver, director, manager) and the category lists */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Me */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinMe"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is waiting on the caller (budget requests to approve or pay, payrolls to approve, their own open requests) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Counts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinInbox"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active staff, for choosing approvers and linking employees to an account (accountants, admins) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description People */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            people: Record<string, never>[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who approves budgets and payroll per branch, and the categories */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            settings: components["schemas"]["FinSettings"];
+                            names: {
+                                [key: string]: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        /** Change them (admin). Logged with before and after. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FinSettings"];
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not an admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People the company pays, in the branches the caller sees, with the pay rule and bonus plan in force that month */
+        get: {
+            parameters: {
+                query?: {
+                    branch?: components["schemas"]["FinBranch"];
+                    /** @description YYYY-MM (default this month) */
+                    month?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Employees */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            employees: components["schemas"]["FinEmployee"][];
+                            month: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add someone (the branch's accountant) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        branch: components["schemas"]["FinBranch"];
+                        position?: string;
+                        teams?: string[];
+                        bitrixUserId?: number | null;
+                        accountId?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinEmployee"];
+                    };
+                };
+                /** @description taken (another person has that Bitrix24 user or account) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/employees/import-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One employee for each active dashboard user who has none (name, teams, Bitrix24 user) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Added */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            added: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/employees/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change name, branch, position, teams, Bitrix24 user, account or active */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinEmployee"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/finance/employees/{id}/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every pay rule and bonus plan version (newest first, who set it) and the monthly quotas */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Versions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            employee: components["schemas"]["FinEmployee"];
+                            payRules: components["schemas"]["FinRuleVersion"][];
+                            bonusPlans: components["schemas"]["FinPlanVersion"][];
+                            quotas: {
+                                month: string;
+                                partId: string;
+                                quota: number;
+                            }[];
+                            names: {
+                                [key: string]: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/employees/{id}/pay-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new pay rule version from a month on. Months whose payroll is approved can't be changed (409 month_locked). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        effectiveMonth: string;
+                        rule: components["schemas"]["FinPayRule"];
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description month_locked */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/employees/{id}/bonus-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new bonus plan version from a month on (tiers per student, own or teams' contracts) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        effectiveMonth: string;
+                        plan: components["schemas"]["FinBonusPlan"];
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description month_locked */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/employees/{id}/quotas/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** That month's quota per bonus part ({partId: quota}); a part left out uses the plan's quota */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/timesheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hours of a branch's month */
+        get: {
+            parameters: {
+                query: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["FinTimesheetRow"][];
+                            month: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/timesheets/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save hours (typed in or pasted from the attendance export). Refused once the month is approved. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        rows: components["schemas"]["FinTimesheetRow"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description month_locked */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contracts signed or cancelled in a date range (what bonuses are paid on) */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    team?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Contracts */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            contracts: components["schemas"]["FinContract"][];
+                            /** Format: date-time */
+                            lastSync: string | null;
+                            feed: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a contract Bitrix24 doesn't show as signed (the branch's accountant) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        team: string;
+                        title: string;
+                        employeeId: string;
+                        /** Format: date */
+                        signedOn: string;
+                        amount?: number;
+                        currency?: string;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinContract"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/contracts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Credit it to someone else, leave it out of bonuses, or mark it cancelled (cancelledOn "" undoes). Not inside an approved month. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        employeeId?: string;
+                        excluded?: boolean;
+                        note?: string;
+                        cancelledOn?: string;
+                        cancelReason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinContract"];
+                    };
+                };
+                /** @description month_locked */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/finance/contracts/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read Bitrix24: the consultant teams' deals at their success stage (signed, last 13 months), and the held ones now at a failure stage (cancelled; booked in the first open month) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            added: number;
+                            cancelled: number;
+                            restored: number;
+                            updated: number;
+                        };
+                    };
+                };
+                /** @description bitrix_unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/payroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A branch's payrolls, newest first, without lines */
+        get: {
+            parameters: {
+                query?: {
+                    branch?: components["schemas"]["FinBranch"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Runs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            runs: components["schemas"]["FinRun"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/payroll/{branch}/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One month's payroll with its lines (status none when not calculated yet) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payroll */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinRunAnswer"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/payroll/{branch}/{month}/calculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh contracts from Bitrix24 (when it answers) and work out every line again. Only while a draft. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payroll */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinRunAnswer"];
+                    };
+                };
+                /** @description month_locked */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/payroll/{branch}/{month}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve and lock it (the branch's payroll approver; the director and admins when none is named) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payroll */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinRunAnswer"];
+                    };
+                };
+                /** @description wrong_status */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/payroll/{branch}/{month}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an approved payroll paid (the branch's accountant) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payroll */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinRunAnswer"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/payroll/{branch}/{month}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Back to draft (admin, with a reason; not once paid, not when a later month is approved) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        note: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Payroll */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinRunAnswer"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Budget requests the caller sees (their own; the whole branch for its approvers, accountants and the director) */
+        get: {
+            parameters: {
+                query?: {
+                    status?: string;
+                    branch?: components["schemas"]["FinBranch"];
+                    mine?: "1";
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Requests */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            requests: components["schemas"]["FinBudgetRequest"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Ask for a budget (team managers). It goes to the branch's approver, then the accountant. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FinBudgetInput"];
+                };
+            };
+            responses: {
+                /** @description Sent */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinBudgetRequest"];
+                    };
+                };
+                /** @description not a manager */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/budget/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One request with its history */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Request */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinBudgetRequest"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/budget/{id}/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** approve | reject (approver; nobody approves their own) · pay | reject (accountant, after approval) · withdraw (requester) · comment. reject and comment need a note. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                    action: "approve" | "reject" | "pay" | "withdraw" | "comment";
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        note?: string;
+                        paidAmount?: number;
+                        /** Format: date */
+                        paidOn?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Request */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinBudgetRequest"];
+                    };
+                };
+                /** @description not_allowed_now or changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hand-kept income and expenses */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    branch?: components["schemas"]["FinBranch"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["FinLedgerRow"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add one (the branch's accountant) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FinLedgerRow"];
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/ledger/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void a row (never deleted; left out of reports) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Voided */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/reports/income-expense": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Income and expense rows from contracts (income), paid budget requests, approved payrolls and the ledger, with totals per currency */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    branch?: components["schemas"]["FinBranch"];
+                    team?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["FinReportRow"][];
+                            from: string;
+                            to: string;
+                            summary: components["schemas"]["FinSummary"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7169,6 +8546,431 @@ export interface components {
             summary: components["schemas"]["AttendanceSummary"];
             items: components["schemas"]["AttendanceRecord"][];
             nextCursor: string;
+        };
+        /** @enum {string} */
+        FinBranch: "mn" | "kr";
+        /** @enum {string} */
+        FinCurrency: "MNT" | "KRW" | "USD";
+        FinAccess: {
+            /** Format: uuid */
+            accountId: string;
+            name: string;
+            teams: string[];
+            branch: components["schemas"]["FinBranch"];
+            admin: boolean;
+            /** @description team mgmt (the general director) */
+            director: boolean;
+            /** @description dashboard role manager (asks for budgets) */
+            manager: boolean;
+            readOnly: boolean;
+            /** @description branches whose books the person keeps */
+            accountant: components["schemas"]["FinBranch"][];
+            budgetApprover: components["schemas"]["FinBranch"][];
+            payrollApprover: components["schemas"]["FinBranch"][];
+        };
+        FinMe: {
+            access: components["schemas"]["FinAccess"];
+            /** @description branches whose money the person sees */
+            branches: components["schemas"]["FinBranch"][];
+            canRequestBudget: boolean;
+            approversSet: boolean;
+            budgetCategories: string[];
+            incomeCategories: string[];
+            expenseCategories: string[];
+        };
+        FinInbox: {
+            toApprove: number;
+            toPay: number;
+            payrollToApprove: number;
+            myOpen: number;
+        };
+        FinSettings: {
+            approvers: {
+                /** @description branch → account ids */
+                budget: {
+                    [key: string]: string[];
+                };
+                /** @description branch → account ids (empty: the director and admins) */
+                payroll: {
+                    [key: string]: string[];
+                };
+            };
+            budgetCategories: string[];
+            incomeCategories: string[];
+            expenseCategories: string[];
+        };
+        FinDeduction: {
+            name: string;
+            pct: number;
+            /**
+             * @description gross pay, or what is left after the deductions above
+             * @enum {string}
+             */
+            base: "gross" | "remaining";
+            /**
+             * Format: int64
+             * @description most per month
+             */
+            cap: number;
+        };
+        FinPayRule: {
+            currency: components["schemas"]["FinCurrency"];
+            /** Format: int64 */
+            hourlyWage: number;
+            /** Format: int64 */
+            monthlyBase: number;
+            overtimeMultiplier: number;
+            /** Format: int64 */
+            latePerMinute: number;
+            /** Format: int64 */
+            latePerTime: number;
+            /** Format: int64 */
+            absencePerDay: number;
+            deductions: components["schemas"]["FinDeduction"][];
+        };
+        FinTier: {
+            /** @description students up to this % of the quota; null on the last tier (everything above) */
+            upToPct: number | null;
+            /**
+             * Format: int64
+             * @description per student
+             */
+            amount: number;
+        };
+        FinBonusPart: {
+            id: string;
+            label: string;
+            /**
+             * @description own: contracts the person signed; teams: every contract of the teams
+             * @enum {string}
+             */
+            basis: "own" | "teams";
+            teams: string[];
+            /** @description students a month (a month's own quota wins) */
+            quota: number;
+            /**
+             * @description marginal: each student at its tier's rate; flat: all at the highest tier reached
+             * @enum {string}
+             */
+            mode: "marginal" | "flat";
+            tiers: components["schemas"]["FinTier"][];
+        };
+        FinBonusPlan: {
+            currency: components["schemas"]["FinCurrency"];
+            parts: components["schemas"]["FinBonusPart"][];
+        };
+        FinRuleVersion: {
+            /** Format: int64 */
+            id: number;
+            /** @description YYYY-MM */
+            effectiveMonth: string;
+            rule: components["schemas"]["FinPayRule"];
+            note: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FinPlanVersion: {
+            /** Format: int64 */
+            id: number;
+            /** @description YYYY-MM */
+            effectiveMonth: string;
+            plan: components["schemas"]["FinBonusPlan"];
+            note: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FinEmployee: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId: string | null;
+            name: string;
+            branch: components["schemas"]["FinBranch"];
+            position: string;
+            teams: string[];
+            /** Format: int64 */
+            bitrixUserId: number | null;
+            active: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            rule?: components["schemas"]["FinRuleVersion"];
+            plan?: components["schemas"]["FinPlanVersion"];
+        };
+        FinTimesheet: {
+            regularHours: number;
+            overtimeHours: number;
+            lateMinutes: number;
+            lateCount: number;
+            absentDays: number;
+            /** Format: int64 */
+            otherAdditions: number;
+            /** Format: int64 */
+            otherDeductions: number;
+            note: string;
+        };
+        FinTimesheetRow: components["schemas"]["FinTimesheet"] & {
+            /** Format: uuid */
+            employeeId: string;
+            updatedBy?: string | null;
+            /** Format: date-time */
+            updatedAt?: string | null;
+        };
+        FinTierLine: {
+            upToPct: number | null;
+            /** Format: int64 */
+            amount: number;
+            students: number;
+            /** Format: int64 */
+            subtotal: number;
+        };
+        FinPartResult: {
+            partId: string;
+            label: string;
+            basis: string;
+            teams: string[];
+            quota: number;
+            students: number;
+            contractIds: number[];
+            /** Format: int64 */
+            amount: number;
+            tiers: components["schemas"]["FinTierLine"][];
+        };
+        /** @description Bonus taken back this month because contracts of an earlier month were cancelled this month (that month's tiers run again) */
+        FinReversalLine: {
+            month: string;
+            partId: string;
+            label: string;
+            cancelled: number[];
+            paidFor: number;
+            stillValid: number;
+            /**
+             * Format: int64
+             * @description ≤ 0
+             */
+            amount: number;
+            explanation: string;
+        };
+        FinPayLine: {
+            /** Format: uuid */
+            employeeId: string;
+            name: string;
+            position: string;
+            currency: string;
+            timesheet: components["schemas"]["FinTimesheet"];
+            /** Format: int64 */
+            base: number;
+            /** Format: int64 */
+            overtime: number;
+            /** Format: int64 */
+            bonus: number;
+            /** Format: int64 */
+            reversal: number;
+            /** Format: int64 */
+            additions: number;
+            /** Format: int64 */
+            latePenalty: number;
+            /** Format: int64 */
+            absencePenalty: number;
+            /** Format: int64 */
+            otherDeductions: number;
+            /** Format: int64 */
+            gross: number;
+            deductions: {
+                name: string;
+                /** Format: int64 */
+                amount: number;
+            }[];
+            /** Format: int64 */
+            net: number;
+            bonusParts: components["schemas"]["FinPartResult"][];
+            reversals: components["schemas"]["FinReversalLine"][];
+            /** Format: int64 */
+            payRuleId: number;
+            /** Format: int64 */
+            bonusPlanId: number;
+            rule: components["schemas"]["FinPayRule"] | null;
+            plan: components["schemas"]["FinBonusPlan"] | null;
+            warnings: string[];
+        };
+        FinTotal: {
+            currency: string;
+            people: number;
+            /** Format: int64 */
+            gross: number;
+            /** Format: int64 */
+            bonus: number;
+            /** Format: int64 */
+            reversal: number;
+            /** Format: int64 */
+            deducted: number;
+            /** Format: int64 */
+            net: number;
+        };
+        FinRun: {
+            /** Format: int64 */
+            id?: number;
+            branch: components["schemas"]["FinBranch"];
+            /** @description YYYY-MM */
+            month: string;
+            /** @enum {string} */
+            status: "none" | "draft" | "approved" | "paid";
+            lines: components["schemas"]["FinPayLine"][];
+            totals: components["schemas"]["FinTotal"][];
+            calculatedBy: string | null;
+            /** Format: date-time */
+            calculatedAt: string | null;
+            approvedBy: string | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            paidBy: string | null;
+            /** Format: date-time */
+            paidAt: string | null;
+        };
+        FinRunAnswer: {
+            run: components["schemas"]["FinRun"];
+            names: {
+                [key: string]: string;
+            };
+            /** @description newest approved month of the branch */
+            lockedThrough: string | null;
+            contracts: {
+                [key: string]: {
+                    title: string;
+                    team: string;
+                    /** Format: date-time */
+                    signedAt: string;
+                    /** Format: date-time */
+                    cancelledAt: string | null;
+                };
+            };
+            can: {
+                calculate: boolean;
+                approve: boolean;
+                paid: boolean;
+                reopen: boolean;
+            };
+        };
+        FinContract: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            source: "bitrix" | "manual";
+            /** Format: int64 */
+            bitrixDealId: number | null;
+            categoryId: number | null;
+            team: string;
+            branch: components["schemas"]["FinBranch"];
+            title: string;
+            /** Format: int64 */
+            bitrixUserId: number | null;
+            /** @description set by hand; overrides the Bitrix24 user */
+            employeeId: string | null;
+            /** @description the employee the bonus goes to */
+            creditedTo: string | null;
+            creditedName: string;
+            amount: number;
+            currency: string;
+            /** Format: date-time */
+            signedAt: string;
+            /** Format: date-time */
+            cancelledAt: string | null;
+            cancelReason: string;
+            excluded: boolean;
+            note: string;
+        };
+        FinBudgetRequest: {
+            /** Format: int64 */
+            id: number;
+            branch: components["schemas"]["FinBranch"];
+            team: string;
+            category: string;
+            title: string;
+            description: string;
+            vendor: string;
+            amount: number;
+            currency: components["schemas"]["FinCurrency"];
+            /** Format: date */
+            neededBy: string | null;
+            /** @enum {string} */
+            status: "pending" | "approved" | "paid" | "rejected" | "withdrawn";
+            /** Format: uuid */
+            requestedBy: string;
+            requesterName: string;
+            paidAmount: number | null;
+            /** Format: date */
+            paidOn: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            events?: {
+                action: string;
+                note: string;
+                actorId: string | null;
+                actorName: string;
+                /** Format: date-time */
+                at: string;
+            }[];
+            /** @description what the caller may do now */
+            can: ("approve" | "reject" | "pay" | "withdraw" | "comment")[];
+        };
+        FinBudgetInput: {
+            branch?: components["schemas"]["FinBranch"];
+            team?: string;
+            category: string;
+            title: string;
+            description?: string;
+            vendor?: string;
+            amount: number;
+            currency: components["schemas"]["FinCurrency"];
+            /** Format: date */
+            neededBy?: string;
+        };
+        FinLedgerRow: {
+            /** Format: int64 */
+            id: number;
+            branch: components["schemas"]["FinBranch"];
+            team: string;
+            /** Format: date */
+            onDate: string;
+            /** @enum {string} */
+            direction: "income" | "expense";
+            category: string;
+            amount: number;
+            currency: components["schemas"]["FinCurrency"];
+            description: string;
+            createdBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            voidedAt: string | null;
+        };
+        FinReportRow: {
+            /** Format: date */
+            date: string;
+            branch: components["schemas"]["FinBranch"];
+            team: string;
+            /** @enum {string} */
+            direction: "income" | "expense";
+            category: string;
+            description: string;
+            amount: number;
+            currency: string;
+            /** @enum {string} */
+            source: "contract" | "budget" | "payroll" | "manual";
+            ref: string;
+        };
+        FinSummary: {
+            currency: string;
+            income: number;
+            expense: number;
+            net: number;
+            /** @description direction:category → total */
+            byCategory: {
+                [key: string]: number;
+            };
         };
     };
     responses: never;
