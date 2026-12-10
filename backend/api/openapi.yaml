@@ -103,6 +103,59 @@ components:
           properties:
             fromStudent: { type: boolean }
             senderName: { type: [string, 'null'] }
+    ContractSection:
+      type: object
+      required: [heading, paragraphs]
+      properties:
+        heading: { type: string }
+        paragraphs: { type: array, items: { type: string } }
+    Contract:
+      type: object
+      required: [version, draft, hash, title, sections]
+      properties:
+        version: { type: string, description: 'Template version, e.g. draft-2026-12' }
+        draft: { type: boolean, description: 'Not the approved text yet: the app shows a "Төсөл" tag' }
+        hash: { type: string, description: 'SHA-256 of the text; send it back when signing' }
+        title: { type: string }
+        sections: { type: array, items: { $ref: '#/components/schemas/ContractSection' } }
+    ContractState:
+      type: object
+      required: [status, guardianRequired, contract, signature]
+      properties:
+        status: { type: string, enum: [not_ready, ready, signed], description: 'not_ready until the deal reaches stage 4.1 ГЭРЭЭ' }
+        guardianRequired: { type: boolean, description: 'Under 18: a guardian co-signs (not built in the app yet)' }
+        contract: { allOf: [{ $ref: '#/components/schemas/Contract' }], nullable: true, description: 'The text to sign, or the signed snapshot' }
+        signature:
+          type: object
+          nullable: true
+          required: [signerName, signedAt]
+          properties:
+            signerName: { type: string }
+            signedAt: { type: string, format: date-time }
+    ContractSignInput:
+      type: object
+      required: [version, hash, signerName, agreed, signature]
+      properties:
+        version: { type: string }
+        hash: { type: string }
+        signerName: { type: string, minLength: 3, maxLength: 120 }
+        agreed: { type: boolean, enum: [true] }
+        signature:
+          type: object
+          required: [path, width, height]
+          properties:
+            path: { type: string, description: 'SVG path data, absolute M and L commands only (max 60 000 chars)' }
+            width: { type: integer, minimum: 50, maximum: 2000 }
+            height: { type: integer, minimum: 50, maximum: 2000 }
+    SignedContract:
+      allOf:
+        - { $ref: '#/components/schemas/Contract' }
+        - type: object
+          required: [signerName, signedAt, signatureSvg]
+          properties:
+            signerName: { type: string }
+            signedAt: { type: string, format: date-time }
+            signatureSvg: { type: string, description: 'Standalone SVG of the drawn signature' }
     Credentials:
       type: object
       required: [email, password]
@@ -166,6 +219,7 @@ components:
         createdAt: { type: string, format: date-time }
         staffRole: { type: string, enum: [admin, consultant, editor, viewer] }
         isMinor: { type: boolean }
+        demoJourneyStep: { type: [integer, 'null'], minimum: 2, maximum: 5, description: 'Test accounts from seed-demo start at this journey step; null for real students' }
     ApplicationStatus:
       oneOf:
         - type: object
@@ -1212,6 +1266,23 @@ paths:
       tags: [documents]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses: { '204': { description: Deleted }, '404': { description: Not found } }
+  /v1/contract:
+    get:
+      summary: The student's contract (journey step 5) and whether it is signed
+      tags: [contracts]
+      responses:
+        '200': { description: Contract state, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
+        '502': { description: Bitrix24 unavailable }
+  /v1/contract/sign:
+    post:
+      summary: Sign the contract with a typed full name and a drawn signature
+      tags: [contracts]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
+      responses:
+        '200': { description: Signed, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
+        '400': { description: Missing name, agreement or signature }
+        '409': { description: 'already_signed, or contract_changed (reload and read it again)' }
+        '422': { description: 'not_ready: the deal is not at the contract stage' }
   /v1/uploads:
     post:
       summary: Presigned upload URL under the caller's own folder
@@ -2015,6 +2086,20 @@ paths:
         '200': { description: School, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchool' } } } }
         '400': { description: bad name }
         '404': { description: Not found }
+  /admin/v1/students/{id}/contract:
+    get:
+      summary: The student's signed contract with the signature (any staff)
+      tags: [admin, contracts]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Signed copy, content: { application/json: { schema: { $ref: '#/components/schemas/SignedContract' } } } }
+        '404': { description: Not signed }
+  /admin/v1/students/{id}/contract/void:
+    post:
+      summary: Cancel the signature so the student signs again (editor)
+      tags: [admin, contracts]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '204': { description: Voided }, '404': { description: Not signed } }
   /admin/v1/posts:
     get:
       summary: Every post for the editor, most recently changed first (editor)

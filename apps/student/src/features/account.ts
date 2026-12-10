@@ -1,6 +1,7 @@
 import type { GuardianChild, Profile, Tokens } from '@eduline/api';
 
 import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
+import { demoChoice } from '@/data/mock/users';
 import { api, ApiError } from '@/lib/api';
 import { hasSession, setTokens, signOut } from '@/lib/auth';
 
@@ -29,7 +30,16 @@ function monthDay(iso: string) {
   return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** Steps before `step` marked done, all dated with the sign-up day (test accounts skip ahead). */
+function doneDates(step: number, first: string) {
+  const out: Record<number, string> = {};
+  for (let n = 1; n < step; n++) out[n] = first;
+  return out;
+}
+
 function toUser(p: Profile & { group: Group }): User {
+  // Test accounts from seed-demo start at a given step (Profile.demoJourneyStep); everyone else at step 2.
+  const step = p.demoJourneyStep ?? 2;
   return {
     id: p.id,
     firstName: p.firstName,
@@ -41,8 +51,9 @@ function toUser(p: Profile & { group: Group }): User {
     degree: p.degree,
     topik: 'Мэдэхгүй',
     // Step 1 (registration) is done once the group is chosen. Later steps come from Bitrix24 (Module 5).
-    journeyStep: 2,
-    stepDates: { 1: monthDay(p.createdAt) },
+    journeyStep: step,
+    stepDates: doneDates(step, monthDay(p.createdAt)),
+    choice: step >= 3 ? demoChoice(p.group) : undefined,
     unreadMessages: 0,
     unreadNotifications: false,
     account: {

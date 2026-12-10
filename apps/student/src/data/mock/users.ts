@@ -1,4 +1,8 @@
-import type { DemoAccount } from '../types';
+import { universities } from '../universityData';
+import type { Choice, DemoAccount, Group } from '../types';
+
+import { academyCourses } from './academy';
+import { languageSchools } from './languageSchools';
 
 /**
  * Three demo profiles, one per group, for jumping between experiences in a demo.
@@ -73,3 +77,34 @@ export const demoGuardian = {
   email: 'test.guardian@example.com',
   password: 'demo1234',
 };
+
+/**
+ * Test accounts at each journey step (`eduline seed-demo` → test.<slug>.<step>@example.com, password
+ * demo1234). Their step comes from the API (Profile.demoJourneyStep); the login screen picks one by group and
+ * step. Slugs must match stageProfiles in backend/cmd/eduline/main.go.
+ */
+export const stageProfiles = [
+  { slug: 'academy', label: 'Академи', group: 'academy' },
+  { slug: 'language', label: 'Хэлний сургууль', group: 'language' },
+  { slug: 'university-mn', label: 'Их сургууль · Монголоос', group: 'higher' },
+  { slug: 'university-kr', label: 'Их сургууль · Солонгосоос', group: 'higher' },
+] as const satisfies readonly { slug: string; label: string; group: Group }[];
+
+export const stageSteps = [2, 3, 4, 5] as const;
+export const DEMO_PASSWORD = 'demo1234';
+export const stageEmail = (slug: string, step: number) => `test.${slug}.${step}@example.com`;
+
+/** What a stage account "picked" in step 2, so step 3+ screens have a course, school or program to show. */
+export function demoChoice(group: Group): Choice | undefined {
+  if (group === 'academy') {
+    const course = academyCourses[0];
+    const slot = course?.slots.find((s) => s.seats > 0) ?? course?.slots[0];
+    return course && slot ? { kind: 'course', courseId: course.id, slotId: slot.id } : undefined;
+  }
+  if (group === 'language') {
+    const school = languageSchools[0];
+    return school ? { kind: 'school', schoolId: school.id, intake: school.terms[0].term } : undefined;
+  }
+  const uni = universities[0];
+  return uni ? { kind: 'program', universityId: uni.id, programId: `${uni.id}~0` } : undefined;
+}

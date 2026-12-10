@@ -6,7 +6,7 @@
 //	eduline routes                     print every route (handy for the API docs)
 //	eduline devtoken <uuid> <email>    mint an access token for testing (not in prod)
 //	eduline grant-staff <email> <role> make an existing account staff (first admin)
-//	eduline seed-demo                  create the 3 demo students, a demo guardian, training data and sample posts (password demo1234; not in prod)
+//	eduline seed-demo                  create the 3 demo students, test accounts at journey steps 2–5 (test.<group>.<step>@example.com), a demo guardian, training data and sample posts (password demo1234; not in prod)
 //	eduline seed-training              seed Korean language courses, classes, sessions, progress & attendance (not in prod)
 package main
 
@@ -297,6 +297,9 @@ func seedDemo(ctx context.Context, d *deps.Deps) error {
 	if err := grantStaff(ctx, d, "dashboard@example.com", "admin"); err != nil {
 		return err
 	}
+	if err := seedStageAccounts(ctx, d, string(hash)); err != nil {
+		return err
+	}
 	if err := seedTraining(ctx, d, string(hash)); err != nil {
 		return err
 	}
@@ -368,6 +371,51 @@ func linkDemoStudents(ctx context.Context, d *deps.Deps) error {
 		if _, err := d.DB.Exec(ctx, `update app.conversations set last_message_at = coalesce(last_message_at, now())
 			where student_id = $1`, id); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// stageProfiles: one test account per group and journey step, so each step can be tried without walking
+// through the ones before it. Emails test.<slug>.<step>@example.com, password demo1234. The app's login screen
+// lists them (apps/student/src/data/mock/users.ts, stageAccounts) and must match these slugs.
+var stageProfiles = []struct{ slug, first, group, applyFrom string }{
+	{"academy", "test Тэмүүлэн", "academy", "mn"},
+	{"language", "test Номин", "language", "mn"},
+	{"university-mn", "test Анужин", "higher", "mn"},
+	{"university-kr", "test Билгүүн", "higher", "kr"},
+}
+
+// seedStageAccounts creates the stage test accounts (steps 2–5) with app.students.demo_journey_step set. They
+// get no Bitrix24 link: screens that read Bitrix24 show their "not linked yet" state, except the contract,
+// which opens for a step-5 account without a deal (modules/contracts). Safe to re-run (`serve` runs it on
+// every start when SEED_DEMO=true): it resets the step but keeps what was done, a signed contract included.
+func seedStageAccounts(ctx context.Context, d *deps.Deps, passwordHash string) error {
+	for _, p := range stageProfiles {
+		for step := 2; step <= 5; step++ {
+			email := fmt.Sprintf("test.%s.%d@example.com", p.slug, step)
+			var id string
+			err := d.DB.QueryRow(ctx, `
+				with ins as (insert into app.accounts (id, kind, email) values (gen_random_uuid(), 'student', $1)
+				             on conflict do nothing returning id)
+				select id from ins union all select id from app.accounts where lower(email) = $1 and deleted_at is null
+				limit 1`, email).Scan(&id)
+			if err != nil {
+				return err
+			}
+			if _, err := d.DB.Exec(ctx, `insert into app.credentials (account_id, password_hash) values ($1, $2)
+				on conflict (account_id) do update set password_hash = excluded.password_hash`, id, passwordHash); err != nil {
+				return err
+			}
+			// Adults, so the contract doesn't ask for a guardian.
+			if _, err := d.DB.Exec(ctx, `insert into app.students (account_id, first_name, last_name, birth_date, group_id, apply_from, bitrix_status, demo_journey_step)
+				values ($1, $2, $3, '2004-05-17', $4, $5, 'skipped', $6)
+				on conflict (account_id) do update set group_id = excluded.group_id, apply_from = excluded.apply_from,
+					demo_journey_step = excluded.demo_journey_step`,
+				id, p.first, fmt.Sprintf("Алхам%d", step), p.group, p.applyFrom, step); err != nil {
+				return err
+			}
+			fmt.Printf("%-36s step %d (%s/%s)\n", email, step, p.group, p.applyFrom)
 		}
 	}
 	return nil

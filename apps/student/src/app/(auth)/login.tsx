@@ -3,27 +3,27 @@ import { Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { demoAccounts, demoGuardian } from '@/data/mock/users';
+import { DEMO_PASSWORD, demoGuardian, stageEmail, stageProfiles, stageSteps } from '@/data/mock/users';
 import { useSession } from '@/state/session';
 import { colors, groupThemes, palette, radius } from '@/theme';
-import { Avatar, Button, IconTile, Logo, Mascot, Screen, Text, TextField } from '@/ui';
+import { Avatar, Button, IconTile, Logo, Mascot, Screen, SegmentedControl, Text, TextField } from '@/ui';
 
-/** M04 — Нэвтрэх (email + password via the Eduline API while there is no SMS), plus a demo-profile picker (not in the mockup) for quick switching during demos. */
+/** M04 — Нэвтрэх (email + password via the Eduline API while there is no SMS), plus a test-profile picker (not in the mockup): a group at any journey step 2–5 (`eduline seed-demo`). */
 export default function LoginScreen() {
   const signIn = useSession((s) => s.signIn);
-  const signInDemo = useSession((s) => s.signInDemo);
   const signInDemoGuardian = useSession((s) => s.signInDemoGuardian);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [demoBusy, setDemoBusy] = useState<string>();
+  const [step, setStep] = useState<number>(stageSteps[0]);
 
-  const pickDemo = async (userId: string) => {
+  const pickDemo = async (demoEmail: string) => {
     if (demoBusy) return;
-    setDemoBusy(userId);
+    setDemoBusy(demoEmail);
     setError(undefined);
-    const message = userId === 'guardian' ? await signInDemoGuardian() : await signInDemo(userId);
+    const message = demoEmail === 'guardian' ? await signInDemoGuardian() : await signIn(demoEmail, DEMO_PASSWORD);
     // On success the (auth) layout redirects home.
     setDemoBusy(undefined);
     if (message) setError(message);
@@ -103,31 +103,40 @@ export default function LoginScreen() {
 
       <View style={styles.demo}>
         <Text variant="kicker" color="textMuted">
-          Демо профайл
+          Тест профайл · алхам
         </Text>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {demoAccounts.map((a) => (
-            <Pressable
-              key={a.user.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${a.label} демо профайлаар нэвтрэх`}
-              accessibilityState={{ busy: demoBusy === a.user.id, disabled: !!demoBusy }}
-              disabled={!!demoBusy}
-              onPress={() => pickDemo(a.user.id)}
-              style={({ pressed }) => [
-                styles.demoCard,
-                { backgroundColor: groupThemes[a.user.group].soft },
-                (pressed || demoBusy === a.user.id) && { opacity: 0.6 },
-              ]}>
-              <Avatar group={a.user.group} size={40} bg={palette.white} />
-              <Text variant="smallStrong" color="primary" align="center" numberOfLines={2}>
-                {a.label}
-              </Text>
-              <Text variant="small" color="textMuted" style={{ fontSize: 11 }} numberOfLines={1}>
-                {a.user.firstName}
-              </Text>
-            </Pressable>
-          ))}
+        <SegmentedControl
+          accessibilityLabel="Аяллын алхам"
+          options={stageSteps.map((n) => ({ value: String(n), label: `${n}-р алхам` }))}
+          value={String(step)}
+          onChange={(v) => setStep(Number(v))}
+        />
+        <View style={styles.demoGrid}>
+          {stageProfiles.map((p) => {
+            const email = stageEmail(p.slug, step);
+            return (
+              <Pressable
+                key={p.slug}
+                accessibilityRole="button"
+                accessibilityLabel={`${p.label}, ${step}-р алхам: тест профайлаар нэвтрэх`}
+                accessibilityState={{ busy: demoBusy === email, disabled: !!demoBusy }}
+                disabled={!!demoBusy}
+                onPress={() => pickDemo(email)}
+                style={({ pressed }) => [
+                  styles.demoCard,
+                  { backgroundColor: groupThemes[p.group].soft },
+                  (pressed || demoBusy === email) && { opacity: 0.6 },
+                ]}>
+                <Avatar group={p.group} size={36} bg={palette.white} />
+                <Text variant="smallStrong" color="primary" align="center" numberOfLines={2}>
+                  {p.label}
+                </Text>
+                <Text variant="small" color="textMuted" style={{ fontSize: 11 }} numberOfLines={1}>
+                  {email.replace('@example.com', '')}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
         <Pressable
           accessibilityRole="button"
@@ -174,5 +183,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     backgroundColor: palette.blueSoft,
   },
-  demoCard: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 6, borderRadius: radius.card },
+  demoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  demoCard: { flexBasis: '48%', flexGrow: 1, alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 6, borderRadius: radius.card },
 });

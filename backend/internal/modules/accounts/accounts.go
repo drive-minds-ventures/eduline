@@ -80,6 +80,8 @@ type Profile struct {
 	CreatedAt       time.Time  `json:"createdAt"`
 	StaffRole       string     `json:"staffRole,omitempty"`
 	IsMinor         bool       `json:"isMinor"`
+	// Test accounts made by seed-demo start at this journey step (2–5); null for real students.
+	DemoJourneyStep *int `json:"demoJourneyStep"`
 }
 
 func (m *Module) getMe(w http.ResponseWriter, r *http.Request) error {
@@ -101,11 +103,11 @@ func (m *Module) load(ctx context.Context, id string) (Profile, error) {
 		select a.id, a.kind, a.email, a.phone,
 		       coalesce(s.first_name, ''), coalesce(s.last_name, ''), s.birth_date, s.group_id, s.package_id::text,
 		       coalesce(s.apply_from, 'mn'), coalesce(s.degree, 'ba'), coalesce(s.bitrix_status, ''),
-		       s.bitrix_contact_id, s.bitrix_deal_id, s.account_id is not null, a.created_at
+		       s.bitrix_contact_id, s.bitrix_deal_id, s.account_id is not null, a.created_at, s.demo_journey_step
 		from app.accounts a left join app.students s on s.account_id = a.id
 		where a.id = $1 and a.deleted_at is null`, id).
 		Scan(&p.ID, &p.Kind, &p.Email, &p.Phone, &p.FirstName, &p.LastName, &p.BirthDate, &p.Group, &p.PackageID,
-			&p.ApplyFrom, &p.Degree, &p.BitrixStatus, &p.BitrixContactID, &p.BitrixDealID, &p.HasProfile, &p.CreatedAt)
+			&p.ApplyFrom, &p.Degree, &p.BitrixStatus, &p.BitrixContactID, &p.BitrixDealID, &p.HasProfile, &p.CreatedAt, &p.DemoJourneyStep)
 	if p.BirthDate != nil {
 		p.IsMinor = p.BirthDate.AddDate(18, 0, 0).After(time.Now())
 	}
