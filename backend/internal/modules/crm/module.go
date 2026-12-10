@@ -49,6 +49,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/record/{et}/{id}/documents/{docID}/file", httpx.H(m.documentFile))
 		r.With(write).Post("/bitrix/disconnect", httpx.H(m.disconnect))
 		r.Get("/app/access", httpx.H(m.appAccess))
+		r.Get("/app/status", httpx.H(m.appStatus))
 		r.Get("/app/record/{et}/{id}", httpx.H(m.appRecord))
 		r.Get("/app/record/{et}/{id}/messages", httpx.H(m.appMessages))
 		r.With(write).Post("/app/record/{et}/{id}/messages", httpx.H(m.appSend))

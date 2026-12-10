@@ -1,6 +1,6 @@
 # Local development stack. Run from the repo root:
 #   docker compose up --build              everything (app on :8081, dashboard on :8082, API on :8080, Postgres on :5432)
-#   docker compose up --build admin        staff dashboard + the API it uses (demo Bitrix24, no secrets needed)
+#   docker compose up --build admin        staff dashboard dev server + the API it uses (the API alone serves it at :8080/admin)
 #   docker compose up --build student      student app only, web (point EXPO_PUBLIC_API_URL at an API you run elsewhere)
 #   docker compose up --build backend      API + Postgres (run the app on your machine / phone)
 #   docker compose up -d db                only Postgres, for `make run` in backend/
@@ -27,10 +27,10 @@ services:
     stdin_open: true
     tty: true
 
-  # Staff dashboard (apps/admin): Vite + the Worker in local workerd. Bitrix24 is the made-up demo portal (DEMO=1);
-  # everything else comes from the API below, signed in as the seeded dashboard@example.com service account.
-  # Settings here replace .dev.vars, which the container doesn't read. Fully made-up, no API:
-  #   APP_API_URL= docker compose up --build --no-deps admin
+  # Staff dashboard dev server (apps/admin): Vite with hot reload on :8082, talking to the API below. The API
+  # also serves the built dashboard at http://localhost:8080/admin; use this one when working on the screens.
+  # Sign in with the seeded dashboard@example.com / demo1234 (SEED_DEMO). Bitrix24 is whatever backend/.env says:
+  # BITRIX_DEMO=1 for the made-up demo portal, or the real webhook.
   admin:
     build:
       context: . # reads the API types from packages/api
@@ -38,28 +38,14 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-        required: false
     ports:
       - "8082:8082"
     volumes: # edit on the host, the dev server reloads
       - ./apps/admin/web:/app/apps/admin/web
-      - ./apps/admin/worker:/app/apps/admin/worker
       - ./apps/admin/shared:/app/apps/admin/shared
-      - ./apps/admin/migrations:/app/apps/admin/migrations
       - ./packages/api:/app/packages/api
-      - admin_state:/app/apps/admin/.wrangler # local D1, KV and Durable Object data
     environment:
-      DEMO: ${ADMIN_DEMO:-1}
-      # No Cloudflare Access locally: you are DEV_EMAIL (an owner, so Тохиргоо → Өөр хүнээр харах works).
-      DEV_EMAIL: ${ADMIN_DEV_EMAIL:-you@example.com}
-      OWNER_EMAILS: ${ADMIN_DEV_EMAIL:-you@example.com}
-      ACCESS_TEAM_DOMAIN: ""
-      ACCESS_AUD: ""
-      PUBLIC_BASE_URL: http://localhost:8082
-      # The Go API, container to container. Dev-only password from the API's demo seed (SEED_DEMO).
-      APP_API_URL: ${APP_API_URL-http://backend:8080}
-      APP_API_EMAIL: dashboard@example.com
-      APP_API_PASSWORD: demo1234
+      API_URL: http://backend:8080 # the dev server passes /admin/v1 and /v1 here
 
   backend:
     build: # the repo root: the image also builds the staff dashboard (served at http://localhost:8080/admin)
@@ -141,4 +127,3 @@ services:
 volumes:
   postgres_data:
   s3_data:
-  admin_state:

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { goPath } from '../web/backend';
 
-// Every Worker path the web app calls has a Go route (backend/internal/modules/crm/module.go and the app modules).
+// Every path the web app calls has a Go route (backend/internal/modules/crm/module.go and the app modules).
 describe('goPath', () => {
   it.each([
     ['/api/me', '/admin/v1/crm/me'],
@@ -14,6 +14,7 @@ describe('goPath', () => {
     ['/api/test/records', '/admin/v1/crm/test/records'],
     ['/api/bitrix/disconnect', '/admin/v1/crm/bitrix/disconnect'],
     ['/api/app/access', '/admin/v1/crm/app/access'],
+    ['/api/app/status', '/admin/v1/crm/app/status'],
     ['/api/app/record/2/101/messages', '/admin/v1/crm/app/record/2/101/messages'],
     ['/api/app/posts?status=draft', '/admin/v1/posts?status=draft'],
     ['/api/app/posts/7/publish', '/admin/v1/posts/7/publish'],

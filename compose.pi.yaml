@@ -31,7 +31,7 @@ services:
       PUBLIC_URL: https://${NGROK_DOMAIN:?set NGROK_DOMAIN in .env}
       # Required here: the default in compose.yaml is public knowledge.
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?set AUTH_JWT_SECRET in .env (openssl rand -hex 32)}
-      CORS_ORIGINS: ${CORS_ORIGINS:-https://${NGROK_DOMAIN},http://localhost:8081,http://localhost:8082,https://edulineteam.cyberiomn.workers.dev}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${NGROK_DOMAIN},http://localhost:8081,http://localhost:8082}
       # Demo accounts have known passwords; the /dev/bitrix stage tool must not be on the internet.
       SEED_DEMO: ${SEED_DEMO:-false}
       DEV_TOOLS_ENABLED: "false"

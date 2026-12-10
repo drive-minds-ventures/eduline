@@ -1,10 +1,8 @@
 // The Eduline app backend (Go API in backend/, the mobile app's server) as the dashboard sees it.
 //
-// Student information (contacts, deals, smart processes) comes from Bitrix24 through worker/bitrix/.
-// Everything Bitrix24 can't hold — app accounts, posts, push announcements, the school catalogue, groups and
-// packages, in-app chat — comes from the app backend through worker/appapi/. The browser never talks to the
-// app backend directly: the Worker checks the person's dashboard role first, then calls /admin/v1/... on
-// their behalf.
+// Student information (contacts, deals, smart processes) comes from Bitrix24 through the API's /admin/v1/crm
+// routes. Everything Bitrix24 can't hold — app accounts, posts, push announcements, the school catalogue, groups
+// and packages, in-app chat — comes from the API's other /admin/v1 routes, called as the signed-in person.
 //
 // Types the API contract already describes come from @eduline/api (packages/api, generated from
 // backend/api/openapi.yaml). The rest are written here until their routes get schemas in openapi.yaml; then

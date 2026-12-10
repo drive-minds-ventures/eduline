@@ -10,7 +10,12 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// mountAdminWeb serves the staff dashboard's built web app (apps/admin, `npm run build:go`) at prefix
+// adminWebCSP: the dashboard loads only its own scripts and talks only to this origin (API calls and the chat
+// WebSocket). Images may come from https (school logos, post covers on the storage host).
+const adminWebCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; " +
+	"connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'self'"
+
+// mountAdminWeb serves the staff dashboard's built web app (apps/admin, `npm run build`) at prefix
 // ("/admin"), from the same address as the API, so its sign-in cookie needs no CORS. /admin/v1 stays the
 // API: chi prefers that fixed path over this wildcard. A path that is not a file gets index.html (the app's
 // own routes, such as /admin/r/2/101). Hashed bundles are cached for good; index.html is checked each time.
@@ -21,6 +26,8 @@ func mountAdminWeb(r chi.Router, prefix, dir string) {
 		http.Redirect(w, req, prefix+"/", http.StatusMovedPermanently)
 	})
 	r.Get(prefix+"/*", func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Security-Policy", adminWebCSP)
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		rel := path.Clean("/" + strings.TrimPrefix(req.URL.Path, prefix))
 		file := filepath.Join(dir, filepath.FromSlash(rel))
 		if st, err := os.Stat(file); err == nil && !st.IsDir() {

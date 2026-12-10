@@ -1,8 +1,5 @@
 node_modules/
 dist/
-dist-go/
-.wrangler/
-.dev.vars
 .env
 *.log
 .DS_Store

@@ -1,18 +1,18 @@
 import { celebrateWrite } from './celebrate';
-import { GO, goPath } from './backend';
+import { goPath } from './backend';
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public data: any = {}) { super(message); }
 }
 
-/** The Worker answers {error, message, …}; the Go API {error: {code, message, …}}. Both become an ApiError
+/** The Go API answers {error: {code, message, …}} (a few older paths {error, message}). Either becomes an ApiError
  *  whose data has the details (missing, items, owner) at the top. A route the API hasn't built yet (501) is
- *  "app_not_ready", as the Worker's app proxy called it. */
+ *  "app_not_ready", and the screens show "not built yet" with its owner. */
 function toError(status: number, data: any): ApiError {
   const nested = !!data && typeof data.error === 'object' && data.error !== null;
   const details: Record<string, any> = nested ? { ...data.error } : { ...(data || {}) };
   const code: string = (nested ? details.code : details.error) || 'error';
-  if (GO && (status === 501 || status === 405 || code === 'not_implemented')) {
+  if ((status === 501 || status === 405 || code === 'not_implemented')) {
     const owner = /TODO\(([^)]+)\)/.exec(String(details.message || ''))?.[1];
     return new ApiError(501, 'app_not_ready', 'This part of the app server is not built yet.', { ...details, owner });
   }
@@ -21,7 +21,7 @@ function toError(status: number, data: any): ApiError {
 
 let refreshing: Promise<boolean> | null = null;
 
-/** Go: the sign-in cookie lasts 15 minutes; the refresh cookie gets a new one. One refresh at a time. */
+/** The sign-in cookie lasts 15 minutes; the refresh cookie gets a new one. One refresh at a time. */
 function refreshSession(): Promise<boolean> {
   refreshing ??= fetch('/v1/auth/staff/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'x-requested-with': 'eduline-admin' } })
     .then((r) => r.ok).catch(() => false).finally(() => { setTimeout(() => { refreshing = null; }, 0); });
@@ -30,13 +30,13 @@ function refreshSession(): Promise<boolean> {
 
 async function call<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   const multipart = body instanceof FormData;
-  const res = await fetch(GO ? goPath(path) : path, {
+  const res = await fetch(goPath(path), {
     method,
     credentials: 'same-origin',
-    headers: { 'x-requested-with': GO ? 'eduline-admin' : 'edulineteam', ...(body !== undefined && !multipart ? { 'content-type': 'application/json' } : {}) },
+    headers: { 'x-requested-with': 'eduline-admin', ...(body !== undefined && !multipart ? { 'content-type': 'application/json' } : {}) },
     body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
-  if (GO && res.status === 401 && !retried && await refreshSession()) return call<T>(method, path, body, true);
+  if (res.status === 401 && !retried && await refreshSession()) return call<T>(method, path, body, true);
   const text = await res.text();
   let data: any = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { error: 'bad_response', message: text.slice(0, 200) }; }

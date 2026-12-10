@@ -1,13 +1,10 @@
 # Build context for apps/admin/Dockerfile (the repo root). Only the dashboard and packages/api are copied.
 **/node_modules
 **/dist
-**/.wrangler
 .git
 backend
 docs
 apps/student
 # Secrets: never in an image.
-**/.dev.vars
-**/.dev.vars.*
 **/.env
 **/.env.*

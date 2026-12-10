@@ -12,7 +12,7 @@ import { Avatar, Popover, StageBadge, useToast, Badge, Segmented, useMode } from
 import { useUX } from '../uxText';
 import { useCal } from '../calendarText';
 import { api } from '../api';
-import { GO, bitrixSignInHref, signOut } from '../backend';
+import { bitrixSignInHref, signOut } from '../backend';
 import { homeFor, stageInfo, usePortal, type Me, type Row } from '../lib';
 import { RecordDrawer, useOpenRecord } from './RecordView';
 import type { Team } from '../../shared/teams';
@@ -180,7 +180,7 @@ function UserMenu({ me, lang, setLang }: { me: Me; lang: Lang; setLang: (l: Lang
         {me.bitrix.connected
           ? <button className="menu-item" onClick={disconnect}><LogOut size={15} /> {t.bitrixConnected} · {t.disconnect}</button>
           : me.bitrix.oauthReady && <a className="menu-item" href={bitrixSignInHref()}><Link2 size={15} /> {t.connectBitrix}</a>}
-        {GO && <button className="menu-item" onClick={() => void signOut()}><LogOut size={15} /> {t.signOut}</button>}
+        <button className="menu-item" onClick={() => void signOut()}><LogOut size={15} /> {t.signOut}</button>
       </div>
     </Popover>
   );

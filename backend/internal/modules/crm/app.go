@@ -48,6 +48,15 @@ func (m *Module) appAccess(w http.ResponseWriter, r *http.Request) error {
 	}{appAccessFor(personaFrom(r.Context())), true, m.d.Config.BitrixDemo})
 }
 
+// GET /admin/v1/crm/app/status → shared/appapi.ts AppStatus, for the app page's header (managers). The app's
+// server is this API, so it is connected whenever this answers.
+func (m *Module) appStatus(w http.ResponseWriter, r *http.Request) error {
+	if !appAccessFor(personaFrom(r.Context())).Menu {
+		return httpx.NewError(http.StatusForbidden, "forbidden", "You can’t use this part of the app admin.")
+	}
+	return httpx.OK(w, map[string]any{"configured": true, "demo": m.d.Config.BitrixDemo, "ok": true, "detail": ""})
+}
+
 // appStudent is shared/appapi.ts AppStudent.
 type appStudent struct {
 	ID               string     `json:"id"`

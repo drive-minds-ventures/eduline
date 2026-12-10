@@ -5,10 +5,10 @@
 ## The short version
 
 ```
- Student app (apps/student, Expo: iOS / Android)     Staff dashboard (apps/admin, Cloudflare Worker + React)
-   │  lib/auth.ts → tokens, refresh on expiry            │  staff sign in with Cloudflare Access; own D1 (staff, log)
-   │  lib/api.ts  → /v1/... with bearer token             │  worker/appapi → /admin/v1/... as one service account
-   │                                                      │  worker/bitrix → Bitrix24 REST for student information
+ Student app (apps/student, Expo: iOS / Android)     Staff dashboard (apps/admin, React; the API serves it at /admin)
+   │  lib/auth.ts → tokens, refresh on expiry            │  staff sign in with Bitrix24 (httpOnly cookies)
+   │  lib/api.ts  → /v1/... with bearer token             │  /admin/v1/crm/... → Bitrix24 through the API
+   │                                                      │  /admin/v1/...     → app data, as the signed-in person
    └──────────────────────────┬───────────────────────────┘   Neither app opens the database
                               ▼
  Go API  (backend/, one binary: serve | worker | migrate)
@@ -29,11 +29,11 @@
 | Server | Go modular monolith (`backend/`) | One deployable, one DB, module packages with owners. Split later only if a module needs it |
 | Database | Postgres 17, schema `app` | Local Docker for now; production host is still open (any managed Postgres works). Only the API connects to it |
 | Auth | Our own, in `modules/authn` | bcrypt passwords; 15-min HS256 access JWT + 30-day single-use refresh token (stored hashed; reuse revokes the sign-in); 6-digit reset codes (hashed, 15 min, 5 tries). Roles live in our tables, not in the token. Staff sign in to the dashboard with Bitrix24 (OAuth, local application) into httpOnly cookies; e-mail + password staff sign-in exists only outside prod |
-| Bitrix | Server code only: the API (writes off by default, `BITRIX_WRITE_ENABLED`) and the staff dashboard's Worker, which is the staff's Bitrix24 interface | Robots fire on writes. API field allowlist in `internal/bitrix/fields.go`; the dashboard checks Bitrix24 roles and triggers (`apps/admin/shared/perms.ts`, `process.ts`). Both share the portal's ~2 req/s limit |
+| Bitrix | Server code only: the API (writes off by default, `BITRIX_WRITE_ENABLED`). The dashboard's routes (`/admin/v1/crm`) are the staff's Bitrix24 interface | Robots fire on writes. Student-app field allowlist in `internal/bitrix/fields.go`; the dashboard routes check Bitrix24 roles and triggers (rules from `apps/admin/shared/perms.ts`, `process.ts`). The portal allows ~2 req/s |
 | Background work | Postgres job table (`app.jobs`, SKIP LOCKED) | Retries without Redis. Bitrix events, Bitrix link, push, deletion |
 | Push | Expo Push Service | The app is Expo; EAS holds the APNs key and FCM credentials |
 | Chat | Postgres + WebSocket, consultant answers in the admin UI | Single instance now; LISTEN/NOTIFY when we run more than one |
-| Admin UI | Separate app (`apps/admin`): Cloudflare Worker + React. Student information from Bitrix24; everything else through `/admin/v1`. Uses the types from `packages/api`, not its fetch client (one service sign-in shared by Worker instances) | Data-heavy desktop screens (tables, forms, Bitrix edits) are web React's strength; staff tools deploy on their own schedule; the public student app ships no staff code. Shared: the API contract (`openapi.yaml`) and design tokens |
+| Admin UI | Separate web app (`apps/admin`): React, built into the API's image and served at `/admin` (moved off Cloudflare, 10 Dec 2026). Student information from Bitrix24 through `/admin/v1/crm`; everything else through `/admin/v1`. Uses the types from `packages/api`, not its fetch client (cookie sign-in) | Data-heavy desktop screens (tables, forms, Bitrix edits) are web React's strength; staff tools deploy on their own schedule; the public student app ships no staff code. Shared: the API contract (`openapi.yaml`) and design tokens |
 | API docs | `backend/api/openapi.yaml`, served at `/docs` | Update it in the same PR as the handler; `npm run api:generate` turns it into the TypeScript types both apps use (`packages/api`), and CI checks they match |
 | Supabase | Removed from the repo (3 Dec 2026) | Its edge functions are ported (`accounts/bitrixlink.go`, `journey`), auth is ours. The hosted project still exists; shut it down once nothing needs its data |
 
@@ -54,7 +54,7 @@ backend/
     modules/                   one package per module (below)
 apps/
   student/                     Expo student app (src/lib/api.ts = API client)
-  admin/                       staff dashboard: Worker + React (README; docs/app-backend-api.md = the /admin/v1 calls it makes)
+  admin/                       staff dashboard: React, served by the API at /admin (README; docs/app-backend-api.md = the /admin/v1 calls it makes)
 packages/
   api/                         @eduline/api: typed client + types generated from backend/api/openapi.yaml
 docs/                          this file, bitrix-architecture/, BITRIX24_FIELDS.md
@@ -109,7 +109,7 @@ make token id=<uuid> email=<email>              # an access token for curl
 make staff email=<email> role=admin            # make a signed-up account the first admin
 ```
 
-The app finds the local API by itself in development (the host running Metro, port 8080). Set `EXPO_PUBLIC_API_URL` in `apps/student/.env` for anything else. The admin app runs on port 8082 (see its README).
+The app finds the local API by itself in development (the host running Metro, port 8080). Set `EXPO_PUBLIC_API_URL` in `apps/student/.env` for anything else. The API serves the admin app at `/admin`; its hot-reload dev server runs on port 8082 (see its README).
 
 ## Secrets
 

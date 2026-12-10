@@ -1,40 +1,38 @@
 # The app backend, as the dashboard uses it
 
-The dashboard (`apps/admin`) reaches the Go API (`backend/`) only from its Worker, in `worker/appapi/client.ts`. Student
-information never comes from here: it comes from Bitrix24 (`worker/bitrix/`). This page is the contract between
-the two, for whoever builds the `/admin/v1` handlers. The full API contract is `backend/api/openapi.yaml`
-(interactive at `http://localhost:8080/docs`); every endpoint is listed by `cd backend && make routes`.
+The dashboard (`apps/admin`) is served by the Go API (`backend/`) at `/admin` and calls it from the browser, as the
+person who signed in. Student information comes from Bitrix24 through the API's `/admin/v1/crm` routes; this page
+is about the other `/admin/v1` routes, for whoever builds their handlers. The full API contract is
+`backend/api/openapi.yaml` (interactive at `http://localhost:8080/docs`); every endpoint is listed by
+`cd backend && make routes`.
 
 ## How the dashboard signs in
 
-- One staff account per environment, e.g. `dashboard@eduline.mn`, with role **admin** in `app.staff_members`
-  (`eduline grant-staff dashboard@eduline.mn admin`). Its password is the Worker secret `APP_API_PASSWORD`.
-- `POST /v1/auth/login {email, password}` → `{accessToken, accessExpiresAt, refreshToken, …}`. The Worker keeps the
-  access token (15 minutes) in KV for all its instances and signs in again a minute before it expires, or on a 401.
-  It never uses refresh tokens (single use: two instances refreshing at once would end the sign-in) and calls
-  `POST /v1/auth/logout` with the refresh token straight away.
-- Every call carries `Authorization: Bearer <accessToken>`, and for changes the real person:
-  `X-Eduline-Actor: <their e-mail>` and `X-Eduline-Actor-Name: <URI-encoded name>`. The API trusts these only from
-  staff tokens; store them in `app.audit_log` and on chat messages (`senderName`) once it reads them.
-- Permissions are checked in the dashboard (`appAccess()` in `apps/admin/shared/perms.ts`; Bitrix24 record rules for
-  student cards). The API's own role check still applies to the service account.
+- Each person signs in with Bitrix24 (`/v1/auth/staff/bitrix/start`) or, outside production, e-mail and password
+  (`/v1/auth/staff/login`). The session is two httpOnly cookies: `eduline_staff` (15 minutes) and
+  `eduline_staff_refresh`; the web app calls `POST /v1/auth/staff/refresh` once on a 401 and retries.
+- Changes carry `X-Requested-With: eduline-admin` (the API refuses cookie-signed writes without it).
+- The API knows who is calling: write the person to `app.audit_log` and on chat messages from the token, not from
+  a header. Each route checks the person's app role (`auth.RequireStaff`); the dashboard also hides areas with
+  `appAccess()` (`apps/admin/shared/perms.ts`, served by `/admin/v1/crm/app/access`), but hiding is not the check.
 - Errors are `{"error": {"code", "message"}}`. **501** (and 405 for a method with no route) shows "not built yet" in
   the dashboard, with the owner from `TODO(<owner>)` in the message, so unbuilt routes are fine to leave as they are.
 
 ## In-app chat
 
-The student card shows chat under the responsible staff member. The Worker resolves the card's contact and
-checks its record permissions before requesting the linked student or opening a live connection. The inbox
-and student card use the same receive-only WebSocket to Go and regular authenticated requests to send and
-reload stored messages. The browser connects to the same origin. The Go-hosted dashboard uses its record-scoped CRM routes for student cards.
+The student card shows chat under the responsible staff member, through the record-scoped routes
+`/admin/v1/crm/app/record/{et}/{id}/…`: the API resolves the card's contact and checks the person's record
+permissions before showing the linked student or opening a live connection. The inbox uses
+`/admin/v1/chat/conversations`. Both use the same receive-only WebSocket and regular requests to send and reload
+stored messages, on the same origin as the dashboard.
 
 Both sides can send one PDF, JPEG, PNG, GIF, or WebP per message, with an optional caption.
 The maximum size is 10 MiB. Configure private S3-compatible storage in the Go API to enable
 uploads. The API checks conversation access before issuing a download URL valid for two minutes.
 
-Set `CHAT_SERVICE_EMAIL` in the Go API environment to the Worker service account's email. Go accepts
-the Worker's forwarded identity only from this account and checks the actor's active staff role. Admins
-can open student threads. For a Bitrix-linked chat, the Worker's assigned consultant is checked
+`CHAT_SERVICE_EMAIL` was the old Cloudflare Worker's service account, whose forwarded identity
+(`X-Eduline-Actor`) the chat routes accepted. The dashboard no longer uses it: leave it empty outside dev. Admins
+can open student threads. For a Bitrix-linked chat, the assigned consultant is checked
 against the linked deal's current responsible user. On a contact-only link, the API verifies the card's
 parent deal belongs to that contact before using it for routing. Link the consultant’s Go staff account
 to the matching Bitrix24 user so the API can verify ownership. The inbox applies search and unread
@@ -63,7 +61,7 @@ filters before pagination.
 ## What the dashboard calls
 
 ✅ = works in the API today. The rest answer 501 until built; the shapes below are what the dashboard expects
-(`apps/admin/shared/appapi.ts` has them as TypeScript, and `worker/appapi/fake.ts` answers them in demo mode).
+(`apps/admin/shared/appapi.ts` has them as TypeScript).
 
 | Dashboard | Call | Today |
 |---|---|---|
@@ -109,7 +107,7 @@ Attendance and fees are new (the director asked for class attendance with reason
 monthly fees with reminders to whoever hasn't paid): they need tables, e.g. `app.class_attendance (class_id, account_id,
 day, mark, reason, marked_by, marked_at)` and `app.class_fees (class_id, account_id, period, amount, due_on, paid_at)`.
 Reminders to unpaid students and to parents of absent ones are the app's push notifications, sent by the API, not the
-dashboard. The PUT carries `X-Eduline-Actor`, so `marked_by` is the real person.
+dashboard. The PUT comes from the signed-in person, so `marked_by` is the real person.
 
 The rest come from tables that already exist in `backend/migrations/00001_init.sql` (`app.students`, `app.conversations`,
 `app.messages`, `app.posts`, `app.announcements`, `app.schools`, `app.groups`, `app.packages`). Two small additions
@@ -125,6 +123,5 @@ contact; `app.students.bitrix_contact_id` is already unique) and `studentId` on 
 | Training centre (courses, classes, rosters) | admins and the Сургалт team's managers |
 | A student's app account and chat in their card | anyone who may open that Bitrix24 card; writing needs edit rights on it |
 
-The API's own staff roles (`admin`, `consultant`, `editor`, `viewer`) apply to people who sign in to it directly.
-A Bitrix24 sign-in for staff is planned in the API; when it exists, the dashboard can pass each person's own token
-instead of the service account.
+On top of these, the person's own API role (`admin`, `consultant`, `editor`, `viewer`; Тохиргоо → Ажилтнууд)
+decides what the API lets them change: viewers only read.
