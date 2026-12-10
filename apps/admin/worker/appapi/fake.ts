@@ -109,14 +109,14 @@ export class FakeApp {
         const status = (taken >= seats ? 'full' : lvl >= 5 ? 'in_progress' : 'open') as 'full' | 'in_progress' | 'open';
         return {
           id: uuid(), courseId, name: `${lvl}-р түвшин · ${k ? 'орой' : 'өглөө'}`, startsOn: new Date(Date.now() + (lvl * 7 - 30) * DAY).toISOString().slice(0, 10),
-          schedule: { days: k ? ['Tue', 'Thu'] : ['Mon', 'Wed', 'Fri'], time: k ? '18:30' : '09:00' }, seats, seatsTaken: taken, status,
+          schedule: { days: k ? ['Tue', 'Thu'] : ['Mon', 'Wed', 'Fri'], time: k ? '18:30' : '09:00' }, scheduleType: null, seats, seatsTaken: taken, status,
           teacherName: teachers[(lvl + k) % 3], enrollmentStatus: null,
         };
       });
       this.training.push({
-        id: courseId, levelCode: `KR${lvl}`, title: `Солонгос хэл ${lvl}-р түвшин`, level: lvl,
+        id: courseId, levelCode: `KR${lvl}`, title: `Солонгос хэл ${lvl}-р түвшин`, level: lvl, sortOrder: lvl * 100, nextCourseId: null,
         description: lvl <= 2 ? 'Анхан шат: үсэг, энгийн яриа' : lvl <= 4 ? 'Дунд шат: TOPIK I–II бэлтгэл' : 'Ахисан шат: TOPIK II, их сургуульд бэлтгэх',
-        mode: lvl === 6 ? 'online' : 'offline',
+        mode: lvl === 6 ? 'online' : 'offline', accessState: null,
         steps: Array.from({ length: 4 }, (_, k) => ({ id: uuid(), stepOrder: k + 1, title: `${k + 1}-р бүлэг`, description: '', completed: false })),
         classes,
       });
@@ -302,7 +302,7 @@ export class FakeApp {
 
     // Training centre: the course list and detail are the app's own routes; enrollments are an admin route
     a.get('/v1/training/courses', (c) => c.json({ items: this.training.map(({ steps, classes, ...x }) => ({
-      ...x, stepCount: steps.length, openClassCount: classes.filter((k) => k.status === 'open').length,
+      ...x, active: true, stepCount: steps.length, openClassCount: classes.filter((k) => k.status === 'open').length,
     })) }));
     a.get('/v1/training/courses/:id', (c) => {
       const x = this.training.find((t) => t.id === c.req.param('id'));
