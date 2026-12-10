@@ -124,11 +124,35 @@ func (e *testEnv) seedTeacher(t *testing.T, name string) (teacherID, accountID s
 	t.Helper()
 	ctx := context.Background()
 	accountID, _ = e.seedAccount(t, "staff")
+	if _, err := e.pool.Exec(ctx, `insert into app.staff_members (account_id, role, active) values ($1, 'consultant', true)`, accountID); err != nil {
+		t.Fatalf("insert staff_member: %v", err)
+	}
 	teacherID = uuid.NewString()
 	if _, err := e.pool.Exec(ctx, `insert into app.teachers (id, account_id, full_name) values ($1, $2, $3)`, teacherID, accountID, name); err != nil {
 		t.Fatalf("insert teacher: %v", err)
 	}
 	return teacherID, accountID
+}
+
+func (e *testEnv) seedStaff(t *testing.T, role string) (string, string) {
+	t.Helper()
+	ctx := context.Background()
+	id, email := e.seedAccount(t, "staff")
+	if _, err := e.pool.Exec(ctx, `insert into app.staff_members (account_id, role, active) values ($1, $2, true)`, id, role); err != nil {
+		t.Fatalf("insert staff_member %s: %v", role, err)
+	}
+	return id, email
+}
+
+func (e *testEnv) placeStudent(t *testing.T, studentID, courseID string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `
+		update app.students
+		set eligible_course_id = $2, eligibility_source = 'assessment', eligibility_updated_at = now()
+		where account_id = $1`, studentID, courseID); err != nil {
+		t.Fatalf("place student: %v", err)
+	}
 }
 
 func (e *testEnv) seedCourseWithSteps(t *testing.T, code, title string, stepTitles []string) (courseID string, stepIDs []string) {
@@ -322,8 +346,15 @@ func TestStudentTrainingFlowAndRBAC(t *testing.T) {
 		}
 	}
 
+	// Seed Student C (placed in courseID with no active enrollment) for open-class enrollment & capacity tests.
+	studentCID, studentCEmail := e.seedStudent(t, "Sarnai", "T")
+	e.placeStudent(t, studentAID, courseID)
+	e.placeStudent(t, studentBID, courseID)
+	e.placeStudent(t, studentCID, courseID)
+
 	tokA := e.token(t, studentAID, studentAEmail)
 	tokB := e.token(t, studentBID, studentBEmail)
+	tokC := e.token(t, studentCID, studentCEmail)
 	tokGuardian := e.token(t, guardianID, guardianEmail)
 	tokStaff := e.token(t, staffID, staffEmail)
 
@@ -409,19 +440,24 @@ func TestStudentTrainingFlowAndRBAC(t *testing.T) {
 	}
 
 	// POST & DELETE /v1/training/classes/{id}/enroll
-	rec = e.do(t, http.MethodPost, "/v1/training/classes/"+openClassID+"/enroll", tokA, map[string]string{"note": "Evening preferred"})
+	// Student A already has an active enrollment in activeClassID -> 409 active_enrollment_exists
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+openClassID+"/enroll", tokA, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("enroll while active elsewhere: want 409, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	// Student C (placed, no active enrollment) enrolls -> 201
+	rec = e.do(t, http.MethodPost, "/v1/training/classes/"+openClassID+"/enroll", tokC, map[string]string{"note": "Evening preferred"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("POST enroll: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	// Duplicate pending enrollment -> 409
-	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+openClassID+"/enroll", tokA, nil); rec.Code != http.StatusConflict {
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+openClassID+"/enroll", tokC, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("duplicate enroll: want 409, got %d", rec.Code)
 	}
 	// Seat capacity (seats = 1): Student B must get 409 class_full
 	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+openClassID+"/enroll", tokB, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("full class enroll: want 409, got %d", rec.Code)
 	}
-	// Student B cannot cancel Student A's enrollment -> 404
+	// Student B cannot cancel Student C's enrollment -> 404
 	if rec := e.do(t, http.MethodDelete, "/v1/training/classes/"+openClassID+"/enroll", tokB, nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("cross-student cancel: want 404, got %d", rec.Code)
 	}
@@ -429,11 +465,11 @@ func TestStudentTrainingFlowAndRBAC(t *testing.T) {
 	if rec := e.do(t, http.MethodDelete, "/v1/training/classes/"+activeClassID+"/enroll", tokA, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("cancel active enrollment: want 409, got %d", rec.Code)
 	}
-	// Student A cancels own pending enrollment -> 204, then can re-enroll -> 201
-	if rec := e.do(t, http.MethodDelete, "/v1/training/classes/"+openClassID+"/enroll", tokA, nil); rec.Code != http.StatusNoContent {
+	// Student C cancels own pending enrollment -> 204, then can re-enroll -> 201
+	if rec := e.do(t, http.MethodDelete, "/v1/training/classes/"+openClassID+"/enroll", tokC, nil); rec.Code != http.StatusNoContent {
 		t.Fatalf("cancel pending enrollment: want 204, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+openClassID+"/enroll", tokA, nil); rec.Code != http.StatusCreated {
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+openClassID+"/enroll", tokC, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("re-enroll after cancel: want 201, got %d", rec.Code)
 	}
 
@@ -441,6 +477,8 @@ func TestStudentTrainingFlowAndRBAC(t *testing.T) {
 	studentOnly := []struct{ method, path string }{
 		{http.MethodGet, "/v1/training/me"},
 		{http.MethodGet, "/v1/training/me/attendance"},
+		{http.MethodPost, "/v1/training/assessments"},
+		{http.MethodDelete, "/v1/training/assessments/" + uuid.NewString()},
 		{http.MethodPost, "/v1/training/classes/" + openClassID + "/enroll"},
 		{http.MethodDelete, "/v1/training/classes/" + openClassID + "/enroll"},
 	}
@@ -486,6 +524,7 @@ func TestEdgeCasesAndValidation(t *testing.T) {
 
 	// Completed enrollment must NOT be overwritten back to pending.
 	stuID, stuEmail := e.seedStudent(t, "Grad", "Student")
+	e.placeStudent(t, stuID, courseID)
 	tokStu := e.token(t, stuID, stuEmail)
 	if _, err := e.pool.Exec(ctx, `insert into app.enrollments (class_id, student_id, status) values ($1, $2, 'completed')`, openClassID, stuID); err != nil {
 		t.Fatalf("insert completed enrollment: %v", err)
@@ -584,5 +623,354 @@ func TestDashboardExplainAnalyze(t *testing.T) {
 		if len(lines) == 0 || !strings.Contains(strings.Join(lines, "\n"), "Execution Time") {
 			t.Fatalf("explain %s did not return execution plan: %v", q.name, lines)
 		}
+	}
+}
+
+/* ───────────── 5. Dynamic Levels/Schedules, Placement Gating, Exam Pass/Fail & Unified Attendance ───────────── */
+
+func TestDynamicCatalogPlacementGatingAndExamProgression(t *testing.T) {
+	e := openTestEnv(t)
+	ctx := context.Background()
+
+	adminID, adminEmail := e.seedStaff(t, "admin")
+	viewerID, viewerEmail := e.seedStaff(t, "viewer")
+	teacherID, teacherAccID := e.seedTeacher(t, "Teacher Choi")
+	stuID, stuEmail := e.seedStudent(t, "Anu", "G")
+	retakeID, retakeEmail := e.seedStudent(t, "Bilguun", "B")
+
+	tokAdmin := e.token(t, adminID, adminEmail)
+	tokViewer := e.token(t, viewerID, viewerEmail)
+	tokTeacher := e.token(t, teacherAccID, "teacher@test.local")
+	tokStu := e.token(t, stuID, stuEmail)
+	tokRetake := e.token(t, retakeID, retakeEmail)
+
+	// 1. Dynamic schedule types: create comingSoon type, then toggle comingSoon -> false.
+	schedCode := "sat-" + uuid.NewString()[:6]
+	rec := e.do(t, http.MethodPost, "/admin/v1/training/schedule-types", tokAdmin, map[string]any{
+		"code": schedCode, "label": "Амралтын анги", "sortOrder": 95, "comingSoon": true,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST schedule-type: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var sched training.TrainingScheduleType
+	_ = json.Unmarshal(rec.Body.Bytes(), &sched)
+	if !sched.ComingSoon || sched.Code != schedCode {
+		t.Fatalf("unexpected schedule type: %+v", sched)
+	}
+	// Duplicate code rejected with 409.
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/schedule-types", tokAdmin, map[string]any{
+		"code": schedCode, "label": "Dup",
+	}); rec.Code != http.StatusConflict {
+		t.Fatalf("duplicate schedule type: want 409, got %d", rec.Code)
+	}
+	// Viewer can read schedule types, cannot patch.
+	if rec := e.do(t, http.MethodGet, "/admin/v1/training/schedule-types", tokViewer, nil); rec.Code != http.StatusOK {
+		t.Fatalf("viewer GET schedule-types: want 200, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/schedule-types/"+sched.ID, tokViewer, map[string]any{"comingSoon": false}); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer PATCH schedule-type: want 403, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/schedule-types/"+sched.ID, tokAdmin, map[string]any{"comingSoon": false}); rec.Code != http.StatusOK {
+		t.Fatalf("admin PATCH schedule-type: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 2. Dynamic courses chained via nextCourseId (L1 -> L2 -> NULL) + classes linked to scheduleTypeId.
+	rec = e.do(t, http.MethodPost, "/admin/v1/training/courses", tokAdmin, map[string]any{
+		"levelCode": "D2-" + uuid.NewString()[:4], "title": "Dynamic Level 2", "level": 2, "sortOrder": 200,
+		"steps": []map[string]string{{"title": "Ch 1"}, {"title": "Final Exam"}},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create L2: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var level2 training.TrainingCourse
+	_ = json.Unmarshal(rec.Body.Bytes(), &level2)
+
+	rec = e.do(t, http.MethodPost, "/admin/v1/training/courses", tokAdmin, map[string]any{
+		"levelCode": "D1-" + uuid.NewString()[:4], "title": "Dynamic Level 1", "level": 1, "sortOrder": 100,
+		"nextCourseId": level2.ID,
+		"steps":        []map[string]string{{"title": "Ch 1"}, {"title": "Final Exam"}},
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create L1: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var level1 training.TrainingCourse
+	_ = json.Unmarshal(rec.Body.Bytes(), &level1)
+	if level1.NextCourseID == nil || *level1.NextCourseID != level2.ID {
+		t.Fatalf("expected L1.nextCourseId=%s, got %v", level2.ID, level1.NextCourseID)
+	}
+	// Self-link rejected with 400.
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/courses/"+level1.ID, tokAdmin, map[string]any{"nextCourseId": level1.ID}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("self nextCourseId: want 400, got %d", rec.Code)
+	}
+
+	createClass := func(courseID, name string) training.TrainingClass {
+		t.Helper()
+		r := e.do(t, http.MethodPost, "/admin/v1/training/courses/"+courseID+"/classes", tokAdmin, map[string]any{
+			"name": name, "scheduleTypeId": sched.ID, "teacherId": teacherID, "seats": 10, "status": "open",
+		})
+		if r.Code != http.StatusCreated {
+			t.Fatalf("create class %s: want 201, got %d (%s)", name, r.Code, r.Body.String())
+		}
+		var cl training.TrainingClass
+		_ = json.Unmarshal(r.Body.Bytes(), &cl)
+		return cl
+	}
+	classL1A := createClass(level1.ID, "L1 Cohort A")
+	classL1B := createClass(level1.ID, "L1 Cohort B")
+	classL2A := createClass(level2.ID, "L2 Cohort A")
+	if classL1A.ScheduleType == nil || classL1A.ScheduleType.ID != sched.ID {
+		t.Fatalf("expected class scheduleType=%s, got %+v", sched.ID, classL1A.ScheduleType)
+	}
+
+	// 3. Mandatory placement assessment gate for unplaced student.
+	rec = e.do(t, http.MethodPost, "/v1/training/classes/"+classL1A.ID+"/enroll", tokStu, nil)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "assessment_required") {
+		t.Fatalf("unplaced student enroll: want 403 assessment_required, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Student requests online assessment, duplicate rejected, cancels, re-requests in_person.
+	rec = e.do(t, http.MethodPost, "/v1/training/assessments", tokStu, map[string]string{"format": "online", "note": "Weekday evening"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST assessment: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var assess training.PlacementAssessment
+	_ = json.Unmarshal(rec.Body.Bytes(), &assess)
+	if rec := e.do(t, http.MethodPost, "/v1/training/assessments", tokStu, map[string]string{"format": "in_person"}); rec.Code != http.StatusConflict {
+		t.Fatalf("duplicate open assessment: want 409, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodDelete, "/v1/training/assessments/"+assess.ID, tokStu, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("cancel open assessment: want 204, got %d", rec.Code)
+	}
+	rec = e.do(t, http.MethodPost, "/v1/training/assessments", tokStu, map[string]string{"format": "online"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("re-request assessment: want 201, got %d", rec.Code)
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &assess)
+
+	// Teacher schedules with testUrl, then completes placing student into L1.
+	schedTime := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second)
+	rec = e.do(t, http.MethodPatch, "/admin/v1/training/assessments/"+assess.ID, tokTeacher, map[string]any{
+		"status": "scheduled", "scheduledAt": schedTime, "testUrl": "https://test.eduline.mn/placement/1",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("schedule assessment: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = e.do(t, http.MethodGet, "/v1/training/me", tokStu, nil)
+	var me training.TrainingMe
+	_ = json.Unmarshal(rec.Body.Bytes(), &me)
+	if me.LatestAssessment == nil || me.LatestAssessment.Status != "scheduled" || me.LatestAssessment.TestURL != "https://test.eduline.mn/placement/1" {
+		t.Fatalf("expected scheduled assessment on /me, got %+v", me.LatestAssessment)
+	}
+
+	// Completing without placedCourseId -> 400.
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/assessments/"+assess.ID, tokTeacher, map[string]any{"status": "completed"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("complete without placedCourseId: want 400, got %d", rec.Code)
+	}
+	// Complete placement into L1 -> student eligible for L1, still blocked from L2.
+	rec = e.do(t, http.MethodPatch, "/admin/v1/training/assessments/"+assess.ID, tokTeacher, map[string]any{
+		"status": "completed", "placedCourseId": level1.ID, "note": "Placed in L1",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("complete assessment: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = e.do(t, http.MethodPost, "/v1/training/classes/"+classL2A.ID+"/enroll", tokStu, nil)
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "level_not_eligible") {
+		t.Fatalf("wrong level enroll: want 403 level_not_eligible, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 4. Enroll in L1, activate, mark attendance, and verify sync to /v1/training/me/attendance.
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classL1A.ID+"/enroll", tokStu, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll L1: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL1A.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("activate enrollment: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	today := time.Now().UTC().Format("2006-01-02")
+	rec = e.do(t, http.MethodPut, "/admin/v1/training/classes/"+classL1A.ID+"/attendance", tokTeacher, map[string]any{
+		"date": today,
+		"marks": []map[string]any{
+			{"accountId": stuID, "mark": "late", "reason": "Traffic"},
+		},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT class attendance: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var attDay training.AttendanceDay
+	_ = json.Unmarshal(rec.Body.Bytes(), &attDay)
+	if len(attDay.Items) != 1 || attDay.Items[0].Mark == nil || *attDay.Items[0].Mark != "late" || attDay.Items[0].Rate == nil || *attDay.Items[0].Rate != 1.0 {
+		t.Fatalf("unexpected attendance day: %+v", attDay)
+	}
+	rec = e.do(t, http.MethodGet, "/v1/training/me/attendance", tokStu, nil)
+	var stuAtt training.TrainingAttendanceHistory
+	_ = json.Unmarshal(rec.Body.Bytes(), &stuAtt)
+	if stuAtt.Summary.Late != 1 || len(stuAtt.Items) != 1 || stuAtt.Items[0].Note != "Traffic" {
+		t.Fatalf("unified attendance did not appear in student history: %+v", stuAtt)
+	}
+
+	// 5. Final exam PASSED -> unlocks L2 automatically WITHOUT auto-enrolling in L2.
+	rec = e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL1A.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"examResult": "passed"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("grade exam passed: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = e.do(t, http.MethodGet, "/v1/training/me", tokStu, nil)
+	_ = json.Unmarshal(rec.Body.Bytes(), &me)
+	if me.Eligibility.EligibleCourseID == nil || *me.Eligibility.EligibleCourseID != level2.ID || me.Eligibility.Source == nil || *me.Eligibility.Source != "exam_passed" {
+		t.Fatalf("expected eligibility to unlock L2 via exam_passed, got %+v", me.Eligibility)
+	}
+	for _, en := range me.Enrollments {
+		if en.CourseID == level2.ID {
+			t.Fatalf("student must NOT be auto-enrolled in L2 after passing L1: %+v", en)
+		}
+	}
+	// Student chooses to continue -> enrolls in L2 -> 201, activate -> pass terminal L2 -> eligibleCourseId becomes nil.
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classL2A.ID+"/enroll", tokStu, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll unlocked L2: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL2A.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+		t.Fatalf("activate L2: want 200, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL2A.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"examResult": "passed"}); rec.Code != http.StatusOK {
+		t.Fatalf("pass terminal L2: want 200, got %d", rec.Code)
+	}
+	rec = e.do(t, http.MethodGet, "/v1/training/me", tokStu, nil)
+	_ = json.Unmarshal(rec.Body.Bytes(), &me)
+	if me.Eligibility.EligibleCourseID != nil || me.Eligibility.Source == nil || *me.Eligibility.Source != "exam_passed" {
+		t.Fatalf("terminal level pass should clear eligibleCourseId with exam_passed source, got %+v", me.Eligibility)
+	}
+
+	// 6. Final exam FAILED -> pins student to same level (repeat_required) so they retake in a new cohort.
+	e.placeStudent(t, retakeID, level1.ID)
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classL1A.ID+"/enroll", tokRetake, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("retake student enroll L1A: want 201, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL1A.ID+"/enrollments/"+retakeID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+		t.Fatalf("activate retake student: want 200, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classL1A.ID+"/enrollments/"+retakeID, tokTeacher, map[string]any{"examResult": "failed"}); rec.Code != http.StatusOK {
+		t.Fatalf("grade exam failed: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	// Still blocked from L2, allowed to enroll in new L1 cohort (classL1B).
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classL2A.ID+"/enroll", tokRetake, nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("failed L1 student must be blocked from L2: want 403, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classL1B.ID+"/enroll", tokRetake, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("failed L1 student re-enrolling in new L1 cohort: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Verify DB check constraint: completed assessment without placed_course_id is rejected at SQL layer too.
+	if _, err := e.pool.Exec(ctx, `
+		insert into app.placement_assessments (student_id, format, status)
+		values ($1, 'online', 'completed')`, stuID); err == nil {
+		t.Fatal("expected SQL check constraint to reject completed assessment with null placed_course_id")
+	}
+}
+
+/* ───────────── 6. Review Regressions: Soft-Delete Filtering, State Transitions & Privacy ───────────── */
+
+func TestReviewRegressions(t *testing.T) {
+	e := openTestEnv(t)
+	ctx := context.Background()
+
+	adminID, adminEmail := e.seedStaff(t, "admin")
+	tokAdmin := e.token(t, adminID, adminEmail)
+
+	stuID, stuEmail := e.seedStudent(t, "Oyun", "S")
+	tokStu := e.token(t, stuID, stuEmail)
+
+	courseID, steps := e.seedCourseWithSteps(t, "REG-"+uuid.NewString()[:6], "Regression Level", []string{"Ch 1"})
+	// Class without teacher_id exercises resolveTeacherForSession privacy check.
+	classID := uuid.NewString()
+	if _, err := e.pool.Exec(ctx, `
+		insert into app.course_classes (id, course_id, name, seats, status)
+		values ($1, $2, 'No-Teacher Cohort', 5, 'open')`, classID, courseID); err != nil {
+		t.Fatalf("seed teacherless class: %v", err)
+	}
+
+	// 1. Placement assessment: bad testUrl rejected (400); completed -> scheduled rejected (409).
+	rec := e.do(t, http.MethodPost, "/v1/training/assessments", tokStu, map[string]string{"format": "online"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("request assessment: want 201, got %d", rec.Code)
+	}
+	var assess training.PlacementAssessment
+	_ = json.Unmarshal(rec.Body.Bytes(), &assess)
+
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/assessments/"+assess.ID, tokAdmin, map[string]any{
+		"status": "scheduled", "testUrl": "javascript:alert(1)",
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad testUrl scheme: want 400, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/assessments/"+assess.ID, tokAdmin, map[string]any{
+		"status": "completed", "placedCourseId": courseID,
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("complete assessment: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/assessments/"+assess.ID, tokAdmin, map[string]any{
+		"status": "scheduled",
+	}); rec.Code != http.StatusConflict {
+		t.Fatalf("revert completed assessment to scheduled: want 409, got %d", rec.Code)
+	}
+
+	// 2. Enroll, activate, mark attendance on teacherless class: staff email must NOT leak into teacherName.
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classID+"/enroll", tokStu, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classID+"/enrollments/"+stuID, tokAdmin, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+		t.Fatalf("activate: want 200, got %d", rec.Code)
+	}
+	today := time.Now().UTC().Format("2006-01-02")
+	if rec := e.do(t, http.MethodPut, "/admin/v1/training/classes/"+classID+"/attendance", tokAdmin, map[string]any{
+		"date": today, "marks": []map[string]any{{"accountId": stuID, "mark": "present"}},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("put attendance: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	rec = e.do(t, http.MethodGet, "/v1/training/me/attendance", tokStu, nil)
+	var att training.TrainingAttendanceHistory
+	_ = json.Unmarshal(rec.Body.Bytes(), &att)
+	if len(att.Items) != 1 || att.Items[0].TeacherName == adminEmail || strings.Contains(att.Items[0].TeacherName, "@") {
+		t.Fatalf("staff email leaked as teacherName: %+v", att.Items)
+	}
+
+	// 3. Pass exam, then verify completed enrollment cannot be flipped back to active (409).
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classID+"/enrollments/"+stuID, tokAdmin, map[string]any{"examResult": "passed"}); rec.Code != http.StatusOK {
+		t.Fatalf("pass exam: want 200, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classID+"/enrollments/"+stuID, tokAdmin, map[string]any{"status": "active"}); rec.Code != http.StatusConflict {
+		t.Fatalf("reactivate completed enrollment: want 409, got %d", rec.Code)
+	}
+
+	// 4. Archiving a course with an open class is blocked (409); after closing class, soft-deleted course/class
+	//    must disappear from /v1/training/me (progress, attendanceSummary, eligibility) and /v1/training/me/attendance.
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/courses/"+courseID, tokAdmin, map[string]any{"archived": true}); rec.Code != http.StatusConflict {
+		t.Fatalf("archive course with open class: want 409, got %d", rec.Code)
+	}
+	e.placeStudent(t, stuID, courseID)
+	if _, err := e.pool.Exec(ctx, `update app.student_progress set last_completed_step_id = $3 where student_id = $1 and course_id = $2`, stuID, courseID, steps[0]); err != nil {
+		t.Fatalf("update progress: %v", err)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classID, tokAdmin, map[string]any{"status": "completed"}); rec.Code != http.StatusOK {
+		t.Fatalf("close class: want 200, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/courses/"+courseID, tokAdmin, map[string]any{"archived": true}); rec.Code != http.StatusNoContent {
+		t.Fatalf("archive course after closing classes: want 204, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec = e.do(t, http.MethodGet, "/v1/training/me", tokStu, nil)
+	var me training.TrainingMe
+	_ = json.Unmarshal(rec.Body.Bytes(), &me)
+	if me.Eligibility.EligibleCourseID != nil {
+		t.Fatalf("archived course leaked into eligibleCourseId: %+v", me.Eligibility)
+	}
+	if len(me.Progress) != 0 {
+		t.Fatalf("archived course leaked into progress: %+v", me.Progress)
+	}
+	if me.AttendanceSummary.Total != 0 {
+		t.Fatalf("archived course leaked into attendanceSummary: %+v", me.AttendanceSummary)
+	}
+	rec = e.do(t, http.MethodGet, "/v1/training/me/attendance", tokStu, nil)
+	_ = json.Unmarshal(rec.Body.Bytes(), &att)
+	if len(att.Items) != 0 {
+		t.Fatalf("archived course leaked into attendance history: %+v", att.Items)
 	}
 }
