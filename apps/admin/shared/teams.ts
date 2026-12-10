@@ -47,6 +47,7 @@ export const SP = {
   SEASONS: 1056,          // ИХ СУРГУУЛИЙН МЭДЭЭЛЭЛ (season records)
   CLASSES: 1062,          // СУРГАЛТЫН АНГИ
   ALUMNI: 1068,           // ЭДҮЛАЙН ОЮУТНУУД
+  REFUND: 1080,           // Буцаалт, цуцлалт (refund and cancellation requests, parent: deal)
   INVOICE: 31,            // Smart invoices
 } as const;
 
@@ -66,7 +67,7 @@ export const TEAMS: Team[] = [
     name: { mn: 'D2 Монгол', en: 'D2 Mongolia', ko: 'D2 몽골' },
     kind: 'consultant',
     workspace: 'consultant',
-    scopes: [deal(7), ...sp(SP.D2_MN, [25, 31, 37])],
+    scopes: [deal(7), ...sp(SP.D2_MN, [25, 31, 37]), ...sp(SP.REFUND, [71])],
     sensitive: ['identity', 'financial', 'credentials', 'immigration'],
     roles: ['staff', 'manager'],
   },
@@ -76,7 +77,7 @@ export const TEAMS: Team[] = [
     kind: 'consultant',
     workspace: 'consultant',
     // Managers also see the other teams read-only (shared/perms.ts), e.g. to spot a student who filled in the Mongolian form.
-    scopes: [deal(9), ...sp(SP.D2_KR, [33, 27, 35])],
+    scopes: [deal(9), ...sp(SP.D2_KR, [33, 27, 35]), ...sp(SP.REFUND, [71])],
     sensitive: ['identity', 'financial', 'credentials', 'immigration'],
     roles: ['staff', 'manager'],
   },
@@ -85,7 +86,7 @@ export const TEAMS: Team[] = [
     name: { mn: 'D4 Монгол', en: 'D4 Mongolia', ko: 'D4 몽골' },
     kind: 'consultant',
     workspace: 'consultant',
-    scopes: [deal(5), ...sp(SP.D4, [19, 21, 41, 43, 47])],
+    scopes: [deal(5), ...sp(SP.D4, [19, 21, 41, 43, 47]), ...sp(SP.REFUND, [71])],
     sensitive: ['identity', 'financial', 'credentials', 'immigration'],
     roles: ['staff', 'manager'],
   },
@@ -94,7 +95,7 @@ export const TEAMS: Team[] = [
     name: { mn: 'Сургалт', en: 'Training', ko: '교육' },
     kind: 'consultant',
     workspace: 'consultant',
-    scopes: [deal(3), ...sp(SP.SURGALT, [15, 29, 49, 51, 53, 55]), ...sp(SP.CLASSES, [59])],
+    scopes: [deal(3), ...sp(SP.SURGALT, [15, 29, 49, 51, 53, 55]), ...sp(SP.CLASSES, [59]), ...sp(SP.REFUND, [71])],
     sensitive: ['identity', 'financial'],
     roles: ['staff', 'manager'],
   },
@@ -108,7 +109,8 @@ export const TEAMS: Team[] = [
       deal(5, 'edit', ['C5:PREPAYMENT_INVOICE']),               // 4.2 ҮЙЛЧИЛГЭЭНИЙ ХУРААМЖ НЭХЭМЖЛЭХ
       deal(7, 'edit', ['C7:EXECUTING']),                        // 4.2 ХУРААМЖ ТӨЛӨХ
       ...sp(SP.D4, [21], 'edit', ['DT1042_21:PREPARATION']),   // 2.3 зуучлалын хөлс → "Зуучлалын төлбөр төлсөн" (trigger 57)
-      ...sp(SP.D2_MN, [31], 'edit', ['DT1046_31:PREPARATION']),// 2.1 зуучлалын төлбөр → fee type + paid date (trigger 133)
+      ...sp(SP.D2_MN, [31], 'edit', ['DT1046_31:PREPARATION']),// 2.3 виз гарсан: зуучлалын төлбөр → fee type + paid date (trigger 133)
+      ...sp(SP.REFUND, [71], 'edit', ['DT1080_71:UC_ACCOUNT']), // 4. Нягтлан буцаах: pay the approved refund → Буцаасан
       ...sp(SP.INVOICE, [11]),                                  // smart invoices
       // Not here: university tuition and dorm fees (D4 1.5 / 1.9, D2 1.6). The student pays the university, and the
       // consultant moves the item on with the receipt file (triggers 43, 159, 131).
@@ -123,6 +125,9 @@ export const TEAMS: Team[] = [
     workspace: 'payments',
     scopes: [
       deal(9, 'edit', ['C9:PREPAYMENT_INVOICE']),               // 4.2 ХУРААМЖ ТӨЛӨХ → fee date (trigger 91)
+      // 4. Нягтлан буцаах: Seoul service-fee refunds. The Seoul accountant isn't on Bitrix24, so this queue is the only
+      // place she sees them (no Bitrix24 to-do is made for the Seoul type).
+      ...sp(SP.REFUND, [71], 'edit', ['DT1080_71:UC_ACCOUNT']),
       // Not here: 1050/35 3.1 ТӨЛБӨР ТӨЛӨХ is the university's tuition, which the Seoul consultant follows up.
     ],
     sensitive: ['financial'],
@@ -138,7 +143,7 @@ export const TEAMS: Team[] = [
       // entry; the SUCCESS robot gives Seoul (user 1233) a task and dates the 27 item.
       ...sp(SP.D2_KR, [33]),
       ...sp(SP.D2_MN, [25], 'edit', ['DT1046_25:UC_DGBEVJ', 'DT1046_25:UC_67QD00']), // 1.1 материал → "Материал бүрэн" (111); 1.2.2 → "шууданд илгээсэн" + date (115)
-      ...sp(SP.D2_MN, [31], 'edit', ['DT1046_31:NEW']),                         // 2.2 визийн материал → "Материал бүрэн" (135)
+      ...sp(SP.D2_MN, [31], 'edit', ['DT1046_31:NEW']),                         // 2.1 визийн материал → "Материал бүрэн" (135)
       ...sp(SP.D4, [19], 'edit', ['DT1042_19:UC_RSS1BZ']),                      // 1.1 материал → "Материал бүрэн" (35)
       ...sp(SP.D4, [21], 'edit', ['DT1042_21:NEW']),                            // 2.1 визийн материал → "бүрэн" (51)
     ],
@@ -187,7 +192,8 @@ export const TEAMS: Team[] = [
   {
     // The directors' own steps in the process maps: the general director pays application fees (CP-002) and arranges
     // the pick-up drivers (CP-015); the executive director handles students at risk of overstaying (CP-016).
-    // Refund and cancellation approvals (CP-014-01, CP-017, CP-023, CP-006-01) have no Bitrix24 stage yet.
+    // Refund and cancellation approvals (CP-014-01, CP-017, CP-023, CP-006-01): Буцаалт, цуцлалт 3. Менежер батлах
+    // (Индра for Seoul service fees, Нурсауле for the rest; Bitrix24 gives each a to-do).
     id: 'mgmt',
     name: { mn: 'Удирдлага', en: 'Directors', ko: '경영진' },
     kind: 'queue',
@@ -197,10 +203,11 @@ export const TEAMS: Team[] = [
       ...sp(SP.D4, [41], 'edit', ['DT1042_41:NEW']),                   // 3.3 pick-up: driver arranged → "Солонгос явсан"
       ...sp(SP.D4, [43], 'edit', ['DT1042_43:UC_95DQXS']),             // "Анхаарах шаардлагатай": contact the family
       ...sp(SP.D4, [43], 'read', ['DT1042_43:UC_11GMBR']),             // ХАРЛАСАН: overstayed (legal follow-up)
+      ...sp(SP.REFUND, [71], 'edit', ['DT1080_71:CLIENT']),            // 3. Менежер батлах: approve or refuse a refund
     ],
     sensitive: ['identity', 'financial', 'credentials', 'immigration'],
     roles: ['manager'],
-    note: 'General, executive and Seoul branch directors (process maps CP-002, CP-015, CP-016).',
+    note: 'General, executive and Seoul branch directors (process maps CP-002, CP-015, CP-016, refunds CP-014-01).',
   },
   {
     id: 'kt',

@@ -87,7 +87,7 @@ import { TEAMS } from '../shared/teams';
 describe('one journey for the director (shared/journey.ts)', () => {
   it('every student pipeline of a consultant team has a step', () => {
     for (const t of TEAMS.filter((x) => x.workspace === 'consultant')) {
-      for (const s of t.scopes) if (s.entityTypeId !== 1062 && !['1042:47', '1046:37'].includes(`${s.entityTypeId}:${s.categoryId}`)) expect(stepOf(s), `${t.id} ${s.entityTypeId}:${s.categoryId}`).not.toBeNull();
+      for (const s of t.scopes) if (s.entityTypeId !== 1062 && s.entityTypeId !== 1080 && !['1042:47', '1046:37'].includes(`${s.entityTypeId}:${s.categoryId}`)) expect(stepOf(s), `${t.id} ${s.entityTypeId}:${s.categoryId}`).not.toBeNull();
     }
   });
   it('counts a student once, at the furthest step', () => {

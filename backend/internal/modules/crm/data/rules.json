@@ -59,6 +59,11 @@
           "entityTypeId": 1046,
           "categoryId": 37,
           "access": "edit"
+        },
+        {
+          "entityTypeId": 1080,
+          "categoryId": 71,
+          "access": "edit"
         }
       ],
       "sensitive": [
@@ -100,6 +105,11 @@
         {
           "entityTypeId": 1050,
           "categoryId": 35,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1080,
+          "categoryId": 71,
           "access": "edit"
         }
       ],
@@ -152,6 +162,11 @@
         {
           "entityTypeId": 1042,
           "categoryId": 47,
+          "access": "edit"
+        },
+        {
+          "entityTypeId": 1080,
+          "categoryId": 71,
           "access": "edit"
         }
       ],
@@ -215,6 +230,11 @@
           "entityTypeId": 1062,
           "categoryId": 59,
           "access": "edit"
+        },
+        {
+          "entityTypeId": 1080,
+          "categoryId": 71,
+          "access": "edit"
         }
       ],
       "sensitive": [
@@ -277,6 +297,14 @@
           ]
         },
         {
+          "entityTypeId": 1080,
+          "categoryId": 71,
+          "access": "edit",
+          "stages": [
+            "DT1080_71:UC_ACCOUNT"
+          ]
+        },
+        {
           "entityTypeId": 31,
           "categoryId": 11,
           "access": "edit"
@@ -306,6 +334,14 @@
           "access": "edit",
           "stages": [
             "C9:PREPAYMENT_INVOICE"
+          ]
+        },
+        {
+          "entityTypeId": 1080,
+          "categoryId": 71,
+          "access": "edit",
+          "stages": [
+            "DT1080_71:UC_ACCOUNT"
           ]
         }
       ],
@@ -494,6 +530,14 @@
           "stages": [
             "DT1042_43:UC_11GMBR"
           ]
+        },
+        {
+          "entityTypeId": 1080,
+          "categoryId": 71,
+          "access": "edit",
+          "stages": [
+            "DT1080_71:CLIENT"
+          ]
         }
       ],
       "sensitive": [
@@ -505,7 +549,7 @@
       "roles": [
         "manager"
       ],
-      "note": "General, executive and Seoul branch directors (process maps CP-002, CP-015, CP-016)."
+      "note": "General, executive and Seoul branch directors (process maps CP-002, CP-015, CP-016, refunds CP-014-01)."
     },
     {
       "id": "kt",

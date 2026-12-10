@@ -673,16 +673,17 @@
 453,1050,SPA 1050 Үндсэн анги (kr),DT1050_33:SUCCESS,МАТЕРИАЛ ИЛГЭЭСЭН,1. МОНГОЛ,CrmUpdateDynamicActivity,Солонгос item-д Монгол материал илгээсэн огноо (сургууль 4),1,UF_CRM_13_1786430379,CRM_13_MN_DOCS_SENT,UF_CRM_13_1786430379,1050,,,,,,
 453,1050,SPA 1050 Үндсэн анги (kr),DT1050_33:SUCCESS,МАТЕРИАЛ ИЛГЭЭСЭН,1. МОНГОЛ,CrmUpdateDynamicActivity,Солонгос item-д Монгол материал илгээсэн огноо (сургууль 5),1,UF_CRM_13_1786430399,CRM_13_MN_DOCS_SENT,UF_CRM_13_1786430399,1050,,,,,,
 463,2,Deal,C1:UC_VYB9IX,KR ШИЛЖҮҮЛЭХ,CUSTOMER CENTER,CrmCopyDealActivity,Copy deal,1,,,,,9,C9:PREPARATION,,,,
-465,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:NEW,2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email - Шилдэг магадлан,1,UF_CRM_11_1792015721520,,,,,,,,,
-465,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:NEW,2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email  - Е виз,1,UF_CRM_11_1792015721520,,,,,,,,,
-465,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:NEW,2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email  - Цахим бус,1,UF_CRM_11_1792015721520,,,,,,,,,
-467,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:PREPARATION,2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ,2. ВИЗ МЭДҮҮЛЭХ,SetFieldActivity,Modify item - Шилдэг магадлан,1,UF_CRM_11_1792010235851,UF_CRM_11_1792015721520,,,,,,,,
-467,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:PREPARATION,2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ,2. ВИЗ МЭДҮҮЛЭХ,SetFieldActivity,Modify item,1,UF_CRM_11_1788612375 UF_CRM_11_1792010235851,UF_CRM_11_1792015721520,,,,,,,,
-467,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:PREPARATION,2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ,2. ВИЗ МЭДҮҮЛЭХ,SetFieldActivity,Modify item,1,UF_CRM_11_1792015721520,UF_CRM_11_1792015721520,,,,,,,,
-467,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:PREPARATION,2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email (OFF: нэхэмжлэлийг БП илгээнэ),0,,,,,,,,,,
-469,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:UC_N7DNTQ,2.2.1. ВИЗ МЭДҮҮЛЭХ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email,1,,,,,,,,,,
-471,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:UC_1U747V,2.3. ТИКЕТ ЗАХИАЛАХ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email,1,UF_CRM_11_1792016967010,,,,,,,,,
-471,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:UC_1U747V,2.3. ТИКЕТ ЗАХИАЛАХ,2. ВИЗ МЭДҮҮЛЭХ,CrmChangeStatusActivity,Виз аль хэдийн гарсан бол → ВИЗ ГАРСАН,1,UF_CRM_11_1792015603677 UF_CRM_11_1792017834774,,,,,DT1046_31:SUCCESS,,,,
+465,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:NEW,2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ,2. ВИЗ МЭДҮҮЛЭХ,SetFieldActivity,Modify item - Шилдэг магадлан,1,UF_CRM_11_1792010235851,UF_CRM_11_1792015721520,,,,,,,,
+465,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:NEW,2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ,2. ВИЗ МЭДҮҮЛЭХ,SetFieldActivity,Modify item,1,UF_CRM_11_1788612375 UF_CRM_11_1792010235851,UF_CRM_11_1792015721520,,,,,,,,
+465,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:NEW,2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ,2. ВИЗ МЭДҮҮЛЭХ,SetFieldActivity,Modify item,1,UF_CRM_11_1792015721520,UF_CRM_11_1792015721520,,,,,,,,
+465,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:NEW,2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email - Шилдэг магадлан,1,UF_CRM_11_1792015721520,,,,,,,,,
+465,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:NEW,2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email  - Е виз,1,UF_CRM_11_1792015721520,,,,,,,,,
+465,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:NEW,2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email  - Цахим бус,1,UF_CRM_11_1792015721520,,,,,,,,,
+467,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:PREPARATION,2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email (OFF: нэхэмжлэлийг БП илгээнэ),0,,,,,,,,,,
+467,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:PREPARATION,2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР,2. ВИЗ МЭДҮҮЛЭХ,CrmCreateToDoActivity,Plan activity,1,UF_CRM_11_1792015603677,,,,,,,,,{=Document:ASSIGNED_BY_ID}
+469,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:UC_N7DNTQ,2.2. ВИЗ МЭДҮҮЛЭХ,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email,1,,,,,,,,,,
+471,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:UC_1U747V,"2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ",2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email,1,UF_CRM_11_1792016967010,,,,,,,,,
+471,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:UC_1U747V,"2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ",2. ВИЗ МЭДҮҮЛЭХ,CrmChangeStatusActivity,Виз аль хэдийн гарсан бол → ВИЗ ГАРСАН,1,UF_CRM_11_1792015603677 UF_CRM_11_1792017834774,,,,,DT1046_31:SUCCESS,,,,
 473,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:SUCCESS,ВИЗ ГАРСАН,2. ВИЗ МЭДҮҮЛЭХ,SetFieldActivity,Modify item,1,,UF_CRM_11_1792214877851,,,,,,,,
 473,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:SUCCESS,ВИЗ ГАРСАН,2. ВИЗ МЭДҮҮЛЭХ,SetFieldActivity,Modify item  (Copy),1,,UF_CRM_11_1792215336595,,,,,,,,
 473,1046,SPA 1046 Үндсэн анги (mn),DT1046_31:SUCCESS,ВИЗ ГАРСАН,2. ВИЗ МЭДҮҮЛЭХ,CrmSendEmailActivity,Send email,1,,,,,,,,,,
@@ -915,3 +916,7 @@
 725,1042,SPA 1042 Хэлний бэлтгэл,,,,SocNetMessageActivity,Дотуур байрны төлбөр хугацаа хэтэрсэн (хариуцагчид),1,STAGE_ID UF_CRM_9_DORM_DEADLINE UF_CRM_9_DORM_INVOICE UF_CRM_9_DORM_INV_SENT UF_CRM_9_DORM_RECEIPT,,UF_CRM_9_1787655637 UF_CRM_9_DORM_DEADLINE,,,,,,,
 727,2,Deal,,,,CrmSendEmailActivity,Гэрээний имэйл (төлбөртэй),1,OPPORTUNITY,,,,,,,,,
 727,2,Deal,,,,CrmSendEmailActivity,Гэрээний имэйл (үнэгүй),1,OPPORTUNITY,,,,,,,,,
+733,1080,"SPA 1080 Буцаалт, цуцлалт",DT1080_71:CLIENT,3. Менежер батлах,Буцаалт,CrmCreateToDoActivity,Plan activity,1,UF_CRM_23_REFUND_TYPE,,,,,,,,,user_47
+733,1080,"SPA 1080 Буцаалт, цуцлалт",DT1080_71:CLIENT,3. Менежер батлах,Буцаалт,CrmCreateToDoActivity,Plan activity,1,UF_CRM_23_REFUND_TYPE,,,,,,,,,user_1
+735,1080,"SPA 1080 Буцаалт, цуцлалт",DT1080_71:UC_ACCOUNT,4. Нягтлан буцаах,Буцаалт,CrmCreateToDoActivity,Plan activity,1,UF_CRM_23_REFUND_TYPE,,,,,,,,,user_13
+735,1080,"SPA 1080 Буцаалт, цуцлалт",DT1080_71:UC_ACCOUNT,4. Нягтлан буцаах,Буцаалт,CrmCreateToDoActivity,Plan activity,1,UF_CRM_23_REFUND_TYPE,,,,,,,,,user_15

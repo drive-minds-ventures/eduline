@@ -18,7 +18,7 @@ testlab.use('*', async (c, next) => {
 });
 
 export const TEST_PREFIX = '[ТЕСТ]';
-const CHILD_TYPES = [SP.SURGALT, SP.D4, SP.D2_MN, SP.D2_KR, SP.CLASSES, SP.ALUMNI, SP.INVOICE];
+const CHILD_TYPES = [SP.SURGALT, SP.D4, SP.D2_MN, SP.D2_KR, SP.CLASSES, SP.ALUMNI, SP.REFUND, SP.INVOICE];
 
 testlab.get('/records', async (c) => {
   const rows = await c.env.DB.prepare('SELECT * FROM test_records WHERE removed_at IS NULL ORDER BY id DESC').all<any>();

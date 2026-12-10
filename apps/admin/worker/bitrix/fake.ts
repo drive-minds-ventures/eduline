@@ -3,7 +3,7 @@
 import { SNAPSHOT } from '../../shared/snapshot';
 import { decode } from './qs';
 import { LISTS, PRESETS, type Cond } from '../../shared/presets';
-import { TEAMS, type Team } from '../../shared/teams';
+import { SP, TEAMS, type Team } from '../../shared/teams';
 import { requiredAt } from '../../shared/portal';
 import { MILESTONES } from '../../shared/milestones';
 import { DATE_FIELDS } from '../../shared/dates';
@@ -94,6 +94,8 @@ const P27 = ['NEW', 'UC_LCDFHV', 'PREPARATION', 'CLIENT', 'UC_O5ALGL', 'UC_658QF
 const MN33 = ['NEW', 'UC_0E6F5U', 'UC_T0Q802', 'UC_XU3GY2', 'SUCCESS'].map((s) => `DT1050_33:${s}`);
 /** School items made in Sep–Oct that were never moved past 1.0. */
 const BACKLOG = ['DT1046_25:NEW', 'DT1042_19:NEW'];
+/** Refund types (Буцаалт, цуцлалт UF_CRM_23_REFUND_TYPE option ids) that fit each deal pipeline. */
+const REFUND_TYPES: Record<number, string[]> = { 7: ['2915', '2919'], 9: ['2913', '2919'], 5: ['2917', '2919'], 3: ['2921'], 0: ['2923'] };
 /** Where the school items of a just-confirmed contract are. */
 const FIRST_STEP: Record<string, string[]> = {
   'C5:WON': ['DT1042_19:UC_RSS1BZ', 'DT1042_19:PREPARATION'],
@@ -369,6 +371,18 @@ export class FakeBitrix {
       movedTime: new Date(movedAt).toISOString(),
       updatedTime: new Date(opts.movedMs !== undefined ? movedAt : Date.now() - Math.min(moved, n % 4) * DAY).toISOString(),
     };
+    if (et === SP.REFUND) {
+      // A refund request hangs off a confirmed student's deal (CP-014-01): the student first, then the request.
+      const dealCat = team.scopes.find((s) => s.entityTypeId === 2)!.categoryId;
+      const { deal } = this.student(team, owner, 2, `C${dealCat}:WON`, [], j);
+      const types = REFUND_TYPES[dealCat] || REFUND_TYPES[0];
+      const item = this.add(et, {
+        title: `${String(deal.title).split(' — ')[0]} — Буцаалт`, categoryId: cat, stageId, parentId2: deal.id, contactId: deal.contactId,
+        UF_CRM_23_REFUND_TYPE: types[n % types.length], UF_CRM_23_PAID_AMOUNT: [330000, 770000, 100000][n % 3], UF_CRM_23_REASON: 'Явахаа больсон',
+        ...times, ...fields,
+      });
+      return { deal, item };
+    }
     if (et === 1062) {
       const level = 1 + (n % 6);
       const cls = this.add(et, { title: `Солонгос хэл ${level}-р түвшин — ${10 + n % 30}-р анги`, categoryId: cat, stageId, ...times, ...fields });
@@ -498,7 +512,7 @@ export class FakeBitrix {
     const count = swap ? (opts.swapPending ? 2 : 3) : Math.max([2, 3, 1, 2][n % 4], declined || s0.endsWith(':FAIL') ? 2 : 1);
     const slot0 = ['3703', '3705', '3706', '3702'][n % 4], slot1 = ['3901', '3903'][n % 2];
     const schools = [slot0, slot1, slot1 === '3901' ? '4102' : '4101'].slice(0, count);
-    if (s0 === `${S}SUCCESS` && !next) next = kr ? [35, 'DT1050_35:NEW'] : [31, 'DT1046_31:PREPARATION'];
+    if (s0 === `${S}SUCCESS` && !next) next = kr ? [35, 'DT1050_35:NEW'] : [31, 'DT1046_31:NEW'];
     const idx = P.indexOf(s0);
     const chosenPhase = s0 === `${S}SUCCESS` || (!kr && idx >= P25.indexOf('DT1046_25:UC_N5RWDO'));
     const open = (i: number) => P[Math.min(Math.max(i, kr ? 0 : 1), kr ? 6 : 7)];
@@ -513,7 +527,7 @@ export class FakeBitrix {
       if (idx >= (kr ? 5 : 6) && (n + j) % 3 === 0) return `${S}FAIL`;
       return open(idx + ((n + j) % 3) - 1);
     });
-    if (!next && stages.includes(`${S}SUCCESS`)) next = kr ? [35, n % 2 ? 'DT1050_35:CLIENT' : 'DT1050_35:NEW'] : [31, 'DT1046_31:PREPARATION'];
+    if (!next && stages.includes(`${S}SUCCESS`)) next = kr ? [35, n % 2 ? 'DT1050_35:CLIENT' : 'DT1050_35:NEW'] : [31, 'DT1046_31:NEW'];
     const schoolStep = cat === 25 || cat === 27 || cat === 33;
     const W = next && !schoolStep ? tC - STEP : tC;   // when the school items were made (the deal was confirmed)
     const nextAt = schoolStep ? tM : tC;              // when the chosen school was copied on

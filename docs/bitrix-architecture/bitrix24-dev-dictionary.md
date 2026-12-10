@@ -1,6 +1,6 @@
 # Eduline Bitrix24: developer data dictionary
 
-Portal `eduline.bitrix24.com` (Eduline Seoul). Built 3 Dec 2026 from `configuration (2).zip`, the newest configuration export. It covers 6 deal pipelines, 7 smart processes, 559 custom fields with 679 list options, 219 automation/workflow templates (916 robot steps) and 80 triggers.
+Portal `eduline.bitrix24.com` (Eduline Seoul). Built 3 Dec 2026 from `configuration (2).zip`; refreshed 10 Dec 2026 from `configuration_Dec10.zip` (see "What changed on 10 Dec" below). It covers 6 deal pipelines, 8 smart processes, 582 custom fields with 706 list options, 226 automation/workflow templates (921 robot steps) and 81 triggers.
 
 **How this was made.** Everything in sections 3 to 9 is read directly from the export, except where a line is marked *(inferred)* or *(handoff)*. *(inferred)* means general Bitrix24 REST behaviour that the export cannot show; check it with a real call before relying on it. *(handoff)* means it comes from the 24 Nov handoff doc, which was checked live at the time but is not in this export. Nothing here was checked against the live portal today.
 
@@ -16,6 +16,18 @@ Machine-readable companions in the same folder:
 | `stages.csv` | Every pipeline / category stage ID with its name and semantics |
 | `automation-robots.csv` | Every robot step: stage, type, conditions, fields written, targets, masked webhook URL |
 | `automation-triggers.csv` | Every trigger: which stage it moves to, which fields it watches, its condition |
+| `tools/refresh_from_export.py` | Rebuilds the JSON and CSVs from a newer export (`python3 -I tools/refresh_from_export.py <unzipped export>`). Sections 3 to 10 of this file are still edited by hand |
+
+## What changed on 10 Dec 2026
+
+All additions, made live while consultants kept working; only the D2 Mongolia visa pipeline was reordered (approved by Cyberio; only test items were in it).
+
+- **New smart process 1080 "Буцаалт, цуцлалт"** (type id 23, `UF_CRM_23_*`, parent: deal). One category, 71 "Буцаалт": `DT1080_71:NEW` 1. Хүсэлт ирсэн → `PREPARATION` 2. Зөвлөх шалгасан → `CLIENT` 3. Менежер батлах → `UC_ACCOUNT` 4. Нягтлан буцаах → `SUCCESS` Буцаасан; failures `FAIL` Татгалзсан, `UC_NOREFUND` Буцаах боломжгүй. Fields: `UF_CRM_23_REFUND_TYPE` (list; "Сөүл - үйлчилгээний хураамж" XML `28c45eff5ea1de692d331b8ab809d104`), `PAID_AMOUNT`, `CURRENCY`, `PAID_HOW`, `DEDUCTION`, `REFUND_AMOUNT`, `REASON`, `ACCOUNT`, `RECEIPT`, `APPROVER`, `APPROVED_AT`, `REFUNDED_AT`. Robots are "Plan activity" to-dos that close when the item leaves the stage: stage 3 → Индра (user 47) for the Seoul service fee, Нурсауле (user 1) for every other type; stage 4 → Санхүү users 13 and 15 for non-Seoul types (the Seoul accountant works in the staff dashboard). Task robots are avoided on purpose: the portal's task fields "Дундын хугацаа" and "Пост орох хугацаа" are required, so a Create task robot cannot be saved without them.
+- **Roles for 1080:** Үндсэн анги, Сөүл салбар, Сургалтын төв, Хэлний бэлтгэл read/add/edit their own items and may move them only to stages 1–3; Observer (Санхүү) reads and edits all and moves `UC_ACCOUNT` → `SUCCESS` / `UC_NOREFUND`; Supervisor, Deputy supervisor, Administrator unchanged.
+- **SPA 1042 collateral fields** `UF_CRM_9_COLL_NUMBER`, `_ORIGINAL`, `_ARCHIVED`, `_REASON` (list: Монголд ирсэн / Цэнхэр үнэмлэх авсан / Виз гараагүй / Барьцаа сольсон), `_PROOF` (files), `_LETTER`, `_SWAPPED`. The existing status field `UF_CRM_9_1790892501690` (Барьцаанд байгаа / Сулласан) stays the switch.
+- **Deal feedback fields** `UF_CRM_FEEDBACK_KIND` (Гомдол / Талархал / Асуулт), `UF_CRM_FEEDBACK_STAFF` (employee), `UF_CRM_FEEDBACK_SERIOUS` (yes/no).
+- **SPA 1046** `UF_CRM_11_SEOUL_VISA` (yes/no): the visa is mediated by the Seoul branch, so 100,000₩ is paid up front.
+- **1046 category 31 reordered** to the to-be map (CP-005/014-03): `NEW` 2.1 Материал → `UC_N7DNTQ` 2.2 Виз мэдүүлэх → `PREPARATION` 2.3 Виз гарсан: зуучлалын төлбөр → `UC_1U747V` 2.4 Тикет, хилээр гарах зөвлөгөө → `SUCCESS`. Robot 385 (25 СОНГОСОН СУРГУУЛЬ) now copies into `DT1046_31:NEW`; the three "Визний ангилал" set-field robots moved from 467 to 465 (before the e-mails that read them); 467 now holds a to-do "Виз гарсан: зуучлалын төлбөр нэхэмжлэх" for the responsible person while the fee date is empty. Triggers: new **169** "Виз гарсан" → `PREPARATION` when `UF_CRM_11_1792017834774` = ВИЗ ГАРСАН; **133** now moves to `UC_1U747V` and also needs the visa issued (watches the visa field too); **137** also needs the fee date and the visa issued. Robot "Виз аль хэдийн гарсан бол → ВИЗ ГАРСАН" in 471 also requires `UF_CRM_11_1792016967010` = Үгүй (XML `9c44ee674b236270e91c4c5230228438`); that condition was saved just after this export was taken, so the export and `portal-schema.json` still show the older two-condition version.
 
 ## Contents
 
@@ -152,7 +164,7 @@ Robots that hand a record to another pipeline or SPA, read from the export:
 | 355 · Deal `C7:WON` БАТАЛГААЖСАН | Create SPA -Сонгосон сургууль 5 | SPA 1046 Үндсэн анги (mn) · cat 25 · `DT1046_25:NEW` 1.0. ГЭРЭЭ БАЙГУУЛСАН ОЮУТНУУД | yes |
 | 357 · Deal `C7:LOSE` ХЭЛНИЙ БЭЛТГЭЛД ШИЛЖҮҮЛЭХ | Copy deal | Deal · cat 5 · `C5:NEW` 1.1. ШИНЭ БҮРТГЭЛ | yes |
 | 375 · SPA 1042 Хэлний бэлтгэл `DT1042_19:SUCCESS` АМЖИЛТТАЙ | Copy SPA | SPA 1042 Хэлний бэлтгэл · cat 21 · `DT1042_21:NEW` 2.1. ВИЗИЙН МАТЕРИАЛ БҮРДҮҮЛЭЛТ | yes |
-| 385 · SPA 1046 Үндсэн анги (mn) `DT1046_25:SUCCESS` СОНГОСОН СУРГУУЛЬ | Copy SPA | SPA 1046 Үндсэн анги (mn) · cat 31 · `DT1046_31:PREPARATION` 2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ | yes |
+| 385 · SPA 1046 Үндсэн анги (mn) `DT1046_25:SUCCESS` СОНГОСОН СУРГУУЛЬ | Copy SPA | SPA 1046 Үндсэн анги (mn) · cat 31 · `DT1046_31:NEW` 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ | yes |
 | 415 · Deal `C9:WON` БАТАЛГААЖСАН | Create SPA-Сонгосон сургууль (MN) | SPA 1050 Үндсэн анги (kr) · cat 33 · `DT1050_33:NEW` МАТЕРИАЛ БҮРДҮҮЛЭЛТ | yes |
 | 415 · Deal `C9:WON` БАТАЛГААЖСАН | Create SPA-Сонгосон сургууль (KR) | SPA 1050 Үндсэн анги (kr) · cat 27 · `DT1050_27:NEW` 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ | yes |
 | 415 · Deal `C9:WON` БАТАЛГААЖСАН | Create SPA-Сонгосон сургууль 2 (MN) | SPA 1050 Үндсэн анги (kr) · cat 33 · `DT1050_33:NEW` МАТЕРИАЛ БҮРДҮҮЛЭЛТ | yes |
@@ -459,10 +471,10 @@ UF entity `CRM_11`, field prefix `UF_CRM_11_`, 113 custom fields, bizproc docume
 
 | Stage ID | Name | Semantics | Robots (template: active/total) |
 | --- | --- | --- | --- |
-| `DT1046_31:PREPARATION` | 2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ | process | 467: 3/4 |
-| `DT1046_31:NEW` | 2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ | process | 465: 3/3 |
-| `DT1046_31:UC_N7DNTQ` | 2.2.1. ВИЗ МЭДҮҮЛЭХ | process | 469: 1/1 |
-| `DT1046_31:UC_1U747V` | 2.3. ТИКЕТ ЗАХИАЛАХ | process | 471: 2/2 |
+| `DT1046_31:NEW` | 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ | process | 465: 6/6 |
+| `DT1046_31:UC_N7DNTQ` | 2.2. ВИЗ МЭДҮҮЛЭХ | process | 469: 1/1 |
+| `DT1046_31:PREPARATION` | 2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР | process | 467: 1/2 |
+| `DT1046_31:UC_1U747V` | 2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ | process | 471: 2/2 |
 | `DT1046_31:SUCCESS` | ВИЗ ГАРСАН | success | 473: 7/7 |
 | `DT1046_31:FAIL` | ВИЗ ТАТГАЛЗСАН | failure | 475: 1/1 |
 
@@ -1370,11 +1382,11 @@ One per stage that has robots. Actions are summarised; "writes" lists the custom
 | 447 | SPA 1046 Үндсэн анги (mn) · `DT1046_25:UC_EP0QW9` 1.5. СУРГУУЛИЙН ХАРИУ ХҮЛЭЭХ | 2/2 | 1× set field, 1× e-mail | `UF_CRM_11_SCHOOL_NAME` |
 | 449 | SPA 1046 Үндсэн анги (mn) · `DT1046_25:UC_N5RWDO` 1.6. СУРГАЛТЫН ТӨЛБӨР ТӨЛӨХ | 50/50 | 49× set field, 1× e-mail | `UF_CRM_11_1792009717768` `UF_CRM_11_1792010235851` `UF_CRM_11_SCHOOL_NAME` |
 | 475 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:FAIL` ВИЗ ТАТГАЛЗСАН | 1/1 | 1× e-mail |  |
-| 465 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:NEW` 2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ | 3/3 | 3× e-mail |  |
-| 467 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:PREPARATION` 2.1. ЗУУЧЛАЛЫН ТӨЛБӨР НЭХЭМЖЛЭХ | 3/4 | 3× set field, 1× e-mail | `UF_CRM_11_1792015721520` |
+| 465 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:NEW` 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ | 6/6 | 3× set field, 3× e-mail | `UF_CRM_11_1792015721520` |
+| 467 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:PREPARATION` 2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР | 1/2 | 1× to-do, 1× e-mail (off) |  |
 | 473 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:SUCCESS` ВИЗ ГАРСАН | 7/7 | 4× create SPA item, 2× set field, 1× e-mail | `UF_CRM_11_1792214877851` `UF_CRM_11_1792215336595` |
-| 471 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:UC_1U747V` 2.3. ТИКЕТ ЗАХИАЛАХ | 2/2 | 1× e-mail, 1× change stage |  |
-| 469 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:UC_N7DNTQ` 2.2.1. ВИЗ МЭДҮҮЛЭХ | 1/1 | 1× e-mail |  |
+| 471 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:UC_1U747V` 2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ | 2/2 | 1× e-mail, 1× change stage (only when no ticket is wanted) |  |
+| 469 | SPA 1046 Үндсэн анги (mn) · `DT1046_31:UC_N7DNTQ` 2.2. ВИЗ МЭДҮҮЛЭХ | 1/1 | 1× e-mail |  |
 | 717 | SPA 1046 Үндсэн анги (mn) · `DT1046_37:NEW` ШИНЭ ДУГААР | 1/1 | 1× notify |  |
 | 423 | SPA 1050 Үндсэн анги (kr) · `DT1050_27:CLIENT` 2.3.1 ЯРИЛЦЛАГАД ОРОХ | 11/11 | 10× change stage, 1× e-mail |  |
 | 439 | SPA 1050 Үндсэн анги (kr) · `DT1050_27:FAIL` ТЭНЦЭЭГҮЙ | 1/1 | 1× e-mail |  |
@@ -1464,10 +1476,11 @@ A trigger moves the record **to** the stage shown when its event happens. Most h
 | 123 | SPA 1046 Үндсэн анги (mn) | Ярилцлаганд орсон | `DT1046_25:UC_EP0QW9` 1.5. СУРГУУЛИЙН ХАРИУ ХҮЛЭЭХ | `UF_CRM_11_1792008011254` | `UF_CRM_11_1792008011254` = Орсон |
 | 117 | SPA 1046 Үндсэн анги (mn) | Тэнцсэн - Сонгосон | `DT1046_25:UC_N5RWDO` 1.6. СУРГАЛТЫН ТӨЛБӨР ТӨЛӨХ | `UF_CRM_11_1785668237` | `UF_CRM_11_1788692381632` = ТЭНЦСЭН; `UF_CRM_11_1785668237` = Сонгосон; `STAGE_ID` = 1.5.1. ТЭНЦСЭН |
 | 141 | SPA 1046 Үндсэн анги (mn) | ВИЗ ГАРААГҮЙ | `DT1046_31:FAIL` ВИЗ ТАТГАЛЗСАН | `UF_CRM_11_1792017834774` | `UF_CRM_11_1792017834774` = ВИЗ ГАРААГҮЙ |
-| 133 | SPA 1046 Үндсэн анги (mn) | Төлбөр төлсөн | `DT1046_31:NEW` 2.2. МАТЕРИАЛ БҮРДҮҮЛЭЛТ | `UF_CRM_11_1792015589588` `UF_CRM_11_1792015603677` | `UF_CRM_11_1792015603677` !empty ; `UF_CRM_11_1792015589588` !empty  |
-| 139 | SPA 1046 Үндсэн анги (mn) | АМЖИЛТТАЙ | `DT1046_31:SUCCESS` ВИЗ ГАРСАН | `UF_CRM_11_1792016893294` `UF_CRM_11_1792015603677` `UF_CRM_11_1792017834774` `UF_CRM_11_1792016967010` | `UF_CRM_11_1792015603677` !empty ; `UF_CRM_11_1792017834774` = ВИЗ ГАРСАН; `UF_CRM_11_1792016967010` = Үгүй; `UF_CRM_11_1792015603677` !empty ; `UF_CRM_11_1792017834774` = ВИЗ ГАРСАН; `UF_CRM_11_1792016967010` = Тийм; `STAGE_ID` = 2.3. ТИКЕТ ЗАХИАЛАХ |
-| 137 | SPA 1046 Үндсэн анги (mn) | Тийз захиална | `DT1046_31:UC_1U747V` 2.3. ТИКЕТ ЗАХИАЛАХ | `UF_CRM_11_1792016967010` `UF_CRM_11_1792016893294` | `UF_CRM_11_1792016967010` = Тийм; `UF_CRM_11_1792016893294` = Тийм |
-| 135 | SPA 1046 Үндсэн анги (mn) | Материал бүрэн болсон | `DT1046_31:UC_N7DNTQ` 2.2.1. ВИЗ МЭДҮҮЛЭХ | `UF_CRM_11_1792016893294` | `UF_CRM_11_1792016893294` = Тийм |
+| 133 | SPA 1046 Үндсэн анги (mn) | Төлбөр төлсөн | `DT1046_31:UC_1U747V` 2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ | `UF_CRM_11_1792015589588` `UF_CRM_11_1792015603677` `UF_CRM_11_1792017834774` | `UF_CRM_11_1792015603677` !empty ; `UF_CRM_11_1792015589588` !empty ; `UF_CRM_11_1792017834774` = ВИЗ ГАРСАН |
+| 169 | SPA 1046 Үндсэн анги (mn) | Виз гарсан | `DT1046_31:PREPARATION` 2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР | `UF_CRM_11_1792017834774` | `UF_CRM_11_1792017834774` = ВИЗ ГАРСАН |
+| 139 | SPA 1046 Үндсэн анги (mn) | АМЖИЛТТАЙ | `DT1046_31:SUCCESS` ВИЗ ГАРСАН | `UF_CRM_11_1792016893294` `UF_CRM_11_1792015603677` `UF_CRM_11_1792017834774` `UF_CRM_11_1792016967010` | `UF_CRM_11_1792015603677` !empty ; `UF_CRM_11_1792017834774` = ВИЗ ГАРСАН; `UF_CRM_11_1792016967010` = Үгүй; `UF_CRM_11_1792015603677` !empty ; `UF_CRM_11_1792017834774` = ВИЗ ГАРСАН; `UF_CRM_11_1792016967010` = Тийм; `STAGE_ID` = 2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ |
+| 137 | SPA 1046 Үндсэн анги (mn) | Тийз захиална | `DT1046_31:UC_1U747V` 2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ | `UF_CRM_11_1792016967010` `UF_CRM_11_1792016893294` `UF_CRM_11_1792015603677` `UF_CRM_11_1792017834774` | `UF_CRM_11_1792016967010` = Тийм; `UF_CRM_11_1792016893294` = Тийм; `UF_CRM_11_1792015603677` !empty ; `UF_CRM_11_1792017834774` = ВИЗ ГАРСАН |
+| 135 | SPA 1046 Үндсэн анги (mn) | Материал бүрэн болсон | `DT1046_31:UC_N7DNTQ` 2.2. ВИЗ МЭДҮҮЛЭХ | `UF_CRM_11_1792016893294` | `UF_CRM_11_1792016893294` = Тийм |
 | 151 | SPA 1046 Үндсэн анги (mn) | Дугаар холбогдож, төлбөр бөглөгдсөн | `DT1046_37:SUCCESS` ТӨЛСӨН | `UF_CRM_11_KR_NUMBER` `UF_CRM_11_KR_NUM_FEE` | `UF_CRM_11_KR_NUMBER` !empty ; `UF_CRM_11_KR_NUM_FEE` !empty  |
 | 93 | SPA 1050 Үндсэн анги (kr) | Онлайн бүртгэл хийгдсэн | `DT1050_27:CLIENT` 2.3.1 ЯРИЛЦЛАГАД ОРОХ | `UF_CRM_13_1791991270094` | `UF_CRM_13_1791991270094` = Тийм |
 | 99 | SPA 1050 Үндсэн анги (kr) | Сургуулийн хариу ТЭНЦЭЭГҮЙ | `DT1050_27:FAIL` ТЭНЦЭЭГҮЙ | `UF_CRM_13_1791991306425` | `UF_CRM_13_1791991306425` = Тэнцээгүй |

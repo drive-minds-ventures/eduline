@@ -103,7 +103,7 @@ export const PRESETS: Record<string, Preset[]> = {
     { id: 'mn-interview', icon: 'mic', name: l('Ярилцлага', 'Interviews', '면접'), dataset: '1046', filters: [me, stage('DT1046_25:CLIENT')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'] },
     { id: 'mn-waiting', icon: 'hourglass', name: l('Хариу хүлээж буй', 'Waiting for results', '결과 대기'), dataset: '1046', filters: [me, stage('DT1046_25:UC_EP0QW9')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'], sort: { key: 'DAYS_IN_STAGE', dir: -1 } },
     { id: 'mn-tuition', icon: 'banknote', name: l('Сургалтын төлбөр', 'Tuition', '등록금'), dataset: '1046', filters: [me, stage('DT1046_25:UC_N5RWDO', 'DT1046_25:UC_BKCXGD')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'] },
-    { id: 'mn-visa', icon: 'stamp', name: l('Виз', 'Visa', '비자'), dataset: '1046', filters: [me, stage('DT1046_31:PREPARATION', 'DT1046_31:NEW', 'DT1046_31:UC_N7DNTQ', 'DT1046_31:UC_1U747V')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'] },
+    { id: 'mn-visa', icon: 'stamp', name: l('Виз', 'Visa', '비자'), dataset: '1046', filters: [me, stage('DT1046_31:NEW', 'DT1046_31:UC_N7DNTQ', 'DT1046_31:PREPARATION', 'DT1046_31:UC_1U747V')], columns: ['STAGE', 'PHONE', 'DAYS_IN_STAGE'] },
     { id: 'mn-lang', icon: 'languages', name: l('Хэлний оноо, голч', 'Language scores and grades', '어학 성적·학점'), dataset: '2', filters: [me], columns: [F.topik, F.ielts, F.toefl, F.otherScore, F.gpa, 'STAGE'], sort: { key: F.topik, dir: -1 } },
     { id: 'mn-stale', icon: 'alarm-clock', name: l('7+ хоног зогссон', 'Stuck 7+ days', '7일 이상 정체'), dataset: '2', filters: [me, { field: 'DAYS_IN_STAGE', op: 'gte', value: 7 }], columns: [...BASE, 'UPDATED'], sort: { key: 'DAYS_IN_STAGE', dir: -1 } },
   ],

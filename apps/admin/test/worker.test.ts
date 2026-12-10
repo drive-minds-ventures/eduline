@@ -159,7 +159,7 @@ describe('teams and view-as', () => {
     const cookie = await viewAs({ teams: ['acc_kr'], role: 'accountant', label: 'acc' });
     firstDeal(9).stageId = 'C9:PREPAYMENT_INVOICE';
     const r = await json(await req('/api/records?team=acc_kr', { headers: { cookie } }));
-    expect(new Set(r.body.rows.map((x: any) => x.stageId))).toEqual(new Set(['C9:PREPAYMENT_INVOICE']));
+    expect(new Set(r.body.rows.map((x: any) => x.stageId))).toEqual(new Set(['C9:PREPAYMENT_INVOICE', 'DT1080_71:UC_ACCOUNT']));
   });
 });
 

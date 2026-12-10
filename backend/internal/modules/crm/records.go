@@ -31,6 +31,7 @@ const (
 	spSeasons = 1056
 	spClasses = 1062
 	spAlumni  = 1068
+	spRefund  = 1080
 )
 
 var baseSelect = []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "createdTime", "movedTime", "contactId", "parentId2", "opportunity"}

@@ -18,7 +18,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-var childTypes = []int{spSurgalt, spD4, spD2MN, spD2KR, spClasses, spAlumni}
+var childTypes = []int{spSurgalt, spD4, spD2MN, spD2KR, spClasses, spAlumni, spRefund}
 
 func timelineType(et int) string {
 	switch et {

@@ -211,7 +211,7 @@ export async function attachContacts(env: Env, rows: { contactId: number | null;
 }
 
 // ---------- one record
-const CHILD_TYPES = [SP.SURGALT, SP.D4, SP.D2_MN, SP.D2_KR, SP.CLASSES, SP.ALUMNI];
+const CHILD_TYPES = [SP.SURGALT, SP.D4, SP.D2_MN, SP.D2_KR, SP.CLASSES, SP.ALUMNI, SP.REFUND];
 
 export async function getRecord(env: Env, portal: Portal, persona: Persona, et: number, id: number) {
   const { item } = await bx<{ item: any }>(env, 'crm.item.get', { entityTypeId: et, id, useOriginalUfNames: 'Y' });
