@@ -10,7 +10,7 @@
 // backend/api/openapi.yaml). The rest are written here until their routes get schemas in openapi.yaml; then
 // switch them to @eduline/api too (docs/app-backend-api.md lists the shapes the dashboard expects).
 // Routes the backend hasn't built yet answer 501; the dashboard shows "not built yet" for those.
-import type { AdminPost, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
+import type { AdminPost, StaffChatConversation, StaffChatMessage, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
 
 export type { StaffMe, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
 
@@ -118,34 +118,19 @@ export interface AppSchool {
   published?: boolean;
 }
 
-export interface AppConversation {
-  id: string;
-  studentId: string;
-  studentName: string;
-  bitrixContactId: number | null;
-  consultantId: string | null;
-  lastMessageAt: string | null;
-  lastMessage: string | null;
-  unread: number;
-}
+export type AppConversation = StaffChatConversation;
 
-export interface AppMessage {
-  id: number;
-  conversationId: string;
-  senderId: string | null;
-  /** true when the student wrote it. */
-  fromStudent: boolean;
-  /** Who wrote it from the dashboard (the backend stores it; older messages may not have it). */
-  senderName?: string | null;
-  body: string;
-  createdAt: string;
-}
+// Older demo messages do not include attachment metadata or a sender display name.
+export type AppMessage = Omit<StaffChatMessage, 'attachments' | 'senderName'> & {
+  senderName?: StaffChatMessage['senderName'];
+  attachments?: StaffChatMessage['attachments'];
+};
 
 export interface Page<T> { items: T[]; nextCursor?: string | null }
 
 /** What the dashboard knows about one Bitrix24 student in the app. */
 export interface AppLink {
-  student: AppStudent | null;
+  student: Pick<AppStudent, 'id' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt'> | null;
   conversation: AppConversation | null;
 }
 

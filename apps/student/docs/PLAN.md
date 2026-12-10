@@ -226,7 +226,8 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 - [ ] Rule-based scoring in `src/features/quiz.ts` from mock rules; save result to profile
 
 ### Phase 9 — Consultation (Phase 2) — M30–M33
-- [ ] M30 Chat: advisor header, step-4 banner, ChatBubbles (in/out), inline appointment proposal card (Батлах / Өөр цаг), quick-reply chips, composer. Mock replies for now
+- [x] M30 Chat: consultant header, message groups, stored history, real-time messages and attachments.
+- [ ] M30 Chat: consultant action cards.
 - [ ] M31 Booking: topic chips, format cards (office/online), day strip, time grid, summary + submit
 - [ ] M32 Appointment confirmed: details card, add to calendar (`expo-calendar`, check docs), reschedule/cancel
 - [ ] M33 FAQ: category chips + accordion (`Collapsible` from `src/ui`)

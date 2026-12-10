@@ -44,3 +44,7 @@ export type TrainingAttendanceHistory = Schemas['TrainingAttendanceHistory'];
 
 /** The error body every endpoint uses. */
 export type ErrorBody = Schemas['Error'];
+export type StudentChatMessage = Schemas['StudentChatMessage'];
+export type StaffChatConversation = Schemas['StaffChatConversation'];
+export type StaffChatMessage = Schemas['StaffChatMessage'];
+export type ChatAttachment = Schemas['ChatAttachment'];

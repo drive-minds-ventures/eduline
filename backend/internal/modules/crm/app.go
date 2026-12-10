@@ -78,6 +78,7 @@ func (m *Module) recordContact(ctx context.Context, et int, id int64) (contactID
 
 type recordInfo struct {
 	contactID int64
+	dealID    int64
 	canEdit   bool
 	title     string
 	ref       RecordRef
@@ -93,12 +94,16 @@ func (m *Module) recordStudentRef(ctx context.Context, et int, id int64) (record
 		return recordInfo{}, errCantOpen
 	}
 	contactID := num(it["contactId"])
+	dealID := num(it["parentId2"])
+	if et == 2 {
+		dealID = id
+	}
 	if contactID == 0 && et != 2 && num(it["parentId2"]) != 0 {
 		if deal, _, err := m.loadItem(ctx, 2, num(it["parentId2"])); err == nil {
 			contactID = num(deal["contactId"])
 		}
 	}
-	return recordInfo{contactID: contactID, canEdit: CanEdit(p, ref), title: str(it["title"]), ref: ref}, nil
+	return recordInfo{contactID: contactID, dealID: dealID, canEdit: CanEdit(p, ref), title: str(it["title"]), ref: ref}, nil
 }
 
 // studentByContact: the app account linked to a Bitrix24 contact, or nil.

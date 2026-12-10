@@ -29,11 +29,12 @@ function refreshSession(): Promise<boolean> {
 }
 
 async function call<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+  const multipart = body instanceof FormData;
   const res = await fetch(GO ? goPath(path) : path, {
     method,
     credentials: 'same-origin',
-    headers: { 'x-requested-with': GO ? 'eduline-admin' : 'edulineteam', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: { 'x-requested-with': GO ? 'eduline-admin' : 'edulineteam', ...(body !== undefined && !multipart ? { 'content-type': 'application/json' } : {}) },
+    body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (GO && res.status === 401 && !retried && await refreshSession()) return call<T>(method, path, body, true);
   const text = await res.text();

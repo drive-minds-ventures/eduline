@@ -47,9 +47,15 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 		return err
 	})
 	q.Handle(jobs.KindAccountDeletion, func(ctx context.Context, p json.RawMessage) error {
-		// TODO(Myangaa): after the grace period: anonymise app.students, delete devices/messages media,
-		// delete app.credentials, and tell staff in Bitrix (don't delete the contact).
-		return nil
+		var in struct{ AccountID string }
+		if err := json.Unmarshal(p, &in); err != nil {
+			return err
+		}
+		// Deleting the conversation cascades to messages and queues their attachment cleanup.
+		// The remaining account-data purge is tracked separately from chat.
+		_, err := m.d.DB.Exec(ctx, `delete from app.conversations c using app.accounts a
+			where c.student_id = a.id and a.id = $1 and a.deleted_at <= now() - interval '30 days'`, in.AccountID)
+		return err
 	})
 }
 
@@ -159,7 +165,9 @@ func (m *Module) putProfile(w http.ResponseWriter, r *http.Request) error {
 	defer tx.Rollback(r.Context()) //nolint:errcheck
 	_, err = tx.Exec(r.Context(), `
 		insert into app.accounts (id, kind, email, phone) values ($1, 'student', nullif($2, ''), $3)
-		on conflict (id) do update set phone = coalesce(excluded.phone, app.accounts.phone)`,
+		on conflict (id) do update set phone = case
+		  when app.accounts.phone_verified_at is not null then app.accounts.phone
+		  else coalesce(excluded.phone, app.accounts.phone) end`,
 		p.AccountID, p.Email, in.Phone)
 	if err != nil {
 		return err
@@ -260,19 +268,27 @@ func (m *Module) postConsent(w http.ResponseWriter, r *http.Request) error {
 
 func (m *Module) deleteMe(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	tag, err := m.d.DB.Exec(r.Context(), `update app.accounts set deleted_at = now() where id = $1 and deleted_at is null`, p.AccountID)
+	ctx := r.Context()
+	tx, err := m.d.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	tag, err := tx.Exec(ctx, `update app.accounts set deleted_at = now() where id = $1 and deleted_at is null`, p.AccountID)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() > 0 {
-		if _, err := m.d.DB.Exec(r.Context(), `update app.refresh_tokens set revoked_at = now() where account_id = $1 and revoked_at is null`, p.AccountID); err != nil {
+		if _, err := tx.Exec(ctx, `update app.refresh_tokens set revoked_at = now() where account_id = $1 and revoked_at is null`, p.AccountID); err != nil {
 			return err
 		}
-		// 30-day grace period before the purge.
-		if err := m.d.Jobs.EnqueueAt(r.Context(), jobs.KindAccountDeletion, map[string]string{"accountId": p.AccountID},
-			time.Now().Add(30*24*time.Hour)); err != nil {
+		if _, err := tx.Exec(ctx, `insert into app.jobs (kind, payload, run_at)
+			values ($1, jsonb_build_object('accountId', $2::text), now() + interval '30 days')`, jobs.KindAccountDeletion, p.AccountID); err != nil {
 			return err
 		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
 	}
 	return httpx.JSON(w, http.StatusAccepted, map[string]string{"status": "deletion_scheduled"})
 }

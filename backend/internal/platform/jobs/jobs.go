@@ -18,10 +18,11 @@ import (
 
 // Kinds — one constant per job type, so grep finds producer and consumer.
 const (
-	KindBitrixEvent     = "bitrix.event"     // payload: bitrix.Event
-	KindBitrixLink      = "bitrix.link"      // payload: {"accountId": "..."}
-	KindPushSend        = "push.send"        // payload: notifications.SendJob
-	KindAccountDeletion = "account.deletion" // payload: {"accountId": "..."}
+	KindBitrixEvent          = "bitrix.event" // payload: bitrix.Event
+	KindBitrixLink           = "bitrix.link"  // payload: {"accountId": "..."}
+	KindPushSend             = "push.send"    // payload: notifications.SendJob
+	KindChatAttachmentDelete = "chat.attachment.delete"
+	KindAccountDeletion      = "account.deletion" // payload: {"accountId": "..."}
 )
 
 type Handler func(ctx context.Context, payload json.RawMessage) error

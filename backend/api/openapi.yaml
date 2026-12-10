@@ -28,9 +28,9 @@ components:
         conversationId: { type: string }
         senderId: { type: [string, 'null'] }
         fromStudent: { type: boolean }
-        senderName: { type: [string, 'null'], description: "A staff sender's display name; null for the student" }
+        senderName: { type: [string, 'null'], description: Display name of the student or staff sender }
         body: { type: string }
-        attachments: { type: array, items: {} }
+        attachments: { type: array, items: { $ref: '#/components/schemas/ChatAttachment' } }
         createdAt: { type: string, format: date-time }
     DocumentBox:
       type: object
@@ -64,6 +64,45 @@ components:
         filename: { type: string }
         sizeBytes: { type: integer, format: int64, nullable: true }
         uploadedAt: { type: string, format: date-time, nullable: true }
+    ChatAttachment:
+      type: object
+      required: [id, name, mime, size]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mime: { type: string, enum: [application/pdf, image/jpeg, image/png, image/gif, image/webp] }
+        size: { type: integer, maximum: 10485760 }
+    StudentChatMessage:
+      type: object
+      required: [id, conversationId, senderId, body, attachments, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        conversationId: { type: string, format: uuid }
+        senderId: { type: [string, 'null'], format: uuid }
+        senderName: { type: [string, 'null'] }
+        body: { type: string }
+        attachments: { type: array, items: { $ref: '#/components/schemas/ChatAttachment' } }
+        createdAt: { type: string, format: date-time }
+    StaffChatConversation:
+      type: object
+      required: [id, studentId, studentName, bitrixContactId, consultantId, lastMessageAt, lastMessage, unread]
+      properties:
+        id: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        bitrixContactId: { type: [integer, 'null'] }
+        consultantId: { type: [string, 'null'], format: uuid }
+        lastMessageAt: { type: [string, 'null'], format: date-time }
+        lastMessage: { type: [string, 'null'] }
+        unread: { type: integer }
+    StaffChatMessage:
+      allOf:
+        - $ref: '#/components/schemas/StudentChatMessage'
+        - type: object
+          required: [fromStudent, senderName]
+          properties:
+            fromStudent: { type: boolean }
+            senderName: { type: [string, 'null'] }
     Credentials:
       type: object
       required: [email, password]
@@ -914,10 +953,200 @@ paths:
   /v1/notifications:
     get: { summary: Inbox (cursor paginated), tags: [notifications], responses: { '200': { description: '{items, nextCursor}' } } }
   /v1/chat/messages:
-    get: { summary: "My conversation's messages, newest first (fromStudent, and senderName for my consultant)", tags: [chat], responses: { '200': { description: '{items}', content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } } } } } } } } }
-    post: { summary: Send a message to my consultant, tags: [chat], responses: { '201': { description: message } } }
+    get:
+      summary: My conversation's messages, newest first
+      tags: [chat]
+      parameters:
+        - { in: query, name: cursor, schema: { type: integer, format: int64 }, description: Return messages older than this ID }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: Message page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/StudentChatMessage' } }
+    post:
+      summary: Send a message to my consultant
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+                clientMessageId: { type: string, maxLength: 100, description: Reuse this ID when retrying the same send }
+      responses:
+        '201': { description: Message, content: { application/json: { schema: { $ref: '#/components/schemas/StudentChatMessage' } } } }
+  /v1/chat/attachments:
+    post:
+      summary: Send a PDF or supported image as a chat message (up to 10 MiB)
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                body: { type: string, maxLength: 4000 }
+                clientMessageId: { type: string, maxLength: 100, description: Reuse this ID when retrying the same send }
+      responses:
+        '201': { description: Stored message, content: { application/json: { schema: { $ref: '#/components/schemas/StudentChatMessage' } } } }
+        '413': { description: File exceeds 10 MiB }
+        '415': { description: Unsupported file }
+        '503': { description: Private storage unavailable }
+  /v1/chat/attachments/{attachmentID}:
+    parameters:
+      - { in: path, name: attachmentID, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Get a short-lived private link to an attachment in an authorized conversation
+      tags: [chat]
+      responses:
+        '200': { description: Signed URL, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, format: uri } } } } } }
+        '404': { description: Attachment unavailable in this conversation }
   /v1/chat/ws:
-    get: { summary: 'WebSocket: live messages (token via ?access_token=)', tags: [chat], responses: { '101': { description: upgrade } } }
+    get: { summary: 'WebSocket: live messages (offer eduline-chat and eduline-auth.<access token> as protocols)', tags: [chat], responses: { '101': { description: upgrade } } }
+  /admin/v1/chat/student:
+    get:
+      summary: Resolve the student app account attached to a contact visible to staff
+      tags: [chat]
+      parameters:
+        - { in: query, name: contactId, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: dealId, schema: { type: integer, format: int64 }, description: Parent deal of a contact-only link }
+      responses:
+        '200':
+          description: Linked student account or null
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [student]
+                properties:
+                  student:
+                    type: [object, 'null']
+                    required: [id, bitrixStatus, createdAt]
+                    properties:
+                      id: { type: string, format: uuid }
+                      bitrixStatus: { type: string, enum: [pending, matched, created, skipped, error] }
+                      createdAt: { type: string, format: date-time }
+  /admin/v1/chat/conversations:
+    get:
+      summary: List chat conversations visible to the authenticated staff member
+      tags: [chat]
+      parameters:
+        - { in: query, name: studentId, schema: { type: string, format: uuid } }
+        - { in: query, name: cursor, schema: { type: string, format: uuid } }
+        - { in: query, name: q, schema: { type: string }, description: Search for a student name or most recent message }
+        - { in: query, name: unread, schema: { type: string, enum: ['1'] }, description: Only unread conversations }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: Staff inbox page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/StaffChatConversation' } }
+                  nextCursor: { type: [string, 'null'] }
+    post:
+      summary: Open a student conversation as authorized staff
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [studentId]
+              properties: { studentId: { type: string, format: uuid }, dealId: { type: integer, format: int64 } }
+      responses:
+        '200': { description: Conversation identifier, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+  /admin/v1/chat/conversations/{id}/messages:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Read staff conversation history and mark student messages read
+      tags: [chat]
+      parameters:
+        - { in: query, name: cursor, schema: { type: integer, format: int64 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: Message page, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/StaffChatMessage' } }
+                  nextCursor: { type: string, description: Empty when the conversation has no older page }
+    post:
+      summary: Send a text message as the authorized staff member
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1, maxLength: 4000 }
+                clientMessageId: { type: string, maxLength: 100, description: Reuse this ID when retrying the same send }
+      responses:
+        '201': { description: Stored message, content: { application/json: { schema: { $ref: '#/components/schemas/StaffChatMessage' } } } }
+  /admin/v1/chat/conversations/{id}/attachments:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Send a PDF or supported image as a chat message (up to 10 MiB)
+      tags: [chat]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                body: { type: string, maxLength: 4000 }
+                clientMessageId: { type: string, maxLength: 100, description: Reuse this ID when retrying the same send }
+      responses:
+        '201': { description: Stored message, content: { application/json: { schema: { $ref: '#/components/schemas/StaffChatMessage' } } } }
+        '413': { description: File exceeds 10 MiB }
+        '415': { description: Unsupported file }
+        '503': { description: Private storage unavailable }
+  /admin/v1/chat/conversations/{id}/attachments/{attachmentID}:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      - { in: path, name: attachmentID, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Get a short-lived private link to an attachment in an authorized conversation
+      tags: [chat]
+      responses:
+        '200': { description: Signed URL, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, format: uri } } } } } }
+        '404': { description: Attachment unavailable in this conversation }
+  /admin/v1/chat/ws:
+    get:
+      summary: Receive live updates for an authorized staff conversation
+      tags: [chat]
+      parameters:
+        - { in: query, name: conversationId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '101': { description: WebSocket upgrade. Each message event contains type and StudentChatMessage payload. }
+        '404': { description: Conversation unavailable to this staff member }
   /v1/documents:
     get:
       summary: Document box — what the student's current Bitrix24 stage still needs, and the files they sent
@@ -1275,14 +1504,14 @@ paths:
         '403': { description: forbidden }
   /admin/v1/crm/app/record/{et}/{id}/messages:
     get:
-      summary: "The app chat with the record's student, oldest first (the latest 100, or the 100 before ?before=). Reading marks it read for the signed-in person."
+      summary: "The app chat with the record's student, oldest first (the latest 100, or the 100 before ?cursor=). Reading marks it read for the signed-in person."
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
-        - { name: before, in: query, required: false, schema: { type: integer } }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
       responses:
-        '200': { description: Messages, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } } } } } } }
+        '200': { description: Messages, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } }, nextCursor: { type: string } } } } } }
         '403': { description: forbidden }
     post:
       summary: "Write to the record's student in the app (live, or a push when they're offline). Needs edit rights on the record and an app role that may write; logged without the words."
@@ -1292,12 +1521,54 @@ paths:
         - { name: id, in: path, required: true, schema: { type: integer } }
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 4000 } } } } }
+        content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 4000 }, clientMessageId: { type: string, maxLength: 100 } } } } }
       responses:
         '201': { description: The message, content: { application/json: { schema: { $ref: '#/components/schemas/ChatMessage' } } } }
         '400': { description: empty or too long }
         '403': { description: forbidden }
         '409': { description: "not_in_app: the student doesn't use the app" }
+  /admin/v1/crm/app/record/{et}/{id}/attachments:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Send an attachment to the record's student
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                body: { type: string, maxLength: 4000 }
+                clientMessageId: { type: string, maxLength: 100 }
+      responses:
+        '201': { description: Stored message, content: { application/json: { schema: { $ref: '#/components/schemas/ChatMessage' } } } }
+        '403': { description: Forbidden }
+  /admin/v1/crm/app/record/{et}/{id}/attachments/{attachmentID}:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: attachmentID, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Open a chat attachment for this student record
+      tags: [admin, crm]
+      responses:
+        '302': { description: Redirect to short-lived download URL }
+        '404': { description: Attachment unavailable }
+  /admin/v1/crm/app/record/{et}/{id}/ws:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Stream messages for this student record
+      tags: [admin, crm]
+      responses:
+        '101': { description: WebSocket upgrade }
+        '403': { description: Forbidden }
   /admin/v1/crm/record/{et}/{id}/contact:
     patch:
       summary: Change the record's student (contact) fields

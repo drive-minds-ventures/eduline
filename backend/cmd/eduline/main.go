@@ -124,7 +124,8 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		server.New(d, verifier) // registers job handlers
+		app := server.New(d, verifier) // registers job handlers
+		go app.Chat.RunRetention(ctx)
 		slog.Info("worker started")
 		d.Jobs.Run(ctx, 4)
 		return nil
@@ -192,6 +193,7 @@ func newVerifier(cfg config.Config) (*auth.Verifier, error) {
 }
 
 func serve(ctx context.Context, cfg config.Config, d *deps.Deps, app *server.App) error {
+	go app.Chat.RunFanout(ctx)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           app.Router,
@@ -199,6 +201,7 @@ func serve(ctx context.Context, cfg config.Config, d *deps.Deps, app *server.App
 		IdleTimeout:       120 * time.Second,
 	}
 	if cfg.WorkerInline {
+		go app.Chat.RunRetention(ctx)
 		go d.Jobs.Run(ctx, 2)
 	}
 	errc := make(chan error, 1)

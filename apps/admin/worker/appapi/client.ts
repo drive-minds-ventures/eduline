@@ -97,7 +97,7 @@ function url(path: string, query?: CallOpts['query']) {
 
 function headers(token: string, opts: CallOpts): Record<string, string> {
   const h: Record<string, string> = { authorization: `Bearer ${token}` };
-  if (opts.body !== undefined) h['content-type'] = 'application/json';
+  if (opts.body !== undefined && !(opts.body instanceof FormData)) h['content-type'] = 'application/json';
   if (opts.actor) {
     h['x-eduline-actor'] = opts.actor.email;
     h['x-eduline-actor-name'] = encodeURIComponent(opts.actor.name);
@@ -117,7 +117,7 @@ async function toResult<T>(res: Response): Promise<T> {
     const owner = /TODO\(([^)]+)\)/.exec(message)?.[1];
     throw new AppApiError('app_not_ready', 'This part of the app server is not built yet.', 501, owner);
   }
-  const status = res.status === 404 ? 404 : res.status === 400 || res.status === 409 || res.status === 422 ? res.status : res.status === 403 ? 403 : 502;
+  const status = res.status === 404 ? 404 : res.status === 400 || res.status === 409 || res.status === 413 || res.status === 415 || res.status === 422 ? res.status : res.status === 403 ? 403 : 502;
   throw new AppApiError(res.status === 403 ? 'app_forbidden' : code, message, status);
 }
 
@@ -125,7 +125,7 @@ async function toResult<T>(res: Response): Promise<T> {
 export async function appCall<T = unknown>(env: Env, method: string, path: string, opts: CallOpts = {}): Promise<T> {
   const f = fake(env);
   const target = url(path, opts.query);
-  const body = opts.body === undefined ? undefined : JSON.stringify(opts.body);
+  const body = opts.body instanceof FormData ? opts.body : opts.body === undefined ? undefined : JSON.stringify(opts.body);
   if (f) return toResult<T>(await f.fetch(new Request(`http://app${target}`, { method, headers: headers('demo', opts), body })));
   if (!appConfigured(env)) {
     throw new AppApiError('app_not_configured', 'The app server is not connected yet (APP_API_URL, APP_API_EMAIL, APP_API_PASSWORD).', 503);
@@ -142,6 +142,24 @@ export async function appCall<T = unknown>(env: Env, method: string, path: strin
     return toResult<T>(res);
   }
   throw new AppApiError('app_login_failed', 'The app server keeps refusing the dashboard\'s sign-in.', 502);
+}
+
+/** Forward an authenticated, receive-only chat upgrade without exposing the service token to the browser. */
+export async function appChatSocket(env: Env, conversationId: string, actor: Actor): Promise<Response> {
+  if (fake(env) || !appConfigured(env)) {
+    return new Response('Live chat requires the Go API.', { status: 503 });
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await serviceToken(env, attempt > 0);
+    const res = await fetch(base(env) + url('/admin/v1/chat/ws', { conversationId }), {
+      headers: { ...headers(token, { actor }), upgrade: 'websocket' },
+      redirect: 'manual',
+    });
+    if (res.status === 401 && attempt === 0) continue;
+    if (res.status === 101 && res.webSocket) return new Response(null, { status: 101, webSocket: res.webSocket });
+    return new Response('Chat connection unavailable.', { status: res.status === 403 || res.status === 404 ? res.status : 502 });
+  }
+  return new Response('Chat connection unavailable.', { status: 502 });
 }
 
 export const appGet = <T>(env: Env, path: string, query?: CallOpts['query']) => appCall<T>(env, 'GET', path, { query });

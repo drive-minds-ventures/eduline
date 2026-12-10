@@ -1,6 +1,8 @@
-import { TabPlaceholder } from '@/features/TabPlaceholder';
+import { ChatThread } from '@/features/chat/ChatThread';
+import { useSession } from '@/state/session';
 
-/** M30 — Зөвлөхтэй чат (Phase 9) */
+/** M30 — Зөвлөхтэй чат. */
 export default function ChatScreen() {
-  return <TabPlaceholder title="Зөвлөх" subtitle="Зөвлөхтэйгөө чатлаж, уулзалт товлох хэсэг." screens="Phase 9 · M30–M33" />;
+  const accountId = useSession((state) => state.user?.id);
+  return accountId ? <ChatThread key={accountId} accountId={accountId} /> : null;
 }

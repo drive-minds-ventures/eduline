@@ -1419,24 +1419,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** My conversation's messages, newest first (fromStudent, and senderName for my consultant) */
+        /** My conversation's messages, newest first */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Return messages older than this ID */
+                    cursor?: number;
+                    limit?: number;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description {items} */
+                /** @description Message page */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": {
-                            items: components["schemas"]["ChatMessage"][];
+                            items: components["schemas"]["StudentChatMessage"][];
                         };
                     };
                 };
@@ -1451,10 +1455,87 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body?: string;
+                        /** @description Reuse this ID when retrying the same send */
+                        clientMessageId?: string;
+                    };
+                };
+            };
             responses: {
-                /** @description message */
+                /** @description Message */
                 201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentChatMessage"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a PDF or supported image as a chat message (up to 10 MiB) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        body?: string;
+                        /** @description Reuse this ID when retrying the same send */
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Stored message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentChatMessage"];
+                    };
+                };
+                /** @description File exceeds 10 MiB */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unsupported file */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Private storage unavailable */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1468,6 +1549,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chat/attachments/{attachmentID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachmentID: string;
+            };
+            cookie?: never;
+        };
+        /** Get a short-lived private link to an attachment in an authorized conversation */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    attachmentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed URL */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uri */
+                            url: string;
+                        };
+                    };
+                };
+                /** @description Attachment unavailable in this conversation */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat/ws": {
         parameters: {
             query?: never;
@@ -1475,7 +1606,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** WebSocket: live messages (token via ?access_token=) */
+        /** WebSocket: live messages (offer eduline-chat and eduline-auth.<access token> as protocols) */
         get: {
             parameters: {
                 query?: never;
@@ -1487,6 +1618,377 @@ export interface paths {
             responses: {
                 /** @description upgrade */
                 101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/chat/student": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolve the student app account attached to a contact visible to staff */
+        get: {
+            parameters: {
+                query: {
+                    contactId: number;
+                    /** @description Parent deal of a contact-only link */
+                    dealId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Linked student account or null */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            student: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @enum {string} */
+                                bitrixStatus: "pending" | "matched" | "created" | "skipped" | "error";
+                                /** Format: date-time */
+                                createdAt: string;
+                            } | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/chat/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List chat conversations visible to the authenticated staff member */
+        get: {
+            parameters: {
+                query?: {
+                    studentId?: string;
+                    cursor?: string;
+                    /** @description Search for a student name or most recent message */
+                    q?: string;
+                    /** @description Only unread conversations */
+                    unread?: "1";
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Staff inbox page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["StaffChatConversation"][];
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Open a student conversation as authorized staff */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        studentId: string;
+                        /** Format: int64 */
+                        dealId?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Conversation identifier */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/chat/conversations/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Read staff conversation history and mark student messages read */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: number;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Message page, oldest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["StaffChatMessage"][];
+                            /** @description Empty when the conversation has no older page */
+                            nextCursor?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Send a text message as the authorized staff member */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                        /** @description Reuse this ID when retrying the same send */
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Stored message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffChatMessage"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/chat/conversations/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a PDF or supported image as a chat message (up to 10 MiB) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        body?: string;
+                        /** @description Reuse this ID when retrying the same send */
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Stored message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffChatMessage"];
+                    };
+                };
+                /** @description File exceeds 10 MiB */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unsupported file */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Private storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/chat/conversations/{id}/attachments/{attachmentID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                attachmentID: string;
+            };
+            cookie?: never;
+        };
+        /** Get a short-lived private link to an attachment in an authorized conversation */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    attachmentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed URL */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uri */
+                            url: string;
+                        };
+                    };
+                };
+                /** @description Attachment unavailable in this conversation */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/chat/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receive live updates for an authorized staff conversation */
+        get: {
+            parameters: {
+                query: {
+                    conversationId: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description WebSocket upgrade. Each message event contains type and StudentChatMessage payload. */
+                101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Conversation unavailable to this staff member */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2951,11 +3453,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The app chat with the record's student, oldest first (the latest 100, or the 100 before ?before=). Reading marks it read for the signed-in person. */
+        /** The app chat with the record's student, oldest first (the latest 100, or the 100 before ?cursor=). Reading marks it read for the signed-in person. */
         get: {
             parameters: {
                 query?: {
-                    before?: number;
+                    cursor?: string;
                 };
                 header?: never;
                 path: {
@@ -2974,6 +3476,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: components["schemas"]["ChatMessage"][];
+                            nextCursor?: string;
                         };
                     };
                 };
@@ -3002,6 +3505,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         body: string;
+                        clientMessageId?: string;
                     };
                 };
             };
@@ -3038,6 +3542,160 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/app/record/{et}/{id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send an attachment to the record's student */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        body?: string;
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Stored message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatMessage"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/app/record/{et}/{id}/attachments/{attachmentID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: number;
+                id: number;
+                attachmentID: string;
+            };
+            cookie?: never;
+        };
+        /** Open a chat attachment for this student record */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                    attachmentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redirect to short-lived download URL */
+                302: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Attachment unavailable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/app/record/{et}/{id}/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** Stream messages for this student record */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description WebSocket upgrade */
+                101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5444,10 +6102,10 @@ export interface components {
             conversationId: string;
             senderId: string | null;
             fromStudent: boolean;
-            /** @description A staff sender's display name; null for the student */
+            /** @description Display name of the student or staff sender */
             senderName: string | null;
             body: string;
-            attachments: unknown[];
+            attachments: components["schemas"]["ChatAttachment"][];
             /** Format: date-time */
             createdAt: string;
         };
@@ -5482,6 +6140,45 @@ export interface components {
             sizeBytes: number | null;
             /** Format: date-time */
             uploadedAt: string | null;
+        };
+        ChatAttachment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            mime: "application/pdf" | "image/jpeg" | "image/png" | "image/gif" | "image/webp";
+            size: number;
+        };
+        StudentChatMessage: {
+            /** Format: int64 */
+            id: number;
+            /** Format: uuid */
+            conversationId: string;
+            /** Format: uuid */
+            senderId: string | null;
+            senderName?: string | null;
+            body: string;
+            attachments: components["schemas"]["ChatAttachment"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        StaffChatConversation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            bitrixContactId: number | null;
+            /** Format: uuid */
+            consultantId: string | null;
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            lastMessage: string | null;
+            unread: number;
+        };
+        StaffChatMessage: components["schemas"]["StudentChatMessage"] & {
+            fromStudent: boolean;
+            senderName: string | null;
         };
         Credentials: {
             /** Format: email */

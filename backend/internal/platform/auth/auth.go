@@ -40,10 +40,11 @@ const (
 
 // Principal is the verified caller. AccountID == app.accounts.id (the token subject).
 type Principal struct {
-	AccountID string
-	Email     string
-	Kind      Kind
-	StaffRole StaffRole
+	AccountID      string
+	Email          string
+	Kind           Kind
+	StaffRole      StaffRole
+	TokenExpiresAt time.Time
 }
 
 type ctxKey struct{}
@@ -104,7 +105,7 @@ func (v *Verifier) Issue(sub, email string, ttl time.Duration) (string, time.Tim
 	return tok, exp, err
 }
 
-func (v *Verifier) Verify(token string) (sub, email string, err error) {
+func (v *Verifier) Verify(token string) (sub, email string, expiresAt time.Time, err error) {
 	opts := []jwt.ParserOption{
 		jwt.WithExpirationRequired(), jwt.WithLeeway(30 * time.Second),
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
@@ -117,12 +118,12 @@ func (v *Verifier) Verify(token string) (sub, email string, err error) {
 	}
 	var c claims
 	if _, err := jwt.ParseWithClaims(token, &c, func(*jwt.Token) (any, error) { return v.secret, nil }, opts...); err != nil {
-		return "", "", err
+		return "", "", time.Time{}, err
 	}
 	if c.Subject == "" {
-		return "", "", errors.New("token has no subject")
+		return "", "", time.Time{}, errors.New("token has no subject")
 	}
-	return c.Subject, c.Email, nil
+	return c.Subject, c.Email, c.ExpiresAt.Time, nil
 }
 
 /* ───────────── Middleware ───────────── */
@@ -157,21 +158,31 @@ func Middleware(v *Verifier, pool *pgxpool.Pool) func(http.Handler) http.Handler
 						return
 					}
 					raw = c.Value
-				} else if r.Header.Get("Upgrade") == "websocket" {
-					// WebSocket clients can't set headers in every runtime: allow ?access_token= there only.
-					raw = r.URL.Query().Get("access_token")
+				} else if r.URL.Path == "/v1/chat/ws" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+					for _, value := range r.Header.Values("Sec-WebSocket-Protocol") {
+						for protocol := range strings.SplitSeq(value, ",") {
+							if token, ok := strings.CutPrefix(strings.TrimSpace(protocol), "eduline-auth."); ok {
+								raw = token
+								break
+							}
+						}
+					}
+					// Older student builds still send a query token during rollout.
+					if raw == "" {
+						raw = r.URL.Query().Get("access_token")
+					}
 				}
 				if raw == "" {
 					httpx.WriteError(w, r, httpx.ErrUnauthorized)
 					return
 				}
 			}
-			sub, email, err := v.Verify(raw)
+			sub, email, expiresAt, err := v.Verify(raw)
 			if err != nil {
 				httpx.WriteError(w, r, httpx.ErrUnauthorized)
 				return
 			}
-			p := Principal{AccountID: sub, Email: email}
+			p := Principal{AccountID: sub, Email: email, TokenExpiresAt: expiresAt}
 			var kind, role *string
 			err = pool.QueryRow(r.Context(), `
 				select a.kind, s.role

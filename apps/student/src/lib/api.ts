@@ -13,5 +13,4 @@ export function api<T>(path: string, opts?: RequestOptions): Promise<T> {
   return client.request<T>(path, opts);
 }
 
-/** WebSocket URL with the token in the query (React Native can't set WS headers on every platform). */
-export const apiSocketUrl = (path: string) => client.socketUrl(path);
+export const { chatSocketConnection } = client;
