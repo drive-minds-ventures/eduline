@@ -624,6 +624,12 @@ export class FakeBitrix {
       if (d.id % 3 === 0) set(d, 'UF_CRM_1795355675', opt(2, 'UF_CRM_1795355675', d.id)); // IELTS
       set(d, 'UF_CRM_1785636985', (2.6 + ((d.id * 7) % 14) / 10).toFixed(1));        // GPA
     }
+    // What the "contract confirmed" robots make the next step from, so a demo deal confirmed from the dashboard goes on
+    // into its smart process: D2 Mongolia's first school (asked for from 4.1 on) and Сургалт's level.
+    for (const d of this.table(2).values()) {
+      if (d.categoryId === 7 && ['C7:PREPAYMENT_INVOICE', 'C7:EXECUTING'].includes(String(d.stageId))) set(d, 'UF_CRM_1785406192', String(3701 + (d.id % 6)));
+      if (d.categoryId === 3 && d.id % 5) set(d, 'UF_CRM_1781515601', opt(2, 'UF_CRM_1781515601', d.id));
+    }
     for (const it of this.table(1042).values()) {
       if (![19, 21, 41].includes(Number(it.categoryId))) continue;
       set(it, 'UF_CRM_9_1787546688', String(49 * 100 + 1 + (it.id % 2)));           // Элсэлтийн улирал (list 49)
@@ -686,6 +692,7 @@ export class FakeBitrix {
    *  4.1 makes a confirmation link, 4.2 with a 0 fee confirms itself, and БАТАЛГААЖСАН creates one item per chosen
    *  university in "1. МОНГОЛ" and "2. СОЛОНГОС", only for slots whose "item created" flag is empty, then sets it. */
   private robots(et: number, it: Item) {
+    if (et === 2 && ['C3:WON', 'C5:WON', 'C7:WON'].includes(String(it.stageId))) this.wonRobots(it);
     if (et !== 2 || Number(it.categoryId) !== 9) return;
     if (it.stageId === 'C9:EXECUTING') {
       it.UF_CRM_1795160647816 = `https://eduline-forms.example/contract/${it.id}`;
@@ -711,6 +718,44 @@ export class FakeBitrix {
           });
         }
       }
+    }
+  }
+
+  /** The other teams' "contract confirmed" robots (automation-robots.csv, deal stage WON), so a deal confirmed in the
+   *  demo goes on into its smart process as it does on the portal:
+   *  - D2 Mongolia (C7): one 1046 "1. Сургууль" item per chosen school slot whose "item created" flag is empty.
+   *  - D4 (C5): one 1042 "1. Сургууль" item when a school is chosen, once (UF_CRM_AUTO_WON_RAN).
+   *  - Сургалт (C3): one 1038 item in the class of the student's level (1-A → 15 NEW, 1-B → 15 CLIENT, …), once. */
+  private wonRobots(it: Item) {
+    const now = new Date().toISOString();
+    const name = String(it.title).split(' — ')[0];
+    const make = (et: number, categoryId: number, stageId: string, extra: Record<string, unknown> = {}) => this.add(et, {
+      title: `${name} — ${this.pipe(et, categoryId)?.name.replace(/^.*\((.*)\)$/, '$1') ?? ''}`, categoryId, stageId, parentId2: it.id,
+      contactId: it.contactId, assignedById: it.assignedById, createdTime: now, updatedTime: now, movedTime: now, ...extra,
+    });
+    const cat = Number(it.categoryId);
+    if (cat === 7) {
+      const slots = ['UF_CRM_1785406192', 'UF_CRM_1785639619', 'UF_CRM_1785639651', 'UF_CRM_1785639689', 'UF_CRM_1785639714'];
+      slots.forEach((school, n) => {
+        const flag = `UF_CRM_AUTO_SLOT${n + 1}_ITEMS`;
+        if (!it[school] || it[flag] || (n === 1 && String(it[school]) === '987')) return;
+        it[flag] = 'Y';
+        make(1046, 25, 'DT1046_25:NEW', { [ITEM_SLOTS_1046[n]]: it[school] });
+      });
+      return;
+    }
+    if (it.UF_CRM_AUTO_WON_RAN === it.stageId) return;
+    if (cat === 5 && it.UF_CRM_1787655271) {
+      make(1042, 19, 'DT1042_19:NEW');
+      it.UF_CRM_AUTO_WON_RAN = it.stageId;
+    }
+    if (cat === 3) {
+      const items = (SNAPSHOT.fields['2']?.UF_CRM_1781515601 as { items?: { id: string; value: string }[] } | undefined)?.items || [];
+      const level = items.find((x) => x.id === String(it.UF_CRM_1781515601))?.value || '';
+      const c = ({ 1: 15, 2: 29, 3: 49, 4: 51, 5: 53 } as Record<string, number>)[level[0]];
+      if (!c) return;
+      make(1038, c, `DT1038_${c}:${level[2] === 'B' ? 'CLIENT' : 'NEW'}`);
+      it.UF_CRM_AUTO_WON_RAN = it.stageId;
     }
   }
 

@@ -689,6 +689,9 @@ func (p *Portal) sameSchool(id any, to int) any {
 // confirms itself, and БАТАЛГААЖСАН creates one item per chosen university in "1. МОНГОЛ" and "2. СОЛОНГОС",
 // only for slots whose "item created" flag is empty, then sets it.
 func (p *Portal) robots(et int, it record) {
+	if st := jsStr(it["stageId"]); et == 2 && (st == "C3:WON" || st == "C5:WON" || st == "C7:WON") {
+		p.wonRobots(it)
+	}
 	if et != 2 || toInt(it["categoryId"]) != 9 {
 		return
 	}
@@ -735,6 +738,51 @@ func (p *Portal) robots(et int, it record) {
 				"createdTime": now, "updatedTime": now, "movedTime": now,
 			})
 		}
+	}
+}
+
+// wonRobots: the other teams' "contract confirmed" robots (fake.ts wonRobots), so a deal confirmed in the demo goes
+// on into its smart process as it does on the portal: D2 Mongolia one 1046 school item per chosen slot, D4 one 1042
+// school item, Сургалт one 1038 item in the class of the student's level.
+func (p *Portal) wonRobots(it record) {
+	now := p.nowISO()
+	name, _, _ := strings.Cut(jsStrOrEmpty(it["title"]), " — ")
+	mk := func(et, cat int, stage, label string, extra map[string]any) {
+		f := map[string]any{"title": name + " — " + label, "categoryId": cat, "stageId": stage, "parentId2": it["id"],
+			"contactId": it["contactId"], "assignedById": it["assignedById"], "createdTime": now, "updatedTime": now, "movedTime": now}
+		for k, v := range extra {
+			f[k] = v
+		}
+		p.add(et, f)
+	}
+	switch toInt(it["categoryId"]) {
+	case 7:
+		slots := []string{"UF_CRM_1785406192", "UF_CRM_1785639619", "UF_CRM_1785639651", "UF_CRM_1785639689", "UF_CRM_1785639714"}
+		itemSlots := []string{"UF_CRM_11_1785406270", "UF_CRM_11_1785641792", "UF_CRM_11_1785641824", "UF_CRM_11_1785641852", "UF_CRM_11_1785641877"}
+		for n, school := range slots {
+			flag := fmt.Sprintf("UF_CRM_AUTO_SLOT%d_ITEMS", n+1)
+			if !truthy(it[school]) || truthy(it[flag]) || (n == 1 && jsStr(it[school]) == "987") {
+				continue
+			}
+			it[flag] = "Y"
+			mk(1046, 25, "DT1046_25:NEW", "1. СУРГУУЛЬ", map[string]any{itemSlots[n]: it[school]})
+		}
+	case 5:
+		if jsStr(it["UF_CRM_AUTO_WON_RAN"]) != jsStr(it["stageId"]) && truthy(it["UF_CRM_1787655271"]) {
+			mk(1042, 19, "DT1042_19:NEW", "1. СУРГУУЛЬ", nil)
+			it["UF_CRM_AUTO_WON_RAN"] = it["stageId"]
+		}
+	case 3:
+		// Тохирсон түвшин (UF_CRM_1781515601): 1-A … 5 (TOPIK) → the level's pipeline, A at NEW and B at CLIENT.
+		levels := map[string][2]any{"691": {15, "NEW"}, "693": {15, "CLIENT"}, "695": {29, "NEW"}, "697": {29, "CLIENT"},
+			"699": {49, "NEW"}, "701": {49, "CLIENT"}, "703": {51, "NEW"}, "705": {51, "CLIENT"}, "707": {53, "NEW"}}
+		l, ok := levels[jsStr(it["UF_CRM_1781515601"])]
+		if jsStr(it["UF_CRM_AUTO_WON_RAN"]) == jsStr(it["stageId"]) || !ok {
+			return
+		}
+		cat := l[0].(int)
+		mk(1038, cat, fmt.Sprintf("DT1038_%d:%s", cat, l[1]), fmt.Sprintf("%d-Р ТҮВШИН", map[int]int{15: 1, 29: 2, 49: 3, 51: 4, 53: 5}[cat]), nil)
+		it["UF_CRM_AUTO_WON_RAN"] = it["stageId"]
 	}
 }
 
