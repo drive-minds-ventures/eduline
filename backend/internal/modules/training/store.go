@@ -10,15 +10,64 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-func (m *Module) queryCourses(ctx context.Context) ([]TrainingCourse, error) {
+func (m *Module) queryScheduleTypes(ctx context.Context, activeOnly bool) ([]TrainingScheduleType, error) {
 	rows, err := m.d.DB.Query(ctx, `
-		select c.id, c.level_code, c.title, c.level, c.description, c.mode,
+		select id, code, label, description, sort_order, active, coming_soon, bitrix_option_id
+		from app.training_schedule_types
+		where deleted_at is null
+		  and ($1 = false or active = true)
+		order by sort_order asc, label asc`, activeOnly)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	items := []TrainingScheduleType{}
+	for rows.Next() {
+		var it TrainingScheduleType
+		if err := rows.Scan(&it.ID, &it.Code, &it.Label, &it.Description, &it.SortOrder, &it.Active, &it.ComingSoon, &it.BitrixOptionID); err != nil {
+			return nil, err
+		}
+		items = append(items, it)
+	}
+	return items, rows.Err()
+}
+
+const courseAccessStateSQL = `
+	case
+	  when nullif($2, '') is null then null
+	  when exists (
+	    select 1 from app.enrollments e
+	    join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+	    where cc.course_id = c.id and e.student_id = nullif($2, '')::uuid and e.status in ('active', 'pending')
+	  ) then 'enrolled'
+	  when exists (
+	    select 1 from app.students s
+	    where s.account_id = nullif($2, '')::uuid and s.deleted_at is null and s.eligible_course_id = c.id
+	  ) then 'eligible'
+	  when exists (
+	    select 1 from app.enrollments e
+	    join app.course_classes cc on cc.id = e.class_id
+	    where cc.course_id = c.id and e.student_id = nullif($2, '')::uuid and e.status = 'completed'
+	  ) or exists (
+	    select 1 from app.student_progress sp
+	    where sp.course_id = c.id and sp.student_id = nullif($2, '')::uuid and sp.status = 'completed'
+	  ) then 'completed'
+	  else 'locked'
+	end`
+
+func (m *Module) queryCourses(ctx context.Context, activeOnly bool, studentID string) ([]TrainingCourse, error) {
+	rows, err := m.d.DB.Query(ctx, `
+		select c.id, c.level_code, c.title, c.level, c.sort_order, c.next_course_id, c.bitrix_option_id,
+		       c.description, c.mode, c.active,
 		       (select count(*) from app.curriculum_steps cs where cs.course_id = c.id) as step_count,
 		       (select count(*) from app.course_classes cc
-		        where cc.course_id = c.id and cc.deleted_at is null and cc.status = 'open') as open_class_count
+		        where cc.course_id = c.id and cc.deleted_at is null and cc.status = 'open') as open_class_count,
+		       `+courseAccessStateSQL+` as access_state
 		from app.courses c
-		where c.active = true and c.deleted_at is null
-		order by coalesce(c.level, 99), c.title`)
+		where c.deleted_at is null
+		  and ($1 = false or c.active = true)
+		order by c.sort_order asc, coalesce(c.level, 99) asc, c.title asc`, activeOnly, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -27,7 +76,8 @@ func (m *Module) queryCourses(ctx context.Context) ([]TrainingCourse, error) {
 	items := []TrainingCourse{}
 	for rows.Next() {
 		var it TrainingCourse
-		if err := rows.Scan(&it.ID, &it.LevelCode, &it.Title, &it.Level, &it.Description, &it.Mode, &it.StepCount, &it.OpenClassCount); err != nil {
+		if err := rows.Scan(&it.ID, &it.LevelCode, &it.Title, &it.Level, &it.SortOrder, &it.NextCourseID,
+			&it.BitrixOptionID, &it.Description, &it.Mode, &it.Active, &it.StepCount, &it.OpenClassCount, &it.AccessState); err != nil {
 			return nil, err
 		}
 		items = append(items, it)
@@ -38,10 +88,11 @@ func (m *Module) queryCourses(ctx context.Context) ([]TrainingCourse, error) {
 func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID string) (TrainingCourseDetail, error) {
 	var d TrainingCourseDetail
 	err := m.d.DB.QueryRow(ctx, `
-		select id, level_code, title, level, description, mode
-		from app.courses
-		where id = $1 and active = true and deleted_at is null`, courseID).
-		Scan(&d.ID, &d.LevelCode, &d.Title, &d.Level, &d.Description, &d.Mode)
+		select c.id, c.level_code, c.title, c.level, c.sort_order, c.next_course_id, c.description, c.mode,
+		       `+courseAccessStateSQL+` as access_state
+		from app.courses c
+		where c.id = $1 and c.active = true and c.deleted_at is null`, courseID, studentID).
+		Scan(&d.ID, &d.LevelCode, &d.Title, &d.Level, &d.SortOrder, &d.NextCourseID, &d.Description, &d.Mode, &d.AccessState)
 	if err != nil {
 		return d, err
 	}
@@ -70,16 +121,17 @@ func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID stri
 
 	classRows, err := m.d.DB.Query(ctx, `
 		select cc.id, cc.course_id, cc.name, to_char(cc.starts_on, 'YYYY-MM-DD'),
-		       cc.schedule, cc.seats,
+		       cc.schedule, st.id, st.code, st.label, st.coming_soon, cc.seats,
 		       (select count(*) from app.enrollments e
 		        where e.class_id = cc.id and e.status in ('pending', 'active')) as seats_taken,
 		       cc.status, t.full_name,
 		       (select e.status from app.enrollments e
 		        where e.class_id = cc.id and e.student_id = nullif($2, '')::uuid) as enrollment_status
 		from app.course_classes cc
+		left join app.training_schedule_types st on st.id = cc.schedule_type_id and st.deleted_at is null
 		left join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null
 		where cc.course_id = $1 and cc.deleted_at is null and cc.status <> 'cancelled'
-		order by cc.starts_on nulls last, cc.name`, courseID, studentID)
+		order by coalesce(st.sort_order, 999), cc.starts_on nulls last, cc.name`, courseID, studentID)
 	if err != nil {
 		return d, err
 	}
@@ -88,13 +140,17 @@ func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID stri
 	d.Classes = []TrainingClass{}
 	for classRows.Next() {
 		var cl TrainingClass
-		if err := classRows.Scan(&cl.ID, &cl.CourseID, &cl.Name, &cl.StartsOn, &cl.Schedule, &cl.Seats,
+		var stID, stCode, stLabel *string
+		var stSoon *bool
+		if err := classRows.Scan(&cl.ID, &cl.CourseID, &cl.Name, &cl.StartsOn, &cl.Schedule,
+			&stID, &stCode, &stLabel, &stSoon, &cl.Seats,
 			&cl.SeatsTaken, &cl.Status, &cl.TeacherName, &cl.EnrollmentStatus); err != nil {
 			return d, err
 		}
 		if cl.Schedule == nil {
 			cl.Schedule = map[string]any{}
 		}
+		cl.ScheduleType = buildScheduleTypeRef(stID, stCode, stLabel, stSoon)
 		d.Classes = append(d.Classes, cl)
 	}
 	return d, classRows.Err()
@@ -104,15 +160,25 @@ func (m *Module) queryStudentMe(ctx context.Context, studentID string) (Training
 	var out TrainingMe
 	var first, last string
 	err := m.d.DB.QueryRow(ctx, `
-		select s.account_id, s.first_name, s.last_name, s.training_status
+		select s.account_id, s.first_name, s.last_name, s.training_status,
+		       ec.id, ec.level_code, ec.title, s.eligibility_source, s.eligibility_updated_at
 		from app.students s
 		join app.accounts a on a.id = s.account_id
+		left join app.courses ec on ec.id = s.eligible_course_id and ec.active = true and ec.deleted_at is null
 		where s.account_id = $1 and s.deleted_at is null and a.deleted_at is null`, studentID).
-		Scan(&out.Profile.AccountID, &first, &last, &out.Profile.TrainingStatus)
+		Scan(&out.Profile.AccountID, &first, &last, &out.Profile.TrainingStatus,
+			&out.Eligibility.EligibleCourseID, &out.Eligibility.EligibleLevelCode, &out.Eligibility.EligibleCourseTitle,
+			&out.Eligibility.Source, &out.Eligibility.UpdatedAt)
 	if err != nil {
 		return out, err
 	}
 	out.Profile.FullName = strings.TrimSpace(first + " " + last)
+
+	latestAssessment, err := m.queryLatestAssessment(ctx, studentID)
+	if err != nil {
+		return out, err
+	}
+	out.LatestAssessment = latestAssessment
 
 	enrollments, err := m.queryStudentEnrollments(ctx, studentID)
 	if err != nil {
@@ -140,12 +206,112 @@ func (m *Module) queryStudentMe(ctx context.Context, studentID string) (Training
 	return out, nil
 }
 
+const placementAssessmentSelect = `
+	select pa.id, pa.student_id, trim(s.first_name || ' ' || s.last_name),
+	       pa.format, pa.status, pa.scheduled_at, pa.test_url,
+	       pa.placed_course_id, pc.level_code, pc.title,
+	       pa.evaluated_at, pa.note, pa.created_at
+	from app.placement_assessments pa
+	join app.students s on s.account_id = pa.student_id
+	left join app.courses pc on pc.id = pa.placed_course_id`
+
+func scanPlacementAssessment(r rowScanner) (PlacementAssessment, error) {
+	var a PlacementAssessment
+	err := r.Scan(&a.ID, &a.StudentID, &a.StudentName, &a.Format, &a.Status,
+		&a.ScheduledAt, &a.TestURL, &a.PlacedCourseID, &a.PlacedLevelCode, &a.PlacedCourseTitle,
+		&a.EvaluatedAt, &a.Note, &a.CreatedAt)
+	return a, err
+}
+
+func (m *Module) queryLatestAssessment(ctx context.Context, studentID string) (*PlacementAssessment, error) {
+	a, err := scanPlacementAssessment(m.d.DB.QueryRow(ctx, placementAssessmentSelect+`
+		where pa.student_id = $1 and pa.status <> 'cancelled'
+		order by case pa.status when 'scheduled' then 0 when 'requested' then 1 else 2 end, pa.created_at desc
+		limit 1`, studentID))
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+func (m *Module) createPlacementAssessment(ctx context.Context, studentID, format, note string) (PlacementAssessment, error) {
+	tx, err := m.d.DB.Begin(ctx)
+	if err != nil {
+		return PlacementAssessment{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	var trainingStatus string
+	err = tx.QueryRow(ctx, `
+		select s.training_status
+		from app.students s
+		join app.accounts a on a.id = s.account_id
+		where s.account_id = $1 and s.deleted_at is null and a.deleted_at is null
+		for update of s`, studentID).Scan(&trainingStatus)
+	if db.IsNoRows(err) {
+		return PlacementAssessment{}, httpx.NewError(http.StatusConflict, "profile_required", "complete your student profile before requesting an assessment")
+	}
+	if err != nil {
+		return PlacementAssessment{}, err
+	}
+	if trainingStatus == "withdrawn" {
+		return PlacementAssessment{}, httpx.NewError(http.StatusConflict, "student_not_active", "withdrawn students cannot request assessments")
+	}
+
+	var id string
+	err = tx.QueryRow(ctx, `
+		insert into app.placement_assessments (student_id, format, status, note)
+		values ($1, $2, 'requested', $3)
+		returning id`, studentID, format, note).Scan(&id)
+	if err != nil {
+		if isPGCode(err, "23505") {
+			return PlacementAssessment{}, httpx.NewError(http.StatusConflict, "assessment_already_open", "you already have an open placement assessment request")
+		}
+		return PlacementAssessment{}, err
+	}
+
+	out, err := scanPlacementAssessment(tx.QueryRow(ctx, placementAssessmentSelect+` where pa.id = $1`, id))
+	if err != nil {
+		return PlacementAssessment{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return PlacementAssessment{}, err
+	}
+	return out, nil
+}
+
+func (m *Module) cancelStudentAssessment(ctx context.Context, studentID, assessmentID string) error {
+	tag, err := m.d.DB.Exec(ctx, `
+		update app.placement_assessments set status = 'cancelled', updated_at = now()
+		where id = $1 and student_id = $2 and status in ('requested', 'scheduled')`, assessmentID, studentID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 1 {
+		return nil
+	}
+	var exists bool
+	if err := m.d.DB.QueryRow(ctx, `
+		select exists (select 1 from app.placement_assessments where id = $1 and student_id = $2)`, assessmentID, studentID).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return httpx.ErrNotFound
+	}
+	return httpx.NewError(http.StatusConflict, "cannot_cancel", "only open assessments can be cancelled")
+}
+
 const enrolledClassSelect = `
 	select cc.id, cc.name, c.id, c.title, c.level_code, t.full_name,
-	       cc.schedule, e.status, e.note, e.created_at
+	       cc.schedule, st.id, st.code, st.label, st.coming_soon,
+	       e.status, e.exam_result, e.note, e.created_at
 	from app.enrollments e
 	join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 	join app.courses c on c.id = cc.course_id and c.deleted_at is null
+	left join app.training_schedule_types st on st.id = cc.schedule_type_id and st.deleted_at is null
 	left join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null`
 
 type rowScanner interface {
@@ -154,18 +320,28 @@ type rowScanner interface {
 
 func scanEnrolledClassRow(r rowScanner) (EnrolledClass, error) {
 	var ec EnrolledClass
+	var stID, stCode, stLabel *string
+	var stSoon *bool
 	err := r.Scan(&ec.ClassID, &ec.ClassName, &ec.CourseID, &ec.CourseTitle, &ec.LevelCode,
-		&ec.TeacherName, &ec.Schedule, &ec.EnrollmentStatus, &ec.Note, &ec.EnrolledAt)
+		&ec.TeacherName, &ec.Schedule, &stID, &stCode, &stLabel, &stSoon,
+		&ec.EnrollmentStatus, &ec.ExamResult, &ec.Note, &ec.EnrolledAt)
 	if ec.Schedule == nil {
 		ec.Schedule = map[string]any{}
 	}
+	ec.ScheduleType = buildScheduleTypeRef(stID, stCode, stLabel, stSoon)
 	return ec, err
 }
 
 func (m *Module) queryStudentEnrollments(ctx context.Context, studentID string) ([]EnrolledClass, error) {
 	rows, err := m.d.DB.Query(ctx, enrolledClassSelect+`
-		where e.student_id = $1 and e.status in ('active', 'pending', 'paused')
-		order by case e.status when 'active' then 0 when 'pending' then 1 else 2 end, e.created_at desc`, studentID)
+		where e.student_id = $1 and e.status in ('active', 'pending', 'paused', 'completed', 'failed')
+		order by case e.status
+		           when 'active' then 0
+		           when 'pending' then 1
+		           when 'paused' then 2
+		           when 'failed' then 3
+		           else 4
+		         end, e.created_at desc`, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -219,11 +395,11 @@ func (m *Module) queryStudentProgress(ctx context.Context, studentID string) ([]
 		select sp.course_id, c.title, c.level_code, sp.status,
 		       sp.last_completed_step_id, coalesce(ls.step_order, 0), sp.updated_at
 		from app.student_progress sp
-		join app.courses c on c.id = sp.course_id
+		join app.courses c on c.id = sp.course_id and c.deleted_at is null
 		left join app.curriculum_steps ls on ls.id = sp.last_completed_step_id
 		where sp.student_id = $1
 		order by case sp.status when 'in_progress' then 0 when 'not_started' then 1 when 'completed' then 2 else 3 end,
-		         sp.updated_at desc`, studentID)
+		         c.sort_order desc, sp.updated_at desc`, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -299,13 +475,16 @@ func (m *Module) queryStudentProgress(ctx context.Context, studentID string) ([]
 func (m *Module) queryAttendanceSummary(ctx context.Context, studentID string) (AttendanceSummary, error) {
 	var s AttendanceSummary
 	err := m.d.DB.QueryRow(ctx, `
-		select count(*) filter (where status = 'present'),
-		       count(*) filter (where status = 'absent'),
-		       count(*) filter (where status = 'late'),
-		       count(*) filter (where status = 'excused'),
+		select count(*) filter (where ar.status = 'present'),
+		       count(*) filter (where ar.status = 'absent'),
+		       count(*) filter (where ar.status = 'late'),
+		       count(*) filter (where ar.status = 'excused'),
 		       count(*)
-		from app.attendance_records
-		where student_id = $1`, studentID).
+		from app.attendance_records ar
+		join app.class_sessions cs on cs.id = ar.session_id
+		join app.course_classes cc on cc.id = cs.class_id and cc.deleted_at is null
+		join app.courses c on c.id = cc.course_id and c.deleted_at is null
+		where ar.student_id = $1`, studentID).
 		Scan(&s.Present, &s.Absent, &s.Late, &s.Excused, &s.Total)
 	return s, err
 }
@@ -330,8 +509,8 @@ func (m *Module) queryStudentAttendance(ctx context.Context, studentID, statusFi
 		       cs.starts_at, cs.ends_at, ar.status, ar.note, ar.updated_at
 		from app.attendance_records ar
 		join app.class_sessions cs on cs.id = ar.session_id
-		join app.course_classes cc on cc.id = cs.class_id
-		join app.courses c on c.id = cc.course_id
+		join app.course_classes cc on cc.id = cs.class_id and cc.deleted_at is null
+		join app.courses c on c.id = cc.course_id and c.deleted_at is null
 		join app.teachers t on t.id = cs.teacher_id
 		where ar.student_id = $1
 		  and ($2 = '' or ar.status = $2)
@@ -377,12 +556,17 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var trainingStatus string
+	// Lock student row so eligibility and single-active-enrollment invariants stay race-free.
+	var (
+		trainingStatus   string
+		eligibleCourseID *string
+	)
 	err = tx.QueryRow(ctx, `
-		select s.training_status
+		select s.training_status, s.eligible_course_id
 		from app.students s
 		join app.accounts a on a.id = s.account_id
-		where s.account_id = $1 and s.deleted_at is null and a.deleted_at is null`, studentID).Scan(&trainingStatus)
+		where s.account_id = $1 and s.deleted_at is null and a.deleted_at is null
+		for update of s`, studentID).Scan(&trainingStatus, &eligibleCourseID)
 	if db.IsNoRows(err) {
 		return EnrolledClass{}, httpx.NewError(http.StatusConflict, "profile_required", "complete your student profile before enrolling")
 	}
@@ -392,23 +576,30 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 	if trainingStatus == "withdrawn" {
 		return EnrolledClass{}, httpx.NewError(http.StatusConflict, "student_not_active", "withdrawn students cannot enroll in classes")
 	}
+	if eligibleCourseID == nil {
+		return EnrolledClass{}, httpx.NewError(http.StatusForbidden, "assessment_required", "complete a placement assessment before enrolling in a class")
+	}
 
 	// Lock the class row to keep seat capacity checks race-free under concurrent enrollments.
 	var (
+		courseID    string
 		classStatus string
 		seats       *int
 	)
 	err = tx.QueryRow(ctx, `
-		select cc.status, cc.seats
+		select cc.course_id, cc.status, cc.seats
 		from app.course_classes cc
 		join app.courses c on c.id = cc.course_id
 		where cc.id = $1 and cc.deleted_at is null and c.active = true and c.deleted_at is null
-		for update of cc`, classID).Scan(&classStatus, &seats)
+		for update of cc`, classID).Scan(&courseID, &classStatus, &seats)
 	if db.IsNoRows(err) {
 		return EnrolledClass{}, httpx.ErrNotFound
 	}
 	if err != nil {
 		return EnrolledClass{}, err
+	}
+	if courseID != *eligibleCourseID {
+		return EnrolledClass{}, httpx.NewError(http.StatusForbidden, "level_not_eligible", "you are not eligible to enroll in this course level")
 	}
 	if classStatus != "open" {
 		return EnrolledClass{}, httpx.NewError(http.StatusConflict, "class_not_open", "class is not accepting enrollments")
@@ -422,6 +613,19 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 	}
 	if err == nil && existingStatus != "cancelled" && existingStatus != "rejected" {
 		return EnrolledClass{}, httpx.NewError(http.StatusConflict, "already_enrolled", "already enrolled in this class")
+	}
+
+	var hasOtherOpen bool
+	if err := tx.QueryRow(ctx, `
+		select exists (
+			select 1 from app.enrollments e
+			join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+			where e.student_id = $1 and e.class_id <> $2 and e.status in ('active', 'pending')
+		)`, studentID, classID).Scan(&hasOtherOpen); err != nil {
+		return EnrolledClass{}, err
+	}
+	if hasOtherOpen {
+		return EnrolledClass{}, httpx.NewError(http.StatusConflict, "active_enrollment_exists", "you already have an active or pending class enrollment")
 	}
 
 	if seats != nil {
@@ -440,7 +644,12 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 		insert into app.enrollments (class_id, student_id, status, note)
 		values ($1, $2, 'pending', $3)
 		on conflict (class_id, student_id) do update
-		  set status = 'pending', note = excluded.note, updated_at = now()`,
+		  set status = 'pending',
+		      note = excluded.note,
+		      exam_result = null,
+		      exam_graded_at = null,
+		      exam_graded_by = null,
+		      updated_at = now()`,
 		classID, studentID, note); err != nil {
 		return EnrolledClass{}, err
 	}
