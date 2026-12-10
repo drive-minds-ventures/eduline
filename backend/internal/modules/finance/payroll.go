@@ -1,0 +1,466 @@
+package finance
+
+// The monthly payroll of one branch: the accountant calculates it (as often as needed while it is a draft), the
+// approver (the general director unless Settings name someone) approves it, which locks it with everything it was
+// worked out from, and the accountant marks it paid once the bank transfer is done.
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+type Run struct {
+	ID           int64      `json:"id"`
+	Branch       string     `json:"branch"`
+	Month        string     `json:"month"`
+	Status       string     `json:"status"` // none | draft | approved | paid
+	Lines        []PayLine  `json:"lines"`
+	Totals       []Total    `json:"totals"`
+	CalculatedBy *string    `json:"calculatedBy"`
+	CalculatedAt *time.Time `json:"calculatedAt"`
+	ApprovedBy   *string    `json:"approvedBy"`
+	ApprovedAt   *time.Time `json:"approvedAt"`
+	PaidBy       *string    `json:"paidBy"`
+	PaidAt       *time.Time `json:"paidAt"`
+}
+
+func (m *Module) run(ctx context.Context, branch string, month time.Time) (*Run, error) {
+	var r Run
+	var lines, totals []byte
+	var mo time.Time
+	err := m.d.DB.QueryRow(ctx, `
+		select id, branch, month, status, lines, totals, calculated_by::text, calculated_at, approved_by::text, approved_at, paid_by::text, paid_at
+		from app.fin_payroll_runs where branch = $1 and month = $2`, branch, month).
+		Scan(&r.ID, &r.Branch, &mo, &r.Status, &lines, &totals, &r.CalculatedBy, &r.CalculatedAt, &r.ApprovedBy, &r.ApprovedAt, &r.PaidBy, &r.PaidAt)
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	r.Month = monthKey(mo)
+	if err := json.Unmarshal(lines, &r.Lines); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(totals, &r.Totals); err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+func runParams(r *http.Request) (string, time.Time, error) {
+	branch := chi.URLParam(r, "branch")
+	if err := validBranch(branch); err != nil {
+		return "", time.Time{}, err
+	}
+	month, err := parseMonth(chi.URLParam(r, "month"))
+	return branch, month, err
+}
+
+// GET /finance/payroll?branch=: the branch's payrolls, newest first (no lines).
+func (m *Module) listRuns(w http.ResponseWriter, r *http.Request) error {
+	a := accessFrom(r.Context())
+	seen := a.seenBranches()
+	if b := r.URL.Query().Get("branch"); b != "" {
+		if !a.seesBranch(b) {
+			return httpx.ErrForbidden
+		}
+		seen = []string{b}
+	}
+	rows, err := m.d.DB.Query(r.Context(), `
+		select id, branch, month, status, totals, calculated_at, approved_at, paid_at from app.fin_payroll_runs
+		where branch = any($1) order by month desc, branch limit 48`, seen)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := []Run{}
+	for rows.Next() {
+		var x Run
+		var mo time.Time
+		var totals []byte
+		if err := rows.Scan(&x.ID, &x.Branch, &mo, &x.Status, &totals, &x.CalculatedAt, &x.ApprovedAt, &x.PaidAt); err != nil {
+			return err
+		}
+		x.Month = monthKey(mo)
+		_ = json.Unmarshal(totals, &x.Totals)
+		x.Lines = []PayLine{}
+		out = append(out, x)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"runs": out})
+}
+
+type contractRef struct {
+	Title       string     `json:"title"`
+	Team        string     `json:"team"`
+	SignedAt    time.Time  `json:"signedAt"`
+	CancelledAt *time.Time `json:"cancelledAt"`
+}
+
+// GET /finance/payroll/{branch}/{month}: the payroll with its lines, who did each step, and the contracts it names.
+func (m *Module) getRun(w http.ResponseWriter, r *http.Request) error {
+	a := accessFrom(r.Context())
+	branch, month, err := runParams(r)
+	if err != nil {
+		return err
+	}
+	if !a.seesBranch(branch) {
+		return httpx.ErrForbidden
+	}
+	run, err := m.run(r.Context(), branch, month)
+	if err != nil {
+		return err
+	}
+	if run == nil {
+		run = &Run{Branch: branch, Month: monthKey(month), Status: "none", Lines: []PayLine{}, Totals: []Total{}}
+	}
+	return m.writeRun(w, r, run)
+}
+
+func (m *Module) writeRun(w http.ResponseWriter, r *http.Request, run *Run) error {
+	ctx := r.Context()
+	var ids []int64
+	for _, l := range run.Lines {
+		for _, p := range l.BonusParts {
+			ids = append(ids, p.ContractIDs...)
+		}
+		for _, rv := range l.Reversals {
+			ids = append(ids, rv.Cancelled...)
+		}
+	}
+	refs := map[int64]contractRef{}
+	if len(ids) > 0 {
+		rows, err := m.d.DB.Query(ctx, `select id, title, team, signed_at, cancelled_at from app.fin_contracts where id = any($1)`, ids)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			var c contractRef
+			if err := rows.Scan(&id, &c.Title, &c.Team, &c.SignedAt, &c.CancelledAt); err != nil {
+				rows.Close()
+				return err
+			}
+			refs[id] = c
+		}
+		rows.Close()
+	}
+	var people []string
+	for _, p := range []*string{run.CalculatedBy, run.ApprovedBy, run.PaidBy} {
+		if p != nil {
+			people = append(people, *p)
+		}
+	}
+	names, err := m.names(ctx, people)
+	if err != nil {
+		return err
+	}
+	a := accessFrom(ctx)
+	var locked *time.Time
+	if locked, err = m.lockedThrough(ctx, run.Branch); err != nil {
+		return err
+	}
+	var lockedMonth *string
+	if locked != nil {
+		s := monthKey(*locked)
+		lockedMonth = &s
+	}
+	return httpx.OK(w, map[string]any{"run": run, "contracts": refs, "names": names, "lockedThrough": lockedMonth,
+		"can": map[string]bool{
+			"calculate": !a.ReadOnly && a.keepsBooks(run.Branch) && (run.Status == "none" || run.Status == "draft"),
+			"approve":   !a.ReadOnly && slices.Contains(a.PayrollApprover, run.Branch) && run.Status == "draft",
+			"paid":      !a.ReadOnly && a.keepsBooks(run.Branch) && run.Status == "approved",
+			"reopen":    !a.ReadOnly && a.Admin && run.Status == "approved",
+		}})
+}
+
+// POST /finance/payroll/{branch}/{month}/calculate: read Bitrix24's contracts (when it answers), then work out
+// every line again. Only while the month is not approved.
+func (m *Module) calculate(w http.ResponseWriter, r *http.Request) error {
+	a := accessFrom(r.Context())
+	ctx := r.Context()
+	branch, month, err := runParams(r)
+	if err != nil {
+		return err
+	}
+	if !a.keepsBooks(branch) {
+		return httpx.ErrForbidden
+	}
+	if err := m.checkPayrollOpen(ctx, branch, month); err != nil {
+		return err
+	}
+	syncErr := ""
+	if m.feed != nil {
+		if _, err := m.sync(ctx, a.AccountID); err != nil {
+			syncErr = err.Error()
+		}
+	}
+	lines, err := m.compute(ctx, branch, month)
+	if err != nil {
+		return err
+	}
+	totals := Totals(lines)
+	rawLines, _ := json.Marshal(lines)
+	rawTotals, _ := json.Marshal(totals)
+	err = m.inTx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			insert into app.fin_payroll_runs (branch, month, status, lines, totals, calculated_by, calculated_at)
+			values ($1, $2, 'draft', $3, $4, $5, now())
+			on conflict (branch, month) do update set lines = excluded.lines, totals = excluded.totals,
+			  calculated_by = excluded.calculated_by, calculated_at = now()
+			where app.fin_payroll_runs.status = 'draft'`, branch, month, rawLines, rawTotals, a.AccountID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return conflict("month_locked", "This month's payroll is already approved.")
+		}
+		return audit.Log(ctx, tx, a.AccountID, "finance.payroll.calculate", "finance:payroll:"+branch+":"+monthKey(month),
+			map[string]any{"totals": totals, "people": len(lines), "syncError": syncErr})
+	})
+	if err != nil {
+		return err
+	}
+	run, err := m.run(ctx, branch, month)
+	if err != nil {
+		return err
+	}
+	if syncErr != "" {
+		w.Header().Set("X-Finance-Sync-Error", "1")
+	}
+	return m.writeRun(w, r, run)
+}
+
+// compute works out every line of a branch's month: the people of the branch who are active or have hours that
+// month, with the rule and plan versions in force, and the bonus reversals for earlier months' contracts
+// cancelled this month.
+func (m *Module) compute(ctx context.Context, branch string, month time.Time) ([]PayLine, error) {
+	loc := Zone(branch)
+	period := MonthPeriod(month, loc)
+	rows, err := m.d.DB.Query(ctx, `select `+employeeCols+` from app.fin_employees e
+		where e.branch = $1 and (e.active or exists (select 1 from app.fin_timesheets t where t.employee_id = e.id and t.month = $2))
+		order by e.name`, branch, month)
+	if err != nil {
+		return nil, err
+	}
+	var emps []Employee
+	for rows.Next() {
+		e, err := scanEmployee(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		emps = append(emps, e)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(emps))
+	for i, e := range emps {
+		ids[i] = e.ID
+	}
+	sheets, err := m.timesheetsAt(ctx, ids, month)
+	if err != nil {
+		return nil, err
+	}
+
+	// Contracts signed up to two years back (earlier months' bonuses may be reversed now).
+	list, err := m.contracts(ctx, `c.signed_at >= $1 and c.signed_at < $2`, period.Start.AddDate(-2, 0, 0), period.End)
+	if err != nil {
+		return nil, err
+	}
+	cs := make([]Contract, 0, len(list))
+	cancelled := map[int64]time.Time{}
+	priorMonths := map[time.Time]bool{}
+	for _, c := range list {
+		emp := ""
+		if c.CreditedTo != nil {
+			emp = *c.CreditedTo
+		}
+		cs = append(cs, Contract{ID: c.ID, Team: c.Team, EmployeeID: emp, SignedAt: c.SignedAt, CancelledAt: c.CancelledAt, Excluded: c.Excluded})
+		if c.CancelledAt != nil {
+			cancelled[c.ID] = *c.CancelledAt
+			if !c.CancelledAt.Before(period.Start) && c.CancelledAt.Before(period.End) && c.SignedAt.Before(period.Start) {
+				priorMonths[monthOf(c.SignedAt, branch)] = true
+			}
+		}
+	}
+
+	// What earlier months paid: their approved payroll when there is one, else worked out the same way again.
+	approved := map[time.Time]map[string]PayLine{}
+	for pm := range priorMonths {
+		run, err := m.run(ctx, branch, pm)
+		if err != nil {
+			return nil, err
+		}
+		if run != nil && run.Status != "draft" {
+			byEmp := map[string]PayLine{}
+			for _, l := range run.Lines {
+				byEmp[l.EmployeeID] = l
+			}
+			approved[pm] = byEmp
+		}
+	}
+	sortedPrior := make([]time.Time, 0, len(priorMonths))
+	for pm := range priorMonths {
+		sortedPrior = append(sortedPrior, pm)
+	}
+	slices.SortFunc(sortedPrior, func(a, b time.Time) int { return a.Compare(b) })
+
+	lines := make([]PayLine, 0, len(emps))
+	for _, e := range emps {
+		in := Input{EmployeeID: e.ID, Name: e.Name, Position: e.Position, Timesheet: sheets[e.ID], Contracts: cs, Period: period, Cancelled: cancelled}
+		rule, err := m.ruleAt(ctx, e.ID, month)
+		if err != nil {
+			return nil, err
+		}
+		if rule != nil {
+			in.Rule, in.RuleID = &rule.Rule, rule.ID
+		}
+		plan, err := m.planAt(ctx, e.ID, month)
+		if err != nil {
+			return nil, err
+		}
+		if plan != nil {
+			in.Plan, in.PlanID = &plan.Plan, plan.ID
+		}
+		if in.Quotas, err = m.quotasAt(ctx, e.ID, month); err != nil {
+			return nil, err
+		}
+		for _, pm := range sortedPrior {
+			prior := PriorMonth{Month: monthKey(pm), Paid: map[string][]int64{}, Quotas: map[string]int{}}
+			if byEmp, ok := approved[pm]; ok {
+				l, ok := byEmp[e.ID]
+				if !ok || l.Plan == nil {
+					continue // not paid a bonus that month
+				}
+				prior.Plan = l.Plan
+				for _, p := range l.BonusParts {
+					prior.Paid[p.PartID] = p.ContractIDs
+					prior.Quotas[p.PartID] = p.Quota
+				}
+			} else {
+				pv, err := m.planAt(ctx, e.ID, pm)
+				if err != nil {
+					return nil, err
+				}
+				if pv == nil {
+					continue
+				}
+				q, err := m.quotasAt(ctx, e.ID, pm)
+				if err != nil {
+					return nil, err
+				}
+				prior.Plan = &pv.Plan
+				pp := MonthPeriod(pm, loc)
+				for _, part := range pv.Plan.Parts {
+					prior.Paid[part.ID] = part.Paid(cs, e.ID, pp)
+					prior.Quotas[part.ID] = part.Quota
+					if v, ok := q[part.ID]; ok {
+						prior.Quotas[part.ID] = v
+					}
+				}
+			}
+			in.Prior = append(in.Prior, prior)
+		}
+		l := Compute(in)
+		if l.Rule == nil && l.Plan == nil && l.Gross == 0 {
+			continue // nothing set up for this person yet, and nothing to pay
+		}
+		lines = append(lines, l)
+	}
+	return lines, nil
+}
+
+// POST /finance/payroll/{branch}/{month}/approve
+func (m *Module) approveRun(w http.ResponseWriter, r *http.Request) error {
+	return m.step(w, r, "approve")
+}
+
+// POST /finance/payroll/{branch}/{month}/paid
+func (m *Module) paidRun(w http.ResponseWriter, r *http.Request) error {
+	return m.step(w, r, "paid")
+}
+
+// POST /finance/payroll/{branch}/{month}/reopen: admins only, for a mistake found after approval (not once paid).
+func (m *Module) reopenRun(w http.ResponseWriter, r *http.Request) error {
+	return m.step(w, r, "reopen")
+}
+
+func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) error {
+	a := accessFrom(r.Context())
+	ctx := r.Context()
+	branch, month, err := runParams(r)
+	if err != nil {
+		return err
+	}
+	var allowed bool
+	var from, sql string
+	switch action {
+	case "approve":
+		allowed, from = slices.Contains(a.PayrollApprover, branch), "draft"
+		sql = `update app.fin_payroll_runs set status = 'approved', approved_by = $3, approved_at = now() where branch = $1 and month = $2 and status = 'draft'`
+	case "paid":
+		allowed, from = a.keepsBooks(branch), "approved"
+		sql = `update app.fin_payroll_runs set status = 'paid', paid_by = $3, paid_at = now() where branch = $1 and month = $2 and status = 'approved'`
+	case "reopen":
+		allowed, from = a.Admin, "approved"
+		sql = `update app.fin_payroll_runs set status = 'draft', approved_by = null, approved_at = null where branch = $1 and month = $2 and status = 'approved' and $3::uuid is not null`
+	}
+	if !allowed {
+		return httpx.ErrForbidden
+	}
+	var note struct {
+		Note string `json:"note"`
+	}
+	if r.ContentLength > 0 {
+		if err := httpx.Decode(r, &note); err != nil {
+			return err
+		}
+	}
+	if action == "reopen" && textIn(note.Note, 500) == "" {
+		return httpx.BadRequest("write why the payroll is reopened")
+	}
+	err = m.inTx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, sql, branch, month, a.AccountID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return conflict("wrong_status", "The payroll must be "+from+" for this.")
+		}
+		if action == "reopen" {
+			// A later month that already counted on this one would no longer match it.
+			var later bool
+			if err := tx.QueryRow(ctx, `select exists(select 1 from app.fin_payroll_runs where branch = $1 and month > $2 and status <> 'draft')`, branch, month).Scan(&later); err != nil {
+				return err
+			}
+			if later {
+				return conflict("later_month_approved", "A later month is already approved. Reopen that one first.")
+			}
+		}
+		return audit.Log(ctx, tx, a.AccountID, "finance.payroll."+action, "finance:payroll:"+branch+":"+monthKey(month), map[string]any{"note": textIn(note.Note, 500)})
+	})
+	if err != nil {
+		return err
+	}
+	run, err := m.run(ctx, branch, month)
+	if err != nil {
+		return err
+	}
+	return m.writeRun(w, r, run)
+}

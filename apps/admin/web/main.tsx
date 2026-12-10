@@ -21,6 +21,7 @@ import { StudentsScreen } from './screens/Students';
 import { OverviewScreen } from './screens/Overview';
 import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen, FirstVisitTour } from './screens/Help';
+import { FinanceScreen } from './screens/Finance';
 import './styles.css';
 
 const client = new QueryClient({
@@ -80,6 +81,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/search" element={<SearchScreen />} />
         {isAdmin && <Route path="/admin/*" element={<AdminScreen me={me} />} />}
         <Route path="/app/*" element={<MobileAppScreen me={me} />} />
+        <Route path="/finance/*" element={<FinanceScreen />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>
       <FirstVisitTour />

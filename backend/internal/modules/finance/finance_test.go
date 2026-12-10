@@ -1,0 +1,212 @@
+package finance_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
+)
+
+type staff struct {
+	id, tok string
+}
+
+// seed adds a staff member with dashboard teams and role (app role consultant, so they may write).
+func seed(t *testing.T, env *testutil.Env, appRole auth.StaffRole, dashRole string, teams ...string) staff {
+	t.Helper()
+	id, _ := env.SeedStaff(t, appRole)
+	if teams == nil {
+		teams = []string{}
+	}
+	env.Exec(t, `update app.staff_members set dashboard_role = $2, teams = $3 where account_id = $1`, id, dashRole, teams)
+	return staff{id, env.Token(t, id)}
+}
+
+func call(t *testing.T, env *testutil.Env, s staff, method, path string, body any, want int) map[string]any {
+	t.Helper()
+	rec := env.Do(t, method, "/admin/v1/finance"+path, s.tok, body)
+	if rec.Code != want {
+		t.Fatalf("%s %s = %d, want %d: %s", method, path, rec.Code, want, rec.Body.String())
+	}
+	out := map[string]any{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return out
+}
+
+// The finance tables are only used by this package, so each run starts them empty (the test database is shared).
+func clean(t *testing.T, env *testutil.Env) {
+	env.Exec(t, `truncate app.fin_payroll_runs, app.fin_contracts, app.fin_timesheets, app.fin_quotas, app.fin_bonus_plans,
+		app.fin_pay_rules, app.fin_budget_events, app.fin_budget_requests, app.fin_ledger, app.fin_settings, app.fin_employees cascade`)
+}
+
+func TestBudgetRequestFlow(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	admin := seed(t, env, auth.RoleAdmin, "admin")
+	manager := seed(t, env, auth.RoleConsultant, "manager", "d2kr")
+	indra := seed(t, env, auth.RoleConsultant, "manager", "d2kr")
+	accKR := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	accMN := seed(t, env, auth.RoleConsultant, "accountant", "acc_mn")
+	consultant := seed(t, env, auth.RoleConsultant, "staff", "d2kr")
+
+	// Only an admin names the approvers.
+	settings := map[string]any{"approvers": map[string]any{"budget": map[string]any{"kr": []string{indra.id}, "mn": []string{}}, "payroll": map[string]any{}}}
+	call(t, env, indra, "PUT", "/settings", settings, http.StatusForbidden)
+	call(t, env, admin, "PUT", "/settings", settings, http.StatusOK)
+
+	// A consultant can't ask for a budget; a manager can.
+	req := map[string]any{"category": "event", "title": "Seoul info session", "amount": 450000, "currency": "KRW", "vendor": "Hall Co", "neededBy": "2026-12-20"}
+	call(t, env, consultant, "POST", "/budget", req, http.StatusForbidden)
+	b := call(t, env, manager, "POST", "/budget", req, http.StatusCreated)
+	id := int(b["id"].(float64))
+	if b["branch"] != "kr" || b["status"] != "pending" {
+		t.Fatalf("new request = %v", b)
+	}
+
+	// The Mongolian accountant doesn't see Seoul's request; the requester can't approve it; Индра can.
+	call(t, env, accMN, "GET", fmt.Sprintf("/budget/%d", id), nil, http.StatusNotFound)
+	call(t, env, manager, "POST", fmt.Sprintf("/budget/%d/approve", id), nil, http.StatusConflict)
+	call(t, env, accKR, "POST", fmt.Sprintf("/budget/%d/pay", id), nil, http.StatusConflict) // not approved yet
+	inbox := call(t, env, indra, "GET", "/inbox", nil, http.StatusOK)
+	if inbox["toApprove"].(float64) != 1 {
+		t.Fatalf("Индра's inbox = %v", inbox)
+	}
+	call(t, env, indra, "POST", fmt.Sprintf("/budget/%d/reject", id), map[string]any{}, http.StatusBadRequest) // needs a reason
+	call(t, env, indra, "POST", fmt.Sprintf("/budget/%d/approve", id), map[string]any{"note": "ok"}, http.StatusOK)
+
+	// The Seoul accountant pays it; it shows in the income and expense report.
+	paid := call(t, env, accKR, "POST", fmt.Sprintf("/budget/%d/pay", id), map[string]any{"paidAmount": 440000, "paidOn": "2026-12-15"}, http.StatusOK)
+	if paid["status"] != "paid" || len(paid["events"].([]any)) != 3 {
+		t.Fatalf("paid request = %v", paid)
+	}
+	rep := call(t, env, accKR, "GET", "/reports/income-expense?from=2026-12-01&to=2026-12-31", nil, http.StatusOK)
+	rows := rep["rows"].([]any)
+	if len(rows) != 1 || rows[0].(map[string]any)["amount"].(float64) != 440000 || rows[0].(map[string]any)["source"] != "budget" {
+		t.Fatalf("report rows = %v", rows)
+	}
+	// Each step is in the audit log with who did it.
+	var n int
+	if err := env.Pool.QueryRow(t.Context(), `select count(*) from app.audit_log where target = $1 and actor_id is not null`, fmt.Sprintf("finance:budget:%d", id)).Scan(&n); err != nil || n != 3 {
+		t.Fatalf("audit rows = %d %v", n, err)
+	}
+}
+
+func TestPayrollBonusAndCancellation(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	director := seed(t, env, auth.RoleConsultant, "staff", "mgmt")
+	viewer := seed(t, env, auth.RoleViewer, "accountant", "acc_kr")
+
+	emp := call(t, env, acc, "POST", "/employees", map[string]any{"name": "Bat (Seoul)", "branch": "kr", "teams": []string{"d2kr"}}, http.StatusCreated)
+	eid := emp["id"].(string)
+	call(t, env, viewer, "POST", "/employees", map[string]any{"name": "x", "branch": "kr"}, http.StatusForbidden)
+
+	call(t, env, acc, "POST", "/employees/"+eid+"/pay-rules", map[string]any{"effectiveMonth": "2026-10",
+		"rule": map[string]any{"currency": "KRW", "hourlyWage": 10000, "overtimeMultiplier": 1.5, "latePerMinute": 100,
+			"deductions": []map[string]any{{"name": "소득세", "pct": 3.3, "base": "gross"}}}}, http.StatusCreated)
+	call(t, env, acc, "POST", "/employees/"+eid+"/bonus-plans", map[string]any{"effectiveMonth": "2026-10",
+		"plan": map[string]any{"currency": "KRW", "parts": []map[string]any{{"id": "own", "label": "Own students", "basis": "own", "quota": 4, "mode": "marginal",
+			"tiers": []map[string]any{{"upToPct": 80, "amount": 50000}, {"upToPct": 100, "amount": 70000}, {"upToPct": nil, "amount": 100000}}}}}}, http.StatusCreated)
+
+	// Five students in October against a quota of 4: 3×50k (25–75%) + 1×70k (100%) + 1×100k (125%) = 320k.
+	var ids []int
+	for i := 1; i <= 5; i++ {
+		c := call(t, env, acc, "POST", "/contracts", map[string]any{"team": "d2kr", "title": fmt.Sprintf("Student %d", i), "employeeId": eid,
+			"signedOn": fmt.Sprintf("2026-10-%02d", i+1), "amount": 1500000, "currency": "KRW"}, http.StatusCreated)
+		ids = append(ids, int(c["id"].(float64)))
+	}
+	call(t, env, acc, "PUT", "/timesheets/2026-10", map[string]any{"rows": []map[string]any{{"employeeId": eid, "regularHours": 160, "overtimeHours": 2, "lateMinutes": 10}}}, http.StatusOK)
+
+	oct := call(t, env, acc, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusOK)
+	line := oct["run"].(map[string]any)["lines"].([]any)[0].(map[string]any)
+	// 1,600,000 + 30,000 overtime + 320,000 bonus − 1,000 late = 1,949,000; 3.3% = 64,317
+	if line["bonus"].(float64) != 320000 || line["gross"].(float64) != 1949000 || line["net"].(float64) != 1949000-64317 {
+		t.Fatalf("October line = bonus %v gross %v net %v", line["bonus"], line["gross"], line["net"])
+	}
+
+	// Only the approver (the director, as nobody is named) approves; then the month is locked.
+	call(t, env, acc, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusForbidden)
+	call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusOK)
+	call(t, env, acc, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusConflict)
+	call(t, env, acc, "PUT", "/timesheets/2026-10", map[string]any{"rows": []map[string]any{{"employeeId": eid, "regularHours": 1}}}, http.StatusConflict)
+	call(t, env, acc, "POST", "/employees/"+eid+"/pay-rules", map[string]any{"effectiveMonth": "2026-10", "rule": map[string]any{"currency": "KRW", "hourlyWage": 1}}, http.StatusConflict)
+
+	// A new plan from November doesn't change October's reversal: it re-runs October's own tiers.
+	call(t, env, acc, "POST", "/employees/"+eid+"/bonus-plans", map[string]any{"effectiveMonth": "2026-11",
+		"plan": map[string]any{"currency": "KRW", "parts": []map[string]any{{"id": "own", "label": "Own", "basis": "own", "quota": 10, "mode": "flat",
+			"tiers": []map[string]any{{"upToPct": nil, "amount": 1}}}}}}, http.StatusCreated)
+
+	// One October student cancels in November: 5 → 4 students, the top one (100k) comes off November's pay.
+	call(t, env, acc, "PATCH", fmt.Sprintf("/contracts/%d", ids[2]), map[string]any{"cancelledOn": "2026-11-12", "cancelReason": "visa refused"}, http.StatusOK)
+	// Cancelling into the approved month is refused.
+	call(t, env, acc, "PATCH", fmt.Sprintf("/contracts/%d", ids[3]), map[string]any{"cancelledOn": "2026-10-30"}, http.StatusConflict)
+	call(t, env, acc, "PUT", "/timesheets/2026-11", map[string]any{"rows": []map[string]any{{"employeeId": eid, "regularHours": 100}}}, http.StatusOK)
+	nov := call(t, env, acc, "POST", "/payroll/kr/2026-11/calculate", nil, http.StatusOK)
+	nl := nov["run"].(map[string]any)["lines"].([]any)[0].(map[string]any)
+	if nl["reversal"].(float64) != -100000 || nl["gross"].(float64) != 1000000-100000 {
+		t.Fatalf("November line = reversal %v gross %v reversals %v", nl["reversal"], nl["gross"], nl["reversals"])
+	}
+
+	// The October payroll still reads back as approved, unchanged.
+	again := call(t, env, director, "GET", "/payroll/kr/2026-10", nil, http.StatusOK)
+	if again["run"].(map[string]any)["status"] != "approved" || again["run"].(map[string]any)["lines"].([]any)[0].(map[string]any)["bonus"].(float64) != 320000 {
+		t.Fatalf("October changed: %v", again["run"])
+	}
+
+	// Approved payroll is an expense in the report.
+	rep := call(t, env, acc, "GET", "/reports/income-expense?from=2026-10-01&to=2026-10-31&branch=kr", nil, http.StatusOK)
+	var salary, income float64
+	for _, r := range rep["rows"].([]any) {
+		row := r.(map[string]any)
+		if row["source"] == "payroll" {
+			salary += row["amount"].(float64)
+		}
+		if row["source"] == "contract" {
+			income += row["amount"].(float64)
+		}
+	}
+	if salary != 1949000 || income != 5*1500000 {
+		t.Fatalf("report salary %v income %v", salary, income)
+	}
+}
+
+func TestOnlyFinancePeopleSeePayroll(t *testing.T) {
+	env := testutil.Open(t)
+	consultant := seed(t, env, auth.RoleConsultant, "staff", "d2mn")
+	accMN := seed(t, env, auth.RoleConsultant, "accountant", "acc_mn")
+	call(t, env, consultant, "GET", "/payroll/mn/2026-10", nil, http.StatusForbidden)
+	call(t, env, consultant, "GET", "/employees", nil, http.StatusForbidden)
+	call(t, env, consultant, "GET", "/budget", nil, http.StatusOK) // their own requests only
+	call(t, env, accMN, "GET", "/payroll/kr/2026-10", nil, http.StatusForbidden)
+	call(t, env, accMN, "GET", "/payroll/mn/2026-10", nil, http.StatusOK)
+
+	// Someone who sees no branch still gets empty lists, not null (the dashboard counts them).
+	me := call(t, env, consultant, "GET", "/me", nil, http.StatusOK)
+	if b, ok := me["branches"].([]any); !ok || len(b) != 0 {
+		t.Fatalf("branches = %#v, want []", me["branches"])
+	}
+	if acc, ok := me["access"].(map[string]any)["accountant"].([]any); !ok || len(acc) != 0 {
+		t.Fatalf("access.accountant = %#v, want []", me["access"].(map[string]any)["accountant"])
+	}
+}
+
+// On the demo portal, a sync reads the consultant teams' confirmed (WON) deals as signed contracts.
+func TestSyncFromDemoPortal(t *testing.T) {
+	env := testutil.Open(t, testutil.WithBitrixDemo())
+	clean(t, env)
+	acc := seed(t, env, auth.RoleConsultant, "accountant")
+	res := call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	t.Logf("sync: %v", res)
+	again := call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	if again["added"].(float64) != 0 {
+		t.Fatalf("a second sync added %v again", again["added"])
+	}
+	list := call(t, env, acc, "GET", "/contracts?from=2020-01-01&to=2100-01-01", nil, http.StatusOK)
+	if len(list["contracts"].([]any)) != int(res["added"].(float64)) {
+		t.Fatalf("listed %d, added %v", len(list["contracts"].([]any)), res["added"])
+	}
+}

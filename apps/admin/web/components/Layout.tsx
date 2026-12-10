@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
-  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck,
+  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark,
 } from 'lucide-react';
 import { useAppAccess } from './AppPanel';
 import { useAppT } from '../appText';
@@ -17,6 +17,8 @@ import { homeFor, stageInfo, usePortal, type Me, type Row } from '../lib';
 import { RecordDrawer, useOpenRecord } from './RecordView';
 import type { Team } from '../../shared/teams';
 import { hasJourney } from '../../shared/flows';
+import { useFinMe, useInbox } from '../finance';
+import { useFin } from '../financeText';
 
 const HOME_NAV = {
   consultant: { label: 'today', icon: Sun },
@@ -46,6 +48,12 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const cal = useCal();
   const { mode, setMode } = useMode();
   const advanced = mode === 'advanced';
+  // Санхүү: for accountants, approvers, the director, team managers (budget requests), and anyone with an open request
+  const fin = useFin();
+  const finMe = useFinMe().data;
+  const finInbox = useInbox(!!finMe).data;
+  const finWaiting = (finInbox?.toApprove || 0) + (finInbox?.toPay || 0) + (finInbox?.payrollToApprove || 0);
+  const finMenu = !!finMe && (finMe.branches.length > 0 || finMe.canRequestBudget || !!finInbox?.myOpen);
   // On a phone the menu slides in from the left; it closes when you go somewhere
   const [navOpen, setNavOpen] = useState(false);
   const loc = useLocation();
@@ -103,6 +111,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             )}
             {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
             {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
+            {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}</NavLink>}
             {isAdmin && <NavLink to="/admin" title={t.settings}><Settings size={18} />{t.settings}</NavLink>}
             <div className="nav-sep" />
