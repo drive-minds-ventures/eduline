@@ -14,6 +14,13 @@
 		reverse_proxy backend:8080
 	}
 
+	# Files (chat attachments, documents, post covers): the API signs their links for this address
+	# (S3_PUBLIC_ENDPOINT in compose.pi.yaml), so the bucket's path goes to the S3 server. Caddy keeps the
+	# Host header, which the signature covers. The bucket is private: only signed links work.
+	handle /eduline/* {
+		reverse_proxy s3:9000
+	}
+
 	handle {
 		root * /srv
 		# Bundles have content hashes in their names: cache them for good. Everything else (index.html for
