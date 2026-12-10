@@ -59,6 +59,8 @@ func TestDocumentBox(t *testing.T) {
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = fb.URL + "/rest/1/secret/" })
 
 	student, _ := e.SeedStudent(t, "test", "documents")
+	// The test database outlives a run: free the contact id an earlier run linked.
+	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 7001`)
 	e.Exec(t, `update app.students set bitrix_contact_id = 7001, bitrix_deal_id = 500 where account_id = $1`, student)
 	tok := e.Token(t, student)
 
@@ -124,7 +126,7 @@ func TestDocumentBox(t *testing.T) {
 	// A finished upload shows under its line and that line stops counting as outstanding.
 	var fileID string
 	if err := e.Pool.QueryRow(t.Context(), `insert into app.student_documents (student_id, requirement, label, object_key, filename, status, size_bytes, uploaded_at)
-		values ($1, $2, 'Цээж зураг', 'students/x/1.jpg', 'photo.jpg', 'uploaded', 1000, now()) returning id`, student, photo).Scan(&fileID); err != nil {
+		values ($1, $2, 'Цээж зураг', $3, 'photo.jpg', 'uploaded', 1000, now()) returning id`, student, photo, "students/"+student+"/1.jpg").Scan(&fileID); err != nil {
 		t.Fatal(err)
 	}
 	out = get()
@@ -174,7 +176,7 @@ func TestDocumentBox(t *testing.T) {
 	// Once Bitrix24 has a checklist it takes over; app lines with files stay under "Өмнө илгээсэн".
 	e.Exec(t, `update app.students set group_id = 'higher' where account_id = $1`, student)
 	e.Exec(t, `insert into app.student_documents (student_id, requirement, label, object_key, filename, status, uploaded_at)
-		values ($1, 'app:passport', 'Гадаад паспорт', 'students/x/2.pdf', 'p.pdf', 'uploaded', now())`, student)
+		values ($1, 'app:passport', 'Гадаад паспорт', $2, 'p.pdf', 'uploaded', now())`, student, "students/"+student+"/2.pdf")
 	out = get()
 	if len(out.Groups) != 3 || out.Groups[2].Title != "Өмнө илгээсэн" || len(out.Groups[2].Items) != 1 {
 		t.Fatalf("after Bitrix takes over: %+v", out.Groups)

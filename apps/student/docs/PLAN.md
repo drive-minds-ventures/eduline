@@ -106,7 +106,8 @@ src/app/
   consult/booking.tsx         M31
   consult/appointment.tsx     M32
   faq.tsx                     M33
-  contract/package.tsx        M34
+  contract/index.tsx          M34 (contract text + agree; package summary still to add)
+  contract/sign.tsx           typed name + drawn signature (no artboard)
   contract/plan.tsx           M35
   contract/qpay.tsx           M36
   contract/done.tsx           M37
@@ -234,6 +235,7 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 
 ### Phase 10 — Contract & payment (Phase 2) — M34–M38
 - [ ] M34 Package & contract: service summary, included checklist, contract PDF row (Унших), agree Checkbox
+  - [x] Contract signing (`/contract`, `/contract/sign`, backend `modules/contracts`): journey step 5 opens it; the DRAFT text (`template.go`) shows once the deal is at 4.1 ГЭРЭЭ; agree → typed name + drawn signature → signed snapshot in `app.student_contracts`. Still to do: approved text, service summary/price, guardian co-signing, Bitrix24 notice
 - [ ] M35 Payment plan: plan cards (full / installments), schedule rows, payment-method cards (QPay, card…), sticky total + Төлөх
 - [ ] M36 QPay: QR placeholder, expiry countdown, bank app shortcuts (Linking to bank deep links later), "Төлсөн — шалгах"
 - [ ] M37 Payment done: receipt rows, download receipt, next installment note

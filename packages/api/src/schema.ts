@@ -2276,6 +2276,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The student's contract (journey step 5) and whether it is signed */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Contract state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractState"];
+                    };
+                };
+                /** @description Bitrix24 unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/contract/sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign the contract with a typed full name and a drawn signature */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContractSignInput"];
+                };
+            };
+            responses: {
+                /** @description Signed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractState"];
+                    };
+                };
+                /** @description Missing name */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_signed, or contract_changed (reload and read it again) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_ready: the deal is not at the contract stage */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/uploads": {
         parameters: {
             query?: never;
@@ -5822,6 +5926,94 @@ export interface paths {
         };
         trace?: never;
     };
+    "/admin/v1/students/{id}/contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The student's signed contract with the signature (any staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed copy */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SignedContract"];
+                    };
+                };
+                /** @description Not signed */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/students/{id}/contract/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel the signature so the student signs again (editor) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Voided */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not signed */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/posts": {
         parameters: {
             query?: never;
@@ -6180,6 +6372,56 @@ export interface components {
             fromStudent: boolean;
             senderName: string | null;
         };
+        ContractSection: {
+            heading: string;
+            paragraphs: string[];
+        };
+        Contract: {
+            /** @description Template version, e.g. draft-2026-12 */
+            version: string;
+            /** @description Not the approved text yet: the app shows a "Төсөл" tag */
+            draft: boolean;
+            /** @description SHA-256 of the text; send it back when signing */
+            hash: string;
+            title: string;
+            sections: components["schemas"]["ContractSection"][];
+        };
+        ContractState: {
+            /**
+             * @description not_ready until the deal reaches stage 4.1 ГЭРЭЭ
+             * @enum {string}
+             */
+            status: "not_ready" | "ready" | "signed";
+            /** @description Under 18: a guardian co-signs (not built in the app yet) */
+            guardianRequired: boolean;
+            /** @description The text to sign, or the signed snapshot */
+            contract: components["schemas"]["Contract"] | null;
+            signature: {
+                signerName: string;
+                /** Format: date-time */
+                signedAt: string;
+            } | null;
+        };
+        ContractSignInput: {
+            version: string;
+            hash: string;
+            signerName: string;
+            /** @enum {boolean} */
+            agreed: true;
+            signature: {
+                /** @description SVG path data, absolute M and L commands only (max 60 000 chars) */
+                path: string;
+                width: number;
+                height: number;
+            };
+        };
+        SignedContract: components["schemas"]["Contract"] & {
+            signerName: string;
+            /** Format: date-time */
+            signedAt: string;
+            /** @description Standalone SVG of the drawn signature */
+            signatureSvg: string;
+        };
         Credentials: {
             /** Format: email */
             email: string;
@@ -6265,6 +6507,8 @@ export interface components {
             /** @enum {string} */
             staffRole?: "admin" | "consultant" | "editor" | "viewer";
             isMinor: boolean;
+            /** @description Test accounts from seed-demo start at this journey step; null for real students */
+            demoJourneyStep?: number | null;
         };
         ApplicationStatus: {
             /** @constant */
