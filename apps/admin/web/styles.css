@@ -416,9 +416,10 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .nextstep { display: grid; gap: 14px; padding: 18px 20px; background: linear-gradient(180deg, var(--brand-50), var(--surface) 70%); border: 1px solid var(--brand-100); border-left: 4px solid var(--brand); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
 /* A finished record's "where the student is now": the open SPA item worked on from this card */
 .nowat { display: grid; gap: 12px; }
-.nowat-pick { display: flex; flex-wrap: wrap; gap: 6px; }
 .nowat-item { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
 .nowat-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nowat-item-title { display: grid; gap: 2px; min-width: 0; }
+.nowat-item-title h3 { margin: 0; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
 .nextstep-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .nextstep-target { display: flex; align-items: center; gap: 8px; font-size: 19px; line-height: 26px; margin-top: 2px; }
 .nextstep-target svg { color: var(--brand); }

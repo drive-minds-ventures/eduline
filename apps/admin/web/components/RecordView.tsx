@@ -676,8 +676,8 @@ const closedHere = (r: Rec, portal?: Portal) => portal ? stageInfo(portal, r.sta
 
 /**
  * Where the student is now, on a record that is done (a confirmed deal, a finished SPA step): the open SPA item(s),
- * with that item's stage bar and next step right here, so one card follows the student through the whole journey.
- * Several open items (one per school) get a choice of which to work on.
+ * each with its stage bar and next step right here, so one card follows the student through the whole journey.
+ * Several open items (one per school) are all listed, each under its school's name.
  */
 function NowAt({ r }: { r: Rec }) {
   const { t } = useT();
@@ -691,8 +691,6 @@ function NowAt({ r }: { r: Rec }) {
     : r.siblings.filter((x) => x.entityTypeId === spaEt);
   const active = pool.filter((x) => stageInfo(portal, x.stageId).stage?.semantics === 'process')
     .sort((a, b) => (order.indexOf(a.categoryId) - order.indexOf(b.categoryId)) || a.id - b.id);
-  const [pick, setPick] = useState<number | null>(null);
-  const chosen = active.find((x) => x.id === pick) || active[0];
   const gate = r.entityTypeId === 2 ? SPA_GATE[r.categoryId] : undefined;
   const gateEmpty = !!gate && isEmpty(r.values[gate], fieldDef(portal, 2, gate)?.type);
   // Bitrix24's robots make the next item a moment after the move: look again for a minute
@@ -711,25 +709,34 @@ function NowAt({ r }: { r: Rec }) {
       </Callout>
     );
   }
-  const label = (x: { categoryId: number; stageId: string }) => `${pipelineShort(portal, spaEt, x.categoryId)} · ${stageInfo(portal, x.stageId).name}`;
+  const steps = [...new Set(active.map((x) => pipelineShort(portal, spaEt, x.categoryId)))].join(', ');
   return (
     <section className="nowat">
-      <Callout tone="success" title={`${nice(s.name)} → ${t.nowAt(pipelineShort(portal, spaEt, chosen.categoryId))}`}>{t.nowAtHint}</Callout>
-      {active.length > 1 && (
-        <div className="nowat-pick" role="tablist">
-          {active.map((x) => (
-            <button key={x.id} role="tab" aria-selected={x.id === chosen.id} className={`chip ${x.id === chosen.id ? 'chip-on' : ''}`} onClick={() => setPick(x.id)}>
-              {label(x)}
-            </button>
-          ))}
-        </div>
-      )}
-      <NowItem key={chosen.id} et={chosen.entityTypeId} id={chosen.id} onOpen={() => open(chosen)} />
+      <Callout tone="success" title={`${nice(s.name)} → ${t.nowAt(steps)}`}>{t.nowAtHint}</Callout>
+      {active.map((x) => <NowItem key={x.id} et={x.entityTypeId} id={x.id} onOpen={() => open(x)} />)}
     </section>
   );
 }
 
-/** One open SPA item inside its student's card: its stage bar and next step, and a way to its own card. */
+/** The school fields an SPA item names its university in: D2 Mongolia items carry their own slot's field. */
+const ITEM_SCHOOL_FIELDS: Record<number, string[]> = {
+  1046: ['UF_CRM_11_1785406270', 'UF_CRM_11_1785641792', 'UF_CRM_11_1785641824', 'UF_CRM_11_1785641852', 'UF_CRM_11_1785641877'],
+  1050: ['UF_CRM_13_1786430297', 'UF_CRM_13_1786430324', 'UF_CRM_13_1786430340', 'UF_CRM_13_1786430379', 'UF_CRM_13_1786430399'],
+  1042: ['UF_CRM_9_1787655637'],
+};
+
+/** The item's university, from its school field (or the typed name when the school is "Бусад"). */
+function SchoolName({ it }: { it: Rec }) {
+  const portal = usePortal().data;
+  const code = (ITEM_SCHOOL_FIELDS[it.entityTypeId] || []).find((c) => !isEmpty(it.values[c], fieldDef(portal, it.entityTypeId, c)?.type));
+  if (!code) return null;
+  const typed = otherNameFor(code) && it.values[otherNameFor(code)!];
+  if (typeof typed === 'string' && typed.trim()) return <>{typed.trim()}</>;
+  return <FieldValue def={fieldDef(portal, it.entityTypeId, code)} value={it.values[code]} />;
+}
+
+/** One open SPA item inside its student's card: its school as the title, its stage bar and next step, and a way to
+ *  its own card with every field. */
 function NowItem({ et, id, onOpen }: { et: number; id: number; onOpen: () => void }) {
   const { t } = useT();
   const portal = usePortal().data;
@@ -738,11 +745,15 @@ function NowItem({ et, id, onOpen }: { et: number; id: number; onOpen: () => voi
   if (q.error || !q.data) return <button className="btn" onClick={onOpen}>{t.open}</button>;
   const it = q.data;
   const pipe = portal ? pipelineOf(portal, it.entityTypeId, it.categoryId) : undefined;
+  const school = (ITEM_SCHOOL_FIELDS[et] || []).some((c) => !isEmpty(it.values[c], fieldDef(portal, et, c)?.type));
   return (
     <div className="nowat-item">
       <div className="nowat-item-head">
-        <b>{it.title}</b>
-        <button className="btn btn-ghost btn-sm" onClick={onOpen}>{t.openFull}</button>
+        <div className="nowat-item-title">
+          <h3>{school ? <SchoolName it={it} /> : it.title}</h3>
+          <span className="muted small">{pipelineShort(portal, it.entityTypeId, it.categoryId)}</span>
+        </div>
+        <button className="btn btn-sm" onClick={onOpen}>{t.openFull}</button>
       </div>
       <StageTrack r={it} pipe={pipe} />
       {it.canEdit ? <NextStep r={it} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
