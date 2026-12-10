@@ -132,7 +132,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     );
   }
 
-  const nameOf = (r: Row) => r.contact?.name || r.title.split(' — ')[0];
+  const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
   // Promises first (a contact-again date reached, a task due), then students who need a decision, then the queue
   const fuKeys = new Set<string>();
   const items: Item[] = [];

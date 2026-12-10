@@ -173,7 +173,7 @@ func (c *Client) CallAs(ctx context.Context, accessToken, method string, params,
 	}
 	body := map[string]any{}
 	if params != nil {
-		b, err := json.Marshal(params)
+		b, err := json.Marshal(withAllSystemFields(method, params))
 		if err != nil {
 			return err
 		}
@@ -202,7 +202,7 @@ func (c *Client) doFull(ctx context.Context, method string, params any) (Respons
 	if !c.Configured() {
 		return Response{}, ErrNotConfigured
 	}
-	return c.send(ctx, c.base+method+".json", method, []byte(mustJSON(params)))
+	return c.send(ctx, c.base+method+".json", method, []byte(mustJSON(withAllSystemFields(method, params))))
 }
 
 // send posts with retries (network errors, 5xx, rate limits) under the shared limiter.
