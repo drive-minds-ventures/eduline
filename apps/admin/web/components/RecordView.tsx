@@ -13,6 +13,7 @@ import { teamById } from '../../shared/teams';
 import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget } from './Field';
 import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor } from '../../shared/fieldmeta';
 import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
+import { canChangeFee, isSeoulDeal } from '../../shared/perms';
 import { splitSubs } from '../fields';
 import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
@@ -588,12 +589,12 @@ export function useSaveField(r: Rec) {
   const toast = useToast();
   const qc = useQueryClient();
   const { t } = useT();
-  return (code: string) => async (v: unknown) => {
+  return (code: string) => async (v: unknown, reason?: string) => {
     const prev = r.values[code];
     const label = fieldDef(portal, r.entityTypeId, code)?.label || code;
     qc.setQueryData(['record', r.entityTypeId, r.id], (old: Rec | undefined) => old && { ...old, values: { ...old.values, [code]: v } });
     try {
-      await api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: { [code]: v } });
+      await api.patch(`/api/record/${r.entityTypeId}/${r.id}`, reason ? { fields: { [code]: v }, reason } : { fields: { [code]: v } });
       toast(`${t.saved}: ${label}`);
       qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['mywork'] });
     } catch (e) {
@@ -613,15 +614,44 @@ export function EditableField({ r, code, suggested }: { r: Rec; code: string; su
   const { t } = useT();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<unknown>(undefined);
+  const me = useMe().data;
+  // The Seoul contract amount: Bitrix24 works it out; only accounting or a manager overrides it, with a reason.
+  const [pending, setPending] = useState<{ v: unknown } | null>(null);
+  const [reason, setReason] = useState('');
   if (!def) return null;
   const value = r.values[code];
+  const feeField = code === 'OPPORTUNITY' && isSeoulDeal(r);
+  if (feeField && r.canEdit && (!me || !canChangeFee(me.persona))) {
+    return <span title={t.feeLocked}><FieldValue def={def} value={value} /> <Lock size={12} className="muted" aria-label={t.feeLocked} /></span>;
+  }
   if (!r.canEdit || !editable(def)) return <FieldValue def={def} value={value} />;
+  if (pending) {
+    const close = () => { setPending(null); setReason(''); };
+    return (
+      <>
+        <FieldValue def={def} value={value} />
+        <Modal title={t.feeReasonTitle} size="sm" onClose={close}
+          footer={<>
+            <button type="button" className="btn" onClick={close}>{t.cancel}</button>
+            <button type="button" className="btn btn-primary" disabled={!reason.trim()} onClick={() => { save(code)(pending.v, reason.trim()); close(); }}>{t.feeReasonSave}</button>
+          </>}>
+          <div className="stack">
+            <Callout tone="info">{t.feeReasonHint}</Callout>
+            <label className="form-row"><span className="form-label">{t.feeReason}</span>
+              <textarea autoFocus rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+          </div>
+        </Modal>
+      </>
+    );
+  }
   if (widget === 'buttons' || widget === 'chips') return <FieldInput def={def} size="sm" value={value} onChange={save(code)} suggested={isEmpty(value, def.type) ? suggested : undefined} />;
   // Lists, dates and people save as soon as something is picked
   const instant = widget === 'select' || ['date', 'employee'].includes(def.type);
   const commit = (v: unknown) => {
     setEditing(false);
-    if (JSON.stringify(v ?? null) !== JSON.stringify(value ?? null)) save(code)(v);
+    if (JSON.stringify(v ?? null) === JSON.stringify(value ?? null)) return;
+    if (feeField) setPending({ v });
+    else save(code)(v);
   };
   if (editing) {
     return (

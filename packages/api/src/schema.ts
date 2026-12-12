@@ -3432,6 +3432,8 @@ export interface paths {
                         fields: {
                             [key: string]: unknown;
                         };
+                        /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only */
+                        reason?: string;
                     };
                 };
             };
@@ -3445,7 +3447,7 @@ export interface paths {
                         "application/json": components["schemas"]["CrmWrite"];
                     };
                 };
-                /** @description bad_fields, bad_stage or not_eligible (a Bitrix24 trigger rules the move out) */
+                /** @description bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3454,7 +3456,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description forbidden (not this persona's to change) or fee_confirm (only accounting confirms the fee) */
+                /** @description forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount) */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4126,6 +4128,8 @@ export interface paths {
                         fields?: {
                             [key: string]: unknown;
                         };
+                        /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only */
+                        reason?: string;
                     };
                 };
             };
@@ -4139,7 +4143,7 @@ export interface paths {
                         "application/json": components["schemas"]["CrmWrite"];
                     };
                 };
-                /** @description bad_fields, bad_stage or not_eligible (a Bitrix24 trigger rules the move out) */
+                /** @description bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason) */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4148,7 +4152,7 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-                /** @description forbidden (not this persona's to change) or fee_confirm (only accounting confirms the fee) */
+                /** @description forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount) */
                 403: {
                     headers: {
                         [name: string]: unknown;

@@ -50,6 +50,13 @@ func CanConfirmFee(p Persona) bool {
 	return IsManager(p) || p.Role == RoleAccountant
 }
 
+// CanChangeFee: who may change a Seoul deal's contract amount by hand (always with a reason). Bitrix24 works the
+// amount out; consultants earn a bonus on it, so they don't override it (decided Dec 2026: "lock the amount only").
+// Mirrors canChangeFee in apps/admin/shared/perms.ts.
+func CanChangeFee(p Persona) bool {
+	return IsManager(p) || p.Role == RoleAccountant
+}
+
 // CanConfirmFeeOn adds the one rule that needs the record: nobody confirms the fee of a student assigned to them,
 // manager and accountant included. Mirrors canConfirmFeeOn in apps/admin/shared/perms.ts.
 func CanConfirmFeeOn(p Persona, r RecordRef) bool {

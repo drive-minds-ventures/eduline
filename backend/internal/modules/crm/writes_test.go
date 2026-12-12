@@ -434,3 +434,45 @@ func TestTestStudents(t *testing.T) {
 		t.Fatalf("after cleanup: %v", l)
 	}
 }
+
+// The Seoul contract amount is Bitrix24's to work out: consultants can't change it, and accounting or a manager
+// changes it only with a reason, which is logged. The discount stays the consultant's.
+func TestSeoulAmountLocked(t *testing.T) {
+	e := openDemo(t)
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	deal := e.find(t, admin, "entityTypeId=2&categoryId=9&stage="+url.QueryEscape("C9:PREPAYMENT_INVOICE"), nil)
+	cid, _, cons := e.staff(t, auth.RoleConsultant, "staff", "d2kr")
+	e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, cid, *deal.AssignedByID)
+	path := fmt.Sprintf("/admin/v1/crm/record/2/%d", deal.ID)
+	before := e.card(t, admin, 2, deal.ID).Values["OPPORTUNITY"]
+
+	if r := decode[errOut](t, e.do(t, "PATCH", path, cons, map[string]any{"fields": map[string]any{"OPPORTUNITY": 1}, "reason": "x"}), 403); r.Error.Code != "fee_locked" {
+		t.Fatalf("the consultant changed the Seoul amount: %+v", r)
+	}
+	if r := decode[errOut](t, e.do(t, "POST", path+"/stage", cons, map[string]any{"stageId": "C9:PREPAYMENT_INVOICE", "fields": map[string]any{"OPPORTUNITY": 1}}), 403); r.Error.Code != "fee_locked" {
+		t.Fatalf("the consultant changed the Seoul amount with a stage move: %+v", r)
+	}
+	// Sending the same amount back (a form that posts every field) is not a change.
+	decode[map[string]any](t, e.do(t, "PATCH", path, cons, map[string]any{"fields": map[string]any{"OPPORTUNITY": before}}), 200)
+
+	mid, _, boss := e.staff(t, auth.RoleConsultant, "manager", "d2kr")
+	if r := decode[errOut](t, e.do(t, "PATCH", path, boss, map[string]any{"fields": map[string]any{"OPPORTUNITY": 4321000}}), 400); r.Error.Code != "reason_required" {
+		t.Fatalf("a manager changed the amount without a reason: %+v", r)
+	}
+	decode[map[string]any](t, e.do(t, "PATCH", path, boss, map[string]any{"fields": map[string]any{"OPPORTUNITY": 4321000}, "reason": "Scholarship agreed with the school"}), 200)
+	var reason string
+	if err := e.Pool.QueryRow(t.Context(), `select coalesce(data->>'reason', '') from app.audit_log where actor_id = $1 order by id desc limit 1`, mid).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	if reason != "Scholarship agreed with the school" {
+		t.Fatalf("logged reason: %q", reason)
+	}
+	_, _, acc := e.staff(t, auth.RoleConsultant, "accountant", "acc_kr")
+	decode[map[string]any](t, e.do(t, "PATCH", path, acc, map[string]any{"fields": map[string]any{"OPPORTUNITY": 4000000}, "reason": "Invoice corrected"}), 200)
+
+	// Other pipelines keep the amount as it was: Bitrix24 doesn't work it out there.
+	mn := e.find(t, admin, "entityTypeId=2&categoryId=7&stage="+url.QueryEscape("C7:EXECUTING"), nil)
+	mcid, _, mcons := e.staff(t, auth.RoleConsultant, "staff", "d2mn")
+	e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, mcid, *mn.AssignedByID)
+	decode[map[string]any](t, e.do(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", mn.ID), mcons, map[string]any{"fields": map[string]any{"OPPORTUNITY": 2500000}}), 200)
+}

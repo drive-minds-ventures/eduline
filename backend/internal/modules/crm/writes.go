@@ -9,8 +9,10 @@ package crm
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -34,10 +36,14 @@ var (
 	errWritesOff  = httpx.NewError(http.StatusServiceUnavailable, "writes_off", "Changes to Bitrix24 are switched off on this server.")
 	errFeeConfirm = httpx.NewError(http.StatusForbidden, "fee_confirm",
 		"Only accounting or a manager can confirm the fee, and never for their own student. In Seoul, use “Continue unpaid” to go ahead before the student pays.")
+	errFeeLocked = httpx.NewError(http.StatusForbidden, "fee_locked",
+		"Only accounting or a manager can change the contract amount of a Seoul deal. Bitrix24 works it out from the program and discount.")
+	errFeeReason = httpx.NewError(http.StatusBadRequest, "reason_required", "Say why the contract amount changes.")
 )
 
 type writeOpts struct {
-	allowUnpaid bool // the "continue unpaid" flow may move a Seoul deal on before the fee (finance holds it out until paid)
+	allowUnpaid bool   // the "continue unpaid" flow may move a Seoul deal on before the fee (finance holds it out until paid)
+	reason      string // why the person changes a locked field (the Seoul contract amount); logged and put on the timeline
 }
 
 type writeResult struct {
@@ -150,6 +156,19 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 	}
 
+	// The Seoul contract amount is what finance counts for bonus and income, and Bitrix24 works it out (robot 413
+	// from the program's price, the 300k and the discount). Only accounting or a manager overrides it, with a reason.
+	feeChange := false
+	if v, ok := input["OPPORTUNITY"]; ok && isSeoulDeal(et, ref.CategoryID) && !sameAmount(v, it["opportunity"]) {
+		if !CanChangeFee(persona) {
+			return nil, errFeeLocked
+		}
+		if strings.TrimSpace(o.reason) == "" {
+			return nil, errFeeReason
+		}
+		feeChange = true
+	}
+
 	fields, bad := toItemFields(portal, persona, et, input)
 	// The contract confirmation belongs to eduline-forms; only demo mode and [ТЕСТ] students may fake it here.
 	if !m.d.Config.BitrixDemo && !isTestTitle(it["title"]) {
@@ -214,10 +233,19 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	}
 	err = m.d.Bitrix.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, &out)
 	if err != nil {
-		m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error()})
+		m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error(), Reason: strings.TrimSpace(o.reason)})
 		return nil, bitrixErr(err)
 	}
-	m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via})
+	reason := ""
+	if feeChange {
+		reason = strings.TrimSpace(o.reason)
+	}
+	m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, Reason: reason})
+	if feeChange {
+		// Everyone who opens the deal in Bitrix24 sees that the amount was set by hand, by whom and why.
+		m.timelineComment(ctx, et, id, fmt.Sprintf("%s via dashboard: contract amount %s → %s. Reason: %s",
+			a.Name, fmtValue(it["opportunity"]), fmtValue(input["OPPORTUNITY"]), reason), token)
+	}
 	if via == "webhook" && stageID != "" {
 		parts := make([]string, len(changes))
 		for i, c := range changes {
@@ -373,11 +401,12 @@ func (m *Module) patchRecord(w http.ResponseWriter, r *http.Request) error {
 	}
 	var in struct {
 		Fields map[string]any `json:"fields"`
+		Reason string         `json:"reason"`
 	}
 	if err := decodeLoose(r, &in); err != nil {
 		return err
 	}
-	res, err := m.writeRecord(r.Context(), m.portalNow(r.Context(), false).Portal, et, id, in.Fields, "", writeOpts{})
+	res, err := m.writeRecord(r.Context(), m.portalNow(r.Context(), false).Portal, et, id, in.Fields, "", writeOpts{reason: in.Reason})
 	if err != nil {
 		return err
 	}
@@ -412,6 +441,7 @@ func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		StageID string         `json:"stageId"`
 		Fields  map[string]any `json:"fields"`
+		Reason  string         `json:"reason"`
 	}
 	if err := decodeLoose(r, &in); err != nil {
 		return err
@@ -421,7 +451,7 @@ func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	portal := m.portalNow(ctx, false).Portal
-	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{})
+	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{reason: in.Reason})
 	if err != nil {
 		return err
 	}
@@ -469,3 +499,16 @@ func jsonDecode(r io.Reader, dst any) error {
 }
 
 func logWarn(ctx context.Context, msg string, err error) { slog.WarnContext(ctx, msg, "err", err) }
+
+// isSeoulDeal: a deal in the Seoul (D2 → KR) pipeline, whose amount Bitrix24 works out.
+func isSeoulDeal(et, category int) bool { return et == 2 && category == 9 }
+
+// sameAmount compares two money values as Bitrix24 sends them ("1500000", "1500000.00", 1.5e6).
+func sameAmount(a, b any) bool {
+	x, errA := strconv.ParseFloat(strings.TrimSpace(jsString(a)), 64)
+	y, errB := strconv.ParseFloat(strings.TrimSpace(jsString(b)), 64)
+	if errA != nil || errB != nil {
+		return jsString(a) == jsString(b)
+	}
+	return math.Abs(x-y) < 0.005
+}
