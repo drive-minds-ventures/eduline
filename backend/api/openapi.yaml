@@ -469,6 +469,7 @@ components:
         contactId: { type: [integer, 'null'] }
         parentId2: { type: integer }
         opportunity: {}
+        currencyId: { type: string, description: "Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none" }
         values: { type: object, additionalProperties: true }
         canEdit: { type: boolean }
         contact:
