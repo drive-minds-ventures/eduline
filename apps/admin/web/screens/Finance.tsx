@@ -205,6 +205,8 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };
   const needsForm = (a: BudgetAction) => a === 'reject' || a === 'comment' || a === 'pay' || a === 'approve';
+  // Paying less than approved needs a reason; paying more needs a new request (the API refuses it).
+  const paidDiff = b && acting === 'pay' && paidAmount !== '' ? Number(paidAmount) - b.amount : 0;
   return (
     <Modal title={b ? b.title : '…'} onClose={onClose} size="lg" footer={b && !acting ? (
       <>
@@ -232,7 +234,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
               {acting === 'approve' && <p><b>{f.confirmBudget(fmt(b.amount, b.currency), b.title)}</b><br /><span className="muted small">{f.confirmBudgetHint}</span></p>}
               {acting === 'pay' && (
                 <div className="form-grid">
-                  <label className="form-row"><span className="form-label">{f.paidAmount}</span><input type="number" min={0} value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} /></label>
+                  <label className="form-row"><span className="form-label">{f.paidAmount}</span><input type="number" min={0} max={b.amount} value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} /></label>
                   <label className="form-row"><span className="form-label">{f.paidOn}</span><input type="date" value={paidOn || branchToday(b.branch)} onChange={(e) => setPaidOn(e.target.value)} /></label>
                   <label className="form-row"><span className="form-label">{f.payMethod}</span>
                     <select value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.filter(Boolean).map((m) => <option key={m} value={m}>{f.pm[m]}</option>)}</select></label>
@@ -241,9 +243,10 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
               )}
               <label className="form-row"><span className="form-label">{acting === 'reject' ? f.rejectReason : f.note}</span>
                 <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus={acting !== 'pay' && acting !== 'approve'} /></label>
+              {paidDiff !== 0 && <p className={`small ${paidDiff > 0 ? 'fin-neg' : 'muted'}`}>{paidDiff > 0 ? f.paidOver : f.paidUnder}</p>}
               <div className="row-actions">
                 <button className="btn" onClick={() => setActing(null)}>{f.cancel}</button>
-                <button className={`btn ${acting === 'reject' ? 'btn-danger' : 'btn-primary'}`} disabled={busy || ((acting === 'reject' || acting === 'comment') && !note.trim())} onClick={() => act(acting)}>
+                <button className={`btn ${acting === 'reject' ? 'btn-danger' : 'btn-primary'}`} disabled={busy || ((acting === 'reject' || acting === 'comment' || paidDiff < 0) && !note.trim()) || paidDiff > 0} onClick={() => act(acting)}>
                   {acting === 'reject' ? f.reject : acting === 'pay' ? f.pay : acting === 'approve' ? f.approve : f.save}
                 </button>
               </div>

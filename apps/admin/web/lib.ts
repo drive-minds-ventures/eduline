@@ -19,7 +19,7 @@ export interface Me {
 export interface Row {
   key: string; entityTypeId: number; id: number; title: string; stageId: string; categoryId: number;
   assignedById: number | null; updatedTime: string; createdTime?: string; movedTime?: string;
-  contactId: number | null; parentId2?: number | null; opportunity?: number | null;
+  contactId: number | null; parentId2?: number | null; opportunity?: number | null; currencyId?: string;
   contact?: { id: number; name: string; phone: string; email: string; values?: Record<string, unknown> };
   parent?: { id: number; title: string; stageId: string; values: Record<string, unknown> };
   values?: Record<string, unknown>; canEdit: boolean;
@@ -122,6 +122,19 @@ export function money(v: unknown): string {
   const n = Number(amount);
   if (Number.isNaN(n)) return String(v);
   return `${n.toLocaleString('en-US')}${cur ? ` ${cur === 'MNT' ? '₮' : cur === 'KRW' ? '₩' : cur}` : ''}`;
+}
+
+/** A money cell as [amount, currency]: Bitrix24 money fields hold "amount|CUR"; a deal's opportunity comes with currencyId. */
+export function moneyOf(r: Row, key: string, v: unknown): [number, string] {
+  const [n, cur] = String(v ?? '').split('|');
+  return [Number(n) || 0, cur || (key === 'OPPORTUNITY' || key === 'opportunity' ? r.currencyId || '' : '')];
+}
+
+/** Sums money per currency, never adding different currencies, and formats each ("1,500,000 ₩"). */
+export function sumByCurrency(items: [number, string][]): string[] {
+  const by = new Map<string, number>();
+  for (const [n, cur] of items) if (n) by.set(cur, (by.get(cur) || 0) + n);
+  return [...by.entries()].map(([cur, n]) => money(cur ? `${n}|${cur}` : n));
 }
 
 /** True while the window is at most this wide (tablet and phone layouts). */

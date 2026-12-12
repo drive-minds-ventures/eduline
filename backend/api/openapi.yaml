@@ -469,6 +469,7 @@ components:
         contactId: { type: [integer, 'null'] }
         parentId2: { type: integer }
         opportunity: {}
+        currencyId: { type: string, description: "Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none" }
         values: { type: object, additionalProperties: true }
         canEdit: { type: boolean }
         contact:
@@ -1041,7 +1042,7 @@ components:
         paidAt: { type: [string, 'null'], format: date-time }
     FinRunAnswer:
       type: object
-      required: [run, names, lockedThrough, contracts, can]
+      required: [run, names, lockedThrough, contracts, changes, can]
       properties:
         run: { $ref: '#/components/schemas/FinRun' }
         names: { type: object, additionalProperties: { type: string } }
@@ -1052,6 +1053,20 @@ components:
             type: object
             required: [title, team, signedAt, cancelledAt]
             properties: { title: { type: string }, team: { type: string }, signedAt: { type: string, format: date-time }, cancelledAt: { type: [string, 'null'], format: date-time } }
+        changes:
+          type: array
+          description: pay rules, bonus plans and the month's quotas set since the branch's last approved payroll, newest first
+          items:
+            type: object
+            required: [kind, employeeId, employeeName, effectiveMonth, note, by, at]
+            properties:
+              kind: { type: string, enum: [payRule, bonusPlan, quota] }
+              employeeId: { type: string }
+              employeeName: { type: string }
+              effectiveMonth: { type: string }
+              note: { type: string }
+              by: { type: [string, 'null'] }
+              at: { type: string, format: date-time }
         can:
           type: object
           required: [calculate, approve, paid, reopen]
@@ -2879,14 +2894,14 @@ paths:
         '409': { description: month_locked }
   /admin/v1/finance/payroll/{branch}/{month}/approve:
     post:
-      summary: Approve and lock it (the branch's payroll approver; the director and admins when none is named)
+      summary: Approve and lock it (the branch's payroll approver; the director and admins when none is named; never whoever calculated it)
       tags: [admin, finance]
       parameters:
         - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
         - { name: month, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
-        '409': { description: wrong_status }
+        '409': { description: wrong_status or own_calculation }
   /admin/v1/finance/payroll/{branch}/{month}/paid:
     post:
       summary: Mark an approved payroll paid (the branch's accountant)
@@ -2943,7 +2958,7 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, paidAmount: { type: number }, paidOn: { type: string, format: date }, method: { $ref: '#/components/schemas/FinPayMethod' }, reference: { type: string } } } } } }
       responses:
         '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/FinBudgetRequest' } } } }
-        '409': { description: not_allowed_now or changed }
+        '409': { description: 'not_allowed_now, changed or over_approved' }
   /admin/v1/finance/ledger:
     get:
       summary: Hand-kept income and expenses

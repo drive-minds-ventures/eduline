@@ -66,7 +66,7 @@ func scanBudget(row pgx.Row) (BudgetRequest, error) {
 	return b, err
 }
 
-// actionsFor: what a may do with b now. Nobody approves their own request (except an admin).
+// actionsFor: what a may do with b now. Nobody, an admin included, approves or pays their own request.
 func actionsFor(a access, b BudgetRequest) []string {
 	can := []string{}
 	if a.ReadOnly {
@@ -75,14 +75,14 @@ func actionsFor(a access, b BudgetRequest) []string {
 	mine := b.RequestedBy == a.AccountID
 	switch b.Status {
 	case "pending":
-		if (slices.Contains(a.BudgetApprover, b.Branch) && !mine) || a.Admin {
+		if (slices.Contains(a.BudgetApprover, b.Branch) || a.Admin) && !mine {
 			can = append(can, "approve", "reject")
 		}
 		if mine {
 			can = append(can, "withdraw")
 		}
 	case "approved":
-		if a.keepsBooks(b.Branch) {
+		if a.keepsBooks(b.Branch) && !mine {
 			can = append(can, "pay", "reject")
 		}
 	}
@@ -320,6 +320,12 @@ func (m *Module) budgetAction(w http.ResponseWriter, r *http.Request) error {
 				if paid, err = money(*in.PaidAmount); err != nil {
 					return err
 				}
+			}
+			if paid > b.Amount {
+				return conflict("over_approved", "That is more than was approved. Pay the approved amount and raise a new request for the rest.")
+			}
+			if paid < b.Amount && note == "" {
+				return httpx.BadRequest("write why less was paid than approved")
 			}
 			on := time.Now().In(Zone(b.Branch)).Format("2006-01-02")
 			if in.PaidOn != "" {
