@@ -81,9 +81,26 @@ type tokenResponse struct {
 	ExpiresIn    json.Number     `json:"expires_in"`
 	Expires      json.Number     `json:"expires"`
 	UserID       json.RawMessage `json:"user_id"`
-	Domain       string          `json:"domain"`
-	Error        string          `json:"error"`
-	ErrorDesc    string          `json:"error_description"`
+	// domain is the server that issued the token: oauth.bitrix.info for this flow, not the portal.
+	// client_endpoint is the portal's REST address ("https://eduline.bitrix24.com/rest/").
+	Domain         string `json:"domain"`
+	ClientEndpoint string `json:"client_endpoint"`
+	Error          string `json:"error"`
+	ErrorDesc      string `json:"error_description"`
+}
+
+// portalHost is the portal the token belongs to. oauth.bitrix.info names the portal in client_endpoint and puts
+// its own name in domain; domain is only the portal when no client_endpoint came (an older or a direct answer).
+func (t tokenResponse) portalHost() string {
+	if t.ClientEndpoint != "" {
+		if u, err := url.Parse(t.ClientEndpoint); err == nil && u.Host != "" {
+			return u.Host
+		}
+	}
+	if strings.EqualFold(t.Domain, "oauth.bitrix.info") {
+		return ""
+	}
+	return t.Domain
 }
 
 // Exchange trades the code from the callback for tokens.
@@ -116,9 +133,9 @@ func (a *OAuth) tokenCall(ctx context.Context, q url.Values) (Token, error) {
 		return Token{}, fmt.Errorf("bitrix oauth: %s %s", t.Error, t.ErrorDesc)
 	}
 	// The token must be for our portal, not another portal that has the same app installed.
-	if t.Domain != "" {
-		if u, err := url.Parse(a.o.PortalURL); err == nil && !strings.EqualFold(t.Domain, u.Host) {
-			return Token{}, fmt.Errorf("bitrix oauth: token is for %s, not %s", t.Domain, u.Host)
+	if host := t.portalHost(); host != "" {
+		if u, err := url.Parse(a.o.PortalURL); err == nil && !strings.EqualFold(host, u.Host) {
+			return Token{}, fmt.Errorf("bitrix oauth: token is for %s, not %s", host, u.Host)
 		}
 	}
 	out := Token{Access: t.AccessToken, Refresh: t.RefreshToken}
