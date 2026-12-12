@@ -28,12 +28,14 @@ func (m *Module) Routes(r chi.Router) {
 	r.Put("/devices", httpx.H(m.putDevice))
 	r.Delete("/devices/{token}", httpx.H(m.deleteDevice))
 	r.Get("/notifications", httpx.H(m.inbox))
+	r.Get("/notifications/unread", httpx.H(m.unread))
+	r.Post("/notifications/read-all", httpx.H(m.markAllRead))
 	r.Post("/notifications/{id}/read", httpx.H(m.markRead))
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {
-	r.With(auth.RequireStaff(auth.RoleEditor, auth.RoleConsultant)).Post("/announcements", httpx.NotImplemented("Bel"))
-	r.Get("/announcements", httpx.NotImplemented("Bel"))
+	r.With(auth.RequireStaff(auth.RoleEditor, auth.RoleConsultant)).Post("/announcements", httpx.H(m.sendAnnouncement))
+	r.Get("/announcements", httpx.H(m.listAnnouncements))
 	r.Get("/notifications/log", httpx.NotImplemented("Bel")) // app.notifications with push_status, filter by account
 }
 
@@ -185,10 +187,34 @@ func (m *Module) inbox(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, map[string]any{"items": items, "nextCursor": next})
 }
 
+// unread is the bell's dot: how many notifications the caller hasn't opened.
+func (m *Module) unread(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	var n int
+	if err := m.d.DB.QueryRow(r.Context(), `select count(*) from app.notifications where account_id = $1 and read_at is null`,
+		p.AccountID).Scan(&n); err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]int{"count": n})
+}
+
+func (m *Module) markAllRead(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	if _, err := m.d.DB.Exec(r.Context(), `update app.notifications set read_at = now() where account_id = $1 and read_at is null`,
+		p.AccountID); err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusNoContent, nil)
+}
+
 func (m *Module) markRead(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	_, err := m.d.DB.Exec(r.Context(), `update app.notifications set read_at = coalesce(read_at, now()) where id = $1 and account_id = $2`,
-		chi.URLParam(r, "id"), p.AccountID)
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		return httpx.BadRequest("id")
+	}
+	_, err = m.d.DB.Exec(r.Context(), `update app.notifications set read_at = coalesce(read_at, now()) where id = $1 and account_id = $2`,
+		id, p.AccountID)
 	if err != nil {
 		return err
 	}

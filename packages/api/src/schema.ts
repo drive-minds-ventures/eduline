@@ -1369,10 +1369,53 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description missing token or bad platform */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget a push token (sign-out on that phone) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description removed (or wasn't the caller's) */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -1385,7 +1428,47 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Inbox (cursor paginated) */
+        /** My inbox, newest first */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    /** @description nextCursor of the previous page */
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Inbox page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotificationPage"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many of my notifications are unread (the bell's dot) */
         get: {
             parameters: {
                 query?: never;
@@ -1395,8 +1478,48 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description {items, nextCursor} */
+                /** @description Count */
                 200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            count: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark every notification of mine read */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description done */
+                204: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1404,8 +1527,49 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
-        post?: never;
+        /** Mark one of my notifications read */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description done (also when it isn't mine; nothing changes) */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description bad id */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6062,6 +6226,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Announcements sent to students, newest first, with how many opened each (staff) */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                    /** @description nextCursor of the previous page */
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Announcements */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Announcement"][];
+                            nextCursor: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Send an announcement to every student of the groups (all students when none) as an inbox row and a push (editor, consultant) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AnnouncementInput"];
+                };
+            };
+            responses: {
+                /** @description Sent */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Announcement"];
+                    };
+                };
+                /** @description bad title */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description viewers can't send */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/posts": {
         parameters: {
             query?: never;
@@ -7714,6 +7959,67 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Notification: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description admin: a staff announcement; chat: a consultant message
+             * @enum {string}
+             */
+            source: "app" | "bitrix" | "admin" | "chat";
+            title: string;
+            body: string;
+            data: components["schemas"]["NotificationData"];
+            read: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description Sent with the push as well. The app opens route when tapped (its inbox when there is none or the app doesn't know it). */
+        NotificationData: {
+            /** @example /journey */
+            route?: string;
+            /**
+             * Format: int64
+             * @description In the push only
+             */
+            notificationId?: number;
+            /** Format: uuid */
+            announcementId?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        NotificationPage: {
+            items: components["schemas"]["Notification"][];
+            /** @description Pass as cursor for older items; empty on the last page */
+            nextCursor: string;
+        };
+        Announcement: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            body: string;
+            /** @description Empty means every student */
+            groupIds: string[];
+            data: {
+                route?: string;
+            };
+            /** @description Students it was sent to */
+            recipients: number;
+            /** @description Recipients who have opened it */
+            read: number;
+            /** @description The sender's display name */
+            sentBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AnnouncementInput: {
+            title: string;
+            body: string;
+            /** @description Empty or missing: every student */
+            groupIds?: string[];
+            /** @description A screen of the app (/journey, /chat); empty opens the inbox */
+            route?: string;
+        };
         ChatMessage: {
             id: number;
             conversationId: string;

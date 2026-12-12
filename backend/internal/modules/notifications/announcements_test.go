@@ -1,0 +1,150 @@
+package notifications_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
+)
+
+// An announcement reaches every student of the chosen group (and nobody else) as an inbox row with a queued push;
+// the student reads it, the unread count drops, and the dashboard's list counts the read.
+func TestAnnouncement(t *testing.T) {
+	e := testutil.Open(t)
+	ctx := context.Background()
+
+	// A group of our own, hidden from the app's picker, so the dev database's students aren't sent anything.
+	group := "test-ann-" + uuid.NewString()[:8]
+	e.Exec(t, `insert into app.groups (id, name, active) values ($1, 'Test announcements', false)`, group)
+	inA, _ := e.SeedStudent(t, "Ann", "One")
+	inB, _ := e.SeedStudent(t, "Ann", "Two")
+	out, _ := e.SeedStudent(t, "Ann", "Other") // stays in academy
+	e.Exec(t, `update app.students set group_id = $1 where account_id = any($2)`, group, []string{inA, inB})
+	guardian, _ := e.SeedGuardian(t)
+	e.LinkGuardian(t, guardian, inA)
+
+	consultant, _ := e.SeedStaff(t, auth.RoleConsultant)
+	viewer, _ := e.SeedStaff(t, auth.RoleViewer)
+	staffTok, viewerTok := e.Token(t, consultant), e.Token(t, viewer)
+
+	body := map[string]any{"title": "  Visa interview  ", "body": "Bring your passport on Friday.", "groupIds": []string{group}, "route": "/journey"}
+
+	if res := e.Do(t, http.MethodPost, "/admin/v1/announcements", viewerTok, body); res.Code != http.StatusForbidden {
+		t.Fatalf("viewer send: %d, want 403", res.Code)
+	}
+	for _, bad := range []map[string]any{
+		{"title": "", "body": "x"},
+		{"title": "x", "body": strings.Repeat("я", 1001)},
+		{"title": "x", "body": "x", "groupIds": []string{"no-such-group"}},
+		{"title": "x", "body": "x", "route": "https://evil.example"},
+	} {
+		if res := e.Do(t, http.MethodPost, "/admin/v1/announcements", staffTok, bad); res.Code != http.StatusBadRequest {
+			t.Fatalf("%v: %d, want 400", bad, res.Code)
+		}
+	}
+
+	res := e.Do(t, http.MethodPost, "/admin/v1/announcements", staffTok, body)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("send: %d %s", res.Code, res.Body)
+	}
+	var sent struct {
+		ID         string            `json:"id"`
+		Title      string            `json:"title"`
+		Recipients int               `json:"recipients"`
+		GroupIDs   []string          `json:"groupIds"`
+		Data       map[string]string `json:"data"`
+		SentBy     *string           `json:"sentBy"`
+	}
+	_ = json.Unmarshal(res.Body.Bytes(), &sent)
+	if sent.Recipients != 2 || sent.Title != "Visa interview" || sent.Data["route"] != "/journey" || sent.SentBy == nil {
+		t.Fatalf("sent = %+v, want 2 recipients, trimmed title, route, sender", sent)
+	}
+
+	// One push job per recipient, pointing at their own row.
+	var jobsQueued int
+	if err := e.Pool.QueryRow(ctx, `
+		select count(*) from app.jobs j join app.notifications n on n.id = (j.payload->>'notificationId')::bigint
+		where j.kind = 'push.send' and n.announcement_id = $1`, sent.ID).Scan(&jobsQueued); err != nil {
+		t.Fatal(err)
+	}
+	if jobsQueued != 2 {
+		t.Fatalf("push jobs = %d, want 2", jobsQueued)
+	}
+
+	type inbox struct {
+		Items []struct {
+			ID     int64          `json:"id"`
+			Source string         `json:"source"`
+			Title  string         `json:"title"`
+			Read   bool           `json:"read"`
+			Data   map[string]any `json:"data"`
+		} `json:"items"`
+	}
+	unread := func(tok string) int {
+		var u struct{ Count int }
+		_ = json.Unmarshal(e.Do(t, http.MethodGet, "/v1/notifications/unread", tok, nil).Body.Bytes(), &u)
+		return u.Count
+	}
+	tokA := e.Token(t, inA)
+	var box inbox
+	_ = json.Unmarshal(e.Do(t, http.MethodGet, "/v1/notifications", tokA, nil).Body.Bytes(), &box)
+	if len(box.Items) != 1 || box.Items[0].Source != "admin" || box.Items[0].Data["announcementId"] != sent.ID || box.Items[0].Read {
+		t.Fatalf("A's inbox = %+v", box.Items)
+	}
+	if n := unread(tokA); n != 1 {
+		t.Fatalf("A unread = %d, want 1", n)
+	}
+	for who, id := range map[string]string{"other group": out, "guardian": guardian} {
+		var b inbox
+		_ = json.Unmarshal(e.Do(t, http.MethodGet, "/v1/notifications", e.Token(t, id), nil).Body.Bytes(), &b)
+		if len(b.Items) != 0 {
+			t.Fatalf("%s got %d notifications, want none", who, len(b.Items))
+		}
+	}
+
+	// Reading: someone else can't mark A's row; A can.
+	path := "/v1/notifications/" + jsonNum(box.Items[0].ID) + "/read"
+	e.Do(t, http.MethodPost, path, e.Token(t, inB), nil)
+	if n := unread(tokA); n != 1 {
+		t.Fatalf("B marked A's notification read")
+	}
+	if res := e.Do(t, http.MethodPost, path, tokA, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("read: %d", res.Code)
+	}
+	if n := unread(tokA); n != 0 {
+		t.Fatalf("A unread after read = %d", n)
+	}
+	tokB := e.Token(t, inB)
+	if res := e.Do(t, http.MethodPost, "/v1/notifications/read-all", tokB, nil); res.Code != http.StatusNoContent || unread(tokB) != 0 {
+		t.Fatalf("read-all: %d, unread %d", res.Code, unread(tokB))
+	}
+
+	var list struct {
+		Items []struct {
+			ID         string `json:"id"`
+			Recipients int    `json:"recipients"`
+			Read       int    `json:"read"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(e.Do(t, http.MethodGet, "/admin/v1/announcements?limit=100", viewerTok, nil).Body.Bytes(), &list)
+	found := false
+	for _, it := range list.Items {
+		if it.ID == sent.ID {
+			found = true
+			if it.Recipients != 2 || it.Read != 2 {
+				t.Fatalf("listed %+v, want 2 recipients, 2 read", it)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("announcement missing from the dashboard list")
+	}
+}
+
+func jsonNum(n int64) string { b, _ := json.Marshal(n); return string(b) }

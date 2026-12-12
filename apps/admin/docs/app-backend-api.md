@@ -76,7 +76,7 @@ filters before pagination.
 | | `GET /admin/v1/chat/conversations/{id}/messages` → `{items: AppMessage[]}` (marks them read) | Myangaa |
 | | `POST /admin/v1/chat/conversations/{id}/messages {body}` → AppMessage (pushes to the student) | Myangaa |
 | Мэдээ | `GET /admin/v1/posts?status=&kind=&limit=&cursor=` → `{items: AdminPost[], nextCursor}` · `POST` · `PATCH /{id}` · `POST /{id}/publish` · `DELETE /{id}` (archive, 204) | ✅ |
-| Мэдэгдэл | `GET /admin/v1/announcements` → `{items}` · `POST {title, body, groupIds, data: {route}}` → `{…, recipients}` | Bel |
+| Мэдэгдэл | `GET /admin/v1/announcements` → `{items, nextCursor}` (each with `recipients` and `read`) · `POST {title, body, groupIds, route}` → `{…, recipients}`. Built: one inbox row + push per student of the groups | Bel |
 | Сургалт | `GET /v1/training/courses` → `{items: TrainingCourse[]}` · `GET /v1/training/courses/{id}` → `TrainingCourseDetail` (classes with seats) | ✅ |
 | | `GET /admin/v1/training/classes/{id}/enrollments` → `{items: [{accountId, fullName, bitrixContactId, status, enrolledAt}]}` | Tushig |
 | Сургалт: class attendance | `GET /admin/v1/training/classes/{id}/attendance?date=YYYY-MM-DD` → `AttendanceDay` · `PUT` same path `{date, marks: [{accountId, mark, reason?}]}` → `AttendanceDay` | — |
