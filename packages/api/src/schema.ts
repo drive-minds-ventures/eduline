@@ -1576,6 +1576,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The student's conversation and how many staff messages they haven't read (the chat tab's badge) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Conversation */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** @description Staff messages after the student's read marker */
+                            unread: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the student's chat read up to the newest message (the app calls it while the chat is on screen)
+         * @description Fetching the newest page of /v1/chat/messages marks it read too.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Read */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat/messages": {
         parameters: {
             query?: never;
@@ -1833,6 +1911,51 @@ export interface paths {
                                 /** Format: date-time */
                                 createdAt: string;
                             } | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/chat/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * New student messages for the dashboard's desktop alerts (staff)
+         * @description Admins get every student's new messages except in chats they have open; everyone else gets the messages sent to their own students while that chat wasn't open. Without `after` it returns no items, only the cursor to poll with. No Bitrix24 calls, so it can be polled every few seconds.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The cursor from the previous call */
+                    after?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description New messages, oldest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["StaffChatAlert"][];
+                            cursor: string;
                         };
                     };
                 };
@@ -8307,6 +8430,21 @@ export interface components {
             read: number;
             /** @description The sender's display name */
             sentBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        StaffChatAlert: {
+            /** @description Unique per alert */
+            id: string;
+            /** Format: uuid */
+            conversationId: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            /** Format: int64 */
+            bitrixDealId: number | null;
+            /** @description The message, at most 120 characters */
+            body: string;
             /** Format: date-time */
             createdAt: string;
         };

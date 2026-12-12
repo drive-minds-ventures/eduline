@@ -4,8 +4,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark,
+  BellRing, BellOff,
 } from 'lucide-react';
-import { useAppAccess } from './AppPanel';
+import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
 import { useT, type Lang } from '../i18n';
 import { Avatar, Popover, StageBadge, useToast, Badge, Segmented, useMode } from './ui';
@@ -19,6 +20,7 @@ import type { Team } from '../../shared/teams';
 import { hasJourney } from '../../shared/flows';
 import { useFinMe, useInbox } from '../finance';
 import { useFin } from '../financeText';
+import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 
 const HOME_NAV = {
   consultant: { label: 'today', icon: Sun },
@@ -42,8 +44,11 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const H = HOME_NAV[home];
   const isAdmin = me.actual.role === 'admin';
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
-  const appMenu = !!useAppAccess().data?.menu;
+  const access = useAppAccess().data;
+  const appMenu = !!access?.menu;
   const a = useAppT();
+  const unreadChats = useUnreadChats(!!access?.chatInbox);
+  const alerts = useChatAlerts(!!access?.chatInbox, { title: a.alerts.title, attachment: a.alerts.attachment });
   const ux = useUX();
   const cal = useCal();
   const { mode, setMode } = useMode();
@@ -112,12 +117,12 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
             {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
             {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
-            {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}</NavLink>}
+            {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
             {isAdmin && <NavLink to="/admin" title={t.settings}><Settings size={18} />{t.settings}</NavLink>}
             <div className="nav-sep" />
             <NavLink to="/help" title={ux.help}><LifeBuoy size={18} />{ux.help}</NavLink>
           </nav>
-          <UserMenu me={me} lang={lang} setLang={setLang} />
+          <UserMenu me={me} lang={lang} setLang={setLang} alerts={alerts} />
         </aside>
         <div className="workarea">
           <header className="topbar">
@@ -127,6 +132,14 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
           </header>
+          {alerts.ask && (
+            <div className="alerts-bar" role="region" aria-label={a.alerts.menu}>
+              <BellRing size={16} aria-hidden />
+              <span>{a.alerts.ask}</span>
+              <button className="btn btn-primary btn-sm" onClick={() => void alerts.enable()}>{a.alerts.turnOn}</button>
+              <button className="btn btn-sm" onClick={alerts.dismiss}>{a.alerts.later}</button>
+            </div>
+          )}
           <main className="main">{children}</main>
         </div>
       </div>
@@ -164,8 +177,9 @@ function TeamSwitcher({ me, team, setTeam }: { me: Me; team?: Team; setTeam: (id
   );
 }
 
-function UserMenu({ me, lang, setLang }: { me: Me; lang: Lang; setLang: (l: Lang) => void }) {
+function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: (l: Lang) => void; alerts: ChatAlerts }) {
   const { t } = useT();
+  const a = useAppT();
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
@@ -185,6 +199,19 @@ function UserMenu({ me, lang, setLang }: { me: Me; lang: Lang; setLang: (l: Lang
             {l === 'mn' ? 'Монгол' : l === 'en' ? 'English' : '한국어'}{lang === l && <Check size={15} className="menu-check" />}
           </button>
         ))}
+        {alerts.available && alerts.permission !== 'unsupported' && (
+          <>
+            <div className="menu-sep" />
+            {alerts.permission === 'denied'
+              ? <div className="menu-label" title={a.alerts.blockedHint}><BellOff size={13} /> {a.alerts.blocked}</div>
+              : (
+                <button className="menu-item" aria-pressed={alerts.on} onClick={() => void (alerts.on ? alerts.disable() : alerts.enable())}>
+                  {alerts.on ? <BellRing size={15} /> : <BellOff size={15} />} {a.alerts.menu}
+                  {alerts.on && <Check size={15} className="menu-check" />}
+                </button>
+              )}
+          </>
+        )}
         <div className="menu-sep" />
         {me.bitrix.connected
           ? <button className="menu-item" onClick={disconnect}><LogOut size={15} /> {t.bitrixConnected} · {t.disconnect}</button>

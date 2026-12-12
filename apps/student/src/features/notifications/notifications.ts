@@ -25,12 +25,23 @@ type State = {
   loadMore: () => Promise<void>;
   /** The bell's dot. Cheap: call on focus and when a push arrives. */
   refreshUnread: (userId: string) => Promise<void>;
+  /** Consultant messages the student hasn't read: the chat tab's badge (chat stays out of the inbox). */
+  chat: number;
+  /** The chat screen is in front: its pushes don't show a banner, and what arrives there is read. */
+  chatOpen: boolean;
+  refreshChat: (userId: string) => Promise<void>;
+  /** The chat screen showed everything: clear the badge here and on the server. */
+  chatRead: () => void;
+  setChatOpen: (open: boolean) => void;
   markRead: (id: number) => void;
   markAllRead: () => void;
   reset: () => void;
 };
 
-const empty = { userId: null, items: [], nextCursor: '', unread: 0, loading: false, error: false };
+const empty = { userId: null, items: [], nextCursor: '', unread: 0, chat: 0, chatOpen: false, loading: false, error: false };
+
+/** The app icon's number, like any messaging app: unread notifications plus unread chat messages. */
+const setAppBadge = (n: number) => Notifications.setBadgeCountAsync(n).catch(() => undefined);
 
 export const useNotifications = create<State>((set, get) => ({
   ...empty,
@@ -68,11 +79,30 @@ export const useNotifications = create<State>((set, get) => ({
     try {
       const { count } = await api<{ count: number }>('/v1/notifications/unread');
       if (get().userId === userId || get().userId === null) set({ userId, unread: count });
-      Notifications.setBadgeCountAsync(count).catch(() => undefined);
+      setAppBadge(get().unread + get().chat);
     } catch {
       // keep the last count: a missing dot is better than an error on the home screen
     }
   },
+
+  refreshChat: async (userId) => {
+    if (get().chatOpen) return; // the screen reads them as they come
+    try {
+      const { unread } = await api<{ id: string; unread: number }>('/v1/chat');
+      if (get().userId === userId || get().userId === null) set({ userId, chat: unread });
+      setAppBadge(get().unread + get().chat);
+    } catch {
+      // keep the last count
+    }
+  },
+
+  chatRead: () => {
+    if (get().chat) set({ chat: 0 });
+    setAppBadge(get().unread);
+    api('/v1/chat/read', { method: 'POST' }).catch(() => undefined);
+  },
+
+  setChatOpen: (open) => set({ chatOpen: open }),
 
   markRead: (id) => {
     const item = get().items.find((n) => n.id === id);
@@ -86,7 +116,7 @@ export const useNotifications = create<State>((set, get) => ({
 
   markAllRead: () => {
     set((s) => ({ items: s.items.map((n) => ({ ...n, read: true })), unread: 0 }));
-    Notifications.setBadgeCountAsync(0).catch(() => undefined);
+    setAppBadge(get().chat);
     api('/v1/notifications/read-all', { method: 'POST' }).catch(() => undefined);
   },
 
@@ -112,9 +142,13 @@ export function openNotification(n: Pick<Notification, 'id' | 'data'>) {
 
 /* ───────────── Push (Expo push token → PUT /v1/devices) ───────────── */
 
-// While the app is open a push still shows as a banner (and refreshes the bell).
+// While the app is open a push still shows as a banner (and refreshes the bell), except a chat message while the
+// chat is on screen: it's already there.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true }),
+  handleNotification: async (n) => {
+    const inChat = n.request.content.data?.route === '/chat' && useNotifications.getState().chatOpen;
+    return { shouldShowBanner: !inChat, shouldShowList: !inChat, shouldPlaySound: !inChat, shouldSetBadge: !inChat };
+  },
 });
 
 let pushToken: string | null = null;

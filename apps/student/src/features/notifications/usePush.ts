@@ -7,7 +7,8 @@ import type { User } from '@/data/types';
 import { openNotification, registerForPush, useNotifications } from './notifications';
 
 /**
- * Push for the signed-in student (mounted by the tabs layout): registers this phone, keeps the bell's dot fresh
+ * Push for the signed-in student (mounted by the tabs layout): registers this phone, keeps the bell's dot and the
+ * chat tab's badge fresh
  * (on sign-in, when a push arrives, when the app comes back to the front), and opens what a tapped push points at,
  * including the push that launched the app.
  */
@@ -16,12 +17,13 @@ export function usePush(user: User | null) {
 
   useEffect(() => {
     if (!userId) return;
-    const { refreshUnread } = useNotifications.getState();
+    const { refreshUnread, refreshChat } = useNotifications.getState();
+    const refresh = () => { refreshUnread(userId); refreshChat(userId); };
     registerForPush();
-    refreshUnread(userId);
-    const received = Notifications.addNotificationReceivedListener(() => refreshUnread(userId));
+    refresh();
+    const received = Notifications.addNotificationReceivedListener(refresh);
     const front = AppState.addEventListener('change', (s) => {
-      if (s === 'active') refreshUnread(userId);
+      if (s === 'active') refresh();
     });
     return () => {
       received.remove();

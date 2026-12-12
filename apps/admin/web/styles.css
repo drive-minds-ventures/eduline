@@ -1886,6 +1886,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 
 /* ───────── Mobile-app admin, 10 Dec redesign: folds, rows that open, steps and previews ───────── */
 .xtab-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 2px; border-radius: 99px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 700; }
+.xtab-badge-alert { background: var(--danger); }
 .xbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .xbar select { width: auto; min-width: 170px; }
 .xbar-text { flex: 1; min-width: 260px; margin: 0; color: var(--text-3); font-size: 14px; }
@@ -1970,6 +1971,10 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .xpick-row:hover:not(:disabled) { background: var(--surface-3); }
 .xpick-row.on { background: var(--brand-50); }
 .xpick-row:disabled { opacity: .5; cursor: not-allowed; }
+/* "Turn on message alerts?" (Layout, useChatAlerts) */
+.alerts-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 24px 0; padding: 10px 14px; border: 1px solid var(--brand-100); border-radius: 10px; background: var(--brand-50); color: var(--text); }
+.alerts-bar > span { flex: 1; min-width: 220px; }
+.alerts-bar > svg { color: var(--brand); }
 
 /* the phone previews */
 .xphone { display: grid; gap: 8px; padding: 10px; border-radius: 28px; background: #1f1d1a; box-shadow: var(--shadow-sm); }

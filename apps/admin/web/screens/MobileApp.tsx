@@ -2,7 +2,7 @@ import { useChatSocket } from '../useChatSocket';
 // "Апп": admin for the students' mobile app. Data comes from the Go API's /admin/v1 routes (see web/backend.ts).
 // Simple by default: one list and one main button per tab; filters appear in Дэлгэрэнгүй (advanced) mode.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { NavLink, Navigate, Route, Routes } from 'react-router';
+import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Users, MessageCircle, Newspaper, BellRing, School, Boxes, GraduationCap, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
@@ -12,7 +12,7 @@ import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Progress, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
-import { AppError, ChatThread, postChatMessage, useAppAccess } from '../components/AppPanel';
+import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import type {
@@ -30,17 +30,15 @@ export function MobileAppScreen({ me }: { me: Me }) {
   const a = useAppT();
   const access = useAppAccess();
   // Small counts on the tabs: unread chats, drafts waiting to be published (the same queries the tabs use)
-  const convs = useQuery({ queryKey: ['app', 'convs'], enabled: !!access.data?.chatInbox, refetchInterval: 30_000, retry: false,
-    queryFn: () => api.get<Page<AppConversation>>('/api/app/conversations') });
   const posts = useQuery({ queryKey: ['app', 'posts', ''], enabled: !!access.data?.posts, retry: false, queryFn: () => api.get<Page<AppPost>>('/api/app/posts') });
-  const unread = (convs.data?.items || []).filter((c) => c.unread > 0).length;
+  const unread = useUnreadChats(!!access.data?.chatInbox);
   const drafts = (posts.data?.items || []).filter((p) => p.status === 'draft').length;
   if (access.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (access.error) return <div className="page"><ErrorBox error={access.error} /></div>;
   const x = access.data!;
-  const tabs: { to: string; label: string; icon: ReactNode; on: boolean; el: ReactNode; badge?: number }[] = [
+  const tabs: { to: string; label: string; icon: ReactNode; on: boolean; el: ReactNode; badge?: number; alert?: boolean }[] = [
     { to: 'users', label: a.tabs.users, icon: <Users size={15} />, on: x.users, el: <AppUsers /> },
-    { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, on: x.chatInbox, el: <ChatInbox />, badge: unread },
+    { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, on: x.chatInbox, el: <ChatInbox />, badge: unread, alert: true },
     { to: 'posts', label: a.tabs.posts, icon: <Newspaper size={15} />, on: x.posts, el: <Posts />, badge: drafts },
     { to: 'announce', label: a.tabs.announce, icon: <BellRing size={15} />, on: x.announce, el: <Announcements /> },
     { to: 'training', label: a.tabs.training, icon: <GraduationCap size={15} />, on: x.training, el: <Training /> },
@@ -53,7 +51,7 @@ export function MobileAppScreen({ me }: { me: Me }) {
       <PageHeader title={a.title} subtitle={a.subtitle} />
       {!x.configured && <Callout tone="warning" title={a.notConfiguredTitle}>{a.notConfiguredBody}</Callout>}
       <div className="tabs tabs-nav">
-        {tabs.map((t) => <NavLink key={t.to} to={`/app/${t.to}`}>{t.icon} {t.label}{t.badge ? <span className="xtab-badge">{t.badge}</span> : null}</NavLink>)}
+        {tabs.map((t) => <NavLink key={t.to} to={`/app/${t.to}`}>{t.icon} {t.label}{t.badge ? <span className={`xtab-badge ${t.alert ? 'xtab-badge-alert' : ''}`}>{countLabel(t.badge)}</span> : null}</NavLink>)}
       </div>
       <Routes>
         <Route index element={tabs[0] ? <Navigate to={`/app/${tabs[0].to}`} replace /> : <EmptyState />} />
@@ -255,6 +253,15 @@ function ChatInbox() {
   const qc = useQueryClient();
   const openStudent = useOpenStudent();
   const [selected, setSelected] = useState<AppConversation>();
+  // ?c=<conversation id>: a desktop alert's click opens that chat (useChatAlerts.ts).
+  const [params, setParams] = useSearchParams();
+  const linked = params.get('c');
+  useEffect(() => {
+    if (!linked) return;
+    setSelected({ id: linked } as AppConversation);
+    params.delete('c');
+    setParams(params, { replace: true });
+  }, [linked]); // eslint-disable-line react-hooks/exhaustive-deps
   const [text, setText] = useState('');
   const [filter, setFilter] = useState<'' | 'unread'>('');
   const [search, setSearch] = useState('');
@@ -701,9 +708,10 @@ function Composer({ onClose }: { onClose: () => void }) {
               {audience === 'groups' && <GroupPicker value={groupIds} onChange={setGroupIds} noAll />}
               {audience === 'students' && <StudentPicker value={students} onChange={setStudents} />}
               <label className="form-row narrow"><span className="form-label">{a.opens}</span>
-                <select value={route} onChange={(e) => setRoute(e.target.value)}>
+                <select value={route} onChange={(e) => setRoute(e.target.value)} aria-describedby="ann-opens-hint">
                   {Object.entries(a.routes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
+                <span id="ann-opens-hint" className="muted small">{a.opensHint}</span>
               </label>
             </>
           )}
