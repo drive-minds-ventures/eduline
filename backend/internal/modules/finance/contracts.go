@@ -9,6 +9,7 @@ package finance
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -347,8 +348,10 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 			var cancelled *time.Time
 			var held bool
 			var signedAt time.Time
-			err := tx.QueryRow(ctx, `select id, cancelled_at, fee_pending, signed_at from app.fin_contracts where bitrix_deal_id = $1`, d.DealID).
-				Scan(&id, &cancelled, &held, &signedAt)
+			var oldAmount float64
+			var oldCurrency string
+			err := tx.QueryRow(ctx, `select id, cancelled_at, fee_pending, signed_at, amount::float8, currency from app.fin_contracts where bitrix_deal_id = $1`, d.DealID).
+				Scan(&id, &cancelled, &held, &signedAt, &oldAmount, &oldCurrency)
 			exists := err == nil
 			if err != nil && !db.IsNoRows(err) {
 				return err
@@ -388,6 +391,9 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 					if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": "fee_paid", "at": at, "was": signedAt}); err != nil {
 						return err
 					}
+					if err := logAmountChange(ctx, tx, actor, id, d, oldAmount, oldCurrency); err != nil {
+						return err
+					}
 					continue
 				case !held && deferred && cancelled == nil:
 					// Counted before this rule existed but still unpaid: hold it, unless its month's payroll is approved
@@ -420,6 +426,9 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 					id, textIn(d.Title, 200), d.Amount, d.Currency); err != nil {
 					return err
 				}
+				if err := logAmountChange(ctx, tx, actor, id, d, oldAmount, oldCurrency); err != nil {
+					return err
+				}
 				res.Updated++
 			case "cancelled":
 				if !exists || cancelled != nil {
@@ -442,6 +451,16 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 		return nil
 	})
 	return res, err
+}
+
+// logAmountChange writes the audit entry for a deal whose amount or currency changed in Bitrix24 since the last sync,
+// so a fee changed there after signing is visible here with what it was before.
+func logAmountChange(ctx context.Context, tx pgx.Tx, actor string, id int64, d DealSignal, oldAmount float64, oldCurrency string) error {
+	if math.Abs(d.Amount-oldAmount) < 0.005 && d.Currency == oldCurrency {
+		return nil
+	}
+	return audit.Log(ctx, tx, actor, "finance.contract.amount", target("contract", id), map[string]any{
+		"deal": d.DealID, "before": map[string]any{"amount": oldAmount, "currency": oldCurrency}, "after": map[string]any{"amount": d.Amount, "currency": d.Currency}})
 }
 
 // firstOpenMoment moves t past the newest approved payroll month and the newest closed month of the branch, if it
