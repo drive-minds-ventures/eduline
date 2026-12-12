@@ -78,7 +78,7 @@ func TestBudgetRequestFlow(t *testing.T) {
 	call(t, env, indra, "POST", fmt.Sprintf("/budget/%d/approve", id), map[string]any{"note": "ok"}, http.StatusOK)
 
 	// The Seoul accountant pays it; it shows in the income and expense report.
-	paid := call(t, env, accKR, "POST", fmt.Sprintf("/budget/%d/pay", id), map[string]any{"paidAmount": 440000, "paidOn": "2026-12-15"}, http.StatusOK)
+	paid := call(t, env, accKR, "POST", fmt.Sprintf("/budget/%d/pay", id), map[string]any{"paidAmount": 440000, "paidOn": "2026-12-15", "note": "hall gave a discount"}, http.StatusOK)
 	if paid["status"] != "paid" || len(paid["events"].([]any)) != 3 {
 		t.Fatalf("paid request = %v", paid)
 	}
@@ -242,6 +242,7 @@ func TestDutiesAreSeparated(t *testing.T) {
 	}
 	call(t, env, admin, "POST", fmt.Sprintf("/budget/%d/pay", id), nil, http.StatusConflict)
 	call(t, env, acc, "POST", fmt.Sprintf("/budget/%d/pay", id), map[string]any{"paidAmount": 460000}, http.StatusConflict)
+	call(t, env, acc, "POST", fmt.Sprintf("/budget/%d/pay", id), map[string]any{"paidAmount": 400000}, http.StatusBadRequest) // less needs a reason
 	call(t, env, acc, "POST", fmt.Sprintf("/budget/%d/pay", id), map[string]any{"paidAmount": 450000}, http.StatusOK)
 
 	// Whoever calculated a payroll can't approve it, even as an admin; the director (the approver by default) can.

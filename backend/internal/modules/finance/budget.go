@@ -322,6 +322,9 @@ func (m *Module) budgetAction(w http.ResponseWriter, r *http.Request) error {
 			if paid > b.Amount {
 				return conflict("over_approved", "That is more than was approved. Pay the approved amount and raise a new request for the rest.")
 			}
+			if paid < b.Amount && note == "" {
+				return httpx.BadRequest("write why less was paid than approved")
+			}
 			on := time.Now().In(Zone(b.Branch)).Format("2006-01-02")
 			if in.PaidOn != "" {
 				if _, err := parseDate(in.PaidOn); err != nil {
