@@ -1,7 +1,9 @@
 package finance
 
 // The contracts bonuses are paid on. Most come from Bitrix24 (sync): a deal at its pipeline's success stage is a
-// signed contract, in the month it moved there, credited to the deal's responsible person; a deal we hold as signed
+// signed contract, in the month it moved there, credited to the deal's responsible person. A Seoul deal that went
+// ahead before the student paid is held as fee_pending (no bonus, no income) until the fee date is filled, and then
+// counts from the fee date, moved into the first open payroll month if that month is already approved; a deal we hold as signed
 // that later sits at a failure stage is cancelled, in the month it moved there. The accountant can add one by hand,
 // credit it to someone else, leave it out of bonuses, or mark it cancelled; each change is logged.
 
@@ -37,13 +39,14 @@ type ContractRow struct {
 	CancelledAt  *time.Time `json:"cancelledAt"`
 	CancelReason string     `json:"cancelReason"`
 	Excluded     bool       `json:"excluded"`
+	FeePending   bool       `json:"feePending"` // at the success stage but the fee isn't paid: not counted yet
 	Note         string     `json:"note"`
 }
 
 const contractSelect = `
 	select c.id, c.source, c.bitrix_deal_id, c.category_id, c.team, c.title, c.bitrix_user_id, c.employee_id::text,
 	       coalesce(c.employee_id, e.id)::text, coalesce(ce.name, e.name, ''),
-	       c.amount::float8, c.currency, c.signed_at, c.cancelled_at, c.cancel_reason, c.excluded, c.note
+	       c.amount::float8, c.currency, c.signed_at, c.cancelled_at, c.cancel_reason, c.excluded, c.fee_pending, c.note
 	from app.fin_contracts c
 	left join app.fin_employees e on c.employee_id is null and e.bitrix_user_id = c.bitrix_user_id
 	left join app.fin_employees ce on ce.id = c.employee_id`
@@ -51,7 +54,7 @@ const contractSelect = `
 func scanContract(row pgx.Row) (ContractRow, error) {
 	var c ContractRow
 	err := row.Scan(&c.ID, &c.Source, &c.BitrixDealID, &c.CategoryID, &c.Team, &c.Title, &c.BitrixUserID, &c.EmployeeID,
-		&c.CreditedTo, &c.CreditedName, &c.Amount, &c.Currency, &c.SignedAt, &c.CancelledAt, &c.CancelReason, &c.Excluded, &c.Note)
+		&c.CreditedTo, &c.CreditedName, &c.Amount, &c.Currency, &c.SignedAt, &c.CancelledAt, &c.CancelReason, &c.Excluded, &c.FeePending, &c.Note)
 	c.Branch = BranchOfTeam(c.Team)
 	return c, err
 }
@@ -274,6 +277,8 @@ func monthOf(t time.Time, branch string) time.Time {
 // SyncResult says what a sync changed.
 type SyncResult struct {
 	Added     int    `json:"added"`
+	Pending   int    `json:"pending"` // held until the fee is paid
+	Paid      int    `json:"paid"`    // held before, now paid and counted
 	Cancelled int    `json:"cancelled"`
 	Restored  int    `json:"restored"`
 	Updated   int    `json:"updated"`
@@ -302,21 +307,25 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 		return res, httpx.NewError(http.StatusServiceUnavailable, "no_feed", "Bitrix24 is not connected.")
 	}
 	since := m.now().AddDate(0, -13, 0)
-	open := []int64{}
-	rows, err := m.d.DB.Query(ctx, `select bitrix_deal_id from app.fin_contracts where source = 'bitrix' and bitrix_deal_id is not null and cancelled_at is null`)
+	open, pending := []int64{}, []int64{}
+	rows, err := m.d.DB.Query(ctx, `select bitrix_deal_id, fee_pending from app.fin_contracts where source = 'bitrix' and bitrix_deal_id is not null and cancelled_at is null`)
 	if err != nil {
 		return res, err
 	}
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var held bool
+		if err := rows.Scan(&id, &held); err != nil {
 			rows.Close()
 			return res, err
 		}
 		open = append(open, id)
+		if held {
+			pending = append(pending, id)
+		}
 	}
 	rows.Close()
-	deals, err := m.feed.ContractDeals(ctx, since, open)
+	deals, err := m.feed.ContractDeals(ctx, since, open, pending)
 	if err != nil {
 		return res, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "Bitrix24 didn't answer: "+err.Error())
 	}
@@ -325,31 +334,68 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 			branch := BranchOfTeam(d.Team)
 			var id int64
 			var cancelled *time.Time
-			err := tx.QueryRow(ctx, `select id, cancelled_at from app.fin_contracts where bitrix_deal_id = $1`, d.DealID).Scan(&id, &cancelled)
+			var held bool
+			var signedAt time.Time
+			err := tx.QueryRow(ctx, `select id, cancelled_at, fee_pending, signed_at from app.fin_contracts where bitrix_deal_id = $1`, d.DealID).
+				Scan(&id, &cancelled, &held, &signedAt)
 			exists := err == nil
 			if err != nil && !db.IsNoRows(err) {
 				return err
 			}
 			switch d.State {
-			case "signed":
+			case "signed", "deferred":
+				deferred := d.State == "deferred"
 				if !exists {
 					if err := tx.QueryRow(ctx, `
-						insert into app.fin_contracts (source, bitrix_deal_id, category_id, team, title, bitrix_user_id, amount, currency, signed_at, synced_at)
-						values ('bitrix', $1, $2, $3, $4, $5, $6, $7, $8, now()) returning id`,
-						d.DealID, d.CategoryID, d.Team, textIn(d.Title, 200), nilZero(d.AssignedTo), d.Amount, d.Currency, d.At).Scan(&id); err != nil {
+						insert into app.fin_contracts (source, bitrix_deal_id, category_id, team, title, bitrix_user_id, amount, currency, signed_at, fee_pending, synced_at)
+						values ('bitrix', $1, $2, $3, $4, $5, $6, $7, $8, $9, now()) returning id`,
+						d.DealID, d.CategoryID, d.Team, textIn(d.Title, 200), nilZero(d.AssignedTo), d.Amount, d.Currency, d.At, deferred).Scan(&id); err != nil {
 						return err
 					}
-					res.Added++
-					if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": "signed", "at": d.At}); err != nil {
+					if deferred {
+						res.Pending++
+					} else {
+						res.Added++
+					}
+					if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": d.State, "at": d.At}); err != nil {
 						return err
 					}
 					continue
+				}
+				switch {
+				case held && !deferred:
+					// The fee came in: count it from the fee date, after the newest approved payroll month if need be.
+					at, err := m.firstOpenMoment(ctx, branch, d.At)
+					if err != nil {
+						return err
+					}
+					if _, err := tx.Exec(ctx, `update app.fin_contracts set fee_pending = false, signed_at = $2, title = $3, amount = $4, currency = $5, synced_at = now() where id = $1`,
+						id, at, textIn(d.Title, 200), d.Amount, d.Currency); err != nil {
+						return err
+					}
+					res.Paid++
+					if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": "fee_paid", "at": at, "was": signedAt}); err != nil {
+						return err
+					}
+					continue
+				case !held && deferred && cancelled == nil:
+					// Counted before this rule existed but still unpaid: hold it, unless its month's payroll is approved
+					// (then it was paid out already, and the approved month must not change).
+					if m.checkPayrollOpen(ctx, branch, monthOf(signedAt, branch)) == nil {
+						if _, err := tx.Exec(ctx, `update app.fin_contracts set fee_pending = true, synced_at = now() where id = $1`, id); err != nil {
+							return err
+						}
+						res.Pending++
+						if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": "deferred"}); err != nil {
+							return err
+						}
+					}
 				}
 				if cancelled != nil {
 					// Back at the success stage after being cancelled (a stage moved by mistake): count it again, unless
 					// the cancellation is already inside an approved payroll.
 					if m.checkPayrollOpen(ctx, branch, monthOf(*cancelled, branch)) == nil {
-						if _, err := tx.Exec(ctx, `update app.fin_contracts set cancelled_at = null, cancel_reason = '', synced_at = now() where id = $1`, id); err != nil {
+						if _, err := tx.Exec(ctx, `update app.fin_contracts set cancelled_at = null, cancel_reason = '', fee_pending = $2, synced_at = now() where id = $1`, id, deferred); err != nil {
 							return err
 						}
 						res.Restored++

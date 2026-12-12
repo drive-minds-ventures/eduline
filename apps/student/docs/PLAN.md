@@ -209,7 +209,7 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 - [x] Journey advances: choosing a program sets step 2 done (dated) and step 3 now; Home "next step" card follows `currentStep(user)`. `session.choose(choice)` covers all three groups (`Choice` union in types.ts); `completeStep3()` moves to step 4
 
 ### Phase 6 — Notifications, news, partners (MVP) — M39–M44
-- [ ] M39 Notifications: segmented filters, grouped by day, unread dot, each item deep-links (see artboard links)
+- [x] M39 Notifications: segmented filters, grouped by day, unread dot, each item deep-links. Push: `features/notifications` (token → `PUT /v1/devices` after sign-in, tap opens `data.route`); sources so far: staff announcements, consultant chat
 - [x] M40 News list (`/news`): newest "news" post as the navy ЗАРЛАЛ banner, kind chips (Бүгд · Мэдээ · Блог · KT — the backend has kinds, not the artboard's topics), featured card, ArticleRow list, pull to refresh. Live from `GET /v1/feed`; Home news row shows the newest post. No cover images yet (placeholders)
 - [x] M41 Article (`/news/[id]`): hero placeholder, kind tag, byline with reading time, markdown body (headings, numbered points, bullets, paragraphs), share, CTA card → schools tab. Live from `GET /v1/posts/{id}`
 - [x] M42 KT partner (`/partners/kt`): offer cards with pills, "KT сайт" opens `expo-web-browser`. **Demo content** in `src/data/partners/kt.ts`: no prices, all links → KT Global Shop until Eduline gives the partner link. Home KT banners (language, higher) open it. Tap counting (A08) not done

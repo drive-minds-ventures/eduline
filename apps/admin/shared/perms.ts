@@ -116,10 +116,14 @@ export function sensitiveGroupsFor(p: Persona): SensitiveGroup[] {
 
 export const isManager = (p: Persona) => p.role === 'manager' || p.role === 'admin';
 /**
- * Who may confirm a Seoul (D2 Korea) registration fee: accounting and managers, and (process map CP-006 to-be) the
- * Seoul consultants themselves, who check the receipt the student sends.
+ * Who may confirm that a student paid their fee (a consultant pipeline's deal to its success stage, which finance
+ * counts for bonus and income): accounting and managers only. The consultant earns a bonus on the deal, so they
+ * send the receipt but don't confirm it (decided Dec 2026, replacing the process map's CP-006 to-be step).
  */
-export const canConfirmFee = (p: Persona) => isManager(p) || p.role === 'accountant' || p.teams.includes('d2kr');
+export const canConfirmFee = (p: Persona) => isManager(p) || p.role === 'accountant';
+/** canConfirmFee, and never on a student assigned to the person themselves. Mirrors CanConfirmFeeOn in crm/perms.go. */
+export const canConfirmFeeOn = (p: Persona, r: { assignedById?: number | null }) =>
+  canConfirmFee(p) && (p.bitrixUserId === null || r.assignedById === undefined || r.assignedById === null || Number(r.assignedById) !== p.bitrixUserId);
 export const isAdmin = (p: Persona) => p.role === 'admin';
 /** A consultant who only sees their own students. */
 export const ownOnly = (p: Persona, t?: Team) => !!t && t.kind === 'consultant' && !isManager(p);

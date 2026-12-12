@@ -204,18 +204,49 @@ func TestWritesNeedTheSwitch(t *testing.T) {
 	}
 }
 
-// The Seoul consultant checks the receipt and confirms the fee themselves (process map CP-006 to-be).
-func TestSeoulConsultantConfirmsFee(t *testing.T) {
+// Only accounting or a manager confirms a fee, never on their own student: the consultant earns a bonus on it.
+func TestOnlyAccountingConfirmsFee(t *testing.T) {
 	e := openDemo(t)
 	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
 	deal := e.find(t, admin, "entityTypeId=2&categoryId=9&stage="+url.QueryEscape("C9:PREPAYMENT_INVOICE"), nil)
 	cid, _, cons := e.staff(t, auth.RoleConsultant, "staff", "d2kr")
 	e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, cid, *deal.AssignedByID)
 	path := fmt.Sprintf("/admin/v1/crm/record/2/%d", deal.ID)
+	paid := fmt.Sprintf("/admin/v1/crm/flow/deal/%d/fee-paid", deal.ID)
 	decode[map[string]any](t, e.do(t, "PATCH", path, cons, map[string]any{"fields": map[string]any{"UF_CRM_1790518341559": "2009"}}), 200)
-	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/flow/deal/%d/fee-paid", deal.ID), cons, map[string]any{"date": "2026-12-09"}), 200)
+	if r := e.do(t, "POST", paid, cons, map[string]any{"date": "2026-12-09"}); r.Code != 403 {
+		t.Fatalf("the consultant confirmed their own student's fee: %d", r.Code)
+	}
+	if r := decode[errOut](t, e.do(t, "POST", path+"/stage", cons, map[string]any{"stageId": "C9:WON"}), 403); r.Error.Code != "fee_confirm" {
+		t.Fatalf("the consultant moved their own deal to WON: %+v", r)
+	}
+	// An accountant who is also the deal's responsible person can't confirm it either.
+	aid, _, own := e.staff(t, auth.RoleConsultant, "accountant", "acc_kr")
+	e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, aid, *deal.AssignedByID)
+	if r := e.do(t, "POST", paid, own, map[string]any{"date": "2026-12-09"}); r.Code != 403 {
+		t.Fatalf("an accountant confirmed their own student's fee: %d", r.Code)
+	}
+	_, _, acc := e.staff(t, auth.RoleConsultant, "accountant", "acc_kr")
+	decode[map[string]any](t, e.do(t, "POST", paid, acc, map[string]any{"date": "2026-12-09"}), 200)
 	if c := e.card(t, admin, 2, deal.ID); c.StageID != "C9:WON" {
-		t.Fatalf("after the consultant confirmed: %s", c.StageID)
+		t.Fatalf("after accounting confirmed: %s", c.StageID)
+	}
+}
+
+// The Mongolian pipelines have the same rule: the consultant can't move their own deal to БАТАЛГААЖСАН.
+func TestMongolianConsultantCantConfirmFee(t *testing.T) {
+	e := openDemo(t)
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	deal := e.find(t, admin, "entityTypeId=2&categoryId=7&stage="+url.QueryEscape("C7:EXECUTING"), nil)
+	cid, _, cons := e.staff(t, auth.RoleConsultant, "staff", "d2mn")
+	e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, cid, *deal.AssignedByID)
+	path := fmt.Sprintf("/admin/v1/crm/record/2/%d", deal.ID)
+	if r := decode[errOut](t, e.do(t, "POST", path+"/stage", cons, map[string]any{"stageId": "C7:WON"}), 403); r.Error.Code != "fee_confirm" {
+		t.Fatalf("the D2 consultant moved their own deal to WON: %+v", r)
+	}
+	// Other moves in their own pipeline still work the same (here: back a step).
+	if r := e.do(t, "POST", path+"/stage", cons, map[string]any{"stageId": "C7:PREPAYMENT_INVOICE"}); r.Code == 403 {
+		t.Fatalf("the consultant can no longer move their own deal at all: %s", r.Body)
 	}
 }
 
@@ -230,8 +261,8 @@ func TestSeoulFeeLaterAndRevive(t *testing.T) {
 	// Bitrix24 needs the contract type from 4.1 on; the demo deal doesn't have it yet.
 	decode[map[string]any](t, e.do(t, "PATCH", path, cons, map[string]any{"fields": map[string]any{"UF_CRM_1790518341559": "2009"}}), 200) // Онлайн
 
-	// Someone outside the Seoul team can't confirm the fee. (The Seoul consultant can: process map CP-006 to-be,
-	// TestSeoulConsultantConfirmsFee.) Here the consultant goes ahead unpaid with a note instead.
+	// Someone outside accounting can't confirm the fee (TestOnlyAccountingConfirmsFee). Here the consultant goes ahead
+	// unpaid with a note instead.
 	_, _, docs := e.staff(t, auth.RoleConsultant, "staff", "docs")
 	if r := e.do(t, "POST", path+"/stage", docs, map[string]any{"stageId": "C9:WON"}); r.Code != 403 {
 		t.Fatalf("docs confirms fee: %d", r.Code)

@@ -8,7 +8,7 @@
 // backend/api/openapi.yaml). The rest are written here until their routes get schemas in openapi.yaml; then
 // switch them to @eduline/api too (docs/app-backend-api.md lists the shapes the dashboard expects).
 // Routes the backend hasn't built yet answer 501; the dashboard shows "not built yet" for those.
-import type { AdminPost, StaffChatConversation, StaffChatMessage, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
+import type { AdminPost, Announcement, AnnouncementInput, StaffChatConversation, StaffChatMessage, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
 
 export type { StaffMe, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
 
@@ -90,18 +90,9 @@ export type PostInput = Pick<AppPost, 'kind' | 'title' | 'summary' | 'body' | 'g
 /** POST /admin/v1/posts/uploads: PUT the image to url, then save key as coverKey. */
 export interface CoverUpload { key: string; url: string }
 
-export interface AppAnnouncement {
-  id: string;
-  title: string;
-  body: string;
-  groupIds: AppGroupId[];
-  data: { route?: string };
-  recipients: number;
-  sentBy: string | null;
-  createdAt: string;
-}
-
-export type AnnouncementInput = Pick<AppAnnouncement, 'title' | 'body' | 'groupIds'> & { route?: string };
+/** A push to students (POST/GET /admin/v1/announcements); `read` counts the recipients who opened it. */
+export type AppAnnouncement = Announcement;
+export type { AnnouncementInput };
 
 export interface AppSchool {
   id: string;

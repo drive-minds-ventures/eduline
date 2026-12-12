@@ -667,6 +667,7 @@ function Announcements() {
                       <span className="xrow-sub">
                         <span className="xtag"><Users size={12} /> {names(x.groupIds)}</span>
                         {x.data?.route ? <span className="xtag">{a.x.opensIn(a.routes[x.data.route] || x.data.route)}</span> : null}
+                        {x.recipients > 0 && <span className="xtag">{a.opened(x.read, x.recipients)}</span>}
                         <span>{shortDate(x.createdAt, lang)}</span>
                       </span>
                     </span>

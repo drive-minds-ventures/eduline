@@ -6,15 +6,15 @@ import type { User } from '@/data/types';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { getHomeCopy, greeting } from '@/features/group';
 import { currentStep, openStep } from '@/features/journey';
+import { useNotifications } from '@/features/notifications/notifications';
 import { mascots, palette, radius } from '@/theme';
 import { Avatar, IconButton, Logo, NextStepCard, Tag, Text } from '@/ui';
-
-import { openSoon } from './navigation';
 
 /** Header row: logo · bell · mascot avatar (M09–M11). */
 export function HomeHeader({ user }: { user: User }) {
   useDocumentBoxOnFocus(user);
   const outstanding = useDocumentBox((s) => s.data?.outstanding ?? 0);
+  const unread = useNotifications((s) => s.unread);
   return (
     <View style={styles.header}>
       <Logo />
@@ -25,7 +25,12 @@ export function HomeHeader({ user }: { user: User }) {
           dot={outstanding > 0}
           onPress={() => router.push('/documents')}
         />
-        <IconButton icon={Bell} accessibilityLabel="Мэдэгдэл" dot={user.unreadNotifications} onPress={() => openSoon('Мэдэгдэл')} />
+        <IconButton
+          icon={Bell}
+          accessibilityLabel={unread ? `Мэдэгдэл, ${unread} уншаагүй` : 'Мэдэгдэл'}
+          dot={unread > 0}
+          onPress={() => router.push('/notifications')}
+        />
         <Pressable accessibilityRole="button" accessibilityLabel="Профайл" onPress={() => router.navigate('/profile')}>
           <Avatar group={user.group} size={44} ring />
         </Pressable>

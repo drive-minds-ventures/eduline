@@ -405,8 +405,8 @@ export function ContractsTab({ me }: { me: FinMe }) {
         <span className="grow" />
         {q.data?.lastSync && <span className="muted small">{f.lastSync}: {new Date(q.data.lastSync).toLocaleString()}</span>}
         {books && q.data?.feed && <button className="btn" disabled={s.busy} onClick={() => s.run(async () => {
-          const r = await api.post<{ added: number; cancelled: number }>(`${F}/contracts/sync`, {});
-          toast(f.synced(r.added, r.cancelled));
+          const r = await api.post<{ added: number; cancelled: number; pending: number; paid: number }>(`${F}/contracts/sync`, {});
+          toast(f.synced(r.added, r.cancelled, r.pending, r.paid));
         })}><RefreshCw size={16} />{f.sync}</button>}
         {books && <button className="btn" onClick={() => setAdding(true)}><Plus size={16} />{f.cAdd}</button>}
       </div>
@@ -417,8 +417,8 @@ export function ContractsTab({ me }: { me: FinMe }) {
             <thead><tr><th>{f.cStudent}</th><th>{f.fTeam}</th><th>{f.cCredited}</th><th>{f.cSigned}</th><th>{f.cCancelled}</th><th className="num">{f.colAmount}</th></tr></thead>
             <tbody>
               {q.data!.contracts.map((c) => (
-                <tr key={c.id} onClick={() => books && setEditing(c)} className={c.cancelledAt || c.excluded ? 'muted' : ''}>
-                  <td><b>{c.title}</b>{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}</td>
+                <tr key={c.id} onClick={() => books && setEditing(c)} className={c.cancelledAt || c.excluded || c.feePending ? 'muted' : ''}>
+                  <td><b>{c.title}</b>{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}</td>
                   <td>{teamName(c.team)}</td>
                   <td>{c.creditedName || <span className="muted">{f.cNobody}</span>}</td>
                   <td>{c.signedAt.slice(0, 10)}</td>

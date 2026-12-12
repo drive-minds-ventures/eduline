@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 
 import { chooseLabel } from '@/features/group';
+import { usePush } from '@/features/notifications/usePush';
 import { useSession } from '@/state/session';
 import { colors } from '@/theme';
 import { TabBar, type TabKey } from '@/ui';
@@ -18,6 +19,7 @@ const tabToRoute = Object.fromEntries(Object.entries(routeToTab).map(([r, t]) =>
 export default function TabsLayout() {
   const user = useSession((s) => s.user);
   const guardian = useSession((s) => s.guardian);
+  usePush(user);
   if (guardian) return <Redirect href="/guardian" />;
   if (!user) return <Redirect href="/welcome" />;
 

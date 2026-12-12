@@ -228,9 +228,9 @@ func (m *Module) incomeExpense(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 
-	// Contracts: income on the day signed (in the branch's zone).
+	// Contracts: income on the day signed (in the branch's zone); a deal whose fee is unpaid isn't income yet.
 	end := to.AddDate(0, 0, 2) // zone margin; checked per row below
-	list, err := m.contracts(ctx, `c.signed_at >= $1 and c.signed_at < $2 and c.amount > 0`, from.AddDate(0, 0, -1), end)
+	list, err := m.contracts(ctx, `c.signed_at >= $1 and c.signed_at < $2 and c.amount > 0 and not c.fee_pending`, from.AddDate(0, 0, -1), end)
 	if err != nil {
 		return err
 	}
