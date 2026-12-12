@@ -2992,7 +2992,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
       responses:
         '200': { description: Voided, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
-        '409': { description: own_payment, already_voided or month_closed }
+        '409': { description: 'own_payment, already_voided or month_closed' }
   /admin/v1/finance/closes:
     get:
       summary: "How far each branch the caller sees is closed, and whether they may close the next month or reopen"
@@ -3008,7 +3008,7 @@ paths:
         - { name: month, in: path, required: true, schema: { type: string, description: YYYY-MM } }
       responses:
         '200': { description: Closed, content: { application/json: { schema: { $ref: '#/components/schemas/FinMonthCloses' } } } }
-        '409': { description: not_ended, already_closed, close_in_order or payroll_draft }
+        '409': { description: 'not_ended, already_closed, close_in_order or payroll_draft' }
   /admin/v1/finance/closes/{branch}/{month}/reopen:
     post:
       summary: "Reopen the newest closed month (admins only, with a reason)"
