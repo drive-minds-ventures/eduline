@@ -43,7 +43,7 @@ func call(t *testing.T, env *testutil.Env, s staff, method, path string, body an
 // The finance tables are only used by this package, so each run starts them empty (the test database is shared).
 func clean(t *testing.T, env *testutil.Env) {
 	env.Exec(t, `truncate app.fin_payroll_runs, app.fin_contracts, app.fin_timesheets, app.fin_quotas, app.fin_bonus_plans,
-		app.fin_pay_rules, app.fin_payments, app.fin_month_closes, app.fin_budget_events, app.fin_budget_requests, app.fin_ledger, app.fin_settings, app.fin_employees cascade`)
+		app.fin_pay_rules, app.fin_payments, app.fin_month_closes, app.fin_payroll_history, app.fin_budget_events, app.fin_budget_requests, app.fin_ledger, app.fin_settings, app.fin_employees cascade`)
 }
 
 func TestBudgetRequestFlow(t *testing.T) {
@@ -205,6 +205,17 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 	if len(back) != 1 || back[0]["amount"].(float64) != -1500000 || back[0]["date"] != "2026-11-12" || back[0]["direction"] != "income" {
 		t.Fatalf("November contract rows = %v", back)
 	}
+
+	// Reopening keeps the version that was approved, with who approved it and why it was reopened.
+	admin := seed(t, env, auth.RoleAdmin, "admin")
+	call(t, env, director, "POST", "/payroll/kr/2026-11/approve", nil, http.StatusOK)
+	call(t, env, admin, "POST", "/payroll/kr/2026-11/reopen", map[string]any{"note": "hours were wrong"}, http.StatusOK)
+	var kept float64
+	var approver, reason string
+	if err := env.Pool.QueryRow(t.Context(), `select (lines -> 0 ->> 'gross')::float8, approved_by::text, reason from app.fin_payroll_history
+		where branch = 'kr' and month = '2026-11-01'`).Scan(&kept, &approver, &reason); err != nil || kept != 900000 || approver != director.id || reason != "hours were wrong" {
+		t.Fatalf("kept history = %v %v %q %v", kept, approver, reason, err)
+	}
 }
 
 func TestOnlyFinancePeopleSeePayroll(t *testing.T) {
@@ -309,6 +320,15 @@ func TestUnpaidFeeIsHeldUntilPaid(t *testing.T) {
 	res = call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
 	if res["paid"].(float64) != 0 || res["pending"].(float64) != 0 || res["added"].(float64) != 0 {
 		t.Fatalf("third sync: %v", res)
+	}
+	// A fee changed in Bitrix24 after signing is written to the audit log with what it was.
+	deal.Amount = 1200000
+	feed.deals = []finance.DealSignal{deal}
+	call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	var before float64
+	if err := env.Pool.QueryRow(t.Context(), `select (data -> 'before' ->> 'amount')::float8 from app.audit_log
+		where action = 'finance.contract.amount' and actor_id = $1`, acc.id).Scan(&before); err != nil || before != 1500000 {
+		t.Fatalf("amount change audit = %v %v", before, err)
 	}
 }
 
