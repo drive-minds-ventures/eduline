@@ -154,6 +154,9 @@ type User struct {
 	ID    int64
 	Email string
 	Name  string
+	// Employee: a member of the company (USER_TYPE "employee", or in a department when the portal doesn't say),
+	// not an extranet collaborator or an e-mail-only user.
+	Employee bool
 }
 
 // CurrentUser asks the portal who the token belongs to (user.current).
@@ -175,6 +178,8 @@ func (a *OAuth) CurrentUser(ctx context.Context, accessToken string) (User, erro
 			Email    string          `json:"EMAIL"`
 			Name     string          `json:"NAME"`
 			LastName string          `json:"LAST_NAME"`
+			UserType string          `json:"USER_TYPE"`
+			Depts    json.RawMessage `json:"UF_DEPARTMENT"`
 		} `json:"result"`
 		Error     string `json:"error"`
 		ErrorDesc string `json:"error_description"`
@@ -189,8 +194,40 @@ func (a *OAuth) CurrentUser(ctx context.Context, accessToken string) (User, erro
 	if id == 0 {
 		return User{}, errors.New("bitrix user.current: no user id")
 	}
+	employee := body.Result.UserType == "employee"
+	if body.Result.UserType == "" {
+		var depts []json.RawMessage
+		employee = json.Unmarshal(body.Result.Depts, &depts) == nil && len(depts) > 0
+	}
 	return User{ID: id, Email: strings.ToLower(strings.TrimSpace(body.Result.Email)),
-		Name: strings.TrimSpace(body.Result.Name + " " + body.Result.LastName)}, nil
+		Name: strings.TrimSpace(body.Result.Name + " " + body.Result.LastName), Employee: employee}, nil
+}
+
+// IsPortalAdmin asks the portal whether the token's user administers it (user.admin).
+func (a *OAuth) IsPortalAdmin(ctx context.Context, accessToken string) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.o.PortalURL+"/rest/user.admin.json",
+		strings.NewReader(url.Values{"auth": {accessToken}}.Encode()))
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := a.o.HTTP.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer res.Body.Close()
+	var body struct {
+		Result    bool   `json:"result"`
+		Error     string `json:"error"`
+		ErrorDesc string `json:"error_description"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		return false, fmt.Errorf("bitrix user.admin: bad response (%d)", res.StatusCode)
+	}
+	if body.Error != "" {
+		return false, fmt.Errorf("bitrix user.admin: %s %s", body.Error, body.ErrorDesc)
+	}
+	return body.Result, nil
 }
 
 // Seal encrypts a token for storage.

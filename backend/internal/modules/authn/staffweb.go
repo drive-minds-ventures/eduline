@@ -11,14 +11,19 @@ package authn
 //	POST /v1/auth/staff/refresh                 → rotates both cookies; the page calls it after a 401
 //	POST /v1/auth/staff/logout                  → ends the sign-in, clears both cookies
 //
-// A Bitrix24 user gets in when app.staff_members has their Bitrix24 user id, or, the first time, their
-// Bitrix24 e-mail (the id is then saved). Admins add people under Тохиргоо → Ажилтнууд.
+// Bitrix24 is the authority on who works here. A Bitrix24 user gets in when app.staff_members has their
+// Bitrix24 user id, or, the first time, their Bitrix24 e-mail (the id is then saved). Any other employee of
+// the portal (not an extranet collaborator) is added on their first sign-in: a portal administrator as admin,
+// everyone else as viewer with no teams, until an admin gives them more under Тохиргоо → Ажилтнууд.
+// Someone an admin deactivated stays out, and an e-mail that belongs to a student or guardian never becomes staff.
 // The access cookie (auth.StaffCookie) is read by auth.Middleware and expires with the token (15 min).
 // The refresh cookie is only sent to /v1/auth/staff. Refresh and logout must carry
 // X-Requested-With: eduline-admin, like every cookie-signed write.
 
 import (
+	"context"
 	"crypto/subtle"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -115,7 +120,14 @@ func (m *Module) bitrixCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	tok.UserID = user.ID
 	accountID, email, err := m.staffForBitrixUser(r, user)
-	if err == errNotStaff {
+	if err == errNoStaffRow && user.Employee {
+		admin, aerr := o.IsPortalAdmin(ctx, tok.Access)
+		if aerr != nil {
+			slog.Warn("bitrix sign-in: user.admin", "err", aerr, "bitrixUser", user.ID)
+		}
+		accountID, email, err = m.addBitrixStaff(ctx, user, admin)
+	}
+	if err == errNotStaff || err == errNoStaffRow {
 		slog.Info("bitrix sign-in: not on the staff list", "bitrixUser", user.ID)
 		m.backToAdmin(w, r, next, "not_staff")
 		return
@@ -153,10 +165,79 @@ func (m *Module) staffForBitrixUser(r *http.Request, u bitrix.User) (accountID, 
 			where a.id = s.account_id and lower(a.email) = $2 and a.deleted_at is null and s.bitrix_user_id is null
 			returning a.id::text, coalesce(a.email, ''), s.active`, u.ID, u.Email).Scan(&accountID, &email, &active)
 	}
-	if db.IsNoRows(err) || (err == nil && !active) {
+	if db.IsNoRows(err) {
+		return "", "", errNoStaffRow
+	}
+	if err == nil && !active {
 		return "", "", errNotStaff
 	}
 	return accountID, email, err
+}
+
+// errNoStaffRow: the Bitrix24 user has no staff row yet (unlike errNotStaff, nobody decided to keep them out).
+var errNoStaffRow = errors.New("no staff row for this Bitrix24 user")
+
+// addBitrixStaff adds a portal employee on their first sign-in: admin when they administer the portal, else
+// viewer with no teams. An existing account with their e-mail is reused only if it is a staff account
+// without a staff row; a student's or guardian's e-mail, or one already tied to another Bitrix24 user, is refused.
+func (m *Module) addBitrixStaff(ctx context.Context, u bitrix.User, portalAdmin bool) (accountID, email string, err error) {
+	tx, err := m.d.DB.Begin(ctx)
+	if err != nil {
+		return "", "", err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	// Two sign-ins of the same person at once must not add them twice (bitrix_user_id has no unique index).
+	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext('bitrix-staff'), $1::int)`, int32(u.ID)); err != nil {
+		return "", "", err
+	}
+	var active bool
+	err = tx.QueryRow(ctx, `select a.id::text, coalesce(a.email, ''), s.active from app.staff_members s
+		join app.accounts a on a.id = s.account_id where s.bitrix_user_id = $1 and a.deleted_at is null`, u.ID).
+		Scan(&accountID, &email, &active)
+	switch {
+	case err == nil && active:
+		return accountID, email, nil
+	case err == nil:
+		return "", "", errNotStaff
+	case !db.IsNoRows(err):
+		return "", "", err
+	}
+	accountID, email = "", u.Email
+	if u.Email != "" {
+		var kind string
+		var hasRow bool
+		err := tx.QueryRow(ctx, `select a.id::text, a.kind, exists (select 1 from app.staff_members s where s.account_id = a.id)
+			from app.accounts a where lower(a.email) = $1 and a.deleted_at is null`, u.Email).Scan(&accountID, &kind, &hasRow)
+		switch {
+		case db.IsNoRows(err):
+			accountID = ""
+		case err != nil:
+			return "", "", err
+		case kind != "staff" || hasRow:
+			slog.Warn("bitrix sign-in: e-mail belongs to another account", "bitrixUser", u.ID, "kind", kind, "staffRow", hasRow)
+			return "", "", errNotStaff
+		}
+	}
+	if accountID == "" {
+		accountID = uuid.NewString()
+		if _, err := tx.Exec(ctx, `insert into app.accounts (id, kind, email) values ($1, 'staff', nullif($2, ''))`, accountID, u.Email); err != nil {
+			return "", "", err
+		}
+	}
+	role, dashRole := "viewer", "staff"
+	if portalAdmin {
+		role, dashRole = "admin", "admin"
+	}
+	if _, err := tx.Exec(ctx, `insert into app.staff_members (account_id, role, dashboard_role, display_name, bitrix_user_id)
+		values ($1, $2, $3, $4, $5)`, accountID, role, dashRole, u.Name, u.ID); err != nil {
+		return "", "", err
+	}
+	if err := audit.Log(ctx, tx, accountID, "staff.add", "staff:"+accountID, map[string]any{
+		"via": "bitrix", "bitrixUserId": u.ID, "role": role, "dashboardRole": dashRole, "portalAdmin": portalAdmin}); err != nil {
+		return "", "", err
+	}
+	slog.Info("bitrix sign-in: added to the staff list", "bitrixUser", u.ID, "role", role)
+	return accountID, email, tx.Commit(ctx)
 }
 
 func (m *Module) saveBitrixToken(r *http.Request, accountID string, t bitrix.Token, o *bitrix.OAuth) error {

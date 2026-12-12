@@ -23,6 +23,8 @@ type fakePortal struct {
 	userID       int
 	email        string
 	domainOnLine string
+	userType     string // USER_TYPE; "" sends none (like the strangers below)
+	portalAdmin  bool
 }
 
 func newFakePortal(t *testing.T, userID int, email string) *fakePortal {
@@ -44,9 +46,13 @@ func newFakePortal(t *testing.T, userID int, email string) *fakePortal {
 				_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_token"})
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{
-				"ID": strconv.Itoa(fp.userID), "EMAIL": strings.ToUpper(fp.email), "NAME": "Сараа", "LAST_NAME": "Б",
-			}})
+			u := map[string]any{"ID": strconv.Itoa(fp.userID), "EMAIL": strings.ToUpper(fp.email), "NAME": "Сараа", "LAST_NAME": "Б"}
+			if fp.userType != "" {
+				u["USER_TYPE"] = fp.userType
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": u})
+		case "/rest/user.admin.json":
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": fp.portalAdmin})
 		default:
 			http.NotFound(w, r)
 		}
@@ -171,5 +177,87 @@ func TestBitrixSignInRefusesStrangersAndOtherPortals(t *testing.T) {
 	}
 	if len(b.cookies) != 0 {
 		t.Fatalf("cookies: %v", b.cookies)
+	}
+}
+
+// Bitrix24 decides who works here: a portal employee with no staff row is added on first sign-in (viewer, or
+// admin when they administer the portal); extranet users, students' e-mails and deactivated staff stay out.
+func TestBitrixSignInAddsPortalEmployees(t *testing.T) {
+	ctx := context.Background()
+	newID := func() int { return int(uuid.New().ID()%1_000_000) + 2_000_000 }
+	newEmail := func(p string) string { return p + "-" + uuid.NewString()[:8] + "@test.local" }
+	row := func(e *env, bitrixID int) (role, dash, name string, teams []string, active bool) {
+		t.Helper()
+		if err := e.pool.QueryRow(ctx, `select role, dashboard_role, display_name, teams, active from app.staff_members
+			where bitrix_user_id = $1`, bitrixID).Scan(&role, &dash, &name, &teams, &active); err != nil {
+			t.Fatalf("staff row for %d: %v", bitrixID, err)
+		}
+		return
+	}
+
+	// An employee: in, as viewer with no teams; the second sign-in reuses the same row.
+	fp := newFakePortal(t, newID(), newEmail("emp"))
+	fp.userType = "employee"
+	e := open(t, withOAuth(t, fp))
+	b := &browser{e: e, cookies: map[string]*http.Cookie{}}
+	if to := signIn(t, b, "/students", "good-code", false); to != "/admin/students" {
+		t.Fatalf("employee: %s", to)
+	}
+	if role, dash, name, teams, active := row(e, fp.userID); role != "viewer" || dash != "staff" || name != "Сараа Б" || len(teams) != 0 || !active {
+		t.Fatalf("employee row: %s %s %q %v %v", role, dash, name, teams, active)
+	}
+	me := decode[map[string]any](t, b.do(t, "GET", "/admin/v1/me", nil, false))
+	if me["bitrixUserId"] != float64(fp.userID) {
+		t.Fatalf("me: %v", me)
+	}
+	if to := signIn(t, &browser{e: e, cookies: map[string]*http.Cookie{}}, "/", "good-code", false); to != "/admin/" {
+		t.Fatalf("second sign-in: %s", to)
+	}
+	var n int
+	if err := e.pool.QueryRow(ctx, `select count(*) from app.staff_members where bitrix_user_id = $1`, fp.userID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("rows: %d %v", n, err)
+	}
+
+	// Deactivated by an admin: stays out, not re-added.
+	if _, err := e.pool.Exec(ctx, `update app.staff_members set active = false where bitrix_user_id = $1`, fp.userID); err != nil {
+		t.Fatal(err)
+	}
+	if to := signIn(t, &browser{e: e, cookies: map[string]*http.Cookie{}}, "/", "good-code", false); !strings.Contains(to, "signin=not_staff") {
+		t.Fatalf("deactivated: %s", to)
+	}
+
+	// A portal administrator: admin.
+	fa := newFakePortal(t, newID(), newEmail("adm"))
+	fa.userType, fa.portalAdmin = "employee", true
+	ea := open(t, withOAuth(t, fa))
+	if to := signIn(t, &browser{e: ea, cookies: map[string]*http.Cookie{}}, "/", "good-code", false); to != "/admin/" {
+		t.Fatalf("portal admin: %s", to)
+	}
+	if role, dash, _, _, _ := row(ea, fa.userID); role != "admin" || dash != "admin" {
+		t.Fatalf("portal admin row: %s %s", role, dash)
+	}
+
+	// An extranet collaborator: out.
+	fx := newFakePortal(t, newID(), newEmail("ext"))
+	fx.userType, fx.portalAdmin = "extranet", true
+	ex := open(t, withOAuth(t, fx))
+	if to := signIn(t, &browser{e: ex, cookies: map[string]*http.Cookie{}}, "/", "good-code", false); !strings.Contains(to, "signin=not_staff") {
+		t.Fatalf("extranet: %s", to)
+	}
+
+	// An employee whose e-mail is a student's account: out, and the student stays a student.
+	fs := newFakePortal(t, newID(), newEmail("stu"))
+	fs.userType = "employee"
+	es := open(t, withOAuth(t, fs))
+	sid := uuid.NewString()
+	if _, err := es.pool.Exec(ctx, `insert into app.accounts (id, kind, email) values ($1, 'student', $2)`, sid, fs.email); err != nil {
+		t.Fatal(err)
+	}
+	if to := signIn(t, &browser{e: es, cookies: map[string]*http.Cookie{}}, "/", "good-code", false); !strings.Contains(to, "signin=not_staff") {
+		t.Fatalf("student e-mail: %s", to)
+	}
+	var kind string
+	if err := es.pool.QueryRow(ctx, `select kind from app.accounts where id = $1`, sid).Scan(&kind); err != nil || kind != "student" {
+		t.Fatalf("student account: %s %v", kind, err)
 	}
 }

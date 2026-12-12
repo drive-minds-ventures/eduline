@@ -39,8 +39,9 @@ Only ports 22, 80 and 443 are open. The API and Postgres have no published ports
    GET), because the browsers upload straight to signed links. The phones don't need it.
 7. `deploy/prod/deploy.sh`, then check `https://api.eduline.mn/readyz` → `{"ok":true,"bitrix":true}`.
 8. **The app:** `EXPO_PUBLIC_API_URL=https://api.eduline.mn` in the EAS production environment, then a new build.
-9. **First admin:** sign up in the app with your e-mail, then
-   `docker compose exec backend /eduline grant-staff <email> admin`.
+9. **Staff:** nothing to add by hand. Sign in at `https://<STAFF_DOMAIN>` with Bitrix24: a portal employee is added
+   on their first sign-in, a Bitrix24 portal administrator as admin, everyone else as viewer with no teams (an admin
+   then sets roles and teams under Тохиргоо → Ажилтнууд). Extranet users are refused; a deactivated person stays out.
 10. **SSH:** once you can log in with your key, turn off password logins:
    `sudo sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config && sudo systemctl reload ssh`.
    Check `/etc/ssh/sshd_config.d/` too: a file there can switch it back on.
