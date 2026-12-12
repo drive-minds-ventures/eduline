@@ -8,6 +8,8 @@
 //	eduline grant-staff <email> <role> make an existing account staff (first admin)
 //	eduline seed-demo                  create the 3 demo students, test accounts at journey steps 2–5 (test.<group>.<step>@example.com), a demo guardian, training data and sample posts (password demo1234; not in prod)
 //	eduline seed-training              seed Korean language courses, classes, sessions, progress & attendance (not in prod)
+//	eduline seed-test-students         only the test students of seed-demo (password demo1234, never linked to Bitrix24);
+//	                                   the one seed allowed in prod: no staff, posts or training data
 package main
 
 import (
@@ -114,6 +116,8 @@ func run(args []string) error {
 			return errors.New("seed-demo is for dev/staging only")
 		}
 		return seedDemo(ctx, d)
+	case "seed-test-students":
+		return seedTestStudents(ctx, d)
 	case "seed-training":
 		if cfg.IsProd() {
 			return errors.New("seed-training is for dev/staging only")
@@ -374,6 +378,58 @@ func linkDemoStudents(ctx context.Context, d *deps.Deps) error {
 		}
 	}
 	return nil
+}
+
+// seedTestStudents creates the test students seed-demo does (the 3 demo students and the step accounts), and
+// nothing else: no staff (a staff account with a known password would get an admin token from /v1/auth/login),
+// no posts, no training data. They are never linked to Bitrix24 (bitrix_status 'skipped'), so production's
+// Bitrix24 writes don't create contacts or deals for them. Allowed in prod, by hand:
+// `docker compose exec backend /eduline seed-test-students`. Safe to re-run.
+func seedTestStudents(ctx context.Context, d *deps.Deps) error {
+	// An e-mail of ours that belongs to someone else's kind of account (staff, guardian) is left alone.
+	emails := []string{"test.academy@example.com", "test.language@example.com", "test.higher@example.com"}
+	for _, p := range stageProfiles {
+		for step := 2; step <= 5; step++ {
+			emails = append(emails, fmt.Sprintf("test.%s.%d@example.com", p.slug, step))
+		}
+	}
+	var clash string
+	err := d.DB.QueryRow(ctx, `select coalesce(string_agg(email, ', '), '') from app.accounts
+		where lower(email) = any($1) and kind <> 'student' and deleted_at is null`, emails).Scan(&clash)
+	if err != nil {
+		return err
+	}
+	if clash != "" {
+		return fmt.Errorf("not a student account, refusing to touch: %s", clash)
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte("demo1234"), 12)
+	if err != nil {
+		return err
+	}
+	for _, u := range []struct{ email, first, group string }{
+		{"test.academy@example.com", "test Тэмүүлэн", "academy"},
+		{"test.language@example.com", "test Номин", "language"},
+		{"test.higher@example.com", "test Анужин", "higher"},
+	} {
+		var id string
+		if err := d.DB.QueryRow(ctx, `
+			with ins as (insert into app.accounts (id, kind, email) values (gen_random_uuid(), 'student', $1)
+			             on conflict do nothing returning id)
+			select id from ins union all select id from app.accounts where lower(email) = $1 and deleted_at is null
+			limit 1`, u.email).Scan(&id); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `insert into app.credentials (account_id, password_hash) values ($1, $2)
+			on conflict (account_id) do update set password_hash = excluded.password_hash`, id, string(hash)); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `insert into app.students (account_id, first_name, group_id, bitrix_status) values ($1, $2, $3, 'skipped')
+			on conflict (account_id) do nothing`, id, u.first, u.group); err != nil {
+			return err
+		}
+		fmt.Printf("%-36s %s (%s)\n", u.email, id, u.group)
+	}
+	return seedStageAccounts(ctx, d, string(hash))
 }
 
 // stageProfiles: one test account per group and journey step, so each step can be tried without walking

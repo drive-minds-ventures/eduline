@@ -45,6 +45,10 @@ Only ports 22, 80 and 443 are open. The API and Postgres have no published ports
    `sudo sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config && sudo systemctl reload ssh`.
    Check `/etc/ssh/sshd_config.d/` too: a file there can switch it back on.
 
+**Test students** (optional): `docker compose exec backend /eduline seed-test-students` creates the app's test
+accounts (`test.academy@example.com`, `test.<group>.<step>@example.com`, password `demo1234`, the ones the app's login
+screen lists). Only students: no staff, posts or training data. They are never linked to Bitrix24. Safe to re-run.
+
 ## Every deploy
 
 ```bash
