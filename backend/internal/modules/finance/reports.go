@@ -247,6 +247,25 @@ func (m *Module) incomeExpense(w http.ResponseWriter, r *http.Request) error {
 			Amount: c.Amount, Currency: c.Currency, Source: "contract", Ref: refDeal(c)})
 	}
 
+	// Cancellations: the contract's income taken back on the day it was cancelled, so a period's income is what
+	// stayed sold. The signing row above stays as it was, since a closed month's figures shouldn't change.
+	cancelled, err := m.contracts(ctx, `c.cancelled_at >= $1 and c.cancelled_at < $2 and c.amount > 0 and not c.fee_pending`, from.AddDate(0, 0, -1), end)
+	if err != nil {
+		return err
+	}
+	for _, c := range cancelled {
+		day := c.CancelledAt.In(Zone(c.Branch)).Format("2006-01-02")
+		if day < from.Format("2006-01-02") || day > to.Format("2006-01-02") {
+			continue
+		}
+		desc := "Цуцалсан: " + c.Title
+		if c.CancelReason != "" {
+			desc += " (" + c.CancelReason + ")"
+		}
+		keep(ReportRow{Date: day, Branch: c.Branch, Team: c.Team, Direction: "income", Category: "service_fee", Description: desc,
+			Amount: -c.Amount, Currency: c.Currency, Source: "contract", Ref: refDeal(c)})
+	}
+
 	// Budget requests paid.
 	rows, err := m.d.DB.Query(ctx, `
 		select id, branch, team, category, title, vendor, paid_amount::float8, currency, to_char(paid_on, 'YYYY-MM-DD')
