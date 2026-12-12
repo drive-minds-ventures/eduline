@@ -48,12 +48,22 @@ components:
         nextCursor: { type: string, description: 'Pass as cursor for older items; empty on the last page' }
     Announcement:
       type: object
-      required: [id, title, body, groupIds, data, recipients, read, sentBy, createdAt]
+      required: [id, title, body, groupIds, studentIds, students, data, recipients, read, sentBy, createdAt]
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
         body: { type: string }
-        groupIds: { type: array, items: { type: string }, description: Empty means every student }
+        groupIds: { type: array, items: { type: string }, description: 'Empty, with empty studentIds: every student' }
+        studentIds: { type: array, items: { type: string, format: uuid }, description: Students picked by name }
+        students:
+          type: array
+          description: The picked students, named
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
         data: { type: object, properties: { route: { type: string } } }
         recipients: { type: integer, description: Students it was sent to }
         read: { type: integer, description: Recipients who have opened it }
@@ -65,7 +75,8 @@ components:
       properties:
         title: { type: string, minLength: 1, maxLength: 120 }
         body: { type: string, minLength: 1, maxLength: 1000 }
-        groupIds: { type: array, items: { type: string }, description: 'Empty or missing: every student' }
+        groupIds: { type: array, items: { type: string }, description: 'Every student of these groups. Empty or missing, with no studentIds: every student' }
+        studentIds: { type: array, maxItems: 500, items: { type: string, format: uuid }, description: 'Only these students (app account ids). Not together with groupIds' }
         route: { type: string, description: 'A screen of the app (/journey, /chat); empty opens the inbox' }
     ChatMessage:
       type: object

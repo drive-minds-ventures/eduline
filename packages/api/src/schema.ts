@@ -8288,8 +8288,16 @@ export interface components {
             id: string;
             title: string;
             body: string;
-            /** @description Empty means every student */
+            /** @description Empty, with empty studentIds: every student */
             groupIds: string[];
+            /** @description Students picked by name */
+            studentIds: string[];
+            /** @description The picked students, named */
+            students: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
             data: {
                 route?: string;
             };
@@ -8305,8 +8313,10 @@ export interface components {
         AnnouncementInput: {
             title: string;
             body: string;
-            /** @description Empty or missing: every student */
+            /** @description Every student of these groups. Empty or missing, with no studentIds: every student */
             groupIds?: string[];
+            /** @description Only these students (app account ids). Not together with groupIds */
+            studentIds?: string[];
             /** @description A screen of the app (/journey, /chat); empty opens the inbox */
             route?: string;
         };

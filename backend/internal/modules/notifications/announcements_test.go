@@ -148,3 +148,79 @@ func TestAnnouncement(t *testing.T) {
 }
 
 func jsonNum(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+// Picked by name: only those students get it, not the rest of their group; the list names them.
+func TestAnnouncementToStudents(t *testing.T) {
+	e := testutil.Open(t)
+	ctx := context.Background()
+
+	group := "test-ann-" + uuid.NewString()[:8]
+	e.Exec(t, `insert into app.groups (id, name, active) values ($1, 'Test announcements', false)`, group)
+	picked, _ := e.SeedStudent(t, "Pick", "Ed")
+	classmate, _ := e.SeedStudent(t, "Not", "Picked")
+	e.Exec(t, `update app.students set group_id = $1 where account_id = any($2)`, group, []string{picked, classmate})
+	guardian, _ := e.SeedGuardian(t)
+	consultant, _ := e.SeedStaff(t, auth.RoleConsultant)
+	tok := e.Token(t, consultant)
+
+	for name, bad := range map[string]map[string]any{
+		"not a uuid":   {"title": "x", "body": "x", "studentIds": []string{"abc"}},
+		"unknown":      {"title": "x", "body": "x", "studentIds": []string{uuid.NewString()}},
+		"guardian":     {"title": "x", "body": "x", "studentIds": []string{guardian}},
+		"staff":        {"title": "x", "body": "x", "studentIds": []string{consultant}},
+		"group + kids": {"title": "x", "body": "x", "studentIds": []string{picked}, "groupIds": []string{group}},
+	} {
+		if res := e.Do(t, http.MethodPost, "/admin/v1/announcements", tok, bad); res.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %d, want 400", name, res.Code)
+		}
+	}
+
+	res := e.Do(t, http.MethodPost, "/admin/v1/announcements", tok,
+		map[string]any{"title": "Your visa is ready", "body": "Come pick it up.", "studentIds": []string{picked, " " + picked}})
+	if res.Code != http.StatusCreated {
+		t.Fatalf("send: %d %s", res.Code, res.Body)
+	}
+	type ref struct{ ID, Name string }
+	var sent struct {
+		ID         string   `json:"id"`
+		Recipients int      `json:"recipients"`
+		StudentIDs []string `json:"studentIds"`
+		Students   []ref    `json:"students"`
+	}
+	_ = json.Unmarshal(res.Body.Bytes(), &sent)
+	if sent.Recipients != 1 || len(sent.StudentIDs) != 1 || len(sent.Students) != 1 || sent.Students[0].ID != picked || sent.Students[0].Name == "" {
+		t.Fatalf("sent = %+v, want one named recipient", sent)
+	}
+	var got map[string]int = map[string]int{}
+	rows, err := e.Pool.Query(ctx, `select account_id::text, count(*) from app.notifications where announcement_id = $1 group by 1`, sent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id string
+		var n int
+		_ = rows.Scan(&id, &n)
+		got[id] = n
+	}
+	rows.Close()
+	if len(got) != 1 || got[picked] != 1 {
+		t.Fatalf("inbox rows = %v, want only the picked student", got)
+	}
+
+	var list struct {
+		Items []struct {
+			ID       string `json:"id"`
+			Students []ref  `json:"students"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(e.Do(t, http.MethodGet, "/admin/v1/announcements?limit=100", tok, nil).Body.Bytes(), &list)
+	for _, it := range list.Items {
+		if it.ID == sent.ID {
+			if len(it.Students) != 1 || it.Students[0].ID != picked {
+				t.Fatalf("listed students = %+v", it.Students)
+			}
+			return
+		}
+	}
+	t.Fatal("announcement missing from the dashboard list")
+}

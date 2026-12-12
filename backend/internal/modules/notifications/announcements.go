@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
@@ -17,8 +19,9 @@ import (
 
 // Limits match the dashboard's composer (apps/admin/web/screens/MobileApp.tsx).
 const (
-	announcementTitleMax = 120
-	announcementBodyMax  = 1000
+	announcementTitleMax    = 120
+	announcementBodyMax     = 1000
+	announcementStudentsMax = 500 // picked by name; more than that is a group
 )
 
 // routeRE is a screen of the student app ("/journey", "/partners/kt"). The app opens its inbox for a route it
@@ -30,6 +33,8 @@ type announcement struct {
 	Title      string         `json:"title"`
 	Body       string         `json:"body"`
 	GroupIDs   []string       `json:"groupIds"`
+	StudentIDs []string       `json:"studentIds"`
+	Students   []studentRef   `json:"students"` // the picked students' names, for the dashboard's list
 	Data       map[string]any `json:"data"`
 	Recipients int            `json:"recipients"`
 	Read       int            `json:"read"`
@@ -37,16 +42,28 @@ type announcement struct {
 	CreatedAt  time.Time      `json:"createdAt"`
 }
 
-// sendAnnouncement puts one row in the inbox of every student in the chosen groups (every student when none is
-// chosen) and queues one push per row, all in one transaction: either everyone gets it or nobody does.
+type studentRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// studentsOf names an announcement's picked students (empty for a group or everyone).
+const studentsOf = `coalesce((select jsonb_agg(jsonb_build_object('id', s.account_id,
+	'name', trim(concat_ws(' ', s.last_name, s.first_name))) order by s.last_name, s.first_name)
+	from app.students s where s.account_id = any(a.student_ids)), '[]')`
+
+// sendAnnouncement puts one row in the inbox of every recipient and queues one push per row, all in one
+// transaction: either everyone gets it or nobody does. Recipients are the students picked by name (studentIds),
+// else every student of the chosen groups, else every student; not both lists.
 // Students only: guardians and staff are not recipients.
 func (m *Module) sendAnnouncement(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	var in struct {
-		Title    string   `json:"title"`
-		Body     string   `json:"body"`
-		GroupIDs []string `json:"groupIds"`
-		Route    string   `json:"route"`
+		Title      string   `json:"title"`
+		Body       string   `json:"body"`
+		GroupIDs   []string `json:"groupIds"`
+		StudentIDs []string `json:"studentIds"`
+		Route      string   `json:"route"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -76,6 +93,33 @@ func (m *Module) sendAnnouncement(w http.ResponseWriter, r *http.Request) error 
 			return httpx.BadRequest("groupIds: unknown group")
 		}
 	}
+	students := []string{}
+	for _, id := range in.StudentIDs {
+		id = strings.TrimSpace(id)
+		if err := uuid.Validate(id); err != nil {
+			return httpx.BadRequest("studentIds: unknown student")
+		}
+		if !slices.Contains(students, id) {
+			students = append(students, id)
+		}
+	}
+	if len(students) > 0 && len(groups) > 0 {
+		return httpx.BadRequest("send to groups or to students, not both")
+	}
+	if len(students) > announcementStudentsMax {
+		return httpx.BadRequest("studentIds: at most 500; pick a group instead")
+	}
+	if len(students) > 0 {
+		var known int
+		if err := m.d.DB.QueryRow(r.Context(), `
+			select count(*) from app.students s join app.accounts a on a.id = s.account_id
+			where s.account_id = any($1::uuid[]) and a.kind = 'student' and a.deleted_at is null`, students).Scan(&known); err != nil {
+			return err
+		}
+		if known != len(students) {
+			return httpx.BadRequest("studentIds: unknown student")
+		}
+	}
 	data := map[string]any{}
 	if in.Route != "" {
 		data["route"] = in.Route
@@ -87,10 +131,10 @@ func (m *Module) sendAnnouncement(w http.ResponseWriter, r *http.Request) error 
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck // no-op after commit
 
-	a := announcement{Title: in.Title, Body: in.Body, GroupIDs: groups, Data: data}
+	a := announcement{Title: in.Title, Body: in.Body, GroupIDs: groups, StudentIDs: students, Data: data}
 	if err := tx.QueryRow(r.Context(), `
-		insert into app.announcements (title, body, group_ids, data, sent_by) values ($1, $2, $3, $4, $5)
-		returning id, created_at`, a.Title, a.Body, groups, data, p.AccountID).Scan(&a.ID, &a.CreatedAt); err != nil {
+		insert into app.announcements as a (title, body, group_ids, student_ids, data, sent_by) values ($1, $2, $3, $4::uuid[], $5, $6)
+		returning a.id, a.created_at, `+studentsOf, a.Title, a.Body, groups, students, data, p.AccountID).Scan(&a.ID, &a.CreatedAt, &a.Students); err != nil {
 		return err
 	}
 	// The push opens the chosen screen; with none, the inbox. announcementId lets the app mark it read.
@@ -105,10 +149,11 @@ func (m *Module) sendAnnouncement(w http.ResponseWriter, r *http.Request) error 
 			from app.students s join app.accounts a on a.id = s.account_id
 			where a.kind = 'student' and a.deleted_at is null
 			  and (cardinality($5::text[]) = 0 or s.group_id = any($5))
+			  and (cardinality($7::uuid[]) = 0 or s.account_id = any($7))
 			returning id
 		)
 		insert into app.jobs (kind, payload) select $6, jsonb_build_object('notificationId', id) from n`,
-		a.Title, a.Body, rowData, a.ID, groups, jobs.KindPushSend)
+		a.Title, a.Body, rowData, a.ID, groups, jobs.KindPushSend, students)
 	if err != nil {
 		return err
 	}
@@ -131,7 +176,7 @@ func (m *Module) sendAnnouncement(w http.ResponseWriter, r *http.Request) error 
 func (m *Module) listAnnouncements(w http.ResponseWriter, r *http.Request) error {
 	page := httpx.PageFrom(r)
 	rows, err := m.d.DB.Query(r.Context(), `
-		select a.id, a.title, a.body, a.group_ids, a.data, a.recipients,
+		select a.id, a.title, a.body, a.group_ids, a.student_ids::text[], `+studentsOf+`, a.data, a.recipients,
 		       (select count(*) from app.notifications n where n.announcement_id = a.id and n.read_at is not null),
 		       coalesce(nullif(s.display_name, ''), acc.email), a.created_at
 		from app.announcements a
@@ -146,7 +191,7 @@ func (m *Module) listAnnouncements(w http.ResponseWriter, r *http.Request) error
 	items := []announcement{}
 	for rows.Next() {
 		var a announcement
-		if err := rows.Scan(&a.ID, &a.Title, &a.Body, &a.GroupIDs, &a.Data, &a.Recipients, &a.Read, &a.SentBy, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.Title, &a.Body, &a.GroupIDs, &a.StudentIDs, &a.Students, &a.Data, &a.Recipients, &a.Read, &a.SentBy, &a.CreatedAt); err != nil {
 			return err
 		}
 		items = append(items, a)

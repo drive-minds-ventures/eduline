@@ -337,15 +337,17 @@ function ChatInbox() {
 const EMPTY_POST: PostInput = { kind: 'news', title: '', summary: '', body: '', groupIds: [], requiresContract: false };
 const KIND_ICON: Record<string, ReactNode> = { news: <Newspaper size={16} />, blog: <BookOpen size={16} />, kt: <Smartphone size={16} /> };
 
-function GroupPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+function GroupPicker({ value, onChange, noAll }: { value: string[]; onChange: (v: string[]) => void; noAll?: boolean }) {
   const a = useAppT();
   const groups = useGroups().data || [];
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
   return (
     <div className="xpick" role="group">
-      <button type="button" className={`xpick-opt ${value.length === 0 ? 'on' : ''}`} aria-pressed={value.length === 0} onClick={() => onChange([])}>
-        <Users size={16} /> <span>{a.x.allStudents}</span>{value.length === 0 && <Check size={15} className="xpick-check" />}
-      </button>
+      {!noAll && (
+        <button type="button" className={`xpick-opt ${value.length === 0 ? 'on' : ''}`} aria-pressed={value.length === 0} onClick={() => onChange([])}>
+          <Users size={16} /> <span>{a.x.allStudents}</span>{value.length === 0 && <Check size={15} className="xpick-check" />}
+        </button>
+      )}
       {groups.map((g) => (
         <button key={g.id} type="button" className={`xpick-opt ${value.includes(g.id) ? 'on' : ''}`} aria-pressed={value.includes(g.id)} onClick={() => toggle(g.id)}>
           <span className="xpick-emoji" aria-hidden>{g.mascot || '•'}</span> <span>{g.name}</span>{value.includes(g.id) && <Check size={15} className="xpick-check" />}
@@ -546,6 +548,79 @@ function Posts() {
 
 const ANN_TITLE_MAX = 120;
 const ANN_BODY_MAX = 1000;
+const ANN_STUDENTS_MAX = 500; // the API's limit; more than that is a group
+
+type Audience = 'all' | 'groups' | 'students';
+interface PickedStudent { id: string; name: string }
+
+const studentName = (s: Pick<AppStudent, 'firstName' | 'lastName' | 'email' | 'phone'>) =>
+  `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '—';
+
+/** "Bat, Saraa +3": a few names, then how many more. */
+function namesShort(names: string[], max = 3) {
+  return names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} +${names.length - max}`;
+}
+
+/** Students picked by name: search the app's accounts (name, e-mail, phone), click to add, × to remove. */
+function StudentPicker({ value, onChange }: { value: PickedStudent[]; onChange: (v: PickedStudent[]) => void }) {
+  const a = useAppT();
+  const groups = useGroups().data || [];
+  const [text, setText] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
+  const found = useQuery({
+    queryKey: ['app', 'students', 'pick', q],
+    queryFn: () => api.get<Page<AppStudent>>(`/api/app/students?${qs({ q, limit: 20 })}`),
+    enabled: q.length > 0,
+  });
+  const picked = new Set(value.map((s) => s.id));
+  const toggle = (s: AppStudent) => onChange(picked.has(s.id) ? value.filter((x) => x.id !== s.id) : [...value, { id: s.id, name: studentName(s) }]);
+  const full = value.length >= ANN_STUDENTS_MAX;
+  return (
+    <div className="stack xstudents">
+      {value.length > 0 && (
+        <div className="chips-row" aria-label={a.x.pickedN(value.length)}>
+          {value.map((s) => (
+            <span key={s.id} className="chip chip-on xchip">
+              {s.name}
+              <button type="button" aria-label={a.x.removeStudent(s.name)} onClick={() => onChange(value.filter((x) => x.id !== s.id))}><X size={13} /></button>
+            </span>
+          ))}
+        </div>
+      )}
+      <label className="xsearch">
+        <Search size={15} aria-hidden />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={a.x.searchStudents} aria-label={a.x.searchStudents} autoFocus />
+      </label>
+      {q && found.isLoading && <Skeleton lines={2} />}
+      {q && found.error && <AppError error={found.error} onRetry={() => found.refetch()} />}
+      {q && found.data && (found.data.items.length === 0
+        ? <p className="muted small">{a.x.noStudentsFound}</p>
+        : (
+          <ul className="xlist xpick-list">
+            {found.data.items.map((s) => {
+              const on = picked.has(s.id);
+              const g = groups.find((x) => x.id === s.group);
+              return (
+                <li key={s.id}>
+                  <button type="button" className={`xpick-row ${on ? 'on' : ''}`} aria-pressed={on} disabled={!on && full} onClick={() => toggle(s)}>
+                    <Avatar name={studentName(s)} size={28} />
+                    <span className="xrow-text">
+                      <span className="xrow-name">{studentName(s)}</span>
+                      <span className="xrow-sub">{[g?.name, s.phone || s.email].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    {on ? <Check size={16} className="xpick-check" /> : <Plus size={16} className="muted" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ))}
+      {!q && value.length === 0 && <p className="muted small">{a.x.searchStudentsHint}</p>}
+      {full && <p className="muted small">{a.x.tooManyStudents(ANN_STUDENTS_MAX)}</p>}
+    </div>
+  );
+}
 
 /** A push notification in three steps: what it says (with the phone's lock-screen preview), who gets it, then a
  *  last look before it goes out, because it can't be taken back. */
@@ -557,15 +632,25 @@ function Composer({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(1);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [audience, setAudience] = useState<Audience>('all');
   const [groupIds, setGroupIds] = useState<string[]>([]);
+  const [students, setStudents] = useState<PickedStudent[]>([]);
   const [route, setRoute] = useState('');
-  const who = groupIds.length ? groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents;
+  const who = audience === 'groups' ? groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ')
+    : audience === 'students' ? namesShort(students.map((s) => s.name))
+      : a.x.allStudents;
   const send = useMutation({
-    mutationFn: () => api.post<AppAnnouncement>('/api/app/announcements', { title, body, groupIds, route }),
+    mutationFn: () => api.post<AppAnnouncement>('/api/app/announcements', {
+      title, body, route,
+      groupIds: audience === 'groups' ? groupIds : [],
+      studentIds: audience === 'students' ? students.map((s) => s.id) : [],
+    }),
     onSuccess: (x) => { toast(a.sentTo(x.recipients)); qc.invalidateQueries({ queryKey: ['app', 'announcements'] }); onClose(); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
   const ready = !!title.trim() && !!body.trim();
+  const whoReady = audience === 'all' || (audience === 'groups' ? groupIds.length > 0 : students.length > 0);
+  const canGo = (n: number) => n <= 1 || (ready && (n <= 2 || whoReady));
   const steps = [a.x.stepWhat, a.x.stepWho, a.x.stepCheck];
   const preview = (
     <div className="xlock" aria-label={a.x.lockPreview}>
@@ -581,13 +666,13 @@ function Composer({ onClose }: { onClose: () => void }) {
       footer={<>
         {step > 1 ? <button className="btn" onClick={() => setStep(step - 1)}><ArrowLeft size={15} /> {a.x.back}</button> : <button className="btn" onClick={onClose}>{a.cancel}</button>}
         {step < 3
-          ? <button className="btn btn-primary" disabled={step === 1 && !ready} onClick={() => setStep(step + 1)}>{a.x.next} <ArrowRight size={15} /></button>
-          : <button className="btn btn-primary" disabled={!ready || send.isPending} onClick={() => send.mutate()}><Send size={15} /> {a.x.sendNow(who)}</button>}
+          ? <button className="btn btn-primary" disabled={!canGo(step + 1)} onClick={() => setStep(step + 1)}>{a.x.next} <ArrowRight size={15} /></button>
+          : <button className="btn btn-primary" disabled={!canGo(3) || send.isPending} onClick={() => send.mutate()}><Send size={15} /> {a.x.sendNow(who)}</button>}
       </>}>
       <ol className="xsteps">
         {steps.map((s, i) => (
           <li key={s} className={i + 1 === step ? 'on' : i + 1 < step ? 'done' : ''}>
-            <button type="button" disabled={i + 1 > step && !ready} onClick={() => setStep(i + 1)}>
+            <button type="button" disabled={i + 1 > step && !canGo(i + 1)} onClick={() => setStep(i + 1)}>
               <span className="xstep-n">{i + 1 < step ? <Check size={13} /> : i + 1}</span> {s}
             </button>
           </li>
@@ -605,7 +690,16 @@ function Composer({ onClose }: { onClose: () => void }) {
           )}
           {step === 2 && (
             <>
-              <div className="form-row"><span className="form-label">{a.sendTo}</span><GroupPicker value={groupIds} onChange={setGroupIds} /></div>
+              <div className="form-row"><span className="form-label">{a.sendTo}</span>
+                <Segmented value={audience} onChange={setAudience} options={[
+                  { value: 'all', label: <><Users size={15} /> {a.x.allStudents}</> },
+                  { value: 'groups', label: <><Boxes size={15} /> {a.x.byGroup}</> },
+                  { value: 'students', label: <><GraduationCap size={15} /> {a.x.pickStudents}</> },
+                ]} />
+              </div>
+              {audience === 'all' && <p className="muted small">{a.x.allStudentsHint}</p>}
+              {audience === 'groups' && <GroupPicker value={groupIds} onChange={setGroupIds} noAll />}
+              {audience === 'students' && <StudentPicker value={students} onChange={setStudents} />}
               <label className="form-row narrow"><span className="form-label">{a.opens}</span>
                 <select value={route} onChange={(e) => setRoute(e.target.value)}>
                   {Object.entries(a.routes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -616,7 +710,8 @@ function Composer({ onClose }: { onClose: () => void }) {
           {step === 3 && (
             <>
               <dl className="xkv xkv-big">
-                <dt>{a.sendTo}</dt><dd><b>{who}</b></dd>
+                <dt>{a.sendTo}</dt><dd><b>{audience === 'students' ? students.map((s) => s.name).join(', ') : who}</b>
+                  {audience === 'students' && <span className="muted"> · {a.recipients(students.length)}</span>}</dd>
                 <dt>{a.opens}</dt><dd>{a.routes[route] || route}</dd>
               </dl>
               <Callout tone="warning" icon={<BellRing size={18} />} title={a.x.cantUndo}>{a.sendConfirm(who)}</Callout>
@@ -636,7 +731,8 @@ function Announcements() {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const list = useQuery({ queryKey: ['app', 'announcements'], queryFn: () => api.get<Page<AppAnnouncement>>('/api/app/announcements') });
-  const names = (ids: string[]) => (ids.length ? ids.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents);
+  const names = (x: AppAnnouncement) => (x.students?.length ? namesShort(x.students.map((s) => s.name))
+    : x.groupIds.length ? x.groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents);
   const items = list.data?.items || [];
   const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
   const t0 = startOfDay.getTime();
@@ -665,7 +761,7 @@ function Announcements() {
                       <span className="xrow-name">{x.title}</span>
                       <span className={expanded === x.id ? 'xann-body' : 'xpost-summary'}>{x.body}</span>
                       <span className="xrow-sub">
-                        <span className="xtag"><Users size={12} /> {names(x.groupIds)}</span>
+                        <span className="xtag" title={x.students?.length ? x.students.map((s) => s.name).join(', ') : undefined}>{x.students?.length ? <GraduationCap size={12} /> : <Users size={12} />} {names(x)}</span>
                         {x.data?.route ? <span className="xtag">{a.x.opensIn(a.routes[x.data.route] || x.data.route)}</span> : null}
                         {x.recipients > 0 && <span className="xtag">{a.opened(x.read, x.recipients)}</span>}
                         <span>{shortDate(x.createdAt, lang)}</span>
