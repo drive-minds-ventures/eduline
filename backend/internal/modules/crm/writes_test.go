@@ -227,7 +227,20 @@ func TestOnlyAccountingConfirmsFee(t *testing.T) {
 		t.Fatalf("an accountant confirmed their own student's fee: %d", r.Code)
 	}
 	_, _, acc := e.staff(t, auth.RoleConsultant, "accountant", "acc_kr")
-	decode[map[string]any](t, e.do(t, "POST", paid, acc, map[string]any{"date": "2026-12-09"}), 200)
+	if r := e.do(t, "POST", paid, acc, map[string]any{"date": "2026-12-09", "method": "wire"}); r.Code != 400 {
+		t.Fatalf("an unknown payment method was taken: %d", r.Code)
+	}
+	decode[map[string]any](t, e.do(t, "POST", paid, acc, map[string]any{"date": "2026-12-09", "amount": 1500000, "method": "bank", "reference": "KB 0412"}), 200)
+	// The money received is recorded for the cash report.
+	var amount float64
+	var on, method, ref string
+	if err := e.Pool.QueryRow(t.Context(), `select amount::float8, paid_on::text, method, reference from app.fin_payments
+		where bitrix_deal_id = $1 and direction = 'in' and kind = 'fee'`, deal.ID).Scan(&amount, &on, &method, &ref); err != nil {
+		t.Fatalf("fee payment: %v", err)
+	}
+	if amount != 1500000 || on != "2026-12-09" || method != "bank" || ref != "KB 0412" {
+		t.Fatalf("fee payment = %v %s %s %s", amount, on, method, ref)
+	}
 	if c := e.card(t, admin, 2, deal.ID); c.StageID != "C9:WON" {
 		t.Fatalf("after accounting confirmed: %s", c.StageID)
 	}

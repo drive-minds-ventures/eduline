@@ -11,7 +11,7 @@ import { CheckCircle2, ClipboardCheck, FileSpreadsheet, HandCoins, Plus, Wallet,
 import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useFin, catLabel } from '../financeText';
-import { F, fmt, useFinMe, useInbox, branchCurrency, type BudgetAction, type BudgetRequest, type Branch, type Currency, type FinMe } from '../finance';
+import { F, PAY_METHODS, fmt, useFinMe, useInbox, branchCurrency, type BudgetAction, type BudgetRequest, type Branch, type Currency, type FinMe } from '../finance';
 import { useT } from '../i18n';
 import { TEAMS } from '../../shared/teams';
 import { PayrollTab } from './FinancePayroll';
@@ -187,6 +187,8 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const [note, setNote] = useState('');
   const [paidAmount, setPaidAmount] = useState('');
   const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
+  const [method, setMethod] = useState('bank');
+  const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const b = q.data;
@@ -194,7 +196,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
     setBusy(true); setErr(null);
     try {
       const body: Record<string, unknown> = { note };
-      if (action === 'pay') { if (paidAmount) body.paidAmount = Number(paidAmount); body.paidOn = paidOn; }
+      if (action === 'pay') { if (paidAmount) body.paidAmount = Number(paidAmount); body.paidOn = paidOn; body.method = method; body.reference = reference; }
       await api.post(`${F}/budget/${id}/${action}`, body);
       toast(f.done);
       qc.invalidateQueries({ queryKey: ['fin'] });
@@ -231,6 +233,9 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
                 <div className="form-grid">
                   <label className="form-row"><span className="form-label">{f.paidAmount}</span><input type="number" min={0} value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} /></label>
                   <label className="form-row"><span className="form-label">{f.paidOn}</span><input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></label>
+                  <label className="form-row"><span className="form-label">{f.payMethod}</span>
+                    <select value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.filter(Boolean).map((m) => <option key={m} value={m}>{f.pm[m]}</option>)}</select></label>
+                  <label className="form-row"><span className="form-label">{f.payRef}</span><input value={reference} onChange={(e) => setReference(e.target.value)} /></label>
                 </div>
               )}
               <label className="form-row"><span className="form-label">{acting === 'reject' ? f.rejectReason : f.note}</span>

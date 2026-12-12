@@ -300,6 +300,8 @@ func (m *Module) budgetAction(w http.ResponseWriter, r *http.Request) error {
 		Note       string   `json:"note"`
 		PaidAmount *float64 `json:"paidAmount"`
 		PaidOn     string   `json:"paidOn"`
+		Method     string   `json:"method"`
+		Reference  string   `json:"reference"`
 	}
 	if r.ContentLength > 0 {
 		if err := httpx.Decode(r, &in); err != nil {
@@ -327,6 +329,14 @@ func (m *Module) budgetAction(w http.ResponseWriter, r *http.Request) error {
 				on = in.PaidOn
 			}
 			if _, err := tx.Exec(ctx, `update app.fin_budget_requests set paid_amount = $2, paid_on = $3::date where id = $1`, id, paid, on); err != nil {
+				return err
+			}
+			desc := b.Title
+			if b.Vendor != "" {
+				desc += " — " + b.Vendor
+			}
+			if _, err := recordPayment(r, tx, a.AccountID, paymentIn{Branch: b.Branch, Direction: "out", Kind: "budget", Amount: paid, Currency: b.Currency,
+				PaidOn: on, Method: in.Method, Reference: in.Reference, Description: desc, Note: note}, &id, nil); err != nil {
 				return err
 			}
 		}

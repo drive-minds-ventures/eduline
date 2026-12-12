@@ -109,6 +109,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/ledger", httpx.H(m.addLedger))
 		r.With(write).Post("/ledger/{id}/void", httpx.H(m.voidLedger))
 
+		r.Get("/payments", httpx.H(m.listPayments))
+		r.With(write).Post("/payments", httpx.H(m.addPayment))
+		r.With(write).Post("/payments/{id}/void", httpx.H(m.voidPayment))
+
 		r.Get("/reports/income-expense", httpx.H(m.incomeExpense))
 	})
 }

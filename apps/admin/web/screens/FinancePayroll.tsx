@@ -7,7 +7,7 @@ import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useFin } from '../financeText';
 import {
-  EMPTY_SHEET, F, addMonths, fmt, monthOf, saveXlsx, useEmployees,
+  EMPTY_SHEET, F, PAY_METHODS, addMonths, fmt, monthOf, saveXlsx, useEmployees,
   type Branch, type FinMe, type PayLine, type RunAnswer, type Timesheet,
 } from '../finance';
 import { TEAMS } from '../../shared/teams';
@@ -42,6 +42,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const [reopening, setReopening] = useState(false);
+  const [paying, setPaying] = useState(false);
   const key = ['fin', 'run', branch, month];
   const q = useQuery({ queryKey: key, queryFn: () => api.get<RunAnswer>(`${F}/payroll/${branch}/${month}`) });
   const data = q.data;
@@ -50,10 +51,10 @@ export function PayrollTab({ me }: { me: FinMe }) {
   const day = (s: string | null) => (s ? new Date(s).toLocaleDateString() : '');
   const stepIndex = !run || run.status === 'none' ? 0 : run.status === 'draft' ? 2 : run.status === 'approved' ? 3 : 4;
 
-  const step = async (action: 'calculate' | 'approve' | 'paid' | 'reopen', note?: string) => {
+  const step = async (action: 'calculate' | 'approve' | 'paid' | 'reopen', note?: string, extra?: Record<string, string>) => {
     setBusy(true); setErr(null);
     try {
-      const res = await api.post<RunAnswer>(`${F}/payroll/${branch}/${month}/${action}`, note ? { note } : {});
+      const res = await api.post<RunAnswer>(`${F}/payroll/${branch}/${month}/${action}`, { ...(note ? { note } : {}), ...extra });
       qc.setQueryData(key, res);
       qc.invalidateQueries({ queryKey: ['fin', 'inbox'] });
       toast(f.done);
@@ -94,7 +95,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
             {data.can.calculate && <button className="btn" onClick={() => setHours(true)}><Clock size={16} />{f.enterHours}</button>}
             {data.can.calculate && <button className="btn btn-primary" disabled={busy} onClick={() => step('calculate')}><Calculator size={16} />{run.status === 'none' ? f.calculate : f.recalculate}</button>}
             {data.can.approve && <button className="btn btn-primary btn-lg" disabled={busy} onClick={() => step('approve')}><CheckCircle2 size={18} />{f.approvePayroll}</button>}
-            {data.can.paid && <button className="btn btn-primary" disabled={busy} onClick={() => step('paid')}><HandCoins size={16} />{f.markPaid}</button>}
+            {data.can.paid && <button className="btn btn-primary" disabled={busy} onClick={() => setPaying(true)}><HandCoins size={16} />{f.markPaid}</button>}
             {data.can.reopen && advanced && <button className="btn btn-ghost" onClick={() => setReopening(true)}><RotateCcw size={16} />{f.reopen}</button>}
             <span className="grow" />
             <span className="muted small">
@@ -151,12 +152,33 @@ export function PayrollTab({ me }: { me: FinMe }) {
       )}
       {hours && <HoursModal branch={branch} month={month} onClose={() => setHours(false)} />}
       {line && data && <LineModal line={line} contracts={data.contracts} onClose={() => setLine(null)} />}
+      {paying && run && <PaidModal net={run.totals.map((t) => fmt(t.net, t.currency)).join(' · ')} onClose={() => setPaying(false)}
+        onPaid={(x) => { setPaying(false); step('paid', undefined, x); }} />}
       {reopening && <ReopenModal onClose={() => setReopening(false)} onReopen={(note) => { setReopening(false); step('reopen', note); }} />}
     </div>
   );
 }
 
 const dedNames = (lines: PayLine[]) => [...new Set(lines.flatMap((l) => l.deductions.map((d) => d.name)))];
+
+/** Mark paid: the day and how, so the payroll's line in the cash report can be ticked off against the bank. */
+function PaidModal({ net, onClose, onPaid }: { net: string; onClose: () => void; onPaid: (x: Record<string, string>) => void }) {
+  const f = useFin();
+  const [x, setX] = useState({ paidOn: new Date().toISOString().slice(0, 10), method: 'bank', reference: '' });
+  return (
+    <Modal title={f.markPaid} onClose={onClose} size="sm" footer={<><button className="btn" onClick={onClose}>{f.cancel}</button>
+      <button className="btn btn-primary" disabled={!x.paidOn} onClick={() => onPaid(x)}>{f.markPaid}</button></>}>
+      <div className="stack">
+        <p>{f.colNet}: <b className="tnum">{net}</b></p>
+        <label className="form-row"><span className="form-label">{f.paidOn}</span><input type="date" value={x.paidOn} onChange={(e) => setX({ ...x, paidOn: e.target.value })} /></label>
+        <label className="form-row"><span className="form-label">{f.payMethod}</span>
+          <select value={x.method} onChange={(e) => setX({ ...x, method: e.target.value })}>
+            {PAY_METHODS.filter(Boolean).map((m) => <option key={m} value={m}>{f.pm[m]}</option>)}</select></label>
+        <label className="form-row"><span className="form-label">{f.payRef}</span><input value={x.reference} onChange={(e) => setX({ ...x, reference: e.target.value })} /></label>
+      </div>
+    </Modal>
+  );
+}
 
 function ReopenModal({ onClose, onReopen }: { onClose: () => void; onReopen: (note: string) => void }) {
   const f = useFin();
