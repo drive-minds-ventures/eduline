@@ -3,17 +3,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Construction, ExternalLink, FileText, Paperclip, PlugZap, Send, Smartphone, X } from 'lucide-react';
-import { api, ApiError } from '../api';
+import { api, ApiError, qs } from '../api';
 import { goPath } from '../backend';
 import { useChatSocket } from '../useChatSocket';
 import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Avatar, Badge, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
-import type { AppAccess, AppLink, AppMessage, BitrixLinkStatus, Page } from '../../shared/appapi';
+import type { AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, Page } from '../../shared/appapi';
 
 export type AccessInfo = AppAccess & { configured: boolean; demo: boolean };
 export const useAppAccess = () => useQuery({ queryKey: ['app', 'access'], queryFn: () => api.get<AccessInfo>('/api/app/access'), staleTime: 10 * 60_000 });
+
+/** How many chats have messages this person hasn't read: the red count on the sidebar's Апп and the Чат tab.
+ *  Under ['app', 'convs'], so a new message (useChatAlerts), a reply or opening a chat refreshes it at once; the
+ *  minute's poll is only the fallback. 100 means "99+". */
+export function useUnreadChats(enabled: boolean) {
+  const q = useQuery({
+    queryKey: ['app', 'convs', 'unread-count'], enabled, retry: false, refetchInterval: 60_000,
+    queryFn: () => api.get<Page<AppConversation>>(`/api/app/conversations?${qs({ unread: true, limit: 100 })}`),
+  });
+  return q.data?.items.length ?? 0;
+}
+
+/** "3", or "99+". */
+export const countLabel = (n: number) => (n > 99 ? '99+' : String(n));
 
 /** The app server's "not built yet" and "not connected" answers get a calm explanation instead of an error box. */
 export function AppError({ error, onRetry }: { error: unknown; onRetry?: () => void }) {

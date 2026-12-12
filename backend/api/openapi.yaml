@@ -69,6 +69,17 @@ components:
         read: { type: integer, description: Recipients who have opened it }
         sentBy: { type: [string, 'null'], description: The sender's display name }
         createdAt: { type: string, format: date-time }
+    StaffChatAlert:
+      type: object
+      required: [id, conversationId, studentId, studentName, bitrixDealId, body, createdAt]
+      properties:
+        id: { type: string, description: Unique per alert }
+        conversationId: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        bitrixDealId: { type: [integer, 'null'], format: int64 }
+        body: { type: string, description: 'The message, at most 120 characters' }
+        createdAt: { type: string, format: date-time }
     AnnouncementInput:
       type: object
       required: [title, body]
@@ -1537,6 +1548,28 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
       responses: { '204': { description: "done (also when it isn't mine; nothing changes)" }, '400': { description: bad id } }
+  /v1/chat:
+    get:
+      summary: The student's conversation and how many staff messages they haven't read (the chat tab's badge)
+      tags: [chat]
+      responses:
+        '200':
+          description: Conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, unread]
+                properties:
+                  id: { type: string, format: uuid }
+                  unread: { type: integer, description: Staff messages after the student's read marker }
+  /v1/chat/read:
+    post:
+      summary: Mark the student's chat read up to the newest message (the app calls it while the chat is on screen)
+      description: Fetching the newest page of /v1/chat/messages marks it read too.
+      tags: [chat]
+      responses:
+        '204': { description: Read }
   /v1/chat/messages:
     get:
       summary: My conversation's messages, newest first
@@ -1622,6 +1655,27 @@ paths:
                       id: { type: string, format: uuid }
                       bitrixStatus: { type: string, enum: [pending, matched, created, skipped, error] }
                       createdAt: { type: string, format: date-time }
+  /admin/v1/chat/alerts:
+    get:
+      summary: New student messages for the dashboard's desktop alerts (staff)
+      description: >-
+        Admins get every student's new messages except in chats they have open; everyone else gets the messages
+        sent to their own students while that chat wasn't open. Without `after` it returns no items, only the cursor
+        to poll with. No Bitrix24 calls, so it can be polled every few seconds.
+      tags: [chat]
+      parameters:
+        - { in: query, name: after, schema: { type: string }, description: The cursor from the previous call }
+      responses:
+        '200':
+          description: New messages, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, cursor]
+                properties:
+                  items: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/StaffChatAlert' } }
+                  cursor: { type: string }
   /admin/v1/chat/conversations:
     get:
       summary: List chat conversations visible to the authenticated staff member
