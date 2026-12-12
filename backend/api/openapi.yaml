@@ -994,7 +994,7 @@ components:
         paidAt: { type: [string, 'null'], format: date-time }
     FinRunAnswer:
       type: object
-      required: [run, names, lockedThrough, contracts, can]
+      required: [run, names, lockedThrough, contracts, changes, can]
       properties:
         run: { $ref: '#/components/schemas/FinRun' }
         names: { type: object, additionalProperties: { type: string } }
@@ -1005,6 +1005,20 @@ components:
             type: object
             required: [title, team, signedAt, cancelledAt]
             properties: { title: { type: string }, team: { type: string }, signedAt: { type: string, format: date-time }, cancelledAt: { type: [string, 'null'], format: date-time } }
+        changes:
+          type: array
+          description: pay rules, bonus plans and the month's quotas set since the branch's last approved payroll, newest first
+          items:
+            type: object
+            required: [kind, employeeId, employeeName, effectiveMonth, note, by, at]
+            properties:
+              kind: { type: string, enum: [payRule, bonusPlan, quota] }
+              employeeId: { type: string }
+              employeeName: { type: string }
+              effectiveMonth: { type: string }
+              note: { type: string }
+              by: { type: [string, 'null'] }
+              at: { type: string, format: date-time }
         can:
           type: object
           required: [calculate, approve, paid, reopen]

@@ -128,6 +128,11 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 		t.Fatalf("October line = bonus %v gross %v net %v", line["bonus"], line["gross"], line["net"])
 	}
 
+	// The approver sees the rule and plan set up before the first payroll.
+	if ch := oct["changes"].([]any); len(ch) != 2 || ch[0].(map[string]any)["by"] != acc.id {
+		t.Fatalf("October changes = %v", ch)
+	}
+
 	// Only the approver (the director, as nobody is named) approves; then the month is locked.
 	call(t, env, acc, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusForbidden)
 	call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusOK)
@@ -147,6 +152,10 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 	call(t, env, acc, "PUT", "/timesheets/2026-11", map[string]any{"rows": []map[string]any{{"employeeId": eid, "regularHours": 100}}}, http.StatusOK)
 	nov := call(t, env, acc, "POST", "/payroll/kr/2026-11/calculate", nil, http.StatusOK)
 	nl := nov["run"].(map[string]any)["lines"].([]any)[0].(map[string]any)
+	// November shows only what changed after October was approved: the new plan.
+	if ch := nov["changes"].([]any); len(ch) != 1 || ch[0].(map[string]any)["kind"] != "bonusPlan" || ch[0].(map[string]any)["effectiveMonth"] != "2026-11" {
+		t.Fatalf("November changes = %v", ch)
+	}
 	if nl["reversal"].(float64) != -100000 || nl["gross"].(float64) != 1000000-100000 {
 		t.Fatalf("November line = reversal %v gross %v reversals %v", nl["reversal"], nl["gross"], nl["reversals"])
 	}

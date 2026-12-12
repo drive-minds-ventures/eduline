@@ -104,6 +104,16 @@ export function PayrollTab({ me }: { me: FinMe }) {
           </div>
           {!!err && <ErrorBox error={err} />}
           {data.lockedThrough && advanced && <p className="muted small">{f.lockedNote(data.lockedThrough)}</p>}
+          {run.status === 'draft' && data.changes.length > 0 && (
+            <Callout tone="warning" title={f.changesTitle}>
+              <p>{f.changesHint}</p>
+              <ul className="fin-changes">
+                {data.changes.map((c, i) => (
+                  <li key={i}><b>{c.employeeName}</b>: {f.changeLine(f.changeKind[c.kind] || c.kind, c.effectiveMonth, name(c.by), day(c.at))}{c.note && <span className="muted"> · {c.note}</span>}</li>
+                ))}
+              </ul>
+            </Callout>
+          )}
 
           {run.status === 'none' ? <Card><EmptyState title={f.noRun}>{f.stepHint[0]}</EmptyState></Card> : run.lines.length === 0 ? (
             <Card><EmptyState title={f.noPeople} /></Card>

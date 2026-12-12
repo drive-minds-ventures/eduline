@@ -8845,6 +8845,18 @@ export interface components {
                     cancelledAt: string | null;
                 };
             };
+            /** @description pay rules, bonus plans and the month's quotas set since the branch's last approved payroll, newest first */
+            changes: {
+                /** @enum {string} */
+                kind: "payRule" | "bonusPlan" | "quota";
+                employeeId: string;
+                employeeName: string;
+                effectiveMonth: string;
+                note: string;
+                by: string | null;
+                /** Format: date-time */
+                at: string;
+            }[];
             can: {
                 calculate: boolean;
                 approve: boolean;
