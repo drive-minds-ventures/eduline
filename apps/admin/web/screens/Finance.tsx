@@ -196,7 +196,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
     setBusy(true); setErr(null);
     try {
       const body: Record<string, unknown> = { note };
-      if (action === 'pay') { if (paidAmount) body.paidAmount = Number(paidAmount); body.paidOn = paidOn || branchToday(b.branch); body.method = method; body.reference = reference; }
+      if (action === 'pay') { if (paidAmount) body.paidAmount = Number(paidAmount); body.paidOn = paidOn || (b ? branchToday(b.branch) : undefined); body.method = method; body.reference = reference; }
       await api.post(`${F}/budget/${id}/${action}`, body);
       toast(f.done);
       qc.invalidateQueries({ queryKey: ['fin'] });
