@@ -2703,14 +2703,14 @@ paths:
         '409': { description: month_locked }
   /admin/v1/finance/payroll/{branch}/{month}/approve:
     post:
-      summary: Approve and lock it (the branch's payroll approver; the director and admins when none is named)
+      summary: Approve and lock it (the branch's payroll approver; the director and admins when none is named; never whoever calculated it)
       tags: [admin, finance]
       parameters:
         - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
         - { name: month, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
-        '409': { description: wrong_status }
+        '409': { description: wrong_status or own_calculation }
   /admin/v1/finance/payroll/{branch}/{month}/paid:
     post:
       summary: Mark an approved payroll paid (the branch's accountant)
@@ -2766,7 +2766,7 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, paidAmount: { type: number }, paidOn: { type: string, format: date } } } } } }
       responses:
         '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/FinBudgetRequest' } } } }
-        '409': { description: not_allowed_now or changed }
+        '409': { description: not_allowed_now, changed or over_approved }
   /admin/v1/finance/ledger:
     get:
       summary: Hand-kept income and expenses

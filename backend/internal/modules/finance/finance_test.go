@@ -210,3 +210,53 @@ func TestSyncFromDemoPortal(t *testing.T) {
 		t.Fatalf("listed %d, added %v", len(list["contracts"].([]any)), res["added"])
 	}
 }
+
+// Nobody approves what they set up themselves: their own budget request, a payroll they calculated, or their own pay record.
+func TestDutiesAreSeparated(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	admin := seed(t, env, auth.RoleAdmin, "admin")
+	indra := seed(t, env, auth.RoleConsultant, "manager", "d2kr")
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	acc2 := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	director := seed(t, env, auth.RoleConsultant, "staff", "mgmt")
+
+	call(t, env, admin, "PUT", "/settings", map[string]any{"approvers": map[string]any{"budget": map[string]any{"kr": []string{indra.id}, "mn": []string{}}, "payroll": map[string]any{}}}, http.StatusOK)
+
+	// An admin's own budget request needs someone else to approve and pay it, and it can't be paid above what was approved.
+	b := call(t, env, admin, "POST", "/budget", map[string]any{"branch": "kr", "category": "event", "title": "Fair stand", "amount": 450000, "currency": "KRW", "neededBy": "2026-12-20"}, http.StatusCreated)
+	id := int(b["id"].(float64))
+	call(t, env, admin, "POST", fmt.Sprintf("/budget/%d/approve", id), nil, http.StatusConflict)
+	call(t, env, indra, "POST", fmt.Sprintf("/budget/%d/approve", id), nil, http.StatusOK)
+	if inbox := call(t, env, admin, "GET", "/inbox", nil, http.StatusOK); inbox["toPay"].(float64) != 0 {
+		t.Fatalf("admin's inbox counts their own request to pay: %v", inbox)
+	}
+	call(t, env, admin, "POST", fmt.Sprintf("/budget/%d/pay", id), nil, http.StatusConflict)
+	call(t, env, acc, "POST", fmt.Sprintf("/budget/%d/pay", id), map[string]any{"paidAmount": 460000}, http.StatusConflict)
+	call(t, env, acc, "POST", fmt.Sprintf("/budget/%d/pay", id), map[string]any{"paidAmount": 450000}, http.StatusOK)
+
+	// Whoever calculated a payroll can't approve it, even as an admin; the director (the approver by default) can.
+	call(t, env, admin, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusOK)
+	run := call(t, env, admin, "GET", "/payroll/kr/2026-10", nil, http.StatusOK)
+	if run["can"].(map[string]any)["approve"] != false {
+		t.Fatalf("the calculator is offered approve: %v", run["can"])
+	}
+	call(t, env, admin, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusConflict)
+	if inbox := call(t, env, director, "GET", "/inbox", nil, http.StatusOK); inbox["payrollToApprove"].(float64) != 1 {
+		t.Fatalf("director's inbox = %v", inbox)
+	}
+	call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusOK)
+
+	// An accountant can't set up or change their own pay record; a colleague can.
+	call(t, env, acc, "POST", "/employees", map[string]any{"name": "Me", "branch": "kr", "accountId": acc.id}, http.StatusForbidden)
+	mine := call(t, env, acc2, "POST", "/employees", map[string]any{"name": "Acc (Seoul)", "branch": "kr", "accountId": acc.id}, http.StatusCreated)["id"].(string)
+	rule := map[string]any{"effectiveMonth": "2026-11", "rule": map[string]any{"currency": "KRW", "hourlyWage": 12000}}
+	call(t, env, acc, "POST", "/employees/"+mine+"/pay-rules", rule, http.StatusForbidden)
+	call(t, env, acc, "PATCH", "/employees/"+mine, map[string]any{"position": "Head"}, http.StatusForbidden)
+	call(t, env, acc, "PUT", "/timesheets/2026-11", map[string]any{"rows": []map[string]any{{"employeeId": mine, "regularHours": 200}}}, http.StatusForbidden)
+	call(t, env, acc2, "POST", "/employees/"+mine+"/pay-rules", rule, http.StatusCreated)
+
+	// Nor can they link someone else's record to their own account.
+	other := call(t, env, acc, "POST", "/employees", map[string]any{"name": "Bat", "branch": "kr"}, http.StatusCreated)["id"].(string)
+	call(t, env, acc, "PATCH", "/employees/"+other, map[string]any{"accountId": acc.id}, http.StatusForbidden)
+}

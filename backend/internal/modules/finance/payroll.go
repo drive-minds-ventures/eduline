@@ -181,7 +181,7 @@ func (m *Module) writeRun(w http.ResponseWriter, r *http.Request, run *Run) erro
 	return httpx.OK(w, map[string]any{"run": run, "contracts": refs, "names": names, "lockedThrough": lockedMonth,
 		"can": map[string]bool{
 			"calculate": !a.ReadOnly && a.keepsBooks(run.Branch) && (run.Status == "none" || run.Status == "draft"),
-			"approve":   !a.ReadOnly && slices.Contains(a.PayrollApprover, run.Branch) && run.Status == "draft",
+			"approve":   !a.ReadOnly && slices.Contains(a.PayrollApprover, run.Branch) && run.Status == "draft" && !calculatedBy(run, a),
 			"paid":      !a.ReadOnly && a.keepsBooks(run.Branch) && run.Status == "approved",
 			"reopen":    !a.ReadOnly && a.Admin && run.Status == "approved",
 		}})
@@ -401,6 +401,11 @@ func (m *Module) reopenRun(w http.ResponseWriter, r *http.Request) error {
 	return m.step(w, r, "reopen")
 }
 
+// calculatedBy: a worked out this run, so a may not also approve it (a recalculation by someone else frees it).
+func calculatedBy(run *Run, a access) bool {
+	return run.CalculatedBy != nil && *run.CalculatedBy == a.AccountID
+}
+
 func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) error {
 	a := accessFrom(r.Context())
 	ctx := r.Context()
@@ -413,7 +418,8 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 	switch action {
 	case "approve":
 		allowed, from = slices.Contains(a.PayrollApprover, branch), "draft"
-		sql = `update app.fin_payroll_runs set status = 'approved', approved_by = $3, approved_at = now() where branch = $1 and month = $2 and status = 'draft'`
+		sql = `update app.fin_payroll_runs set status = 'approved', approved_by = $3, approved_at = now()
+			where branch = $1 and month = $2 and status = 'draft' and calculated_by is distinct from $3`
 	case "paid":
 		allowed, from = a.keepsBooks(branch), "approved"
 		sql = `update app.fin_payroll_runs set status = 'paid', paid_by = $3, paid_at = now() where branch = $1 and month = $2 and status = 'approved'`
@@ -423,6 +429,15 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 	}
 	if !allowed {
 		return httpx.ErrForbidden
+	}
+	if action == "approve" {
+		run, err := m.run(ctx, branch, month)
+		if err != nil {
+			return err
+		}
+		if run != nil && calculatedBy(run, a) {
+			return conflict("own_calculation", "Someone other than the person who calculated this payroll has to approve it.")
+		}
 	}
 	var note struct {
 		Note string `json:"note"`
