@@ -249,7 +249,7 @@ func (m *Module) incomeExpense(w http.ResponseWriter, r *http.Request) error {
 
 	// Cancellations: the contract's income taken back on the day it was cancelled, so a period's income is what
 	// stayed sold. The signing row above stays as it was, since a closed month's figures shouldn't change.
-	cancelled, err := m.contracts(ctx, `c.cancelled_at >= $1 and c.cancelled_at < $2 and c.amount > 0`, from.AddDate(0, 0, -1), end)
+	cancelled, err := m.contracts(ctx, `c.cancelled_at >= $1 and c.cancelled_at < $2 and c.amount > 0 and not c.fee_pending`, from.AddDate(0, 0, -1), end)
 	if err != nil {
 		return err
 	}
