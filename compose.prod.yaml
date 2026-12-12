@@ -1,0 +1,130 @@
+# Production: the API and Postgres on one server, behind Caddy with HTTPS on two addresses.
+# Stands alone: it doesn't extend compose.yaml (that one is for development: open ports, dev secrets).
+#   https://<API_DOMAIN>/v1/…, /webhooks/…, /docs     the API (the mobile app, Bitrix24's outbound events)
+#   https://<STAFF_DOMAIN>/                          the staff dashboard (the API serves it at /admin)
+#   https://<STUDENT_DOMAIN>/                        the student app's web export (talks to API_DOMAIN)
+# The landing page (eduline.mn) is hosted elsewhere.
+# Files go to the object storage in S3_* (the API hands out signed links to it); nothing is stored here
+# except Postgres, which deploy/prod/backup.sh dumps every night.
+#
+# Only Caddy is reachable from outside (80, 443). The API and Postgres have no published ports: use
+#   docker compose exec db psql -U eduline eduline
+#   docker compose logs -f backend
+# Deploys are by hand: deploy/prod/deploy.sh (deploy/prod/README.md). Put every variable below in ./.env
+# (chmod 600, never committed: deploy/prod/env.example lists them). A missing one stops `up` with its name.
+name: eduline
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 20m, max-file: "5" } # Docker keeps logs forever otherwise
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: prod # refuses BITRIX_DEMO, turns off password sign-in for staff, demo seeding and dev tools
+      ADDR: ":8080"
+      # Only used for the Bitrix24 sign-in's return address: staff sign in on the dashboard's address, so the
+      # session cookies are set there.
+      PUBLIC_URL: https://${STAFF_DOMAIN:?set STAFF_DOMAIN in .env}
+      # The dashboard calls its own address; the student web app calls API_DOMAIN from another one.
+      CORS_ORIGINS: https://${STAFF_DOMAIN},https://${STUDENT_DOMAIN:?set STUDENT_DOMAIN in .env}
+      DATABASE_URL: postgres://eduline:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (openssl rand -hex 24)}@db:5432/eduline?sslmode=disable
+      MIGRATE_ON_START: "true" # one instance: migrations run before it serves
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?set AUTH_JWT_SECRET in .env (openssl rand -hex 32)}
+      # Bitrix24: the webhook for reads (and writes when enabled; robots fire on them), the outbound events'
+      # token, and the local application staff sign in with (redirect: https://<STAFF_DOMAIN>/v1/auth/staff/bitrix/callback).
+      BITRIX_WEBHOOK_URL: ${BITRIX_WEBHOOK_URL:?set BITRIX_WEBHOOK_URL in .env}
+      BITRIX_APP_TOKEN: ${BITRIX_APP_TOKEN:-}
+      BITRIX_WRITE_ENABLED: ${BITRIX_WRITE_ENABLED:-false}
+      BITRIX_PORTAL_URL: ${BITRIX_PORTAL_URL:-https://eduline.bitrix24.com}
+      BITRIX_CLIENT_ID: ${BITRIX_CLIENT_ID:?set BITRIX_CLIENT_ID in .env (staff sign in with Bitrix24 in production)}
+      BITRIX_CLIENT_SECRET: ${BITRIX_CLIENT_SECRET:?set BITRIX_CLIENT_SECRET in .env}
+      CRM_TOKEN_KEY: ${CRM_TOKEN_KEY:?set CRM_TOKEN_KEY in .env (openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')}
+      BITRIX_RATE_PER_SEC: ${BITRIX_RATE_PER_SEC:-2}
+      # Object storage (S3-compatible). S3_ENDPOINT is host[:port], no https://.
+      S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT in .env (host[:port] of the object storage)}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:?set S3_REGION in .env}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+      S3_USE_SSL: ${S3_USE_SSL:-true}
+      PUSH_DRIVER: expo
+      EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+      MAIL_DRIVER: ${MAIL_DRIVER:-log}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@eduline.mn}
+      CHAT_SERVICE_EMAIL: ${CHAT_SERVICE_EMAIL:-}
+      CHAT_RETENTION_DAYS: ${CHAT_RETENTION_DAYS:-0}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SEED_DEMO: "false"
+      DEV_TOOLS_ENABLED: "false"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    logging: *logging
+    shm_size: 256mb
+    environment:
+      POSTGRES_DB: eduline
+      POSTGRES_USER: eduline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eduline -d eduline"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+  # Caddy: HTTPS for every address (certificates from Let's Encrypt, renewed by itself), in front of the API, and
+  # the student app's web export (built into the image; the API address is baked in at build time).
+  web:
+    build:
+      context: .
+      dockerfile: deploy/pi/web.Dockerfile
+      args:
+        EXPO_PUBLIC_API_URL: https://${API_DOMAIN:?set API_DOMAIN in .env}
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      STAFF_DOMAIN: ${STAFF_DOMAIN}
+      STUDENT_DOMAIN: ${STUDENT_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env (Let's Encrypt writes here when a certificate is about to expire)}
+    volumes:
+      - ./deploy/prod/Caddyfile:/etc/caddy/Caddyfile:ro # replaces the Pi's one inside the image
+      - caddy_data:/data # certificates: keep, or Let's Encrypt's rate limit bites on every rebuild
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
