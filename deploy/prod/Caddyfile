@@ -30,7 +30,19 @@
 
 {$STAFF_DOMAIN} {
 	import common
-	header X-Frame-Options DENY
+	# The Bitrix24 local application's "initial installation path": Bitrix24 opens it in a frame (by POST) once,
+	# when the app is installed. Staff only sign in through it (handler path /v1/auth/staff/bitrix/callback), so
+	# this page just tells Bitrix24 the installation is finished.
+	@install path /bitrix/install
+	handle @install {
+		header Content-Type "text/html; charset=utf-8"
+		respond `<!doctype html><meta charset="utf-8"><title>Eduline</title>
+<script src="https://api.bitrix24.com/api/v1/"></script>
+<p>Eduline staff sign-in is installed. You can close this.</p>
+<script>BX24.init(function () { BX24.installFinish(); });</script>` 200
+	}
+	@notInstall not path /bitrix/install
+	header @notInstall X-Frame-Options DENY
 	redir / /admin/ 308
 	reverse_proxy backend:8080
 }

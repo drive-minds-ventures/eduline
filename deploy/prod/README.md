@@ -30,7 +30,10 @@ Only ports 22, 80 and 443 are open. The API and Postgres have no published ports
 4. **Fill in `.env`:** `ACME_EMAIL`, Bitrix24 (`BITRIX_WEBHOOK_URL`, `BITRIX_APP_TOKEN`, `BITRIX_CLIENT_ID`/`SECRET`) and the
    object storage (`S3_*`). `env.example` explains each one.
 5. **Bitrix24:**
-   - The staff sign-in application's redirect URL is `https://staff.eduline.mn/v1/auth/staff/bitrix/callback`.
+   - The staff sign-in application: a server local application, "script only", scopes crm, user, task, lists.
+     Handler path `https://staff.eduline.mn/v1/auth/staff/bitrix/callback`, initial installation path
+     `https://staff.eduline.mn/bitrix/install`. Bitrix24 can only finish installing it once the server is up: open
+     the app in Bitrix24 again after the first deploy.
    - The outbound webhook goes to `https://api.eduline.mn/webhooks/bitrix`.
 6. **Object storage:** the bucket needs CORS for `https://staff.eduline.mn` and `https://student.eduline.mn` (PUT and
    GET), because the browsers upload straight to signed links. The phones don't need it.
