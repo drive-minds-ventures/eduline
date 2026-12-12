@@ -20,6 +20,53 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    Notification:
+      type: object
+      required: [id, source, title, body, data, read, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        source: { type: string, enum: [app, bitrix, admin, chat], description: 'admin: a staff announcement; chat: a consultant message' }
+        title: { type: string }
+        body: { type: string }
+        data:
+          $ref: '#/components/schemas/NotificationData'
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    NotificationData:
+      type: object
+      description: Sent with the push as well. The app opens route when tapped (its inbox when there is none or the app doesn't know it).
+      properties:
+        route: { type: string, example: /journey }
+        notificationId: { type: integer, format: int64, description: In the push only }
+        announcementId: { type: string, format: uuid }
+      additionalProperties: true
+    NotificationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+        nextCursor: { type: string, description: 'Pass as cursor for older items; empty on the last page' }
+    Announcement:
+      type: object
+      required: [id, title, body, groupIds, data, recipients, read, sentBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+        groupIds: { type: array, items: { type: string }, description: Empty means every student }
+        data: { type: object, properties: { route: { type: string } } }
+        recipients: { type: integer, description: Students it was sent to }
+        read: { type: integer, description: Recipients who have opened it }
+        sentBy: { type: [string, 'null'], description: The sender's display name }
+        createdAt: { type: string, format: date-time }
+    AnnouncementInput:
+      type: object
+      required: [title, body]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        body: { type: string, minLength: 1, maxLength: 1000 }
+        groupIds: { type: array, items: { type: string }, description: 'Empty or missing: every student' }
+        route: { type: string, description: 'A screen of the app (/journey, /chat); empty opens the inbox' }
     ChatMessage:
       type: object
       required: [id, conversationId, senderId, fromStudent, senderName, body, attachments, createdAt]
@@ -1011,7 +1058,7 @@ components:
           properties: { calculate: { type: boolean }, approve: { type: boolean }, paid: { type: boolean }, reopen: { type: boolean } }
     FinContract:
       type: object
-      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, note]
+      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note]
       properties:
         id: { type: integer, format: int64 }
         source: { type: string, enum: [bitrix, manual] }
@@ -1030,6 +1077,7 @@ components:
         cancelledAt: { type: [string, 'null'], format: date-time }
         cancelReason: { type: string }
         excluded: { type: boolean }
+        feePending: { type: boolean, description: at the success stage but the fee isn't paid yet; no bonus or income until it is }
         note: { type: string }
     FinBudgetRequest:
       type: object
@@ -1359,9 +1407,43 @@ paths:
         content:
           application/json:
             schema: { type: object, properties: { token: { type: string }, platform: { type: string, enum: [ios, android, web] } } }
-      responses: { '204': { description: saved } }
+      responses: { '204': { description: saved }, '400': { description: missing token or bad platform } }
+  /v1/devices/{token}:
+    delete:
+      summary: Forget a push token (sign-out on that phone)
+      tags: [notifications]
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses: { '204': { description: removed (or wasn't the caller's) } }
   /v1/notifications:
-    get: { summary: Inbox (cursor paginated), tags: [notifications], responses: { '200': { description: '{items, nextCursor}' } } }
+    get:
+      summary: My inbox, newest first
+      tags: [notifications]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        '200': { description: Inbox page, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationPage' } } } }
+  /v1/notifications/unread:
+    get:
+      summary: How many of my notifications are unread (the bell's dot)
+      tags: [notifications]
+      responses:
+        '200':
+          description: Count
+          content: { application/json: { schema: { type: object, required: [count], properties: { count: { type: integer } } } } }
+  /v1/notifications/read-all:
+    post:
+      summary: Mark every notification of mine read
+      tags: [notifications]
+      responses: { '204': { description: done } }
+  /v1/notifications/{id}/read:
+    post:
+      summary: Mark one of my notifications read
+      tags: [notifications]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+      responses: { '204': { description: "done (also when it isn't mine; nothing changes)" }, '400': { description: bad id } }
   /v1/chat/messages:
     get:
       summary: My conversation's messages, newest first
@@ -2463,6 +2545,32 @@ paths:
       tags: [admin, contracts]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses: { '204': { description: Voided }, '404': { description: Not signed } }
+  /admin/v1/announcements:
+    get:
+      summary: Announcements sent to students, newest first, with how many opened each (staff)
+      tags: [admin, notifications]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string } }
+      responses:
+        '200':
+          description: Announcements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Announcement' } }
+                  nextCursor: { type: string }
+    post:
+      summary: Send an announcement to every student of the groups (all students when none) as an inbox row and a push (editor, consultant)
+      tags: [admin, notifications]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AnnouncementInput' } } } }
+      responses:
+        '201': { description: Sent, content: { application/json: { schema: { $ref: '#/components/schemas/Announcement' } } } }
+        '400': { description: bad title, body or route, or unknown group }
+        '403': { description: viewers can't send }
   /admin/v1/posts:
     get:
       summary: Every post for the editor, most recently changed first (editor)
@@ -2673,7 +2781,7 @@ paths:
       summary: "Read Bitrix24: the consultant teams' deals at their success stage (signed, last 13 months), and the held ones now at a failure stage (cancelled; booked in the first open month)"
       tags: [admin, finance]
       responses:
-        '200': { description: What changed, content: { application/json: { schema: { type: object, required: [added, cancelled, restored, updated], properties: { added: { type: integer }, cancelled: { type: integer }, restored: { type: integer }, updated: { type: integer } } } } } }
+        '200': { description: What changed, content: { application/json: { schema: { type: object, required: [added, pending, paid, cancelled, restored, updated], properties: { added: { type: integer }, pending: { type: integer }, paid: { type: integer }, cancelled: { type: integer }, restored: { type: integer }, updated: { type: integer } } } } } }
         '502': { description: bitrix_unavailable }
   /admin/v1/finance/payroll:
     get:

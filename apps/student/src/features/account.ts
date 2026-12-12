@@ -2,6 +2,7 @@ import type { GuardianChild, Profile, Tokens } from '@eduline/api';
 
 import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
 import { demoChoice } from '@/data/mock/users';
+import { unregisterPush } from '@/features/notifications/notifications';
 import { api, ApiError } from '@/lib/api';
 import { hasSession, setTokens, signOut } from '@/lib/auth';
 
@@ -169,5 +170,6 @@ export async function signIn(email: string, password: string): Promise<SignInRes
 }
 
 export async function signOutStudent() {
+  await unregisterPush(); // while the session still lets us remove this phone
   await signOut();
 }

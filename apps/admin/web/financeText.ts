@@ -108,9 +108,9 @@ const mn = {
   versions: 'Хувилбарууд', from: 'эхлэх', by: 'хэн',
 
   // Contracts
-  sync: 'Bitrix24-өөс шинэчлэх', synced: (a: number, c: number) => `${a} шинэ гэрээ, ${c} цуцлалт`, lastSync: 'Сүүлд шинэчилсэн',
+  sync: 'Bitrix24-өөс шинэчлэх', synced: (a: number, c: number, p: number, d: number) => `${a} шинэ гэрээ, ${c} цуцлалт` + (p ? `, ${p} хураамж хүлээгдэж буй` : '') + (d ? `, ${d} хураамж төлөгдсөн` : ''), lastSync: 'Сүүлд шинэчилсэн',
   contractsSub: 'Bitrix24 дээр "БАТАЛГААЖСАН" болсон гэрээ тухайн сардаа, хариуцагч зөвлөхөд тооцогдоно. Дараа нь бүтэлгүй шат руу шилжвэл цуцалсан гэж тооцно.',
-  cSigned: 'Гэрээ', cCancelled: 'Цуцалсан', cCredited: 'Хэнд тооцох', cExcluded: 'Бонусаас хасах', cCancel: 'Цуцалсан гэж тэмдэглэх', cUncancel: 'Цуцлалтыг болих',
+  cSigned: 'Гэрээ', cCancelled: 'Цуцалсан', cCredited: 'Хэнд тооцох', cExcluded: 'Бонусаас хасах', cFeePending: 'Хураамж төлөгдөөгүй', cFeePendingHint: 'Хураамж төлөгдтөл бонус, орлогод тооцохгүй', cCancel: 'Цуцалсан гэж тэмдэглэх', cUncancel: 'Цуцлалтыг болих',
   cAdd: 'Гэрээ гараар нэмэх', cStudent: 'Сурагч', cSignedOn: 'Гэрээ хийсэн өдөр', cCancelOn: 'Цуцалсан өдөр', cReason: 'Шалтгаан', cNobody: 'Хэнд ч биш',
 
   // Ledger
@@ -209,9 +209,9 @@ const en: FinText = {
   tierUpTo: 'Up to % of quota', tierAbove: 'Everything above', tierAmount: 'Per student', addTier: 'Add a tier', addPart: 'Add a bonus part', removePart: 'Remove',
   example: (n) => `Example: ${n} students`, quotaFor: 'This month\'s quota', quotaHint: 'Leave empty to use the plan\'s quota.',
   versions: 'Versions', from: 'from', by: 'by',
-  sync: 'Refresh from Bitrix24', synced: (a, c) => `${a} new contracts, ${c} cancellations`, lastSync: 'Last refreshed',
+  sync: 'Refresh from Bitrix24', synced: (a, c, p, d) => `${a} new contracts, ${c} cancellations` + (p ? `, ${p} waiting for the fee` : '') + (d ? `, ${d} fees now paid` : ''), lastSync: 'Last refreshed',
   contractsSub: 'A deal that reaches "БАТАЛГААЖСАН" in Bitrix24 counts that month for its responsible consultant. If it later moves to a failure stage, it counts as cancelled.',
-  cSigned: 'Signed', cCancelled: 'Cancelled', cCredited: 'Credited to', cExcluded: 'Leave out of bonuses', cCancel: 'Mark as cancelled', cUncancel: 'Undo cancellation',
+  cSigned: 'Signed', cCancelled: 'Cancelled', cCredited: 'Credited to', cExcluded: 'Leave out of bonuses', cFeePending: 'Fee not paid', cFeePendingHint: 'Not counted for bonus or income until the fee is paid', cCancel: 'Mark as cancelled', cUncancel: 'Undo cancellation',
   cAdd: 'Add a contract by hand', cStudent: 'Student', cSignedOn: 'Signed on', cCancelOn: 'Cancelled on', cReason: 'Reason', cNobody: 'Nobody',
   lAdd: 'Add income or expense', lIncome: 'Income', lExpense: 'Expense', lVoid: 'Void', lVoided: 'Voided', lDate: 'Date', lDesc: 'Description',
   ledgerSub: 'Income and expenses that aren\'t a budget request, payroll or contract (rent, refunds, cash payments …).',

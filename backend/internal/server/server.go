@@ -48,8 +48,9 @@ type module interface {
 }
 
 type App struct {
-	Router http.Handler
-	Chat   *chat.Module
+	Router  http.Handler
+	Chat    *chat.Module
+	Finance *finance.Module // tests swap its Bitrix24 contract feed (SetFeed)
 }
 
 // New builds every module, registers their job handlers on d.Jobs, and returns the router.
@@ -147,7 +148,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		}
 	})
 
-	return &App{Router: r, Chat: chatMod}
+	return &App{Router: r, Chat: chatMod, Finance: fin}
 }
 
 // accounts has no admin routes of its own (staff read students through modules/staff).

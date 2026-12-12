@@ -27,7 +27,7 @@ import {
   type Step, type StepPrefs, type CustomMaterial,
 } from '../../shared/krflow';
 import { ADMISSIONS, admissionsProgress, type AdmissionsField } from '../../shared/admissions';
-import { canConfirmFee as mayConfirmFee, sensitiveGroupsFor } from '../../shared/perms';
+import { canConfirmFeeOn as mayConfirmFee, sensitiveGroupsFor } from '../../shared/perms';
 import { isEmpty, pipelineOf } from '../../shared/portal';
 import { isHiddenField } from '../../shared/fieldmeta';
 import { nice } from '../../shared/text';
@@ -300,7 +300,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
   const declined = !!r.values[F.CONFIRM_STATUS] && String(r.values[F.CONFIRM_STATUS]) === enumId(portal, 2, F.CONFIRM_STATUS, /цуцал/i);
   const confirmedAt = String(r.values[F.CONFIRMED_AT] || '').slice(0, 10);
   const amount = Number(r.values[F.AMOUNT]) || 0;
-  const canConfirmFee = mayConfirmFee(me.persona);
+  const canConfirmFee = mayConfirmFee(me.persona, r);
   const email = r.contact?.emails[0];
   const link = String(r.values[F.CONFIRM_LINK] || '');
   const file = String(r.values[F.CONTRACT_FILE] || '');

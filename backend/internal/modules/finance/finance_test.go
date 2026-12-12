@@ -1,11 +1,14 @@
 package finance_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/finance"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
@@ -218,7 +221,75 @@ func TestSyncFromDemoPortal(t *testing.T) {
 		t.Fatalf("a second sync added %v again", again["added"])
 	}
 	list := call(t, env, acc, "GET", "/contracts?from=2020-01-01&to=2100-01-01", nil, http.StatusOK)
-	if len(list["contracts"].([]any)) != int(res["added"].(float64)) {
-		t.Fatalf("listed %d, added %v", len(list["contracts"].([]any)), res["added"])
+	// Seoul deals the demo confirmed without a fee date are held (pending), but still listed.
+	if len(list["contracts"].([]any)) != int(res["added"].(float64)+res["pending"].(float64)) {
+		t.Fatalf("listed %d, added %v + pending %v", len(list["contracts"].([]any)), res["added"], res["pending"])
+	}
+}
+
+// fakeFeed stands in for Bitrix24: it answers with the deals the test sets, and keeps what sync asked about.
+type fakeFeed struct {
+	deals   []finance.DealSignal
+	pending []int64
+}
+
+func (f *fakeFeed) ContractDeals(_ context.Context, _ time.Time, _, pending []int64) ([]finance.DealSignal, error) {
+	f.pending = pending
+	return f.deals, nil
+}
+
+// A Seoul deal that went ahead before the student paid earns no bonus and isn't income until the fee date is filled;
+// then it counts from the fee date.
+func TestUnpaidFeeIsHeldUntilPaid(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	feed := &fakeFeed{}
+	env.App.Finance.SetFeed(feed)
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	kst, _ := time.LoadLocation("Asia/Seoul")
+	deal := finance.DealSignal{DealID: 9001, CategoryID: 9, Team: "d2kr", Title: "Unpaid student", AssignedTo: 77,
+		Amount: 1500000, Currency: "KRW", State: "deferred", At: time.Date(2026, 11, 5, 15, 0, 0, 0, kst)}
+	feed.deals = []finance.DealSignal{deal}
+
+	res := call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	if res["pending"].(float64) != 1 || res["added"].(float64) != 0 {
+		t.Fatalf("first sync: %v", res)
+	}
+	income := func(from, to string) float64 {
+		rep := call(t, env, acc, "GET", "/reports/income-expense?from="+from+"&to="+to+"&branch=kr", nil, http.StatusOK)
+		sum := 0.0
+		for _, r := range rep["rows"].([]any) {
+			if row := r.(map[string]any); row["source"] == "contract" {
+				sum += row["amount"].(float64)
+			}
+		}
+		return sum
+	}
+	if got := income("2026-11-01", "2026-12-31"); got != 0 {
+		t.Fatalf("unpaid fee counted as income: %v", got)
+	}
+	list := call(t, env, acc, "GET", "/contracts?from=2026-01-01&to=2027-01-01", nil, http.StatusOK)["contracts"].([]any)
+	if len(list) != 1 || list[0].(map[string]any)["feePending"] != true {
+		t.Fatalf("contract list: %v", list)
+	}
+
+	// The next sync asks Bitrix24 about the held deal; it's now paid on 3 Dec.
+	deal.State, deal.At = "signed", time.Date(2026, 12, 3, 12, 0, 0, 0, kst)
+	feed.deals = []finance.DealSignal{deal}
+	res = call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	if len(feed.pending) != 1 || feed.pending[0] != 9001 || res["paid"].(float64) != 1 {
+		t.Fatalf("second sync: %v (asked about %v)", res, feed.pending)
+	}
+	if got := income("2026-11-01", "2026-11-30"); got != 0 {
+		t.Fatalf("November income after payment: %v", got)
+	}
+	if got := income("2026-12-01", "2026-12-31"); got != 1500000 {
+		t.Fatalf("December income after payment: %v", got)
+	}
+
+	// Syncing again changes nothing.
+	res = call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	if res["paid"].(float64) != 0 || res["pending"].(float64) != 0 || res["added"].(float64) != 0 {
+		t.Fatalf("third sync: %v", res)
 	}
 }

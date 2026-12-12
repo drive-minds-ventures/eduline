@@ -2,7 +2,7 @@
   "expo": {
     "name": "Eduline",
     "slug": "frontend",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "eduline",
@@ -29,6 +29,12 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-notifications",
+        {
+          "color": "#17357F"
+        }
+      ],
       [
         "expo-splash-screen",
         {
