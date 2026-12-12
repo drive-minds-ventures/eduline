@@ -3,6 +3,7 @@ import type { GuardianChild, Profile, Tokens } from '@eduline/api';
 import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
 import { demoChoice } from '@/data/mock/users';
 import { unregisterPush } from '@/features/notifications/notifications';
+import { guardianErrorText } from '@/features/guardian/api';
 import { api, ApiError } from '@/lib/api';
 import { hasSession, setTokens, signOut } from '@/lib/auth';
 
@@ -165,6 +166,51 @@ export async function signIn(email: string, password: string): Promise<SignInRes
     }
     return { account };
   } catch (e) {
+    return { error: authMessage(e) };
+  }
+}
+
+/** Signs up or logs in an account intended to accept a guardian invite (no student profile required). */
+export async function authenticateForGuardian(
+  mode: 'signup' | 'login',
+  email: string,
+  password: string,
+): Promise<{ error?: string }> {
+  try {
+    const path = mode === 'signup' ? '/v1/auth/signup' : '/v1/auth/login';
+    const tokens = await api<Tokens>(path, {
+      method: 'POST',
+      auth: false,
+      body: { email: email.trim(), password },
+    });
+    await setTokens(tokens);
+    return {};
+  } catch (e) {
+    return { error: authMessage(e) };
+  }
+}
+
+/** Accepts a student's one-time invite code on the authenticated account and loads the guardian profile. */
+export async function acceptGuardianInviteAndLoad(
+  code: string,
+): Promise<{ guardian: Guardian; error?: undefined; resetAuth?: undefined } | { guardian?: undefined; error: string; resetAuth?: boolean }> {
+  try {
+    await api<GuardianChild>('/v1/guardian/accept', {
+      method: 'POST',
+      body: { code: code.trim() },
+    });
+    const account = await loadCurrentAccount();
+    if (!account?.guardian) {
+      return { error: 'Эцэг эхийн профайл ачаалж чадсангүй. Дахин нэвтэрнэ үү.' };
+    }
+    return { guardian: account.guardian };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const resetAuth = e.code === 'student_account' || e.code === 'staff_account';
+      if (resetAuth || e.code === 'invalid_code' || e.code === 'already_linked') {
+        return { error: guardianErrorText(e), resetAuth };
+      }
+    }
     return { error: authMessage(e) };
   }
 }

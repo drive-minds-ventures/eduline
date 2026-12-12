@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { LogOut, Repeat, Users } from "lucide-react-native";
 import { View } from "react-native";
 
@@ -33,6 +34,16 @@ export default function ProfileScreen() {
           </Text>
           <Tag label={theme.title} tone="success" />
         </View>
+      </Card>
+
+      <Card padding={0}>
+        <ListRow
+          icon={Users}
+          title="Эцэг эх, асран хамгаалагч"
+          subtitle="Урилгын код үүсгэж ирц, хичээлийн явцаа хуваалцах"
+          onPress={() => router.push("/guardians")}
+          divider={false}
+        />
       </Card>
 
       <View style={{ gap: 10 }}>

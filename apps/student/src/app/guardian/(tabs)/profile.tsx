@@ -1,25 +1,55 @@
-import { LogOut, Repeat, Users } from 'lucide-react-native';
+import { LogOut, Plus, Repeat, Users } from 'lucide-react-native';
+import { useState } from 'react';
 import { View } from 'react-native';
 
 import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import { DeleteAccountRow } from '@/features/DeleteAccountRow';
-import { relationLabel } from '@/features/guardian/api';
+import { acceptGuardianInvite, guardianErrorText, relationLabel } from '@/features/guardian/api';
 import { childName } from '@/features/guardian/components';
 import { useSession } from '@/state/session';
 import { groupThemes, palette } from '@/theme';
-import { Card, IconTile, ListRow, Screen, Tag, Text } from '@/ui';
+import { Button, Card, IconTile, InfoBanner, ListRow, Screen, Tag, Text, TextField } from '@/ui';
 
-/** Parent profile: who is signed in, their children, a demo-profile switcher (for testing; remove before the public release), sign out and account deletion. */
+/** Parent profile: who is signed in, linked children, link another child by code, demo switcher, sign out and account deletion. */
 export default function GuardianProfileScreen() {
   const guardian = useSession((s) => s.guardian);
+  const reloadGuardian = useSession((s) => s.reloadGuardian);
   const signInDemo = useSession((s) => s.signInDemo);
   const signInDemoGuardian = useSession((s) => s.signInDemoGuardian);
   const signOut = useSession((s) => s.signOut);
+
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [linkedMsg, setLinkedMsg] = useState<string | null>(null);
+
   if (!guardian) return null;
   const isDemo = guardian.email === demoGuardian.email;
 
+  const handleLinkChild = async () => {
+    if (busy) return;
+    const clean = code.replace(/[\s-]/g, '');
+    if (clean.length !== 8) {
+      setError('8 оронтой урилгын кодыг зөв оруулна уу (жишээ: ABCD-EFGH).');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setLinkedMsg(null);
+    try {
+      const child = await acceptGuardianInvite(code);
+      setCode('');
+      setLinkedMsg(`${childName(child)} амжилттай холбогдлоо.`);
+      await reloadGuardian();
+    } catch (e) {
+      setError(guardianErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <Screen inTabs>
+    <Screen inTabs keyboard>
       <Text variant="h1">Профайл</Text>
 
       <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -52,6 +82,37 @@ export default function GuardianProfileScreen() {
           </Card>
         </View>
       )}
+
+      <View style={{ gap: 10 }}>
+        <Text variant="kicker" color="textMuted">
+          Хүүхэд нэмж холбох
+        </Text>
+        <Card style={{ gap: 12 }}>
+          <Text variant="caption" color="textMuted">
+            Хүүхдийнхээ апп-аас авсан 8 оронтой урилгын кодыг оруулж холбоно уу.
+          </Text>
+          <TextField
+            label="Урилгын код"
+            placeholder="ABCD-EFGH"
+            autoCapitalize="characters"
+            autoCorrect={false}
+            value={code}
+            onChangeText={(t) => {
+              setCode(t);
+              setError(null);
+            }}
+            error={error ?? undefined}
+          />
+          {linkedMsg && <InfoBanner body={linkedMsg} tint={palette.greenSoft} fg={palette.greenText} />}
+          <Button
+            label="Хүүхэд холбох"
+            iconLeft={Plus}
+            loading={busy}
+            disabled={!code.trim()}
+            onPress={() => void handleLinkChild()}
+          />
+        </Card>
+      </View>
 
       <View style={{ gap: 10 }}>
         <Text variant="kicker" color="textMuted">

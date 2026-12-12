@@ -116,85 +116,100 @@ export function useTrainingCourse(courseId: string | null, externalTick = 0) {
   return { detail: data, loading, error, reload };
 }
 
-export function useTrainingAttendance(status: AttendanceStatusFilter) {
-  const [data, setData] = useState<TrainingAttendanceHistory | null>(null);
-  const [loading, setLoading] = useState(true);
+export function useTrainingAttendance(
+  status: AttendanceStatusFilter,
+  basePath: string | null = '/v1/training/me/attendance',
+) {
+  const [entry, setEntry] = useState<{ url: string; res: TrainingAttendanceHistory } | null>(null);
+  const [errState, setErrState] = useState<{ url: string; message: string } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const genRef = useRef(0);
 
   const buildUrl = useCallback(
     (cursor?: string) => {
+      if (!basePath) return null;
       const params = new URLSearchParams({ limit: '20' });
       if (status) params.set('status', status);
       if (cursor) params.set('cursor', cursor);
-      return `/v1/training/me/attendance?${params.toString()}`;
+      return `${basePath}?${params.toString()}`;
     },
-    [status],
+    [basePath, status],
   );
+
+  const activeUrl = buildUrl();
 
   useEffect(() => {
     const gen = ++genRef.current;
-    api<TrainingAttendanceHistory>(buildUrl())
+    if (!activeUrl) return;
+    api<TrainingAttendanceHistory>(activeUrl)
       .then((res) => {
         if (gen !== genRef.current) return;
-        setData(res);
-        setError(null);
+        setEntry({ url: activeUrl, res });
+        setErrState(null);
       })
       .catch((e) => {
         if (gen !== genRef.current) return;
-        setError(errorText(e));
+        setErrState({ url: activeUrl, message: errorText(e) });
       })
       .finally(() => {
         if (gen === genRef.current) {
-          setLoading(false);
           setLoadingMore(false);
-        }
-      });
-  }, [buildUrl]);
-
-  const refresh = useCallback(() => {
-    const gen = ++genRef.current;
-    setRefreshing(true);
-    setLoadingMore(false);
-    setError(null);
-    api<TrainingAttendanceHistory>(buildUrl())
-      .then((res) => {
-        if (gen !== genRef.current) return;
-        setData(res);
-      })
-      .catch((e) => {
-        if (gen !== genRef.current) return;
-        setError(errorText(e));
-      })
-      .finally(() => {
-        if (gen === genRef.current) {
-          setLoading(false);
           setRefreshing(false);
         }
       });
-  }, [buildUrl]);
+  }, [activeUrl]);
 
-  const nextCursor = data?.nextCursor;
-  const loadMore = useCallback(() => {
-    if (!nextCursor || loadingMore) return;
-    const gen = genRef.current;
-    setLoadingMore(true);
-    setError(null);
-    api<TrainingAttendanceHistory>(buildUrl(nextCursor))
+  const refresh = useCallback(() => {
+    if (!activeUrl) return;
+    const gen = ++genRef.current;
+    setRefreshing(true);
+    setLoadingMore(false);
+    setErrState(null);
+    api<TrainingAttendanceHistory>(activeUrl)
       .then((res) => {
         if (gen !== genRef.current) return;
-        setData((prev) => (prev ? { ...res, items: [...prev.items, ...res.items] } : res));
+        setEntry({ url: activeUrl, res });
       })
       .catch((e) => {
         if (gen !== genRef.current) return;
-        setError(errorText(e));
+        setErrState({ url: activeUrl, message: errorText(e) });
+      })
+      .finally(() => {
+        if (gen === genRef.current) {
+          setRefreshing(false);
+        }
+      });
+  }, [activeUrl]);
+
+  const data = activeUrl && entry?.url === activeUrl ? entry.res : null;
+  const error = activeUrl && errState?.url === activeUrl ? errState.message : null;
+  const loading = Boolean(activeUrl) && !data && !error;
+
+  const nextCursor = data?.nextCursor;
+  const loadMore = useCallback(() => {
+    const url = nextCursor ? buildUrl(nextCursor) : null;
+    if (!url || !activeUrl || loadingMore) return;
+    const gen = genRef.current;
+    setLoadingMore(true);
+    setErrState(null);
+    api<TrainingAttendanceHistory>(url)
+      .then((res) => {
+        if (gen !== genRef.current) return;
+        setEntry((prev) =>
+          prev && prev.url === activeUrl
+            ? { url: activeUrl, res: { ...res, items: [...prev.res.items, ...res.items] } }
+            : { url: activeUrl, res },
+        );
+      })
+      .catch((e) => {
+        if (gen !== genRef.current) return;
+        setErrState({ url: activeUrl, message: errorText(e) });
       })
       .finally(() => {
         if (gen === genRef.current) setLoadingMore(false);
       });
-  }, [buildUrl, nextCursor, loadingMore]);
+  }, [activeUrl, buildUrl, nextCursor, loadingMore]);
 
   return { data, loading, loadingMore, refreshing, error, refresh, loadMore };
 }

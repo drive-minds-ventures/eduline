@@ -8,13 +8,13 @@ import { cancelClassEnrollment, cancelPlacementAssessment, errorText } from '@/f
 import {
   AttendanceSummaryRow,
   CurriculumTrackerCard,
-  enrollmentStatusMeta,
+  EnrolledClassCard,
   SessionCard,
   TrainingEligibilityBanner,
   TrainingStatusCard,
 } from '@/features/training/components';
 import { palette } from '@/theme';
-import { Button, Card, InfoBanner, SectionHeader, Tag, Text } from '@/ui';
+import { Button, Card, InfoBanner, SectionHeader, Text } from '@/ui';
 
 export function TrainingDashboardView({
   data,
@@ -162,44 +162,14 @@ export function TrainingDashboardView({
           onAction={onOpenRegister}
         />
         {data.enrollments.length > 0 ? (
-          data.enrollments.map((en) => {
-            const badge = enrollmentStatusMeta[en.enrollmentStatus];
-            return (
-              <Card key={en.classId} style={{ gap: 8 }}>
-                <View style={styles.rowBetween}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text variant="title" color="primary">
-                      {en.courseTitle}
-                    </Text>
-                    <Text variant="caption" color="textMuted">
-                      {en.className}
-                    </Text>
-                  </View>
-                  <Tag label={badge.label} tone={badge.tone} size="sm" />
-                </View>
-                <View style={styles.tagRow}>
-                  {en.levelCode && <Tag label={en.levelCode} tone="info" size="sm" />}
-                  {en.scheduleType && <Tag label={en.scheduleType.label} tone="neutral" size="sm" />}
-                  {en.examResult === 'passed' && <Tag label="Шалгалт тэнцсэн" tone="success" size="sm" />}
-                  {en.examResult === 'failed' && <Tag label="Шалгалт тэнцээгүй" tone="danger" size="sm" />}
-                </View>
-                {en.teacherName && (
-                  <Text variant="caption" color="textMuted">
-                    Багш: {en.teacherName}
-                  </Text>
-                )}
-                {en.enrollmentStatus === 'pending' && (
-                  <Button
-                    label="Бүртгэлийн хүсэлт цуцлах"
-                    variant="outline"
-                    size="xs"
-                    loading={cancellingId === en.classId}
-                    onPress={() => void handleCancelEnrollment(en.classId)}
-                  />
-                )}
-              </Card>
-            );
-          })
+          data.enrollments.map((en) => (
+            <EnrolledClassCard
+              key={en.classId}
+              item={en}
+              cancelling={cancellingId === en.classId}
+              onCancel={(id) => void handleCancelEnrollment(id)}
+            />
+          ))
         ) : (
           <Card variant="dashed" style={{ gap: 10 }}>
             <Text variant="caption" color="textMuted">
@@ -226,6 +196,4 @@ export function TrainingDashboardView({
 const styles = StyleSheet.create({
   center: { paddingVertical: 48, alignItems: 'center' },
   section: { gap: 10 },
-  rowBetween: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

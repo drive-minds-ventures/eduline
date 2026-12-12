@@ -514,6 +514,53 @@ export function AttendanceRow({ item }: { item: AttendanceRecord }) {
   );
 }
 
+export function EnrolledClassCard({
+  item,
+  cancelling,
+  onCancel,
+}: {
+  item: EnrolledClass;
+  cancelling?: boolean;
+  onCancel?: (classId: string) => void;
+}) {
+  const badge = enrollmentStatusMeta[item.enrollmentStatus];
+  return (
+    <Card style={styles.enrollCard}>
+      <View style={styles.enrollHead}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="title" color="primary">
+            {item.courseTitle}
+          </Text>
+          <Text variant="caption" color="textMuted">
+            {item.className}
+          </Text>
+        </View>
+        <Tag label={badge.label} tone={badge.tone} size="sm" />
+      </View>
+      <View style={styles.enrollTags}>
+        {item.levelCode && <Tag label={item.levelCode} tone="info" size="sm" />}
+        {item.scheduleType && <Tag label={item.scheduleType.label} tone="neutral" size="sm" />}
+        {item.examResult === 'passed' && <Tag label="Шалгалт тэнцсэн" tone="success" size="sm" />}
+        {item.examResult === 'failed' && <Tag label="Шалгалт тэнцээгүй" tone="danger" size="sm" />}
+      </View>
+      {item.teacherName && (
+        <Text variant="caption" color="textMuted">
+          Багш: {item.teacherName}
+        </Text>
+      )}
+      {onCancel && item.enrollmentStatus === 'pending' && (
+        <Button
+          label="Бүртгэлийн хүсэлт цуцлах"
+          variant="outline"
+          size="xs"
+          loading={cancelling}
+          onPress={() => onCancel(item.classId)}
+        />
+      )}
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
   statusCard: { gap: 8 },
   assessmentCard: { gap: 10 },
@@ -521,6 +568,9 @@ const styles = StyleSheet.create({
   sessionCard: { gap: 6 },
   trackerCard: { gap: 12 },
   attCard: { gap: 6 },
+  enrollCard: { gap: 8 },
+  enrollHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
+  enrollTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   details: { gap: 6, marginTop: 4 },

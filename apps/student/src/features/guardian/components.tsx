@@ -1,19 +1,41 @@
-import type { GuardianChild } from '@eduline/api';
+import type { GuardianChild, TrainingMe } from '@eduline/api';
 import { router } from 'expo-router';
 import { ChevronRight, FileSignature, ShieldCheck } from 'lucide-react-native';
-import { useEffect, useRef } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useUniversityDataVersion } from '@/data/universityData';
 import { ApplicationStatusView } from '@/features/application/ApplicationStatusCard';
 import { prettyStage } from '@/features/application/status';
 import { formatDate } from '@/features/contract/contract';
-import { groupThemes, mascots, palette, radius, screen } from '@/theme';
-import { Avatar, Button, Card, Icon, IconTile, JourneyTimeline, ProgressRing, ProgressSegments, Tag, Text, type TagTone } from '@/ui';
-
-import { relationLabel, useChildStatus } from './api';
-import { useChildContract, type GuardianContractState } from './contract';
+import { type AttendanceStatusFilter, useTrainingAttendance } from '@/features/training/api';
+import {
+  AttendanceRow,
+  AttendanceSummaryRow,
+  CurriculumTrackerCard,
+  EnrolledClassCard,
+  SessionCard,
+} from '@/features/training/components';
 import { useReloadOnFocus } from '@/lib/useGet';
+import { groupThemes, mascots, palette, radius, screen } from '@/theme';
+import {
+  Avatar,
+  Button,
+  Card,
+  Chip,
+  Icon,
+  IconTile,
+  JourneyTimeline,
+  ProgressRing,
+  ProgressSegments,
+  SectionHeader,
+  Tag,
+  Text,
+  type TagTone,
+} from '@/ui';
+
+import { relationLabel, useChildStatus, useChildTraining } from './api';
+import { useChildContract, type GuardianContractState } from './contract';
 
 import { childAsUser, childTimeline, isGroup } from './journey';
 import type { PendingSignature } from './todo';
@@ -22,19 +44,29 @@ export function childName(c: GuardianChild) {
   return [c.firstName, c.lastName].filter(Boolean).join(' ') || 'Таны хүүхэд';
 }
 
-/** Reloads when `tick` changes (pull to refresh), but not on the first render: the data loads by itself. */
+/** Reloads only when `tick` increments (pull to refresh), never on initial mount or callback identity changes. */
 function useReloadOn(tick: number, reload: () => void) {
-  const first = useRef(true);
+  const lastTick = useRef(tick);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (tick === lastTick.current) return;
+    lastTick.current = tick;
     reload();
   }, [tick, reload]);
 }
 
-/** Who the child is: avatar, name, programme. `summary` is a line under it (eg. the current stage). */
+function hasTrainingRecords(t: TrainingMe | null | undefined): boolean {
+  if (!t) return false;
+  return (
+    t.enrollments.length > 0 ||
+    t.progress.length > 0 ||
+    t.upcomingSessions.length > 0 ||
+    t.attendanceSummary.total > 0 ||
+    t.latestAssessment !== null ||
+    t.eligibility.eligibleCourseId !== null
+  );
+}
+
+/** Who the child is: avatar, name, programme. `summary` is a line under it (eg. active class or current stage). */
 export function ChildCard({ child, summary, step, onPress }: { child: GuardianChild; summary?: string; step?: number; onPress?: () => void }) {
   const group = isGroup(child.group) ? child.group : undefined;
   const name = childName(child);
@@ -64,23 +96,170 @@ export function ChildCard({ child, summary, step, onPress }: { child: GuardianCh
   );
 }
 
-/** Home: the child with one line on where they are: the Bitrix24 stage once a consultant works on it, else the app step. */
+/** Home: the child with one line on active training class/attendance, Bitrix24 stage, or app step. */
 export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; tick: number; onPress: () => void }) {
-  const { data, loading, error, reload } = useChildStatus(child.studentId);
-  useReloadOn(tick, reload);
+  const isAcademy = child.group === 'academy';
+  const status = useChildStatus(child.studentId);
+  const training = useChildTraining(child.studentId);
+  useReloadOn(tick, status.reload);
+  useReloadOn(tick, training.reload);
   const user = childAsUser(child);
   const step = user ? `${Math.min(user.journeyStep, 5)}/5 алхам · ${groupThemes[user.group].steps[Math.min(user.journeyStep, 5) - 1]}` : undefined;
-  const summary = loading
-    ? 'Ачаалж байна…'
-    : !error && data?.linked && !data.deal.waitingForConsultant
-      ? prettyStage(data.deal.stage.name)
-      : step;
+
+  let summary: string | undefined;
+  if (training.data && (isAcademy || hasTrainingRecords(training.data))) {
+    const active = training.data.enrollments.find((e) => e.enrollmentStatus === 'active');
+    const att = training.data.attendanceSummary;
+    const rate = att.total > 0 ? Math.round(((att.present + att.late) / att.total) * 100) : null;
+    if (active) {
+      summary = `${active.levelCode ?? active.courseTitle} · ${active.className}${rate !== null ? ` · Ирц ${rate}%` : ''}`;
+    } else if (training.data.eligibility.eligibleLevelCode) {
+      summary = `${training.data.eligibility.eligibleLevelCode} түвшин нээлттэй`;
+    } else if (training.data.latestAssessment) {
+      summary = 'Түвшин тогтоох шалгалтын шатанд';
+    } else {
+      summary = 'Сургалтын бүртгэл хүлээгдэж байна';
+    }
+  } else if (status.loading || training.loading) {
+    summary = 'Ачаалж байна…';
+  } else if (!status.error && status.data?.linked && !status.data.deal.waitingForConsultant) {
+    summary = prettyStage(status.data.deal.stage.name);
+  } else {
+    summary = step;
+  }
+
   return <ChildCard child={child} summary={summary} step={user ? Math.min(user.journeyStep, 5) : undefined} onPress={onPress} />;
 }
 
+const ATTENDANCE_FILTERS: { value: AttendanceStatusFilter; label: string }[] = [
+  { value: '', label: 'Бүгд' },
+  { value: 'present', label: 'Ирсэн' },
+  { value: 'late', label: 'Хоцорсон' },
+  { value: 'absent', label: 'Тасалсан' },
+  { value: 'excused', label: 'Чөлөөтэй' },
+];
+
+/** Read-only Korean language training section for a linked child: classes, sessions, progress, and attendance. */
+export function ChildTrainingView({ child, tick }: { child: GuardianChild; tick: number }) {
+  const [attFilter, setAttFilter] = useState<AttendanceStatusFilter>('');
+  const training = useChildTraining(child.studentId);
+  const showTraining = child.group === 'academy' || hasTrainingRecords(training.data);
+  const attPath = showTraining ? `/v1/guardian/children/${encodeURIComponent(child.studentId)}/training/attendance` : null;
+  const attendance = useTrainingAttendance(attFilter, attPath);
+
+  useReloadOn(tick, training.reload);
+  useReloadOn(tick, attendance.refresh);
+
+  if (training.loading && !training.data) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color={palette.navy} />
+      </View>
+    );
+  }
+  if (training.error && !training.data) {
+    return (
+      <Card variant="dashed" style={{ gap: 8 }}>
+        <Text variant="caption" color="textMuted">
+          Сургалтын мэдээлэл ачаалж чадсангүй.
+        </Text>
+      </Card>
+    );
+  }
+  if (!training.data || !showTraining) return null;
+
+  const data = training.data;
+  const attSummary = attendance.data?.summary ?? data.attendanceSummary;
+
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={styles.section}>
+        <SectionHeader title="Сургалтын ангиуд" />
+        {data.enrollments.length > 0 ? (
+          data.enrollments.map((en) => <EnrolledClassCard key={en.classId} item={en} />)
+        ) : (
+          <Card variant="dashed">
+            <Text variant="caption" color="textMuted">
+              Одоогоор бүртгүүлсэн сургалтын анги алга.
+            </Text>
+          </Card>
+        )}
+      </View>
+
+      {data.upcomingSessions.length > 0 && (
+        <View style={styles.section}>
+          <SectionHeader title="Ойрын хичээлийн хуваарь" />
+          {data.upcomingSessions.map((s) => (
+            <SessionCard key={s.id} session={s} />
+          ))}
+        </View>
+      )}
+
+      {data.progress.length > 0 && (
+        <View style={styles.section}>
+          <SectionHeader title="Сургалтын ахиц" />
+          {data.progress.map((p) => (
+            <CurriculumTrackerCard key={p.courseId} progress={p} />
+          ))}
+        </View>
+      )}
+
+      <View style={styles.section}>
+        <SectionHeader title="Ирцийн мэдээлэл" />
+        <AttendanceSummaryRow summary={attSummary} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {ATTENDANCE_FILTERS.map((f) => (
+            <Chip
+              key={f.value || 'all'}
+              label={f.label}
+              selected={attFilter === f.value}
+              onPress={() => setAttFilter(f.value)}
+            />
+          ))}
+        </ScrollView>
+        {attendance.loading && !attendance.data ? (
+          <ActivityIndicator color={palette.navy} />
+        ) : attendance.error && !attendance.data ? (
+          <Card variant="dashed">
+            <Text variant="caption" color="textMuted">
+              {attendance.error}
+            </Text>
+          </Card>
+        ) : (attendance.data?.items.length ?? 0) === 0 ? (
+          <Card variant="dashed">
+            <Text variant="caption" color="textMuted">
+              Ирцийн бүртгэл одоогоор алга.
+            </Text>
+          </Card>
+        ) : (
+          <View style={{ gap: 8 }}>
+            {attendance.data!.items.map((item) => (
+              <AttendanceRow key={item.id} item={item} />
+            ))}
+            {attendance.error && (
+              <Text variant="caption" color="danger">
+                {attendance.error}
+              </Text>
+            )}
+            {attendance.data!.nextCursor !== '' && (
+              <Button
+                label="Цааш харах"
+                variant="secondary"
+                size="sm"
+                loading={attendance.loadingMore}
+                onPress={attendance.loadMore}
+              />
+            )}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
 /**
- * Явц tab, one child: the same picture the child has on Үйл явц (M24): steps done, the live Bitrix24 stage
- * and consultant, the five steps, and the contract. Read-only: no "continue" buttons.
+ * Явц tab, one child: the same picture the child has on Үйл явц (M24) — steps done, the contract,
+ * read-only training/attendance, the live Bitrix24 stage and consultant, and the five steps.
  */
 export function ChildProgress({ child, tick }: { child: GuardianChild; tick: number }) {
   useUniversityDataVersion(); // the timeline names the chosen programme
@@ -109,6 +288,8 @@ export function ChildProgress({ child, tick }: { child: GuardianChild; tick: num
       )}
 
       <ChildContractCard child={child} tick={tick} />
+
+      <ChildTrainingView child={child} tick={tick} />
 
       <ApplicationStatusView data={status.data} error={!!status.error} loading={status.loading} forGuardian />
 
@@ -282,4 +463,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   mascot: { position: 'absolute', right: -10, bottom: -8, height: 110, width: 100 },
+  center: { paddingVertical: 16, alignItems: 'center' },
+  section: { gap: 10 },
+  filterRow: { gap: 8, paddingVertical: 2 },
 });
