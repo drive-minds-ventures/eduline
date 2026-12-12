@@ -464,11 +464,13 @@ func (m *Module) inbox(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	out["toApprove"] = n
-	if err := m.d.DB.QueryRow(ctx, `select count(*) from app.fin_budget_requests where status = 'approved' and branch = any($1)`, payIn).Scan(&n); err != nil {
+	if err := m.d.DB.QueryRow(ctx, `select count(*) from app.fin_budget_requests where status = 'approved' and branch = any($1) and requested_by::text <> $2`,
+		payIn, a.AccountID).Scan(&n); err != nil {
 		return err
 	}
 	out["toPay"] = n
-	if err := m.d.DB.QueryRow(ctx, `select count(*) from app.fin_payroll_runs where status = 'draft' and branch = any($1)`, a.PayrollApprover).Scan(&n); err != nil {
+	if err := m.d.DB.QueryRow(ctx, `select count(*) from app.fin_payroll_runs where status = 'draft' and branch = any($1) and calculated_by is distinct from $2::uuid`,
+		a.PayrollApprover, a.AccountID).Scan(&n); err != nil {
 		return err
 	}
 	out["payrollToApprove"] = n

@@ -34,7 +34,7 @@ const (
 	spRefund  = 1080
 )
 
-var baseSelect = []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "createdTime", "movedTime", "contactId", "parentId2", "opportunity"}
+var baseSelect = []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "createdTime", "movedTime", "contactId", "parentId2", "opportunity", "currencyId"}
 
 // contactBasic: contact fields a list may ask for besides the contact's own UF_ fields.
 var contactBasic = []string{"LAST_NAME", "NAME", "SECOND_NAME", "BIRTHDATE"}
@@ -371,6 +371,7 @@ type Row struct {
 	ContactID    *int64         `json:"contactId"`
 	ParentID2    *int64         `json:"parentId2,omitempty"`
 	Opportunity  any            `json:"opportunity,omitempty"`
+	CurrencyID   string         `json:"currencyId,omitempty"`
 	Values       map[string]any `json:"values,omitempty"`
 	CanEdit      bool           `json:"canEdit"`
 	Contact      *RowContact    `json:"contact,omitempty"`
@@ -554,7 +555,7 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 			}
 			row := &Row{Key: key, EntityTypeID: et, ID: id, Title: it["title"], StageID: str(it["stageId"]), CategoryID: ref.CategoryID,
 				AssignedByID: ref.AssignedByID, UpdatedTime: it["updatedTime"], CreatedTime: it["createdTime"], MovedTime: moved,
-				ContactID: nullable(num(it["contactId"])), ParentID2: nullable(num(it["parentId2"])), Opportunity: it["opportunity"],
+				ContactID: nullable(num(it["contactId"])), ParentID2: nullable(num(it["parentId2"])), Opportunity: it["opportunity"], CurrencyID: jsString(it["currencyId"]),
 				Values: map[string]any{}, CanEdit: CanEdit(p, ref)}
 			for _, c := range x.extra {
 				row.Values[c] = it[c]
