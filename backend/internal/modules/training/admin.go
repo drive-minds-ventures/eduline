@@ -55,6 +55,45 @@ func (m *Module) adminListCourses(w http.ResponseWriter, r *http.Request) error 
 	return httpx.OK(w, map[string]any{"items": items})
 }
 
+func (m *Module) adminGetCourse(w http.ResponseWriter, r *http.Request) error {
+	courseID, err := parseUUIDParam(r, "id")
+	if err != nil {
+		return err
+	}
+	detail, err := m.queryCourseDetail(r.Context(), courseID, "", false)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, detail)
+}
+
+func (m *Module) adminListTeachers(w http.ResponseWriter, r *http.Request) error {
+	rows, err := m.d.DB.Query(r.Context(), `
+		select id, full_name, status
+		from app.teachers
+		where deleted_at is null and status = 'active'
+		order by full_name asc`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	items := []TrainingTeacher{}
+	for rows.Next() {
+		var t TrainingTeacher
+		if err := rows.Scan(&t.ID, &t.FullName, &t.Status); err != nil {
+			return err
+		}
+		items = append(items, t)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"items": items})
+}
+
 func (m *Module) adminCreateCourse(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	var in struct {
@@ -718,13 +757,13 @@ func (m *Module) queryClassByID(ctx context.Context, classID string) (TrainingCl
 		       cc.schedule, st.id, st.code, st.label, st.coming_soon, cc.seats,
 		       (select count(*) from app.enrollments e
 		        where e.class_id = cc.id and e.status in ('pending', 'active')) as seats_taken,
-		       cc.status, t.full_name
+		       cc.status, cc.teacher_id, t.full_name
 		from app.course_classes cc
 		left join app.training_schedule_types st on st.id = cc.schedule_type_id and st.deleted_at is null
 		left join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null
 		where cc.id = $1 and cc.deleted_at is null`, classID).
 		Scan(&cl.ID, &cl.CourseID, &cl.Name, &cl.StartsOn, &cl.Schedule,
-			&stID, &stCode, &stLabel, &stSoon, &cl.Seats, &cl.SeatsTaken, &cl.Status, &cl.TeacherName)
+			&stID, &stCode, &stLabel, &stSoon, &cl.Seats, &cl.SeatsTaken, &cl.Status, &cl.TeacherID, &cl.TeacherName)
 	if cl.Schedule == nil {
 		cl.Schedule = map[string]any{}
 	}
@@ -750,9 +789,11 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 
 	rows, err := m.d.DB.Query(r.Context(), `
 		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, e.paid_at, e.contract_signed_at, e.created_at
+		       e.status, e.exam_result, sp.last_completed_step_id, e.paid_at, e.contract_signed_at, e.created_at
 		from app.enrollments e
+		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 		join app.students s on s.account_id = e.student_id
+		left join app.student_progress sp on sp.student_id = e.student_id and sp.course_id = cc.course_id
 		where e.class_id = $1
 		order by case e.status
 		           when 'active' then 0
@@ -771,7 +812,7 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 	for rows.Next() {
 		var it TrainingEnrollmentItem
 		if err := rows.Scan(&it.AccountID, &it.FullName, &it.BitrixContactID, &it.Status,
-			&it.ExamResult, &it.PaidAt, &it.ContractSignedAt, &it.EnrolledAt); err != nil {
+			&it.ExamResult, &it.LastCompletedStepID, &it.PaidAt, &it.ContractSignedAt, &it.EnrolledAt); err != nil {
 			return err
 		}
 		items = append(items, it)
@@ -976,12 +1017,14 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 	var out TrainingEnrollmentItem
 	err = tx.QueryRow(r.Context(), `
 		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, e.paid_at, e.contract_signed_at, e.created_at
+		       e.status, e.exam_result, sp.last_completed_step_id, e.paid_at, e.contract_signed_at, e.created_at
 		from app.enrollments e
+		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 		join app.students s on s.account_id = e.student_id
+		left join app.student_progress sp on sp.student_id = e.student_id and sp.course_id = cc.course_id
 		where e.class_id = $1 and e.student_id = $2`, classID, studentID).
 		Scan(&out.AccountID, &out.FullName, &out.BitrixContactID, &out.Status,
-			&out.ExamResult, &out.PaidAt, &out.ContractSignedAt, &out.EnrolledAt)
+			&out.ExamResult, &out.LastCompletedStepID, &out.PaidAt, &out.ContractSignedAt, &out.EnrolledAt)
 	if err != nil {
 		return err
 	}
@@ -1019,6 +1062,119 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		return err
 	}
 	return httpx.OK(w, out)
+}
+
+func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	classID, err := parseUUIDParam(r, "id")
+	if err != nil {
+		return err
+	}
+	studentID, err := parseUUIDParam(r, "studentId")
+	if err != nil {
+		return err
+	}
+	var raw map[string]json.RawMessage
+	if err := httpx.Decode(r, &raw); err != nil {
+		return err
+	}
+	stepRaw, hasKey := raw["lastCompletedStepId"]
+	if !hasKey || len(raw) != 1 {
+		return httpx.BadRequest("lastCompletedStepId is required (uuid or null)")
+	}
+	var stepID *string
+	if strings.TrimSpace(string(stepRaw)) != "null" {
+		var s string
+		if err := json.Unmarshal(stepRaw, &s); err != nil {
+			return httpx.BadRequest("lastCompletedStepId must be a uuid or null")
+		}
+		s = strings.TrimSpace(s)
+		if _, err := uuid.Parse(s); err != nil {
+			return httpx.BadRequest("lastCompletedStepId must be a valid uuid or null")
+		}
+		stepID = &s
+	}
+
+	tx, err := m.d.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context()) //nolint:errcheck
+
+	var (
+		courseID   string
+		enrollStat string
+	)
+	err = tx.QueryRow(r.Context(), `
+		select cc.course_id, e.status
+		from app.enrollments e
+		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+		where e.class_id = $1 and e.student_id = $2
+		for update of e`, classID, studentID).Scan(&courseID, &enrollStat)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if enrollStat != "active" && enrollStat != "paused" {
+		return httpx.NewError(http.StatusConflict, "enrollment_not_active", "only active or paused enrollments can update chapter progress")
+	}
+
+	if stepID != nil {
+		var stepOK bool
+		if err := tx.QueryRow(r.Context(), `
+			select exists (select 1 from app.curriculum_steps where id = $1 and course_id = $2)`,
+			*stepID, courseID).Scan(&stepOK); err != nil {
+			return err
+		}
+		if !stepOK {
+			return httpx.BadRequest("lastCompletedStepId does not belong to this class's course")
+		}
+	}
+
+	var beforeStepID *string
+	if err := tx.QueryRow(r.Context(), `
+		select last_completed_step_id from app.student_progress where student_id = $1 and course_id = $2`,
+		studentID, courseID).Scan(&beforeStepID); err != nil && !db.IsNoRows(err) {
+		return err
+	}
+
+	nextStatus := "not_started"
+	if stepID != nil {
+		nextStatus = "in_progress"
+	}
+	var outStatus string
+	if err := tx.QueryRow(r.Context(), `
+		insert into app.student_progress (student_id, course_id, last_completed_step_id, status, updated_by)
+		values ($1, $2, $3, $4, $5)
+		on conflict (student_id, course_id) do update
+		  set last_completed_step_id = excluded.last_completed_step_id,
+		      status = excluded.status,
+		      updated_by = excluded.updated_by
+		returning status`,
+		studentID, courseID, stepID, nextStatus, p.AccountID).Scan(&outStatus); err != nil {
+		return err
+	}
+	if err := audit.Log(r.Context(), tx, p.AccountID, "training.progress.update", "training:progress:"+classID+":"+studentID, map[string]any{
+		"classId":                   classID,
+		"courseId":                  courseID,
+		"studentId":                 studentID,
+		"beforeLastCompletedStepId": beforeStepID,
+		"lastCompletedStepId":       stepID,
+		"status":                    outStatus,
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{
+		"studentId":           studentID,
+		"courseId":            courseID,
+		"lastCompletedStepId": stepID,
+		"status":              outStatus,
+	})
 }
 
 /* ───────────── Admin: Daily Class Attendance (unified with app.class_sessions + app.attendance_records) ───────────── */
@@ -1279,16 +1435,17 @@ func (m *Module) adminListAssessments(w http.ResponseWriter, r *http.Request) er
 	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
 	if statusFilter != "" {
 		switch statusFilter {
-		case "requested", "scheduled", "completed", "cancelled":
+		case "open", "requested", "scheduled", "completed", "cancelled":
 		default:
-			return httpx.BadRequest("status must be requested, scheduled, completed, or cancelled")
+			return httpx.BadRequest("status must be open, requested, scheduled, completed, or cancelled")
 		}
 	}
 
 	rows, err := m.d.DB.Query(r.Context(), placementAssessmentSelect+`
-		where ($1 = '' or pa.status = $1)
+		where ($1 = '' or ($1 = 'open' and pa.status in ('requested', 'scheduled')) or pa.status = $1)
 		order by case pa.status when 'requested' then 0 when 'scheduled' then 1 when 'completed' then 2 else 3 end,
-		         pa.created_at desc`, statusFilter)
+		         pa.created_at desc
+		limit 200`, statusFilter)
 	if err != nil {
 		return err
 	}

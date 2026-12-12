@@ -85,13 +85,13 @@ func (m *Module) queryCourses(ctx context.Context, activeOnly bool, studentID st
 	return items, rows.Err()
 }
 
-func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID string) (TrainingCourseDetail, error) {
+func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID string, activeOnly bool) (TrainingCourseDetail, error) {
 	var d TrainingCourseDetail
 	err := m.d.DB.QueryRow(ctx, `
 		select c.id, c.level_code, c.title, c.level, c.sort_order, c.next_course_id, c.description, c.mode,
 		       `+courseAccessStateSQL+` as access_state
 		from app.courses c
-		where c.id = $1 and c.active = true and c.deleted_at is null`, courseID, studentID).
+		where c.id = $1 and c.deleted_at is null and ($3 = false or c.active = true)`, courseID, studentID, activeOnly).
 		Scan(&d.ID, &d.LevelCode, &d.Title, &d.Level, &d.SortOrder, &d.NextCourseID, &d.Description, &d.Mode, &d.AccessState)
 	if err != nil {
 		return d, err
@@ -124,14 +124,14 @@ func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID stri
 		       cc.schedule, st.id, st.code, st.label, st.coming_soon, cc.seats,
 		       (select count(*) from app.enrollments e
 		        where e.class_id = cc.id and e.status in ('pending', 'active')) as seats_taken,
-		       cc.status, t.full_name,
+		       cc.status, cc.teacher_id, t.full_name,
 		       (select e.status from app.enrollments e
 		        where e.class_id = cc.id and e.student_id = nullif($2, '')::uuid) as enrollment_status
 		from app.course_classes cc
 		left join app.training_schedule_types st on st.id = cc.schedule_type_id and st.deleted_at is null
 		left join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null
-		where cc.course_id = $1 and cc.deleted_at is null and cc.status <> 'cancelled'
-		order by coalesce(st.sort_order, 999), cc.starts_on nulls last, cc.name`, courseID, studentID)
+		where cc.course_id = $1 and cc.deleted_at is null and ($3 = false or cc.status <> 'cancelled')
+		order by coalesce(st.sort_order, 999), cc.starts_on nulls last, cc.name`, courseID, studentID, activeOnly)
 	if err != nil {
 		return d, err
 	}
@@ -144,7 +144,7 @@ func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID stri
 		var stSoon *bool
 		if err := classRows.Scan(&cl.ID, &cl.CourseID, &cl.Name, &cl.StartsOn, &cl.Schedule,
 			&stID, &stCode, &stLabel, &stSoon, &cl.Seats,
-			&cl.SeatsTaken, &cl.Status, &cl.TeacherName, &cl.EnrollmentStatus); err != nil {
+			&cl.SeatsTaken, &cl.Status, &cl.TeacherID, &cl.TeacherName, &cl.EnrollmentStatus); err != nil {
 			return d, err
 		}
 		if cl.Schedule == nil {

@@ -124,7 +124,7 @@ func (e *testEnv) seedTeacher(t *testing.T, name string) (teacherID, accountID s
 	t.Helper()
 	ctx := context.Background()
 	accountID, _ = e.seedAccount(t, "staff")
-	if _, err := e.pool.Exec(ctx, `insert into app.staff_members (account_id, role, active) values ($1, 'consultant', true)`, accountID); err != nil {
+	if _, err := e.pool.Exec(ctx, `insert into app.staff_members (account_id, role, dashboard_role, teams, active) values ($1, 'consultant', 'staff', array['surgalt'], true)`, accountID); err != nil {
 		t.Fatalf("insert staff_member: %v", err)
 	}
 	teacherID = uuid.NewString()
@@ -634,6 +634,9 @@ func TestDynamicCatalogPlacementGatingAndExamProgression(t *testing.T) {
 
 	adminID, adminEmail := e.seedStaff(t, "admin")
 	viewerID, viewerEmail := e.seedStaff(t, "viewer")
+	if _, err := e.pool.Exec(ctx, `update app.staff_members set teams = array['surgalt'] where account_id = $1`, viewerID); err != nil {
+		t.Fatalf("assign viewer to surgalt: %v", err)
+	}
 	teacherID, teacherAccID := e.seedTeacher(t, "Teacher Choi")
 	stuID, stuEmail := e.seedStudent(t, "Anu", "G")
 	retakeID, retakeEmail := e.seedStudent(t, "Bilguun", "B")

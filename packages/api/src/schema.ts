@@ -1746,6 +1746,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/guardian/children/{studentID}/training": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A linked child's Korean language training overview (enrolled classes, upcoming sessions, progress, attendance summary; guardian read-only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Training overview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingMe"];
+                    };
+                };
+                /** @description guardian accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not one of the caller's active children */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/guardian/children/{studentID}/training/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A linked child's paginated attendance history and summary (guardian read-only) */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "present" | "absent" | "late" | "excused";
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    studentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Attendance history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingAttendanceHistory"];
+                    };
+                };
+                /** @description guardian accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not one of the caller's active children */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices": {
         parameters: {
             query?: never;
@@ -9547,7 +9655,36 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Course detail (active or inactive) with textbook steps and all non-deleted classes including cancelled */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Course detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingCourseDetail"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -9743,6 +9880,44 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/admin/v1/training/teachers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active teachers available for class assignment */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Teachers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["TrainingTeacher"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/v1/training/courses/{id}/classes": {
@@ -9980,6 +10155,82 @@ export interface paths {
         };
         trace?: never;
     };
+    "/admin/v1/training/classes/{id}/students/{studentId}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a student's last completed textbook chapter step for an active or paused enrollment */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        lastCompletedStepId: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated student progress */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            studentId: string;
+                            /** Format: uuid */
+                            courseId: string;
+                            /** Format: uuid */
+                            lastCompletedStepId: string | null;
+                            /** @enum {string} */
+                            status: "not_started" | "in_progress";
+                        };
+                    };
+                };
+                /** @description invalid step */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Enrollment not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description enrollment_not_active */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/v1/training/classes/{id}/attendance": {
         parameters: {
             query?: never;
@@ -10077,11 +10328,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List student placement assessment requests (filterable by status) */
+        /** List student placement assessment requests (filterable by status, including open = requested + scheduled) */
         get: {
             parameters: {
                 query?: {
-                    status?: "requested" | "scheduled" | "completed" | "cancelled";
+                    status?: "open" | "requested" | "scheduled" | "completed" | "cancelled";
                 };
                 header?: never;
                 path?: never;
@@ -11232,9 +11483,18 @@ export interface components {
             seatsTaken: number;
             /** @enum {string} */
             status: "open" | "full" | "in_progress" | "completed" | "cancelled";
+            /** Format: uuid */
+            teacherId: string | null;
             teacherName: string | null;
             /** @enum {string|null} */
             enrollmentStatus: "pending" | "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled" | null;
+        };
+        TrainingTeacher: {
+            /** Format: uuid */
+            id: string;
+            fullName: string;
+            /** @enum {string} */
+            status: "active" | "inactive";
         };
         TrainingCourseDetail: {
             /** Format: uuid */
@@ -11373,6 +11633,8 @@ export interface components {
             status: "pending" | "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled";
             /** @enum {string|null} */
             examResult: "passed" | "failed" | null;
+            /** Format: uuid */
+            lastCompletedStepId: string | null;
             /** Format: date-time */
             paidAt: string | null;
             /** Format: date-time */

@@ -68,18 +68,19 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	crmMod.SetNotifier(notif) // students hear when their consultant decides on a university they chose
 	fin := finance.New(d)
 	fin.SetFeed(crmMod) // bonuses are paid on the contracts Bitrix24 shows as signed
+	guard := guardians.New(d, jour)
 
 	mods := []module{
 		authMod,
 		accountsAdapter{acc},
-		guardians.New(d, jour),
+		guard,
 		grp,
 		jour,
 		schools.New(d),
 		content.New(d),
 		notif,
 		chatMod,
-		training.New(d),
+		training.New(d, guard),
 		documents.New(d),
 		contracts.New(d),
 		staff.New(d),

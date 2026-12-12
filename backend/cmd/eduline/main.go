@@ -505,6 +505,12 @@ func seedTraining(ctx context.Context, d *deps.Deps, passwordHash string) error 
 	if err := grantStaff(ctx, d, "test.teacher@example.com", "consultant"); err != nil {
 		return err
 	}
+	if _, err := d.DB.Exec(ctx, `
+		update app.staff_members
+		set teams = array['surgalt'], dashboard_role = 'staff', display_name = 'Ким Сүжин багш'
+		where account_id = $1`, teacherAccountID); err != nil {
+		return err
+	}
 
 	const (
 		teacherID    = "10000000-0000-4000-8000-000000000001"

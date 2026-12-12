@@ -46,6 +46,7 @@ export type ScheduleTypeRef = Schemas['ScheduleTypeRef'];
 export type TrainingCourse = Schemas['TrainingCourse'];
 export type CurriculumStep = Schemas['CurriculumStep'];
 export type TrainingClass = Schemas['TrainingClass'];
+export type TrainingTeacher = Schemas['TrainingTeacher'];
 export type TrainingCourseDetail = Schemas['TrainingCourseDetail'];
 export type TrainingProfile = Schemas['TrainingProfile'];
 export type TrainingEligibility = Schemas['TrainingEligibility'];

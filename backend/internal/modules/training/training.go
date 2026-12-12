@@ -5,6 +5,7 @@ package training
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -24,9 +25,17 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-type Module struct{ d *deps.Deps }
+// GuardianChecker verifies whether a guardian has an active link to a student (implemented by modules/guardians).
+type GuardianChecker interface {
+	CanRead(ctx context.Context, guardianID, studentID string) (bool, error)
+}
 
-func New(d *deps.Deps) *Module { return &Module{d: d} }
+type Module struct {
+	d     *deps.Deps
+	guard GuardianChecker
+}
+
+func New(d *deps.Deps, guard GuardianChecker) *Module { return &Module{d: d, guard: guard} }
 
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/training/schedule-types", httpx.H(m.listScheduleTypes))
@@ -42,29 +51,52 @@ func (m *Module) Routes(r chi.Router) {
 		r.Post("/training/classes/{id}/enroll", httpx.H(m.enrollClass))
 		r.Delete("/training/classes/{id}/enroll", httpx.H(m.cancelEnrollment))
 	})
+
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireKind(auth.KindGuardian))
+		r.Get("/guardian/children/{studentID}/training", httpx.H(m.guardianChildTraining))
+		r.Get("/guardian/children/{studentID}/training/attendance", httpx.H(m.guardianChildAttendance))
+	})
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {
-	// Read endpoints are open to every active staff role (viewer included).
-	r.Get("/training/courses", httpx.H(m.adminListCourses))
-	r.Get("/training/schedule-types", httpx.H(m.adminListScheduleTypes))
-	r.Get("/training/classes/{id}/enrollments", httpx.H(m.adminListClassEnrollments))
-	r.Get("/training/classes/{id}/attendance", httpx.H(m.adminGetClassAttendance))
-	r.Get("/training/classes/{id}/fees", httpx.NotImplemented("Tushig"))
-	r.Get("/training/assessments", httpx.H(m.adminListAssessments))
+	r.Route("/training", func(r chi.Router) {
+		r.Use(m.withAccess)
 
-	// Mutations require consultant, editor, or admin (viewers receive 403).
-	r.Group(func(r chi.Router) {
-		r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
-		r.Post("/training/courses", httpx.H(m.adminCreateCourse))
-		r.Patch("/training/courses/{id}", httpx.H(m.adminPatchCourse))
-		r.Post("/training/schedule-types", httpx.H(m.adminCreateScheduleType))
-		r.Patch("/training/schedule-types/{id}", httpx.H(m.adminPatchScheduleType))
-		r.Post("/training/courses/{id}/classes", httpx.H(m.adminCreateClass))
-		r.Patch("/training/classes/{id}", httpx.H(m.adminPatchClass))
-		r.Patch("/training/classes/{id}/enrollments/{studentId}", httpx.H(m.adminPatchEnrollment))
-		r.Put("/training/classes/{id}/attendance", httpx.H(m.adminPutClassAttendance))
-		r.Patch("/training/assessments/{id}", httpx.H(m.adminPatchAssessment))
+		// Read endpoints: admins and surgalt team members (including viewers).
+		r.Group(func(r chi.Router) {
+			r.Use(requireTrainingAccess(staffAccess.canView))
+			r.Get("/courses", httpx.H(m.adminListCourses))
+			r.Get("/courses/{id}", httpx.H(m.adminGetCourse))
+			r.Get("/schedule-types", httpx.H(m.adminListScheduleTypes))
+			r.Get("/teachers", httpx.H(m.adminListTeachers))
+			r.Get("/classes/{id}/enrollments", httpx.H(m.adminListClassEnrollments))
+			r.Get("/classes/{id}/attendance", httpx.H(m.adminGetClassAttendance))
+			r.Get("/classes/{id}/fees", httpx.NotImplemented("Tushig"))
+			r.Get("/assessments", httpx.H(m.adminListAssessments))
+		})
+
+		// Daily teacher/staff operations: admins and non-viewer surgalt staff/managers.
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
+			r.Use(requireTrainingAccess(staffAccess.canOperate))
+			r.Patch("/classes/{id}/enrollments/{studentId}", httpx.H(m.adminPatchEnrollment))
+			r.Put("/classes/{id}/attendance", httpx.H(m.adminPutClassAttendance))
+			r.Patch("/classes/{id}/students/{studentId}/progress", httpx.H(m.adminPatchStudentProgress))
+			r.Patch("/assessments/{id}", httpx.H(m.adminPatchAssessment))
+		})
+
+		// Catalog management: admins and surgalt managers only.
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
+			r.Use(requireTrainingAccess(staffAccess.canManageCatalog))
+			r.Post("/courses", httpx.H(m.adminCreateCourse))
+			r.Patch("/courses/{id}", httpx.H(m.adminPatchCourse))
+			r.Post("/schedule-types", httpx.H(m.adminCreateScheduleType))
+			r.Patch("/schedule-types/{id}", httpx.H(m.adminPatchScheduleType))
+			r.Post("/courses/{id}/classes", httpx.H(m.adminCreateClass))
+			r.Patch("/classes/{id}", httpx.H(m.adminPatchClass))
+		})
 	})
 }
 
@@ -122,8 +154,15 @@ type TrainingClass struct {
 	Seats            *int             `json:"seats"`
 	SeatsTaken       int              `json:"seatsTaken"`
 	Status           string           `json:"status"`
+	TeacherID        *string          `json:"teacherId"`
 	TeacherName      *string          `json:"teacherName"`
 	EnrollmentStatus *string          `json:"enrollmentStatus"`
+}
+
+type TrainingTeacher struct {
+	ID       string `json:"id"`
+	FullName string `json:"fullName"`
+	Status   string `json:"status"`
 }
 
 type TrainingCourseDetail struct {
@@ -250,14 +289,15 @@ type TrainingAttendanceHistory struct {
 }
 
 type TrainingEnrollmentItem struct {
-	AccountID        string     `json:"accountId"`
-	FullName         string     `json:"fullName"`
-	BitrixContactID  *int64     `json:"bitrixContactId"`
-	Status           string     `json:"status"`
-	ExamResult       *string    `json:"examResult"`
-	PaidAt           *time.Time `json:"paidAt"`
-	ContractSignedAt *time.Time `json:"contractSignedAt"`
-	EnrolledAt       time.Time  `json:"enrolledAt"`
+	AccountID           string     `json:"accountId"`
+	FullName            string     `json:"fullName"`
+	BitrixContactID     *int64     `json:"bitrixContactId"`
+	Status              string     `json:"status"`
+	ExamResult          *string    `json:"examResult"`
+	LastCompletedStepID *string    `json:"lastCompletedStepId"`
+	PaidAt              *time.Time `json:"paidAt"`
+	ContractSignedAt    *time.Time `json:"contractSignedAt"`
+	EnrolledAt          time.Time  `json:"enrolledAt"`
 }
 
 type AttendanceDayItem struct {
@@ -307,7 +347,7 @@ func (m *Module) getCourse(w http.ResponseWriter, r *http.Request) error {
 	if p.Kind == auth.KindStudent {
 		studentID = p.AccountID
 	}
-	detail, err := m.queryCourseDetail(r.Context(), courseID, studentID)
+	detail, err := m.queryCourseDetail(r.Context(), courseID, studentID, true)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -330,7 +370,10 @@ func (m *Module) getMe(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (m *Module) getMyAttendance(w http.ResponseWriter, r *http.Request) error {
-	p := auth.MustFrom(r.Context())
+	return m.serveStudentAttendance(w, r, auth.MustFrom(r.Context()).AccountID)
+}
+
+func (m *Module) serveStudentAttendance(w http.ResponseWriter, r *http.Request, studentID string) error {
 	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
 	if statusFilter != "" && !validAttendanceStatus(statusFilter) {
 		return httpx.BadRequest("status must be present, absent, late, or excused")
@@ -344,11 +387,64 @@ func (m *Module) getMyAttendance(w http.ResponseWriter, r *http.Request) error {
 		}
 		cur = &c
 	}
-	res, err := m.queryStudentAttendance(r.Context(), p.AccountID, statusFilter, page.Limit, cur)
+	res, err := m.queryStudentAttendance(r.Context(), studentID, statusFilter, page.Limit, cur)
 	if err != nil {
 		return err
 	}
 	return httpx.OK(w, res)
+}
+
+func (m *Module) authorizeGuardianChild(r *http.Request) (string, error) {
+	if m.guard == nil {
+		return "", httpx.ErrNotFound
+	}
+	studentID := strings.TrimSpace(chi.URLParam(r, "studentID"))
+	if _, err := uuid.Parse(studentID); err != nil {
+		return "", httpx.ErrNotFound
+	}
+	ok, err := m.guard.CanRead(r.Context(), auth.MustFrom(r.Context()).AccountID, studentID)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", httpx.ErrNotFound
+	}
+	return studentID, nil
+}
+
+func (m *Module) guardianChildTraining(w http.ResponseWriter, r *http.Request) error {
+	studentID, err := m.authorizeGuardianChild(r)
+	if err != nil {
+		return err
+	}
+	me, err := m.queryStudentMe(r.Context(), studentID)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, me)
+}
+
+func (m *Module) guardianChildAttendance(w http.ResponseWriter, r *http.Request) error {
+	studentID, err := m.authorizeGuardianChild(r)
+	if err != nil {
+		return err
+	}
+	var alive bool
+	if err := m.d.DB.QueryRow(r.Context(), `
+		select exists (
+			select 1 from app.students s
+			join app.accounts a on a.id = s.account_id
+			where s.account_id = $1 and s.deleted_at is null and a.deleted_at is null
+		)`, studentID).Scan(&alive); err != nil {
+		return err
+	}
+	if !alive {
+		return httpx.ErrNotFound
+	}
+	return m.serveStudentAttendance(w, r, studentID)
 }
 
 func (m *Module) requestAssessment(w http.ResponseWriter, r *http.Request) error {
