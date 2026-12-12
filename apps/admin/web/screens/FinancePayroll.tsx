@@ -7,7 +7,7 @@ import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useFin } from '../financeText';
 import {
-  EMPTY_SHEET, F, PAY_METHODS, addMonths, fmt, monthOf, saveXlsx, useEmployees,
+  EMPTY_SHEET, F, branchToday, PAY_METHODS, addMonths, fmt, monthOf, saveXlsx, useEmployees,
   type Branch, type FinMe, type PayLine, type RunAnswer, type Timesheet,
 } from '../finance';
 import { TEAMS } from '../../shared/teams';
@@ -174,7 +174,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
           </div>
         </Modal>
       )}
-      {paying && run && <PaidModal net={run.totals.map((t) => fmt(t.net, t.currency)).join(' · ')} onClose={() => setPaying(false)}
+      {paying && run && <PaidModal branch={branch} net={run.totals.map((t) => fmt(t.net, t.currency)).join(' · ')} onClose={() => setPaying(false)}
         onPaid={(x) => { setPaying(false); step('paid', undefined, x); }} />}
       {reopening && <ReopenModal onClose={() => setReopening(false)} onReopen={(note) => { setReopening(false); step('reopen', note); }} />}
     </div>
@@ -184,9 +184,9 @@ export function PayrollTab({ me }: { me: FinMe }) {
 const dedNames = (lines: PayLine[]) => [...new Set(lines.flatMap((l) => l.deductions.map((d) => d.name)))];
 
 /** Mark paid: the day and how, so the payroll's line in the cash report can be ticked off against the bank. */
-function PaidModal({ net, onClose, onPaid }: { net: string; onClose: () => void; onPaid: (x: Record<string, string>) => void }) {
+function PaidModal({ branch, net, onClose, onPaid }: { branch: Branch; net: string; onClose: () => void; onPaid: (x: Record<string, string>) => void }) {
   const f = useFin();
-  const [x, setX] = useState({ paidOn: new Date().toISOString().slice(0, 10), method: 'bank', reference: '' });
+  const [x, setX] = useState({ paidOn: branchToday(branch), method: 'bank', reference: '' });
   return (
     <Modal title={f.markPaid} onClose={onClose} size="sm" footer={<><button className="btn" onClick={onClose}>{f.cancel}</button>
       <button className="btn btn-primary" disabled={!x.paidOn} onClick={() => onPaid(x)}>{f.markPaid}</button></>}>

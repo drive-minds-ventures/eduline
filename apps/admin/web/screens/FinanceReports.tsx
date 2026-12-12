@@ -9,6 +9,7 @@ import { useFin, catLabel } from '../financeText';
 import { F, addMonths, fmt, monthEnd, monthOf, monthStart, saveXlsx, type BudgetRequest, type ContractRow, type FinMe, type ReportRow, type RunAnswer, type Summary } from '../finance';
 import { TEAMS } from '../../shared/teams';
 import { CashReport } from './FinancePayments';
+import { MonthCloses } from './FinanceCloses';
 
 type Kind = 'ie' | 'cash' | 'pl' | 'payroll' | 'budget' | 'bonus';
 type Period = 'this' | 'last' | 'quarter' | 'year' | 'custom';
@@ -81,6 +82,7 @@ export function ReportsTab({ me }: { me: FinMe }) {
       {kind === 'budget' && <BudgetReport from={from} to={to} branch={branch} subtitle={subtitle} />}
       {kind === 'bonus' && <ContractsReport from={from} to={to} branch={branch} team={team} subtitle={subtitle} />}
       {kind === 'pl' && <Callout tone="info">{f.balanceNote}</Callout>}
+      <MonthCloses />
     </div>
   );
 }

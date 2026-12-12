@@ -3,12 +3,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, qs } from './api';
 import { buildXlsx, download } from './xlsx';
+import { todayIn } from '../shared/dates';
 
 import type {
   FinAccess, FinBonusPart, FinBonusPlan, FinBranch, FinBudgetRequest, FinContract, FinCurrency, FinDeduction, FinEmployee, FinInbox,
   FinLedgerRow, FinMe as FinMeApi, FinPartResult, FinPayLine, FinPayRule, FinPlanVersion, FinReportRow, FinReversalLine, FinRuleVersion,
   FinRun, FinRunAnswer, FinSettings as FinSettingsApi, FinSummary, FinTier, FinTierLine, FinTimesheet, FinTotal,
-  FinPayment, FinPaymentTotal, FinPayMethod,
+  FinPayment, FinPaymentTotal, FinPayMethod, FinMonthClose,
 } from '@eduline/api';
 
 // The shapes come from the API contract (backend/api/openapi.yaml → @eduline/api); these are the dashboard's names for them.
@@ -42,6 +43,7 @@ export type ContractRow = FinContract;
 export type LedgerRow = FinLedgerRow;
 export type Payment = FinPayment;
 export type PaymentTotal = FinPaymentTotal;
+export type MonthClose = FinMonthClose;
 export type PayMethod = FinPayMethod;
 export const PAY_METHODS: readonly PayMethod[] = ['', 'bank', 'cash', 'card', 'qpay', 'other'];
 export type ReportRow = FinReportRow;
@@ -78,6 +80,8 @@ export const monthEnd = (m: string) => {
 export const SYMBOL: Record<string, string> = { MNT: '₮', KRW: '₩', USD: '$' };
 export const fmt = (n: number, cur?: string) => `${Math.round(n).toLocaleString('en-US')}${cur ? ` ${SYMBOL[cur] || cur}` : ''}`;
 export const branchCurrency = (b: Branch): Currency => (b === 'kr' ? 'KRW' : 'MNT');
+/** Today in the branch's own time (YYYY-MM-DD): before 8 or 9 in the morning the UTC date is still yesterday there. */
+export const branchToday = (b: Branch) => todayIn(b === 'kr' ? 'Asia/Seoul' : 'Asia/Ulaanbaatar');
 
 /* ───────────── Ready-made plans (the form starts from one of these) ───────────── */
 

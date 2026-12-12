@@ -9,6 +9,7 @@ package finance
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -155,6 +156,17 @@ func (m *Module) addContract(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// Signed in a closed month: counted on the first day of the first open month, with the date kept in the note.
+	closed, err := m.closedThrough(r.Context(), branch)
+	if err != nil {
+		return err
+	}
+	if closed != nil && !monthOf(signed, branch).After(*closed) {
+		next := closed.AddDate(0, 1, 0)
+		note := movedNote(textIn(deref(in.Note), 400), signed.In(Zone(branch)).Format("2006-01-02"))
+		in.Note = &note
+		signed = time.Date(next.Year(), next.Month(), 1, 12, 0, 0, 0, Zone(branch))
+	}
 	if _, err := m.employee(r.Context(), *in.EmployeeID); err != nil {
 		return err
 	}
@@ -208,7 +220,7 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	if in.EmployeeID != nil || in.Excluded != nil {
 		// Who gets the bonus, and whether it counts, are settled once the signing month's payroll is approved.
-		if err := m.checkPayrollOpen(ctx, c.Branch, monthOf(c.SignedAt, c.Branch)); err != nil {
+		if err := m.checkContractOpen(ctx, c.Branch, monthOf(c.SignedAt, c.Branch)); err != nil {
 			return err
 		}
 	}
@@ -230,7 +242,7 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.CancelledOn != nil {
 		if c.CancelledAt != nil {
-			if err := m.checkPayrollOpen(ctx, c.Branch, monthOf(*c.CancelledAt, c.Branch)); err != nil {
+			if err := m.checkContractOpen(ctx, c.Branch, monthOf(*c.CancelledAt, c.Branch)); err != nil {
 				return err
 			}
 		}
@@ -244,7 +256,7 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 			if t.Before(c.SignedAt) {
 				return httpx.BadRequest("a contract can't be cancelled before it was signed")
 			}
-			if err := m.checkPayrollOpen(ctx, c.Branch, monthOf(t, c.Branch)); err != nil {
+			if err := m.checkContractOpen(ctx, c.Branch, monthOf(t, c.Branch)); err != nil {
 				return err
 			}
 			c.CancelledAt = &t
@@ -336,8 +348,10 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 			var cancelled *time.Time
 			var held bool
 			var signedAt time.Time
-			err := tx.QueryRow(ctx, `select id, cancelled_at, fee_pending, signed_at from app.fin_contracts where bitrix_deal_id = $1`, d.DealID).
-				Scan(&id, &cancelled, &held, &signedAt)
+			var oldAmount float64
+			var oldCurrency string
+			err := tx.QueryRow(ctx, `select id, cancelled_at, fee_pending, signed_at, amount::float8, currency from app.fin_contracts where bitrix_deal_id = $1`, d.DealID).
+				Scan(&id, &cancelled, &held, &signedAt, &oldAmount, &oldCurrency)
 			exists := err == nil
 			if err != nil && !db.IsNoRows(err) {
 				return err
@@ -377,6 +391,9 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 					if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": "fee_paid", "at": at, "was": signedAt}); err != nil {
 						return err
 					}
+					if err := logAmountChange(ctx, tx, actor, id, d, oldAmount, oldCurrency); err != nil {
+						return err
+					}
 					continue
 				case !held && deferred && cancelled == nil:
 					// Counted before this rule existed but still unpaid: hold it, unless its month's payroll is approved
@@ -409,6 +426,9 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 					id, textIn(d.Title, 200), d.Amount, d.Currency); err != nil {
 					return err
 				}
+				if err := logAmountChange(ctx, tx, actor, id, d, oldAmount, oldCurrency); err != nil {
+					return err
+				}
 				res.Updated++
 			case "cancelled":
 				if !exists || cancelled != nil {
@@ -433,17 +453,44 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 	return res, err
 }
 
-// firstOpenMoment moves t past the newest approved payroll month of the branch, if it falls in or before it.
+// logAmountChange writes the audit entry for a deal whose amount or currency changed in Bitrix24 since the last sync,
+// so a fee changed there after signing is visible here with what it was before.
+func logAmountChange(ctx context.Context, tx pgx.Tx, actor string, id int64, d DealSignal, oldAmount float64, oldCurrency string) error {
+	if math.Abs(d.Amount-oldAmount) < 0.005 && d.Currency == oldCurrency {
+		return nil
+	}
+	return audit.Log(ctx, tx, actor, "finance.contract.amount", target("contract", id), map[string]any{
+		"deal": d.DealID, "before": map[string]any{"amount": oldAmount, "currency": oldCurrency}, "after": map[string]any{"amount": d.Amount, "currency": d.Currency}})
+}
+
+// firstOpenMoment moves t past the newest approved payroll month and the newest closed month of the branch, if it
+// falls in or before either.
 func (m *Module) firstOpenMoment(ctx context.Context, branch string, t time.Time) (time.Time, error) {
 	locked, err := m.lockedThrough(ctx, branch)
-	if err != nil || locked == nil {
+	if err != nil {
 		return t, err
 	}
-	if monthOf(t, branch).After(*locked) {
+	closed, err := m.closedThrough(ctx, branch)
+	if err != nil {
+		return t, err
+	}
+	if closed != nil && (locked == nil || closed.After(*locked)) {
+		locked = closed
+	}
+	if locked == nil || monthOf(t, branch).After(*locked) {
 		return t, nil
 	}
 	next := locked.AddDate(0, 1, 0)
 	return time.Date(next.Year(), next.Month(), 1, 12, 0, 0, 0, Zone(branch)), nil
+}
+
+// checkContractOpen: a contract's signing or cancellation in a month whose payroll is approved, or that is closed,
+// stays as it is.
+func (m *Module) checkContractOpen(ctx context.Context, branch string, month time.Time) error {
+	if err := m.checkPayrollOpen(ctx, branch, month); err != nil {
+		return err
+	}
+	return m.checkMonthOpen(ctx, branch, month)
 }
 
 func nilZero(n int64) *int64 {

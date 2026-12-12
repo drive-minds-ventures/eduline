@@ -263,6 +263,9 @@ func (m *Module) calculate(w http.ResponseWriter, r *http.Request) error {
 	if err := m.checkPayrollOpen(ctx, branch, month); err != nil {
 		return err
 	}
+	if err := m.checkMonthOpen(ctx, branch, month); err != nil {
+		return err
+	}
 	syncErr := ""
 	if m.feed != nil {
 		if _, err := m.sync(ctx, a.AccountID); err != nil {
@@ -491,6 +494,12 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 	if !allowed {
 		return httpx.ErrForbidden
 	}
+	// A closed month's payroll stays as it is; paying it later is still recorded (in the first open month).
+	if action != "paid" {
+		if err := m.checkMonthOpen(ctx, branch, month); err != nil {
+			return err
+		}
+	}
 	if action == "approve" {
 		run, err := m.run(ctx, branch, month)
 		if err != nil {
@@ -515,6 +524,16 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 		return httpx.BadRequest("write why the payroll is reopened")
 	}
 	err = m.inTx(ctx, func(tx pgx.Tx) error {
+		if action == "reopen" {
+			// Keep the version that was approved before a recalculation replaces it (rolled back if it isn't approved).
+			if _, err := tx.Exec(ctx, `
+				insert into app.fin_payroll_history (run_id, branch, month, lines, totals, calculated_by, calculated_at, approved_by, approved_at, reopened_by, reason)
+				select id, branch, month, lines, totals, calculated_by, calculated_at, approved_by, approved_at, $3, $4
+				from app.fin_payroll_runs where branch = $1 and month = $2 and status = 'approved'`,
+				branch, month, a.AccountID, textIn(note.Note, 500)); err != nil {
+				return err
+			}
+		}
 		tag, err := tx.Exec(ctx, sql, branch, month, a.AccountID)
 		if err != nil {
 			return err

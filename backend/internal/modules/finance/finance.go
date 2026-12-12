@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -112,6 +113,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/payments", httpx.H(m.listPayments))
 		r.With(write).Post("/payments", httpx.H(m.addPayment))
 		r.With(write).Post("/payments/{id}/void", httpx.H(m.voidPayment))
+
+		r.Get("/closes", httpx.H(m.listCloses))
+		r.With(write).Post("/closes/{branch}/{month}", httpx.H(m.closeMonth))
+		r.With(write).Post("/closes/{branch}/{month}/reopen", httpx.H(m.reopenMonth))
 
 		r.Get("/reports/income-expense", httpx.H(m.incomeExpense))
 	})
@@ -561,8 +566,13 @@ func money(v float64) (float64, error) {
 	if v <= 0 || v > 1e12 {
 		return 0, httpx.BadRequest("amount must be more than 0")
 	}
-	return float64(int64(v*100+0.5)) / 100, nil
+	return fromCents(cents(v)), nil
 }
+
+// Money is kept as numeric(14,2) in Postgres and travels as a JSON number; anything added up in Go is added in whole
+// cents, so a total never picks up a float's stray fractions (0.1 + 0.2 ≠ 0.3).
+func cents(v float64) int64     { return int64(math.Round(v * 100)) }
+func fromCents(c int64) float64 { return float64(c) / 100 }
 
 func validCurrency(c string) error {
 	if !slices.Contains(currencies, c) {

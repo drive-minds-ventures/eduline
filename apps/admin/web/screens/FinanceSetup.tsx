@@ -8,7 +8,7 @@ import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton,
 import { useT } from '../i18n';
 import { useFin, catLabel } from '../financeText';
 import {
-  F, PLAN_PRESETS, addMonths, blankRule, branchCurrency, fmt, monthEnd, monthOf, monthStart, tierExample, useEmployees, usePeople,
+  F, branchToday, PLAN_PRESETS, addMonths, blankRule, branchCurrency, fmt, monthEnd, monthOf, monthStart, tierExample, useEmployees, usePeople,
   type BonusPart, type BonusPlan, type Branch, type ContractRow, type Currency, type Employee, type FinMe, type FinSettings,
   type LedgerRow, type PayRule, type PlanVersion, type RuleVersion,
 } from '../finance';
@@ -467,7 +467,7 @@ function AddContract({ me, onClose }: { me: FinMe; onClose: () => void }) {
   const { lang } = useT();
   const s = useSave();
   const emps = useEmployees();
-  const [x, setX] = useState({ team: CONSULTANT_TEAMS[0].id, title: '', employeeId: '', signedOn: new Date().toISOString().slice(0, 10), amount: '', currency: branchCurrency(me.access.branch) as string });
+  const [x, setX] = useState({ team: CONSULTANT_TEAMS[0].id, title: '', employeeId: '', signedOn: branchToday(me.access.branch), amount: '', currency: branchCurrency(me.access.branch) as string });
   return (
     <Modal title={f.cAdd} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{f.cancel}</button>
       <button className="btn btn-primary" disabled={s.busy || !x.title.trim() || !x.employeeId} onClick={async () => {

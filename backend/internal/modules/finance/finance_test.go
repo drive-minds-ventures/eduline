@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,7 +43,7 @@ func call(t *testing.T, env *testutil.Env, s staff, method, path string, body an
 // The finance tables are only used by this package, so each run starts them empty (the test database is shared).
 func clean(t *testing.T, env *testutil.Env) {
 	env.Exec(t, `truncate app.fin_payroll_runs, app.fin_contracts, app.fin_timesheets, app.fin_quotas, app.fin_bonus_plans,
-		app.fin_pay_rules, app.fin_payments, app.fin_budget_events, app.fin_budget_requests, app.fin_ledger, app.fin_settings, app.fin_employees cascade`)
+		app.fin_pay_rules, app.fin_payments, app.fin_month_closes, app.fin_payroll_history, app.fin_budget_events, app.fin_budget_requests, app.fin_ledger, app.fin_settings, app.fin_employees cascade`)
 }
 
 func TestBudgetRequestFlow(t *testing.T) {
@@ -204,6 +205,17 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 	if len(back) != 1 || back[0]["amount"].(float64) != -1500000 || back[0]["date"] != "2026-11-12" || back[0]["direction"] != "income" {
 		t.Fatalf("November contract rows = %v", back)
 	}
+
+	// Reopening keeps the version that was approved, with who approved it and why it was reopened.
+	admin := seed(t, env, auth.RoleAdmin, "admin")
+	call(t, env, director, "POST", "/payroll/kr/2026-11/approve", nil, http.StatusOK)
+	call(t, env, admin, "POST", "/payroll/kr/2026-11/reopen", map[string]any{"note": "hours were wrong"}, http.StatusOK)
+	var kept float64
+	var approver, reason string
+	if err := env.Pool.QueryRow(t.Context(), `select (lines -> 0 ->> 'gross')::float8, approved_by::text, reason from app.fin_payroll_history
+		where branch = 'kr' and month = '2026-11-01'`).Scan(&kept, &approver, &reason); err != nil || kept != 900000 || approver != director.id || reason != "hours were wrong" {
+		t.Fatalf("kept history = %v %v %q %v", kept, approver, reason, err)
+	}
 }
 
 func TestOnlyFinancePeopleSeePayroll(t *testing.T) {
@@ -309,6 +321,15 @@ func TestUnpaidFeeIsHeldUntilPaid(t *testing.T) {
 	if res["paid"].(float64) != 0 || res["pending"].(float64) != 0 || res["added"].(float64) != 0 {
 		t.Fatalf("third sync: %v", res)
 	}
+	// A fee changed in Bitrix24 after signing is written to the audit log with what it was.
+	deal.Amount = 1200000
+	feed.deals = []finance.DealSignal{deal}
+	call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	var before float64
+	if err := env.Pool.QueryRow(t.Context(), `select (data -> 'before' ->> 'amount')::float8 from app.audit_log
+		where action = 'finance.contract.amount' and actor_id = $1`, acc.id).Scan(&before); err != nil || before != 1500000 {
+		t.Fatalf("amount change audit = %v %v", before, err)
+	}
 }
 
 // The cash report lists money that moved, by the day it moved: fees typed in, budget items and payrolls paid.
@@ -347,6 +368,87 @@ func TestPaymentsAndCashReport(t *testing.T) {
 	cash = call(t, env, acc, "GET", "/payments?from=2026-12-01&to=2026-12-31&branch=kr&voided=1", nil, http.StatusOK)
 	if tot := cash["totals"].([]any); len(cash["rows"].([]any)) != 2 || tot[0].(map[string]any)["in"].(float64) != 0 {
 		t.Fatalf("after void = %v", cash)
+	}
+}
+
+func TestMonthClose(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	admin := seed(t, env, auth.RoleAdmin, "admin")
+	manager := seed(t, env, auth.RoleConsultant, "manager", "d2kr")
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	acc2 := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	accMN := seed(t, env, auth.RoleConsultant, "accountant", "acc_mn")
+
+	pay := func(on string) map[string]any {
+		return map[string]any{"branch": "kr", "direction": "in", "kind": "fee", "amount": 100000, "currency": "KRW", "paidOn": on, "method": "bank"}
+	}
+	p1 := int(call(t, env, acc, "POST", "/payments", pay("2026-11-20"), http.StatusCreated)["id"].(float64))
+	l1 := int(call(t, env, acc, "POST", "/ledger", map[string]any{"branch": "kr", "onDate": "2026-11-10", "direction": "expense", "category": "rent",
+		"amount": 50000, "currency": "KRW", "description": "Rent"}, http.StatusCreated)["id"].(float64))
+
+	// The branch's accountant closes an ended month; others can't, and not one still running.
+	call(t, env, accMN, "POST", "/closes/kr/2026-11", nil, http.StatusForbidden)
+	call(t, env, manager, "POST", "/closes/kr/2026-11", nil, http.StatusForbidden)
+	call(t, env, acc, "POST", "/closes/kr/2026-12", nil, http.StatusConflict)
+	call(t, env, acc, "POST", "/closes/kr/2026-11", nil, http.StatusOK)
+	call(t, env, acc, "POST", "/closes/kr/2026-10", nil, http.StatusConflict) // already closed with November
+	got := call(t, env, acc, "GET", "/closes", nil, http.StatusOK)["closes"].([]any)
+	if len(got) != 1 || got[0].(map[string]any)["closedThrough"] != "2026-11" || got[0].(map[string]any)["canReopen"] != false {
+		t.Fatalf("closes = %v", got)
+	}
+
+	// Nothing in November is voided or recalculated now.
+	call(t, env, acc2, "POST", fmt.Sprintf("/payments/%d/void", p1), map[string]any{"reason": "typo"}, http.StatusConflict)
+	call(t, env, acc2, "POST", fmt.Sprintf("/ledger/%d/void", l1), nil, http.StatusConflict)
+	call(t, env, acc, "POST", "/payroll/kr/2026-11/calculate", nil, http.StatusConflict)
+
+	// Money for November that arrives late goes on 1 December, keeping its date in the note.
+	call(t, env, acc, "POST", "/payments", pay("2026-11-25"), http.StatusCreated)
+	if on := call(t, env, acc, "POST", "/ledger", map[string]any{"branch": "kr", "onDate": "2026-11-28", "direction": "expense", "category": "rent",
+		"amount": 1000, "currency": "KRW", "description": "Late bill"}, http.StatusCreated)["onDate"]; on != "2026-12-01" {
+		t.Fatalf("late ledger line dated %v", on)
+	}
+	dec := call(t, env, acc, "GET", "/payments?from=2026-12-01&to=2026-12-31&branch=kr", nil, http.StatusOK)["rows"].([]any)
+	if len(dec) != 1 || dec[0].(map[string]any)["paidOn"] != "2026-12-01" || !strings.Contains(dec[0].(map[string]any)["note"].(string), "2026-11-25") {
+		t.Fatalf("December payments = %v", dec)
+	}
+	nov := call(t, env, acc, "GET", "/payments?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)["rows"].([]any)
+	if len(nov) != 1 {
+		t.Fatalf("November changed after closing: %v", nov)
+	}
+
+	// Only an admin reopens, with a reason, and only the newest closed month.
+	call(t, env, acc, "POST", "/closes/kr/2026-11/reopen", map[string]any{"reason": "bank fee missing"}, http.StatusForbidden)
+	call(t, env, admin, "POST", "/closes/kr/2026-11/reopen", map[string]any{}, http.StatusBadRequest)
+	call(t, env, admin, "POST", "/closes/kr/2026-10/reopen", map[string]any{"reason": "x"}, http.StatusConflict)
+	call(t, env, admin, "POST", "/closes/kr/2026-11/reopen", map[string]any{"reason": "bank fee missing"}, http.StatusOK)
+	call(t, env, acc2, "POST", fmt.Sprintf("/payments/%d/void", p1), map[string]any{"reason": "typo"}, http.StatusOK)
+
+	// A payroll still in draft keeps the month open.
+	call(t, env, acc, "POST", "/payroll/kr/2026-11/calculate", nil, http.StatusOK)
+	call(t, env, acc, "POST", "/closes/kr/2026-11", nil, http.StatusConflict)
+
+	var n int
+	if err := env.Pool.QueryRow(t.Context(), `select count(*) from app.audit_log where target = 'finance:month:kr:2026-11' and actor_id::text = any($1)`,
+		[]string{acc.id, admin.id}).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("audit rows = %d %v", n, err)
+	}
+}
+
+// Totals are added in whole cents, so 0.10 + 0.20 is 0.30, not 0.30000000000000004.
+func TestTotalsAddUpInCents(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	for _, a := range []float64{0.1, 0.2} {
+		call(t, env, acc, "POST", "/payments", map[string]any{"branch": "kr", "direction": "in", "kind": "other", "amount": a, "currency": "USD", "paidOn": "2026-11-03", "method": "bank"}, http.StatusCreated)
+		call(t, env, acc, "POST", "/ledger", map[string]any{"branch": "kr", "onDate": "2026-11-03", "direction": "income", "category": "other", "amount": a, "currency": "USD"}, http.StatusCreated)
+	}
+	tot := call(t, env, acc, "GET", "/payments?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)["totals"].([]any)[0].(map[string]any)
+	sum := call(t, env, acc, "GET", "/reports/income-expense?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)["summary"].([]any)[0].(map[string]any)
+	if tot["in"].(float64) != 0.3 || sum["income"].(float64) != 0.3 {
+		t.Fatalf("cash in %v, income %v", tot["in"], sum["income"])
 	}
 }
 

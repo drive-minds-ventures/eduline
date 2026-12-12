@@ -65,8 +65,17 @@ func recordPayment(r *http.Request, tx pgx.Tx, actor string, p paymentIn, budget
 	if !slices.Contains(paymentMethods, p.Method) {
 		return 0, httpx.BadRequest("method must be bank, cash, card, qpay or other")
 	}
+	// Money dated in a closed month is recorded on the first day of the first open month, keeping its date in the note.
+	on, err := openDay(ctx, tx, p.Branch, p.PaidOn)
+	if err != nil {
+		return 0, err
+	}
+	if on != p.PaidOn {
+		p.Note = movedNote(textIn(p.Note, 400), p.PaidOn)
+		p.PaidOn = on
+	}
 	var id int64
-	err := tx.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		insert into app.fin_payments (branch, direction, kind, amount, currency, paid_on, method, reference, description,
 		                              bitrix_deal_id, budget_request_id, payroll_run_id, note, created_by)
 		values ($1, $2, $3, $4, $5, $6::date, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
@@ -130,11 +139,11 @@ func (m *Module) listPayments(w http.ResponseWriter, r *http.Request) error {
 			order = append(order, p.Currency)
 		}
 		if p.Direction == "in" {
-			t.In += p.Amount
+			t.In = fromCents(cents(t.In) + cents(p.Amount))
 		} else {
-			t.Out += p.Amount
+			t.Out = fromCents(cents(t.Out) + cents(p.Amount))
 		}
-		t.Net = t.In - t.Out
+		t.Net = fromCents(cents(t.In) - cents(t.Out))
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -206,11 +215,15 @@ func (m *Module) voidPayment(w http.ResponseWriter, r *http.Request) error {
 	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	var branch string
 	var by *string
-	if err := m.d.DB.QueryRow(r.Context(), `select branch, created_by::text from app.fin_payments where id = $1`, id).Scan(&branch, &by); err != nil {
+	var on time.Time
+	if err := m.d.DB.QueryRow(r.Context(), `select branch, created_by::text, paid_on from app.fin_payments where id = $1`, id).Scan(&branch, &by, &on); err != nil {
 		return httpx.ErrNotFound
 	}
 	if !a.keepsBooks(branch) {
 		return httpx.ErrForbidden
+	}
+	if err := m.checkDayOpen(r.Context(), branch, on); err != nil {
+		return err
 	}
 	if by != nil && *by == a.AccountID {
 		return conflict("own_payment", "Someone other than the person who recorded this payment has to void it.")
