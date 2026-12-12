@@ -130,7 +130,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
                     <tbody>
                       {run.lines.map((l) => (
                         <tr key={l.employeeId} onClick={() => setLine(l)}>
-                          <td><b>{l.name}</b>{l.position && <div className="muted small">{l.position}</div>}</td>
+                          <td><button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setLine(l); }}><b>{l.name}</b></button>{l.position && <div className="muted small">{l.position}</div>}</td>
                           <td className="num">{l.timesheet.regularHours}{l.timesheet.overtimeHours ? ` +${l.timesheet.overtimeHours}` : ''}</td>
                           {advanced && <td className="num">{fmt(l.base)}</td>}{advanced && <td className="num">{fmt(l.overtime)}</td>}
                           <td className="num">{fmt(l.bonus)}{l.reversal < 0 && <div className="fin-neg small">{fmt(l.reversal)}</div>}</td>
@@ -193,7 +193,9 @@ function HoursModal({ branch, month, onClose }: { branch: Branch; month: string;
     for (const raw of paste.split(/\r?\n/)) {
       const cells = raw.split('\t');
       if (cells.length < 2 || !cells[0].trim()) continue;
-      const e = people.find((p) => norm(p.name) === norm(cells[0])) || people.find((p) => norm(p.name).includes(norm(cells[0])));
+      // An exact name first; a part of a name only when it fits one person, so "Bat" never fills someone else's row.
+      const part = people.filter((p) => norm(p.name).includes(norm(cells[0])));
+      const e = people.find((p) => norm(p.name) === norm(cells[0])) || (part.length === 1 ? part[0] : undefined);
       if (!e) { miss++; continue; }
       const n = (i: number) => Number(String(cells[i] ?? '').replace(/[^\d.]/g, '')) || 0;
       next[e.id] = { ...value(e.id), regularHours: n(1), overtimeHours: n(2), lateMinutes: n(3), lateCount: n(4) };
@@ -231,8 +233,8 @@ function HoursModal({ branch, month, onClose }: { branch: Branch; month: string;
                 {people.map((e) => (
                   <tr key={e.id} className={edit[e.id] ? 'fin-edited' : ''}>
                     <td><b>{e.name}</b></td>
-                    {cols.map(([k]) => (
-                      <td key={k} className="num"><input type="number" min={0} step="any" value={String(value(e.id)[k] ?? 0)} onChange={(ev) => set(e.id, k, ev.target.value)} aria-label={`${e.name} ${k}`} /></td>
+                    {cols.map(([k, l]) => (
+                      <td key={k} className="num"><input type="number" min={0} step="any" value={String(value(e.id)[k] ?? 0)} onChange={(ev) => set(e.id, k, ev.target.value)} aria-label={`${e.name}: ${l}`} /></td>
                     ))}
                   </tr>
                 ))}

@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type CSSProperties, type RefObject } from 'react';
 import { X, CircleAlert, Info, TriangleAlert, CircleCheck, Inbox } from 'lucide-react';
 import { useT } from '../i18n';
 import { useUX } from '../uxText';
@@ -52,15 +52,44 @@ function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// useDialogFocus: moves focus into a dialog when it opens (unless a field inside already took it with autoFocus),
+// keeps Tab inside it, and gives focus back to what had it when the dialog closes.
+function useDialogFocus(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    const box = ref.current;
+    if (box && !box.contains(document.activeElement)) {
+      // The first field of the body, before the header's close button; the dialog itself when it has none.
+      const first = box.querySelector('.modal-body')?.querySelector<HTMLElement>(FOCUSABLE) || box.querySelector<HTMLElement>(FOCUSABLE);
+      (first || box).focus();
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !box) return;
+      const all = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      if (!all.length) { e.preventDefault(); return; }
+      const first = all[0], last = all[all.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !box.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    box?.addEventListener('keydown', onKey);
+    return () => { box?.removeEventListener('keydown', onKey); if (before && document.contains(before)) before.focus(); };
+  }, [ref]);
+}
+
 export function Modal({ title, onClose, children, footer, size = 'md' }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
   const { t } = useT();
+  const titleId = useId();
+  const box = useRef<HTMLDivElement>(null);
   useEscape(onClose);
+  useDialogFocus(box);
   // In a portal: a list row or an animated card around it would otherwise trap the fixed overlay inside itself
   return createPortal(
     <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }} onClick={(e) => e.stopPropagation()}>
-      <div className={`modal modal-${size}`} role="dialog" aria-modal="true">
+      <div ref={box} className={`modal modal-${size}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <header className="modal-head">
-          <h2>{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label={t.close}><X size={18} /></button>
         </header>
         <div className="modal-body">{children}</div>
@@ -72,10 +101,12 @@ export function Modal({ title, onClose, children, footer, size = 'md' }: { title
 }
 
 export function Drawer({ onClose, children, label }: { onClose: () => void; children: ReactNode; label: string }) {
+  const box = useRef<HTMLElement>(null);
   useEscape(onClose);
+  useDialogFocus(box);
   return (
     <div className="overlay overlay-drawer" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label={label}>{children}</aside>
+      <aside ref={box} className="drawer" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>{children}</aside>
     </div>
   );
 }
