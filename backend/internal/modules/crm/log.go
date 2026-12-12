@@ -32,6 +32,7 @@ type LogData struct {
 	OK      *bool    `json:"ok,omitempty"`  // nil = true
 	Error   string   `json:"error,omitempty"`
 	ViewAs  string   `json:"viewAs,omitempty"`
+	Reason  string   `json:"reason,omitempty"` // why a locked field was changed (the Seoul contract amount)
 }
 
 // RecordTarget names a Bitrix24 record in the audit log.

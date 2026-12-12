@@ -124,6 +124,13 @@ export const canConfirmFee = (p: Persona) => isManager(p) || p.role === 'account
 /** canConfirmFee, and never on a student assigned to the person themselves. Mirrors CanConfirmFeeOn in crm/perms.go. */
 export const canConfirmFeeOn = (p: Persona, r: { assignedById?: number | null }) =>
   canConfirmFee(p) && (p.bitrixUserId === null || r.assignedById === undefined || r.assignedById === null || Number(r.assignedById) !== p.bitrixUserId);
+/**
+ * Who may change a Seoul deal's contract amount by hand, always with a reason. Bitrix24 works the amount out and
+ * consultants earn a bonus on it (decided Dec 2026: lock the amount only). Mirrors CanChangeFee in crm/perms.go.
+ */
+export const canChangeFee = (p: Persona) => isManager(p) || p.role === 'accountant';
+/** The Seoul (D2 → KR) deal pipeline, whose contract amount is locked. Mirrors isSeoulDeal in crm/writes.go. */
+export const isSeoulDeal = (r: { entityTypeId: number; categoryId?: number | null }) => r.entityTypeId === 2 && Number(r.categoryId) === 9;
 export const isAdmin = (p: Persona) => p.role === 'admin';
 /** A consultant who only sees their own students. */
 export const ownOnly = (p: Persona, t?: Team) => !!t && t.kind === 'consultant' && !isManager(p);
