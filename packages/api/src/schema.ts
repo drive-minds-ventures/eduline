@@ -8046,7 +8046,141 @@ export interface paths {
                         };
                     };
                 };
-                /** @description own_payment or already_voided */
+                /** @description own_payment, already_voided or month_closed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/closes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far each branch the caller sees is closed, and whether they may close the next month or reopen */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Closes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinMonthCloses"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/closes/{branch}/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a month (the branch's accountant): it has to have ended, come right after the newest closed month, and have no draft payroll */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Closed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinMonthCloses"];
+                    };
+                };
+                /** @description not_ended, already_closed, close_in_order or payroll_draft */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/closes/{branch}/{month}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reopen the newest closed month (admins only, with a reason) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Reopened */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FinMonthCloses"];
+                    };
+                };
+                /** @description not_newest */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9475,6 +9609,25 @@ export interface components {
             in: number;
             out: number;
             net: number;
+        };
+        /** @description How far a branch's books are closed. Something dated in a closed month that arrives later is dated the first day of the first open month, with its date kept in its note */
+        FinMonthClose: {
+            branch: components["schemas"]["FinBranch"];
+            /** @description Newest closed month, YYYY-MM */
+            closedThrough: string | null;
+            /** Format: date-time */
+            closedAt: string | null;
+            closedBy: string | null;
+            /** @description YYYY-MM */
+            nextToClose: string;
+            canClose: boolean;
+            canReopen: boolean;
+        };
+        FinMonthCloses: {
+            closes: components["schemas"]["FinMonthClose"][];
+            names: {
+                [key: string]: string;
+            };
         };
         FinReportRow: {
             /** Format: date */

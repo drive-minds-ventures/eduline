@@ -154,6 +154,11 @@ const mn = {
   payAdd: 'Төлбөр бүртгэх', payMethod: 'Хэлбэр', payRef: 'Гүйлгээний утга / дугаар', payDeal: 'Bitrix24 гэрээний дугаар', payNote: 'Тэмдэглэл',
   payBy: 'Бүртгэсэн', payVoid: 'Хүчингүй болгох', payVoidTitle: 'Энэ төлбөрийг хүчингүй болгох уу?', payVoidReason: 'Яагаад?', payVoided: 'Хүчингүй',
   payShowVoided: 'Хүчингүйг харуулах', payOwnHint: 'Өөрийн бүртгэсэн мөрийг өөр нягтлан хүчингүй болгоно.',
+  closeTitle: 'Сар хаах', closedThrough: (m: string) => `${m} хүртэл хаагдсан`, notClosed: 'Хаагдсан сар алга',
+  closeBtn: (m: string) => `${m} сарыг хаах`, closeConfirm: (m: string, b: string) => `${b}: ${m} сарыг хаах уу?`,
+  closeHint: 'Хаасны дараа энэ болон өмнөх саруудын мөрийг хүчингүй болгох, цалинг дахин бодох боломжгүй. Хожим ирсэн гүйлгээг дараагийн нээлттэй сарын 1-нд бүртгэж, жинхэнэ огноог тэмдэглэлд үлдээнэ. Зөвхөн админ дахин нээнэ.',
+  reopenBtn: (m: string) => `${m} сарыг дахин нээх`, reopenConfirm: (m: string, b: string) => `${b}: ${m} сарыг дахин нээх үү?`,
+  reopenReason: 'Яагаад дахин нээх вэ?', reopenHint: 'Дахин хаах хүртэл энэ сарын тайлан өөрчлөгдөж болно.',
   payMethodHint: 'Банкны хуулгатай тулгахад хэрэгтэй.',
 
   // Settings
@@ -265,6 +270,11 @@ const en: FinText = {
   payAdd: 'Record a payment', payMethod: 'Paid by', payRef: 'Bank reference', payDeal: 'Bitrix24 deal number', payNote: 'Note',
   payBy: 'Recorded by', payVoid: 'Void', payVoidTitle: 'Void this payment?', payVoidReason: 'Why?', payVoided: 'Voided',
   payShowVoided: 'Show voided', payOwnHint: 'Another accountant voids a line you recorded.',
+  closeTitle: 'Month close', closedThrough: (m: string) => `Closed through ${m}`, notClosed: 'No month closed yet',
+  closeBtn: (m: string) => `Close ${m}`, closeConfirm: (m: string, b: string) => `Close ${m} for ${b}?`,
+  closeHint: 'Once closed, nothing dated in this month or before it can be voided, and its payroll can\'t be recalculated. Anything for it that arrives later is dated the 1st of the next open month, with its own date kept in the note. Only an admin can reopen it.',
+  reopenBtn: (m: string) => `Reopen ${m}`, reopenConfirm: (m: string, b: string) => `Reopen ${m} for ${b}?`,
+  reopenReason: 'Why reopen it?', reopenHint: 'Reports for this month can change again until it is closed again.',
   payMethodHint: 'Helps when ticking it off against the bank statement.',
   sApprovers: 'Who approves', sBudget: 'Budget request approver', sPayroll: 'Payroll approver', sPayrollHint: 'Empty: the general director and admins approve.',
   sCategories: 'Categories', sBudgetCats: 'Budget request categories', sIncomeCats: 'Income categories', sExpenseCats: 'Expense categories', sCatsHint: 'Separate with commas',
@@ -303,6 +313,11 @@ const ko: FinText = {
   payAdd: '입출금 기록', payMethod: '결제 방법', payRef: '입금자명 / 거래번호', payDeal: 'Bitrix24 거래 번호', payNote: '메모',
   payBy: '기록한 사람', payVoid: '무효 처리', payVoidTitle: '이 기록을 무효 처리할까요?', payVoidReason: '사유', payVoided: '무효',
   payShowVoided: '무효 포함', payOwnHint: '본인이 기록한 줄은 다른 회계 담당자가 무효 처리합니다.',
+  closeTitle: '월 마감', closedThrough: (m: string) => `${m}까지 마감됨`, notClosed: '마감한 달 없음',
+  closeBtn: (m: string) => `${m} 마감`, closeConfirm: (m: string, b: string) => `${b} ${m}을(를) 마감할까요?`,
+  closeHint: '마감 후에는 이 달과 이전 달의 기록을 무효 처리하거나 급여를 다시 계산할 수 없습니다. 나중에 들어온 기록은 다음 열린 달 1일로 기록되고 원래 날짜는 메모에 남습니다. 관리자만 다시 열 수 있습니다.',
+  reopenBtn: (m: string) => `${m} 다시 열기`, reopenConfirm: (m: string, b: string) => `${b} ${m}을(를) 다시 열까요?`,
+  reopenReason: '다시 여는 이유', reopenHint: '다시 마감할 때까지 이 달 보고서가 바뀔 수 있습니다.',
   payMethodHint: '은행 거래내역과 맞춰 볼 때 필요합니다.',
 };
 

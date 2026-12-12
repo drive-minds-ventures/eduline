@@ -565,7 +565,7 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	if pay.amount > 0 {
 		if _, err := m.d.DB.Exec(ctx, `
 		insert into app.fin_payments (branch, direction, kind, amount, currency, paid_on, method, reference, description, bitrix_deal_id, created_by)
-		values ('kr', 'in', 'fee', $1, $2, $3::date, $4, $5, $6, $7, nullif($8, '')::uuid)`,
+		values ('kr', 'in', 'fee', $1, $2, app.fin_open_day('kr', $3::date), $4, $5, $6, $7, nullif($8, '')::uuid)`,
 			pay.amount, pay.currency, date, pay.method, pay.reference, str(it["title"]), id, a.AccountID); err != nil {
 			return httpx.NewError(http.StatusInternalServerError, "payment_not_recorded",
 				"The fee is confirmed in Bitrix24, but the payment wasn't recorded. Add it under Finance → Payments.")

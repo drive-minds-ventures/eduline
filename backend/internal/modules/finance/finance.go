@@ -113,6 +113,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/payments", httpx.H(m.addPayment))
 		r.With(write).Post("/payments/{id}/void", httpx.H(m.voidPayment))
 
+		r.Get("/closes", httpx.H(m.listCloses))
+		r.With(write).Post("/closes/{branch}/{month}", httpx.H(m.closeMonth))
+		r.With(write).Post("/closes/{branch}/{month}/reopen", httpx.H(m.reopenMonth))
+
 		r.Get("/reports/income-expense", httpx.H(m.incomeExpense))
 	})
 }

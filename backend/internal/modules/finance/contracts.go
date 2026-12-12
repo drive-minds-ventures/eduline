@@ -155,6 +155,17 @@ func (m *Module) addContract(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// Signed in a closed month: counted on the first day of the first open month, with the date kept in the note.
+	closed, err := m.closedThrough(r.Context(), branch)
+	if err != nil {
+		return err
+	}
+	if closed != nil && !monthOf(signed, branch).After(*closed) {
+		next := closed.AddDate(0, 1, 0)
+		note := movedNote(textIn(deref(in.Note), 400), signed.In(Zone(branch)).Format("2006-01-02"))
+		in.Note = &note
+		signed = time.Date(next.Year(), next.Month(), 1, 12, 0, 0, 0, Zone(branch))
+	}
 	if _, err := m.employee(r.Context(), *in.EmployeeID); err != nil {
 		return err
 	}
@@ -208,7 +219,7 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	if in.EmployeeID != nil || in.Excluded != nil {
 		// Who gets the bonus, and whether it counts, are settled once the signing month's payroll is approved.
-		if err := m.checkPayrollOpen(ctx, c.Branch, monthOf(c.SignedAt, c.Branch)); err != nil {
+		if err := m.checkContractOpen(ctx, c.Branch, monthOf(c.SignedAt, c.Branch)); err != nil {
 			return err
 		}
 	}
@@ -230,7 +241,7 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.CancelledOn != nil {
 		if c.CancelledAt != nil {
-			if err := m.checkPayrollOpen(ctx, c.Branch, monthOf(*c.CancelledAt, c.Branch)); err != nil {
+			if err := m.checkContractOpen(ctx, c.Branch, monthOf(*c.CancelledAt, c.Branch)); err != nil {
 				return err
 			}
 		}
@@ -244,7 +255,7 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 			if t.Before(c.SignedAt) {
 				return httpx.BadRequest("a contract can't be cancelled before it was signed")
 			}
-			if err := m.checkPayrollOpen(ctx, c.Branch, monthOf(t, c.Branch)); err != nil {
+			if err := m.checkContractOpen(ctx, c.Branch, monthOf(t, c.Branch)); err != nil {
 				return err
 			}
 			c.CancelledAt = &t
@@ -433,17 +444,34 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 	return res, err
 }
 
-// firstOpenMoment moves t past the newest approved payroll month of the branch, if it falls in or before it.
+// firstOpenMoment moves t past the newest approved payroll month and the newest closed month of the branch, if it
+// falls in or before either.
 func (m *Module) firstOpenMoment(ctx context.Context, branch string, t time.Time) (time.Time, error) {
 	locked, err := m.lockedThrough(ctx, branch)
-	if err != nil || locked == nil {
+	if err != nil {
 		return t, err
 	}
-	if monthOf(t, branch).After(*locked) {
+	closed, err := m.closedThrough(ctx, branch)
+	if err != nil {
+		return t, err
+	}
+	if closed != nil && (locked == nil || closed.After(*locked)) {
+		locked = closed
+	}
+	if locked == nil || monthOf(t, branch).After(*locked) {
 		return t, nil
 	}
 	next := locked.AddDate(0, 1, 0)
 	return time.Date(next.Year(), next.Month(), 1, 12, 0, 0, 0, Zone(branch)), nil
+}
+
+// checkContractOpen: a contract's signing or cancellation in a month whose payroll is approved, or that is closed,
+// stays as it is.
+func (m *Module) checkContractOpen(ctx context.Context, branch string, month time.Time) error {
+	if err := m.checkPayrollOpen(ctx, branch, month); err != nil {
+		return err
+	}
+	return m.checkMonthOpen(ctx, branch, month)
 }
 
 func nilZero(n int64) *int64 {
