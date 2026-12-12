@@ -8,7 +8,7 @@ import {
 import { api, qs } from '../api';
 import { bitrixSignInHref } from '../backend';
 import { useT } from '../i18n';
-import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
+import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, sumByCurrency, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
 import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage } from '../components/ui';
 import { useUX } from '../uxText';
 import { describe, kindOf, rankOf, urgency, type Kind } from '../nextStep';
@@ -436,8 +436,19 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const isLong = (r: Row) => daysSince(r.movedTime) >= 3;
   const shown = stage === 'long' ? rows.filter(isLong) : stage ? rows.filter((r) => r.stageId === stage) : rows;
   const long = rows.filter(isLong).length;
-  const amountOf = (r: Row) => Number(String([r.opportunity, ...AMOUNT_FIELDS.map((c) => r.values?.[c])].find((v) => v && Number(String(v).split('|')[0]) > 0) ?? '0').split('|')[0]) || 0;
-  const total = ws === 'payments' ? rows.reduce((sum, r) => sum + amountOf(r), 0) : 0;
+  // A deal's amount and its currency: the opportunity carries currencyId, money fields carry "amount|CUR".
+  const amountOf = (r: Row): [number, string] => {
+    if (Number(r.opportunity) > 0) return [Number(r.opportunity), r.currencyId || ''];
+    const v = AMOUNT_FIELDS.map((c) => r.values?.[c]).find((x) => x && Number(String(x).split('|')[0]) > 0);
+    if (!v) return [0, ''];
+    const [n, cur] = String(v).split('|');
+    return [Number(n) || 0, cur || ''];
+  };
+  // Totals per currency: amounts in different currencies are never added together.
+  const totals = useMemo(() => {
+    if (ws !== 'payments') return [];
+    return sumByCurrency(rows.map(amountOf));
+  }, [ws, rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const manyPipes = new Set(stages.map((x) => `${x.info.pipeline?.entityTypeId}:${x.info.pipeline?.categoryId}`)).size > 1;
   const pipeKey = (x: { info: ReturnType<typeof stageInfo> }) => x.info.pipeline ? `${x.info.pipeline.entityTypeId}:${x.info.pipeline.categoryId}` : '';
   const chip = (x: { id: string; n: number; info: ReturnType<typeof stageInfo> }) => (
@@ -465,7 +476,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   // Who a request belongs to matters only when the list mixes people
   const mixedOwners = new Set(rows.map((r) => r.assignedById)).size > 1;
 
-  const amountOf2 = (r: Row) => [r.opportunity, ...AMOUNT_FIELDS.map((c) => r.values?.[c])].find((v) => v && Number(String(v).split('|')[0]) > 0);
+  const amountOf2 = (r: Row) => { const [n, cur] = amountOf(r); return n ? (cur ? `${n}|${cur}` : n) : undefined; };
   const feeOf = (r: Row) => {
     const feeCode = FEE_TYPE_FIELDS.find((c) => r.values?.[c]);
     const discount = Number(r.values?.[DISCOUNT_FIELD]) || 0;
@@ -557,7 +568,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const summary = [
     t.sumWaiting(rows.length),
     long ? t.sumLong(long) : '',
-    ws === 'payments' ? t.sumTotal(total.toLocaleString('en-US')) : oldest ? t.sumOldest(oldest.contact?.name || oldest.title, t.days(daysSince(oldest.movedTime))) : '',
+    ws === 'payments' ? (totals.length ? t.sumTotal(totals.join(' · ')) : '') : oldest ? t.sumOldest(oldest.contact?.name || oldest.title, t.days(daysSince(oldest.movedTime))) : '',
   ].filter(Boolean);
   const pipeGroups = [...new Set(stages.map((x) => pipeKey(x)))];
   const title = stage === 'long' ? t.waitingLong : stage ? stageInfo(portal, stage).name : META.list;
