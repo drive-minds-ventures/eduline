@@ -172,6 +172,18 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 	if salary != 1949000 || income != 5*1500000 {
 		t.Fatalf("report salary %v income %v", salary, income)
 	}
+
+	// The student who cancelled on 12 November takes the fee back out of November's income; October stays as it was.
+	nrep := call(t, env, acc, "GET", "/reports/income-expense?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)
+	var back []map[string]any
+	for _, r := range nrep["rows"].([]any) {
+		if row := r.(map[string]any); row["source"] == "contract" {
+			back = append(back, row)
+		}
+	}
+	if len(back) != 1 || back[0]["amount"].(float64) != -1500000 || back[0]["date"] != "2026-11-12" || back[0]["direction"] != "income" {
+		t.Fatalf("November contract rows = %v", back)
+	}
 }
 
 func TestOnlyFinancePeopleSeePayroll(t *testing.T) {
