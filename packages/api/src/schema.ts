@@ -8453,6 +8453,8 @@ export interface components {
             contactId: number | null;
             parentId2?: number;
             opportunity?: unknown;
+            /** @description Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none */
+            currencyId?: string;
             values?: {
                 [key: string]: unknown;
             };
