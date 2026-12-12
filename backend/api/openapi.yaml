@@ -2888,7 +2888,7 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, paidAmount: { type: number }, paidOn: { type: string, format: date } } } } } }
       responses:
         '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/FinBudgetRequest' } } } }
-        '409': { description: not_allowed_now, changed or over_approved }
+        '409': { description: 'not_allowed_now, changed or over_approved' }
   /admin/v1/finance/ledger:
     get:
       summary: Hand-kept income and expenses
