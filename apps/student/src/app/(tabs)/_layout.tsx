@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 
 import { chooseLabel } from '@/features/group';
+import { useNotifications } from '@/features/notifications/notifications';
 import { usePush } from '@/features/notifications/usePush';
 import { useSession } from '@/state/session';
 import { colors } from '@/theme';
@@ -19,6 +20,7 @@ const tabToRoute = Object.fromEntries(Object.entries(routeToTab).map(([r, t]) =>
 export default function TabsLayout() {
   const user = useSession((s) => s.user);
   const guardian = useSession((s) => s.guardian);
+  const chatUnread = useNotifications((s) => s.chat);
   usePush(user);
   if (guardian) return <Redirect href="/guardian" />;
   if (!user) return <Redirect href="/welcome" />;
@@ -34,7 +36,7 @@ export default function TabsLayout() {
             if (route) navigateToTab(route.key);
           }}
           chooseLabel={chooseLabel(user.group)}
-          chatBadge={user.unreadMessages}
+          chatBadge={chatUnread}
         />
       )}>
       <Tabs.Screen name="index" />

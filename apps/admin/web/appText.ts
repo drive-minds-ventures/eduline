@@ -66,6 +66,13 @@ const mn = {
   chatKeyboardHint: 'Enter илгээх · Shift + Enter шинэ мөр',
   docsTitle: 'Илгээсэн бичиг баримт', noDocs: 'Сурагч аппаас бичиг баримт илгээгээгүй байна.', openDoc: 'Нээх', docsHint: 'Холбоос 5 минут ажиллана. Нээх бүрт бүртгэгдэнэ.',
   inApp: 'Аппад бүртгэлтэй', chatTitle: 'Аппын чат', noMessages: 'Одоогоор чат алга. Доор бичиж эхлүүлээрэй.', readOnlyChat: 'Та энэ сурагчид бичих эрхгүй.', unreadMsgs: (n: number) => `${n} уншаагүй мессеж`,
+  // Desktop alerts for new student messages (useChatAlerts.ts)
+  alerts: {
+    menu: 'Мессежийн мэдэгдэл', title: (name: string) => `${name} бичлээ`, attachment: 'Хавсралт илгээсэн',
+    ask: 'Сурагч чатаар бичихэд энэ компьютер дээр мэдэгдэл авах уу? Самбар нээлттэй байхад ажиллана.',
+    turnOn: 'Асаах', later: 'Дараа',
+    blocked: 'Мэдэгдэл хөтөч дээр хаалттай', blockedHint: 'Хаягийн мөрний 🔒 дүрс → Notifications → Allow.',
+  },
   // ── redesign (10 Dec): folds, steps, previews
   x: {
     attention: 'Анхаарах', linked: 'Холбогдсон', all: 'Бүгд',
@@ -159,6 +166,12 @@ const en: AppDict = {
   chatKeyboardHint: 'Enter to send · Shift + Enter for a new line',
   docsTitle: 'Documents sent', noDocs: 'The student hasn’t sent any documents from the app.', openDoc: 'Open', docsHint: 'Each link works for 5 minutes. Every opening is logged.',
   inApp: 'Uses the app', chatTitle: 'App chat', noMessages: 'No messages yet. Write below to start.', readOnlyChat: 'You can’t write to this student.', unreadMsgs: (n: number) => `${n} unread message${n === 1 ? '' : 's'}`,
+  alerts: {
+    menu: 'Message alerts', title: (name: string) => `${name} wrote`, attachment: 'Sent an attachment',
+    ask: 'Get an alert on this computer when a student writes in chat? Works while the dashboard is open.',
+    turnOn: 'Turn on', later: 'Later',
+    blocked: 'Alerts are blocked in the browser', blockedHint: 'The 🔒 icon in the address bar → Notifications → Allow.',
+  },
   x: {
     attention: 'Needs attention', linked: 'Linked', all: 'All',
     attentionHint: 'Users not linked to a Bitrix24 card. Linking again usually fixes it.',
@@ -216,6 +229,12 @@ const ko: AppDict = {
   allPresent: '전원 출석 처리', unmarked: '미입력', rate: (r: number) => `출석률 ${r}%`, lowRate: '출석 저조 (80% 미만)',
   month: '월', paid: '납부', unpaid: '미납', dueOn: (d: string) => `납부일 ${d}`, feesSummary: (a: number, b: number) => `${a}/${b} 납부`,
   feesHint: '미납 학생에게는 앱이 알림을 보냅니다.',
+  alerts: {
+    menu: '메시지 알림', title: (name: string) => `${name} 님의 메시지`, attachment: '첨부 파일을 보냈습니다',
+    ask: '학생이 채팅을 보내면 이 컴퓨터에서 알림을 받을까요? 대시보드가 열려 있을 때 작동합니다.',
+    turnOn: '켜기', later: '나중에',
+    blocked: '브라우저에서 알림이 차단됨', blockedHint: '주소창의 🔒 아이콘 → 알림 → 허용.',
+  },
   x: {
     ...en.x,
     attention: '확인 필요', linked: '연결됨', all: '전체', attentionHint: 'Bitrix24 카드에 연결되지 않은 사용자입니다. 다시 연결하면 대부분 해결됩니다.',

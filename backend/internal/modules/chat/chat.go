@@ -49,6 +49,7 @@ func (m *Module) Routes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
 		r.Get("/chat", httpx.H(m.studentConversation))
+		r.Post("/chat/read", httpx.H(m.studentRead))
 		r.Get("/chat/messages", httpx.H(m.studentMessages))
 		r.Post("/chat/messages", httpx.H(m.studentSend))
 		r.Post("/chat/attachments", httpx.H(m.studentUpload))
@@ -70,6 +71,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/chat/conversations/{id}/attachments/{attachmentID}", httpx.H(m.staffDownload))
 		r.Post("/chat/conversations/{id}/assign", httpx.NotImplemented("Myangaa"))
 		r.Get("/chat/ws", m.staffWS)
+		r.Get("/chat/alerts", httpx.H(m.staffAlerts))
 	})
 }
 
@@ -93,13 +95,47 @@ func (m *Module) conversationFor(ctx context.Context, studentID string) (string,
 	return id, err
 }
 
+// studentConversation: the student's conversation and how many staff messages they haven't read (the chat tab's
+// badge in the app).
 func (m *Module) studentConversation(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	id, err := m.conversationFor(r.Context(), p.AccountID)
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"id": id})
+	var unread int
+	if err := m.d.DB.QueryRow(r.Context(), `
+		select count(*) from app.messages x
+		where x.conversation_id = $1 and x.sender_id is distinct from $2
+		  and x.id > coalesce((select last_read_id from app.conversation_reads where conversation_id = $1 and account_id = $2), 0)`,
+		id, p.AccountID).Scan(&unread); err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"id": id, "unread": unread})
+}
+
+// studentRead: POST /v1/chat/read. The app calls it while the chat screen is in front (on open, and when a
+// message arrives there), so the tab's badge clears. Everything up to the newest message counts as read.
+func (m *Module) studentRead(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	conv, err := m.conversationFor(r.Context(), p.AccountID)
+	if err != nil {
+		return err
+	}
+	if err := m.markRead(r.Context(), conv, p.AccountID); err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusNoContent, nil)
+}
+
+// markRead moves account's read marker in conv to the newest message (never backwards).
+func (m *Module) markRead(ctx context.Context, conv, account string) error {
+	_, err := m.d.DB.Exec(ctx, `
+		insert into app.conversation_reads (conversation_id, account_id, last_read_id)
+		select $1, $2, max(id) from app.messages where conversation_id = $1 having max(id) is not null
+		on conflict (conversation_id, account_id) do update
+		set last_read_id = greatest(app.conversation_reads.last_read_id, excluded.last_read_id)`, conv, account)
+	return err
 }
 
 func (m *Module) studentMessages(w http.ResponseWriter, r *http.Request) error {
@@ -113,6 +149,11 @@ func (m *Module) studentMessages(w http.ResponseWriter, r *http.Request) error {
 	items, err := m.Messages(r.Context(), conv, before, page.Limit)
 	if err != nil {
 		return err
+	}
+	if before == 0 { // the newest page is on screen: the student has seen it
+		if err := m.markRead(r.Context(), conv, p.AccountID); err != nil {
+			return err
+		}
 	}
 	return httpx.OK(w, map[string]any{"items": items})
 }
@@ -269,7 +310,7 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 		if preview == "" && len(attachments) > 0 {
 			preview = "Хавсралт илгээсэн"
 		}
-		_ = m.notify.Notify(ctx, recipient, "chat", "Шинэ мессеж", truncate(preview, 120), map[string]any{"route": "/chat"})
+		_ = m.notify.Notify(ctx, recipient, "chat", "Шинэ мессеж", truncate(preview, 120), map[string]any{"route": "/chat", "conversationId": conv})
 	}
 	return msg, true, nil
 }

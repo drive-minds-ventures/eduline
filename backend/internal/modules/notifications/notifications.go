@@ -158,7 +158,7 @@ func (m *Module) inbox(w http.ResponseWriter, r *http.Request) error {
 	}
 	rows, err := m.d.DB.Query(r.Context(), `
 		select id, source, title, body, data, read_at is not null, created_at from app.notifications
-		where account_id = $1 and id < $2 order by id desc limit $3`, p.AccountID, before, page.Limit)
+		where account_id = $1 and id < $2 and source <> 'chat' order by id desc limit $3`, p.AccountID, before, page.Limit)
 	if err != nil {
 		return err
 	}
@@ -187,11 +187,14 @@ func (m *Module) inbox(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, map[string]any{"items": items, "nextCursor": next})
 }
 
+// Chat messages are pushed like everything else but stay out of the inbox and the bell: the app's chat tab has its own
+// unread badge (GET /v1/chat).
+
 // unread is the bell's dot: how many notifications the caller hasn't opened.
 func (m *Module) unread(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	var n int
-	if err := m.d.DB.QueryRow(r.Context(), `select count(*) from app.notifications where account_id = $1 and read_at is null`,
+	if err := m.d.DB.QueryRow(r.Context(), `select count(*) from app.notifications where account_id = $1 and read_at is null and source <> 'chat'`,
 		p.AccountID).Scan(&n); err != nil {
 		return err
 	}
@@ -200,7 +203,7 @@ func (m *Module) unread(w http.ResponseWriter, r *http.Request) error {
 
 func (m *Module) markAllRead(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	if _, err := m.d.DB.Exec(r.Context(), `update app.notifications set read_at = now() where account_id = $1 and read_at is null`,
+	if _, err := m.d.DB.Exec(r.Context(), `update app.notifications set read_at = now() where account_id = $1 and read_at is null and source <> 'chat'`,
 		p.AccountID); err != nil {
 		return err
 	}
