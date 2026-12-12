@@ -134,6 +134,12 @@ const mn = {
   balanceNote: 'Балансын тайланд (хөрөнгө, өр төлбөр) эхний үлдэгдэл, данс хэрэгтэй тул дараагийн шатанд нэмнэ.',
   colSource: 'Эх сурвалж', colDesc: 'Тайлбар', colDirection: 'Төрөл', colCurrency: 'Валют',
 
+  // Confirm steps for money actions
+  confirmRunTitle: (m: string) => `${m} сарын цалинг батлах уу?`,
+  confirmRunHint: 'Батласны дараа нягтлан олгоно. Буцааж засахад админ шалтгаан бичиж нээнэ.',
+  confirmBudget: (amount: string, title: string) => `${title}: ${amount}-г батлах уу?`,
+  confirmBudgetHint: 'Батласны дараа нягтлан төлнө.',
+
   // Payments (the cash report)
   cashSub: 'Мөнгө бодитоор орсон, гарсан өдрөөр. Орлогын тайлан гэрээний өдрөөрөө хэвээр. Сөүлд батласан хураамж, төлсөн төсвийн хүсэлт, цалин энд өөрөө орно. Монгол дахь хураамж, буцаалт, бусад мөнгийг гараар бүртгэнэ.',
   payIn: 'Орсон', payOut: 'Гарсан', payNet: 'Цэвэр',
@@ -236,6 +242,10 @@ const en: FinText = {
   source: { contract: 'Contract (Bitrix24)', budget: 'Budget request', payroll: 'Payroll', manual: 'By hand' },
   balanceNote: 'A balance sheet (assets and liabilities) needs opening balances and accounts, so it comes in the next phase.',
   colSource: 'Source', colDesc: 'Description', colDirection: 'Type', colCurrency: 'Currency',
+  confirmRunTitle: (m) => `Approve payroll for ${m}?`,
+  confirmRunHint: 'Once approved, the accountant pays it. Changing it after that takes an admin reopening it with a reason.',
+  confirmBudget: (amount, title) => `Approve ${amount} for ${title}?`,
+  confirmBudgetHint: 'Once approved, the accountant pays it.',
   cashSub: 'Money that actually arrived or went out, by the day it moved. The income report stays by signing date. Fees confirmed in Seoul and paid budget requests and payrolls appear here by themselves; record fees paid in Mongolia, refunds and other money by hand.',
   payIn: 'Received', payOut: 'Paid out', payNet: 'Net',
   payKind: { fee: 'Fee', refund: 'Refund', budget: 'Budget request', payroll: 'Payroll', other: 'Other' },
@@ -263,6 +273,10 @@ const ko: FinText = {
   runStatus: { none: '미계산', draft: '초안', approved: '승인됨', paid: '지급됨' },
   colName: '직원', colHours: '시간', colBase: '기본급', colOvertime: '초과근무', colBonus: '보너스', colReversal: '보너스 환수', colPenalty: '지각·결근', colGross: '총액', colDeducted: '공제', colNet: '실수령',
   download: '엑셀 다운로드', income: '수입', expense: '지출', net: '잔액',
+  confirmRunTitle: (m) => `${m} 급여를 승인할까요?`,
+  confirmRunHint: '승인하면 회계 담당자가 지급합니다. 이후 수정하려면 관리자가 사유를 적고 다시 열어야 합니다.',
+  confirmBudget: (amount, title) => `${title}: ${amount}을(를) 승인할까요?`,
+  confirmBudgetHint: '승인하면 회계 담당자가 지급합니다.',
   rep: { ...en.rep, cash: '입출금', cashHint: '돈이 실제로 들어오고 나간 날 기준' },
   cashSub: '돈이 실제로 들어오고 나간 날 기준입니다. 수입 보고서는 계약일 기준 그대로입니다. 서울에서 확인한 수수료, 지급한 예산 요청과 급여는 자동으로 들어오고, 몽골에서 받은 수수료, 환불, 기타 금액은 직접 기록합니다.',
   payIn: '입금', payOut: '출금', payNet: '순액',

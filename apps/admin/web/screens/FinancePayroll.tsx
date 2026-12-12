@@ -43,6 +43,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
   const [err, setErr] = useState<unknown>(null);
   const [reopening, setReopening] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [approving, setApproving] = useState(false);
   const key = ['fin', 'run', branch, month];
   const q = useQuery({ queryKey: key, queryFn: () => api.get<RunAnswer>(`${F}/payroll/${branch}/${month}`) });
   const data = q.data;
@@ -94,7 +95,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
           <div className="row-actions">
             {data.can.calculate && <button className="btn" onClick={() => setHours(true)}><Clock size={16} />{f.enterHours}</button>}
             {data.can.calculate && <button className="btn btn-primary" disabled={busy} onClick={() => step('calculate')}><Calculator size={16} />{run.status === 'none' ? f.calculate : f.recalculate}</button>}
-            {data.can.approve && <button className="btn btn-primary btn-lg" disabled={busy} onClick={() => step('approve')}><CheckCircle2 size={18} />{f.approvePayroll}</button>}
+            {data.can.approve && <button className="btn btn-primary btn-lg" disabled={busy} onClick={() => setApproving(true)}><CheckCircle2 size={18} />{f.approvePayroll}</button>}
             {data.can.paid && <button className="btn btn-primary" disabled={busy} onClick={() => setPaying(true)}><HandCoins size={16} />{f.markPaid}</button>}
             {data.can.reopen && advanced && <button className="btn btn-ghost" onClick={() => setReopening(true)}><RotateCcw size={16} />{f.reopen}</button>}
             <span className="grow" />
@@ -152,6 +153,17 @@ export function PayrollTab({ me }: { me: FinMe }) {
       )}
       {hours && <HoursModal branch={branch} month={month} onClose={() => setHours(false)} />}
       {line && data && <LineModal line={line} contracts={data.contracts} onClose={() => setLine(null)} />}
+      {approving && run && (
+        <Modal title={f.confirmRunTitle(month)} onClose={() => setApproving(false)} size="sm" footer={<><button className="btn" onClick={() => setApproving(false)}>{f.cancel}</button>
+          <button className="btn btn-primary" disabled={busy} onClick={() => { setApproving(false); step('approve'); }}><CheckCircle2 size={16} />{f.approvePayroll}</button></>}>
+          <div className="stack">
+            {run.totals.map((t) => (
+              <p key={t.currency}>{t.people} {f.people} · {f.colGross} <b className="tnum">{fmt(t.gross, t.currency)}</b> · {f.colNet} <b className="tnum">{fmt(t.net, t.currency)}</b></p>
+            ))}
+            <p className="muted small">{f.confirmRunHint}</p>
+          </div>
+        </Modal>
+      )}
       {paying && run && <PaidModal net={run.totals.map((t) => fmt(t.net, t.currency)).join(' · ')} onClose={() => setPaying(false)}
         onPaid={(x) => { setPaying(false); step('paid', undefined, x); }} />}
       {reopening && <ReopenModal onClose={() => setReopening(false)} onReopen={(note) => { setReopening(false); step('reopen', note); }} />}

@@ -204,7 +204,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
       if (action !== 'comment') onClose();
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };
-  const needsForm = (a: BudgetAction) => a === 'reject' || a === 'comment' || a === 'pay';
+  const needsForm = (a: BudgetAction) => a === 'reject' || a === 'comment' || a === 'pay' || a === 'approve';
   return (
     <Modal title={b ? b.title : '…'} onClose={onClose} size="lg" footer={b && !acting ? (
       <>
@@ -212,7 +212,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
         {b.can.includes('comment') && <button className="btn" onClick={() => setActing('comment')}>{f.comment}</button>}
         <span className="grow" />
         {b.can.includes('reject') && <button className="btn btn-danger-soft" onClick={() => setActing('reject')}><XCircle size={16} />{f.reject}</button>}
-        {b.can.includes('approve') && <button className="btn btn-primary btn-lg" onClick={() => act('approve')} disabled={busy}><CheckCircle2 size={18} />{f.approve}</button>}
+        {b.can.includes('approve') && <button className="btn btn-primary btn-lg" onClick={() => setActing('approve')} disabled={busy}><CheckCircle2 size={18} />{f.approve}</button>}
         {b.can.includes('pay') && <button className="btn btn-primary btn-lg" onClick={() => { setPaidAmount(String(b.amount)); setActing('pay'); }}><HandCoins size={18} />{f.pay}</button>}
       </>
     ) : undefined}>
@@ -229,6 +229,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
           {b.description && <p className="fin-desc">{b.description}</p>}
           {acting && needsForm(acting) && (
             <div className="fin-act">
+              {acting === 'approve' && <p><b>{f.confirmBudget(fmt(b.amount, b.currency), b.title)}</b><br /><span className="muted small">{f.confirmBudgetHint}</span></p>}
               {acting === 'pay' && (
                 <div className="form-grid">
                   <label className="form-row"><span className="form-label">{f.paidAmount}</span><input type="number" min={0} value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} /></label>
@@ -239,11 +240,11 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
                 </div>
               )}
               <label className="form-row"><span className="form-label">{acting === 'reject' ? f.rejectReason : f.note}</span>
-                <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus={acting !== 'pay'} /></label>
+                <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus={acting !== 'pay' && acting !== 'approve'} /></label>
               <div className="row-actions">
                 <button className="btn" onClick={() => setActing(null)}>{f.cancel}</button>
                 <button className={`btn ${acting === 'reject' ? 'btn-danger' : 'btn-primary'}`} disabled={busy || ((acting === 'reject' || acting === 'comment') && !note.trim())} onClick={() => act(acting)}>
-                  {acting === 'reject' ? f.reject : acting === 'pay' ? f.pay : f.save}
+                  {acting === 'reject' ? f.reject : acting === 'pay' ? f.pay : acting === 'approve' ? f.approve : f.save}
                 </button>
               </div>
             </div>
