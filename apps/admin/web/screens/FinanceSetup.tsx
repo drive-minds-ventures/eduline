@@ -59,7 +59,7 @@ export function PeopleTab({ me }: { me: FinMe }) {
             <tbody>
               {list.map((e) => (
                 <tr key={e.id} onClick={() => setOpen(e)} className={e.active ? '' : 'muted'}>
-                  <td><b>{e.name}</b>{!e.active && <Badge>{f.pActive} ✕</Badge>}</td>
+                  <td><button type="button" className="link-btn" onClick={(ev) => { ev.stopPropagation(); setOpen(e); }}><b>{e.name}</b></button>{!e.active && <Badge>{f.pActive} ✕</Badge>}</td>
                   <td>{e.position}</td>
                   <td className="num">{e.rule ? fmt(e.rule.rule.hourlyWage, e.rule.rule.currency) : <span className="muted">{f.notSet}</span>}</td>
                   <td>{e.plan ? <PlanSummary plan={e.plan.plan} /> : <span className="muted">{f.notSet}</span>}</td>
@@ -418,7 +418,7 @@ export function ContractsTab({ me }: { me: FinMe }) {
             <tbody>
               {q.data!.contracts.map((c) => (
                 <tr key={c.id} onClick={() => books && setEditing(c)} className={c.cancelledAt || c.excluded || c.feePending ? 'muted' : ''}>
-                  <td><b>{c.title}</b>{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}</td>
+                  <td>{books ? <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setEditing(c); }}><b>{c.title}</b></button> : <b>{c.title}</b>}{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}</td>
                   <td>{teamName(c.team)}</td>
                   <td>{c.creditedName || <span className="muted">{f.cNobody}</span>}</td>
                   <td>{c.signedAt.slice(0, 10)}</td>

@@ -154,7 +154,7 @@ function BudgetTab({ me }: { me: FinMe }) {
             <tbody>
               {rows.map((b) => (
                 <tr key={b.id} onClick={() => setOpen(b.id)}>
-                  <td><b>{b.title}</b>{!advanced && <div className="muted small">{catLabel(f, b.category)}</div>}</td>
+                  <td><button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setOpen(b.id); }}><b>{b.title}</b></button>{!advanced && <div className="muted small">{catLabel(f, b.category)}</div>}</td>
                   <td className="num">{fmt(b.status === 'paid' && b.paidAmount !== null ? b.paidAmount : b.amount, b.currency)}</td>
                   <td>{b.requesterName}</td>
                   {advanced && <td>{catLabel(f, b.category)}</td>}{advanced && <td>{f.branch[b.branch]}</td>}
