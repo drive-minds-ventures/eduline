@@ -708,9 +708,10 @@ function Composer({ onClose }: { onClose: () => void }) {
               {audience === 'groups' && <GroupPicker value={groupIds} onChange={setGroupIds} noAll />}
               {audience === 'students' && <StudentPicker value={students} onChange={setStudents} />}
               <label className="form-row narrow"><span className="form-label">{a.opens}</span>
-                <select value={route} onChange={(e) => setRoute(e.target.value)}>
+                <select value={route} onChange={(e) => setRoute(e.target.value)} aria-describedby="ann-opens-hint">
                   {Object.entries(a.routes).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
+                <span id="ann-opens-hint" className="muted small">{a.opensHint}</span>
               </label>
             </>
           )}

@@ -33,8 +33,13 @@ const mn = {
   cover: 'Нүүр зураг', addCover: 'Зураг сонгох', changeCover: 'Солих', removeCover: 'Хасах', uploading: 'Хуулж байна…',
   coverHint: 'JPG, PNG эсвэл WebP, 5 MB хүртэл. Хэвтээ (16:9) зураг аппад хамгийн сайн харагдана.', coverTooBig: 'Зураг 5 MB-аас том байна.',
   archiveConfirm: (t: string) => `«${t}» нийтлэлийг аппаас авах уу?`,
-  newAnnouncement: 'Мэдэгдэл илгээх', annTitle: 'Гарчиг', annBody: 'Мессеж', sendTo: 'Хэнд', opens: 'Дарахад нээгдэх',
-  routes: { '': 'Мэдэгдлүүд', '/journey': 'Миний аялал', '/chat': 'Чат', '/partners/kt': 'KT утас' } as Record<string, string>,
+  newAnnouncement: 'Мэдэгдэл илгээх', annTitle: 'Гарчиг', annBody: 'Мессеж', sendTo: 'Хэнд', opens: 'Дарахад аль хэсэг нээгдэх', opensHint: 'Сурагч мэдэгдэл дээр дарахад аппын энэ хэсэг нээгдэнэ.',
+  // Screens of the student app a notification can open: keep in step with ROUTES in
+  // apps/student/src/features/notifications/notifications.ts (an unknown one opens the inbox).
+  routes: {
+    '': 'Мэдэгдлүүд (бүтэн мессеж)', '/journey': 'Миний аялал', '/chat': 'Зөвлөхтэй чат', '/contract': 'Гэрээ',
+    '/documents': 'Бичиг баримт', '/news': 'Мэдээ', '/training': 'Сургалтын төв', '/profile': 'Профайл', '/partners/kt': 'KT утас',
+  } as Record<string, string>,
   send: 'Илгээх', sendConfirm: (who: string) => `${who} сурагчийн утсанд одоо очно. Илгээсний дараа буцаах боломжгүй.`,
   sentTo: (n: number) => `${n} хүнд илгээлээ`, recipients: (n: number) => `${n} хүн`, opened: (r: number, n: number) => `${n} хүнээс ${r} нь нээсэн`, noAnnouncements: 'Илгээсэн мэдэгдэл алга',
   chatEmpty: 'Чат алга', pickChat: 'Зүүн талаас чат сонгоно уу', reply: 'Хариу бичих…', you: 'Ажилтан', unread: (n: number) => `${n} шинэ`,
@@ -147,8 +152,11 @@ const en: AppDict = {
   cover: 'Cover image', addCover: 'Choose image', changeCover: 'Change', removeCover: 'Remove', uploading: 'Uploading…',
   coverHint: 'JPG, PNG or WebP, up to 5 MB. Landscape (16:9) looks best in the app.', coverTooBig: 'The image is larger than 5 MB.',
   archiveConfirm: (t: string) => `Take “${t}” out of the app?`,
-  newAnnouncement: 'Send a notification', annTitle: 'Title', annBody: 'Message', sendTo: 'To', opens: 'Opens',
-  routes: { '': 'Notifications', '/journey': 'My journey', '/chat': 'Chat', '/partners/kt': 'KT phone' },
+  newAnnouncement: 'Send a notification', annTitle: 'Title', annBody: 'Message', sendTo: 'To', opens: 'Opens when tapped', opensHint: 'The screen of the app the student lands on when they tap the notification.',
+  routes: {
+    '': 'Notifications (the full message)', '/journey': 'My journey', '/chat': 'Chat with consultant', '/contract': 'Contract',
+    '/documents': 'Documents', '/news': 'News', '/training': 'Training centre', '/profile': 'Profile', '/partners/kt': 'KT phone',
+  },
   send: 'Send', sendConfirm: (who: string) => `This goes to the phones of ${who} now. It can’t be taken back.`,
   sentTo: (n: number) => `Sent to ${n} people`, recipients: (n: number) => `${n} people`, opened: (r: number, n: number) => `${r} of ${n} opened`, noAnnouncements: 'No notifications sent yet',
   chatEmpty: 'No chats', pickChat: 'Pick a chat on the left', reply: 'Write a reply…', you: 'Staff', unread: (n: number) => `${n} new`,
@@ -229,6 +237,11 @@ const ko: AppDict = {
   allPresent: '전원 출석 처리', unmarked: '미입력', rate: (r: number) => `출석률 ${r}%`, lowRate: '출석 저조 (80% 미만)',
   month: '월', paid: '납부', unpaid: '미납', dueOn: (d: string) => `납부일 ${d}`, feesSummary: (a: number, b: number) => `${a}/${b} 납부`,
   feesHint: '미납 학생에게는 앱이 알림을 보냅니다.',
+  opens: '탭하면 열리는 화면', opensHint: '학생이 알림을 탭하면 앱의 이 화면이 열립니다.',
+  routes: {
+    '': '알림함 (전체 메시지)', '/journey': '나의 여정', '/chat': '상담사 채팅', '/contract': '계약',
+    '/documents': '서류', '/news': '뉴스', '/training': '교육 센터', '/profile': '프로필', '/partners/kt': 'KT 휴대폰',
+  },
   alerts: {
     menu: '메시지 알림', title: (name: string) => `${name} 님의 메시지`, attachment: '첨부 파일을 보냈습니다',
     ask: '학생이 채팅을 보내면 이 컴퓨터에서 알림을 받을까요? 대시보드가 열려 있을 때 작동합니다.',
