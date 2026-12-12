@@ -139,11 +139,11 @@ func (m *Module) listPayments(w http.ResponseWriter, r *http.Request) error {
 			order = append(order, p.Currency)
 		}
 		if p.Direction == "in" {
-			t.In += p.Amount
+			t.In = fromCents(cents(t.In) + cents(p.Amount))
 		} else {
-			t.Out += p.Amount
+			t.Out = fromCents(cents(t.Out) + cents(p.Amount))
 		}
-		t.Net = t.In - t.Out
+		t.Net = fromCents(cents(t.In) - cents(t.Out))
 	}
 	if err := rows.Err(); err != nil {
 		return err

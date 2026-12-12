@@ -17,6 +17,7 @@ import { api, ApiError } from '../api';
 import { useFT } from '../flowText';
 import { useFin } from '../financeText';
 import { PAY_METHODS } from '../finance';
+import { todayIn } from '../../shared/dates';
 import { useT } from '../i18n';
 import { usePortal, fieldDef, stageInfo, useLocalState, type Me } from '../lib';
 import { Badge, Callout, Modal, Popover, Progress, Segmented, Skeleton, useToast, useMode } from './ui';
@@ -59,7 +60,8 @@ function useInvalidate() {
 }
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : (e as Error).message);
-const today = () => new Date().toISOString().slice(0, 10);
+// The Seoul flow's dates (contract confirmed, fee paid) are Seoul days, not UTC ones.
+const today = () => todayIn('Asia/Seoul');
 
 // ---------------------------------------------------------------- shared pieces
 type CardState = 'active' | 'idle' | 'done';

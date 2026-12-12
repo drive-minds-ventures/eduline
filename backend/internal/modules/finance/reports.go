@@ -366,25 +366,33 @@ type Summary struct {
 }
 
 func summarize(rows []ReportRow) []Summary {
-	by := map[string]*Summary{}
+	type sums struct {
+		income, expense int64
+		cat             map[string]int64
+	}
+	by := map[string]*sums{}
 	for _, r := range rows {
 		s := by[r.Currency]
 		if s == nil {
-			s = &Summary{Currency: r.Currency, ByCategory: map[string]float64{}}
+			s = &sums{cat: map[string]int64{}}
 			by[r.Currency] = s
 		}
-		key := r.Direction + ":" + r.Category
+		c := cents(r.Amount)
 		if r.Direction == "income" {
-			s.Income += r.Amount
+			s.income += c
 		} else {
-			s.Expense += r.Amount
+			s.expense += c
 		}
-		s.ByCategory[key] += r.Amount
+		s.cat[r.Direction+":"+r.Category] += c
 	}
 	out := []Summary{}
-	for _, s := range by {
-		s.Net = s.Income - s.Expense
-		out = append(out, *s)
+	for cur, s := range by {
+		sum := Summary{Currency: cur, Income: fromCents(s.income), Expense: fromCents(s.expense), Net: fromCents(s.income - s.expense),
+			ByCategory: map[string]float64{}}
+		for k, v := range s.cat {
+			sum.ByCategory[k] = fromCents(v)
+		}
+		out = append(out, sum)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Currency < out[j].Currency })
 	return out

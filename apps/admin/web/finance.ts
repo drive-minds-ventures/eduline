@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, qs } from './api';
 import { buildXlsx, download } from './xlsx';
+import { todayIn } from '../shared/dates';
 
 import type {
   FinAccess, FinBonusPart, FinBonusPlan, FinBranch, FinBudgetRequest, FinContract, FinCurrency, FinDeduction, FinEmployee, FinInbox,
@@ -79,6 +80,8 @@ export const monthEnd = (m: string) => {
 export const SYMBOL: Record<string, string> = { MNT: '₮', KRW: '₩', USD: '$' };
 export const fmt = (n: number, cur?: string) => `${Math.round(n).toLocaleString('en-US')}${cur ? ` ${SYMBOL[cur] || cur}` : ''}`;
 export const branchCurrency = (b: Branch): Currency => (b === 'kr' ? 'KRW' : 'MNT');
+/** Today in the branch's own time (YYYY-MM-DD): before 8 or 9 in the morning the UTC date is still yesterday there. */
+export const branchToday = (b: Branch) => todayIn(b === 'kr' ? 'Asia/Seoul' : 'Asia/Ulaanbaatar');
 
 /* ───────────── Ready-made plans (the form starts from one of these) ───────────── */
 

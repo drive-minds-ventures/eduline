@@ -7,7 +7,7 @@ import { Ban, Plus } from 'lucide-react';
 import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useToast } from '../components/ui';
 import { useFin } from '../financeText';
-import { F, PAY_METHODS, branchCurrency, fmt, saveXlsx, type Branch, type PayMethod, type FinMe, type Payment, type PaymentTotal } from '../finance';
+import { F, PAY_METHODS, branchCurrency, branchToday, fmt, saveXlsx, type Branch, type PayMethod, type FinMe, type Payment, type PaymentTotal } from '../finance';
 
 function useRun() {
   const qc = useQueryClient();
@@ -93,7 +93,7 @@ function AddPayment({ me, onClose }: { me: FinMe; onClose: () => void }) {
   const branches: Branch[] = me.access.admin ? ['mn', 'kr'] : me.access.accountant;
   const [x, setX] = useState({
     branch: branches[0], direction: 'in' as 'in' | 'out', kind: 'fee' as 'fee' | 'refund' | 'other', amount: '', currency: branchCurrency(branches[0]) as string,
-    paidOn: new Date().toISOString().slice(0, 10), method: 'bank' as PayMethod, reference: '', description: '', bitrixDealId: '', note: '',
+    paidOn: branchToday(branches[0]), method: 'bank' as PayMethod, reference: '', description: '', bitrixDealId: '', note: '',
   });
   const ok = Number(x.amount) > 0 && x.paidOn !== '';
   const save = async () => {

@@ -414,3 +414,19 @@ func TestMonthClose(t *testing.T) {
 		t.Fatalf("audit rows = %d %v", n, err)
 	}
 }
+
+// Totals are added in whole cents, so 0.10 + 0.20 is 0.30, not 0.30000000000000004.
+func TestTotalsAddUpInCents(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	for _, a := range []float64{0.1, 0.2} {
+		call(t, env, acc, "POST", "/payments", map[string]any{"branch": "kr", "direction": "in", "kind": "other", "amount": a, "currency": "USD", "paidOn": "2026-11-03", "method": "bank"}, http.StatusCreated)
+		call(t, env, acc, "POST", "/ledger", map[string]any{"branch": "kr", "onDate": "2026-11-03", "direction": "income", "category": "other", "amount": a, "currency": "USD"}, http.StatusCreated)
+	}
+	tot := call(t, env, acc, "GET", "/payments?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)["totals"].([]any)[0].(map[string]any)
+	sum := call(t, env, acc, "GET", "/reports/income-expense?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)["summary"].([]any)[0].(map[string]any)
+	if tot["in"].(float64) != 0.3 || sum["income"].(float64) != 0.3 {
+		t.Fatalf("cash in %v, income %v", tot["in"], sum["income"])
+	}
+}
