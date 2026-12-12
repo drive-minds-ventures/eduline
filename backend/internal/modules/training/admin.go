@@ -10,12 +10,40 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
 var ulatZone = time.FixedZone("ULAT", 8*3600)
+
+type courseAuditSnapshot struct {
+	LevelCode      *string `json:"levelCode"`
+	Title          string  `json:"title"`
+	Level          *int    `json:"level"`
+	SortOrder      int     `json:"sortOrder"`
+	NextCourseID   *string `json:"nextCourseId"`
+	BitrixOptionID *int64  `json:"bitrixOptionId"`
+	Mode           *string `json:"mode"`
+	Active         bool    `json:"active"`
+}
+
+type classAuditSnapshot struct {
+	Name           string         `json:"name"`
+	ScheduleTypeID *string        `json:"scheduleTypeId"`
+	TeacherID      *string        `json:"teacherId"`
+	StartsOn       *string        `json:"startsOn"`
+	Schedule       map[string]any `json:"schedule"`
+	Seats          *int           `json:"seats"`
+	Status         string         `json:"status"`
+}
+
+var assessmentAuditAction = map[string]string{
+	"scheduled": "training.assessment.schedule",
+	"completed": "training.assessment.complete",
+	"cancelled": "training.assessment.cancel",
+}
 
 /* ───────────── Admin: Courses ───────────── */
 
@@ -28,6 +56,7 @@ func (m *Module) adminListCourses(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (m *Module) adminCreateCourse(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
 	var in struct {
 		LevelCode      *string `json:"levelCode"`
 		Title          string  `json:"title"`
@@ -108,6 +137,20 @@ func (m *Module) adminCreateCourse(w http.ResponseWriter, r *http.Request) error
 		}
 	}
 
+	if err := audit.Log(r.Context(), tx, p.AccountID, "training.course.create", "training:course:"+id, map[string]any{
+		"levelCode":      in.LevelCode,
+		"title":          in.Title,
+		"level":          in.Level,
+		"sortOrder":      in.SortOrder,
+		"nextCourseId":   nextCourseID,
+		"bitrixOptionId": in.BitrixOptionID,
+		"mode":           in.Mode,
+		"active":         active,
+		"steps":          len(in.Steps),
+	}); err != nil {
+		return err
+	}
+
 	if err := tx.Commit(r.Context()); err != nil {
 		return err
 	}
@@ -119,6 +162,7 @@ func (m *Module) adminCreateCourse(w http.ResponseWriter, r *http.Request) error
 }
 
 func (m *Module) adminPatchCourse(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
 	courseID, err := parseUUIDParam(r, "id")
 	if err != nil {
 		return err
@@ -145,27 +189,19 @@ func (m *Module) adminPatchCourse(w http.ResponseWriter, r *http.Request) error 
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck
 
-	var cur struct {
-		levelCode      *string
-		title          string
-		level          *int
-		sortOrder      int
-		nextCourseID   *string
-		bitrixOptionID *int64
-		description    string
-		mode           *string
-		active         bool
-	}
+	var cur courseAuditSnapshot
+	var description string
 	err = tx.QueryRow(r.Context(), `
 		select level_code, title, level, sort_order, next_course_id, bitrix_option_id, description, mode, active
 		from app.courses where id = $1 and deleted_at is null for update`, courseID).
-		Scan(&cur.levelCode, &cur.title, &cur.level, &cur.sortOrder, &cur.nextCourseID, &cur.bitrixOptionID, &cur.description, &cur.mode, &cur.active)
+		Scan(&cur.LevelCode, &cur.Title, &cur.Level, &cur.SortOrder, &cur.NextCourseID, &cur.BitrixOptionID, &description, &cur.Mode, &cur.Active)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
+	before := cur
 
 	if in.Archived != nil && *in.Archived {
 		var inUse bool
@@ -183,6 +219,12 @@ func (m *Module) adminPatchCourse(w http.ResponseWriter, r *http.Request) error 
 			update app.courses set deleted_at = now(), active = false where id = $1 and deleted_at is null`, courseID); err != nil {
 			return err
 		}
+		if err := audit.Log(r.Context(), tx, p.AccountID, "training.course.archive", "training:course:"+courseID, map[string]any{
+			"levelCode": before.LevelCode,
+			"title":     before.Title,
+		}); err != nil {
+			return err
+		}
 		if err := tx.Commit(r.Context()); err != nil {
 			return err
 		}
@@ -194,20 +236,20 @@ func (m *Module) adminPatchCourse(w http.ResponseWriter, r *http.Request) error 
 		if t == "" {
 			return httpx.BadRequest("title cannot be empty")
 		}
-		cur.title = t
+		cur.Title = t
 	}
 	if in.LevelCode != nil {
 		if t := clipText(*in.LevelCode, 40); t == "" {
-			cur.levelCode = nil
+			cur.LevelCode = nil
 		} else {
-			cur.levelCode = &t
+			cur.LevelCode = &t
 		}
 	}
 	if in.Level != nil {
-		cur.level = in.Level
+		cur.Level = in.Level
 	}
 	if in.SortOrder != nil {
-		cur.sortOrder = *in.SortOrder
+		cur.SortOrder = *in.SortOrder
 	}
 	if in.NextCourseID != nil {
 		nextID, err := parseOptionalUUID(in.NextCourseID, "nextCourseId")
@@ -217,30 +259,30 @@ func (m *Module) adminPatchCourse(w http.ResponseWriter, r *http.Request) error 
 		if nextID != nil && *nextID == courseID {
 			return httpx.BadRequest("nextCourseId cannot reference the same course")
 		}
-		cur.nextCourseID = nextID
+		cur.NextCourseID = nextID
 	}
 	if in.BitrixOptionID != nil {
 		if *in.BitrixOptionID <= 0 {
-			cur.bitrixOptionID = nil
+			cur.BitrixOptionID = nil
 		} else {
-			cur.bitrixOptionID = in.BitrixOptionID
+			cur.BitrixOptionID = in.BitrixOptionID
 		}
 	}
 	if in.Description != nil {
-		cur.description = clipText(*in.Description, 2000)
+		description = clipText(*in.Description, 2000)
 	}
 	if in.Mode != nil {
 		t := strings.TrimSpace(*in.Mode)
 		if t == "" {
-			cur.mode = nil
+			cur.Mode = nil
 		} else if !validCourseMode(t) {
 			return httpx.BadRequest("mode must be offline, online, or hybrid")
 		} else {
-			cur.mode = &t
+			cur.Mode = &t
 		}
 	}
 	if in.Active != nil {
-		cur.active = *in.Active
+		cur.Active = *in.Active
 	}
 
 	_, err = tx.Exec(r.Context(), `
@@ -248,8 +290,8 @@ func (m *Module) adminPatchCourse(w http.ResponseWriter, r *http.Request) error 
 		set level_code = $2, title = $3, level = $4, sort_order = $5, next_course_id = $6,
 		    bitrix_option_id = $7, description = $8, mode = $9, active = $10
 		where id = $1 and deleted_at is null`,
-		courseID, cur.levelCode, cur.title, cur.level, cur.sortOrder, cur.nextCourseID,
-		cur.bitrixOptionID, cur.description, cur.mode, cur.active)
+		courseID, cur.LevelCode, cur.Title, cur.Level, cur.SortOrder, cur.NextCourseID,
+		cur.BitrixOptionID, description, cur.Mode, cur.Active)
 	if err != nil {
 		if isPGCode(err, "23505") {
 			return httpx.NewError(http.StatusConflict, "course_conflict", "levelCode or bitrixOptionId already exists")
@@ -257,6 +299,12 @@ func (m *Module) adminPatchCourse(w http.ResponseWriter, r *http.Request) error 
 		if isPGCode(err, "23503") {
 			return httpx.BadRequest("nextCourseId does not exist")
 		}
+		return err
+	}
+	if err := audit.Log(r.Context(), tx, p.AccountID, "training.course.update", "training:course:"+courseID, map[string]any{
+		"before": before,
+		"after":  cur,
+	}); err != nil {
 		return err
 	}
 
@@ -296,6 +344,7 @@ func (m *Module) adminListScheduleTypes(w http.ResponseWriter, r *http.Request) 
 }
 
 func (m *Module) adminCreateScheduleType(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
 	var in struct {
 		Code           string `json:"code"`
 		Label          string `json:"label"`
@@ -315,8 +364,14 @@ func (m *Module) adminCreateScheduleType(w http.ResponseWriter, r *http.Request)
 	}
 	active := in.Active == nil || *in.Active
 
+	tx, err := m.d.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context()) //nolint:errcheck
+
 	var out TrainingScheduleType
-	err := m.d.DB.QueryRow(r.Context(), `
+	err = tx.QueryRow(r.Context(), `
 		insert into app.training_schedule_types (code, label, description, sort_order, active, coming_soon, bitrix_option_id)
 		values ($1, $2, $3, $4, $5, $6, $7)
 		returning id, code, label, description, sort_order, active, coming_soon, bitrix_option_id`,
@@ -328,10 +383,17 @@ func (m *Module) adminCreateScheduleType(w http.ResponseWriter, r *http.Request)
 		}
 		return err
 	}
+	if err := audit.Log(r.Context(), tx, p.AccountID, "training.schedule-type.create", "training:schedule-type:"+out.ID, out); err != nil {
+		return err
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
 	return httpx.JSON(w, http.StatusCreated, out)
 }
 
 func (m *Module) adminPatchScheduleType(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
 	stID, err := parseUUIDParam(r, "id")
 	if err != nil {
 		return err
@@ -366,6 +428,7 @@ func (m *Module) adminPatchScheduleType(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		return err
 	}
+	before := cur
 
 	if in.Code != nil {
 		c := strings.ToLower(clipText(*in.Code, 40))
@@ -401,6 +464,7 @@ func (m *Module) adminPatchScheduleType(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	var after TrainingScheduleType
 	err = tx.QueryRow(r.Context(), `
 		update app.training_schedule_types
 		set code = $2, label = $3, description = $4, sort_order = $5,
@@ -408,22 +472,29 @@ func (m *Module) adminPatchScheduleType(w http.ResponseWriter, r *http.Request) 
 		where id = $1 and deleted_at is null
 		returning id, code, label, description, sort_order, active, coming_soon, bitrix_option_id`,
 		stID, cur.Code, cur.Label, cur.Description, cur.SortOrder, cur.Active, cur.ComingSoon, cur.BitrixOptionID).
-		Scan(&cur.ID, &cur.Code, &cur.Label, &cur.Description, &cur.SortOrder, &cur.Active, &cur.ComingSoon, &cur.BitrixOptionID)
+		Scan(&after.ID, &after.Code, &after.Label, &after.Description, &after.SortOrder, &after.Active, &after.ComingSoon, &after.BitrixOptionID)
 	if err != nil {
 		if isPGCode(err, "23505") {
 			return httpx.NewError(http.StatusConflict, "schedule_type_conflict", "code or bitrixOptionId already exists")
 		}
 		return err
 	}
+	if err := audit.Log(r.Context(), tx, p.AccountID, "training.schedule-type.update", "training:schedule-type:"+stID, map[string]any{
+		"before": before,
+		"after":  after,
+	}); err != nil {
+		return err
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		return err
 	}
-	return httpx.OK(w, cur)
+	return httpx.OK(w, after)
 }
 
 /* ───────────── Admin: Classes ───────────── */
 
 func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
 	courseID, err := parseUUIDParam(r, "id")
 	if err != nil {
 		return err
@@ -473,8 +544,14 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 		return httpx.BadRequest("invalid schedule")
 	}
 
+	tx, err := m.d.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context()) //nolint:errcheck
+
 	var exists bool
-	if err := m.d.DB.QueryRow(r.Context(), `
+	if err := tx.QueryRow(r.Context(), `
 		select exists (select 1 from app.courses where id = $1 and deleted_at is null)`, courseID).Scan(&exists); err != nil {
 		return err
 	}
@@ -483,7 +560,7 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 	}
 
 	var classID string
-	err = m.d.DB.QueryRow(r.Context(), `
+	err = tx.QueryRow(r.Context(), `
 		insert into app.course_classes (course_id, schedule_type_id, teacher_id, name, starts_on, schedule, seats, status)
 		values ($1, $2, $3, $4, $5::date, $6::jsonb, $7, $8)
 		returning id`,
@@ -492,6 +569,21 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 		if isPGCode(err, "23503") {
 			return httpx.BadRequest("scheduleTypeId or teacherId does not exist")
 		}
+		return err
+	}
+	if err := audit.Log(r.Context(), tx, p.AccountID, "training.class.create", "training:class:"+classID, map[string]any{
+		"courseId":       courseID,
+		"name":           in.Name,
+		"scheduleTypeId": schedTypeID,
+		"teacherId":      teacherID,
+		"startsOn":       startsOn,
+		"schedule":       in.Schedule,
+		"seats":          in.Seats,
+		"status":         in.Status,
+	}); err != nil {
+		return err
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		return err
 	}
 
@@ -503,6 +595,7 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
 	classID, err := parseUUIDParam(r, "id")
 	if err != nil {
 		return err
@@ -526,68 +619,62 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck
 
-	var cur struct {
-		name           string
-		scheduleTypeID *string
-		teacherID      *string
-		startsOn       *string
-		schedule       map[string]any
-		seats          *int
-		status         string
-	}
+	var courseID string
+	var cur classAuditSnapshot
 	err = tx.QueryRow(r.Context(), `
-		select name, schedule_type_id, teacher_id, to_char(starts_on, 'YYYY-MM-DD'), schedule, seats, status
+		select course_id, name, schedule_type_id, teacher_id, to_char(starts_on, 'YYYY-MM-DD'), schedule, seats, status
 		from app.course_classes where id = $1 and deleted_at is null for update`, classID).
-		Scan(&cur.name, &cur.scheduleTypeID, &cur.teacherID, &cur.startsOn, &cur.schedule, &cur.seats, &cur.status)
+		Scan(&courseID, &cur.Name, &cur.ScheduleTypeID, &cur.TeacherID, &cur.StartsOn, &cur.Schedule, &cur.Seats, &cur.Status)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
+	if cur.Schedule == nil {
+		cur.Schedule = map[string]any{}
+	}
+	before := cur
 
 	if in.Name != nil {
 		n := clipText(*in.Name, 200)
 		if n == "" {
 			return httpx.BadRequest("name cannot be empty")
 		}
-		cur.name = n
+		cur.Name = n
 	}
 	if in.ScheduleTypeID != nil {
-		if cur.scheduleTypeID, err = parseOptionalUUID(in.ScheduleTypeID, "scheduleTypeId"); err != nil {
+		if cur.ScheduleTypeID, err = parseOptionalUUID(in.ScheduleTypeID, "scheduleTypeId"); err != nil {
 			return err
 		}
 	}
 	if in.TeacherID != nil {
-		if cur.teacherID, err = parseOptionalUUID(in.TeacherID, "teacherId"); err != nil {
+		if cur.TeacherID, err = parseOptionalUUID(in.TeacherID, "teacherId"); err != nil {
 			return err
 		}
 	}
 	if in.StartsOn != nil {
-		if cur.startsOn, err = parseOptionalDate(in.StartsOn, "startsOn"); err != nil {
+		if cur.StartsOn, err = parseOptionalDate(in.StartsOn, "startsOn"); err != nil {
 			return err
 		}
 	}
 	if in.Schedule != nil {
-		cur.schedule = in.Schedule
-	}
-	if cur.schedule == nil {
-		cur.schedule = map[string]any{}
+		cur.Schedule = in.Schedule
 	}
 	if in.Seats != nil {
 		if *in.Seats < 1 {
 			return httpx.BadRequest("seats must be at least 1")
 		}
-		cur.seats = in.Seats
+		cur.Seats = in.Seats
 	}
 	if in.Status != nil {
 		if !validClassStatus(*in.Status) {
 			return httpx.BadRequest("invalid class status")
 		}
-		cur.status = *in.Status
+		cur.Status = *in.Status
 	}
 
-	schedJSON, err := json.Marshal(cur.schedule)
+	schedJSON, err := json.Marshal(cur.Schedule)
 	if err != nil {
 		return httpx.BadRequest("invalid schedule")
 	}
@@ -597,11 +684,18 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 		set name = $2, schedule_type_id = $3, teacher_id = $4, starts_on = $5::date,
 		    schedule = $6::jsonb, seats = $7, status = $8
 		where id = $1 and deleted_at is null`,
-		classID, cur.name, cur.scheduleTypeID, cur.teacherID, cur.startsOn, string(schedJSON), cur.seats, cur.status)
+		classID, cur.Name, cur.ScheduleTypeID, cur.TeacherID, cur.StartsOn, string(schedJSON), cur.Seats, cur.Status)
 	if err != nil {
 		if isPGCode(err, "23503") {
 			return httpx.BadRequest("scheduleTypeId or teacherId does not exist")
 		}
+		return err
+	}
+	if err := audit.Log(r.Context(), tx, p.AccountID, "training.class.update", "training:class:"+classID, map[string]any{
+		"courseId": courseID,
+		"before":   before,
+		"after":    cur,
+	}); err != nil {
 		return err
 	}
 
@@ -891,6 +985,36 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return err
 	}
+
+	auditTarget := "training:enrollment:" + classID + ":" + studentID
+	if in.ExamResult != nil {
+		eligibleCourseID := nextCourseID
+		if *in.ExamResult == "failed" {
+			eligibleCourseID = &courseID
+		}
+		if err := audit.Log(r.Context(), tx, p.AccountID, "training.enrollment.grade", auditTarget, map[string]any{
+			"classId":          classID,
+			"studentId":        studentID,
+			"beforeStatus":     curStatus,
+			"status":           out.Status,
+			"examResult":       *in.ExamResult,
+			"eligibleCourseId": eligibleCourseID,
+		}); err != nil {
+			return err
+		}
+	} else {
+		if err := audit.Log(r.Context(), tx, p.AccountID, "training.enrollment.update", auditTarget, map[string]any{
+			"classId":      classID,
+			"studentId":    studentID,
+			"beforeStatus": curStatus,
+			"status":       out.Status,
+			"paid":         out.PaidAt != nil,
+			"contracted":   out.ContractSignedAt != nil,
+		}); err != nil {
+			return err
+		}
+	}
+
 	if err := tx.Commit(r.Context()); err != nil {
 		return err
 	}
@@ -1024,6 +1148,7 @@ func (m *Module) adminPutClassAttendance(w http.ResponseWriter, r *http.Request)
 			return err
 		}
 
+		auditMarks := make([]map[string]string, 0, len(in.Marks))
 		for _, mk := range in.Marks {
 			if !enrolledSet[mk.AccountID] {
 				return httpx.BadRequest("student " + mk.AccountID + " is not enrolled in this class")
@@ -1043,6 +1168,16 @@ func (m *Module) adminPutClassAttendance(w http.ResponseWriter, r *http.Request)
 				sessionID, mk.AccountID, mk.Mark, note, p.AccountID); err != nil {
 				return err
 			}
+			auditMarks = append(auditMarks, map[string]string{"accountId": mk.AccountID, "mark": mk.Mark})
+		}
+		if err := audit.Log(r.Context(), tx, p.AccountID, "training.attendance.save", "training:attendance:"+classID+":"+dateStr, map[string]any{
+			"classId":   classID,
+			"date":      dateStr,
+			"sessionId": sessionID,
+			"count":     len(auditMarks),
+			"marks":     auditMarks,
+		}); err != nil {
+			return err
 		}
 	}
 
@@ -1190,7 +1325,8 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 		return err
 	}
 	in.Status = strings.TrimSpace(in.Status)
-	if in.Status != "scheduled" && in.Status != "completed" && in.Status != "cancelled" {
+	auditAction, ok := assessmentAuditAction[in.Status]
+	if !ok {
 		return httpx.BadRequest("status must be scheduled, completed, or cancelled")
 	}
 
@@ -1221,12 +1357,13 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 	defer tx.Rollback(r.Context()) //nolint:errcheck
 
 	var (
-		studentID string
-		curStatus string
+		studentID            string
+		curStatus            string
+		beforePlacedCourseID *string
 	)
 	err = tx.QueryRow(r.Context(), `
-		select student_id, status from app.placement_assessments where id = $1 for update`, assessmentID).
-		Scan(&studentID, &curStatus)
+		select student_id, status, placed_course_id from app.placement_assessments where id = $1 for update`, assessmentID).
+		Scan(&studentID, &curStatus, &beforePlacedCourseID)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -1291,6 +1428,16 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 
 	out, err := scanPlacementAssessment(tx.QueryRow(r.Context(), placementAssessmentSelect+` where pa.id = $1`, assessmentID))
 	if err != nil {
+		return err
+	}
+	if err := audit.Log(r.Context(), tx, p.AccountID, auditAction, "training:assessment:"+assessmentID, map[string]any{
+		"studentId":            studentID,
+		"beforeStatus":         curStatus,
+		"status":               out.Status,
+		"scheduledAt":          out.ScheduledAt,
+		"beforePlacedCourseId": beforePlacedCourseID,
+		"placedCourseId":       out.PlacedCourseID,
+	}); err != nil {
 		return err
 	}
 	if err := tx.Commit(r.Context()); err != nil {

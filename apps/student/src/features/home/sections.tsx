@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Building2, Calendar, ChartColumn, ChevronRight, Clock, Newspaper, Smartphone } from 'lucide-react-native';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLanguageSchools, useUniversities } from '@/data/hooks';
@@ -157,8 +157,19 @@ const accessStateMeta: Record<string, { label: string; tone: TagTone; tint: stri
 };
 
 export function AcademySections({ user: _user }: { user: User }) {
-  const { courses } = useTrainingCourses();
-  const { data: me } = useTrainingMe();
+  const { courses, reload: reloadCourses } = useTrainingCourses();
+  const { data: me, reload: reloadMe } = useTrainingMe();
+  const didMount = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!didMount.current) {
+        didMount.current = true;
+        return;
+      }
+      reloadCourses();
+      reloadMe();
+    }, [reloadCourses, reloadMe]),
+  );
   const eligibleCode = me?.eligibility.eligibleLevelCode;
   const hasOpenAssessment =
     me?.latestAssessment?.status === 'requested' || me?.latestAssessment?.status === 'scheduled';
