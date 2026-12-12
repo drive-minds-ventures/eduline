@@ -508,12 +508,19 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		return errFeeConfirm
 	}
 	var in struct {
-		Date string `json:"date"`
+		Date      string   `json:"date"`
+		Amount    *float64 `json:"amount"`
+		Method    string   `json:"method"`
+		Reference string   `json:"reference"`
 	}
 	_ = decodeLoose(r, &in)
 	date := today()
 	if isDate(in.Date) {
 		date = in.Date
+	}
+	pay, err := feePayment(it, in.Amount, in.Method, in.Reference)
+	if err != nil {
+		return err
 	}
 	if !m.d.Bitrix.WriteEnabled() {
 		return errWritesOff
@@ -554,6 +561,16 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	// The money received goes in the finance module's payments, which the cash report reads (none for a free fee).
+	if pay.amount > 0 {
+		if _, err := m.d.DB.Exec(ctx, `
+		insert into app.fin_payments (branch, direction, kind, amount, currency, paid_on, method, reference, description, bitrix_deal_id, created_by)
+		values ('kr', 'in', 'fee', $1, $2, $3::date, $4, $5, $6, $7, nullif($8, '')::uuid)`,
+			pay.amount, pay.currency, date, pay.method, pay.reference, str(it["title"]), id, a.AccountID); err != nil {
+			return httpx.NewError(http.StatusInternalServerError, "payment_not_recorded",
+				"The fee is confirmed in Bitrix24, but the payment wasn't recorded. Add it under Finance → Payments.")
+		}
+	}
 	after := "төлсөн " + date
 	if emailSent != nil && !*emailSent {
 		after += " (и-мэйл явсангүй)"
@@ -562,6 +579,35 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		Changes: []Change{{Code: "FEE", Label: "Хураамж", Before: "хүлээгдэж буй", After: after}}})
 	m.Bump(2)
 	return httpx.OK(w, map[string]any{"ok": true, "emailSent": emailSent})
+}
+
+type feePay struct {
+	amount           float64
+	currency, method string
+	reference        string
+}
+
+// feePayment: what "Төлсөн" records as received. The amount is the deal's unless the person typed what arrived.
+func feePayment(it item, amount *float64, method, reference string) (feePay, error) {
+	p := feePay{currency: str(it["currencyId"]), method: strings.TrimSpace(method), reference: strings.TrimSpace(reference)}
+	if p.currency == "" {
+		p.currency = "KRW"
+	}
+	if amount != nil {
+		p.amount = *amount
+	} else {
+		fmt.Sscan(jsString(it["opportunity"]), &p.amount) //nolint:errcheck
+	}
+	if p.amount < 0 || p.amount > 1e11 {
+		return p, httpx.BadRequest("write the amount received")
+	}
+	if !slices.Contains([]string{"", "bank", "cash", "card", "qpay", "other"}, p.method) {
+		return p, httpx.BadRequest("method must be bank, cash, card, qpay or other")
+	}
+	if len([]rune(p.reference)) > 120 {
+		p.reference = string([]rune(p.reference)[:120])
+	}
+	return p, nil
 }
 
 /* ───────────── contact later and revive ───────────── */

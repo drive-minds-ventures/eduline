@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { useFT } from '../flowText';
+import { useFin } from '../financeText';
+import { PAY_METHODS } from '../finance';
 import { useT } from '../i18n';
 import { usePortal, fieldDef, stageInfo, useLocalState, type Me } from '../lib';
 import { Badge, Callout, Modal, Popover, Progress, Segmented, Skeleton, useToast, useMode } from './ui';
@@ -282,6 +284,7 @@ function LaterModal({ r, onClose, onDone, initial, path = 'later', extra = {}, t
 
 function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<typeof dealPhase>; ex?: Extras }) {
   const ft = useFT();
+  const fin = useFin();
   const { t, lang } = useT();
   const portal = usePortal().data;
   const toast = useToast();
@@ -291,6 +294,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
   const [open, setOpen] = useState(phase === 'contract');
   useEffect(() => setOpen(phase === 'contract'), [phase]);
   const [ask, setAsk] = useState<null | 'send' | 'defer' | 'paid'>(null);
+  const [pay, setPay] = useState({ amount: '', method: 'bank', reference: '' });
   const [busy, setBusy] = useState(false);
   const layout = useMemo(() => choiceLayout(r, portal), [r, portal]);
   const typeOf = (c: string) => fieldDef(portal, 2, c)?.type;
@@ -388,10 +392,26 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
       {ask === 'paid' && (
         <Confirm title={ft.confirmFee} okLabel={ft.confirmFee} busy={busy} onCancel={() => setAsk(null)}
           onOk={() => run(async () => {
-            const res = await api.post<{ emailSent: boolean | null }>(`/api/flow/deal/${r.id}/fee-paid`, { date: today() });
+            const res = await api.post<{ emailSent: boolean | null }>(`/api/flow/deal/${r.id}/fee-paid`, {
+              date: today(), amount: pay.amount === '' ? amount : Number(pay.amount), method: pay.method, reference: pay.reference,
+            });
             if (res.emailSent === false) toast(ft.emailNotSent, 'error');
           }, ft.feePaidOn(today()))}>
-          <p>{ft.feeAmount}: <b className="tnum">{amount ? fmtMoney(amount) : ft.freeFee}</b></p>
+          <div className="stack">
+            <p>{ft.feeAmount}: <b className="tnum">{amount ? fmtMoney(amount) : ft.freeFee}</b></p>
+            {amount > 0 && (
+              <div className="form-grid">
+                <label className="form-row"><span className="form-label">{ft.feeReceived}</span>
+                  <input type="number" min={0} value={pay.amount === '' ? String(amount) : pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></label>
+                <label className="form-row"><span className="form-label">{fin.payMethod}</span>
+                  <select value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}>
+                    {PAY_METHODS.filter(Boolean).map((m) => <option key={m} value={m}>{fin.pm[m]}</option>)}</select></label>
+                <label className="form-row"><span className="form-label">{fin.payRef}</span>
+                  <input value={pay.reference} onChange={(e) => setPay({ ...pay, reference: e.target.value })} /></label>
+              </div>
+            )}
+            {amount > 0 && <p className="muted small">{fin.payMethodHint}</p>}
+          </div>
         </Confirm>
       )}
       {ask === 'defer' && <DeferModal busy={busy} onCancel={() => setAsk(null)} onOk={(note, due) => run(() => api.post(`/api/flow/deal/${r.id}/defer-fee`, { note, due }), ft.unpaid)} />}

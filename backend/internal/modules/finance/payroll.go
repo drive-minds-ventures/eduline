@@ -501,7 +501,10 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 		}
 	}
 	var note struct {
-		Note string `json:"note"`
+		Note      string `json:"note"`
+		PaidOn    string `json:"paidOn"`
+		Method    string `json:"method"`
+		Reference string `json:"reference"`
 	}
 	if r.ContentLength > 0 {
 		if err := httpx.Decode(r, &note); err != nil {
@@ -518,6 +521,35 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 		}
 		if tag.RowsAffected() == 0 {
 			return conflict("wrong_status", "The payroll must be "+from+" for this.")
+		}
+		if action == "paid" {
+			// The take-home pay leaves the bank as one payment per currency.
+			on := time.Now().In(Zone(branch)).Format("2006-01-02")
+			if note.PaidOn != "" {
+				if _, err := parseDate(note.PaidOn); err != nil {
+					return err
+				}
+				on = note.PaidOn
+			}
+			var runID int64
+			var totals []byte
+			if err := tx.QueryRow(ctx, `select id, totals from app.fin_payroll_runs where branch = $1 and month = $2`, branch, month).Scan(&runID, &totals); err != nil {
+				return err
+			}
+			var ts []Total
+			if err := json.Unmarshal(totals, &ts); err != nil {
+				return err
+			}
+			for _, t := range ts {
+				if t.Net <= 0 {
+					continue
+				}
+				if _, err := recordPayment(r, tx, a.AccountID, paymentIn{Branch: branch, Direction: "out", Kind: "payroll", Amount: float64(t.Net),
+					Currency: t.Currency, PaidOn: on, Method: note.Method, Reference: note.Reference, Description: "Цалин " + monthKey(month),
+					Note: note.Note}, nil, &runID); err != nil {
+					return err
+				}
+			}
 		}
 		if action == "reopen" {
 			// A later month that already counted on this one would no longer match it.

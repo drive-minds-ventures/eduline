@@ -4779,6 +4779,11 @@ export interface paths {
                     "application/json": {
                         /** Format: date */
                         date?: string;
+                        /** @description What arrived; the deal's amount when left out. 0 records nothing. */
+                        amount?: number;
+                        /** @enum {string} */
+                        method?: "" | "bank" | "cash" | "card" | "qpay" | "other";
+                        reference?: string;
                     };
                 };
             };
@@ -4797,6 +4802,13 @@ export interface paths {
                 };
                 /** @description forbidden, or not accounting */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description payment_not_recorded: confirmed in Bitrix24, but the payment line wasn't written */
+                500: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -7579,7 +7591,16 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        paidOn?: string;
+                        method?: components["schemas"]["FinPayMethod"];
+                        reference?: string;
+                    };
+                };
+            };
             responses: {
                 /** @description Payroll */
                 200: {
@@ -7783,6 +7804,8 @@ export interface paths {
                         paidAmount?: number;
                         /** Format: date */
                         paidOn?: string;
+                        method?: components["schemas"]["FinPayMethod"];
+                        reference?: string;
                     };
                 };
             };
@@ -7898,6 +7921,133 @@ export interface paths {
             responses: {
                 /** @description Voided */
                 200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The cash report: money received and paid, by the day it moved, with totals per currency (voided lines only with voided=1, never in the totals) */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    branch?: components["schemas"]["FinBranch"];
+                    voided?: "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Payments */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: components["schemas"]["FinPayment"][];
+                            totals: components["schemas"]["FinPaymentTotal"][];
+                            names: {
+                                [key: string]: string;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Record a payment no other step records: a fee paid by hand, a refund, other (the branch's accountant). Budget items and payrolls are recorded when marked paid. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FinPaymentIn"];
+                };
+            };
+            responses: {
+                /** @description Recorded */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: int64 */
+                            id: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/payments/{id}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Void a payment with a reason (the branch's accountant, not whoever recorded it; never deleted) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Voided */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description own_payment or already_voided */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -9270,6 +9420,61 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             voidedAt: string | null;
+        };
+        /** @description Money that actually moved, on the day it moved (the cash report) */
+        FinPayment: {
+            /** Format: int64 */
+            id: number;
+            branch: components["schemas"]["FinBranch"];
+            /** @enum {string} */
+            direction: "in" | "out";
+            /** @enum {string} */
+            kind: "fee" | "refund" | "budget" | "payroll" | "other";
+            amount: number;
+            currency: components["schemas"]["FinCurrency"];
+            /** Format: date */
+            paidOn: string;
+            method: components["schemas"]["FinPayMethod"];
+            reference: string;
+            description: string;
+            /** Format: int64 */
+            bitrixDealId: number | null;
+            /** Format: int64 */
+            budgetRequestId: number | null;
+            /** Format: int64 */
+            payrollRunId: number | null;
+            note: string;
+            createdBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            voidedAt: string | null;
+            voidReason: string;
+        };
+        /** @enum {string} */
+        FinPayMethod: "" | "bank" | "cash" | "card" | "qpay" | "other";
+        FinPaymentIn: {
+            branch: components["schemas"]["FinBranch"];
+            /** @enum {string} */
+            direction: "in" | "out";
+            /** @enum {string} */
+            kind: "fee" | "refund" | "other";
+            amount: number;
+            currency: components["schemas"]["FinCurrency"];
+            /** Format: date */
+            paidOn: string;
+            method?: components["schemas"]["FinPayMethod"];
+            reference?: string;
+            description?: string;
+            /** Format: int64 */
+            bitrixDealId?: number | null;
+            note?: string;
+        };
+        FinPaymentTotal: {
+            currency: components["schemas"]["FinCurrency"];
+            in: number;
+            out: number;
+            net: number;
         };
         FinReportRow: {
             /** Format: date */

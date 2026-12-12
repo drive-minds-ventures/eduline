@@ -1151,6 +1151,55 @@ components:
         createdBy: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
         voidedAt: { type: [string, 'null'], format: date-time }
+    FinPayment:
+      type: object
+      description: Money that actually moved, on the day it moved (the cash report)
+      required: [id, branch, direction, kind, amount, currency, paidOn, method, reference, description, bitrixDealId, budgetRequestId, payrollRunId, note, createdBy, createdAt, voidedAt, voidReason]
+      properties:
+        id: { type: integer, format: int64 }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        direction: { type: string, enum: [in, out] }
+        kind: { type: string, enum: [fee, refund, budget, payroll, other] }
+        amount: { type: number }
+        currency: { $ref: '#/components/schemas/FinCurrency' }
+        paidOn: { type: string, format: date }
+        method: { $ref: '#/components/schemas/FinPayMethod' }
+        reference: { type: string }
+        description: { type: string }
+        bitrixDealId: { type: [integer, 'null'], format: int64 }
+        budgetRequestId: { type: [integer, 'null'], format: int64 }
+        payrollRunId: { type: [integer, 'null'], format: int64 }
+        note: { type: string }
+        createdBy: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        voidedAt: { type: [string, 'null'], format: date-time }
+        voidReason: { type: string }
+    FinPayMethod:
+      type: string
+      enum: ['', bank, cash, card, qpay, other]
+    FinPaymentIn:
+      type: object
+      required: [branch, direction, kind, amount, currency, paidOn]
+      properties:
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        direction: { type: string, enum: [in, out] }
+        kind: { type: string, enum: [fee, refund, other] }
+        amount: { type: number }
+        currency: { $ref: '#/components/schemas/FinCurrency' }
+        paidOn: { type: string, format: date }
+        method: { $ref: '#/components/schemas/FinPayMethod' }
+        reference: { type: string }
+        description: { type: string }
+        bitrixDealId: { type: [integer, 'null'], format: int64 }
+        note: { type: string }
+    FinPaymentTotal:
+      type: object
+      required: [currency, in, out, net]
+      properties:
+        currency: { $ref: '#/components/schemas/FinCurrency' }
+        in: { type: number }
+        out: { type: number }
+        net: { type: number }
     FinReportRow:
       type: object
       required: [date, branch, team, direction, category, description, amount, currency, source, ref]
@@ -2267,10 +2316,11 @@ paths:
     post:
       summary: "Accounting confirms the fee: the fee date goes in (the deal goes to БАТАЛГААЖСАН if it is not there yet) and the «payment confirmed» e-mail process starts for a deal that went ahead unpaid"
       tags: [admin, crm]
-      requestBody: { content: { application/json: { schema: { type: object, properties: { date: { type: string, format: date } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { date: { type: string, format: date }, amount: { type: number, description: "What arrived; the deal's amount when left out. 0 records nothing." }, method: { type: string, enum: ['', bank, cash, card, qpay, other] }, reference: { type: string } } } } } }
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, emailSent: { type: [boolean, 'null'] } } } } } }
         '403': { description: "forbidden, or not accounting" }
+        '500': { description: "payment_not_recorded: confirmed in Bitrix24, but the payment line wasn't written" }
         '503': { description: writes_off }
   /admin/v1/crm/flow/deal/{id}/later:
     parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
@@ -2841,6 +2891,7 @@ paths:
       parameters:
         - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
         - { name: month, in: path, required: true, schema: { type: string } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { paidOn: { type: string, format: date }, method: { $ref: '#/components/schemas/FinPayMethod' }, reference: { type: string } } } } } }
       responses:
         '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
   /admin/v1/finance/payroll/{branch}/{month}/reopen:
@@ -2886,7 +2937,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: integer } }
         - { name: action, in: path, required: true, schema: { type: string, enum: [approve, reject, pay, withdraw, comment] } }
-      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, paidAmount: { type: number }, paidOn: { type: string, format: date } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string }, paidAmount: { type: number }, paidOn: { type: string, format: date }, method: { $ref: '#/components/schemas/FinPayMethod' }, reference: { type: string } } } } } }
       responses:
         '200': { description: Request, content: { application/json: { schema: { $ref: '#/components/schemas/FinBudgetRequest' } } } }
         '409': { description: 'not_allowed_now, changed or over_approved' }
@@ -2913,6 +2964,32 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       responses:
         '200': { description: Voided }
+  /admin/v1/finance/payments:
+    get:
+      summary: "The cash report: money received and paid, by the day it moved, with totals per currency (voided lines only with voided=1, never in the totals)"
+      tags: [admin, finance]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: branch, in: query, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: voided, in: query, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Payments, content: { application/json: { schema: { type: object, required: [rows, totals, names], properties: { rows: { type: array, items: { $ref: '#/components/schemas/FinPayment' } }, totals: { type: array, items: { $ref: '#/components/schemas/FinPaymentTotal' } }, names: { type: object, additionalProperties: { type: string } } } } } } }
+    post:
+      summary: "Record a payment no other step records: a fee paid by hand, a refund, other (the branch's accountant). Budget items and payrolls are recorded when marked paid."
+      tags: [admin, finance]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FinPaymentIn' } } } }
+      responses:
+        '201': { description: Recorded, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer, format: int64 } } } } } }
+  /admin/v1/finance/payments/{id}/void:
+    post:
+      summary: "Void a payment with a reason (the branch's accountant, not whoever recorded it; never deleted)"
+      tags: [admin, finance]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses:
+        '200': { description: Voided, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '409': { description: own_payment or already_voided }
   /admin/v1/finance/reports/income-expense:
     get:
       summary: "Income and expense rows from contracts (income), paid budget requests, approved payrolls and the ledger, with totals per currency"

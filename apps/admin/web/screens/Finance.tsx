@@ -11,7 +11,7 @@ import { CheckCircle2, ClipboardCheck, FileSpreadsheet, HandCoins, Plus, Wallet,
 import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useFin, catLabel } from '../financeText';
-import { F, fmt, useFinMe, useInbox, branchCurrency, type BudgetAction, type BudgetRequest, type Branch, type Currency, type FinMe } from '../finance';
+import { F, PAY_METHODS, fmt, useFinMe, useInbox, branchCurrency, type BudgetAction, type BudgetRequest, type Branch, type Currency, type FinMe } from '../finance';
 import { useT } from '../i18n';
 import { TEAMS } from '../../shared/teams';
 import { PayrollTab } from './FinancePayroll';
@@ -187,6 +187,8 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
   const [note, setNote] = useState('');
   const [paidAmount, setPaidAmount] = useState('');
   const [paidOn, setPaidOn] = useState(new Date().toISOString().slice(0, 10));
+  const [method, setMethod] = useState('bank');
+  const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const b = q.data;
@@ -194,7 +196,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
     setBusy(true); setErr(null);
     try {
       const body: Record<string, unknown> = { note };
-      if (action === 'pay') { if (paidAmount) body.paidAmount = Number(paidAmount); body.paidOn = paidOn; }
+      if (action === 'pay') { if (paidAmount) body.paidAmount = Number(paidAmount); body.paidOn = paidOn; body.method = method; body.reference = reference; }
       await api.post(`${F}/budget/${id}/${action}`, body);
       toast(f.done);
       qc.invalidateQueries({ queryKey: ['fin'] });
@@ -202,7 +204,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
       if (action !== 'comment') onClose();
     } catch (e) { setErr(e); } finally { setBusy(false); }
   };
-  const needsForm = (a: BudgetAction) => a === 'reject' || a === 'comment' || a === 'pay';
+  const needsForm = (a: BudgetAction) => a === 'reject' || a === 'comment' || a === 'pay' || a === 'approve';
   // Paying less than approved needs a reason; paying more needs a new request (the API refuses it).
   const paidDiff = b && acting === 'pay' && paidAmount !== '' ? Number(paidAmount) - b.amount : 0;
   return (
@@ -212,7 +214,7 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
         {b.can.includes('comment') && <button className="btn" onClick={() => setActing('comment')}>{f.comment}</button>}
         <span className="grow" />
         {b.can.includes('reject') && <button className="btn btn-danger-soft" onClick={() => setActing('reject')}><XCircle size={16} />{f.reject}</button>}
-        {b.can.includes('approve') && <button className="btn btn-primary btn-lg" onClick={() => act('approve')} disabled={busy}><CheckCircle2 size={18} />{f.approve}</button>}
+        {b.can.includes('approve') && <button className="btn btn-primary btn-lg" onClick={() => setActing('approve')} disabled={busy}><CheckCircle2 size={18} />{f.approve}</button>}
         {b.can.includes('pay') && <button className="btn btn-primary btn-lg" onClick={() => { setPaidAmount(String(b.amount)); setActing('pay'); }}><HandCoins size={18} />{f.pay}</button>}
       </>
     ) : undefined}>
@@ -229,19 +231,23 @@ function BudgetDetail({ id, onClose }: { id: number; onClose: () => void }) {
           {b.description && <p className="fin-desc">{b.description}</p>}
           {acting && needsForm(acting) && (
             <div className="fin-act">
+              {acting === 'approve' && <p><b>{f.confirmBudget(fmt(b.amount, b.currency), b.title)}</b><br /><span className="muted small">{f.confirmBudgetHint}</span></p>}
               {acting === 'pay' && (
                 <div className="form-grid">
                   <label className="form-row"><span className="form-label">{f.paidAmount}</span><input type="number" min={0} max={b.amount} value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} /></label>
                   <label className="form-row"><span className="form-label">{f.paidOn}</span><input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} /></label>
+                  <label className="form-row"><span className="form-label">{f.payMethod}</span>
+                    <select value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.filter(Boolean).map((m) => <option key={m} value={m}>{f.pm[m]}</option>)}</select></label>
+                  <label className="form-row"><span className="form-label">{f.payRef}</span><input value={reference} onChange={(e) => setReference(e.target.value)} /></label>
                 </div>
               )}
               <label className="form-row"><span className="form-label">{acting === 'reject' ? f.rejectReason : f.note}</span>
-                <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus={acting !== 'pay'} /></label>
+                <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} autoFocus={acting !== 'pay' && acting !== 'approve'} /></label>
               {paidDiff !== 0 && <p className={`small ${paidDiff > 0 ? 'fin-neg' : 'muted'}`}>{paidDiff > 0 ? f.paidOver : f.paidUnder}</p>}
               <div className="row-actions">
                 <button className="btn" onClick={() => setActing(null)}>{f.cancel}</button>
                 <button className={`btn ${acting === 'reject' ? 'btn-danger' : 'btn-primary'}`} disabled={busy || ((acting === 'reject' || acting === 'comment' || paidDiff < 0) && !note.trim()) || paidDiff > 0} onClick={() => act(acting)}>
-                  {acting === 'reject' ? f.reject : acting === 'pay' ? f.pay : f.save}
+                  {acting === 'reject' ? f.reject : acting === 'pay' ? f.pay : acting === 'approve' ? f.approve : f.save}
                 </button>
               </div>
             </div>

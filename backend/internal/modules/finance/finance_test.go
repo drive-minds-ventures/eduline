@@ -42,7 +42,7 @@ func call(t *testing.T, env *testutil.Env, s staff, method, path string, body an
 // The finance tables are only used by this package, so each run starts them empty (the test database is shared).
 func clean(t *testing.T, env *testutil.Env) {
 	env.Exec(t, `truncate app.fin_payroll_runs, app.fin_contracts, app.fin_timesheets, app.fin_quotas, app.fin_bonus_plans,
-		app.fin_pay_rules, app.fin_budget_events, app.fin_budget_requests, app.fin_ledger, app.fin_settings, app.fin_employees cascade`)
+		app.fin_pay_rules, app.fin_payments, app.fin_budget_events, app.fin_budget_requests, app.fin_ledger, app.fin_settings, app.fin_employees cascade`)
 }
 
 func TestBudgetRequestFlow(t *testing.T) {
@@ -185,6 +185,14 @@ func TestPayrollBonusAndCancellation(t *testing.T) {
 		t.Fatalf("report salary %v income %v", salary, income)
 	}
 
+	// Marking October paid records the take-home pay leaving the bank, on the day it was paid.
+	call(t, env, acc, "POST", "/payroll/kr/2026-10/paid", map[string]any{"paidOn": "2026-11-10", "method": "bank", "reference": "batch 11"}, http.StatusOK)
+	cash := call(t, env, acc, "GET", "/payments?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)
+	if rows := cash["rows"].([]any); len(rows) != 1 || rows[0].(map[string]any)["amount"].(float64) != 1949000-64317 ||
+		rows[0].(map[string]any)["kind"] != "payroll" || rows[0].(map[string]any)["direction"] != "out" {
+		t.Fatalf("payroll payment = %v", rows)
+	}
+
 	// The student who cancelled on 12 November takes the fee back out of November's income; October stays as it was.
 	nrep := call(t, env, acc, "GET", "/reports/income-expense?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)
 	var back []map[string]any
@@ -300,6 +308,45 @@ func TestUnpaidFeeIsHeldUntilPaid(t *testing.T) {
 	res = call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
 	if res["paid"].(float64) != 0 || res["pending"].(float64) != 0 || res["added"].(float64) != 0 {
 		t.Fatalf("third sync: %v", res)
+	}
+}
+
+// The cash report lists money that moved, by the day it moved: fees typed in, budget items and payrolls paid.
+func TestPaymentsAndCashReport(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	admin := seed(t, env, auth.RoleAdmin, "admin")
+	manager := seed(t, env, auth.RoleConsultant, "manager", "d2kr")
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	acc2 := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	accMN := seed(t, env, auth.RoleConsultant, "accountant", "acc_mn")
+	call(t, env, admin, "PUT", "/settings", map[string]any{"approvers": map[string]any{"budget": map[string]any{"kr": []string{admin.id}, "mn": []string{}}, "payroll": map[string]any{}}}, http.StatusOK)
+
+	fee := map[string]any{"branch": "kr", "direction": "in", "kind": "fee", "amount": 500000, "currency": "KRW", "paidOn": "2026-12-03",
+		"method": "cash", "reference": "receipt 12", "description": "Bat's fee", "bitrixDealId": 4410}
+	call(t, env, accMN, "POST", "/payments", fee, http.StatusForbidden)
+	call(t, env, acc, "POST", "/payments", map[string]any{"branch": "kr", "direction": "out", "kind": "budget", "amount": 1, "currency": "KRW", "paidOn": "2026-12-03"}, http.StatusBadRequest)
+	id := int(call(t, env, acc, "POST", "/payments", fee, http.StatusCreated)["id"].(float64))
+
+	b := call(t, env, manager, "POST", "/budget", map[string]any{"category": "event", "title": "Hall", "amount": 200000, "currency": "KRW", "vendor": "Hall Co"}, http.StatusCreated)
+	bid := int(b["id"].(float64))
+	call(t, env, admin, "POST", fmt.Sprintf("/budget/%d/approve", bid), nil, http.StatusOK)
+	call(t, env, acc, "POST", fmt.Sprintf("/budget/%d/pay", bid), map[string]any{"paidOn": "2026-12-05", "method": "bank", "reference": "KB 77"}, http.StatusOK)
+
+	cash := call(t, env, acc, "GET", "/payments?from=2026-12-01&to=2026-12-31&branch=kr", nil, http.StatusOK)
+	tot := cash["totals"].([]any)
+	if len(cash["rows"].([]any)) != 2 || len(tot) != 1 || tot[0].(map[string]any)["in"].(float64) != 500000 ||
+		tot[0].(map[string]any)["out"].(float64) != 200000 || tot[0].(map[string]any)["net"].(float64) != 300000 {
+		t.Fatalf("cash report = %v", cash)
+	}
+
+	// A wrong line is voided by someone else, with a reason, and leaves the totals.
+	call(t, env, acc, "POST", fmt.Sprintf("/payments/%d/void", id), map[string]any{"reason": "typo"}, http.StatusConflict)
+	call(t, env, acc2, "POST", fmt.Sprintf("/payments/%d/void", id), map[string]any{}, http.StatusBadRequest)
+	call(t, env, acc2, "POST", fmt.Sprintf("/payments/%d/void", id), map[string]any{"reason": "recorded twice"}, http.StatusOK)
+	cash = call(t, env, acc, "GET", "/payments?from=2026-12-01&to=2026-12-31&branch=kr&voided=1", nil, http.StatusOK)
+	if tot := cash["totals"].([]any); len(cash["rows"].([]any)) != 2 || tot[0].(map[string]any)["in"].(float64) != 0 {
+		t.Fatalf("after void = %v", cash)
 	}
 }
 

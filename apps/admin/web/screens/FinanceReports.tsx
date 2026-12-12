@@ -8,8 +8,9 @@ import { useT } from '../i18n';
 import { useFin, catLabel } from '../financeText';
 import { F, addMonths, fmt, monthEnd, monthOf, monthStart, saveXlsx, type BudgetRequest, type ContractRow, type FinMe, type ReportRow, type RunAnswer, type Summary } from '../finance';
 import { TEAMS } from '../../shared/teams';
+import { CashReport } from './FinancePayments';
 
-type Kind = 'ie' | 'pl' | 'payroll' | 'budget' | 'bonus';
+type Kind = 'ie' | 'cash' | 'pl' | 'payroll' | 'budget' | 'bonus';
 type Period = 'this' | 'last' | 'quarter' | 'year' | 'custom';
 
 function rangeOf(p: Period, from: string, to: string): [string, string] {
@@ -38,7 +39,7 @@ export function ReportsTab({ me }: { me: FinMe }) {
   const [from, to] = rangeOf(period, cFrom, cTo);
   const teamName = (id: string) => TEAMS.find((t) => t.id === id)?.name[lang] || id;
   const kinds: { k: Kind; title: string; hint: string }[] = [
-    { k: 'ie', title: f.rep.ie, hint: f.rep.ieHint }, { k: 'pl', title: f.rep.pl, hint: f.rep.plHint },
+    { k: 'ie', title: f.rep.ie, hint: f.rep.ieHint }, { k: 'cash', title: f.rep.cash, hint: f.rep.cashHint }, { k: 'pl', title: f.rep.pl, hint: f.rep.plHint },
     { k: 'payroll', title: f.rep.payroll, hint: f.rep.payrollHint }, { k: 'budget', title: f.rep.budget, hint: f.rep.budgetHint },
     { k: 'bonus', title: f.rep.bonus, hint: f.rep.bonusHint },
   ];
@@ -75,6 +76,7 @@ export function ReportsTab({ me }: { me: FinMe }) {
         )}
       </div>
       {(kind === 'ie' || kind === 'pl') && <IncomeExpense kind={kind} from={from} to={to} branch={branch} team={team} source={source} subtitle={subtitle} />}
+      {kind === 'cash' && <CashReport me={me} from={from} to={to} branch={branch} subtitle={subtitle} />}
       {kind === 'payroll' && <PayrollReport me={me} from={from} to={to} branch={branch} subtitle={subtitle} />}
       {kind === 'budget' && <BudgetReport from={from} to={to} branch={branch} subtitle={subtitle} />}
       {kind === 'bonus' && <ContractsReport from={from} to={to} branch={branch} team={team} subtitle={subtitle} />}
