@@ -1,0 +1,49 @@
+# Production (compose.prod.yaml): HTTPS for both addresses, in front of the Go API. Certificates come from
+# Let's Encrypt on first start: DNS for both names must already point here, and port 80 must be open.
+#   {$API_DOMAIN}    the API: the mobile app, Bitrix24's outbound events, /docs
+#   {$STAFF_DOMAIN}  the staff dashboard (/admin) and the API it calls (/admin/v1, /v1/auth/staff)
+#   {$STUDENT_DOMAIN} the student app's web export (static files in /srv; it calls {$API_DOMAIN})
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+{$API_DOMAIN} {
+	import common
+	# The dashboard has its own address: send people there, so they sign in where the cookies are.
+	@dashboard {
+		path /admin /admin/*
+		not path /admin/v1/*
+	}
+	redir @dashboard https://{$STAFF_DOMAIN}{uri} 308
+	reverse_proxy backend:8080
+}
+
+{$STAFF_DOMAIN} {
+	import common
+	header X-Frame-Options DENY
+	redir / /admin/ 308
+	reverse_proxy backend:8080
+}
+
+{$STUDENT_DOMAIN} {
+	import common
+	root * /srv
+	# Bundles have content hashes in their names: cache them for good. Everything else (index.html for every app
+	# route) is checked again each time, so a deploy shows up on the next load.
+	@bundle path /_expo/static/*
+	@other not path /_expo/static/*
+	header @bundle Cache-Control "public, max-age=31536000, immutable"
+	header @other Cache-Control "no-cache"
+	try_files {path} /index.html
+	file_server
+}
