@@ -7522,7 +7522,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve and lock it (the branch's payroll approver; the director and admins when none is named) */
+        /** Approve and lock it (the branch's payroll approver; the director and admins when none is named; never whoever calculated it) */
         post: {
             parameters: {
                 query?: never;
@@ -7544,7 +7544,7 @@ export interface paths {
                         "application/json": components["schemas"]["FinRunAnswer"];
                     };
                 };
-                /** @description wrong_status */
+                /** @description wrong_status or own_calculation */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -7796,7 +7796,7 @@ export interface paths {
                         "application/json": components["schemas"]["FinBudgetRequest"];
                     };
                 };
-                /** @description not_allowed_now or changed */
+                /** @description not_allowed_now, changed or over_approved */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -9153,6 +9153,18 @@ export interface components {
                     cancelledAt: string | null;
                 };
             };
+            /** @description pay rules, bonus plans and the month's quotas set since the branch's last approved payroll, newest first */
+            changes: {
+                /** @enum {string} */
+                kind: "payRule" | "bonusPlan" | "quota";
+                employeeId: string;
+                employeeName: string;
+                effectiveMonth: string;
+                note: string;
+                by: string | null;
+                /** Format: date-time */
+                at: string;
+            }[];
             can: {
                 calculate: boolean;
                 approve: boolean;

@@ -2070,6 +2070,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .fin-choices .chip { height: 36px; padding: 0 14px; font-size: 14px; }
 .fin-month { display: inline-flex; align-items: center; gap: 4px; }
 .fin-month input { width: 150px; }
+.fin-changes { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; }
 .fin-stepper { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .fin-stepper li { display: flex; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text-3); }
 .fin-stepper li b { display: block; color: var(--text-2); font-size: 14px; }

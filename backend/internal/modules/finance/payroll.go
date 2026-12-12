@@ -158,10 +158,19 @@ func (m *Module) writeRun(w http.ResponseWriter, r *http.Request, run *Run) erro
 		}
 		rows.Close()
 	}
+	changes, err := m.payChanges(ctx, run)
+	if err != nil {
+		return err
+	}
 	var people []string
 	for _, p := range []*string{run.CalculatedBy, run.ApprovedBy, run.PaidBy} {
 		if p != nil {
 			people = append(people, *p)
+		}
+	}
+	for _, c := range changes {
+		if c.By != nil {
+			people = append(people, *c.By)
 		}
 	}
 	names, err := m.names(ctx, people)
@@ -178,13 +187,65 @@ func (m *Module) writeRun(w http.ResponseWriter, r *http.Request, run *Run) erro
 		s := monthKey(*locked)
 		lockedMonth = &s
 	}
-	return httpx.OK(w, map[string]any{"run": run, "contracts": refs, "names": names, "lockedThrough": lockedMonth,
+	return httpx.OK(w, map[string]any{"run": run, "contracts": refs, "names": names, "lockedThrough": lockedMonth, "changes": changes,
 		"can": map[string]bool{
 			"calculate": !a.ReadOnly && a.keepsBooks(run.Branch) && (run.Status == "none" || run.Status == "draft"),
-			"approve":   !a.ReadOnly && slices.Contains(a.PayrollApprover, run.Branch) && run.Status == "draft",
+			"approve":   !a.ReadOnly && slices.Contains(a.PayrollApprover, run.Branch) && run.Status == "draft" && !calculatedBy(run, a),
 			"paid":      !a.ReadOnly && a.keepsBooks(run.Branch) && run.Status == "approved",
 			"reopen":    !a.ReadOnly && a.Admin && run.Status == "approved",
 		}})
+}
+
+// PayChange: a pay rule, bonus plan or month's quota set since the branch's last approved payroll, so the approver
+// sees what changed before approving the money it leads to.
+type PayChange struct {
+	Kind           string    `json:"kind"` // payRule | bonusPlan | quota
+	EmployeeID     string    `json:"employeeId"`
+	EmployeeName   string    `json:"employeeName"`
+	EffectiveMonth string    `json:"effectiveMonth"`
+	Note           string    `json:"note"`
+	By             *string   `json:"by"`
+	At             time.Time `json:"at"`
+}
+
+// payChanges: the rules and plans that count for run's month and were added after the branch's previous approved
+// payroll (all of them before the first one), and the quotas set for that month. Newest first.
+func (m *Module) payChanges(ctx context.Context, run *Run) ([]PayChange, error) {
+	out := []PayChange{}
+	month, err := parseMonth(run.Month)
+	if err != nil {
+		return out, nil
+	}
+	rows, err := m.d.DB.Query(ctx, `
+		with since as (
+		  select max(approved_at) as t from app.fin_payroll_runs where branch = $1 and month < $2 and approved_at is not null
+		)
+		select 'payRule', e.id::text, e.name, to_char(r.effective_month, 'YYYY-MM'), r.note, r.created_by::text, r.created_at
+		from app.fin_pay_rules r join app.fin_employees e on e.id = r.employee_id, since
+		where e.branch = $1 and r.effective_month <= $2 and (since.t is null or r.created_at > since.t)
+		union all
+		select 'bonusPlan', e.id::text, e.name, to_char(p.effective_month, 'YYYY-MM'), p.note, p.created_by::text, p.created_at
+		from app.fin_bonus_plans p join app.fin_employees e on e.id = p.employee_id, since
+		where e.branch = $1 and p.effective_month <= $2 and (since.t is null or p.created_at > since.t)
+		union all
+		select 'quota', e.id::text, e.name, to_char(q.month, 'YYYY-MM'), '', (array_agg(q.updated_by::text order by q.updated_at desc))[1], max(q.updated_at)
+		from app.fin_quotas q join app.fin_employees e on e.id = q.employee_id
+		where e.branch = $1 and q.month = $2
+		group by e.id, e.name, q.month
+		order by 7 desc
+		limit 200`, run.Branch, month)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c PayChange
+		if err := rows.Scan(&c.Kind, &c.EmployeeID, &c.EmployeeName, &c.EffectiveMonth, &c.Note, &c.By, &c.At); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
 
 // POST /finance/payroll/{branch}/{month}/calculate: read Bitrix24's contracts (when it answers), then work out
@@ -401,6 +462,11 @@ func (m *Module) reopenRun(w http.ResponseWriter, r *http.Request) error {
 	return m.step(w, r, "reopen")
 }
 
+// calculatedBy: a worked out this run, so a may not also approve it (a recalculation by someone else frees it).
+func calculatedBy(run *Run, a access) bool {
+	return run.CalculatedBy != nil && *run.CalculatedBy == a.AccountID
+}
+
 func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) error {
 	a := accessFrom(r.Context())
 	ctx := r.Context()
@@ -413,7 +479,8 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 	switch action {
 	case "approve":
 		allowed, from = slices.Contains(a.PayrollApprover, branch), "draft"
-		sql = `update app.fin_payroll_runs set status = 'approved', approved_by = $3, approved_at = now() where branch = $1 and month = $2 and status = 'draft'`
+		sql = `update app.fin_payroll_runs set status = 'approved', approved_by = $3, approved_at = now()
+			where branch = $1 and month = $2 and status = 'draft' and calculated_by is distinct from $3`
 	case "paid":
 		allowed, from = a.keepsBooks(branch), "approved"
 		sql = `update app.fin_payroll_runs set status = 'paid', paid_by = $3, paid_at = now() where branch = $1 and month = $2 and status = 'approved'`
@@ -423,6 +490,15 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 	}
 	if !allowed {
 		return httpx.ErrForbidden
+	}
+	if action == "approve" {
+		run, err := m.run(ctx, branch, month)
+		if err != nil {
+			return err
+		}
+		if run != nil && calculatedBy(run, a) {
+			return conflict("own_calculation", "Someone other than the person who calculated this payroll has to approve it.")
+		}
 	}
 	var note struct {
 		Note string `json:"note"`
