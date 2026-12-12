@@ -8,7 +8,7 @@ import type {
   FinAccess, FinBonusPart, FinBonusPlan, FinBranch, FinBudgetRequest, FinContract, FinCurrency, FinDeduction, FinEmployee, FinInbox,
   FinLedgerRow, FinMe as FinMeApi, FinPartResult, FinPayLine, FinPayRule, FinPlanVersion, FinReportRow, FinReversalLine, FinRuleVersion,
   FinRun, FinRunAnswer, FinSettings as FinSettingsApi, FinSummary, FinTier, FinTierLine, FinTimesheet, FinTotal,
-  FinPayment, FinPaymentTotal, FinPayMethod,
+  FinPayment, FinPaymentTotal, FinPayMethod, FinMonthClose,
 } from '@eduline/api';
 
 // The shapes come from the API contract (backend/api/openapi.yaml → @eduline/api); these are the dashboard's names for them.
@@ -42,6 +42,7 @@ export type ContractRow = FinContract;
 export type LedgerRow = FinLedgerRow;
 export type Payment = FinPayment;
 export type PaymentTotal = FinPaymentTotal;
+export type MonthClose = FinMonthClose;
 export type PayMethod = FinPayMethod;
 export const PAY_METHODS: readonly PayMethod[] = ['', 'bank', 'cash', 'card', 'qpay', 'other'];
 export type ReportRow = FinReportRow;

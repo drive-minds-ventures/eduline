@@ -1185,6 +1185,24 @@ components:
         in: { type: number }
         out: { type: number }
         net: { type: number }
+    FinMonthClose:
+      type: object
+      description: "How far a branch's books are closed. Something dated in a closed month that arrives later is dated the first day of the first open month, with its date kept in its note"
+      required: [branch, closedThrough, closedAt, closedBy, nextToClose, canClose, canReopen]
+      properties:
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        closedThrough: { type: string, nullable: true, description: "Newest closed month, YYYY-MM" }
+        closedAt: { type: string, format: date-time, nullable: true }
+        closedBy: { type: string, nullable: true }
+        nextToClose: { type: string, description: YYYY-MM }
+        canClose: { type: boolean }
+        canReopen: { type: boolean }
+    FinMonthCloses:
+      type: object
+      required: [closes, names]
+      properties:
+        closes: { type: array, items: { $ref: '#/components/schemas/FinMonthClose' } }
+        names: { type: object, additionalProperties: { type: string } }
     FinReportRow:
       type: object
       required: [date, branch, team, direction, category, description, amount, currency, source, ref]
@@ -2974,7 +2992,34 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
       responses:
         '200': { description: Voided, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
-        '409': { description: own_payment or already_voided }
+        '409': { description: own_payment, already_voided or month_closed }
+  /admin/v1/finance/closes:
+    get:
+      summary: "How far each branch the caller sees is closed, and whether they may close the next month or reopen"
+      tags: [admin, finance]
+      responses:
+        '200': { description: Closes, content: { application/json: { schema: { $ref: '#/components/schemas/FinMonthCloses' } } } }
+  /admin/v1/finance/closes/{branch}/{month}:
+    post:
+      summary: "Close a month (the branch's accountant): it has to have ended, come right after the newest closed month, and have no draft payroll"
+      tags: [admin, finance]
+      parameters:
+        - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: path, required: true, schema: { type: string, description: YYYY-MM } }
+      responses:
+        '200': { description: Closed, content: { application/json: { schema: { $ref: '#/components/schemas/FinMonthCloses' } } } }
+        '409': { description: not_ended, already_closed, close_in_order or payroll_draft }
+  /admin/v1/finance/closes/{branch}/{month}/reopen:
+    post:
+      summary: "Reopen the newest closed month (admins only, with a reason)"
+      tags: [admin, finance]
+      parameters:
+        - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: path, required: true, schema: { type: string, description: YYYY-MM } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses:
+        '200': { description: Reopened, content: { application/json: { schema: { $ref: '#/components/schemas/FinMonthCloses' } } } }
+        '409': { description: not_newest }
   /admin/v1/finance/reports/income-expense:
     get:
       summary: "Income and expense rows from contracts (income), paid budget requests, approved payrolls and the ledger, with totals per currency"

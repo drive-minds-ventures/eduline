@@ -146,10 +146,20 @@ func (m *Module) addLedger(w http.ResponseWriter, r *http.Request) error {
 	}
 	var id int64
 	err = m.inTx(r.Context(), func(tx pgx.Tx) error {
+		// A line dated in a closed month goes on the first day of the first open month, keeping its date in the text.
+		on, err := openDay(r.Context(), tx, in.Branch, in.OnDate)
+		if err != nil {
+			return err
+		}
+		desc := textIn(in.Description, 500)
+		if on != in.OnDate {
+			desc = movedNote(desc, in.OnDate)
+		}
+		in.OnDate, in.Description = on, desc
 		if err := tx.QueryRow(r.Context(), `
 			insert into app.fin_ledger (branch, team, on_date, direction, category, amount, currency, description, created_by)
 			values ($1, $2, $3::date, $4, $5, $6, $7, $8, $9) returning id`,
-			in.Branch, textIn(in.Team, 30), in.OnDate, in.Direction, in.Category, amount, in.Currency, textIn(in.Description, 500), a.AccountID).Scan(&id); err != nil {
+			in.Branch, textIn(in.Team, 30), in.OnDate, in.Direction, in.Category, amount, in.Currency, desc, a.AccountID).Scan(&id); err != nil {
 			return err
 		}
 		return audit.Log(r.Context(), tx, a.AccountID, "finance.ledger.add", target("ledger", id), in)
@@ -157,7 +167,7 @@ func (m *Module) addLedger(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.JSON(w, http.StatusCreated, map[string]any{"id": id})
+	return httpx.JSON(w, http.StatusCreated, map[string]any{"id": id, "onDate": in.OnDate})
 }
 
 // POST /finance/ledger/{id}/void {note}: rows are never deleted, only voided (and left out of reports).
@@ -165,11 +175,15 @@ func (m *Module) voidLedger(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	var branch string
-	if err := m.d.DB.QueryRow(r.Context(), `select branch from app.fin_ledger where id = $1`, id).Scan(&branch); err != nil {
+	var on time.Time
+	if err := m.d.DB.QueryRow(r.Context(), `select branch, on_date from app.fin_ledger where id = $1`, id).Scan(&branch, &on); err != nil {
 		return httpx.ErrNotFound
 	}
 	if !a.keepsBooks(branch) {
 		return httpx.ErrForbidden
+	}
+	if err := m.checkDayOpen(r.Context(), branch, on); err != nil {
+		return err
 	}
 	var in struct {
 		Note string `json:"note"`

@@ -90,6 +90,7 @@ export type FinLedgerRow = Schemas['FinLedgerRow'];
 export type FinPayment = Schemas['FinPayment'];
 export type FinPaymentIn = Schemas['FinPaymentIn'];
 export type FinPaymentTotal = Schemas['FinPaymentTotal'];
+export type FinMonthClose = Schemas['FinMonthClose'];
 export type FinPayMethod = Schemas['FinPayMethod'];
 export type FinReportRow = Schemas['FinReportRow'];
 export type FinSummary = Schemas['FinSummary'];

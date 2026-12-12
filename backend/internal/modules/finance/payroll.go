@@ -202,6 +202,9 @@ func (m *Module) calculate(w http.ResponseWriter, r *http.Request) error {
 	if err := m.checkPayrollOpen(ctx, branch, month); err != nil {
 		return err
 	}
+	if err := m.checkMonthOpen(ctx, branch, month); err != nil {
+		return err
+	}
 	syncErr := ""
 	if m.feed != nil {
 		if _, err := m.sync(ctx, a.AccountID); err != nil {
@@ -423,6 +426,12 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 	}
 	if !allowed {
 		return httpx.ErrForbidden
+	}
+	// A closed month's payroll stays as it is; paying it later is still recorded (in the first open month).
+	if action != "paid" {
+		if err := m.checkMonthOpen(ctx, branch, month); err != nil {
+			return err
+		}
 	}
 	var note struct {
 		Note      string `json:"note"`
