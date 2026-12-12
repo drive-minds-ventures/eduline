@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
-import { stageInfo, pipelineShort, type Row } from '../lib';
+import { stageInfo, pipelineShort, moneyOf, sumByCurrency, type Row } from '../lib';
 import { Avatar, StageBadge, Popover, EmptyState, useToast } from './ui';
 import { FieldInput, editable, useWidget, EssentialMark } from './Field';
 import { useOpenRecord } from './RecordView';
@@ -394,7 +394,8 @@ function Totals({ rows, cols, ctx, showNext }: { rows: Row[]; cols: Col[]; ctx: 
   const { t } = useT();
   const cell = (c: Col) => {
     if (c.key === 'DAYS_IN_STAGE') return '';
-    if (['money', 'double', 'integer'].includes(c.type) || c.key === 'OPPORTUNITY') {
+    if (c.type === 'money' || c.key === 'OPPORTUNITY') return sumByCurrency(rows.map((r) => moneyOf(r, c.key, raw(r, c.key)))).join(' · ');
+    if (['double', 'integer'].includes(c.type)) {
       const sum = rows.reduce((s, r) => s + (Number(String(raw(r, c.key) ?? '').split('|')[0]) || 0), 0);
       return sum ? sum.toLocaleString('en-US') : '';
     }

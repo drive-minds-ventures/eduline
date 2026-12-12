@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { FileSpreadsheet, X } from 'lucide-react';
 import { useT } from '../i18n';
-import { stageInfo, type Row } from '../lib';
+import { stageInfo, moneyOf, type Row } from '../lib';
 import { Avatar, StageBadge } from './ui';
 import { useOpenRecord } from './RecordView';
 import { colInfo, raw, text, type Col, type Ctx, type SheetConfig } from '../sheet';
@@ -56,6 +56,9 @@ export function SheetSummary({ rows, cols, ctx, et, cfg, setCfg, title }: {
   const colCol = pv.cols && pv.cols !== 'OUTCOME' ? colInfo(ctx.portal, et, pv.cols, t.cols) : undefined;
   const sumCol = pv.sum ? colInfo(ctx.portal, et, pv.sum, t.cols) : undefined;
   const num = (r: Row) => (sumCol ? Number(String(raw(r, sumCol.key) ?? '').split('|')[0]) || 0 : 1);
+  // A money sum across currencies would mix ₩ and ₮; say so instead of showing one wrong figure.
+  const currencies = useMemo(() => (sumCol && (sumCol.type === 'money' || sumCol.key === 'OPPORTUNITY')
+    ? [...new Set(rows.map((r) => moneyOf(r, sumCol.key, raw(r, sumCol.key))).filter(([n]) => n).map(([, c]) => c))] : []), [rows, sumCol]);
 
   const table = useMemo(() => {
     const rk = new Map<string, number | string>(), ck = new Map<string, number | string>();
@@ -128,6 +131,7 @@ export function SheetSummary({ rows, cols, ctx, et, cfg, setCfg, title }: {
         <span className="muted small">{t.pivotHint}</span>
         <button className="btn btn-sm" onClick={exportXlsx}><FileSpreadsheet size={15} /> {t.downloadSummary}</button>
       </div>
+      {currencies.length > 1 && <p className="small text-warning">{t.pivotMixedCurrency(currencies.filter(Boolean).join(', '))}</p>}
 
       <div className="pv-wrap">
         <table className="pv-table">

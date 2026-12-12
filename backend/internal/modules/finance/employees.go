@@ -145,6 +145,14 @@ func cleanTeams(ts []string) []string {
 }
 
 // POST /finance/employees
+// errOwnRecord: nobody, an admin included, changes their own employee record, pay rule, bonus plan, quotas or hours,
+// so a second person always sees a change to what someone is paid.
+var errOwnRecord = httpx.NewError(http.StatusForbidden, "own_record", "Someone else has to change your own pay record.")
+
+func ownRecord(a access, accountID *string) bool {
+	return accountID != nil && *accountID != "" && *accountID == a.AccountID
+}
+
 func (m *Module) createEmployee(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	var in employeeIn
@@ -159,6 +167,9 @@ func (m *Module) createEmployee(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !a.keepsBooks(*in.Branch) {
 		return httpx.ErrForbidden
+	}
+	if ownRecord(a, in.AccountID) {
+		return errOwnRecord
 	}
 	teams := []string{}
 	if in.Teams != nil {
@@ -268,6 +279,9 @@ func (m *Module) patchEmployee(w http.ResponseWriter, r *http.Request) error {
 	if !a.keepsBooks(e.Branch) {
 		return httpx.ErrForbidden
 	}
+	if ownRecord(a, e.AccountID) {
+		return errOwnRecord
+	}
 	var in employeeIn
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -307,6 +321,9 @@ func (m *Module) patchEmployee(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.Active != nil {
 		e.Active = *in.Active
+	}
+	if ownRecord(a, e.AccountID) {
+		return errOwnRecord
 	}
 	err = m.inTx(r.Context(), func(tx pgx.Tx) error {
 		if _, err := tx.Exec(r.Context(), `
@@ -507,6 +524,9 @@ func (m *Module) addVersion(w http.ResponseWriter, r *http.Request, kind string)
 	if !a.keepsBooks(e.Branch) {
 		return httpx.ErrForbidden
 	}
+	if ownRecord(a, e.AccountID) {
+		return errOwnRecord
+	}
 	var in ruleIn
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -578,6 +598,9 @@ func (m *Module) putQuotas(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !a.keepsBooks(e.Branch) {
 		return httpx.ErrForbidden
+	}
+	if ownRecord(a, e.AccountID) {
+		return errOwnRecord
 	}
 	month, err := parseMonth(chi.URLParam(r, "month"))
 	if err != nil {
@@ -709,6 +732,9 @@ func (m *Module) putTimesheets(w http.ResponseWriter, r *http.Request) error {
 				}
 				if !a.keepsBooks(e.Branch) {
 					return httpx.ErrForbidden
+				}
+				if ownRecord(a, e.AccountID) {
+					return errOwnRecord
 				}
 				if err := m.checkPayrollOpen(r.Context(), e.Branch, month); err != nil {
 					return err
