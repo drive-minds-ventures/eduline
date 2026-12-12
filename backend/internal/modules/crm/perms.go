@@ -42,11 +42,28 @@ func pipeKey(et, cat int) [2]int { return [2]int{et, cat} }
 func IsManager(p Persona) bool { return p.Role == RoleManager || p.Role == RoleAdmin }
 func IsAdmin(p Persona) bool   { return p.Role == RoleAdmin }
 
-// CanConfirmFee: who may confirm a Seoul (D2 Korea) registration fee. Accounting and managers, and (process map
-// CP-006 to-be) the Seoul consultants, who check the receipt the student sends. Mirrors canConfirmFee in
-// apps/admin/shared/perms.ts.
+// CanConfirmFee: who may confirm that a student paid their fee, which moves a consultant pipeline's deal to its
+// success stage (the signed contract that finance counts for bonus and income). Accounting and managers only: the
+// consultant earns a bonus on the deal, so they send the receipt but don't confirm it (decided Dec 2026, replacing
+// the process map's CP-006 to-be step). Mirrors canConfirmFee in apps/admin/shared/perms.ts.
 func CanConfirmFee(p Persona) bool {
-	return IsManager(p) || p.Role == RoleAccountant || slices.Contains(p.Teams, "d2kr")
+	return IsManager(p) || p.Role == RoleAccountant
+}
+
+// CanConfirmFeeOn adds the one rule that needs the record: nobody confirms the fee of a student assigned to them,
+// manager and accountant included. Mirrors canConfirmFeeOn in apps/admin/shared/perms.ts.
+func CanConfirmFeeOn(p Persona, r RecordRef) bool {
+	if !CanConfirmFee(p) {
+		return false
+	}
+	return p.BitrixUserID == nil || r.AssignedByID == nil || *p.BitrixUserID != *r.AssignedByID
+}
+
+// feePipelines: the consultant deal pipelines whose success stage means the fee was paid (СУРГАЛТ ГЭРЭЭ
+// БАЙГУУЛСАН, the three БАТАЛГААЖСАН). The finance feed counts the same pipelines (finance_feed.go).
+func isFeePipeline(et, cat int) bool {
+	_, ok := contractPipelines[cat]
+	return et == 2 && ok
 }
 
 // teamScopes is a team's pipelines as this person may use them: consultants get only their own records.

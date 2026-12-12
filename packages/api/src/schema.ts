@@ -7365,6 +7365,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             added: number;
+                            pending: number;
+                            paid: number;
                             cancelled: number;
                             restored: number;
                             updated: number;
@@ -9184,6 +9186,8 @@ export interface components {
             cancelledAt: string | null;
             cancelReason: string;
             excluded: boolean;
+            /** @description at the success stage but the fee isn't paid yet; no bonus or income until it is */
+            feePending: boolean;
             note: string;
         };
         FinBudgetRequest: {

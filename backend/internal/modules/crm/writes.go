@@ -33,11 +33,11 @@ var (
 	errCantOpen   = httpx.NewError(http.StatusForbidden, "forbidden", "You can’t open this record.")
 	errWritesOff  = httpx.NewError(http.StatusServiceUnavailable, "writes_off", "Changes to Bitrix24 are switched off on this server.")
 	errFeeConfirm = httpx.NewError(http.StatusForbidden, "fee_confirm",
-		"Only accounting, a manager or the Seoul team can confirm the fee. To go ahead before the student pays, use “Continue unpaid”.")
+		"Only accounting or a manager can confirm the fee, and never for their own student. In Seoul, use “Continue unpaid” to go ahead before the student pays.")
 )
 
 type writeOpts struct {
-	allowUnpaid bool // the "continue unpaid" flow may confirm a Seoul deal before the fee
+	allowUnpaid bool // the "continue unpaid" flow may move a Seoul deal on before the fee (finance holds it out until paid)
 }
 
 type writeResult struct {
@@ -139,11 +139,15 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	if !CanEdit(persona, ref) {
 		return nil, errCantEdit
 	}
-	kr := rules.KR.Deal
-	// D2 Korea: accounting, a manager or a Seoul consultant confirms the fee (4.2 → БАТАЛГААЖСАН); anyone else going
-	// ahead before the student pays uses /flow/deal/{id}/defer-fee, which leaves a reminder on the deal.
-	if et == 2 && str(it["stageId"]) == kr["FEE"] && stageID == kr["WON"] && !CanConfirmFee(persona) && !o.allowUnpaid {
-		return nil, errFeeConfirm
+	// A consultant pipeline's success stage means the fee was paid, and finance counts it for bonus and income, so
+	// only accounting or a manager moves a deal there, never on their own student. A Seoul consultant going ahead
+	// before the student pays uses /flow/deal/{id}/defer-fee instead, which leaves a reminder on the deal.
+	if stageID != "" && isFeePipeline(et, ref.CategoryID) && !o.allowUnpaid && str(it["stageId"]) != stageID {
+		if pipe := portal.PipelineOf(et, ref.CategoryID); pipe != nil {
+			if st := pipe.stage(stageID); st != nil && st.Semantics == "success" && !CanConfirmFeeOn(persona, ref) {
+				return nil, errFeeConfirm
+			}
+		}
 	}
 
 	fields, bad := toItemFields(portal, persona, et, input)
