@@ -35,7 +35,7 @@ import (
 
 // ContractFeed reads signed and cancelled contracts from Bitrix24 (implemented by the crm module).
 type ContractFeed interface {
-	ContractDeals(ctx context.Context, since time.Time, open []int64) ([]DealSignal, error)
+	ContractDeals(ctx context.Context, since time.Time, open, pending []int64) ([]DealSignal, error)
 }
 
 // DealSignal: one deal that is at its pipeline's success stage ("signed") or, for a deal we already hold as
@@ -48,7 +48,7 @@ type DealSignal struct {
 	AssignedTo int64
 	Amount     float64
 	Currency   string
-	State      string // signed | cancelled
+	State      string // signed | deferred (at the success stage, fee not paid yet) | cancelled
 	StageName  string
 	At         time.Time
 }

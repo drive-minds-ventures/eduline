@@ -278,8 +278,8 @@ func (m *Module) compute(ctx context.Context, branch string, month time.Time) ([
 		return nil, err
 	}
 
-	// Contracts signed up to two years back (earlier months' bonuses may be reversed now).
-	list, err := m.contracts(ctx, `c.signed_at >= $1 and c.signed_at < $2`, period.Start.AddDate(-2, 0, 0), period.End)
+	// Contracts signed up to two years back (earlier months' bonuses may be reversed now); not those whose fee is unpaid.
+	list, err := m.contracts(ctx, `c.signed_at >= $1 and c.signed_at < $2 and not c.fee_pending`, period.Start.AddDate(-2, 0, 0), period.End)
 	if err != nil {
 		return nil, err
 	}

@@ -1011,7 +1011,7 @@ components:
           properties: { calculate: { type: boolean }, approve: { type: boolean }, paid: { type: boolean }, reopen: { type: boolean } }
     FinContract:
       type: object
-      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, note]
+      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note]
       properties:
         id: { type: integer, format: int64 }
         source: { type: string, enum: [bitrix, manual] }
@@ -1030,6 +1030,7 @@ components:
         cancelledAt: { type: [string, 'null'], format: date-time }
         cancelReason: { type: string }
         excluded: { type: boolean }
+        feePending: { type: boolean, description: at the success stage but the fee isn't paid yet; no bonus or income until it is }
         note: { type: string }
     FinBudgetRequest:
       type: object
@@ -2673,7 +2674,7 @@ paths:
       summary: "Read Bitrix24: the consultant teams' deals at their success stage (signed, last 13 months), and the held ones now at a failure stage (cancelled; booked in the first open month)"
       tags: [admin, finance]
       responses:
-        '200': { description: What changed, content: { application/json: { schema: { type: object, required: [added, cancelled, restored, updated], properties: { added: { type: integer }, cancelled: { type: integer }, restored: { type: integer }, updated: { type: integer } } } } } }
+        '200': { description: What changed, content: { application/json: { schema: { type: object, required: [added, pending, paid, cancelled, restored, updated], properties: { added: { type: integer }, pending: { type: integer }, paid: { type: integer }, cancelled: { type: integer }, restored: { type: integer }, updated: { type: integer } } } } } }
         '502': { description: bitrix_unavailable }
   /admin/v1/finance/payroll:
     get:
