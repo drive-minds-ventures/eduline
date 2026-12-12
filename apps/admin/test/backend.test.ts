@@ -26,8 +26,11 @@ describe('goPath', () => {
     ['/api/app/students/9', '/admin/v1/students/9'],
     ['/api/app/conversations/3/messages', '/admin/v1/chat/conversations/3/messages'],
     ['/api/app/groups/kr', '/admin/v1/groups/kr'],
-    ['/api/app/training', '/v1/training/courses'],
-    ['/api/app/training/4', '/v1/training/courses/4'],
+    ['/api/app/training/courses', '/admin/v1/training/courses'],
+    ['/api/app/training/courses/4', '/admin/v1/training/courses/4'],
+    ['/api/app/training/schedule-types', '/admin/v1/training/schedule-types'],
+    ['/api/app/training/teachers', '/admin/v1/training/teachers'],
+    ['/api/app/training/assessments?status=open', '/admin/v1/training/assessments?status=open'],
     ['/api/app/training/classes/4/attendance?date=2026-12-09', '/admin/v1/training/classes/4/attendance?date=2026-12-09'],
     ['/v1/schools?q=x', '/v1/schools?q=x'],
   ])('%s → %s', (from, to) => expect(goPath(from)).toBe(to));

@@ -8,38 +8,21 @@
 // backend/api/openapi.yaml). The rest are written here until their routes get schemas in openapi.yaml; then
 // switch them to @eduline/api too (docs/app-backend-api.md lists the shapes the dashboard expects).
 // Routes the backend hasn't built yet answer 501; the dashboard shows "not built yet" for those.
-import type { AdminPost, Announcement, AnnouncementInput, StaffChatConversation, StaffChatMessage, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
+import type {
+  AdminPost, Announcement, AnnouncementInput, AttendanceDay, AttendanceDayItem, PlacementAssessment, StaffChatConversation, StaffChatMessage,
+  TrainingClass, TrainingCourse, TrainingCourseDetail, TrainingEnrollmentItem, TrainingScheduleType, TrainingTeacher,
+} from '@eduline/api';
 
-export type { StaffMe, TrainingClass, TrainingCourse, TrainingCourseDetail } from '@eduline/api';
+export type {
+  AttendanceDay, AttendanceDayItem, PlacementAssessment, StaffMe,
+  TrainingClass, TrainingCourse, TrainingCourseDetail, TrainingEnrollmentItem, TrainingScheduleType, TrainingTeacher,
+} from '@eduline/api';
 
-/** A student in a training class (GET /admin/v1/training/classes/{id}/enrollments; not in openapi.yaml yet). */
-export interface TrainingEnrollment {
-  accountId: string;
-  fullName: string;
-  bitrixContactId: number | null;
-  status: NonNullable<TrainingClass['enrollmentStatus']>;
-  enrolledAt: string;
-}
+/** A student in a training class (GET /admin/v1/training/classes/{id}/enrollments). */
+export type TrainingEnrollment = TrainingEnrollmentItem;
 
 /** One student's mark for one class day. */
-export type AttendanceMark = 'present' | 'late' | 'absent' | 'excused';
-/** A class's attendance on one day (GET/PUT /admin/v1/training/classes/{id}/attendance; not built in the API yet). */
-export interface AttendanceDay {
-  classId: string;
-  /** YYYY-MM-DD */
-  date: string;
-  items: {
-    accountId: string; fullName: string; mark: AttendanceMark | null; reason: string | null;
-    /** Share of class days so far the student came (present or late), 0–1; null before the first marked day */
-    rate: number | null;
-  }[];
-}
-export interface AttendanceInput { date: string; marks: { accountId: string; mark: AttendanceMark; reason?: string | null }[] }
-/** A class's fees for one month (GET /admin/v1/training/classes/{id}/fees?period=YYYY-MM; not built in the API yet). */
-export interface ClassFees {
-  classId: string; period: string;
-  items: { accountId: string; fullName: string; amount: number; dueOn: string; paidAt: string | null }[];
-}
+export type AttendanceMark = NonNullable<AttendanceDayItem['mark']>;
 
 /** The training page: courses with their classes. */
 export type TrainingOverview = { items: TrainingCourse[] };
@@ -140,6 +123,6 @@ export interface AppAccess {
   chatInbox: boolean;
   schools: boolean;
   groups: boolean;
-  /** Сургалтын төв: courses, classes and who is in them. Admins and the Сургалт team's managers. */
+  /** Сургалтын төв: courses, classes, assessments and attendance. Admins and the Сургалт team (teachers + managers). */
   training: boolean;
 }

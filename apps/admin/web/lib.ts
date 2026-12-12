@@ -10,7 +10,7 @@ import { OTHER_SCHOOL_NAME, isOtherOption } from '../shared/fieldmeta';
 
 export interface Me {
   persona: Persona;
-  actual: { email: string; name: string; role: string; isOwner: boolean; lang: string | null };
+  actual: { email: string; name: string; role: string; appRole?: string; isOwner: boolean; lang: string | null };
   bitrix: { connected: boolean; userId: number | null; oauthReady: boolean };
   teams: { id: string; name: { mn: string; en: string; ko: string }; kind: string; note?: string }[];
   config: { portalUrl: string; writeMode: string; demo: boolean; access: boolean };

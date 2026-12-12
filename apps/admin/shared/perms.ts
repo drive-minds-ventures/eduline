@@ -145,6 +145,6 @@ export const ownOnly = (p: Persona, t?: Team) => !!t && t.kind === 'consultant' 
 export function appAccess(p: Persona): import('./appapi').AppAccess {
   const mgr = isManager(p);
   const adm = isAdmin(p);
-  const training = adm || (mgr && p.teams.includes('surgalt'));
+  const training = adm || p.teams.includes('surgalt');
   return { menu: mgr, users: mgr, posts: mgr, announce: mgr, chatInbox: mgr, schools: adm, groups: adm, training };
 }
