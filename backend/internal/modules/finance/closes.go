@@ -131,6 +131,18 @@ func (m *Module) closeMonth(w http.ResponseWriter, r *http.Request) error {
 	if draft {
 		return conflict("payroll_draft", "A payroll up to "+monthKey(month)+" is still a draft. Approve it, or recalculate it in an open month, before closing.")
 	}
+	// A closed month's payroll can't be calculated, so the month's own payroll has to be approved or paid first.
+	// A branch with nobody on its books has no payroll to wait for.
+	var settled, staffed bool
+	if err := m.d.DB.QueryRow(ctx, `
+		select exists (select 1 from app.fin_payroll_runs where branch = $1 and month = $2 and status in ('approved', 'paid')),
+		       exists (select 1 from app.fin_employees where branch = $1 and active)`,
+		branch, month).Scan(&settled, &staffed); err != nil {
+		return err
+	}
+	if staffed && !settled {
+		return conflict("payroll_missing", "Approve the payroll for "+monthKey(month)+" before closing it. Once the month is closed, its payroll can't be calculated.")
+	}
 	err = m.inTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `insert into app.fin_month_closes (branch, month, closed_by) values ($1, $2, $3)`, branch, month, a.AccountID); err != nil {
 			return err

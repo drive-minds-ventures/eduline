@@ -149,8 +149,31 @@ func cleanTeams(ts []string) []string {
 // so a second person always sees a change to what someone is paid.
 var errOwnRecord = httpx.NewError(http.StatusForbidden, "own_record", "Someone else has to change your own pay record.")
 
-func ownRecord(a access, accountID *string) bool {
-	return accountID != nil && *accountID != "" && *accountID == a.AccountID
+// ownRecord: the pay record is the person's own, by their account or by their Bitrix24 user (which is what
+// credits contracts to it).
+func ownRecord(a access, accountID *string, bitrixUserID *int64) bool {
+	if accountID != nil && *accountID != "" && *accountID == a.AccountID {
+		return true
+	}
+	return bitrixUserID != nil && a.BitrixUserID != nil && *bitrixUserID == *a.BitrixUserID
+}
+
+func sameID(a, b *int64) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
+
+// checkBitrixFree refuses a Bitrix24 user that another pay record already has, since contracts are credited by it.
+func (m *Module) checkBitrixFree(ctx context.Context, bitrixUserID *int64, employeeID string) error {
+	if bitrixUserID == nil {
+		return nil
+	}
+	var taken bool
+	if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.fin_employees where bitrix_user_id = $1 and id::text <> $2)`,
+		*bitrixUserID, employeeID).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		return conflict("bitrix_user_taken", "Another pay record already has this Bitrix24 user.")
+	}
+	return nil
 }
 
 func (m *Module) createEmployee(w http.ResponseWriter, r *http.Request) error {
@@ -168,8 +191,14 @@ func (m *Module) createEmployee(w http.ResponseWriter, r *http.Request) error {
 	if !a.keepsBooks(*in.Branch) {
 		return httpx.ErrForbidden
 	}
-	if ownRecord(a, in.AccountID) {
+	if in.BitrixUserID != nil && *in.BitrixUserID == 0 {
+		in.BitrixUserID = nil
+	}
+	if ownRecord(a, in.AccountID, in.BitrixUserID) {
 		return errOwnRecord
+	}
+	if err := m.checkBitrixFree(r.Context(), in.BitrixUserID, ""); err != nil {
+		return err
 	}
 	teams := []string{}
 	if in.Teams != nil {
@@ -279,7 +308,7 @@ func (m *Module) patchEmployee(w http.ResponseWriter, r *http.Request) error {
 	if !a.keepsBooks(e.Branch) {
 		return httpx.ErrForbidden
 	}
-	if ownRecord(a, e.AccountID) {
+	if ownRecord(a, e.AccountID, e.BitrixUserID) {
 		return errOwnRecord
 	}
 	var in employeeIn
@@ -322,8 +351,13 @@ func (m *Module) patchEmployee(w http.ResponseWriter, r *http.Request) error {
 	if in.Active != nil {
 		e.Active = *in.Active
 	}
-	if ownRecord(a, e.AccountID) {
+	if ownRecord(a, e.AccountID, e.BitrixUserID) {
 		return errOwnRecord
+	}
+	if !sameID(before.BitrixUserID, e.BitrixUserID) {
+		if err := m.checkBitrixFree(r.Context(), e.BitrixUserID, e.ID); err != nil {
+			return err
+		}
 	}
 	err = m.inTx(r.Context(), func(tx pgx.Tx) error {
 		if _, err := tx.Exec(r.Context(), `
@@ -524,7 +558,7 @@ func (m *Module) addVersion(w http.ResponseWriter, r *http.Request, kind string)
 	if !a.keepsBooks(e.Branch) {
 		return httpx.ErrForbidden
 	}
-	if ownRecord(a, e.AccountID) {
+	if ownRecord(a, e.AccountID, e.BitrixUserID) {
 		return errOwnRecord
 	}
 	var in ruleIn
@@ -599,7 +633,7 @@ func (m *Module) putQuotas(w http.ResponseWriter, r *http.Request) error {
 	if !a.keepsBooks(e.Branch) {
 		return httpx.ErrForbidden
 	}
-	if ownRecord(a, e.AccountID) {
+	if ownRecord(a, e.AccountID, e.BitrixUserID) {
 		return errOwnRecord
 	}
 	month, err := parseMonth(chi.URLParam(r, "month"))
@@ -733,7 +767,7 @@ func (m *Module) putTimesheets(w http.ResponseWriter, r *http.Request) error {
 				if !a.keepsBooks(e.Branch) {
 					return httpx.ErrForbidden
 				}
-				if ownRecord(a, e.AccountID) {
+				if ownRecord(a, e.AccountID, e.BitrixUserID) {
 					return errOwnRecord
 				}
 				if err := m.checkPayrollOpen(r.Context(), e.Branch, month); err != nil {

@@ -497,6 +497,13 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	if !CanConfirmFee(persona) {
 		return httpx.NewError(http.StatusForbidden, "forbidden", "Only accounting or a manager can confirm a payment.")
 	}
+	// One confirmation per deal at a time: a second press (or a second person) waits for nothing and is told so,
+	// and the deal is read only once the first has finished, so the fee is never recorded twice.
+	unlock, err := m.lockDeal(ctx, "crm-fee-paid", id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	it, ref, err := m.krDeal(ctx, id)
 	if err != nil {
 		return err
@@ -579,6 +586,33 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		Changes: []Change{{Code: "FEE", Label: "Хураамж", Before: "хүлээгдэж буй", After: after}}})
 	m.Bump(2)
 	return httpx.OK(w, map[string]any{"ok": true, "emailSent": emailSent})
+}
+
+// lockDeal takes a session lock for one deal, held on its own connection until unlock is called. It refuses at once
+// when someone else holds it.
+func (m *Module) lockDeal(ctx context.Context, scope string, id int64) (func(), error) {
+	conn, err := m.d.DB.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	key := strconv.FormatInt(id, 10)
+	var got bool
+	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock(hashtext($1), hashtext($2))`, scope, key).Scan(&got); err != nil {
+		conn.Release()
+		return nil, err
+	}
+	if !got {
+		conn.Release()
+		return nil, httpx.NewError(http.StatusConflict, "in_progress", "This payment is already being confirmed. Refresh in a moment.")
+	}
+	return func() {
+		bg := context.WithoutCancel(ctx)
+		if _, err := conn.Exec(bg, `select pg_advisory_unlock(hashtext($1), hashtext($2))`, scope, key); err != nil {
+			// A connection that may still hold the lock isn't given back to the pool.
+			_ = conn.Conn().Close(bg)
+		}
+		conn.Release()
+	}, nil
 }
 
 type feePay struct {

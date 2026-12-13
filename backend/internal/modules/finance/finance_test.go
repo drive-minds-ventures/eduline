@@ -332,6 +332,83 @@ func TestUnpaidFeeIsHeldUntilPaid(t *testing.T) {
 	}
 }
 
+// A Bitrix24 sync never changes a closed month: a late deal counts from the first open day, an amount change shows
+// as its own line, and an old deal that turns out unpaid isn't taken back out of the closed month.
+func TestSyncKeepsClosedMonths(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	feed := &fakeFeed{}
+	env.App.Finance.SetFeed(feed)
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	kst, _ := time.LoadLocation("Asia/Seoul")
+	a := finance.DealSignal{DealID: 9101, CategoryID: 9, Team: "d2kr", Title: "Student A", AssignedTo: 77,
+		Amount: 1000000, Currency: "KRW", State: "signed", At: time.Date(2026, 11, 10, 12, 0, 0, 0, kst)}
+	c := finance.DealSignal{DealID: 9103, CategoryID: 9, Team: "d2kr", Title: "Student C", AssignedTo: 77,
+		Amount: 300000, Currency: "KRW", State: "signed", At: time.Date(2026, 11, 12, 12, 0, 0, 0, kst)}
+	feed.deals = []finance.DealSignal{a, c}
+	call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	call(t, env, acc, "POST", "/closes/kr/2026-11", nil, http.StatusOK)
+
+	later := time.Now().AddDate(0, 1, 0).Format("2006-01-02")
+	income := func(from, to string) map[string]float64 {
+		rep := call(t, env, acc, "GET", "/reports/income-expense?from="+from+"&to="+to+"&branch=kr", nil, http.StatusOK)
+		sum := map[string]float64{}
+		for _, r := range rep["rows"].([]any) {
+			if row := r.(map[string]any); row["source"] == "contract" {
+				sum[row["currency"].(string)] += row["amount"].(float64)
+			}
+		}
+		return sum
+	}
+	check := func(step string, from, to string, want map[string]float64) {
+		t.Helper()
+		got := income(from, to)
+		for cur, v := range want {
+			if got[cur] != v {
+				t.Fatalf("%s: income %s..%s = %v, want %v", step, from, to, got, want)
+			}
+		}
+		for cur, v := range got {
+			if _, ok := want[cur]; !ok && v != 0 {
+				t.Fatalf("%s: income %s..%s = %v, want %v", step, from, to, got, want)
+			}
+		}
+	}
+	check("closed", "2026-11-01", "2026-11-30", map[string]float64{"KRW": 1300000})
+
+	// A's fee goes up, B reaches the success stage dated in November, and C turns out to be unpaid.
+	a.Amount = 1500000
+	b := finance.DealSignal{DealID: 9102, CategoryID: 9, Team: "d2kr", Title: "Student B", AssignedTo: 77,
+		Amount: 2000000, Currency: "KRW", State: "signed", At: time.Date(2026, 11, 20, 12, 0, 0, 0, kst)}
+	c.State = "deferred"
+	feed.deals = []finance.DealSignal{a, b, c}
+	call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	check("after changes", "2026-11-01", "2026-11-30", map[string]float64{"KRW": 1300000})
+	check("after changes", "2026-12-01", later, map[string]float64{"KRW": 2500000})
+	list := call(t, env, acc, "GET", "/contracts?from=2026-01-01&to="+later, nil, http.StatusOK)["contracts"].([]any)
+	for _, x := range list {
+		row := x.(map[string]any)
+		if row["title"] == "Student B" && (!strings.HasPrefix(row["signedAt"].(string), "2026-12-01") || !strings.Contains(row["note"].(string), "2026-11-20")) {
+			t.Fatalf("late deal = %v", row)
+		}
+		if row["title"] == "Student C" && row["feePending"] != false {
+			t.Fatalf("closed month's deal was held back: %v", row)
+		}
+	}
+
+	// A's currency changes, then A is cancelled: November still holds, and A comes to nothing overall.
+	a.Amount, a.Currency = 1100, "USD"
+	feed.deals = []finance.DealSignal{a, b, c}
+	call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	check("currency change", "2026-11-01", "2026-11-30", map[string]float64{"KRW": 1300000})
+	check("currency change", "2026-12-01", later, map[string]float64{"KRW": 1000000, "USD": 1100})
+	a.State, a.StageName, a.At = "cancelled", "Lost", time.Now()
+	feed.deals = []finance.DealSignal{a, b, c}
+	call(t, env, acc, "POST", "/contracts/sync", nil, http.StatusOK)
+	check("cancelled", "2026-11-01", "2026-11-30", map[string]float64{"KRW": 1300000})
+	check("cancelled", "2026-11-01", later, map[string]float64{"KRW": 2300000, "USD": 0})
+}
+
 // The cash report lists money that moved, by the day it moved: fees typed in, budget items and payrolls paid.
 func TestPaymentsAndCashReport(t *testing.T) {
 	env := testutil.Open(t)
@@ -379,6 +456,8 @@ func TestMonthClose(t *testing.T) {
 	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
 	acc2 := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
 	accMN := seed(t, env, auth.RoleConsultant, "accountant", "acc_mn")
+	call(t, env, admin, "PUT", "/settings", map[string]any{"approvers": map[string]any{"budget": map[string]any{}, "payroll": map[string]any{"kr": []string{acc2.id}, "mn": []string{}}}}, http.StatusOK)
+	call(t, env, acc, "POST", "/employees", map[string]any{"name": "Bat", "branch": "kr"}, http.StatusCreated)
 
 	pay := func(on string) map[string]any {
 		return map[string]any{"branch": "kr", "direction": "in", "kind": "fee", "amount": 100000, "currency": "KRW", "paidOn": on, "method": "bank"}
@@ -391,6 +470,12 @@ func TestMonthClose(t *testing.T) {
 	call(t, env, accMN, "POST", "/closes/kr/2026-11", nil, http.StatusForbidden)
 	call(t, env, manager, "POST", "/closes/kr/2026-11", nil, http.StatusForbidden)
 	call(t, env, acc, "POST", "/closes/kr/2026-12", nil, http.StatusConflict)
+
+	// November's payroll is approved before November closes, because a closed month's payroll can't be calculated.
+	call(t, env, acc, "POST", "/closes/kr/2026-11", nil, http.StatusConflict)
+	call(t, env, acc, "POST", "/payroll/kr/2026-11/calculate", nil, http.StatusOK)
+	call(t, env, acc, "POST", "/closes/kr/2026-11", nil, http.StatusConflict)
+	call(t, env, acc2, "POST", "/payroll/kr/2026-11/approve", nil, http.StatusOK)
 	call(t, env, acc, "POST", "/closes/kr/2026-11", nil, http.StatusOK)
 	call(t, env, acc, "POST", "/closes/kr/2026-10", nil, http.StatusConflict) // already closed with November
 	got := call(t, env, acc, "GET", "/closes", nil, http.StatusOK)["closes"].([]any)
@@ -425,8 +510,8 @@ func TestMonthClose(t *testing.T) {
 	call(t, env, admin, "POST", "/closes/kr/2026-11/reopen", map[string]any{"reason": "bank fee missing"}, http.StatusOK)
 	call(t, env, acc2, "POST", fmt.Sprintf("/payments/%d/void", p1), map[string]any{"reason": "typo"}, http.StatusOK)
 
-	// A payroll still in draft keeps the month open.
-	call(t, env, acc, "POST", "/payroll/kr/2026-11/calculate", nil, http.StatusOK)
+	// A payroll sent back to draft keeps the month open.
+	call(t, env, admin, "POST", "/payroll/kr/2026-11/reopen", map[string]any{"note": "hours were wrong"}, http.StatusOK)
 	call(t, env, acc, "POST", "/closes/kr/2026-11", nil, http.StatusConflict)
 
 	var n int
@@ -501,4 +586,16 @@ func TestDutiesAreSeparated(t *testing.T) {
 	// Nor can they link someone else's record to their own account.
 	other := call(t, env, acc, "POST", "/employees", map[string]any{"name": "Bat", "branch": "kr"}, http.StatusCreated)["id"].(string)
 	call(t, env, acc, "PATCH", "/employees/"+other, map[string]any{"accountId": acc.id}, http.StatusForbidden)
+
+	// A record linked only by their Bitrix24 user is their own too, since that is what credits contracts to it.
+	env.Exec(t, `update app.staff_members set bitrix_user_id = 4242 where account_id = $1`, acc.id)
+	call(t, env, acc, "POST", "/employees", map[string]any{"name": "Me again", "branch": "kr", "bitrixUserId": 4242}, http.StatusForbidden)
+	call(t, env, acc, "PATCH", "/employees/"+other, map[string]any{"bitrixUserId": 4242}, http.StatusForbidden)
+	byBitrix := call(t, env, acc2, "POST", "/employees", map[string]any{"name": "Acc by Bitrix", "branch": "kr", "bitrixUserId": 4242}, http.StatusCreated)["id"].(string)
+	call(t, env, acc, "POST", "/employees/"+byBitrix+"/pay-rules", rule, http.StatusForbidden)
+	call(t, env, acc, "PATCH", "/employees/"+byBitrix, map[string]any{"position": "Head"}, http.StatusForbidden)
+
+	// One pay record per Bitrix24 user.
+	call(t, env, acc2, "POST", "/employees", map[string]any{"name": "Twin", "branch": "kr", "bitrixUserId": 4242}, http.StatusConflict)
+	call(t, env, acc2, "PATCH", "/employees/"+other, map[string]any{"bitrixUserId": 4242}, http.StatusConflict)
 }

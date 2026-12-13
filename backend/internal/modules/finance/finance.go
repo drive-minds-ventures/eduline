@@ -160,6 +160,8 @@ type access struct {
 	Accountant      []string `json:"accountant"`
 	BudgetApprover  []string `json:"budgetApprover"`
 	PayrollApprover []string `json:"payrollApprover"`
+	// Their Bitrix24 user, so a pay record linked only by Bitrix24 user still counts as their own.
+	BitrixUserID *int64 `json:"-"`
 }
 
 func (a access) keepsBooks(b string) bool { return a.Admin || slices.Contains(a.Accountant, b) }
@@ -205,9 +207,10 @@ func (m *Module) loadAccess(ctx context.Context, p auth.Principal) (access, erro
 	a := access{AccountID: p.AccountID, Admin: p.StaffRole == auth.RoleAdmin, ReadOnly: p.StaffRole == auth.RoleViewer}
 	var role string
 	err := m.d.DB.QueryRow(ctx, `
-		select coalesce(nullif(s.display_name, ''), split_part(coalesce(a.email, ''), '@', 1)), s.dashboard_role, s.teams
+		select coalesce(nullif(s.display_name, ''), split_part(coalesce(a.email, ''), '@', 1)), s.dashboard_role, s.teams,
+		       coalesce(s.bitrix_user_id, (select t.bitrix_user_id from app.crm_bitrix_tokens t where t.account_id = s.account_id))
 		from app.staff_members s join app.accounts a on a.id = s.account_id
-		where s.account_id = $1 and s.active`, p.AccountID).Scan(&a.Name, &role, &a.Teams)
+		where s.account_id = $1 and s.active`, p.AccountID).Scan(&a.Name, &role, &a.Teams, &a.BitrixUserID)
 	if db.IsNoRows(err) {
 		return a, httpx.ErrForbidden
 	}
