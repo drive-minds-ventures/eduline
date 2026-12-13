@@ -1,10 +1,11 @@
-// Class Workspace Modal: Roster (add student, transfer, bulk chapter pacing, activate/grade, per-student chapter),
-// Sessions (recurring generator + single session CRUD), and Daily Attendance.
-// All sub-flows render as inline panels inside the modal (never nested <Modal>) so Escape and overlays behave cleanly.
+// Class Workspace Modal:
+//   - Tab 1 (Сурагчид): Roster, Direct Enroll, Same-Level Transfer, Bulk Chapter Pacing, Exam Grading, Per-student Chapter
+//   - Tab 2 (Хичээл ба ирц): Unified chronological Sessions list — expand any session to mark attendance right inside it.
+// All sub-forms render as inline panels inside the modal (never nested <Modal>) so Escape and overlays behave cleanly.
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowRightLeft, CalendarPlus, Check, Pencil, Plus, Repeat, Trash2, UserPlus, X,
+  ArrowRightLeft, CalendarPlus, Check, ChevronDown, Pencil, Plus, Repeat, Trash2, UserPlus, X,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
@@ -14,8 +15,8 @@ import { shortDate, toLocalInput } from '../lib';
 import { Badge, Callout, Modal, Segmented, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import type {
-  AdminTrainingClass, AdminTrainingClassDetail, AttendanceDay, AttendanceMark, BulkProgressResult,
-  ClassSessionItem, Page, TrainingEnrollment, TrainingStudentOption, TrainingTeacher,
+  AdminTrainingClass, AdminTrainingClassDetail, AttendanceMark, BulkProgressResult,
+  ClassSessionItem, Page, SessionAttendance, TrainingEnrollment, TrainingStudentOption, TrainingTeacher,
 } from '../../shared/appapi';
 
 const ENROLL_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
@@ -37,7 +38,7 @@ export function ClassWorkspaceModal({ classId, initialTitle, readOnly, onClose }
 }) {
   const a = useAppT();
   const tr = useTrainingT();
-  const [tab, setTab] = useState<'people' | 'sessions' | 'attendance'>('people');
+  const [tab, setTab] = useState<'people' | 'sessions'>('people');
   const detailQ = useQuery({
     queryKey: ['training', 'class', classId],
     queryFn: () => api.get<AdminTrainingClassDetail>(`/api/app/training/classes/${classId}`),
@@ -60,11 +61,10 @@ export function ClassWorkspaceModal({ classId, initialTitle, readOnly, onClose }
           <Segmented value={tab} onChange={setTab} options={[
             { value: 'people', label: a.tabPeople },
             { value: 'sessions', label: `${tr.tabSessions} (${detail.sessionCount})` },
-            { value: 'attendance', label: a.tabAttendance },
           ]} />
-          {tab === 'people' && <ClassPeople detail={detail} readOnly={readOnly} />}
-          {tab === 'sessions' && <ClassSessions detail={detail} readOnly={readOnly} />}
-          {tab === 'attendance' && <ClassAttendance detail={detail} readOnly={readOnly} />}
+          {tab === 'people'
+            ? <ClassPeople detail={detail} readOnly={readOnly} />
+            : <ClassSessionsAndAttendance detail={detail} readOnly={readOnly} />}
         </div>
       ) : null}
     </Modal>
@@ -91,7 +91,7 @@ function ClassPeople({ detail, readOnly }: { detail: AdminTrainingClassDetail; r
 
   const invalidateRoster = () => {
     qc.invalidateQueries({ queryKey: ['training', 'roster', detail.id] });
-    qc.invalidateQueries({ queryKey: ['training', 'attendance', detail.id] });
+    qc.invalidateQueries({ queryKey: ['training', 'session-attendance'] });
     qc.invalidateQueries({ queryKey: ['training', 'class', detail.id] });
     qc.invalidateQueries({ queryKey: ['training', 'classes'] });
     qc.invalidateQueries({ queryKey: ['training', 'course', detail.courseId] });
@@ -160,7 +160,6 @@ function ClassPeople({ detail, readOnly }: { detail: AdminTrainingClassDetail; r
           onTransferred={(targetId) => {
             invalidateRoster();
             qc.invalidateQueries({ queryKey: ['training', 'roster', targetId] });
-            qc.invalidateQueries({ queryKey: ['training', 'attendance', targetId] });
             qc.invalidateQueries({ queryKey: ['training', 'class', targetId] });
             setTransferStudent(null);
           }}
@@ -168,7 +167,7 @@ function ClassPeople({ detail, readOnly }: { detail: AdminTrainingClassDetail; r
       )}
 
       {!readOnly && activeCount > 0 && steps.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 8, background: 'var(--bg-subtle, #f6f7f9)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 8, background: 'var(--surface-2)' }}>
           <span className="muted" style={{ fontSize: 12 }}>{tr.bulkPacingLabel}</span>
           <select
             className="input"
@@ -308,8 +307,8 @@ function EnrollStudentPanel({ detail, onClose, onEnrolled }: {
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(search.trim()), 200);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setDebounced(search.trim()), 200);
+    return () => clearTimeout(timer);
   }, [search]);
 
   const studentsQ = useQuery({
@@ -455,9 +454,9 @@ function TransferStudentPanel({ detail, student, onClose, onTransferred }: {
   );
 }
 
-/* ───────────── Tab 2: Sessions CRUD & Recurring Generator ───────────── */
+/* ───────────── Tab 2: Unified Expandable Sessions & Inline Attendance ───────────── */
 
-function ClassSessions({ detail, readOnly }: { detail: AdminTrainingClassDetail; readOnly: boolean }) {
+function ClassSessionsAndAttendance({ detail, readOnly }: { detail: AdminTrainingClassDetail; readOnly: boolean }) {
   const a = useAppT();
   const tr = useTrainingT();
   const { lang } = useT();
@@ -465,6 +464,7 @@ function ClassSessions({ detail, readOnly }: { detail: AdminTrainingClassDetail;
   const qc = useQueryClient();
 
   const [panel, setPanel] = useState<'none' | 'generate' | 'create' | { edit: ClassSessionItem }>('none');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const q = useQuery({
     queryKey: ['training', 'sessions', detail.id],
@@ -479,12 +479,15 @@ function ClassSessions({ detail, readOnly }: { detail: AdminTrainingClassDetail;
     qc.invalidateQueries({ queryKey: ['training', 'sessions', detail.id] });
     qc.invalidateQueries({ queryKey: ['training', 'class', detail.id] });
     qc.invalidateQueries({ queryKey: ['training', 'classes'] });
-    qc.invalidateQueries({ queryKey: ['training', 'attendance', detail.id] });
   };
 
   const delMut = useMutation({
     mutationFn: (id: string) => api.del(`/api/app/training/sessions/${id}`),
-    onSuccess: () => { invalidateSessions(); toast(tr.sessionDeleted); },
+    onSuccess: (_, id) => {
+      if (expandedId === id) setExpandedId(null);
+      invalidateSessions();
+      toast(tr.sessionDeleted);
+    },
     onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
   });
 
@@ -542,38 +545,175 @@ function ClassSessions({ detail, readOnly }: { detail: AdminTrainingClassDetail;
       {q.isLoading ? <Skeleton lines={3} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? (
         <Callout tone="info">{tr.noSessions}</Callout>
       ) : (
-        <ul className="att-list">
-          {items.map((s) => (
-            <li key={s.id} className="att-row" style={{ gridTemplateColumns: 'minmax(180px, 1fr) auto', padding: '10px 12px' }}>
-              <span className="att-who" style={{ gap: 3 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <b>{s.title}</b>
-                  <Badge tone={SESSION_TONE[s.status] || 'neutral'}>{tr.sessionStatus[s.status] || s.status}</Badge>
-                  {s.attendanceCount > 0 && <span className="xtag">{tr.hasAttendanceHint(s.attendanceCount)}</span>}
-                </span>
-                <small className="muted">
-                  {[fmtRange(s), s.teacherName, s.locationOrLink].filter(Boolean).join(' · ')}
-                </small>
-              </span>
-              {!readOnly && (
-                <span className="row-actions">
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel({ edit: s })} aria-label={a.edit}>
-                    <Pencil size={13} />
-                  </button>
+        <div className="tr-sessions">
+          {items.map((s) => {
+            const isOpen = expandedId === s.id;
+            return (
+              <section key={s.id} className={`tr-session ${isOpen ? 'tr-session-open' : ''}`}>
+                <div className="tr-session-head">
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
-                    disabled={s.attendanceCount > 0 || delMut.isPending}
-                    aria-label={tr.removeStep}
-                    title={s.attendanceCount > 0 ? tr.hasAttendanceHint(s.attendanceCount) : tr.removeStep}
-                    onClick={() => { if (window.confirm(tr.deleteSessionConfirm(s.title))) delMut.mutate(s.id); }}>
-                    <Trash2 size={13} />
+                    className="tr-session-toggle"
+                    aria-expanded={isOpen}
+                    onClick={() => setExpandedId(isOpen ? null : s.id)}>
+                    <span className="att-who" style={{ gap: 3, flex: 1, minWidth: 0 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <b>{s.title}</b>
+                        <Badge tone={SESSION_TONE[s.status] || 'neutral'}>{tr.sessionStatus[s.status] || s.status}</Badge>
+                        {s.attendanceCount > 0 ? (
+                          <Badge tone="success">{tr.hasAttendanceHint(s.attendanceCount)}</Badge>
+                        ) : (
+                          <span className="xtag">{a.unmarked}</span>
+                        )}
+                      </span>
+                      <small className="muted">
+                        {[fmtRange(s), s.teacherName, s.locationOrLink].filter(Boolean).join(' · ')}
+                      </small>
+                    </span>
+                    <ChevronDown size={16} className="tr-session-chev" />
                   </button>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+                  {!readOnly && (
+                    <span className="row-actions" style={{ flexShrink: 0 }}>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel({ edit: s })} aria-label={a.edit}>
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={s.attendanceCount > 0 || delMut.isPending}
+                        aria-label={tr.removeStep}
+                        title={s.attendanceCount > 0 ? tr.hasAttendanceHint(s.attendanceCount) : tr.removeStep}
+                        onClick={() => { if (window.confirm(tr.deleteSessionConfirm(s.title))) delMut.mutate(s.id); }}>
+                        <Trash2 size={13} />
+                      </button>
+                    </span>
+                  )}
+                </div>
+                {isOpen && (
+                  <SessionAttendanceBody
+                    session={s}
+                    readOnly={readOnly || s.status === 'cancelled'}
+                    onSaved={invalidateSessions}
+                  />
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SessionAttendanceBody({ session, readOnly, onSaved }: {
+  session: ClassSessionItem; readOnly: boolean; onSaved: () => void;
+}) {
+  const a = useAppT();
+  const tr = useTrainingT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const key = ['training', 'session-attendance', session.id];
+
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => api.get<SessionAttendance>(`/api/app/training/sessions/${session.id}/attendance`),
+  });
+  const [draft, setDraft] = useState<Record<string, { mark: AttendanceMark; reason: string }>>({});
+
+  const items = q.data?.items || [];
+  const baseOf = (id: string) => items.find((x) => x.accountId === id);
+  const markOf = (id: string) => draft[id]?.mark ?? baseOf(id)?.mark ?? null;
+  const reasonOf = (id: string) => draft[id]?.reason ?? baseOf(id)?.reason ?? '';
+  const set = (id: string, patch: Partial<{ mark: AttendanceMark; reason: string }>) =>
+    setDraft((d) => {
+      const prev = d[id];
+      const base = baseOf(id);
+      return {
+        ...d,
+        [id]: {
+          mark: patch.mark ?? prev?.mark ?? base?.mark ?? 'present',
+          reason: patch.reason ?? prev?.reason ?? base?.reason ?? '',
+        },
+      };
+    });
+  const markAllPresent = () =>
+    setDraft((d) => {
+      const next = { ...d };
+      for (const x of items) {
+        if (!next[x.accountId]?.mark && !x.mark) {
+          next[x.accountId] = { mark: 'present', reason: '' };
+        }
+      }
+      return next;
+    });
+
+  const save = useMutation({
+    mutationFn: () => api.put<SessionAttendance>(`/api/app/training/sessions/${session.id}/attendance`, {
+      marks: Object.entries(draft).map(([accountId, x]) => ({
+        accountId,
+        mark: x.mark,
+        reason: x.mark === 'present' ? null : x.reason || null,
+      })),
+    }),
+    onSuccess: (d) => {
+      qc.setQueryData(key, d);
+      qc.invalidateQueries({ queryKey: ['training', 'session-attendance'] });
+      setDraft({});
+      onSaved();
+      toast(a.attendanceSaved);
+    },
+    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+  });
+
+  const came = items.filter((x) => ['present', 'late'].includes(markOf(x.accountId) || '')).length;
+
+  return (
+    <div className="tr-session-body">
+      {session.status === 'cancelled' && <Callout tone="info">{tr.cancelledSessionAtt}</Callout>}
+      {q.isLoading ? <Skeleton lines={3} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? (
+        <p className="muted small" style={{ margin: 0 }}>{a.nobodyYet}</p>
+      ) : (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <span className="muted small">{a.tabAttendance}: <b>{came}/{items.length}</b></span>
+            {!readOnly && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={markAllPresent}>
+                {a.allPresent}
+              </button>
+            )}
+          </div>
+          <ul className="att-list">
+            {items.map((x) => {
+              const m = markOf(x.accountId);
+              const low = x.rate !== null && x.rate < LOW_RATE;
+              return (
+                <li key={x.accountId} className="att-row">
+                  <span className="att-who">
+                    <b>{x.fullName}</b>
+                    {x.rate !== null && <small className={low ? 'text-danger' : 'muted'} title={low ? a.lowRate : undefined}>{a.rate(Math.round(x.rate * 100))}</small>}
+                  </span>
+                  <span className="att-marks" role="group" aria-label={x.fullName}>
+                    {MARKS.map((k) => (
+                      <button key={k} type="button" disabled={readOnly} className={`chip att-${k} ${m === k ? 'chip-on' : ''}`} aria-pressed={m === k} onClick={() => set(x.accountId, { mark: k })}>
+                        {a.marks[k]}
+                      </button>
+                    ))}
+                  </span>
+                  {m && m !== 'present' && (
+                    <input className="input att-reason" disabled={readOnly} value={reasonOf(x.accountId)} placeholder={a.reasonPh} aria-label={a.reason}
+                      onChange={(e) => set(x.accountId, { reason: e.target.value })} />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {!readOnly && Object.keys(draft).length > 0 && (
+            <div className="row-actions att-save">
+              <button type="button" className="btn btn-ghost" onClick={() => setDraft({})}>{a.cancel}</button>
+              <button type="button" className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{a.saveAttendance}</button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
@@ -759,114 +899,5 @@ function SessionFormPanel({ detail, session, teachers, onClose, onSaved }: {
         </button>
       </div>
     </div>
-  );
-}
-
-/* ───────────── Tab 3: Daily Attendance ───────────── */
-
-function ClassAttendance({ detail, readOnly }: { detail: AdminTrainingClassDetail; readOnly: boolean }) {
-  const a = useAppT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [date, setDate] = useState(todayYmd);
-  const key = ['training', 'attendance', detail.id, date];
-  const q = useQuery({ queryKey: key, queryFn: () => api.get<AttendanceDay>(`/api/app/training/classes/${detail.id}/attendance?${qs({ date })}`) });
-  const [draft, setDraft] = useState<Record<string, { mark: AttendanceMark; reason: string }>>({});
-  useEffect(() => { setDraft({}); }, [date]);
-
-  const items = q.data?.items || [];
-  const baseOf = (id: string) => items.find((x) => x.accountId === id);
-  const markOf = (id: string) => draft[id]?.mark ?? baseOf(id)?.mark ?? null;
-  const reasonOf = (id: string) => draft[id]?.reason ?? baseOf(id)?.reason ?? '';
-  const set = (id: string, patch: Partial<{ mark: AttendanceMark; reason: string }>) =>
-    setDraft((d) => {
-      const prev = d[id];
-      const base = baseOf(id);
-      return {
-        ...d,
-        [id]: {
-          mark: patch.mark ?? prev?.mark ?? base?.mark ?? 'present',
-          reason: patch.reason ?? prev?.reason ?? base?.reason ?? '',
-        },
-      };
-    });
-  const markAllPresent = () =>
-    setDraft((d) => {
-      const next = { ...d };
-      for (const x of items) {
-        if (!next[x.accountId]?.mark && !x.mark) {
-          next[x.accountId] = { mark: 'present', reason: '' };
-        }
-      }
-      return next;
-    });
-
-  const save = useMutation({
-    mutationFn: () => {
-      const targetDate = date;
-      return api.put<AttendanceDay>(`/api/app/training/classes/${detail.id}/attendance`, {
-        date: targetDate,
-        marks: Object.entries(draft).map(([accountId, x]) => ({ accountId, mark: x.mark, reason: x.mark === 'present' ? null : x.reason || null })),
-      });
-    },
-    onSuccess: (d) => {
-      qc.setQueryData(['training', 'attendance', detail.id, d.date], d);
-      qc.invalidateQueries({ queryKey: ['training', 'sessions', detail.id] });
-      qc.invalidateQueries({ queryKey: ['training', 'class', detail.id] });
-      qc.invalidateQueries({ queryKey: ['training', 'classes'] });
-      if (d.date === date) setDraft({});
-      toast(a.attendanceSaved);
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
-  });
-  const came = items.filter((x) => ['present', 'late'].includes(markOf(x.accountId) || '')).length;
-
-  return (
-    <>
-      <div className="att-head">
-        <label className="att-date"><span>{a.day}</span><input type="date" disabled={save.isPending} value={date} max={todayYmd()} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
-        {items.length > 0 && <span className="muted small">{came}/{items.length}</span>}
-        {!readOnly && items.length > 0 && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={markAllPresent}>
-            {a.allPresent}
-          </button>
-        )}
-      </div>
-      {q.isLoading ? <Skeleton lines={4} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? (
-        <p className="muted">{a.nobodyYet}</p>
-      ) : (
-        <ul className="att-list">
-          {items.map((x) => {
-            const m = markOf(x.accountId);
-            const low = x.rate !== null && x.rate < LOW_RATE;
-            return (
-              <li key={x.accountId} className="att-row">
-                <span className="att-who">
-                  <b>{x.fullName}</b>
-                  {x.rate !== null && <small className={low ? 'text-danger' : 'muted'} title={low ? a.lowRate : undefined}>{a.rate(Math.round(x.rate * 100))}</small>}
-                </span>
-                <span className="att-marks" role="group" aria-label={x.fullName}>
-                  {MARKS.map((k) => (
-                    <button key={k} type="button" disabled={readOnly} className={`chip att-${k} ${m === k ? 'chip-on' : ''}`} aria-pressed={m === k} onClick={() => set(x.accountId, { mark: k })}>
-                      {a.marks[k]}
-                    </button>
-                  ))}
-                </span>
-                {m && m !== 'present' && (
-                  <input className="input att-reason" disabled={readOnly} value={reasonOf(x.accountId)} placeholder={a.reasonPh} aria-label={a.reason}
-                    onChange={(e) => set(x.accountId, { reason: e.target.value })} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {!readOnly && Object.keys(draft).length > 0 && (
-        <div className="row-actions att-save">
-          <button className="btn btn-ghost" onClick={() => setDraft({})}>{a.cancel}</button>
-          <button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{a.saveAttendance}</button>
-        </div>
-      )}
-    </>
   );
 }

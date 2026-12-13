@@ -71,6 +71,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Get("/classes", httpx.H(m.adminListClasses))
 			r.Get("/classes/{id}", httpx.H(m.adminGetClass))
 			r.Get("/classes/{id}/sessions", httpx.H(m.adminListClassSessions))
+			r.Get("/sessions/{id}/attendance", httpx.H(m.adminGetSessionAttendance))
 			r.Get("/schedule-types", httpx.H(m.adminListScheduleTypes))
 			r.Get("/teachers", httpx.H(m.adminListTeachers))
 			r.Get("/students", httpx.H(m.adminListTrainingStudents))
@@ -93,6 +94,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Post("/classes/{id}/sessions", httpx.H(m.adminCreateClassSession))
 			r.Post("/classes/{id}/sessions/generate", httpx.H(m.adminGenerateClassSessions))
 			r.Patch("/sessions/{id}", httpx.H(m.adminPatchSession))
+			r.Put("/sessions/{id}/attendance", httpx.H(m.adminPutSessionAttendance))
 			r.Delete("/sessions/{id}", httpx.H(m.adminDeleteSession))
 			r.Patch("/assessments/{id}", httpx.H(m.adminPatchAssessment))
 		})
@@ -197,6 +199,13 @@ type ClassSessionItem struct {
 	LocationOrLink  string    `json:"locationOrLink"`
 	Status          string    `json:"status"`
 	AttendanceCount int       `json:"attendanceCount"`
+}
+
+type SessionAttendance struct {
+	SessionID string              `json:"sessionId"`
+	ClassID   string              `json:"classId"`
+	Date      string              `json:"date"`
+	Items     []AttendanceDayItem `json:"items"`
 }
 
 type TrainingStudentOption struct {

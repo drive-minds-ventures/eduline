@@ -85,16 +85,16 @@ export function ClassesTab({ canManage, readOnly }: { canManage: boolean; readOn
           ) : undefined}
         />
       ) : (
-        <div className="app-classes" style={{ padding: 0 }}>
+        <div className="tr-class-list">
           {items.map((k) => {
             const schedDays = typeof k.schedule?.days === 'string' ? k.schedule.days : '';
             const schedTime = typeof k.schedule?.time === 'string' ? k.schedule.time : '';
             return (
-              <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button type="button" className="app-class" style={{ flex: 1 }} onClick={() => setOpenClass({ id: k.id, name: k.name })}>
-                  <span className="xcourse-level" style={{ minWidth: 44, fontSize: 13 }}>{k.levelCode || '–'}</span>
+              <div key={k.id} className="tr-class-row">
+                <button type="button" className="app-class app-class-with-level" onClick={() => setOpenClass({ id: k.id, name: k.name })}>
+                  <span className="xcourse-level" style={{ width: 44, height: 44, fontSize: 15 }}>{k.levelCode || '–'}</span>
                   <span className="app-class-main">
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span className="app-class-title">
                       <b>{k.name}</b>
                       <span className="xtag">{tr.versionBadge(k.curriculumVersion)}</span>
                       <span className="xtag">{tr.sessionsN(k.sessionCount)}</span>

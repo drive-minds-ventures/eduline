@@ -860,6 +860,198 @@ func (m *Module) adminDeleteSession(w http.ResponseWriter, r *http.Request) erro
 	return httpx.JSON(w, http.StatusNoContent, nil)
 }
 
+func (m *Module) querySessionAttendance(ctx context.Context, sessionID string) (SessionAttendance, error) {
+	var (
+		classID  string
+		startsAt time.Time
+	)
+	err := m.d.DB.QueryRow(ctx, `
+		select cs.class_id, cs.starts_at
+		from app.class_sessions cs
+		join app.course_classes cc on cc.id = cs.class_id and cc.deleted_at is null
+		join app.courses c on c.id = cc.course_id and c.deleted_at is null
+		where cs.id = $1`, sessionID).Scan(&classID, &startsAt)
+	if err != nil {
+		return SessionAttendance{}, err
+	}
+
+	rows, err := m.d.DB.Query(ctx, `
+		with rates as (
+			select ar.student_id,
+			       count(*) filter (where ar.status in ('present', 'late'))::double precision / nullif(count(*), 0) as rate
+			from app.attendance_records ar
+			join app.class_sessions cs on cs.id = ar.session_id
+			where cs.class_id = $1
+			group by ar.student_id
+		)
+		select s.account_id,
+		       trim(s.first_name || ' ' || s.last_name) as full_name,
+		       ar.status,
+		       nullif(ar.note, ''),
+		       r.rate
+		from app.enrollments e
+		join app.students s on s.account_id = e.student_id
+		left join app.attendance_records ar on ar.session_id = $2 and ar.student_id = s.account_id
+		left join rates r on r.student_id = s.account_id
+		where e.class_id = $1
+		  and (e.status = 'active' or ar.id is not null)
+		order by full_name asc`, classID, sessionID)
+	if err != nil {
+		return SessionAttendance{}, err
+	}
+	defer rows.Close()
+
+	items := []AttendanceDayItem{}
+	for rows.Next() {
+		var it AttendanceDayItem
+		if err := rows.Scan(&it.AccountID, &it.FullName, &it.Mark, &it.Reason, &it.Rate); err != nil {
+			return SessionAttendance{}, err
+		}
+		items = append(items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return SessionAttendance{}, err
+	}
+	return SessionAttendance{
+		SessionID: sessionID,
+		ClassID:   classID,
+		Date:      startsAt.In(ulatZone).Format("2006-01-02"),
+		Items:     items,
+	}, nil
+}
+
+func (m *Module) adminGetSessionAttendance(w http.ResponseWriter, r *http.Request) error {
+	sessionID, err := parseUUIDParam(r, "id")
+	if err != nil {
+		return err
+	}
+	out, err := m.querySessionAttendance(r.Context(), sessionID)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, out)
+}
+
+func (m *Module) adminPutSessionAttendance(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	sessionID, err := parseUUIDParam(r, "id")
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Marks []struct {
+			AccountID string  `json:"accountId"`
+			Mark      string  `json:"mark"`
+			Reason    *string `json:"reason"`
+		} `json:"marks"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	for _, mk := range in.Marks {
+		if _, err := uuid.Parse(mk.AccountID); err != nil {
+			return httpx.BadRequest("invalid accountId in marks")
+		}
+		if !validAttendanceStatus(mk.Mark) {
+			return httpx.BadRequest("mark must be present, absent, late, or excused")
+		}
+	}
+
+	tx, err := m.d.DB.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context()) //nolint:errcheck
+
+	var (
+		classID  string
+		startsAt time.Time
+		status   string
+	)
+	err = tx.QueryRow(r.Context(), `
+		select cs.class_id, cs.starts_at, cs.status
+		from app.class_sessions cs
+		join app.course_classes cc on cc.id = cs.class_id and cc.deleted_at is null
+		join app.courses c on c.id = cc.course_id and c.deleted_at is null
+		where cs.id = $1
+		for update of cs`, sessionID).Scan(&classID, &startsAt, &status)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if status == "cancelled" {
+		return httpx.NewError(http.StatusConflict, "session_cancelled", "cannot record attendance for a cancelled session")
+	}
+
+	if len(in.Marks) > 0 {
+		rosterRows, err := tx.Query(r.Context(), `
+			select student_id from app.enrollments
+			where class_id = $1 and status in ('active', 'completed', 'failed', 'paused')`, classID)
+		if err != nil {
+			return err
+		}
+		enrolledSet := make(map[string]bool)
+		for rosterRows.Next() {
+			var sid string
+			if err := rosterRows.Scan(&sid); err != nil {
+				rosterRows.Close()
+				return err
+			}
+			enrolledSet[sid] = true
+		}
+		rosterRows.Close()
+		if err := rosterRows.Err(); err != nil {
+			return err
+		}
+
+		auditMarks := make([]map[string]string, 0, len(in.Marks))
+		for _, mk := range in.Marks {
+			if !enrolledSet[mk.AccountID] {
+				return httpx.BadRequest("student " + mk.AccountID + " is not enrolled in this class")
+			}
+			note := ""
+			if mk.Reason != nil && mk.Mark != "present" {
+				note = clipText(*mk.Reason, 500)
+			}
+			if _, err := tx.Exec(r.Context(), `
+				insert into app.attendance_records (session_id, student_id, status, note, recorded_by)
+				values ($1, $2, $3, $4, $5)
+				on conflict (session_id, student_id) do update
+				  set status = excluded.status,
+				      note = excluded.note,
+				      recorded_by = excluded.recorded_by,
+				      updated_at = now()`,
+				sessionID, mk.AccountID, mk.Mark, note, p.AccountID); err != nil {
+				return err
+			}
+			auditMarks = append(auditMarks, map[string]string{"accountId": mk.AccountID, "mark": mk.Mark})
+		}
+		if err := audit.Log(r.Context(), tx, p.AccountID, "training.attendance.save", "training:attendance:"+sessionID, map[string]any{
+			"classId":   classID,
+			"date":      startsAt.In(ulatZone).Format("2006-01-02"),
+			"sessionId": sessionID,
+			"count":     len(auditMarks),
+			"marks":     auditMarks,
+		}); err != nil {
+			return err
+		}
+	}
+
+	if err := tx.Commit(r.Context()); err != nil {
+		return err
+	}
+	out, err := m.querySessionAttendance(r.Context(), sessionID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, out)
+}
+
 /* ───────────── Admin: Student Picker, Direct Enroll, Transfer & Bulk Pacing ───────────── */
 
 func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Request) error {

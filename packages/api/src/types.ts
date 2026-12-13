@@ -49,6 +49,7 @@ export type TrainingClass = Schemas['TrainingClass'];
 export type AdminTrainingClass = Schemas['AdminTrainingClass'];
 export type AdminTrainingClassDetail = Schemas['AdminTrainingClassDetail'];
 export type ClassSessionItem = Schemas['ClassSessionItem'];
+export type SessionAttendance = Schemas['SessionAttendance'];
 export type TrainingStudentOption = Schemas['TrainingStudentOption'];
 export type CourseStepsResult = Schemas['CourseStepsResult'];
 export type BulkProgressResult = Schemas['BulkProgressResult'];

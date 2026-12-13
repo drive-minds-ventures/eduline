@@ -982,6 +982,14 @@ components:
         locationOrLink: { type: string }
         status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
         attendanceCount: { type: integer }
+    SessionAttendance:
+      type: object
+      required: [sessionId, classId, date, items]
+      properties:
+        sessionId: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        date: { type: string, format: date }
+        items: { type: array, items: { $ref: '#/components/schemas/AttendanceDayItem' } }
     TrainingStudentOption:
       type: object
       required: [accountId, fullName, phone, trainingStatus, eligibleCourseId, eligibleLevelCode, activeClassId, activeClassName, eligibleForCourse]
@@ -4184,6 +4192,39 @@ paths:
         '204': { description: Deleted }
         '404': { description: Session not found }
         '409': { description: session_has_attendance }
+  /admin/v1/training/sessions/{id}/attendance:
+    get:
+      summary: Attendance roster and rates for a single class session
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Session attendance, content: { application/json: { schema: { $ref: '#/components/schemas/SessionAttendance' } } } }
+        '404': { description: Session not found }
+    put:
+      summary: Bulk-upsert attendance marks for a single class session
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [marks]
+              properties:
+                marks:
+                  type: array
+                  items:
+                    type: object
+                    required: [accountId, mark]
+                    properties:
+                      accountId: { type: string, format: uuid }
+                      mark: { type: string, enum: [present, absent, late, excused] }
+                      reason: { type: [string, 'null'] }
+      responses:
+        '200': { description: Updated session attendance, content: { application/json: { schema: { $ref: '#/components/schemas/SessionAttendance' } } } }
+        '404': { description: Session not found }
+        '409': { description: session_cancelled }
   /admin/v1/training/classes/{id}/enrollments:
     get:
       summary: Roster of students enrolled in a class

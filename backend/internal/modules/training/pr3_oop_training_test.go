@@ -287,15 +287,29 @@ func TestClassSessionsCRUDAndRecurringGenerator(t *testing.T) {
 		t.Fatalf("delete empty session: want 204, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	// Record attendance on first generated session -> delete must return 409 session_has_attendance.
+	// Record attendance directly on first generated session via session-scoped endpoint;
+	// viewer gets 403, teacher succeeds, and delete then returns 409 session_has_attendance.
 	e.placeStudent(t, stuID, courseID)
 	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll student: want 201, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodPut, "/admin/v1/training/classes/"+cls.ID+"/attendance", tokTeacher, map[string]any{
-		"date": "2027-01-04", "marks": []map[string]any{{"accountId": stuID, "mark": "present"}},
-	}); rec.Code != http.StatusOK {
-		t.Fatalf("save attendance: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	if rec := e.do(t, http.MethodPut, "/admin/v1/training/sessions/"+first.ID+"/attendance", tokViewer, map[string]any{
+		"marks": []map[string]any{{"accountId": stuID, "mark": "present"}},
+	}); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer PUT session attendance: want 403, got %d", rec.Code)
+	}
+	rec = e.do(t, http.MethodPut, "/admin/v1/training/sessions/"+first.ID+"/attendance", tokTeacher, map[string]any{
+		"marks": []map[string]any{{"accountId": stuID, "mark": "late", "reason": "Traffic"}},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT session attendance: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	sessAtt := mustDecodeJSON[training.SessionAttendance](t, rec.Body.Bytes())
+	if sessAtt.SessionID != first.ID || len(sessAtt.Items) != 1 || sessAtt.Items[0].Mark == nil || *sessAtt.Items[0].Mark != "late" {
+		t.Fatalf("unexpected session attendance payload: %+v", sessAtt)
+	}
+	if rec := e.do(t, http.MethodGet, "/admin/v1/training/sessions/"+first.ID+"/attendance", tokViewer, nil); rec.Code != http.StatusOK {
+		t.Fatalf("viewer GET session attendance: want 200, got %d", rec.Code)
 	}
 	if rec := e.do(t, http.MethodDelete, "/admin/v1/training/sessions/"+first.ID, tokTeacher, nil); rec.Code != http.StatusConflict {
 		t.Fatalf("delete session with attendance: want 409, got %d (%s)", rec.Code, rec.Body.String())
