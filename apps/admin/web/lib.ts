@@ -116,6 +116,15 @@ export function shortDate(iso?: string | null, lang = 'mn') {
   return d.toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-GB', { month: 'short', day: 'numeric' });
 }
 
+/** Formats an ISO timestamp for an HTML datetime-local input in the browser's local timezone. */
+export function toLocalInput(iso?: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function money(v: unknown): string {
   if (v === null || v === undefined || v === '') return '';
   const [amount, cur] = String(v).split('|');

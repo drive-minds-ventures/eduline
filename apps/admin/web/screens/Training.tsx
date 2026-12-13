@@ -1,45 +1,30 @@
-// Top-level Сургалт (/training) workspace for teachers (surgalt staff), managers, and admins.
-// Teachers run daily operations (assessments, class roster activation/grading, chapter progress, daily attendance);
-// surgalt managers and admins also manage dynamic courses, classes, and schedule types.
-import { useEffect, useState } from 'react';
+// Top-level Сургалт (/training) workspace shell for teachers (surgalt staff), managers, and admins.
+// Organized around the OOP Template -> Instance model:
+//   - Ангиуд (/training/classes): live class cohorts, roster controls, sessions, and daily attendance
+//   - Курс & Хөтөлбөр (/training/courses): course blueprints & versioned curriculum templates
+//   - Түвшин тогтоох (/training/assessments): placement assessment queue
+//   - Хуваарийн төрөл (/training/schedules): dynamic schedule presets (managers/admins)
+import { useState } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Archive, ArrowRight, Calendar, CalendarClock, Check, ChevronDown, ClipboardCheck, ExternalLink, GraduationCap, Pencil, Plus, SlidersHorizontal, X,
+  BookOpen, Calendar, CalendarClock, Check, ClipboardCheck, ExternalLink, GraduationCap, Pencil, Plus, SlidersHorizontal, Users, X,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
-import { shortDate, type Me } from '../lib';
-import { Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Progress, Segmented, Skeleton, useToast } from '../components/ui';
+import { shortDate, toLocalInput, type Me } from '../lib';
+import { Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useToast } from '../components/ui';
 import { AppError, useAppAccess } from '../components/AppPanel';
+import { ClassesTab } from './TrainingClasses';
+import { CoursesTab } from './TrainingCourses';
 import type {
-  AttendanceDay, AttendanceMark, Page, PlacementAssessment,
-  TrainingClass, TrainingCourse, TrainingDetail, TrainingEnrollment, TrainingOverview, TrainingScheduleType, TrainingTeacher,
+  Page, PlacementAssessment, TrainingCourse, TrainingOverview, TrainingScheduleType,
 } from '../../shared/appapi';
 
-const CLASS_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
-  open: 'success', full: 'warning', in_progress: 'brand', completed: 'neutral', cancelled: 'danger',
-};
-const ENROLL_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
-  active: 'success', pending: 'warning', paused: 'neutral', completed: 'brand', failed: 'danger', withdrawn: 'neutral', rejected: 'danger', cancelled: 'neutral',
-};
 const ASSESS_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
   requested: 'warning', scheduled: 'brand', completed: 'success', cancelled: 'neutral',
-};
-const LOW_RATE = 0.8;
-const MARKS: AttendanceMark[] = ['present', 'late', 'absent', 'excused'];
-const todayYmd = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-const toLocalInput = (iso: string | null) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 export function useOpenAssessments(enabled: boolean) {
@@ -73,7 +58,8 @@ export function TrainingScreen({ me }: { me: Me }) {
       <PageHeader title={tr.title} subtitle={tr.sub} />
       {readOnly && <Callout tone="info">{tr.readOnly}</Callout>}
       <nav className="tabs tabs-nav" aria-label={tr.title}>
-        <NavLink to="/training/courses"><GraduationCap size={15} /> {tr.tabs.courses}</NavLink>
+        <NavLink to="/training/classes"><Users size={15} /> {tr.tabs.classes}</NavLink>
+        <NavLink to="/training/courses"><BookOpen size={15} /> {tr.tabs.courses}</NavLink>
         <NavLink to="/training/assessments">
           <ClipboardCheck size={15} /> {tr.tabs.assessments}
           {openCount > 0 && <span className="xtab-badge">{openCount}</span>}
@@ -81,602 +67,18 @@ export function TrainingScreen({ me }: { me: Me }) {
         {canManage && <NavLink to="/training/schedules"><SlidersHorizontal size={15} /> {tr.tabs.schedules}</NavLink>}
       </nav>
       <Routes>
-        <Route index element={<Navigate to="/training/courses" replace />} />
+        <Route index element={<Navigate to="/training/classes" replace />} />
+        <Route path="classes" element={<ClassesTab canManage={canManage && !readOnly} readOnly={readOnly} />} />
         <Route path="courses" element={<CoursesTab canManage={canManage && !readOnly} readOnly={readOnly} />} />
         <Route path="assessments" element={<AssessmentsTab readOnly={readOnly} />} />
         {canManage && <Route path="schedules" element={<SchedulesTab readOnly={readOnly} />} />}
-        <Route path="*" element={<Navigate to="/training/courses" replace />} />
+        <Route path="*" element={<Navigate to="/training/classes" replace />} />
       </Routes>
     </div>
   );
 }
 
-/* ───────────── Tab 1: Courses & Classes ───────────── */
-
-function CoursesTab({ canManage, readOnly }: { canManage: boolean; readOnly: boolean }) {
-  const a = useAppT();
-  const tr = useTrainingT();
-  const list = useQuery({ queryKey: ['training', 'courses'], queryFn: () => api.get<TrainingOverview>('/api/app/training/courses') });
-  const [open, setOpen] = useState<string | null>(null);
-  const [courseModal, setCourseModal] = useState<TrainingCourse | 'new' | null>(null);
-  const [addClassCourse, setAddClassCourse] = useState<TrainingCourse | null>(null);
-
-  if (list.isLoading) return <Skeleton lines={4} />;
-  if (list.error) return <AppError error={list.error} onRetry={() => list.refetch()} />;
-  const items = list.data!.items;
-  const byId = new Map(items.map((c) => [c.id, c]));
-
-  return (
-    <div className="stack">
-      <div className="xbar">
-        <p className="xbar-text">{a.intro.training}</p>
-        {canManage && (
-          <button className="btn btn-primary" onClick={() => setCourseModal('new')}>
-            <Plus size={16} /> {tr.newCourse}
-          </button>
-        )}
-      </div>
-      {items.length === 0 ? (
-        <EmptyState
-          icon={<GraduationCap size={22} />}
-          title={a.noCourses}
-          action={canManage ? <button className="btn btn-primary" onClick={() => setCourseModal('new')}><Plus size={16} /> {tr.newCourse}</button> : undefined}
-        />
-      ) : (
-        <div className="xcourses">
-          {items.map((c) => {
-            const on = open === c.id;
-            const next = c.nextCourseId ? byId.get(c.nextCourseId) : undefined;
-            return (
-              <section key={c.id} className={`xcourse ${on ? 'xcourse-open' : ''}`}>
-                <div className="xcourse-head" style={{ cursor: 'default' }}>
-                  <button
-                    type="button"
-                    style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0, border: 0, background: 'none', font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', padding: 0 }}
-                    aria-expanded={on}
-                    onClick={() => setOpen(on ? null : c.id)}>
-                    <span className="xcourse-level">{c.levelCode || c.level || '–'}</span>
-                    <span className="xrow-text">
-                      <span className="xrow-name">{c.title}</span>
-                      {c.description && <span className="xpost-summary">{c.description}</span>}
-                      <span className="xrow-sub">
-                        {!c.active && <Badge tone="neutral">{tr.hidden}</Badge>}
-                        {c.mode && <span className="xtag">{a.modes[c.mode] || c.mode}</span>}
-                        {next && <span className="xtag"><ArrowRight size={11} /> {next.levelCode || next.title}</span>}
-                        <Badge tone={c.openClassCount ? 'success' : 'neutral'}>{a.openClasses(c.openClassCount)}</Badge>
-                      </span>
-                    </span>
-                    <span className="xcourse-cta">{on ? a.x.hideClasses : a.x.showClasses} <ChevronDown size={15} className="xrow-chev" /></span>
-                  </button>
-                  {canManage && (
-                    <span className="row-actions" style={{ flexShrink: 0 }}>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCourseModal(c)} title={tr.editCourse}>
-                        <Pencil size={14} /> {a.edit}
-                      </button>
-                      <button type="button" className="btn btn-sm" onClick={() => setAddClassCourse(c)}>
-                        <Plus size={14} /> {tr.addClass}
-                      </button>
-                    </span>
-                  )}
-                </div>
-                {on && <CourseClasses courseId={c.id} canManage={canManage} readOnly={readOnly} />}
-              </section>
-            );
-          })}
-        </div>
-      )}
-      {courseModal && (
-        <CourseModal
-          course={courseModal === 'new' ? null : courseModal}
-          courses={items}
-          onClose={() => setCourseModal(null)}
-        />
-      )}
-      {addClassCourse && (
-        <ClassModal courseId={addClassCourse.id} cls={null} onClose={() => setAddClassCourse(null)} />
-      )}
-    </div>
-  );
-}
-
-function CourseClasses({ courseId, canManage, readOnly }: { courseId: string; canManage: boolean; readOnly: boolean }) {
-  const a = useAppT();
-  const tr = useTrainingT();
-  const { lang } = useT();
-  const q = useQuery({ queryKey: ['training', 'course', courseId], queryFn: () => api.get<TrainingDetail>(`/api/app/training/courses/${courseId}`) });
-  const [clsId, setClsId] = useState<string | null>(null);
-  const [editCls, setEditCls] = useState<TrainingClass | null>(null);
-
-  if (q.isLoading) return <div className="app-classes"><Skeleton lines={2} /></div>;
-  if (q.error) return <div className="app-classes"><AppError error={q.error} onRetry={() => q.refetch()} /></div>;
-  const detail = q.data!;
-  const classes = detail.classes;
-  const cls = clsId ? classes.find((k) => k.id === clsId) ?? null : null;
-
-  return (
-    <div className="app-classes">
-      {classes.length === 0 ? <p className="muted small">{a.noClasses}</p> : classes.map((k) => (
-        <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button className="app-class" style={{ flex: 1 }} onClick={() => setClsId(k.id)}>
-            <span className="app-class-main">
-              <b>{k.name}</b>
-              <small className="muted">
-                {[
-                  k.scheduleType?.label,
-                  k.teacherName && `${a.teacher}: ${k.teacherName}`,
-                  k.startsOn && `${a.starts} ${shortDate(k.startsOn, lang)}`,
-                ].filter(Boolean).join(' · ')}
-              </small>
-            </span>
-            <span className="app-class-seats">
-              {k.seats ? <Progress value={k.seatsTaken} total={k.seats} tone={k.seatsTaken >= k.seats ? 'warning' : 'brand'} label={a.seatsOf(k.seatsTaken, k.seats)} /> : null}
-              <small>{a.seatsOf(k.seatsTaken, k.seats)}</small>
-            </span>
-            <Badge tone={CLASS_TONE[k.status] || 'neutral'}>{a.classStatus[k.status] || k.status}</Badge>
-          </button>
-          {canManage && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditCls(k)} aria-label={tr.editClass}>
-              <Pencil size={14} />
-            </button>
-          )}
-        </div>
-      ))}
-      {cls && <ClassRoster cls={cls} steps={detail.steps} readOnly={readOnly} onClose={() => setClsId(null)} />}
-      {editCls && <ClassModal courseId={courseId} cls={editCls} onClose={() => setEditCls(null)} />}
-    </div>
-  );
-}
-
-/** Class modal: Roster (activate/grade/chapter progress) + Live Daily Attendance. */
-function ClassRoster({ cls, steps, readOnly, onClose }: { cls: TrainingClass; steps: TrainingDetail['steps']; readOnly: boolean; onClose: () => void }) {
-  const a = useAppT();
-  const [tab, setTab] = useState<'people' | 'attendance'>('people');
-  return (
-    <Modal title={cls.name} onClose={onClose} size="lg">
-      <div className="stack">
-        <Segmented value={tab} onChange={setTab} options={[
-          { value: 'people', label: a.tabPeople },
-          { value: 'attendance', label: a.tabAttendance },
-        ]} />
-        {tab === 'people'
-          ? <ClassPeople cls={cls} steps={steps} readOnly={readOnly} />
-          : <ClassAttendance cls={cls} readOnly={readOnly} />}
-      </div>
-    </Modal>
-  );
-}
-
-function ClassPeople({ cls, steps, readOnly }: { cls: TrainingClass; steps: TrainingDetail['steps']; readOnly: boolean }) {
-  const a = useAppT();
-  const tr = useTrainingT();
-  const { lang } = useT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const q = useQuery({
-    queryKey: ['training', 'roster', cls.id],
-    queryFn: () => api.get<Page<TrainingEnrollment>>(`/api/app/training/classes/${cls.id}/enrollments`),
-  });
-
-  const patchEnroll = useMutation({
-    mutationFn: ({ studentId, body }: { studentId: string; body: Record<string, unknown> }) =>
-      api.patch<TrainingEnrollment>(`/api/app/training/classes/${cls.id}/enrollments/${studentId}`, body),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['training', 'roster', cls.id] });
-      qc.invalidateQueries({ queryKey: ['training', 'attendance', cls.id] });
-      qc.invalidateQueries({ queryKey: ['training', 'course', cls.courseId] });
-      qc.invalidateQueries({ queryKey: ['training', 'courses'] });
-      toast(tr.enrollUpdated);
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
-  });
-
-  const patchProgress = useMutation({
-    mutationFn: ({ studentId, lastCompletedStepId }: { studentId: string; lastCompletedStepId: string | null }) =>
-      api.patch(`/api/app/training/classes/${cls.id}/students/${studentId}/progress`, { lastCompletedStepId }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['training', 'roster', cls.id] });
-      toast(tr.progressSaved);
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
-  });
-
-  const busy = patchEnroll.isPending || patchProgress.isPending;
-
-  return (
-    <>
-      <div className="form-label">{a.whoIsIn} · {a.seatsOf(cls.seatsTaken, cls.seats)}</div>
-      {q.isLoading ? <Skeleton lines={3} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : q.data!.items.length === 0 ? (
-        <p className="muted">{a.nobodyYet}</p>
-      ) : (
-        <ul className="att-list">
-          {q.data!.items.map((e) => {
-            const canEditProgress = !readOnly && (e.status === 'active' || e.status === 'paused') && steps.length > 0;
-            return (
-              <li key={e.accountId} className="att-row" style={{ gridTemplateColumns: 'minmax(180px, 1fr) auto', gap: '8px 12px' }}>
-                <span className="att-who">
-                  <span>
-                    <b>{e.fullName}</b> <small className="muted">· {shortDate(e.enrolledAt, lang)}</small>
-                  </span>
-                  <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
-                    <Badge tone={ENROLL_TONE[e.status] || 'neutral'}>{a.enrollStatus[e.status] || e.status}</Badge>
-                    {e.examResult && (
-                      <Badge tone={e.examResult === 'passed' ? 'success' : 'danger'}>
-                        {e.examResult === 'passed' ? tr.examPassed : tr.examFailed}
-                      </Badge>
-                    )}
-                  </span>
-                </span>
-                {!readOnly && (
-                  <span className="row-actions" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                    {e.status === 'pending' && (
-                      <>
-                        <button type="button" className="btn btn-primary btn-sm" disabled={busy}
-                          onClick={() => patchEnroll.mutate({ studentId: e.accountId, body: { status: 'active' } })}>
-                          <Check size={13} /> {tr.activate}
-                        </button>
-                        <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
-                          onClick={() => { if (window.confirm(tr.rejectConfirm(e.fullName))) patchEnroll.mutate({ studentId: e.accountId, body: { status: 'rejected' } }); }}>
-                          <X size={13} /> {tr.reject}
-                        </button>
-                      </>
-                    )}
-                    {e.status === 'active' && (
-                      <>
-                        <button type="button" className="btn btn-primary btn-sm" disabled={busy}
-                          onClick={() => { if (window.confirm(tr.passExamConfirm(e.fullName))) patchEnroll.mutate({ studentId: e.accountId, body: { examResult: 'passed' } }); }}>
-                          {tr.passExam}
-                        </button>
-                        <button type="button" className="btn btn-sm" disabled={busy}
-                          onClick={() => { if (window.confirm(tr.failExamConfirm(e.fullName))) patchEnroll.mutate({ studentId: e.accountId, body: { examResult: 'failed' } }); }}>
-                          {tr.failExam}
-                        </button>
-                        <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
-                          onClick={() => patchEnroll.mutate({ studentId: e.accountId, body: { status: 'paused' } })}>
-                          {tr.pause}
-                        </button>
-                      </>
-                    )}
-                    {e.status === 'paused' && (
-                      <button type="button" className="btn btn-primary btn-sm" disabled={busy}
-                        onClick={() => patchEnroll.mutate({ studentId: e.accountId, body: { status: 'active' } })}>
-                        {tr.resume}
-                      </button>
-                    )}
-                  </span>
-                )}
-                {canEditProgress ? (
-                  <label className="att-reason" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                    <span className="muted">{tr.chapter}:</span>
-                    <select
-                      className="input"
-                      style={{ flex: 1, height: 32, padding: '0 8px' }}
-                      disabled={busy}
-                      value={e.lastCompletedStepId || ''}
-                      onChange={(ev) => patchProgress.mutate({ studentId: e.accountId, lastCompletedStepId: ev.target.value || null })}>
-                      <option value="">{tr.chapterNone}</option>
-                      {steps.map((s) => (
-                        <option key={s.id} value={s.id}>{s.stepOrder}. {s.title}</option>
-                      ))}
-                    </select>
-                  </label>
-                ) : readOnly && e.lastCompletedStepId ? (
-                  <span className="att-reason muted" style={{ fontSize: 12 }}>
-                    {tr.chapter}: {(() => {
-                      const s = steps.find((st) => st.id === e.lastCompletedStepId);
-                      return s ? `${s.stepOrder}. ${s.title}` : e.lastCompletedStepId;
-                    })()}
-                  </span>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </>
-  );
-}
-
-/** One day's attendance: a mark per student (optional reason when late/absent/excused), then one Save. */
-function ClassAttendance({ cls, readOnly }: { cls: TrainingClass; readOnly: boolean }) {
-  const a = useAppT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [date, setDate] = useState(todayYmd);
-  const key = ['training', 'attendance', cls.id, date];
-  const q = useQuery({ queryKey: key, queryFn: () => api.get<AttendanceDay>(`/api/app/training/classes/${cls.id}/attendance?${qs({ date })}`) });
-  const [draft, setDraft] = useState<Record<string, { mark: AttendanceMark; reason: string }>>({});
-  useEffect(() => { setDraft({}); }, [date]);
-  const items = q.data?.items || [];
-  const baseOf = (id: string) => items.find((x) => x.accountId === id);
-  const markOf = (id: string) => draft[id]?.mark ?? baseOf(id)?.mark ?? null;
-  const reasonOf = (id: string) => draft[id]?.reason ?? baseOf(id)?.reason ?? '';
-  const set = (id: string, patch: Partial<{ mark: AttendanceMark; reason: string }>) =>
-    setDraft((d) => {
-      const prev = d[id];
-      const base = baseOf(id);
-      return {
-        ...d,
-        [id]: {
-          mark: patch.mark ?? prev?.mark ?? base?.mark ?? 'present',
-          reason: patch.reason ?? prev?.reason ?? base?.reason ?? '',
-        },
-      };
-    });
-  const markAllPresent = () =>
-    setDraft((d) => {
-      const next = { ...d };
-      for (const x of items) {
-        if (!next[x.accountId]?.mark && !x.mark) {
-          next[x.accountId] = { mark: 'present', reason: '' };
-        }
-      }
-      return next;
-    });
-  const save = useMutation({
-    mutationFn: () => {
-      const targetDate = date;
-      return api.put<AttendanceDay>(`/api/app/training/classes/${cls.id}/attendance`, {
-        date: targetDate,
-        marks: Object.entries(draft).map(([accountId, x]) => ({ accountId, mark: x.mark, reason: x.mark === 'present' ? null : x.reason || null })),
-      });
-    },
-    onSuccess: (d) => {
-      qc.setQueryData(['training', 'attendance', cls.id, d.date], d);
-      if (d.date === date) setDraft({});
-      toast(a.attendanceSaved);
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
-  });
-  const came = items.filter((x) => ['present', 'late'].includes(markOf(x.accountId) || '')).length;
-
-  return (
-    <>
-      <div className="att-head">
-        <label className="att-date"><span>{a.day}</span><input type="date" disabled={save.isPending} value={date} max={todayYmd()} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
-        {items.length > 0 && <span className="muted small">{came}/{items.length}</span>}
-        {!readOnly && items.length > 0 && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={markAllPresent}>
-            {a.allPresent}
-          </button>
-        )}
-      </div>
-      {q.isLoading ? <Skeleton lines={4} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? (
-        <p className="muted">{a.nobodyYet}</p>
-      ) : (
-        <ul className="att-list">
-          {items.map((x) => {
-            const m = markOf(x.accountId);
-            const low = x.rate !== null && x.rate < LOW_RATE;
-            return (
-              <li key={x.accountId} className="att-row">
-                <span className="att-who">
-                  <b>{x.fullName}</b>
-                  {x.rate !== null && <small className={low ? 'text-danger' : 'muted'} title={low ? a.lowRate : undefined}>{a.rate(Math.round(x.rate * 100))}</small>}
-                </span>
-                <span className="att-marks" role="group" aria-label={x.fullName}>
-                  {MARKS.map((k) => (
-                    <button key={k} type="button" disabled={readOnly} className={`chip att-${k} ${m === k ? 'chip-on' : ''}`} aria-pressed={m === k} onClick={() => set(x.accountId, { mark: k })}>
-                      {a.marks[k]}
-                    </button>
-                  ))}
-                </span>
-                {m && m !== 'present' && (
-                  <input className="input att-reason" disabled={readOnly} value={reasonOf(x.accountId)} placeholder={a.reasonPh} aria-label={a.reason}
-                    onChange={(e) => set(x.accountId, { reason: e.target.value })} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {!readOnly && Object.keys(draft).length > 0 && (
-        <div className="row-actions att-save">
-          <button className="btn btn-ghost" onClick={() => setDraft({})}>{a.cancel}</button>
-          <button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{a.saveAttendance}</button>
-        </div>
-      )}
-    </>
-  );
-}
-
-/* ───────────── Course & Class Modals (Manager / Admin) ───────────── */
-
-function CourseModal({ course, courses, onClose }: { course: TrainingCourse | null; courses: TrainingCourse[]; onClose: () => void }) {
-  const a = useAppT();
-  const tr = useTrainingT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [levelCode, setLevelCode] = useState(course?.levelCode || '');
-  const [title, setTitle] = useState(course?.title || '');
-  const [level, setLevel] = useState(course?.level != null ? String(course.level) : '');
-  const [sortOrder, setSortOrder] = useState(String(course?.sortOrder ?? (courses.length + 1) * 100));
-  const [nextCourseId, setNextCourseId] = useState(course?.nextCourseId || '');
-  const [mode, setMode] = useState<string>(course?.mode || 'hybrid');
-  const [description, setDescription] = useState(course?.description || '');
-  const [active, setActive] = useState(course ? course.active : true);
-  const [stepsText, setStepsText] = useState('');
-
-  const save = useMutation({
-    mutationFn: () => {
-      const parsedLevel = level.trim() ? Number(level) : undefined;
-      const body: Record<string, unknown> = {
-        levelCode: levelCode.trim(),
-        title: title.trim(),
-        ...(parsedLevel !== undefined && !Number.isNaN(parsedLevel) ? { level: parsedLevel } : {}),
-        sortOrder: Number(sortOrder) || 0,
-        nextCourseId: nextCourseId || '',
-        mode,
-        description: description.trim(),
-        active,
-      };
-      if (course) {
-        return api.patch<TrainingCourse>(`/api/app/training/courses/${course.id}`, body);
-      }
-      const steps = stepsText.split('\n').map((s) => s.trim()).filter(Boolean).map((t) => ({ title: t }));
-      return api.post<TrainingCourse>('/api/app/training/courses', { ...body, ...(steps.length ? { steps } : {}) });
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['training', 'courses'] });
-      if (course) qc.invalidateQueries({ queryKey: ['training', 'course', course.id] });
-      toast(a.saved);
-      onClose();
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
-  });
-
-  const archive = useMutation({
-    mutationFn: () => api.patch(`/api/app/training/courses/${course!.id}`, { archived: true }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['training', 'courses'] });
-      toast(tr.archived);
-      onClose();
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
-  });
-
-  const busy = save.isPending || archive.isPending;
-
-  return (
-    <Modal title={course ? tr.editCourse : tr.newCourse} onClose={onClose}
-      footer={
-        <>
-          {course && (
-            <button type="button" className="btn btn-ghost" style={{ marginRight: 'auto', color: 'var(--danger)' }} disabled={busy}
-              onClick={() => { if (window.confirm(tr.archiveConfirm(course.title))) archive.mutate(); }}>
-              <Archive size={14} /> {tr.archiveCourse}
-            </button>
-          )}
-          <button type="button" className="btn" onClick={onClose}>{a.cancel}</button>
-          <button type="button" className="btn btn-primary" disabled={!title.trim() || busy} onClick={() => save.mutate()}>{a.save}</button>
-        </>
-      }>
-      <div className="stack">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10 }}>
-          <label className="form-row"><span className="form-label">{tr.levelCode}</span>
-            <input className="input" value={levelCode} placeholder={tr.levelCodePh} onChange={(e) => setLevelCode(e.target.value)} /></label>
-          <label className="form-row"><span className="form-label">{tr.courseTitle} *</span>
-            <input className="input" value={title} placeholder={tr.courseTitlePh} onChange={(e) => setTitle(e.target.value)} autoFocus /></label>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-          <label className="form-row"><span className="form-label">{tr.levelNum}</span>
-            <input className="input" type="number" min={1} max={12} value={level} onChange={(e) => setLevel(e.target.value)} /></label>
-          <label className="form-row"><span className="form-label">{tr.sortOrder}</span>
-            <input className="input" type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} /></label>
-          <label className="form-row"><span className="form-label">{tr.mode}</span>
-            <select className="input" value={mode} onChange={(e) => setMode(e.target.value)}>
-              {(['offline', 'online', 'hybrid'] as const).map((m) => <option key={m} value={m}>{a.modes[m]}</option>)}
-            </select></label>
-        </div>
-        <label className="form-row"><span className="form-label">{tr.nextCourse}</span>
-          <select className="input" value={nextCourseId} onChange={(e) => setNextCourseId(e.target.value)}>
-            <option value="">{tr.nextCourseNone}</option>
-            {courses.filter((c) => c.id !== course?.id).map((c) => (
-              <option key={c.id} value={c.id}>{c.levelCode ? `${c.levelCode} · ${c.title}` : c.title}</option>
-            ))}
-          </select>
-        </label>
-        <label className="form-row"><span className="form-label">{tr.description}</span>
-          <textarea className="input" rows={2} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
-        {!course && (
-          <label className="form-row"><span className="form-label">{tr.initialSteps}</span>
-            <textarea className="input" rows={4} value={stepsText} placeholder={tr.initialStepsPh} onChange={(e) => setStepsText(e.target.value)} /></label>
-        )}
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-          <span>{tr.active}</span>
-        </label>
-      </div>
-    </Modal>
-  );
-}
-
-function ClassModal({ courseId, cls, onClose }: { courseId: string; cls: TrainingClass | null; onClose: () => void }) {
-  const a = useAppT();
-  const tr = useTrainingT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const scheds = useQuery({ queryKey: ['training', 'schedules'], queryFn: () => api.get<Page<TrainingScheduleType>>('/api/app/training/schedule-types') });
-  const teachers = useQuery({ queryKey: ['training', 'teachers'], queryFn: () => api.get<Page<TrainingTeacher>>('/api/app/training/teachers') });
-
-  const [name, setName] = useState(cls?.name || '');
-  const [scheduleTypeId, setScheduleTypeId] = useState(cls?.scheduleType?.id || '');
-  const [teacherId, setTeacherId] = useState(cls?.teacherId || '');
-  const [startsOn, setStartsOn] = useState(cls?.startsOn || '');
-  const [seats, setSeats] = useState(cls ? (cls.seats != null ? String(cls.seats) : '') : '15');
-  const [status, setStatus] = useState<string>(cls?.status || 'open');
-
-  const save = useMutation({
-    mutationFn: () => {
-      const parsedSeats = seats.trim() ? Number(seats) : undefined;
-      const body: Record<string, unknown> = {
-        name: name.trim(),
-        scheduleTypeId: scheduleTypeId || '',
-        teacherId: teacherId || '',
-        startsOn: startsOn || '',
-        ...(parsedSeats !== undefined && !Number.isNaN(parsedSeats) ? { seats: parsedSeats } : {}),
-        status,
-      };
-      return cls
-        ? api.patch<TrainingClass>(`/api/app/training/classes/${cls.id}`, body)
-        : api.post<TrainingClass>(`/api/app/training/courses/${courseId}/classes`, body);
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['training', 'course', courseId] });
-      qc.invalidateQueries({ queryKey: ['training', 'courses'] });
-      toast(a.saved);
-      onClose();
-    },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
-  });
-
-  return (
-    <Modal title={cls ? tr.editClass : tr.addClass} onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn" onClick={onClose}>{a.cancel}</button>
-          <button type="button" className="btn btn-primary" disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>{a.save}</button>
-        </>
-      }>
-      <div className="stack">
-        <label className="form-row"><span className="form-label">{tr.className} *</span>
-          <input className="input" value={name} placeholder={tr.classNamePh} onChange={(e) => setName(e.target.value)} autoFocus /></label>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <label className="form-row"><span className="form-label">{tr.scheduleType}</span>
-            <select className="input" value={scheduleTypeId} onChange={(e) => setScheduleTypeId(e.target.value)}>
-              <option value="">{tr.scheduleNone}</option>
-              {(scheds.data?.items || []).map((s) => (
-                <option key={s.id} value={s.id}>{s.label}{s.comingSoon ? ` (${tr.comingSoon})` : ''}</option>
-              ))}
-            </select></label>
-          <label className="form-row"><span className="form-label">{tr.teacher}</span>
-            <select className="input" value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
-              <option value="">{tr.teacherNone}</option>
-              {cls?.teacherId && !(teachers.data?.items || []).some((t) => t.id === cls.teacherId) && (
-                <option value={cls.teacherId}>{cls.teacherName || cls.teacherId}</option>
-              )}
-              {(teachers.data?.items || []).map((t) => (
-                <option key={t.id} value={t.id}>{t.fullName}</option>
-              ))}
-            </select></label>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-          <label className="form-row"><span className="form-label">{tr.startsOn}</span>
-            <input className="input" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></label>
-          <label className="form-row"><span className="form-label">{tr.seats}</span>
-            <input className="input" type="number" min={1} value={seats} onChange={(e) => setSeats(e.target.value)} /></label>
-          <label className="form-row"><span className="form-label">{tr.status}</span>
-            <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-              {(['open', 'full', 'in_progress', 'completed', 'cancelled'] as const).map((s) => (
-                <option key={s} value={s}>{a.classStatus[s] || s}</option>
-              ))}
-            </select></label>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-/* ───────────── Tab 2: Placement Assessments Queue ───────────── */
+/* ───────────── Placement Assessments Queue ───────────── */
 
 function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
   const tr = useTrainingT();
@@ -815,6 +217,7 @@ function AssessmentModal({ item, mode, courses, onClose }: {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
+      qc.invalidateQueries({ queryKey: ['training', 'students'] });
       toast(tr.assessSaved);
       onClose();
     },
@@ -855,7 +258,7 @@ function AssessmentModal({ item, mode, courses, onClose }: {
   );
 }
 
-/* ───────────── Tab 3: Dynamic Schedule Types (Manager / Admin) ───────────── */
+/* ───────────── Dynamic Schedule Types (Manager / Admin) ───────────── */
 
 function SchedulesTab({ readOnly }: { readOnly: boolean }) {
   const a = useAppT();
@@ -869,6 +272,8 @@ function SchedulesTab({ readOnly }: { readOnly: boolean }) {
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api.patch<TrainingScheduleType>(`/api/app/training/schedule-types/${id}`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['training', 'schedules'] });
+      qc.invalidateQueries({ queryKey: ['training', 'classes'] });
+      qc.invalidateQueries({ queryKey: ['training', 'class'] });
       qc.invalidateQueries({ queryKey: ['training', 'course'] });
       toast(a.saved);
     },
@@ -959,6 +364,8 @@ function ScheduleModal({ item, nextOrder, onClose }: { item: TrainingScheduleTyp
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['training', 'schedules'] });
+      qc.invalidateQueries({ queryKey: ['training', 'classes'] });
+      qc.invalidateQueries({ queryKey: ['training', 'class'] });
       qc.invalidateQueries({ queryKey: ['training', 'course'] });
       toast(a.saved);
       onClose();
