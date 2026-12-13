@@ -9,3 +9,7 @@ node_modules/
 
 # Source repo for scripts/import-universities.mjs (has its own git)
 University-Finder/
+
+# Cloudflare wrangler: the local database and cache from `wrangler dev`, and local secrets
+.wrangler/
+.dev.vars
