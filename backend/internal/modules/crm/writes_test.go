@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -243,6 +244,50 @@ func TestOnlyAccountingConfirmsFee(t *testing.T) {
 	}
 	if c := e.card(t, admin, 2, deal.ID); c.StageID != "C9:WON" {
 		t.Fatalf("after accounting confirmed: %s", c.StageID)
+	}
+	// Pressing again doesn't record the money twice.
+	if r := e.do(t, "POST", paid, acc, map[string]any{"date": "2026-12-09"}); r.Code != 400 {
+		t.Fatalf("second confirmation = %d", r.Code)
+	}
+}
+
+// Two presses at once on the same deal record the fee once.
+func TestFeeConfirmedOnceWhenPressedTwice(t *testing.T) {
+	e := openDemo(t)
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	deal := e.find(t, admin, "entityTypeId=2&categoryId=9&stage="+url.QueryEscape("C9:PREPAYMENT_INVOICE"), nil)
+	e.Exec(t, `delete from app.fin_payments where bitrix_deal_id = $1`, deal.ID)
+	decode[map[string]any](t, e.do(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", deal.ID), admin,
+		map[string]any{"fields": map[string]any{"UF_CRM_1790518341559": "2009"}}), 200)
+	_, _, acc := e.staff(t, auth.RoleConsultant, "accountant", "acc_kr")
+	_, _, acc2 := e.staff(t, auth.RoleConsultant, "accountant", "acc_kr")
+	paid := fmt.Sprintf("/admin/v1/crm/flow/deal/%d/fee-paid", deal.ID)
+	codes := make(chan int, 2)
+	var wg sync.WaitGroup
+	for _, tok := range []string{acc, acc2} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := e.do(t, "POST", paid, tok, map[string]any{"date": "2026-12-09", "amount": 1500000, "method": "bank"})
+			if r.Code != 200 && r.Code != 400 && r.Code != 409 {
+				t.Errorf("press = %d: %s", r.Code, r.Body.String())
+			}
+			codes <- r.Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	ok := 0
+	for c := range codes {
+		if c == 200 {
+			ok++
+		} else if c != 400 && c != 409 {
+			t.Fatalf("press = %d", c)
+		}
+	}
+	var n int
+	if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.fin_payments where bitrix_deal_id = $1 and kind = 'fee'`, deal.ID).Scan(&n); err != nil || ok != 1 || n != 1 {
+		t.Fatalf("%d presses went through, %d payments recorded (%v)", ok, n, err)
 	}
 }
 
