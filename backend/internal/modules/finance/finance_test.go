@@ -586,4 +586,16 @@ func TestDutiesAreSeparated(t *testing.T) {
 	// Nor can they link someone else's record to their own account.
 	other := call(t, env, acc, "POST", "/employees", map[string]any{"name": "Bat", "branch": "kr"}, http.StatusCreated)["id"].(string)
 	call(t, env, acc, "PATCH", "/employees/"+other, map[string]any{"accountId": acc.id}, http.StatusForbidden)
+
+	// A record linked only by their Bitrix24 user is their own too, since that is what credits contracts to it.
+	env.Exec(t, `update app.staff_members set bitrix_user_id = 4242 where account_id = $1`, acc.id)
+	call(t, env, acc, "POST", "/employees", map[string]any{"name": "Me again", "branch": "kr", "bitrixUserId": 4242}, http.StatusForbidden)
+	call(t, env, acc, "PATCH", "/employees/"+other, map[string]any{"bitrixUserId": 4242}, http.StatusForbidden)
+	byBitrix := call(t, env, acc2, "POST", "/employees", map[string]any{"name": "Acc by Bitrix", "branch": "kr", "bitrixUserId": 4242}, http.StatusCreated)["id"].(string)
+	call(t, env, acc, "POST", "/employees/"+byBitrix+"/pay-rules", rule, http.StatusForbidden)
+	call(t, env, acc, "PATCH", "/employees/"+byBitrix, map[string]any{"position": "Head"}, http.StatusForbidden)
+
+	// One pay record per Bitrix24 user.
+	call(t, env, acc2, "POST", "/employees", map[string]any{"name": "Twin", "branch": "kr", "bitrixUserId": 4242}, http.StatusConflict)
+	call(t, env, acc2, "PATCH", "/employees/"+other, map[string]any{"bitrixUserId": 4242}, http.StatusConflict)
 }
