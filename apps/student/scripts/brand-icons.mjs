@@ -13,6 +13,7 @@
 //   android-icon-monochrome.png  1024, white silhouette (Android 13 themed icons)
 //   splash-icon.png              transparent mark (on white, see app.json)
 //   logo-mark.png                216, transparent mark cropped square: the one in <Logo />
+import { Buffer } from 'node:buffer';
 import { writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
