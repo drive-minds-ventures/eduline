@@ -4,6 +4,7 @@
 #   {$STAFF_DOMAIN}  the staff dashboard (/admin) and the API it calls (/admin/v1, /v1/auth/staff)
 #   {$STUDENT_DOMAIN} the student app's web export (static files in /srv; it calls {$API_DOMAIN})
 #   {$LANDING_DOMAIN} the app's landing, privacy and support pages (apps/landing-page, mounted at /srv/landing)
+#   {$SITE_DOMAIN}    the bare company domain: sends visitors to the company website on Bitrix24 ({$SITE_URL})
 {
 	email {$ACME_EMAIL}
 }
@@ -72,4 +73,10 @@
 	header @html Cache-Control "no-cache"
 	header @notHtml Cache-Control "public, max-age=3600"
 	file_server
+}
+
+# The company website lives on Bitrix24 Sites. The bare domain points at this server, so send it there. 302, not 301:
+# browsers don't remember it, so the address can be served from here later without stale redirects.
+{$SITE_DOMAIN} {
+	redir {$SITE_URL} 302
 }

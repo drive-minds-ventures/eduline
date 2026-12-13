@@ -109,6 +109,8 @@ services:
       STAFF_DOMAIN: ${STAFF_DOMAIN}
       STUDENT_DOMAIN: ${STUDENT_DOMAIN}
       LANDING_DOMAIN: ${LANDING_DOMAIN:-app.eduline.mn}
+      SITE_DOMAIN: ${SITE_DOMAIN:-eduline.mn}
+      SITE_URL: ${SITE_URL:-https://eduline.bitrix24.site}
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env (Let's Encrypt writes here when a certificate is about to expire)}
     volumes:
       - ./deploy/prod/Caddyfile:/etc/caddy/Caddyfile:ro # replaces the Pi's one inside the image

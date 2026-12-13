@@ -1,14 +1,15 @@
 # Production server
 
 One server runs the API, Postgres and the student app's web export behind Caddy (`compose.prod.yaml`). Files live in the object storage
-(`S3_*`). The app's landing page (`app.eduline.mn`, `apps/landing-page`) is served from here too; the company site
-(`eduline.mn`) is hosted elsewhere. Deploys happen only by hand.
+(`S3_*`). The app's landing page (`app.eduline.mn`, `apps/landing-page`) is served from here too; the company website is on
+Bitrix24 Sites (`https://eduline.bitrix24.site`), and `eduline.mn` redirects there. Deploys happen only by hand.
 
 | Address | What |
 |---|---|
 | `https://api.eduline.mn` | The API: the mobile app (`EXPO_PUBLIC_API_URL`), Bitrix24's outbound events, `/docs` |
 | `https://staff.eduline.mn` | Staff dashboard (served by the API at `/admin`; staff sign in with Bitrix24) |
 | `https://student.eduline.mn` | The student app in a browser (Expo web export, calls `api.eduline.mn`) |
+| `https://eduline.mn` | Redirects (302) to the company website, `https://eduline.bitrix24.site` (`SITE_DOMAIN`, `SITE_URL`) |
 | `https://app.eduline.mn` | The app's landing page, `/privacy` and `/support` (the App Store's privacy and support URLs). Static files from `apps/landing-page`, mounted into Caddy: a `git pull` publishes a change |
 
 ```
@@ -22,7 +23,7 @@ Only ports 22, 80 and 443 are open. The API and Postgres have no published ports
 
 ## First time
 
-1. **DNS:** A records `api`, `staff`, `student` and `app` (`.eduline.mn`) pointing at the server, TTL 300. Caddy needs them, and port 80,
+1. **DNS:** A records `api`, `staff`, `student`, `app` and the bare `eduline.mn` pointing at the server, TTL 300. Caddy needs them, and port 80,
    to get the certificates.
 2. **Code:** a read-only deploy key on the server (`ssh-keygen -t ed25519 -f ~/.ssh/github_eduline -N ''`), its `.pub`
    added at GitHub → repo → Settings → Deploy keys, then
