@@ -197,3 +197,25 @@ p { margin: 0; }
 .footer .brand img { background: var(--white); border-radius: 8px; padding: 3px; }
 .cta-row > div:first-child { padding-bottom: 72px; }
 @media (max-width: 680px) { .cta-row > div:first-child { padding-bottom: 8px; text-align: center; } }
+
+/* Privacy and support pages */
+[hidden] { display: none !important; }
+.legal { max-width: 780px; padding: 56px 0 96px; }
+.legal h1 { color: var(--navy); font-size: clamp(32px, 4.4vw, 46px); }
+.legal h2 { font-size: 22px; margin: 40px 0 12px; }
+.legal p, .legal li { color: var(--ink); }
+.legal p + p { margin-top: 12px; }
+.legal ul { padding-left: 22px; margin: 0; display: grid; gap: 8px; }
+.legal a { color: var(--navy); font-weight: 600; }
+.legal .meta { color: var(--slate); font-size: 15px; margin: 10px 0 28px; }
+.contact-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 28px 0 8px; }
+.contact { display: flex; flex-direction: column; gap: 4px; padding: 22px 24px; border-radius: var(--radius); background: var(--white); border: 1px solid var(--line); text-decoration: none; }
+.contact b { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--green-text); }
+.contact span { font: 700 19px var(--head); color: var(--navy); }
+.contact small { color: var(--slate); font-size: 14px; }
+a.contact:hover { border-color: var(--navy); }
+details { background: var(--white); border: 1px solid var(--line); border-radius: 18px; padding: 18px 22px; margin-top: 12px; }
+summary { cursor: pointer; font-weight: 700; color: var(--navy); list-style-position: outside; }
+details p { margin-top: 10px; color: var(--slate); }
+.footer a { color: var(--white); }
+@media (max-width: 680px) { .contact-cards { grid-template-columns: 1fr; } .legal-page .nav-links { display: flex; gap: 16px; margin-left: auto; } .legal-page .lang { margin-left: 0; } }

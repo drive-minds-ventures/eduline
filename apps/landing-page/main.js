@@ -74,6 +74,8 @@ const en = {
   'parents.d': "Parents and guardians sign in with their own account and see where their child's journey stands. You confirm the contract together, and the advisor stays in touch with you.",
   'cta.title': 'Coming soon to the App Store and Google Play',
   'cta.d': 'This page will tell you as soon as the Eduline app is out.',
+  'foot.privacy': 'Privacy policy',
+  'foot.support': 'Support',
 };
 
 const titles = { mn: document.title, en: 'Eduline — Study in Korea, one step at a time' };

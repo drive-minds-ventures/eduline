@@ -1,8 +1,9 @@
-# Production (compose.prod.yaml): HTTPS for both addresses, in front of the Go API. Certificates come from
-# Let's Encrypt on first start: DNS for both names must already point here, and port 80 must be open.
+# Production (compose.prod.yaml): HTTPS for every address, in front of the Go API. Certificates come from
+# Let's Encrypt on first start: DNS for every name must already point here, and port 80 must be open.
 #   {$API_DOMAIN}    the API: the mobile app, Bitrix24's outbound events, /docs
 #   {$STAFF_DOMAIN}  the staff dashboard (/admin) and the API it calls (/admin/v1, /v1/auth/staff)
 #   {$STUDENT_DOMAIN} the student app's web export (static files in /srv; it calls {$API_DOMAIN})
+#   {$LANDING_DOMAIN} the app's landing, privacy and support pages (apps/landing-page, mounted at /srv/landing)
 {
 	email {$ACME_EMAIL}
 }
@@ -57,5 +58,18 @@
 	header @bundle Cache-Control "public, max-age=31536000, immutable"
 	header @other Cache-Control "no-cache"
 	try_files {path} /index.html
+	file_server
+}
+
+{$LANDING_DOMAIN} {
+	import common
+	root * /srv/landing
+	# Short addresses for the App Store fields: /privacy and /support serve privacy.html and support.html.
+	try_files {path} {path}.html
+	# No build step, so files keep their names: HTML is checked on every load, images and CSS for an hour.
+	@html path / *.html /privacy /support
+	@notHtml not path / *.html /privacy /support
+	header @html Cache-Control "no-cache"
+	header @notHtml Cache-Control "public, max-age=3600"
 	file_server
 }
