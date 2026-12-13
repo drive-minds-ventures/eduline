@@ -9,7 +9,9 @@ package finance
 // The dashboard filters these rows and writes the Excel files (apps/admin/web/screens/Finance.tsx).
 
 import (
+	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"slices"
 	"sort"
@@ -244,7 +246,18 @@ func (m *Module) incomeExpense(w http.ResponseWriter, r *http.Request) error {
 
 	// Contracts: income on the day signed (in the branch's zone); a deal whose fee is unpaid isn't income yet.
 	end := to.AddDate(0, 0, 2) // zone margin; checked per row below
-	list, err := m.contracts(ctx, `c.signed_at >= $1 and c.signed_at < $2 and c.amount > 0 and not c.fee_pending`, from.AddDate(0, 0, -1), end)
+	// The signing row shows the amount as it was booked: an amount changed after its month closed is taken off here
+	// and shown on its own day below.
+	list, err := m.contracts(ctx, `c.signed_at >= $1 and c.signed_at < $2 and not c.fee_pending
+		and (c.amount > 0 or exists (select 1 from app.fin_contract_adjustments x where x.contract_id = c.id))`, from.AddDate(0, 0, -1), end)
+	if err != nil {
+		return err
+	}
+	ids := make([]int64, len(list))
+	for i, c := range list {
+		ids[i] = c.ID
+	}
+	adjusted, err := m.adjustmentSums(ctx, ids)
 	if err != nil {
 		return err
 	}
@@ -257,8 +270,57 @@ func (m *Module) incomeExpense(w http.ResponseWriter, r *http.Request) error {
 		if c.CancelledAt != nil {
 			desc += " (цуцалсан " + c.CancelledAt.In(Zone(c.Branch)).Format("2006-01-02") + ")"
 		}
-		keep(ReportRow{Date: day, Branch: c.Branch, Team: c.Team, Direction: "income", Category: "service_fee", Description: desc,
-			Amount: c.Amount, Currency: c.Currency, Source: "contract", Ref: refDeal(c)})
+		for _, b := range bookedAmounts(c, adjusted[c.ID]) {
+			keep(ReportRow{Date: day, Branch: c.Branch, Team: c.Team, Direction: "income", Category: "service_fee", Description: desc,
+				Amount: b.Amount, Currency: b.Currency, Source: "contract", Ref: refDeal(c)})
+		}
+	}
+
+	// Amount changes to contracts signed in a closed month, on the day they were recorded.
+	adjRows, err := m.d.DB.Query(ctx, `select contract_id, to_char(on_date, 'YYYY-MM-DD'), amount::float8, currency
+		from app.fin_contract_adjustments where on_date between $1::date and $2::date order by on_date, id`,
+		from.Format("2006-01-02"), to.Format("2006-01-02"))
+	if err != nil {
+		return err
+	}
+	type adj struct {
+		id       int64
+		day      string
+		amount   float64
+		currency string
+	}
+	var adjs []adj
+	adjIDs := []int64{}
+	for adjRows.Next() {
+		var a adj
+		if err := adjRows.Scan(&a.id, &a.day, &a.amount, &a.currency); err != nil {
+			adjRows.Close()
+			return err
+		}
+		adjs = append(adjs, a)
+		adjIDs = append(adjIDs, a.id)
+	}
+	adjRows.Close()
+	if err := adjRows.Err(); err != nil {
+		return err
+	}
+	if len(adjs) > 0 {
+		byID := map[int64]ContractRow{}
+		cs, err := m.contracts(ctx, `c.id = any($1)`, adjIDs)
+		if err != nil {
+			return err
+		}
+		for _, c := range cs {
+			byID[c.ID] = c
+		}
+		for _, a := range adjs {
+			c, ok := byID[a.id]
+			if !ok {
+				continue
+			}
+			keep(ReportRow{Date: a.day, Branch: c.Branch, Team: c.Team, Direction: "income", Category: "service_fee",
+				Description: "Дүнгийн өөрчлөлт: " + c.Title, Amount: a.amount, Currency: a.currency, Source: "contract", Ref: refDeal(c)})
+		}
 	}
 
 	// Cancellations: the contract's income taken back on the day it was cancelled, so a period's income is what
@@ -414,5 +476,66 @@ func summarize(rows []ReportRow) []Summary {
 		out = append(out, sum)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Currency < out[j].Currency })
+	return out
+}
+
+type currencyAmount struct {
+	Amount   float64
+	Currency string
+}
+
+// adjustmentSums: per contract and currency, the amount changes booked after the contract's month closed.
+func (m *Module) adjustmentSums(ctx context.Context, ids []int64) (map[int64]map[string]float64, error) {
+	out := map[int64]map[string]float64{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := m.d.DB.Query(ctx, `select contract_id, currency, sum(amount)::float8 from app.fin_contract_adjustments
+		where contract_id = any($1) group by contract_id, currency`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var cur string
+		var sum float64
+		if err := rows.Scan(&id, &cur, &sum); err != nil {
+			return nil, err
+		}
+		if out[id] == nil {
+			out[id] = map[string]float64{}
+		}
+		out[id][cur] = sum
+	}
+	return out, rows.Err()
+}
+
+// bookedAmounts: what a contract's signing row showed, which is its amount now less the later changes, per currency.
+func bookedAmounts(c ContractRow, adjusted map[string]float64) []currencyAmount {
+	if len(adjusted) == 0 {
+		if c.Amount > 0 {
+			return []currencyAmount{{c.Amount, c.Currency}}
+		}
+		return nil
+	}
+	booked := map[string]float64{}
+	if c.Amount > 0 {
+		booked[c.Currency] = c.Amount
+	}
+	for cur, sum := range adjusted {
+		booked[cur] -= sum
+	}
+	curs := make([]string, 0, len(booked))
+	for cur := range booked {
+		curs = append(curs, cur)
+	}
+	slices.Sort(curs)
+	out := []currencyAmount{}
+	for _, cur := range curs {
+		if v := math.Round(booked[cur]*100) / 100; math.Abs(v) >= 0.005 {
+			out = append(out, currencyAmount{v, cur})
+		}
+	}
 	return out
 }

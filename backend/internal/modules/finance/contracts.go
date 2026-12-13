@@ -360,10 +360,20 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 			case "signed", "deferred":
 				deferred := d.State == "deferred"
 				if !exists {
+					// A deal that reached Bitrix24's success stage in a closed month, or one whose payroll is approved,
+					// counts from the first open day, so those months don't change; its own date goes in the note.
+					at, err := m.firstOpenMoment(ctx, branch, d.At)
+					if err != nil {
+						return err
+					}
+					note := ""
+					if !at.Equal(d.At) {
+						note = movedNote("", d.At.In(Zone(branch)).Format("2006-01-02"))
+					}
 					if err := tx.QueryRow(ctx, `
-						insert into app.fin_contracts (source, bitrix_deal_id, category_id, team, title, bitrix_user_id, amount, currency, signed_at, fee_pending, synced_at)
-						values ('bitrix', $1, $2, $3, $4, $5, $6, $7, $8, $9, now()) returning id`,
-						d.DealID, d.CategoryID, d.Team, textIn(d.Title, 200), nilZero(d.AssignedTo), d.Amount, d.Currency, d.At, deferred).Scan(&id); err != nil {
+						insert into app.fin_contracts (source, bitrix_deal_id, category_id, team, title, bitrix_user_id, amount, currency, signed_at, fee_pending, note, synced_at)
+						values ('bitrix', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now()) returning id`,
+						d.DealID, d.CategoryID, d.Team, textIn(d.Title, 200), nilZero(d.AssignedTo), d.Amount, d.Currency, at, deferred, note).Scan(&id); err != nil {
 						return err
 					}
 					if deferred {
@@ -397,11 +407,12 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 					continue
 				case !held && deferred && cancelled == nil:
 					// Counted before this rule existed but still unpaid: hold it, unless its month's payroll is approved
-					// (then it was paid out already, and the approved month must not change).
-					if m.checkPayrollOpen(ctx, branch, monthOf(signedAt, branch)) == nil {
+					// (then it was paid out already) or the month is closed, since neither may change.
+					if m.checkContractOpen(ctx, branch, monthOf(signedAt, branch)) == nil {
 						if _, err := tx.Exec(ctx, `update app.fin_contracts set fee_pending = true, synced_at = now() where id = $1`, id); err != nil {
 							return err
 						}
+						held = true
 						res.Pending++
 						if err := audit.Log(ctx, tx, actor, "finance.contract.synced", target("contract", id), map[string]any{"deal": d.DealID, "state": "deferred"}); err != nil {
 							return err
@@ -410,8 +421,8 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 				}
 				if cancelled != nil {
 					// Back at the success stage after being cancelled (a stage moved by mistake): count it again, unless
-					// the cancellation is already inside an approved payroll.
-					if m.checkPayrollOpen(ctx, branch, monthOf(*cancelled, branch)) == nil {
+					// the cancellation is already inside an approved payroll or a closed month.
+					if m.checkContractOpen(ctx, branch, monthOf(*cancelled, branch)) == nil {
 						if _, err := tx.Exec(ctx, `update app.fin_contracts set cancelled_at = null, cancel_reason = '', fee_pending = $2, synced_at = now() where id = $1`, id, deferred); err != nil {
 							return err
 						}
@@ -422,12 +433,24 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 						continue
 					}
 				}
+				amount, currency := d.Amount, d.Currency
+				if cancelled != nil {
+					// Still cancelled: its signing and cancellation already cancel out, so the amount stays as booked.
+					amount, currency = oldAmount, oldCurrency
+				} else if !held && amountChanged(d, oldAmount, oldCurrency) && m.checkMonthOpen(ctx, branch, monthOf(signedAt, branch)) != nil {
+					// Signed in a closed month: that month keeps its income, and the difference goes on the first open day.
+					if err := bookAdjustment(ctx, tx, id, branch, m.now(), oldAmount, oldCurrency, d.Amount, d.Currency); err != nil {
+						return err
+					}
+				}
 				if _, err := tx.Exec(ctx, `update app.fin_contracts set title = $2, amount = $3, currency = $4, synced_at = now() where id = $1`,
-					id, textIn(d.Title, 200), d.Amount, d.Currency); err != nil {
+					id, textIn(d.Title, 200), amount, currency); err != nil {
 					return err
 				}
-				if err := logAmountChange(ctx, tx, actor, id, d, oldAmount, oldCurrency); err != nil {
-					return err
+				if cancelled == nil {
+					if err := logAmountChange(ctx, tx, actor, id, d, oldAmount, oldCurrency); err != nil {
+						return err
+					}
 				}
 				res.Updated++
 			case "cancelled":
@@ -455,8 +478,36 @@ func (m *Module) sync(ctx context.Context, actor string) (SyncResult, error) {
 
 // logAmountChange writes the audit entry for a deal whose amount or currency changed in Bitrix24 since the last sync,
 // so a fee changed there after signing is visible here with what it was before.
+func amountChanged(d DealSignal, oldAmount float64, oldCurrency string) bool {
+	return math.Abs(d.Amount-oldAmount) >= 0.005 || d.Currency != oldCurrency
+}
+
+// bookAdjustment records a contract's amount change on the branch's first open day: the difference in the same
+// currency, or the old amount out and the new one in when the currency changed.
+func bookAdjustment(ctx context.Context, tx pgx.Tx, id int64, branch string, now time.Time, oldAmount float64, oldCurrency string, newAmount float64, newCurrency string) error {
+	type line struct {
+		amount   float64
+		currency string
+	}
+	lines := []line{{newAmount - oldAmount, newCurrency}}
+	if newCurrency != oldCurrency {
+		lines = []line{{-oldAmount, oldCurrency}, {newAmount, newCurrency}}
+	}
+	day := now.In(Zone(branch)).Format("2006-01-02")
+	for _, l := range lines {
+		if math.Abs(l.amount) < 0.005 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `insert into app.fin_contract_adjustments (contract_id, on_date, amount, currency)
+			values ($1, app.fin_open_day($2, $3::date), $4, $5)`, id, branch, day, l.amount, l.currency); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func logAmountChange(ctx context.Context, tx pgx.Tx, actor string, id int64, d DealSignal, oldAmount float64, oldCurrency string) error {
-	if math.Abs(d.Amount-oldAmount) < 0.005 && d.Currency == oldCurrency {
+	if !amountChanged(d, oldAmount, oldCurrency) {
 		return nil
 	}
 	return audit.Log(ctx, tx, actor, "finance.contract.amount", target("contract", id), map[string]any{
