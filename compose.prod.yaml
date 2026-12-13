@@ -78,6 +78,8 @@ services:
     restart: unless-stopped
     logging: *logging
     shm_size: 256mb
+    ports:
+      - "127.0.0.1:5432:5432" # the server itself only (SSH tunnel for TablePlus); never drop the 127.0.0.1
     environment:
       POSTGRES_DB: eduline
       POSTGRES_USER: eduline
