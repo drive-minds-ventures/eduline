@@ -1,7 +1,7 @@
 # Landing page (app.eduline.mn)
 
 The student app's landing page: plain HTML, CSS and JavaScript, no build step and no dependencies. It uses the app's
-colours and type (navy `#17357F`, mascot green `#8BD449`, Montserrat and Inter from Google Fonts), the mascots and
+colours and type (the brandbook's dark blue `#06284B`, forest green `#2E8B3A` and lime `#C5E600`, Montserrat and Inter from Google Fonts), the mascots and
 real screenshots of the app.
 
 ```

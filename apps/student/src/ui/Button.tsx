@@ -48,7 +48,7 @@ const variantStyles: Record<ButtonVariant, { bg: string; bgPressed: string; fg: 
   primary: { bg: colors.primary, bgPressed: colors.primaryPressed, fg: colors.onPrimary },
   secondary: { bg: palette.white, bgPressed: palette.blueSoft, fg: colors.primary, border: colors.primary },
   outline: { bg: palette.white, bgPressed: palette.ground, fg: colors.primary, border: colors.borderStrong },
-  accent: { bg: palette.green, bgPressed: '#7BC23D', fg: palette.navy },
+  accent: { bg: palette.lime, bgPressed: palette.limePressed, fg: palette.navy },
   soft: { bg: palette.blueSoft, bgPressed: palette.blueRing, fg: colors.primary },
   ghost: { bg: 'transparent', bgPressed: palette.blueSoft, fg: colors.primary },
   danger: { bg: palette.white, bgPressed: palette.redSoft, fg: palette.redDeep, border: colors.borderStrong },

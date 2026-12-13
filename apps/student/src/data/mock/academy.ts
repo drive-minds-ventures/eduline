@@ -7,7 +7,7 @@ import type { AcademyCourse, CourseSlot } from '../types';
  * Prices, durations and start dates stay as [placeholders] on purpose.
  */
 
-const address = 'Eduline академи · Улаанбаатар, Сүхбаатар дүүрэг';
+const address = 'Eduline сургалтын төв · Улаанбаатар, Сүхбаатар дүүрэг';
 const included = ['Хэлний хичээл, сурах бичиг', 'Түвшин ахих бүрийн шалгалт', 'Солонгост явах бэлтгэлийн зөвлөгөө'];
 
 const slots = {

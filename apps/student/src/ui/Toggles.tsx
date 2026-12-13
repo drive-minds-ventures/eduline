@@ -100,6 +100,6 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: palette.navy, borderColor: palette.navy },
   dot: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  dotOn: { backgroundColor: palette.green },
+  dotOn: { backgroundColor: palette.lime },
   dotOff: { borderWidth: 2, borderColor: palette.dotIdle, backgroundColor: palette.white },
 });

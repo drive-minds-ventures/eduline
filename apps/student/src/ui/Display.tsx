@@ -24,7 +24,7 @@ export type TagTone =
 
 const tagTones: Record<TagTone, { bg: string; fg: string }> = {
   success: { bg: palette.greenSoft, fg: palette.greenText },
-  accent: { bg: palette.green, fg: palette.navy },
+  accent: { bg: palette.lime, fg: palette.navy },
   primary: { bg: palette.navy, fg: palette.white },
   info: { bg: palette.blueSoft, fg: palette.navy },
   warning: { bg: palette.amberSoft, fg: palette.amberText },
@@ -50,7 +50,7 @@ export function Tag({ label, tone = 'info', icon, size: s = 'md' }: { label: str
 /* ───────────── Badge: count bubble / dot ───────────── */
 
 export function CountBadge({ count, tone = 'danger' }: { count: number | string; tone?: 'danger' | 'primary' | 'accent' }) {
-  const bg = tone === 'danger' ? palette.red : tone === 'accent' ? palette.green : palette.navy;
+  const bg = tone === 'danger' ? palette.red : tone === 'accent' ? palette.lime : palette.navy;
   const fg = tone === 'accent' ? palette.navy : palette.white;
   return (
     <View style={[styles.count, { backgroundColor: bg }]}>
@@ -256,7 +256,7 @@ export function NumberBadge({ n, state = 'idle', size: d = 30 }: { n: number | s
   const s = {
     idle: { bg: palette.white, fg: palette.slate, border: palette.dotIdle },
     active: { bg: palette.navy, fg: palette.white },
-    done: { bg: palette.green, fg: palette.navy },
+    done: { bg: palette.lime, fg: palette.navy },
     soft: { bg: palette.blueSoft, fg: palette.navy },
   }[state] as { bg: string; fg: string; border?: string };
   return (
@@ -275,7 +275,7 @@ export function NumberBadge({ n, state = 'idle', size: d = 30 }: { n: number | s
 /* ───────────── Progress ───────────── */
 
 /** Thin bar — upload %, form sections, quiz, match scores. */
-export function ProgressBar({ value, height = 6, color = palette.green, track = palette.line }: { value: number; height?: number; color?: string; track?: string }) {
+export function ProgressBar({ value, height = 6, color = palette.forest, track = palette.line }: { value: number; height?: number; color?: string; track?: string }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
     <View
@@ -306,7 +306,7 @@ export function ProgressSegments({ total, current, showLabel = true }: { total: 
 /** Password strength (M02): 3 bars + label. score 0..3 */
 export function PasswordStrength({ score }: { score: 0 | 1 | 2 | 3 }) {
   const labels = ['', 'Сул', 'Дунд', 'Хүчтэй'];
-  const color = score <= 1 ? palette.red : palette.green;
+  const color = score <= 1 ? palette.red : palette.forest;
   const text = score <= 1 ? palette.redDeep : palette.greenText;
   return (
     <View style={styles.pw}>
@@ -358,7 +358,7 @@ export function Avatar({ initial, group, size: d = 44, ring, bg }: { initial?: s
         borderRadius: d / 2,
         backgroundColor: softBg,
         borderWidth: ring ? 2 : 0,
-        borderColor: palette.green,
+        borderColor: palette.forest,
         alignItems: 'center',
         justifyContent: group ? 'flex-end' : 'center',
         overflow: 'hidden',

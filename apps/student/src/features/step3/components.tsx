@@ -180,7 +180,7 @@ export function UploadTile({ docId, title }: { docId: string; title: string }) {
 
 const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  doneBadge: { width: 30, height: 30, borderRadius: 15, backgroundColor: palette.green, alignItems: 'center', justifyContent: 'center' },
+  doneBadge: { width: 30, height: 30, borderRadius: 15, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center' },
   edit: { height: 36, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: palette.blueSoft, justifyContent: 'center' },
   row: { flexDirection: 'row', gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -194,5 +194,5 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: palette.blueMuted,
   },
-  uploadDone: { borderStyle: 'solid', borderColor: palette.green, backgroundColor: palette.greenWash },
+  uploadDone: { borderStyle: 'solid', borderColor: palette.forest, backgroundColor: palette.greenWash },
 });

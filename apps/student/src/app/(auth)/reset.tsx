@@ -94,7 +94,7 @@ function Steps({ step }: { step: Step }) {
   return (
     <View style={styles.steps} accessibilityLabel={`${step}/3`}>
       {[1, 2, 3].map((i) => (
-        <View key={i} style={[styles.seg, { backgroundColor: i < step ? palette.green : i === step ? palette.navy : palette.line }]} />
+        <View key={i} style={[styles.seg, { backgroundColor: i < step ? palette.forest : i === step ? palette.navy : palette.line }]} />
       ))}
       <Text variant="caption" color="textMuted" style={{ marginLeft: 6 }}>
         {step}/3

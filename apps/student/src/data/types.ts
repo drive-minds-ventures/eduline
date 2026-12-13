@@ -81,7 +81,7 @@ export type AcademyCourse = {
   level: CourseLevel;
   /** "Улаанбаатар · Танхимаар" */
   location: string;
-  /** "Eduline академи · Улаанбаатар, Сүхбаатар дүүрэг" */
+  /** "Eduline сургалтын төв · Улаанбаатар, Сүхбаатар дүүрэг" */
   address: string;
   duration: string;
   start: string;

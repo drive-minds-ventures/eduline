@@ -69,7 +69,7 @@ export function AnnouncementBanner({ post, onPress }: { post: FeedItem; onPress:
       accessibilityLabel={post.title}
       onPress={onPress}
       style={({ pressed }) => [styles.banner, pressed && { opacity: 0.85 }]}>
-      <IconTile icon={Megaphone} size={48} radius={14} bg={palette.green} fg={palette.navy} iconSize={24} />
+      <IconTile icon={Megaphone} size={48} radius={14} bg={palette.lime} fg={palette.navy} iconSize={24} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text variant="kicker" color={palette.greenOnNavy}>
           ЗАРЛАЛ
@@ -208,6 +208,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 12 },
   rowDivider: { borderBottomWidth: 1, borderBottomColor: palette.line },
   li: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  num: { width: 24, height: 24, borderRadius: 12, backgroundColor: palette.green, alignItems: 'center', justifyContent: 'center', marginTop: 0 },
-  bullet: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.green, marginTop: 8, marginHorizontal: 8 },
+  num: { width: 24, height: 24, borderRadius: 12, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center', marginTop: 0 },
+  bullet: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.forest, marginTop: 8, marginHorizontal: 8 },
 });
