@@ -13,9 +13,12 @@
 //   android-icon-monochrome.png  1024, white silhouette (Android 13 themed icons)
 //   splash-icon.png              transparent mark (on white, see app.json)
 //   logo-mark.png                216, transparent mark cropped square: the one in <Logo />
+import { Buffer } from 'node:buffer';
+import { writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32, deflateSync } from 'node:zlib';
 
 const require = createRequire(import.meta.url);
 const Jimp = require('jimp-compact'); // ships with Expo (@expo/image-utils)
@@ -25,6 +28,43 @@ const img = (f) => path.join(app, 'assets/images', f);
 const source = process.argv[2] ? path.resolve(process.argv[2]) : path.join(app, 'assets/brand/logo.png');
 const SIZE = 1024;
 const WHITE = 0xffffffff;
+
+/**
+ * Writes an image as an RGB PNG with no alpha channel (the App Store refuses icons with one). Jimp can't: its
+ * rgba(false) labels the file RGB but still writes four bytes a pixel, which scrambles the picture. Any transparency
+ * is flattened onto white first.
+ */
+async function writeOpaquePng(image, file) {
+  const { width, height, data } = image.bitmap;
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 3 + 1); // each row starts with filter type 0 (none)
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const a = data[i + 3] / 255;
+      for (let c = 0; c < 3; c++) raw[row + 1 + x * 3 + c] = Math.round(data[i + c] * a + 255 * (1 - a));
+    }
+  }
+  const chunk = (type, body) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(body.length);
+    head.write(type, 4, 'ascii');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])));
+    return Buffer.concat([head, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.set([8, 2, 0, 0, 0], 8); // 8-bit, colour type 2 (RGB), no interlace
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw, { level: 9 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  await writeFile(file, png);
+}
 
 const logo = await Jimp.read(source);
 logo.resize(SIZE, SIZE, Jimp.RESIZE_BICUBIC);
@@ -67,11 +107,11 @@ function placed(mark, size, fraction) {
 
 const mark = cutOut(logo);
 
-await new Jimp(SIZE, SIZE, WHITE).composite(logo, 0, 0).rgba(false).writeAsync(img('icon.png'));
+await writeOpaquePng(new Jimp(SIZE, SIZE, WHITE).composite(logo, 0, 0), img('icon.png'));
 
 const foreground = placed(mark, SIZE, 0.6); // the safe zone is the centre 66%: leave the mark a little air
 await foreground.writeAsync(img('android-icon-foreground.png'));
-await new Jimp(SIZE, SIZE, WHITE).rgba(false).writeAsync(img('android-icon-background.png'));
+await writeOpaquePng(new Jimp(SIZE, SIZE, WHITE), img('android-icon-background.png'));
 const mono = foreground.clone();
 mono.scan(0, 0, SIZE, SIZE, (x, y, i) => mono.bitmap.data.fill(255, i, i + 3));
 await mono.writeAsync(img('android-icon-monochrome.png'));
