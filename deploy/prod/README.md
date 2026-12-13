@@ -1,22 +1,23 @@
 # Production server
 
 One server runs the API, Postgres and the student app's web export behind Caddy (`compose.prod.yaml`). Files live in the object storage
-(`S3_*`). The app's landing page (`app.eduline.mn`, `apps/landing-page`) is served from here too; the company website is on
-Bitrix24 Sites (`https://eduline.bitrix24.site`), and `eduline.mn` redirects there. Deploys happen only by hand.
+(`S3_*`). The app's landing page (`app.eduline.mn`, `apps/landing-page`) is served from here too, and so is the company website
+(`eduline.mn`, `apps/website`). Deploys happen only by hand.
 
 | Address | What |
 |---|---|
 | `https://api.eduline.mn` | The API: the mobile app (`EXPO_PUBLIC_API_URL`), Bitrix24's outbound events, `/docs` |
 | `https://staff.eduline.mn` | Staff dashboard (served by the API at `/admin`; staff sign in with Bitrix24) |
 | `https://student.eduline.mn` | The student app in a browser (Expo web export, calls `api.eduline.mn`) |
-| `https://eduline.mn` | Redirects (302) to the company website, `https://eduline.bitrix24.site` (`SITE_DOMAIN`, `SITE_URL`) |
+| `https://eduline.mn` | The company website (`SITE_DOMAIN`). Static files from `apps/website`, mounted into Caddy: a `git pull` publishes a change. Its registration forms stay on Bitrix24 Sites |
 | `https://app.eduline.mn` | The app's landing page, `/privacy` and `/support` (the App Store's privacy and support URLs). Static files from `apps/landing-page`, mounted into Caddy: a `git pull` publishes a change |
 
 ```
 api.eduline.mn     ──┐                         ┌──► backend :8080 ──► db
 staff.eduline.mn   ──┼──► Caddy :80/:443 ──────┤    (/admin on api.* redirects to staff.*)
-student.eduline.mn ──┤    (HTTPS, all four)    └──► the app's web export (static, in the Caddy image)
-app.eduline.mn     ──┘                         └──► apps/landing-page (static, mounted)
+student.eduline.mn ──┤    (HTTPS, all five)    ├──► the app's web export (static, in the Caddy image)
+app.eduline.mn     ──┤                         ├──► apps/landing-page (static, mounted)
+eduline.mn         ──┘                         └──► apps/website (static, mounted)
 ```
 
 Only ports 22, 80 and 443 are open. The API and Postgres have no published ports.
