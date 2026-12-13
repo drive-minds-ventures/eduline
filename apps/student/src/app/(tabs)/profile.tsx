@@ -10,7 +10,8 @@ import { Avatar, Card, ListRow, Screen, Tag, Text } from "@/ui";
 
 /**
  * M45 — Профайл (full version in Phase 7).
- * For now: who is signed in, sign out and account deletion (plus a demo-profile switcher in development).
+ * For now: who is signed in, a demo-profile switcher (for testing; remove before the public release), sign out
+ * and account deletion.
  */
 export default function ProfileScreen() {
   const user = useSession((s) => s.user);
@@ -45,43 +46,37 @@ export default function ProfileScreen() {
         />
       </Card>
 
-      {__DEV__ && (
-        <View style={{ gap: 10 }}>
-          <Text variant="kicker" color="textMuted">
-            Демо профайл солих
-          </Text>
-          <Card padding={0}>
-            {demoAccounts.map((a) => {
-              const current = a.email === user.email;
-              return (
-                <ListRow
-                  key={a.user.id}
-                  icon={Repeat}
-                  title={`${a.label} · ${a.user.firstName}`}
-                  subtitle={groupThemes[a.user.group].description}
-                  right={
-                    current ? (
-                      <Tag label="Одоогийн" tone="primary" />
-                    ) : undefined
-                  }
-                  chevron={!current}
-                  onPress={
-                    current ? undefined : () => void signInDemo(a.user.id)
-                  }
-                  divider
-                />
-              );
-            })}
-            <ListRow
-              icon={Users}
-              title={`${demoGuardian.label} · ${demoGuardian.name}`}
-              subtitle="Хүүхдийнхээ явцыг харах (зөвхөн унших)"
-              onPress={() => void signInDemoGuardian()}
-              divider={false}
-            />
-          </Card>
-        </View>
-      )}
+      <View style={{ gap: 10 }}>
+        <Text variant="kicker" color="textMuted">
+          Демо профайл солих
+        </Text>
+        <Card padding={0}>
+          {demoAccounts.map((a) => {
+            const current = a.email === user.email;
+            return (
+              <ListRow
+                key={a.user.id}
+                icon={Repeat}
+                title={`${a.label} · ${a.user.firstName}`}
+                subtitle={groupThemes[a.user.group].description}
+                right={
+                  current ? <Tag label="Одоогийн" tone="primary" /> : undefined
+                }
+                chevron={!current}
+                onPress={current ? undefined : () => void signInDemo(a.user.id)}
+                divider
+              />
+            );
+          })}
+          <ListRow
+            icon={Users}
+            title={`${demoGuardian.label} · ${demoGuardian.name}`}
+            subtitle="Хүүхдийнхээ явцыг харах (зөвхөн унших)"
+            onPress={() => void signInDemoGuardian()}
+            divider={false}
+          />
+        </Card>
+      </View>
 
       <Card padding={0}>
         <ListRow

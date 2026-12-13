@@ -9,7 +9,7 @@ import { useSession } from '@/state/session';
 import { groupThemes, palette } from '@/theme';
 import { Card, IconTile, ListRow, Screen, Tag, Text } from '@/ui';
 
-/** Parent profile: who is signed in, their children, sign out and account deletion (plus a demo-profile switcher in development). */
+/** Parent profile: who is signed in, their children, a demo-profile switcher (for testing; remove before the public release), sign out and account deletion. */
 export default function GuardianProfileScreen() {
   const guardian = useSession((s) => s.guardian);
   const signInDemo = useSession((s) => s.signInDemo);
@@ -53,33 +53,31 @@ export default function GuardianProfileScreen() {
         </View>
       )}
 
-      {__DEV__ && (
-        <View style={{ gap: 10 }}>
-          <Text variant="kicker" color="textMuted">
-            Демо профайл солих
-          </Text>
-          <Card padding={0}>
-            {demoAccounts.map((a) => (
-              <ListRow
-                key={a.user.id}
-                icon={Repeat}
-                title={`${a.label} · ${a.user.firstName}`}
-                subtitle={groupThemes[a.user.group].description}
-                onPress={() => void signInDemo(a.user.id)}
-              />
-            ))}
+      <View style={{ gap: 10 }}>
+        <Text variant="kicker" color="textMuted">
+          Демо профайл солих
+        </Text>
+        <Card padding={0}>
+          {demoAccounts.map((a) => (
             <ListRow
-              icon={Users}
-              title={`${demoGuardian.label} · ${demoGuardian.name}`}
-              subtitle="Хүүхдийнхээ явцыг харах (зөвхөн унших)"
-              right={isDemo ? <Tag label="Одоогийн" tone="primary" /> : undefined}
-              chevron={!isDemo}
-              onPress={isDemo ? undefined : () => void signInDemoGuardian()}
-              divider={false}
+              key={a.user.id}
+              icon={Repeat}
+              title={`${a.label} · ${a.user.firstName}`}
+              subtitle={groupThemes[a.user.group].description}
+              onPress={() => void signInDemo(a.user.id)}
             />
-          </Card>
-        </View>
-      )}
+          ))}
+          <ListRow
+            icon={Users}
+            title={`${demoGuardian.label} · ${demoGuardian.name}`}
+            subtitle="Хүүхдийнхээ явцыг харах (зөвхөн унших)"
+            right={isDemo ? <Tag label="Одоогийн" tone="primary" /> : undefined}
+            chevron={!isDemo}
+            onPress={isDemo ? undefined : () => void signInDemoGuardian()}
+            divider={false}
+          />
+        </Card>
+      </View>
 
       <Card padding={0}>
         <ListRow icon={LogOut} title="Гарах" destructive chevron={false} onPress={signOut} />
