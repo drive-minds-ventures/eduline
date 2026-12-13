@@ -59,8 +59,9 @@ const courseAccessStateSQL = `
 func (m *Module) queryCourses(ctx context.Context, activeOnly bool, studentID string) ([]TrainingCourse, error) {
 	rows, err := m.d.DB.Query(ctx, `
 		select c.id, c.level_code, c.title, c.level, c.sort_order, c.next_course_id, c.bitrix_option_id,
-		       c.description, c.mode, c.active,
-		       (select count(*) from app.curriculum_steps cs where cs.course_id = c.id) as step_count,
+		       c.description, c.mode, c.active, c.curriculum_version,
+		       (select count(*) from app.curriculum_steps cs
+		        where cs.course_id = c.id and cs.curriculum_version = c.curriculum_version) as step_count,
 		       (select count(*) from app.course_classes cc
 		        where cc.course_id = c.id and cc.deleted_at is null and cc.status = 'open') as open_class_count,
 		       `+courseAccessStateSQL+` as access_state
@@ -77,7 +78,8 @@ func (m *Module) queryCourses(ctx context.Context, activeOnly bool, studentID st
 	for rows.Next() {
 		var it TrainingCourse
 		if err := rows.Scan(&it.ID, &it.LevelCode, &it.Title, &it.Level, &it.SortOrder, &it.NextCourseID,
-			&it.BitrixOptionID, &it.Description, &it.Mode, &it.Active, &it.StepCount, &it.OpenClassCount, &it.AccessState); err != nil {
+			&it.BitrixOptionID, &it.Description, &it.Mode, &it.Active, &it.CurriculumVersion,
+			&it.StepCount, &it.OpenClassCount, &it.AccessState); err != nil {
 			return nil, err
 		}
 		items = append(items, it)
@@ -89,42 +91,27 @@ func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID stri
 	var d TrainingCourseDetail
 	err := m.d.DB.QueryRow(ctx, `
 		select c.id, c.level_code, c.title, c.level, c.sort_order, c.next_course_id, c.description, c.mode,
-		       `+courseAccessStateSQL+` as access_state
+		       c.curriculum_version, `+courseAccessStateSQL+` as access_state
 		from app.courses c
 		where c.id = $1 and c.deleted_at is null and ($3 = false or c.active = true)`, courseID, studentID, activeOnly).
-		Scan(&d.ID, &d.LevelCode, &d.Title, &d.Level, &d.SortOrder, &d.NextCourseID, &d.Description, &d.Mode, &d.AccessState)
+		Scan(&d.ID, &d.LevelCode, &d.Title, &d.Level, &d.SortOrder, &d.NextCourseID, &d.Description, &d.Mode,
+			&d.CurriculumVersion, &d.AccessState)
 	if err != nil {
 		return d, err
 	}
 
-	stepRows, err := m.d.DB.Query(ctx, `
-		select id, step_order, title, description
-		from app.curriculum_steps
-		where course_id = $1
-		order by step_order asc`, courseID)
+	steps, err := queryStepsForVersion(ctx, m.d.DB, courseID, d.CurriculumVersion)
 	if err != nil {
 		return d, err
 	}
-	defer stepRows.Close()
-
-	d.Steps = []CurriculumStep{}
-	for stepRows.Next() {
-		var s CurriculumStep
-		if err := stepRows.Scan(&s.ID, &s.StepOrder, &s.Title, &s.Description); err != nil {
-			return d, err
-		}
-		d.Steps = append(d.Steps, s)
-	}
-	if err := stepRows.Err(); err != nil {
-		return d, err
-	}
+	d.Steps = steps
 
 	classRows, err := m.d.DB.Query(ctx, `
 		select cc.id, cc.course_id, cc.name, to_char(cc.starts_on, 'YYYY-MM-DD'),
 		       cc.schedule, st.id, st.code, st.label, st.coming_soon, cc.seats,
 		       (select count(*) from app.enrollments e
 		        where e.class_id = cc.id and e.status in ('pending', 'active')) as seats_taken,
-		       cc.status, cc.teacher_id, t.full_name,
+		       cc.status, cc.curriculum_version, cc.teacher_id, t.full_name,
 		       (select e.status from app.enrollments e
 		        where e.class_id = cc.id and e.student_id = nullif($2, '')::uuid) as enrollment_status
 		from app.course_classes cc
@@ -144,7 +131,7 @@ func (m *Module) queryCourseDetail(ctx context.Context, courseID, studentID stri
 		var stSoon *bool
 		if err := classRows.Scan(&cl.ID, &cl.CourseID, &cl.Name, &cl.StartsOn, &cl.Schedule,
 			&stID, &stCode, &stLabel, &stSoon, &cl.Seats,
-			&cl.SeatsTaken, &cl.Status, &cl.TeacherID, &cl.TeacherName, &cl.EnrollmentStatus); err != nil {
+			&cl.SeatsTaken, &cl.Status, &cl.CurriculumVersion, &cl.TeacherID, &cl.TeacherName, &cl.EnrollmentStatus); err != nil {
 			return d, err
 		}
 		if cl.Schedule == nil {
@@ -391,15 +378,39 @@ func (m *Module) queryUpcomingSessions(ctx context.Context, studentID string, li
 }
 
 func (m *Module) queryStudentProgress(ctx context.Context, studentID string) ([]CourseProgress, error) {
+	// Resolve each course's authoritative cohort (active -> paused -> completed -> failed) so ongoing students
+	// always see the curriculum version pinned to their class rather than later template edits.
 	rows, err := m.d.DB.Query(ctx, `
-		select sp.course_id, c.title, c.level_code, sp.status,
-		       sp.last_completed_step_id, coalesce(ls.step_order, 0), sp.updated_at
-		from app.student_progress sp
-		join app.courses c on c.id = sp.course_id and c.deleted_at is null
-		left join app.curriculum_steps ls on ls.id = sp.last_completed_step_id
-		where sp.student_id = $1
-		order by case sp.status when 'in_progress' then 0 when 'not_started' then 1 when 'completed' then 2 else 3 end,
-		         c.sort_order desc, sp.updated_at desc`, studentID)
+		with best_enroll as (
+			select distinct on (cc.course_id)
+			       cc.course_id, cc.curriculum_version, e.last_completed_step_id
+			from app.enrollments e
+			join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+			where e.student_id = $1 and e.status in ('active', 'paused', 'completed', 'failed')
+			order by cc.course_id,
+			         case e.status when 'active' then 0 when 'paused' then 1 when 'completed' then 2 else 3 end,
+			         e.updated_at desc, e.created_at desc
+		),
+		resolved as (
+			select sp.course_id, c.title, c.level_code, sp.status, sp.updated_at, c.sort_order,
+			       coalesce(be.curriculum_version, sps.curriculum_version, c.curriculum_version) as resolved_version,
+			       coalesce(
+			         be.last_completed_step_id,
+			         case when sps.curriculum_version = coalesce(be.curriculum_version, sps.curriculum_version, c.curriculum_version)
+			              then sp.last_completed_step_id end
+			       ) as effective_step_id
+			from app.student_progress sp
+			join app.courses c on c.id = sp.course_id and c.deleted_at is null
+			left join best_enroll be on be.course_id = sp.course_id
+			left join app.curriculum_steps sps on sps.id = sp.last_completed_step_id
+			where sp.student_id = $1
+		)
+		select r.course_id, r.title, r.level_code, r.status,
+		       r.effective_step_id, coalesce(ls.step_order, 0), r.resolved_version, r.updated_at
+		from resolved r
+		left join app.curriculum_steps ls on ls.id = r.effective_step_id
+		order by case r.status when 'in_progress' then 0 when 'not_started' then 1 when 'completed' then 2 else 3 end,
+		         r.sort_order desc, r.updated_at desc`, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -408,18 +419,21 @@ func (m *Module) queryStudentProgress(ctx context.Context, studentID string) ([]
 	type rowMeta struct {
 		progress       CourseProgress
 		completedOrder int
+		version        int
 	}
 	var metas []rowMeta
 	var courseIDs []string
+	var versions []int
 	for rows.Next() {
 		var rm rowMeta
 		if err := rows.Scan(&rm.progress.CourseID, &rm.progress.CourseTitle, &rm.progress.LevelCode,
-			&rm.progress.Status, &rm.progress.LastCompletedStepID, &rm.completedOrder, &rm.progress.UpdatedAt); err != nil {
+			&rm.progress.Status, &rm.progress.LastCompletedStepID, &rm.completedOrder, &rm.version, &rm.progress.UpdatedAt); err != nil {
 			return nil, err
 		}
 		rm.progress.Steps = []CurriculumStep{}
 		metas = append(metas, rm)
 		courseIDs = append(courseIDs, rm.progress.CourseID)
+		versions = append(versions, rm.version)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -429,10 +443,11 @@ func (m *Module) queryStudentProgress(ctx context.Context, studentID string) ([]
 	}
 
 	stepRows, err := m.d.DB.Query(ctx, `
-		select course_id, id, step_order, title, description
-		from app.curriculum_steps
-		where course_id = any($1::uuid[])
-		order by course_id, step_order asc`, courseIDs)
+		select cs.course_id, cs.id, cs.step_order, cs.title, cs.description
+		from app.curriculum_steps cs
+		join unnest($1::uuid[], $2::int[]) as v(course_id, curriculum_version)
+		  on cs.course_id = v.course_id and cs.curriculum_version = v.curriculum_version
+		order by cs.course_id, cs.step_order asc`, courseIDs, versions)
 	if err != nil {
 		return nil, err
 	}
@@ -646,6 +661,7 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 		on conflict (class_id, student_id) do update
 		  set status = 'pending',
 		      note = excluded.note,
+		      last_completed_step_id = null,
 		      exam_result = null,
 		      exam_graded_at = null,
 		      exam_graded_by = null,

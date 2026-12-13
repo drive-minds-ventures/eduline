@@ -361,14 +361,15 @@ func (m *Module) queryCourseByID(ctx context.Context, courseID string) (Training
 	var it TrainingCourse
 	err := m.d.DB.QueryRow(ctx, `
 		select c.id, c.level_code, c.title, c.level, c.sort_order, c.next_course_id, c.bitrix_option_id,
-		       c.description, c.mode, c.active,
-		       (select count(*) from app.curriculum_steps cs where cs.course_id = c.id) as step_count,
+		       c.description, c.mode, c.active, c.curriculum_version,
+		       (select count(*) from app.curriculum_steps cs
+		        where cs.course_id = c.id and cs.curriculum_version = c.curriculum_version) as step_count,
 		       (select count(*) from app.course_classes cc
 		        where cc.course_id = c.id and cc.deleted_at is null and cc.status = 'open') as open_class_count
 		from app.courses c
 		where c.id = $1 and c.deleted_at is null`, courseID).
 		Scan(&it.ID, &it.LevelCode, &it.Title, &it.Level, &it.SortOrder, &it.NextCourseID,
-			&it.BitrixOptionID, &it.Description, &it.Mode, &it.Active, &it.StepCount, &it.OpenClassCount)
+			&it.BitrixOptionID, &it.Description, &it.Mode, &it.Active, &it.CurriculumVersion, &it.StepCount, &it.OpenClassCount)
 	return it, err
 }
 
@@ -589,21 +590,23 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck
 
-	var exists bool
-	if err := tx.QueryRow(r.Context(), `
-		select exists (select 1 from app.courses where id = $1 and deleted_at is null)`, courseID).Scan(&exists); err != nil {
-		return err
-	}
-	if !exists {
+	// Pin the new class instance to the course template's current curriculum_version.
+	var curriculumVersion int
+	err = tx.QueryRow(r.Context(), `
+		select curriculum_version from app.courses where id = $1 and deleted_at is null for share`, courseID).Scan(&curriculumVersion)
+	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
 	}
 
 	var classID string
 	err = tx.QueryRow(r.Context(), `
-		insert into app.course_classes (course_id, schedule_type_id, teacher_id, name, starts_on, schedule, seats, status)
-		values ($1, $2, $3, $4, $5::date, $6::jsonb, $7, $8)
+		insert into app.course_classes (course_id, schedule_type_id, teacher_id, name, starts_on, schedule, seats, status, curriculum_version)
+		values ($1, $2, $3, $4, $5::date, $6::jsonb, $7, $8, $9)
 		returning id`,
-		courseID, schedTypeID, teacherID, in.Name, startsOn, string(schedJSON), in.Seats, in.Status).Scan(&classID)
+		courseID, schedTypeID, teacherID, in.Name, startsOn, string(schedJSON), in.Seats, in.Status, curriculumVersion).Scan(&classID)
 	if err != nil {
 		if isPGCode(err, "23503") {
 			return httpx.BadRequest("scheduleTypeId or teacherId does not exist")
@@ -611,14 +614,15 @@ func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	if err := audit.Log(r.Context(), tx, p.AccountID, "training.class.create", "training:class:"+classID, map[string]any{
-		"courseId":       courseID,
-		"name":           in.Name,
-		"scheduleTypeId": schedTypeID,
-		"teacherId":      teacherID,
-		"startsOn":       startsOn,
-		"schedule":       in.Schedule,
-		"seats":          in.Seats,
-		"status":         in.Status,
+		"courseId":          courseID,
+		"name":              in.Name,
+		"scheduleTypeId":    schedTypeID,
+		"teacherId":         teacherID,
+		"startsOn":          startsOn,
+		"schedule":          in.Schedule,
+		"seats":             in.Seats,
+		"status":            in.Status,
+		"curriculumVersion": curriculumVersion,
 	}); err != nil {
 		return err
 	}
@@ -757,13 +761,13 @@ func (m *Module) queryClassByID(ctx context.Context, classID string) (TrainingCl
 		       cc.schedule, st.id, st.code, st.label, st.coming_soon, cc.seats,
 		       (select count(*) from app.enrollments e
 		        where e.class_id = cc.id and e.status in ('pending', 'active')) as seats_taken,
-		       cc.status, cc.teacher_id, t.full_name
+		       cc.status, cc.curriculum_version, cc.teacher_id, t.full_name
 		from app.course_classes cc
 		left join app.training_schedule_types st on st.id = cc.schedule_type_id and st.deleted_at is null
 		left join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null
 		where cc.id = $1 and cc.deleted_at is null`, classID).
 		Scan(&cl.ID, &cl.CourseID, &cl.Name, &cl.StartsOn, &cl.Schedule,
-			&stID, &stCode, &stLabel, &stSoon, &cl.Seats, &cl.SeatsTaken, &cl.Status, &cl.TeacherID, &cl.TeacherName)
+			&stID, &stCode, &stLabel, &stSoon, &cl.Seats, &cl.SeatsTaken, &cl.Status, &cl.CurriculumVersion, &cl.TeacherID, &cl.TeacherName)
 	if cl.Schedule == nil {
 		cl.Schedule = map[string]any{}
 	}
@@ -789,11 +793,10 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 
 	rows, err := m.d.DB.Query(r.Context(), `
 		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, sp.last_completed_step_id, e.paid_at, e.contract_signed_at, e.created_at
+		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, e.created_at
 		from app.enrollments e
 		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 		join app.students s on s.account_id = e.student_id
-		left join app.student_progress sp on sp.student_id = e.student_id and sp.course_id = cc.course_id
 		where e.class_id = $1
 		order by case e.status
 		           when 'active' then 0
@@ -878,19 +881,38 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck
 
+	// Consistent global lock hierarchy: students -> course_classes -> enrollments.
+	var studentLocked bool
+	if err := tx.QueryRow(r.Context(), `
+		select true from app.students where account_id = $1 for update`, studentID).Scan(&studentLocked); err != nil && !db.IsNoRows(err) {
+		return err
+	}
+
 	var (
-		curStatus    string
-		courseID     string
-		nextCourseID *string
-		seats        *int
+		curStatus         string
+		curStepID         *string
+		courseID          string
+		curriculumVersion int
+		nextCourseID      *string
+		seats             *int
 	)
 	err = tx.QueryRow(r.Context(), `
-		select e.status, cc.course_id, c.next_course_id, cc.seats
-		from app.enrollments e
-		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+		select cc.course_id, cc.curriculum_version, c.next_course_id, cc.seats
+		from app.course_classes cc
 		join app.courses c on c.id = cc.course_id
-		where e.class_id = $1 and e.student_id = $2
-		for update of e, cc`, classID, studentID).Scan(&curStatus, &courseID, &nextCourseID, &seats)
+		where cc.id = $1 and cc.deleted_at is null
+		for update of cc`, classID).Scan(&courseID, &curriculumVersion, &nextCourseID, &seats)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	err = tx.QueryRow(r.Context(), `
+		select status, last_completed_step_id
+		from app.enrollments
+		where class_id = $1 and student_id = $2
+		for update`, classID, studentID).Scan(&curStatus, &curStepID)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -909,24 +931,28 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 			return httpx.NewError(http.StatusConflict, "enrollment_not_active", "only active enrollments can be graded")
 		}
 		if *in.ExamResult == "passed" {
+			var finalStepID *string
+			if err := tx.QueryRow(r.Context(), `
+				select id from app.curriculum_steps
+				where course_id = $1 and curriculum_version = $2
+				order by step_order desc limit 1`, courseID, curriculumVersion).Scan(&finalStepID); err != nil && !db.IsNoRows(err) {
+				return err
+			}
 			if _, err := tx.Exec(r.Context(), `
 				update app.enrollments
 				set status = 'completed', exam_result = 'passed', exam_graded_at = now(), exam_graded_by = $3,
-				    note = coalesce($4, note)
-				where class_id = $1 and student_id = $2`, classID, studentID, p.AccountID, noteArg); err != nil {
+				    last_completed_step_id = coalesce($4, last_completed_step_id),
+				    note = coalesce($5, note)
+				where class_id = $1 and student_id = $2`, classID, studentID, p.AccountID, finalStepID, noteArg); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(r.Context(), `
 				insert into app.student_progress (student_id, course_id, last_completed_step_id, status, updated_by)
-				values (
-					$1, $2,
-					(select id from app.curriculum_steps where course_id = $2 order by step_order desc limit 1),
-					'completed', $3
-				)
+				values ($1, $2, $3, 'completed', $4)
 				on conflict (student_id, course_id) do update
 				  set last_completed_step_id = coalesce(excluded.last_completed_step_id, app.student_progress.last_completed_step_id),
 				      status = 'completed',
-				      updated_by = excluded.updated_by`, studentID, courseID, p.AccountID); err != nil {
+				      updated_by = excluded.updated_by`, studentID, courseID, finalStepID, p.AccountID); err != nil {
 				return err
 			}
 			// Unlock next level dynamically without auto-enrolling (student chooses to pay & sign next contract).
@@ -1004,27 +1030,20 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		}
 		if newStatus == "active" {
 			if _, err := tx.Exec(r.Context(), `
-				insert into app.student_progress (student_id, course_id, status, updated_by)
-				values ($1, $2, 'in_progress', $3)
+				insert into app.student_progress (student_id, course_id, last_completed_step_id, status, updated_by)
+				values ($1, $2, $3, 'in_progress', $4)
 				on conflict (student_id, course_id) do update
-				  set status = case when app.student_progress.status = 'completed' then 'completed' else 'in_progress' end,
-				      updated_by = excluded.updated_by`, studentID, courseID, p.AccountID); err != nil {
+				  set last_completed_step_id = case when app.student_progress.status = 'completed'
+				                                    then app.student_progress.last_completed_step_id
+				                                    else excluded.last_completed_step_id end,
+				      status = case when app.student_progress.status = 'completed' then 'completed' else 'in_progress' end,
+				      updated_by = excluded.updated_by`, studentID, courseID, curStepID, p.AccountID); err != nil {
 				return err
 			}
 		}
 	}
 
-	var out TrainingEnrollmentItem
-	err = tx.QueryRow(r.Context(), `
-		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, sp.last_completed_step_id, e.paid_at, e.contract_signed_at, e.created_at
-		from app.enrollments e
-		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
-		join app.students s on s.account_id = e.student_id
-		left join app.student_progress sp on sp.student_id = e.student_id and sp.course_id = cc.course_id
-		where e.class_id = $1 and e.student_id = $2`, classID, studentID).
-		Scan(&out.AccountID, &out.FullName, &out.BitrixContactID, &out.Status,
-			&out.ExamResult, &out.LastCompletedStepID, &out.PaidAt, &out.ContractSignedAt, &out.EnrolledAt)
+	out, err := queryEnrollmentItem(r.Context(), tx, classID, studentID)
 	if err != nil {
 		return err
 	}
@@ -1074,25 +1093,9 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return err
 	}
-	var raw map[string]json.RawMessage
-	if err := httpx.Decode(r, &raw); err != nil {
+	stepID, err := decodeStepIDBody(r)
+	if err != nil {
 		return err
-	}
-	stepRaw, hasKey := raw["lastCompletedStepId"]
-	if !hasKey || len(raw) != 1 {
-		return httpx.BadRequest("lastCompletedStepId is required (uuid or null)")
-	}
-	var stepID *string
-	if strings.TrimSpace(string(stepRaw)) != "null" {
-		var s string
-		if err := json.Unmarshal(stepRaw, &s); err != nil {
-			return httpx.BadRequest("lastCompletedStepId must be a uuid or null")
-		}
-		s = strings.TrimSpace(s)
-		if _, err := uuid.Parse(s); err != nil {
-			return httpx.BadRequest("lastCompletedStepId must be a valid uuid or null")
-		}
-		stepID = &s
 	}
 
 	tx, err := m.d.DB.Begin(r.Context())
@@ -1102,15 +1105,17 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 	defer tx.Rollback(r.Context()) //nolint:errcheck
 
 	var (
-		courseID   string
-		enrollStat string
+		courseID          string
+		curriculumVersion int
+		enrollStat        string
+		beforeStepID      *string
 	)
 	err = tx.QueryRow(r.Context(), `
-		select cc.course_id, e.status
+		select cc.course_id, cc.curriculum_version, e.status, e.last_completed_step_id
 		from app.enrollments e
 		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 		where e.class_id = $1 and e.student_id = $2
-		for update of e`, classID, studentID).Scan(&courseID, &enrollStat)
+		for update of e`, classID, studentID).Scan(&courseID, &curriculumVersion, &enrollStat, &beforeStepID)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -1124,19 +1129,20 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 	if stepID != nil {
 		var stepOK bool
 		if err := tx.QueryRow(r.Context(), `
-			select exists (select 1 from app.curriculum_steps where id = $1 and course_id = $2)`,
-			*stepID, courseID).Scan(&stepOK); err != nil {
+			select exists (
+				select 1 from app.curriculum_steps
+				where id = $1 and course_id = $2 and curriculum_version = $3
+			)`, *stepID, courseID, curriculumVersion).Scan(&stepOK); err != nil {
 			return err
 		}
 		if !stepOK {
-			return httpx.BadRequest("lastCompletedStepId does not belong to this class's course")
+			return httpx.BadRequest("lastCompletedStepId does not belong to this class's curriculum version")
 		}
 	}
 
-	var beforeStepID *string
-	if err := tx.QueryRow(r.Context(), `
-		select last_completed_step_id from app.student_progress where student_id = $1 and course_id = $2`,
-		studentID, courseID).Scan(&beforeStepID); err != nil && !db.IsNoRows(err) {
+	if _, err := tx.Exec(r.Context(), `
+		update app.enrollments set last_completed_step_id = $3 where class_id = $1 and student_id = $2`,
+		classID, studentID, stepID); err != nil {
 		return err
 	}
 
@@ -1144,17 +1150,33 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 	if stepID != nil {
 		nextStatus = "in_progress"
 	}
-	var outStatus string
+
+	// Only sync app.student_progress when the student does not have a different active cohort in this course,
+	// and never downgrade an already-completed course record.
+	var hasOtherActiveSameCourse bool
 	if err := tx.QueryRow(r.Context(), `
-		insert into app.student_progress (student_id, course_id, last_completed_step_id, status, updated_by)
-		values ($1, $2, $3, $4, $5)
-		on conflict (student_id, course_id) do update
-		  set last_completed_step_id = excluded.last_completed_step_id,
-		      status = excluded.status,
-		      updated_by = excluded.updated_by
-		returning status`,
-		studentID, courseID, stepID, nextStatus, p.AccountID).Scan(&outStatus); err != nil {
+		select exists (
+			select 1 from app.enrollments e
+			join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+			where e.student_id = $1 and cc.course_id = $2 and e.class_id <> $3 and e.status = 'active'
+		)`, studentID, courseID, classID).Scan(&hasOtherActiveSameCourse); err != nil {
 		return err
+	}
+	outStatus := nextStatus
+	if !hasOtherActiveSameCourse {
+		if err := tx.QueryRow(r.Context(), `
+			insert into app.student_progress (student_id, course_id, last_completed_step_id, status, updated_by)
+			values ($1, $2, $3, $4, $5)
+			on conflict (student_id, course_id) do update
+			  set last_completed_step_id = case when app.student_progress.status = 'completed'
+			                                    then app.student_progress.last_completed_step_id
+			                                    else excluded.last_completed_step_id end,
+			      status = case when app.student_progress.status = 'completed' then 'completed' else excluded.status end,
+			      updated_by = excluded.updated_by
+			returning status`,
+			studentID, courseID, stepID, nextStatus, p.AccountID).Scan(&outStatus); err != nil {
+			return err
+		}
 	}
 	if err := audit.Log(r.Context(), tx, p.AccountID, "training.progress.update", "training:progress:"+classID+":"+studentID, map[string]any{
 		"classId":                   classID,

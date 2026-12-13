@@ -9746,6 +9746,150 @@ export interface paths {
         };
         trace?: never;
     };
+    "/admin/v1/training/courses/{id}/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace a course template's curriculum steps by creating a new immutable version (ongoing classes stay pinned to their original version) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        steps: {
+                            title: string;
+                            description?: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated template curriculum version */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CourseStepsResult"];
+                    };
+                };
+                /** @description invalid steps */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Course not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Flat list of all non-deleted training class instances across courses (filterable by courseId, status, teacherId) */
+        get: {
+            parameters: {
+                query?: {
+                    courseId?: string;
+                    status?: "open" | "full" | "in_progress" | "completed" | "cancelled";
+                    teacherId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Classes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AdminTrainingClass"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Searchable active student picker for direct staff enrollment */
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                    courseId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["TrainingStudentOption"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/training/schedule-types": {
         parameters: {
             query?: never;
@@ -9990,7 +10134,36 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Single class detail with its pinned curriculum version steps */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Class detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTrainingClassDetail"];
+                    };
+                };
+                /** @description Class not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         delete?: never;
@@ -10043,6 +10216,278 @@ export interface paths {
         };
         trace?: never;
     };
+    "/admin/v1/training/classes/{id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List scheduled and past sessions for a class */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sessions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ClassSessionItem"][];
+                        };
+                    };
+                };
+                /** @description Class not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Create a single class session */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** Format: date-time */
+                        startsAt: string;
+                        /** Format: date-time */
+                        endsAt: string;
+                        locationOrLink?: string;
+                        /** Format: uuid */
+                        teacherId?: string;
+                        /** @enum {string} */
+                        status?: "scheduled" | "in_progress" | "completed" | "cancelled";
+                    };
+                };
+            };
+            responses: {
+                /** @description Created session */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassSessionItem"];
+                    };
+                };
+                /** @description invalid time range */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Class not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/classes/{id}/sessions/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate recurring class sessions in Asia/Ulaanbaatar (UTC+8), skipping existing duplicates */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        startDate: string;
+                        weekdays: number[];
+                        /** @example 18:30 */
+                        startTime: string;
+                        /** @example 20:30 */
+                        endTime: string;
+                        count: number;
+                        locationOrLink?: string;
+                        titlePrefix?: string;
+                        /** Format: uuid */
+                        teacherId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Generated sessions */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["ClassSessionItem"][];
+                            created: number;
+                            skipped: number;
+                        };
+                    };
+                };
+                /** @description invalid schedule inputs */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Class not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a class session with zero attendance records (returns 409 if attendance exists) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Session not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description session_has_attendance */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Update a class session (title, time, room/link, teacher, or status) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** Format: date-time */
+                        startsAt?: string;
+                        /** Format: date-time */
+                        endsAt?: string;
+                        locationOrLink?: string;
+                        /** Format: uuid */
+                        teacherId?: string;
+                        /** @enum {string} */
+                        status?: "scheduled" | "in_progress" | "completed" | "cancelled";
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated session */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassSessionItem"];
+                    };
+                };
+                /** @description invalid time range */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Session not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/v1/training/classes/{id}/enrollments": {
         parameters: {
             query?: never;
@@ -10083,11 +10528,191 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Directly enroll an eligible student into a class */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        studentId: string;
+                        /** @enum {string} */
+                        status?: "active" | "pending";
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Enrolled */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingEnrollmentItem"];
+                    };
+                };
+                /** @description assessment_required / level_not_eligible */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Class or student not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description class_full / already_enrolled / active_enrollment_exists */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/classes/{id}/enrollments/{studentId}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer an active or paused student to another class of the same course level (preserving progress across curriculum versions) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        targetClassId: string;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Target enrollment */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingEnrollmentItem"];
+                    };
+                };
+                /** @description cross_course_transfer */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Enrollment or class not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description class_full / enrollment_not_active / already_enrolled */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/classes/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Bulk-update lastCompletedStepId for all active students in a class (pinned to the class's curriculum version) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        lastCompletedStepId: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Bulk progress updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BulkProgressResult"];
+                    };
+                };
+                /** @description invalid step */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Class not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/v1/training/classes/{id}/enrollments/{studentId}": {
@@ -11454,6 +12079,7 @@ export interface components {
             /** @enum {string|null} */
             mode: "online" | "offline" | "hybrid" | null;
             active: boolean;
+            curriculumVersion: number;
             stepCount: number;
             openClassCount: number;
             /** @enum {string|null} */
@@ -11483,11 +12109,67 @@ export interface components {
             seatsTaken: number;
             /** @enum {string} */
             status: "open" | "full" | "in_progress" | "completed" | "cancelled";
+            curriculumVersion: number;
             /** Format: uuid */
             teacherId: string | null;
             teacherName: string | null;
             /** @enum {string|null} */
             enrollmentStatus: "pending" | "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled" | null;
+        };
+        AdminTrainingClass: components["schemas"]["TrainingClass"] & {
+            courseTitle: string;
+            levelCode: string | null;
+            sessionCount: number;
+            upcomingSessionCount: number;
+        };
+        AdminTrainingClassDetail: components["schemas"]["AdminTrainingClass"] & {
+            steps: components["schemas"]["CurriculumStep"][];
+        };
+        ClassSessionItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            classId: string;
+            /** Format: uuid */
+            teacherId: string;
+            teacherName: string;
+            title: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            locationOrLink: string;
+            /** @enum {string} */
+            status: "scheduled" | "in_progress" | "completed" | "cancelled";
+            attendanceCount: number;
+        };
+        TrainingStudentOption: {
+            /** Format: uuid */
+            accountId: string;
+            fullName: string;
+            phone: string | null;
+            /** @enum {string} */
+            trainingStatus: "active" | "paused" | "completed" | "withdrawn";
+            /** Format: uuid */
+            eligibleCourseId: string | null;
+            eligibleLevelCode: string | null;
+            /** Format: uuid */
+            activeClassId: string | null;
+            activeClassName: string | null;
+            eligibleForCourse: boolean;
+        };
+        CourseStepsResult: {
+            /** Format: uuid */
+            courseId: string;
+            curriculumVersion: number;
+            steps: components["schemas"]["CurriculumStep"][];
+        };
+        BulkProgressResult: {
+            /** Format: uuid */
+            classId: string;
+            /** Format: uuid */
+            lastCompletedStepId: string | null;
+            updatedCount: number;
         };
         TrainingTeacher: {
             /** Format: uuid */
@@ -11508,6 +12190,7 @@ export interface components {
             description: string;
             /** @enum {string|null} */
             mode: "online" | "offline" | "hybrid" | null;
+            curriculumVersion: number;
             /** @enum {string|null} */
             accessState: "completed" | "enrolled" | "eligible" | "locked" | null;
             steps: components["schemas"]["CurriculumStep"][];

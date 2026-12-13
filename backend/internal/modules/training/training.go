@@ -68,8 +68,12 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Use(requireTrainingAccess(staffAccess.canView))
 			r.Get("/courses", httpx.H(m.adminListCourses))
 			r.Get("/courses/{id}", httpx.H(m.adminGetCourse))
+			r.Get("/classes", httpx.H(m.adminListClasses))
+			r.Get("/classes/{id}", httpx.H(m.adminGetClass))
+			r.Get("/classes/{id}/sessions", httpx.H(m.adminListClassSessions))
 			r.Get("/schedule-types", httpx.H(m.adminListScheduleTypes))
 			r.Get("/teachers", httpx.H(m.adminListTeachers))
+			r.Get("/students", httpx.H(m.adminListTrainingStudents))
 			r.Get("/classes/{id}/enrollments", httpx.H(m.adminListClassEnrollments))
 			r.Get("/classes/{id}/attendance", httpx.H(m.adminGetClassAttendance))
 			r.Get("/classes/{id}/fees", httpx.NotImplemented("Tushig"))
@@ -80,9 +84,16 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
 			r.Use(requireTrainingAccess(staffAccess.canOperate))
+			r.Post("/classes/{id}/enrollments", httpx.H(m.adminEnrollStudent))
 			r.Patch("/classes/{id}/enrollments/{studentId}", httpx.H(m.adminPatchEnrollment))
+			r.Post("/classes/{id}/enrollments/{studentId}/transfer", httpx.H(m.adminTransferEnrollment))
 			r.Put("/classes/{id}/attendance", httpx.H(m.adminPutClassAttendance))
+			r.Patch("/classes/{id}/progress", httpx.H(m.adminBulkPatchClassProgress))
 			r.Patch("/classes/{id}/students/{studentId}/progress", httpx.H(m.adminPatchStudentProgress))
+			r.Post("/classes/{id}/sessions", httpx.H(m.adminCreateClassSession))
+			r.Post("/classes/{id}/sessions/generate", httpx.H(m.adminGenerateClassSessions))
+			r.Patch("/sessions/{id}", httpx.H(m.adminPatchSession))
+			r.Delete("/sessions/{id}", httpx.H(m.adminDeleteSession))
 			r.Patch("/assessments/{id}", httpx.H(m.adminPatchAssessment))
 		})
 
@@ -92,6 +103,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Use(requireTrainingAccess(staffAccess.canManageCatalog))
 			r.Post("/courses", httpx.H(m.adminCreateCourse))
 			r.Patch("/courses/{id}", httpx.H(m.adminPatchCourse))
+			r.Put("/courses/{id}/steps", httpx.H(m.adminPutCourseSteps))
 			r.Post("/schedule-types", httpx.H(m.adminCreateScheduleType))
 			r.Patch("/schedule-types/{id}", httpx.H(m.adminPatchScheduleType))
 			r.Post("/courses/{id}/classes", httpx.H(m.adminCreateClass))
@@ -121,19 +133,20 @@ type ScheduleTypeRef struct {
 }
 
 type TrainingCourse struct {
-	ID             string  `json:"id"`
-	LevelCode      *string `json:"levelCode"`
-	Title          string  `json:"title"`
-	Level          *int    `json:"level"`
-	SortOrder      int     `json:"sortOrder"`
-	NextCourseID   *string `json:"nextCourseId"`
-	BitrixOptionID *int64  `json:"bitrixOptionId,omitempty"`
-	Description    string  `json:"description"`
-	Mode           *string `json:"mode"`
-	Active         bool    `json:"active"`
-	StepCount      int     `json:"stepCount"`
-	OpenClassCount int     `json:"openClassCount"`
-	AccessState    *string `json:"accessState"`
+	ID                string  `json:"id"`
+	LevelCode         *string `json:"levelCode"`
+	Title             string  `json:"title"`
+	Level             *int    `json:"level"`
+	SortOrder         int     `json:"sortOrder"`
+	NextCourseID      *string `json:"nextCourseId"`
+	BitrixOptionID    *int64  `json:"bitrixOptionId,omitempty"`
+	Description       string  `json:"description"`
+	Mode              *string `json:"mode"`
+	Active            bool    `json:"active"`
+	CurriculumVersion int     `json:"curriculumVersion"`
+	StepCount         int     `json:"stepCount"`
+	OpenClassCount    int     `json:"openClassCount"`
+	AccessState       *string `json:"accessState"`
 }
 
 type CurriculumStep struct {
@@ -145,18 +158,69 @@ type CurriculumStep struct {
 }
 
 type TrainingClass struct {
-	ID               string           `json:"id"`
-	CourseID         string           `json:"courseId"`
-	Name             string           `json:"name"`
-	StartsOn         *string          `json:"startsOn"`
-	Schedule         map[string]any   `json:"schedule"`
-	ScheduleType     *ScheduleTypeRef `json:"scheduleType"`
-	Seats            *int             `json:"seats"`
-	SeatsTaken       int              `json:"seatsTaken"`
-	Status           string           `json:"status"`
-	TeacherID        *string          `json:"teacherId"`
-	TeacherName      *string          `json:"teacherName"`
-	EnrollmentStatus *string          `json:"enrollmentStatus"`
+	ID                string           `json:"id"`
+	CourseID          string           `json:"courseId"`
+	Name              string           `json:"name"`
+	StartsOn          *string          `json:"startsOn"`
+	Schedule          map[string]any   `json:"schedule"`
+	ScheduleType      *ScheduleTypeRef `json:"scheduleType"`
+	Seats             *int             `json:"seats"`
+	SeatsTaken        int              `json:"seatsTaken"`
+	Status            string           `json:"status"`
+	CurriculumVersion int              `json:"curriculumVersion"`
+	TeacherID         *string          `json:"teacherId"`
+	TeacherName       *string          `json:"teacherName"`
+	EnrollmentStatus  *string          `json:"enrollmentStatus"`
+}
+
+type AdminTrainingClass struct {
+	TrainingClass
+	CourseTitle          string  `json:"courseTitle"`
+	LevelCode            *string `json:"levelCode"`
+	SessionCount         int     `json:"sessionCount"`
+	UpcomingSessionCount int     `json:"upcomingSessionCount"`
+}
+
+type AdminTrainingClassDetail struct {
+	AdminTrainingClass
+	Steps []CurriculumStep `json:"steps"`
+}
+
+type ClassSessionItem struct {
+	ID              string    `json:"id"`
+	ClassID         string    `json:"classId"`
+	TeacherID       string    `json:"teacherId"`
+	TeacherName     string    `json:"teacherName"`
+	Title           string    `json:"title"`
+	StartsAt        time.Time `json:"startsAt"`
+	EndsAt          time.Time `json:"endsAt"`
+	LocationOrLink  string    `json:"locationOrLink"`
+	Status          string    `json:"status"`
+	AttendanceCount int       `json:"attendanceCount"`
+}
+
+type TrainingStudentOption struct {
+	AccountID         string  `json:"accountId"`
+	FullName          string  `json:"fullName"`
+	Phone             *string `json:"phone"`
+	TrainingStatus    string  `json:"trainingStatus"`
+	EligibleCourseID  *string `json:"eligibleCourseId"`
+	EligibleLevelCode *string `json:"eligibleLevelCode"`
+	ActiveClassID     *string `json:"activeClassId"`
+	ActiveClassName   *string `json:"activeClassName"`
+	EligibleForCourse bool    `json:"eligibleForCourse"`
+}
+
+type CourseStepsResult struct {
+	CourseID          string           `json:"courseId"`
+	CurriculumVersion int              `json:"curriculumVersion"`
+	Steps             []CurriculumStep `json:"steps"`
+}
+
+type BulkProgressResult struct {
+	ClassID             string  `json:"classId"`
+	LastCompletedStepID *string `json:"lastCompletedStepId"`
+	UpdatedCount        int     `json:"updatedCount"`
 }
 
 type TrainingTeacher struct {
@@ -166,17 +230,18 @@ type TrainingTeacher struct {
 }
 
 type TrainingCourseDetail struct {
-	ID             string           `json:"id"`
-	LevelCode      *string          `json:"levelCode"`
-	Title          string           `json:"title"`
-	Level          *int             `json:"level"`
-	SortOrder      int              `json:"sortOrder"`
-	NextCourseID   *string          `json:"nextCourseId"`
-	Description    string           `json:"description"`
-	Mode           *string          `json:"mode"`
-	AccessState    *string          `json:"accessState"`
-	Steps          []CurriculumStep `json:"steps"`
-	Classes        []TrainingClass  `json:"classes"`
+	ID                string           `json:"id"`
+	LevelCode         *string          `json:"levelCode"`
+	Title             string           `json:"title"`
+	Level             *int             `json:"level"`
+	SortOrder         int              `json:"sortOrder"`
+	NextCourseID      *string          `json:"nextCourseId"`
+	Description       string           `json:"description"`
+	Mode              *string          `json:"mode"`
+	CurriculumVersion int              `json:"curriculumVersion"`
+	AccessState       *string          `json:"accessState"`
+	Steps             []CurriculumStep `json:"steps"`
+	Classes           []TrainingClass  `json:"classes"`
 }
 
 type TrainingProfile struct {

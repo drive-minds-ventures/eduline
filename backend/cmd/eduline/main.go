@@ -693,8 +693,8 @@ func seedTraining(ctx context.Context, d *deps.Deps, passwordHash string) error 
 			return err
 		}
 		if _, err := d.DB.Exec(ctx, `
-			insert into app.enrollments (class_id, student_id, status, exam_result, exam_graded_at, exam_graded_by, contract_signed_at, paid_at)
-			values ($1, $2, 'completed', 'passed', now() - interval '14 days', $3, now() - interval '60 days', now() - interval '60 days')
+			insert into app.enrollments (class_id, student_id, status, last_completed_step_id, exam_result, exam_graded_at, exam_graded_by, contract_signed_at, paid_at)
+			values ($1, $2, 'completed', '41000000-0000-4000-8000-000000000105', 'passed', now() - interval '14 days', $3, now() - interval '60 days', now() - interval '60 days')
 			on conflict (class_id, student_id) do nothing`, class1APast, academyStudentID, teacherAccountID); err != nil {
 			return err
 		}
@@ -705,8 +705,8 @@ func seedTraining(ctx context.Context, d *deps.Deps, passwordHash string) error 
 			return err
 		}
 		if _, err := d.DB.Exec(ctx, `
-			insert into app.enrollments (class_id, student_id, status, contract_signed_at, paid_at)
-			values ($1, $2, 'active', now() - interval '12 days', now() - interval '12 days')
+			insert into app.enrollments (class_id, student_id, status, last_completed_step_id, contract_signed_at, paid_at)
+			values ($1, $2, 'active', '41000000-0000-4000-8000-000000000203', now() - interval '12 days', now() - interval '12 days')
 			on conflict (class_id, student_id) do nothing`, class1BEve, academyStudentID); err != nil {
 			return err
 		}
