@@ -3,13 +3,14 @@ import { BookOpen, LogOut, Repeat, Users } from "lucide-react-native";
 import { View } from "react-native";
 
 import { demoAccounts, demoGuardian } from "@/data/mock/users";
+import { DeleteAccountRow } from "@/features/DeleteAccountRow";
 import { useSession } from "@/state/session";
 import { groupThemes } from "@/theme";
 import { Avatar, Card, ListRow, Screen, Tag, Text } from "@/ui";
 
 /**
  * M45 — Профайл (full version in Phase 7).
- * For now: who is signed in, a demo-profile switcher and sign out.
+ * For now: who is signed in, sign out and account deletion (plus a demo-profile switcher in development).
  */
 export default function ProfileScreen() {
   const user = useSession((s) => s.user);
@@ -44,47 +45,53 @@ export default function ProfileScreen() {
         />
       </Card>
 
-      <View style={{ gap: 10 }}>
-        <Text variant="kicker" color="textMuted">
-          Демо профайл солих
-        </Text>
-        <Card padding={0}>
-          {demoAccounts.map((a) => {
-            const current = a.email === user.email;
-            return (
-              <ListRow
-                key={a.user.id}
-                icon={Repeat}
-                title={`${a.label} · ${a.user.firstName}`}
-                subtitle={groupThemes[a.user.group].description}
-                right={
-                  current ? <Tag label="Одоогийн" tone="primary" /> : undefined
-                }
-                chevron={!current}
-                onPress={current ? undefined : () => void signInDemo(a.user.id)}
-                divider
-              />
-            );
-          })}
-          <ListRow
-            icon={Users}
-            title={`${demoGuardian.label} · ${demoGuardian.name}`}
-            subtitle="Хүүхдийнхээ явцыг харах (зөвхөн унших)"
-            onPress={() => void signInDemoGuardian()}
-            divider={false}
-          />
-        </Card>
-      </View>
+      {__DEV__ && (
+        <View style={{ gap: 10 }}>
+          <Text variant="kicker" color="textMuted">
+            Демо профайл солих
+          </Text>
+          <Card padding={0}>
+            {demoAccounts.map((a) => {
+              const current = a.email === user.email;
+              return (
+                <ListRow
+                  key={a.user.id}
+                  icon={Repeat}
+                  title={`${a.label} · ${a.user.firstName}`}
+                  subtitle={groupThemes[a.user.group].description}
+                  right={
+                    current ? (
+                      <Tag label="Одоогийн" tone="primary" />
+                    ) : undefined
+                  }
+                  chevron={!current}
+                  onPress={
+                    current ? undefined : () => void signInDemo(a.user.id)
+                  }
+                  divider
+                />
+              );
+            })}
+            <ListRow
+              icon={Users}
+              title={`${demoGuardian.label} · ${demoGuardian.name}`}
+              subtitle="Хүүхдийнхээ явцыг харах (зөвхөн унших)"
+              onPress={() => void signInDemoGuardian()}
+              divider={false}
+            />
+          </Card>
+        </View>
+      )}
 
       <Card padding={0}>
         <ListRow
           icon={LogOut}
           title="Гарах"
           destructive
-          divider={false}
           chevron={false}
           onPress={signOut}
         />
+        <DeleteAccountRow />
       </Card>
     </Screen>
   );
