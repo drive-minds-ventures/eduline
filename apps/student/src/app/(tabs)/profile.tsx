@@ -3,13 +3,15 @@ import { BookOpen, LogOut, Repeat, Users } from "lucide-react-native";
 import { View } from "react-native";
 
 import { demoAccounts, demoGuardian } from "@/data/mock/users";
+import { DeleteAccountRow } from "@/features/DeleteAccountRow";
 import { useSession } from "@/state/session";
 import { groupThemes } from "@/theme";
 import { Avatar, Card, ListRow, Screen, Tag, Text } from "@/ui";
 
 /**
  * M45 — Профайл (full version in Phase 7).
- * For now: who is signed in, a demo-profile switcher and sign out.
+ * For now: who is signed in, a demo-profile switcher (for testing; remove before the public release), sign out
+ * and account deletion.
  */
 export default function ProfileScreen() {
   const user = useSession((s) => s.user);
@@ -81,10 +83,10 @@ export default function ProfileScreen() {
           icon={LogOut}
           title="Гарах"
           destructive
-          divider={false}
           chevron={false}
           onPress={signOut}
         />
+        <DeleteAccountRow />
       </Card>
     </Screen>
   );
