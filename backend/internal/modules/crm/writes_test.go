@@ -214,6 +214,7 @@ func TestOnlyAccountingConfirmsFee(t *testing.T) {
 	e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, cid, *deal.AssignedByID)
 	path := fmt.Sprintf("/admin/v1/crm/record/2/%d", deal.ID)
 	paid := fmt.Sprintf("/admin/v1/crm/flow/deal/%d/fee-paid", deal.ID)
+	e.Exec(t, `delete from app.fin_payments where bitrix_deal_id = $1`, deal.ID) // the test database is shared between runs
 	decode[map[string]any](t, e.do(t, "PATCH", path, cons, map[string]any{"fields": map[string]any{"UF_CRM_1790518341559": "2009"}}), 200)
 	if r := e.do(t, "POST", paid, cons, map[string]any{"date": "2026-12-09"}); r.Code != 403 {
 		t.Fatalf("the consultant confirmed their own student's fee: %d", r.Code)
