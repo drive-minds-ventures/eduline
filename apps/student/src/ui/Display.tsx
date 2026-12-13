@@ -1,4 +1,4 @@
-import { Check, ChevronRight, GraduationCap, type LucideIcon } from 'lucide-react-native';
+import { Check, ChevronRight, type LucideIcon } from 'lucide-react-native';
 import { isValidElement, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View, type ImageSourcePropType, type ViewStyle } from 'react-native';
 
@@ -6,6 +6,8 @@ import { colors, mascots, palette, radius, size, type Group } from '@/theme';
 
 import { Icon } from './Icon';
 import { Text } from './Text';
+
+const logoMark = require('@/assets/images/logo-mark.png');
 
 /* ───────────── Tag: pill badge ───────────── */
 
@@ -322,14 +324,15 @@ export function PasswordStrength({ score }: { score: 0 | 1 | 2 | 3 }) {
 
 /* ───────────── Brand ───────────── */
 
-/** Eduline logo: navy rounded square with a graduation cap + wordmark. */
+/** Eduline logo: the brand mark + wordmark. On a dark background (`inverse`) the mark sits in a white tile. */
 export function Logo({ size: s = 'md', inverse }: { size?: 'sm' | 'md' | 'lg'; inverse?: boolean }) {
   const box = { sm: 30, md: 32, lg: 36 }[s];
   const word = { sm: 18, md: 19, lg: 22 }[s];
+  const mark = inverse ? box * 0.72 : box;
   return (
     <View style={styles.logo} accessibilityLabel="Eduline" accessibilityRole="image">
-      <View style={{ width: box, height: box, borderRadius: box * 0.28, backgroundColor: inverse ? palette.white : palette.navy, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon icon={GraduationCap} size={box * 0.6} color={inverse ? palette.navy : palette.white} />
+      <View style={{ width: box, height: box, borderRadius: box * 0.28, backgroundColor: inverse ? palette.white : undefined, alignItems: 'center', justifyContent: 'center' }}>
+        <Image source={logoMark} style={{ width: mark, height: mark }} resizeMode="contain" accessibilityIgnoresInvertColors />
       </View>
       <Text variant="h4" color={inverse ? palette.white : 'primary'} style={{ fontSize: word, lineHeight: word * 1.25 }}>
         Eduline

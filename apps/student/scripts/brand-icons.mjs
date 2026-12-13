@@ -1,0 +1,82 @@
+// Builds the app icons, the splash image and the in-app logo mark from the designer's logo.
+//
+//   npm run brand-icons                        (from apps/student)
+//   npm run brand-icons -- path/to/logo.png    (a new export: navy + green mark on a white square)
+//
+// The source is assets/brand/logo.png (1024, white background). assets/brand/logo-lime.png is the designer's alternative
+// (navy on lime, gradient cap), kept for marketing; nothing is generated from it.
+//
+// Writes, in assets/images:
+//   icon.png                     1024, the logo as drawn on white, no alpha channel (App Store rule)
+//   android-icon-foreground.png  1024, transparent mark inside Android's safe zone (centre 66%)
+//   android-icon-background.png  1024, white
+//   android-icon-monochrome.png  1024, white silhouette (Android 13 themed icons)
+//   splash-icon.png              transparent mark (on white, see app.json)
+//   logo-mark.png                216, transparent mark cropped square: the one in <Logo />
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const Jimp = require('jimp-compact'); // ships with Expo (@expo/image-utils)
+
+const app = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const img = (f) => path.join(app, 'assets/images', f);
+const source = process.argv[2] ? path.resolve(process.argv[2]) : path.join(app, 'assets/brand/logo.png');
+const SIZE = 1024;
+const WHITE = 0xffffffff;
+
+const logo = await Jimp.read(source);
+logo.resize(SIZE, SIZE, Jimp.RESIZE_BICUBIC);
+
+/**
+ * The mark without its white background. Edge pixels are blends of a mark colour and white: alpha is how far a
+ * pixel is from white, compared with the darkest channel of the colour it blends with (navy 6, green 22).
+ */
+function cutOut(src) {
+  const out = src.clone();
+  const d = out.bitmap.data;
+  let [minX, minY, maxX, maxY] = [SIZE, SIZE, 0, 0];
+  out.scan(0, 0, SIZE, SIZE, (x, y, i) => {
+    const [r, g, b] = [d[i], d[i + 1], d[i + 2]];
+    const low = Math.min(r, g, b);
+    const ink = g > r + 40 ? 22 : 6; // green blends keep a strong green channel
+    const a = Math.min(1, (255 - low) / (255 - ink));
+    if (a < 0.02) {
+      d[i + 3] = 0;
+      return;
+    }
+    for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, Math.round((d[i + c] - 255 * (1 - a)) / a)));
+    d[i + 3] = Math.round(a * 255);
+    [minX, minY, maxX, maxY] = [Math.min(minX, x), Math.min(minY, y), Math.max(maxX, x), Math.max(maxY, y)];
+  });
+  // Square crop around the mark, so it centres in any box.
+  const side = Math.max(maxX - minX, maxY - minY) + 1;
+  const square = new Jimp(side, side, 0x00000000);
+  square.composite(out.crop(minX, minY, maxX - minX + 1, maxY - minY + 1), Math.round((side - (maxX - minX + 1)) / 2), Math.round((side - (maxY - minY + 1)) / 2));
+  return square;
+}
+
+/** The mark at `fraction` of a size×size transparent canvas, centred. */
+function placed(mark, size, fraction) {
+  const s = Math.round(size * fraction);
+  const canvas = new Jimp(size, size, 0x00000000);
+  canvas.composite(mark.clone().resize(s, s, Jimp.RESIZE_BICUBIC), Math.round((size - s) / 2), Math.round((size - s) / 2));
+  return canvas;
+}
+
+const mark = cutOut(logo);
+
+await new Jimp(SIZE, SIZE, WHITE).composite(logo, 0, 0).rgba(false).writeAsync(img('icon.png'));
+
+const foreground = placed(mark, SIZE, 0.6); // the safe zone is the centre 66%: leave the mark a little air
+await foreground.writeAsync(img('android-icon-foreground.png'));
+await new Jimp(SIZE, SIZE, WHITE).rgba(false).writeAsync(img('android-icon-background.png'));
+const mono = foreground.clone();
+mono.scan(0, 0, SIZE, SIZE, (x, y, i) => mono.bitmap.data.fill(255, i, i + 3));
+await mono.writeAsync(img('android-icon-monochrome.png'));
+
+await mark.clone().resize(600, 600, Jimp.RESIZE_BICUBIC).writeAsync(img('splash-icon.png'));
+await mark.clone().resize(216, 216, Jimp.RESIZE_BICUBIC).writeAsync(img('logo-mark.png'));
+
+console.log(`from ${path.relative(process.cwd(), source)}: icon.png, android-icon-*.png, splash-icon.png, logo-mark.png`);
