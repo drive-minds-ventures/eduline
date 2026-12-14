@@ -4,6 +4,7 @@ import { ChevronRight, FileSignature, ShieldCheck } from 'lucide-react-native';
 import { useEffect, useRef } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { useUniversityDataVersion } from '@/data/universityData';
 import { ApplicationStatusView } from '@/features/application/ApplicationStatusCard';
 import { prettyStage } from '@/features/application/status';
 import { formatDate } from '@/features/contract/contract';
@@ -82,6 +83,7 @@ export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; t
  * and consultant, the five steps, and the contract. Read-only: no "continue" buttons.
  */
 export function ChildProgress({ child, tick }: { child: GuardianChild; tick: number }) {
+  useUniversityDataVersion(); // the timeline names the chosen programme
   const status = useChildStatus(child.studentId);
   useReloadOn(tick, status.reload);
   const user = childAsUser(child);

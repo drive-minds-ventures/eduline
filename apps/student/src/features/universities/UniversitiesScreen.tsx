@@ -3,9 +3,8 @@ import { Info, Search, SlidersHorizontal, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useUniversities } from '@/data/hooks';
+import { useUniversities, useUniversitiesUpdated } from '@/data/hooks';
 import type { User } from '@/data/types';
-import { universitiesUpdated } from '@/data/universityData';
 import { SavedHeaderButton } from '@/features/saved/SavedHeaderButton';
 import { useUniversityUi } from '@/state/universities';
 import { palette, radius, screen } from '@/theme';
@@ -18,7 +17,8 @@ const PAGE = 15;
 
 /** M16 (applying from Mongolia) / M17 (applying from Korea) — Choose tab for higher-ed students. */
 export function UniversitiesScreen({ user }: { user: User }) {
-  const { data: all } = useUniversities();
+  const { data: all, isLoading, error, retry } = useUniversities();
+  const updated = useUniversitiesUpdated();
   const filters = useUniversityUi((s) => s.filters);
   const setFilters = useUniversityUi((s) => s.setFilters);
   const toggleIn = useUniversityUi((s) => s.toggleIn);
@@ -145,7 +145,7 @@ export function UniversitiesScreen({ user }: { user: User }) {
       </ScrollView>
 
       <Text variant="caption" color="textMuted">
-        {results.length} сургууль · Эрэмбэ: {sortLabel}
+        {isLoading && all.length === 0 ? 'Ачаалж байна…' : `${results.length} сургууль · Эрэмбэ: ${sortLabel}`}
       </Text>
 
       {results.slice(0, limit).map((u) => (
@@ -156,7 +156,16 @@ export function UniversitiesScreen({ user }: { user: User }) {
         <Button label={`Цааш үзэх · ${results.length - limit}`} variant="outline" onPress={() => setLimit((n) => n + PAGE)} />
       )}
 
-      {results.length === 0 && (
+      {error && all.length === 0 && (
+        <View style={styles.empty}>
+          <Text variant="body" color="textMuted" align="center">
+            Сургуулиудын мэдээллийг ачаалж чадсангүй. Интернэт холболтоо шалгаад дахин оролдоно уу.
+          </Text>
+          <Button label="Дахин оролдох" variant="outline" size="sm" inline onPress={retry} style={{ alignSelf: 'center' }} />
+        </View>
+      )}
+
+      {results.length === 0 && all.length > 0 && (
         <View style={styles.empty}>
           <Text variant="title" color="primary" align="center">
             Сургууль олдсонгүй
@@ -178,9 +187,11 @@ export function UniversitiesScreen({ user }: { user: User }) {
         </View>
       )}
 
-      <Text variant="small" color="textMuted" align="center">
-        Их сургуулиудын 2027 оны элсэлтийн гарын авлагаас · {fmtDate(universitiesUpdated, true)}
-      </Text>
+      {updated && (
+        <Text variant="small" color="textMuted" align="center">
+          Их сургуулиудын 2027 оны элсэлтийн гарын авлагаас · {fmtDate(updated, true)}
+        </Text>
+      )}
     </Screen>
   );
 }

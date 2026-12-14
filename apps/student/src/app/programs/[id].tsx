@@ -32,7 +32,7 @@ export default function ProgramScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const user = useSession((s) => s.user);
   const choose = useSession((s) => s.choose);
-  const { data: found } = useProgram(id);
+  const { data: found, isLoading, error } = useProgram(id);
   const { data: detail } = useUniversityDetail(found?.university.id);
   const { data: fields } = useUniFields();
 
@@ -41,7 +41,11 @@ export default function ProgramScreen() {
     return (
       <Screen header={<Header />}>
         <Text variant="bodyLg" color="textMuted">
-          Энэ хөтөлбөрийн мэдээлэл олдсонгүй.
+          {isLoading || (found && !detail)
+            ? 'Ачаалж байна…'
+            : error === 'error'
+              ? 'Хөтөлбөрийн мэдээллийг ачаалж чадсангүй. Интернэт холболтоо шалгаад дахин оролдоно уу.'
+              : 'Энэ хөтөлбөрийн мэдээлэл олдсонгүй.'}
         </Text>
       </Screen>
     );

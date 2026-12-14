@@ -1,6 +1,6 @@
 // Package schools — F11–F13: school list/search/filters and detail; admin editor, photos, stories.
-// Owner: Cyber. Open question: who supplies the school list and in what format
-// (apps/student/src/data/universities/*.json is the current seed; `eduline import-schools` can load it).
+// Owner: Cyber. The universities and the student app's university pages were seeded once by migration 00025 from
+// the app's University Finder data; the database is their source now (universities.go serves the pages).
 package schools
 
 import (
@@ -23,6 +23,9 @@ func New(d *deps.Deps) *Module { return &Module{d: d} }
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/schools", httpx.H(m.list))
 	r.Get("/schools/{slug}", httpx.H(m.detail))
+	r.Get("/universities", httpx.H(m.universities))
+	r.Get("/universities/{id}", httpx.H(m.university))
+	r.Get("/study-fields", httpx.H(m.studyFields))
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {

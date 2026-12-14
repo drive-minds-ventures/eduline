@@ -28,7 +28,10 @@ func New(d *deps.Deps) *Module {
 }
 
 // Routes: none for students; the dashboard is staff only.
-func (m *Module) Routes(chi.Router) {}
+// Routes (signed-in students): the document list on a university's page.
+func (m *Module) Routes(r chi.Router) {
+	r.Get("/school-documents", httpx.H(m.studentSchoolDocuments))
+}
 
 // AdminRoutes: every change needs a staff role that may write (viewers only read, as everywhere under /admin/v1).
 func (m *Module) AdminRoutes(r chi.Router) {
@@ -62,6 +65,11 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/flow/extras/{et}/{id}", httpx.H(m.extras))
 		r.Get("/flow/school/{key}", httpx.H(m.schoolPrefs))
 		r.Get("/flow/kr/followups", httpx.H(m.krFollowups))
+		r.Get("/flow/requirements/{et}/{id}", httpx.H(m.itemRequirements))
+		r.With(write).Put("/flow/requirements/{et}/{id}", httpx.H(m.putItemRequirement))
+		r.Get("/requirements", httpx.H(m.requirementSchools))
+		r.Get("/requirements/forms", httpx.H(m.requirementForms))
+		r.Get("/requirements/{slug}", httpx.H(m.requirementList))
 		r.With(write).Put("/flow/extras/{et}/{id}/{key}", httpx.H(m.putExtraRoute))
 		r.With(write).Post("/flow/admissions/{id}/copy", httpx.H(m.copyAdmissions))
 		r.With(write).Put("/flow/school/{key}", httpx.H(m.putSchoolPrefs))

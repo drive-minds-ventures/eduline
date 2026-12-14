@@ -1,4 +1,4 @@
-import { universities } from '../universityData';
+import { getUniversities } from '../universityData';
 import type { Choice, DemoAccount, Group } from '../types';
 
 import { academyCourses } from './academy';
@@ -105,6 +105,7 @@ export function demoChoice(group: Group): Choice | undefined {
     const school = languageSchools[0];
     return school ? { kind: 'school', schoolId: school.id, intake: school.terms[0].term } : undefined;
   }
-  const uni = universities[0];
-  return uni ? { kind: 'program', universityId: uni.id, programId: `${uni.id}~0` } : undefined;
+  // The first page of the guide; before the list is read, the page that was first when the data moved to the backend.
+  const id = getUniversities()[0]?.id ?? 'u-sungshin-women-s-university';
+  return { kind: 'program', universityId: id, programId: `${id}~0` };
 }

@@ -6,6 +6,7 @@ import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { getHomeCopy } from '@/features/group';
 import { openSoon } from '@/features/home/navigation';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
+import { useUniversityDataVersion } from '@/data/universityData';
 import { useSession } from '@/state/session';
 import { useStep3Progress } from '@/state/step3';
 import { mascots, palette, radius } from '@/theme';
@@ -14,6 +15,7 @@ import { IconButton, JourneyTimeline, ProgressRing, Screen, Text } from '@/ui';
 /** M24 — Үйл явц. Five steps per group; the current one is highlighted with a "continue" action. */
 export default function JourneyScreen() {
   const user = useSession((s) => s.user);
+  useUniversityDataVersion(); // step 2's summary names the chosen programme
   const formDone = useStep3Progress(user);
   const { refresh, refreshing } = useApplicationStatusOnFocus(user);
   if (!user) return null;

@@ -502,6 +502,129 @@ components:
         readonly: { type: boolean }
         items: { type: array, items: { $ref: '#/components/schemas/CrmOption' } }
         iblockId: { type: integer }
+    RequirementSchool:
+      type: object
+      required: [slug, name, nameKo]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        nameKo: { type: [string, 'null'] }
+    RequirementSection:
+      type: object
+      required: [key, label]
+      properties:
+        key: { type: string, enum: [mn, mn_plus, kr, kr_extra, kr_after_interview, kr_after_admission] }
+        label: { type: string }
+    RequirementLine:
+      type: object
+      required: [form, how, where]
+      properties:
+        form: { type: string, description: "Эх хувь, Хуулбар, Файлаар …" }
+        how: { type: string, description: what to do }
+        where: { type: string, description: where to get it }
+    RequirementStatus:
+      type: object
+      required: [status, note, by, at]
+      properties:
+        status: { type: string }
+        note: { type: string }
+        by: { type: string }
+        at: { type: string }
+    RequirementDoc:
+      type: object
+      required: [code, position, section, kind, number, title, conditional, lines, parts]
+      properties:
+        code: { type: string }
+        position: { type: integer }
+        section: { type: string, enum: [mn, mn_plus, kr, kr_extra, kr_after_interview, kr_after_admission] }
+        kind: { type: string, enum: [document, note], description: "note: a warning (АНХААРАХ НЬ) shown between documents" }
+        number: { type: string, description: "the № as the sheet writes it; several documents can share one" }
+        title: { type: string }
+        conditional: { type: boolean, description: only for some students (… тохиолдолд) }
+        lines: { type: array, items: { $ref: '#/components/schemas/RequirementLine' } }
+        parts:
+          type: array
+          items:
+            type: object
+            required: [code, title, lines]
+            properties:
+              code: { type: string }
+              title: { type: string }
+              lines: { type: array, items: { $ref: '#/components/schemas/RequirementLine' } }
+              status: { $ref: '#/components/schemas/RequirementStatus' }
+        status: { $ref: '#/components/schemas/RequirementStatus' }
+    ItemRequirements:
+      type: object
+      required: [item, bitrixSchool, bitrixProgram, school, candidates, degree, degrees, documents, summary, sections]
+      properties:
+        item: { type: object, required: [entityTypeId, id, part], properties: { entityTypeId: { type: integer }, id: { type: integer }, categoryId: {}, part: { type: string, enum: [MN, KR, ''], description: "the item's pipeline: MN (33) or KR (27)" } } }
+        bitrixSchool: { type: string }
+        bitrixProgram: { type: string }
+        school: { oneOf: [{ $ref: '#/components/schemas/RequirementSchool' }, { type: 'null' }] }
+        schoolFrom: { type: string, enum: [bitrix, chosen] }
+        candidates: { type: array, items: { $ref: '#/components/schemas/RequirementSchool' } }
+        degree: { type: [string, 'null'], enum: [ba, ma, null] }
+        degreeFrom: { type: string, enum: [bitrix, chosen] }
+        degrees: { type: array, items: { type: string }, description: the programmes this university has lists for }
+        documents: { type: array, items: { $ref: '#/components/schemas/RequirementDoc' } }
+        summary:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [documents, byStatus]
+              properties:
+                documents: { type: integer }
+                byStatus: { type: object, description: status → documents (required = nothing yet), additionalProperties: { type: integer } }
+        sections: { type: array, items: { $ref: '#/components/schemas/RequirementSection' } }
+    UniversityPages:
+      type: object
+      required: [universities, updated]
+      properties:
+        updated: { type: string, format: date, nullable: true }
+        universities:
+          type: array
+          items: { type: object, additionalProperties: true, description: "the app's University type" }
+    UniversityPage:
+      type: object
+      additionalProperties: true
+      description: "the app's UniversityDetail type"
+      required: [id, overview, programs, tuition, scholarships, dorms]
+      properties:
+        id: { type: string }
+        overview: { type: object, additionalProperties: true }
+        programs: { type: array, items: { type: object, additionalProperties: true } }
+        tuition: { type: array, items: { type: object, additionalProperties: true } }
+        scholarships: { type: array, items: { type: object, additionalProperties: true } }
+        dorms: { type: array, items: { type: object, additionalProperties: true } }
+    SchoolDocuments:
+      type: object
+      required: [school, degree, sections]
+      properties:
+        school:
+          type: object
+          required: [slug, name, nameKo]
+          properties:
+            slug: { type: string }
+            name: { type: string }
+            nameKo: { type: string, nullable: true }
+        degree: { type: string, enum: [ba, ma] }
+        sections:
+          type: array
+          items:
+            type: object
+            required: [key, label, documents]
+            properties:
+              key: { type: string, enum: [mn, mn_plus, kr, kr_extra, kr_after_interview, kr_after_admission] }
+              label: { type: string }
+              documents:
+                type: array
+                items:
+                  type: object
+                  required: [title, conditional, parts]
+                  properties:
+                    title: { type: string, description: may hold a line break, a heading over its explanation }
+                    conditional: { type: boolean, description: needed only in some cases (the title says which) }
+                    parts: { type: array, items: { type: string }, description: the papers a bundled document is made of }
     CrmOption:
       type: object
       required: [id, value]
@@ -1471,6 +1594,56 @@ paths:
       tags: [schools]
       parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
       responses: { '200': { description: School detail }, '404': { description: Not found } }
+  /v1/universities:
+    get:
+      summary: The student app's university pages (summaries), from the database
+      description: >-
+        One page per university and programme level (undergrad, grad, college), in the guide's order, for published
+        schools only. Each summary has the shape of the app's University type (apps/student/src/data/types.ts).
+        updated is when a page last changed.
+      tags: [schools]
+      responses:
+        '200':
+          description: The pages
+          content: { application/json: { schema: { $ref: '#/components/schemas/UniversityPages' } } }
+  /v1/universities/{id}:
+    get:
+      summary: One university page (overview, programmes, tuition, scholarships, dorms)
+      description: The shape of the app's UniversityDetail type. Only pages of published schools.
+      tags: [schools]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string }, description: "page id, e.g. u-korea-university" }]
+      responses:
+        '200':
+          description: The page
+          content: { application/json: { schema: { $ref: '#/components/schemas/UniversityPage' } } }
+        '404': { description: no such page, or its school is hidden }
+  /v1/study-fields:
+    get:
+      summary: The fields of study university programmes point at, by key
+      tags: [schools]
+      responses:
+        '200':
+          description: The fields
+          content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, additionalProperties: { type: object, additionalProperties: true } } } } } }
+  /v1/school-documents:
+    get:
+      summary: The documents a university asks for, for the student app's university page
+      description: >-
+        By the app's page id (its university, and the list for its level: graduate pages read the master's list, the
+        others the bachelor's list, unless degree is given), or by a university name (as is, then without bracketed
+        parts) and degree. Read from the requirement lists each time. Only document titles, their parts and whether
+        they apply only in some cases; staff notes and progress stay out.
+      tags: [schools]
+      parameters:
+        - { name: page, in: query, schema: { type: string }, description: "the app's page id, e.g. u-korea-university" }
+        - { name: name, in: query, schema: { type: string }, description: "the university's name, e.g. Hanyang University (Seoul); with degree" }
+        - { name: degree, in: query, schema: { type: string, enum: [ba, ma] }, description: "ba for bachelor's and college pages, ma for graduate pages; required with name" }
+      responses:
+        '200':
+          description: The list
+          content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDocuments' } } }
+        '400': { description: neither page nor name and degree, or a bad degree }
+        '404': { description: "not_found: no such page; no_list: no list for this university and programme yet" }
   /v1/feed:
     get:
       summary: Blog/news/KT feed filtered by group and contract status
@@ -2551,6 +2724,136 @@ paths:
       tags: [admin, crm]
       responses:
         '200': { description: Follow-ups, content: { application/json: { schema: { type: object, required: [decisions, later], properties: { decisions: { type: array, items: { type: object, additionalProperties: true } }, later: { type: array, items: { type: object, additionalProperties: true } } } } } } }
+  /admin/v1/crm/flow/requirements/{et}/{id}:
+    parameters:
+      - { name: et, in: path, required: true, description: 1050 (a Seoul university item), schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: "A university item's document list and where each document stands. The university comes from the item's school field (or the typed name for Бусад) and the programme from Элсэн орох хөтөлбөр; school (a slug) and degree override them. school null: the university isn't recognised (candidates lists names that fit several); degree null: the programme isn't bachelor's or master's, or the university has no list for it"
+      tags: [admin, crm]
+      parameters:
+        - { name: school, in: query, schema: { type: string } }
+        - { name: degree, in: query, schema: { type: string, enum: [ba, ma] } }
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/ItemRequirements' } } } }
+        '400': { description: not a university item }
+        '403': { description: forbidden (not this persona's to open) }
+        '404': { description: no such record or school }
+    put:
+      summary: "Where one document (or one paper of a bundle, by its part code) stands for this student. status required clears it; returned needs a note. Logged"
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [school, degree, code, status]
+              properties:
+                school: { type: string, description: the school's slug, as the GET gave it }
+                degree: { type: string, enum: [ba, ma] }
+                code: { type: string }
+                status: { type: string, enum: [required, uploaded, returned, checked, original_received, in_translation, translated, notarised, scanned, shipped, submitted, not_needed] }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '400': { description: "bad_request, or note_required (returned without a note)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: forbidden (not this persona's to change) }
+        '404': { description: "no_school, or no_document (not on that university's list for that programme)" }
+  /admin/v1/crm/requirements:
+    get:
+      summary: "Every university with a document list (from the team's Материал бүрдүүлэлт workbooks), how many documents each programme asks for, the list sections and statuses, and the application forms"
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: Universities
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schools, sections, statuses, forms]
+                properties:
+                  schools:
+                    type: array
+                    items:
+                      allOf:
+                        - { $ref: '#/components/schemas/RequirementSchool' }
+                        - type: object
+                          required: [degrees]
+                          properties:
+                            degrees:
+                              type: object
+                              description: ba / ma → that programme's list
+                              additionalProperties: { type: object, required: [documents, conditional, source, importedAt], properties: { documents: { type: integer }, conditional: { type: integer, description: only for some students (… тохиолдолд) }, source: { type: string }, importedAt: { type: string, format: date-time } } }
+                  sections: { type: array, items: { $ref: '#/components/schemas/RequirementSection' } }
+                  statuses: { type: array, items: { type: string } }
+                  forms: { type: array, items: { type: object, required: [key, title, source, fields], properties: { key: { type: string }, title: { type: string }, source: { type: string }, fields: { type: integer } } } }
+  /admin/v1/crm/requirements/forms:
+    get:
+      summary: "The questions asked of a student for the university applications (the Seoul D2 workbook's Forms tab), the same for every university"
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: Forms
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [forms, formats]
+                properties:
+                  formats:
+                    type: array
+                    description: The checks for identifier fields (format on a field). pattern applies to the trimmed value; the server's check is the one that counts.
+                    items:
+                      type: object
+                      required: [key, label, pattern, example]
+                      properties:
+                        key: { type: string, enum: [phone, passport, arc, postal_code, bank_account] }
+                        label: { type: string }
+                        pattern: { type: string }
+                        example: { type: string }
+                  forms:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, title, source, fields]
+                      properties:
+                        key: { type: string, description: "consultation, school_application, school_placement_test, topik, ielts_toefl" }
+                        title: { type: string }
+                        source: { type: string }
+                        fields:
+                          type: array
+                          items:
+                            type: object
+                            required: [code, number, label, type, sheetType, format, options]
+                            properties:
+                              code: { type: string }
+                              number: { type: string, description: the № as the sheet writes it }
+                              label: { type: string }
+                              type: { type: string, enum: [string, number, date, datetime, select, multiselect, yesno, link, money, file] }
+                              sheetType: { type: string, description: "the type as the sheet writes it; Number fields that hold identifiers are type string with a format" }
+                              format: { type: string, enum: ['', phone, passport, arc, postal_code, bank_account], description: "set on identifier fields; see formats" }
+                              options: { type: array, items: { type: string } }
+  /admin/v1/crm/requirements/{slug}:
+    get:
+      summary: One university's document lists, bachelor's and master's (or the one degree asks for)
+      tags: [admin, crm]
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: degree, in: query, schema: { type: string, enum: [ba, ma] } }
+      responses:
+        '200':
+          description: Lists
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [school, lists, sections]
+                properties:
+                  school: { $ref: '#/components/schemas/RequirementSchool' }
+                  lists: { type: object, description: ba / ma → documents in order, additionalProperties: { type: array, items: { $ref: '#/components/schemas/RequirementDoc' } } }
+                  sections: { type: array, items: { $ref: '#/components/schemas/RequirementSection' } }
+        '404': { description: "no_school, or no_list (no list for that programme)" }
   /admin/v1/crm/test/records:
     get:
       summary: "Test students ([ТЕСТ] deals) still open, with their applications (dashboard admin)"

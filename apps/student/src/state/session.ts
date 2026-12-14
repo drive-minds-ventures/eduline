@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/data/types';
+import { clearUniversityRetryWait } from '@/data/universityData';
 import { deleteAccount, loadCurrentAccount, registerStudent, signIn, signOutStudent, type Guardian } from '@/features/account';
 import { onSignedOut } from '@/lib/auth';
 
@@ -63,6 +64,7 @@ function resetUserScopedState() {
   useUniversityUi.getState().reset();
   useSaved.getState().reset();
   useStep3.getState().reset();
+  clearUniversityRetryWait();
 }
 
 let initStarted = false;

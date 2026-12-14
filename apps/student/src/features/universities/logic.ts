@@ -1,4 +1,4 @@
-import { uniFields } from '@/data/universityData';
+import { getUniFields } from '@/data/universityData';
 import type {
   AdmissionRound,
   AdmissionStatus,
@@ -319,7 +319,7 @@ export function activeFilterCount(f: UniFilters) {
   ].filter(Boolean).length;
 }
 
-const fieldCategory = (key: string) => uniFields[key]?.cat ?? 'other';
+const fieldCategory = (key: string) => getUniFields()[key]?.cat ?? 'other';
 
 export function filterUniversities(list: University[], f: UniFilters, level: UniLevel, today = todayIso()) {
   const words = f.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
