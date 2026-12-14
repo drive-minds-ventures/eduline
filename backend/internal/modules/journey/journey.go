@@ -4,7 +4,6 @@ package journey
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -24,6 +24,7 @@ import (
 // Notifier is implemented by modules/notifications (kept as an interface to avoid an import cycle).
 type Notifier interface {
 	Notify(ctx context.Context, accountID, source, title, body string, data map[string]any) error
+	NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, title, body string, data map[string]any) error
 }
 
 type Module struct {
@@ -86,6 +87,7 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 	}
 	category, _ := strconv.Atoi(fmt.Sprint(deal["CATEGORY_ID"]))
 	stageID := fmt.Sprint(deal["STAGE_ID"])
+	m.rememberStage(ctx, *dealID, stageID)
 
 	all, err := m.d.Bitrix.DealStages(ctx, category)
 	if err != nil {
@@ -165,35 +167,6 @@ func (m *Module) adminStages(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.OK(w, s)
-}
-
-/* ───────────── Bitrix events → cache + notifications ───────────── */
-
-func (m *Module) onBitrixEvent(ctx context.Context, payload json.RawMessage) error {
-	var ev bitrix.Event
-	if err := json.Unmarshal(payload, &ev); err != nil {
-		return err
-	}
-	m.d.Bitrix.Invalidate(strconv.FormatInt(ev.ID, 10))
-
-	switch ev.Event {
-	case "ONCRMDEALUPDATE", "ONCRMDEALADD":
-		var studentID string
-		err := m.d.DB.QueryRow(ctx, `select account_id from app.students where bitrix_deal_id = $1`, ev.ID).Scan(&studentID)
-		if db.IsNoRows(err) {
-			return nil // not an app student
-		}
-		if err != nil {
-			return err
-		}
-		// TODO(Bel): compare with the last seen stage (store it on app.students) and only notify on a real
-		// stage change; map the stage to a journey step via app.stage_maps; set contract_signed_at on WON.
-		return m.notify.Notify(ctx, studentID, "bitrix", "Таны өргөдлийн явц шинэчлэгдлээ", "",
-			map[string]any{"route": "/journey"})
-	case "ONCRMDYNAMICITEMUPDATE", "ONCRMDYNAMICITEMADD":
-		// TODO(Bel): SPA items (1042/1046/1050) → per-school application status changes.
-	}
-	return nil
 }
 
 func nilIfEmpty(s string) *string {
