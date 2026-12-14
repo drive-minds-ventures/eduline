@@ -11,37 +11,54 @@ import { Button, Screen, ScreenHeader, Text, TextField } from '@/ui';
 /**
  * The parent's signature: typed full name + drawn signature, sent with the version and hash of the copy the
  * child signed (POST /v1/guardian/children/{id}/contract/sign). Same pad as the child's /contract/sign.
+ *
+ * Follow-up to PR 68: the version and hash come from the contract screen, the copy the parent just read, not
+ * from a new fetch here, so the server's contract_changed check compares against the text they read.
  */
 export default function GuardianContractSignScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, version, hash } = useLocalSearchParams<{ id: string; version: string; hash: string }>();
   const { data } = useChildContract(id);
-  const contract = data?.status === 'ready' ? data.contract : null;
+  const title = data?.contract?.title;
   const [name, setName] = useState('');
   const [signature, setSignature] = useState<Signature | null>(null);
   const [padKey, setPadKey] = useState(0);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The contract changed or is no longer for the parent to sign: they go back to read it again.
+  const [stale, setStale] = useState(!version || !hash);
 
   const nameOk = name.trim().length >= 3;
+  const backToContract = () => router.dismissTo({ pathname: '/guardian/contract/[id]', params: { id } });
 
   const submit = async () => {
-    if (!id || !contract || !signature || !nameOk) return;
+    if (!id || !version || !hash || !signature || !nameOk) return;
     setSending(true);
     setError(null);
-    const res = await coSignContract(id, { version: contract.version, hash: contract.hash, signerName: name.trim(), agreed: true, signature });
+    const res = await coSignContract(id, { version, hash, signerName: name.trim(), agreed: true, signature });
     setSending(false);
-    if (res.ok || res.reload) router.dismissTo({ pathname: '/guardian/contract/[id]', params: { id } });
-    if (!res.ok) setError(res.message);
+    if (res.ok) {
+      backToContract();
+      return;
+    }
+    // Stay here so the parent sees why it didn't go through.
+    setError(res.message);
+    if (res.reload) setStale(true);
   };
 
   return (
     <Screen
-      header={<ScreenHeader title="Гарын үсэг" subtitle={contract?.title} onBack={() => goBack('/guardian/progress')} />}
+      header={<ScreenHeader title="Гарын үсэг" subtitle={title} onBack={() => goBack('/guardian/progress')} />}
       scroll={false}
       keyboard
       padding="form"
       gap={18}
-      footer={<Button label="Хамт баталгаажуулах" disabled={!contract || !signature || !nameOk} loading={sending} onPress={submit} />}>
+      footer={
+        stale ? (
+          <Button label="Гэрээг дахин унших" variant="outline" onPress={backToContract} />
+        ) : (
+          <Button label="Хамт баталгаажуулах" disabled={!version || !hash || !signature || !nameOk} loading={sending} onPress={submit} />
+        )
+      }>
       <TextField
         label="Таны овог нэр"
         value={name}

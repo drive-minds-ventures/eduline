@@ -338,7 +338,8 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 }
 
 // POST /admin/v1/students/{id}/contract/void: staff cancel the signature so the student signs again
-// (wrong details, new version). The row is kept.
+// (wrong details, new version). The row is kept, and so is a parent's co-signature on it: it stays with the
+// voided copy, and the next copy the student signs needs a new one (guardian.go).
 func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	studentID := chi.URLParam(r, "id")

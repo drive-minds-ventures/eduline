@@ -68,7 +68,7 @@ export default function GuardianContractScreen() {
               label="Гарын үсэг зурах"
               iconLeft={FileSignature}
               disabled={!agreed}
-              onPress={() => router.push({ pathname: '/guardian/contract/sign', params: { id } })}
+              onPress={() => router.push({ pathname: '/guardian/contract/sign', params: { id, version: contract?.version ?? '', hash: contract?.hash ?? '' } })}
             />
           </View>
         ) : undefined
@@ -103,6 +103,10 @@ export default function GuardianContractScreen() {
           ) : canSign ? (
             <Text variant="bodyLg" color="textMuted">
               Хүүхэд тань 18 нас хүрээгүй тул гэрээг таны гарын үсгээр хамт баталгаажуулна. Анхааралтай уншина уу.
+            </Text>
+          ) : !data.guardianRequired ? (
+            <Text variant="bodyLg" color="textMuted">
+              Хүүхэд тань 18 нас хүрсэн тул гэрээнд таны гарын үсэг шаардлагагүй.
             </Text>
           ) : null}
 

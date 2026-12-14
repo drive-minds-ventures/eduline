@@ -1566,8 +1566,8 @@ paths:
         '200': { description: Co-signed, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
         '400': { description: Missing name, agreement or signature }
         '404': { description: not one of the caller's active children }
-        '409': { description: 'already_signed, or contract_changed (reload and read it again)' }
-        '422': { description: "child_not_signed: the child signs first" }
+        '409': { description: 'already_signed, or contract_changed (reload and read it again; also when staff voided the copy meanwhile)' }
+        '422': { description: "child_not_signed: the child signs first; guardian_not_required: the child is 18 or over" }
   /v1/devices:
     put:
       summary: Register an Expo push token for the caller
