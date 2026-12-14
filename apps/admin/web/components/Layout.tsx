@@ -21,6 +21,7 @@ import { hasJourney } from '../../shared/flows';
 import { useFinMe, useInbox } from '../finance';
 import { useFin } from '../financeText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
+import { useStaff, needsTeam } from '../staff';
 
 const HOME_NAV = {
   consultant: { label: 'today', icon: Sun },
@@ -43,6 +44,8 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const home = homeFor(me, team);
   const H = HOME_NAV[home];
   const isAdmin = me.actual.role === 'admin';
+  // Admins see how many people can sign in but have no team yet (they see an empty page until one is picked)
+  const noTeam = (useStaff(isAdmin).data?.staff || []).filter(needsTeam).length;
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
   const access = useAppAccess().data;
   const appMenu = !!access?.menu;
@@ -118,7 +121,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
             {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
-            {isAdmin && <NavLink to="/admin" title={t.settings}><Settings size={18} />{t.settings}</NavLink>}
+            {isAdmin && <NavLink to="/admin" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
             <div className="nav-sep" />
             <NavLink to="/help" title={ux.help}><LifeBuoy size={18} />{ux.help}</NavLink>
           </nav>

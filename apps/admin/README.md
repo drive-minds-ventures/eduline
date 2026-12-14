@@ -119,6 +119,7 @@ The demo portal's people are in `demo/fake.ts`: one or two consultants and a man
 | `ADMIN_WEB_DIR` | Where the built dashboard is; the API's Docker image sets it. Empty: the API doesn't serve the dashboard. |
 
 Add a person in **Тохиргоо → Ажилтнууд** (or `make staff email=… role=…` in `backend/`); their first Bitrix24 sign-in matches them by e-mail.
+Any other portal employee who signs in is added as a Viewer with no team. They see a page that tells them to ask an admin to add them to a team (`web/components/NoTeam.tsx`), and admins see a count on **Тохиргоо** and the **Ажилтнууд** tab, with those people listed first (`needsTeam` in `web/staff.ts`). Pick their team, role and API access there; it applies on their next click of **Дахин шалгах**, without signing in again.
 
 ### Check
 
