@@ -3,7 +3,8 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { relationLabel } from '@/features/guardian/api';
-import { ChildSummary, NoChildren } from '@/features/guardian/components';
+import { ActionBanner, ChildSummary, NoChildren } from '@/features/guardian/components';
+import { useGuardianTodo } from '@/features/guardian/todo';
 import { useFeed } from '@/features/news/api';
 import { ArticleRow } from '@/features/news/components';
 import { useSession } from '@/state/session';
@@ -18,6 +19,7 @@ export default function GuardianHomeScreen() {
   const guardian = useSession((s) => s.guardian);
   const reloadGuardian = useSession((s) => s.reloadGuardian);
   const feed = useFeed('', 3);
+  const pending = useGuardianTodo((s) => s.pending);
 
   // Pull to refresh: the children list, each child's status (via `tick`) and the posts.
   const [tick, setTick] = useState(0);
@@ -28,6 +30,8 @@ export default function GuardianHomeScreen() {
     setTick((t) => t + 1);
     reloadFeed();
     await reloadGuardian();
+    const kids = useSession.getState().guardian?.children;
+    if (kids) await useGuardianTodo.getState().load(kids);
     setRefreshing(false);
   }, [reloadFeed, reloadGuardian]);
 
@@ -49,6 +53,8 @@ export default function GuardianHomeScreen() {
         </Text>
       </View>
 
+      <ActionBanner items={pending} />
+
       <View style={{ gap: 10 }}>
         <Text variant="kicker" color="textMuted">
           {children.length > 1 ? 'Таны хүүхдүүд' : 'Таны хүүхэд'}
@@ -57,7 +63,7 @@ export default function GuardianHomeScreen() {
           <NoChildren />
         ) : (
           children.map((c) => (
-            <ChildSummary key={c.studentId} child={c} tick={tick} onPress={() => router.navigate('/guardian/progress')} />
+            <ChildSummary key={c.studentId} child={c} tick={tick} onPress={() => router.navigate({ pathname: '/guardian/progress', params: { child: c.studentId } })} />
           ))
         )}
       </View>

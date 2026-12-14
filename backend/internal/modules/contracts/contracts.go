@@ -50,6 +50,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/contract", httpx.H(m.get))
 		r.Post("/contract/sign", httpx.H(m.sign))
 	})
+	m.guardianRoutes(r) // guardian.go: a parent reads and co-signs
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {
@@ -78,6 +79,8 @@ type stateOut struct {
 	GuardianRequired bool          `json:"guardianRequired"`
 	Contract         *contractOut  `json:"contract"`
 	Signature        *signatureOut `json:"signature"`
+	// GuardianSignature: a parent's co-signature on the signed copy (guardian.go), if any.
+	GuardianSignature *guardianSignatureOut `json:"guardianSignature"`
 }
 
 type student struct {
@@ -99,7 +102,7 @@ func (m *Module) student(ctx context.Context, id string) (student, error) {
 	return s, err
 }
 
-// minor: under 18 today. A guardian co-signs (contract §8); the app says so, guardian signing isn't built yet.
+// minor: under 18 today. A guardian co-signs (contract §8) once the child has signed: guardian.go.
 func minor(birth *time.Time, now time.Time) bool {
 	return birth != nil && birth.AddDate(18, 0, 0).After(now)
 }
@@ -174,6 +177,11 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 		out.Status = "signed"
 		out.Contract = &contractOut{Version: done.Version, Draft: isDraft(done.Version), Hash: done.Hash, Title: done.Title, Sections: done.Sections}
 		out.Signature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
+		if id, err := m.liveID(r.Context(), p.AccountID); err != nil {
+			return err
+		} else if out.GuardianSignature, err = m.guardianSignature(r.Context(), id); err != nil {
+			return err
+		}
 		return httpx.OK(w, out)
 	}
 
@@ -311,9 +319,21 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 	if done == nil {
 		return httpx.ErrNotFound
 	}
+	var guardian map[string]any
+	var gName, gRelation, gSVG string
+	var gAt time.Time
+	err = m.d.DB.QueryRow(r.Context(), `select g.signer_name, g.relation, g.signature_svg, g.signed_at
+		from app.guardian_contract_signatures g join app.student_contracts c on c.id = g.contract_id
+		where c.student_id = $1 and c.voided_at is null`, chi.URLParam(r, "id")).Scan(&gName, &gRelation, &gSVG, &gAt)
+	if err == nil {
+		guardian = map[string]any{"signerName": gName, "relation": gRelation, "signedAt": gAt, "signatureSvg": gSVG}
+	} else if !db.IsNoRows(err) {
+		return err
+	}
 	return httpx.OK(w, map[string]any{
 		"version": done.Version, "draft": isDraft(done.Version), "hash": done.Hash, "title": done.Title, "sections": done.Sections,
 		"signerName": done.SignerName, "signedAt": done.SignedAt, "signatureSvg": done.SignatureSVG,
+		"guardianSignature": guardian,
 	})
 }
 

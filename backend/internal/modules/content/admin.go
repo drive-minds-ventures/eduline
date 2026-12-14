@@ -26,18 +26,20 @@ import (
 
 // AdminPost is the dashboard's AppPost.
 type AdminPost struct {
-	ID               string     `json:"id"`
-	Kind             string     `json:"kind"`
-	Title            string     `json:"title"`
-	Summary          string     `json:"summary"`
-	Body             string     `json:"body"`
-	CoverKey         *string    `json:"coverKey"`
-	CoverURL         *string    `json:"coverUrl"`
-	GroupIDs         []string   `json:"groupIds"`
-	RequiresContract bool       `json:"requiresContract"`
-	Status           string     `json:"status"`
-	PublishedAt      *time.Time `json:"publishedAt"`
-	UpdatedAt        time.Time  `json:"updatedAt"`
+	ID       string  `json:"id"`
+	Kind     string  `json:"kind"`
+	Title    string  `json:"title"`
+	Summary  string  `json:"summary"`
+	Body     string  `json:"body"`
+	CoverKey *string `json:"coverKey"`
+	CoverURL *string `json:"coverUrl"`
+	// Files: short-lived links for the images and PDFs in Body (bodyFileRE), by key. The body keeps the keys.
+	Files            map[string]string `json:"files"`
+	GroupIDs         []string          `json:"groupIds"`
+	RequiresContract bool              `json:"requiresContract"`
+	Status           string            `json:"status"`
+	PublishedAt      *time.Time        `json:"publishedAt"`
+	UpdatedAt        time.Time         `json:"updatedAt"`
 }
 
 const adminPostCols = `p.id::text, p.kind, p.title, p.summary, p.body, p.cover_key, p.group_ids, p.requires_contract,
@@ -300,8 +302,9 @@ func (m *Module) adminUploadCover(w http.ResponseWriter, r *http.Request) error 
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	if !slices.Contains(coverExts, strings.ToLower(path.Ext(in.Filename))) {
-		return httpx.BadRequest("the cover must be a .jpg, .png or .webp image")
+	// Images (cover or body) and PDFs (body only: coverKeyRE keeps them off the cover).
+	if ext := strings.ToLower(path.Ext(in.Filename)); !slices.Contains(coverExts, ext) && ext != ".pdf" {
+		return httpx.BadRequest("upload a .jpg, .png or .webp image, or a .pdf")
 	}
 	key := storage.Key("posts", auth.MustFrom(r.Context()).AccountID, in.Filename)
 	url, err := m.d.Storage.PresignPut(r.Context(), key, 15*time.Minute)
@@ -329,5 +332,31 @@ func (m *Module) coverURL(ctx context.Context, key *string) *string {
 
 func (m *Module) withCover(ctx context.Context, p AdminPost) AdminPost {
 	p.CoverURL = m.coverURL(ctx, p.CoverKey)
+	p.Files = m.bodyFiles(ctx, p.Body)
 	return p
+}
+
+// bodyFileRE finds uploaded files in a post's markdown: images, ![Хуваарь](posts/<uuid>/<uuid>.png), and PDFs,
+// [Гарын авлага](posts/<uuid>/<uuid>.pdf). The body stores keys, not links, because links expire; responses
+// carry `files` (key → link) and the apps swap them in.
+var bodyFileRE = regexp.MustCompile(`posts/[0-9a-f-]{36}/[0-9a-f-]{36}\.(?:jpg|jpeg|png|webp|pdf)`)
+
+// maxBodyFiles caps the links signed for one post.
+const maxBodyFiles = 30
+
+// bodyFiles signs a short-lived link for each file key in the body. Never nil (an empty object in JSON).
+func (m *Module) bodyFiles(ctx context.Context, body string) map[string]string {
+	out := map[string]string{}
+	for _, key := range bodyFileRE.FindAllString(body, -1) {
+		if len(out) >= maxBodyFiles {
+			break
+		}
+		if _, ok := out[key]; ok {
+			continue
+		}
+		if u := m.coverURL(ctx, &key); u != nil {
+			out[key] = *u
+		}
+	}
+	return out
 }

@@ -26,13 +26,13 @@ export function toE164(country: PhoneCountry, digits: string) {
 }
 
 /** "MM.DD" from an ISO date. */
-function monthDay(iso: string) {
+export function monthDay(iso: string) {
   const d = new Date(iso);
   return `${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** Steps before `step` marked done, all dated with the sign-up day (test accounts skip ahead). */
-function doneDates(step: number, first: string) {
+export function doneDates(step: number, first: string) {
   const out: Record<number, string> = {};
   for (let n = 1; n < step; n++) out[n] = first;
   return out;

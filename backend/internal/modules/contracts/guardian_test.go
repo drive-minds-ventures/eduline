@@ -1,0 +1,124 @@
+package contracts_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/contracts"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
+)
+
+type guardianState struct {
+	Status           string `json:"status"`
+	GuardianRequired bool   `json:"guardianRequired"`
+	Contract         *struct {
+		Version string `json:"version"`
+		Hash    string `json:"hash"`
+	} `json:"contract"`
+	StudentSignature *struct {
+		SignerName string `json:"signerName"`
+	} `json:"studentSignature"`
+	GuardianSignature *struct {
+		SignerName string `json:"signerName"`
+		Relation   string `json:"relation"`
+	} `json:"guardianSignature"`
+}
+
+func TestGuardianCoSigns(t *testing.T) {
+	e := testutil.Open(t)
+	student, _ := e.SeedStudent(t, "Болд", "Бат")
+	e.Exec(t, `update app.students set group_id = 'higher', birth_date = $2 where account_id = $1`, student, time.Now().AddDate(-16, 0, 0))
+	stok := e.Token(t, student)
+	guardian, _ := e.SeedGuardian(t)
+	e.LinkGuardian(t, guardian, student)
+	gtok := e.Token(t, guardian)
+	path := "/v1/guardian/children/" + student + "/contract"
+
+	get := func() guardianState {
+		t.Helper()
+		res := e.Do(t, "GET", path, gtok, nil)
+		if res.Code != http.StatusOK {
+			t.Fatalf("guardian get: %d %s", res.Code, res.Body)
+		}
+		var s guardianState
+		if err := json.Unmarshal(res.Body.Bytes(), &s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	// Before the child signs there is nothing to co-sign.
+	if s := get(); s.Status != "waiting_child" || !s.GuardianRequired || s.Contract != nil {
+		t.Fatalf("before the child signs: %+v", s)
+	}
+	if res := e.Do(t, "POST", path+"/sign", gtok, signBody(contracts.TemplateVersion, "x")); res.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("co-sign first: want 422, got %d %s", res.Code, res.Body)
+	}
+
+	// The child signs.
+	c := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil))
+	if res := e.Do(t, "POST", "/v1/contract/sign", stok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("child signs: %d %s", res.Code, res.Body)
+	}
+	s := get()
+	if s.Status != "ready" || s.Contract == nil || s.Contract.Hash != c.Contract.Hash || s.StudentSignature == nil || s.GuardianSignature != nil {
+		t.Fatalf("after the child signs: %+v", s)
+	}
+
+	// Another guardian, a student and staff can't see or sign it.
+	stranger, _ := e.SeedGuardian(t)
+	if res := e.Do(t, "GET", path, e.Token(t, stranger), nil); res.Code != http.StatusNotFound {
+		t.Fatalf("someone else's child: want 404, got %d", res.Code)
+	}
+	if res := e.Do(t, "POST", path+"/sign", stok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusForbidden {
+		t.Fatalf("student on the guardian route: want 403, got %d", res.Code)
+	}
+	staff, _ := e.SeedStaff(t, auth.RoleAdmin)
+	if res := e.Do(t, "GET", path, e.Token(t, staff), nil); res.Code != http.StatusForbidden {
+		t.Fatalf("staff on the guardian route: want 403, got %d", res.Code)
+	}
+
+	// The guardian must sign the text they read.
+	if res := e.Do(t, "POST", path+"/sign", gtok, signBody(c.Contract.Version, "deadbeef")); res.Code != http.StatusConflict {
+		t.Fatalf("stale hash: want 409, got %d %s", res.Code, res.Body)
+	}
+	res := e.Do(t, "POST", path+"/sign", gtok, signBody(c.Contract.Version, c.Contract.Hash))
+	if res.Code != http.StatusOK {
+		t.Fatalf("co-sign: %d %s", res.Code, res.Body)
+	}
+	if s := get(); s.Status != "signed" || s.GuardianSignature == nil || s.GuardianSignature.SignerName != "Бат Болд" || s.GuardianSignature.Relation == "" {
+		t.Fatalf("after co-signing: %+v", s)
+	}
+	if res := e.Do(t, "POST", path+"/sign", gtok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusConflict {
+		t.Fatalf("second co-sign: want 409, got %d", res.Code)
+	}
+
+	// The child and staff see the co-signature.
+	var child struct {
+		GuardianSignature *struct{ SignerName string } `json:"guardianSignature"`
+	}
+	_ = json.Unmarshal(e.Do(t, "GET", "/v1/contract", stok, nil).Body.Bytes(), &child)
+	if child.GuardianSignature == nil {
+		t.Fatal("the child's contract should show the guardian's signature")
+	}
+	var copy struct {
+		GuardianSignature *struct {
+			SignatureSVG string `json:"signatureSvg"`
+		} `json:"guardianSignature"`
+	}
+	_ = json.Unmarshal(e.Do(t, "GET", "/admin/v1/students/"+student+"/contract", e.Token(t, staff), nil).Body.Bytes(), &copy)
+	if copy.GuardianSignature == nil || copy.GuardianSignature.SignatureSVG == "" {
+		t.Fatal("staff should see the guardian's signature")
+	}
+
+	// Voiding the child's contract starts both signatures over.
+	if res := e.Do(t, "POST", "/admin/v1/students/"+student+"/contract/void", e.Token(t, staff), nil); res.Code != http.StatusNoContent {
+		t.Fatalf("void: %d", res.Code)
+	}
+	if s := get(); s.Status != "waiting_child" || s.GuardianSignature != nil {
+		t.Fatalf("after void: %+v", s)
+	}
+}

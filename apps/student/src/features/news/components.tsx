@@ -24,9 +24,14 @@ export const kindFilters: { value: PostKind | ''; label: string }[] = [
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** "11.03" in lists, "2026.11.03" on the article. */
+/** "Өнөөдөр", "Өчигдөр" or "3 өдрийн өмнө" for the last week; then "11.03" in lists, "2026.11.03" on the article. */
 export function formatDate(iso: string, withYear = false) {
   const d = new Date(iso);
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const ago = Math.round((day(new Date()) - day(d)) / 86_400_000);
+  if (ago === 0) return 'Өнөөдөр';
+  if (ago === 1) return 'Өчигдөр';
+  if (ago > 1 && ago < 7) return `${ago} өдрийн өмнө`;
   const md = `${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
   return withYear ? `${d.getFullYear()}.${md}` : md;
 }
@@ -114,100 +119,8 @@ export function ArticleRow({ post, onPress, divider = true }: { post: FeedItem; 
   );
 }
 
-/* ───────────── Article body: a small markdown subset ───────────── */
-
-type Block =
-  | { type: 'h'; level: 1 | 2; text: string }
-  | { type: 'p'; text: string }
-  | { type: 'ol'; items: string[] }
-  | { type: 'ul'; items: string[] };
-
-/** Headings (#, ##, ###), numbered and bulleted lists, paragraphs. Inline marks (**, _, `, links) are dropped. */
-export function parseMarkdown(md: string): Block[] {
-  const inline = (s: string) =>
-    s
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/(\*\*|__|\*|_|`)(.+?)\1/g, '$2')
-      .trim();
-  const blocks: Block[] = [];
-  let para: string[] = [];
-  const flush = () => {
-    if (para.length) blocks.push({ type: 'p', text: inline(para.join(' ')) });
-    para = [];
-  };
-  for (const raw of md.replace(/\r\n/g, '\n').split('\n')) {
-    const line = raw.trim();
-    let m: RegExpMatchArray | null;
-    if (!line) {
-      flush();
-    } else if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
-      flush();
-      blocks.push({ type: 'h', level: m[1].length === 1 ? 1 : 2, text: inline(m[2]) });
-    } else if ((m = line.match(/^\d+[.)]\s+(.*)$/)) || (m = line.match(/^[-*+]\s+(.*)$/))) {
-      flush();
-      const type = /^\d/.test(line) ? 'ol' : 'ul';
-      const last = blocks[blocks.length - 1];
-      if (last && last.type === type) last.items.push(inline(m[1]));
-      else blocks.push({ type, items: [inline(m[1])] });
-    } else {
-      para.push(line);
-    }
-  }
-  flush();
-  return blocks.filter((b) => (b.type === 'p' || b.type === 'h' ? b.text : b.items.length));
-}
-
-export function ArticleBody({ markdown }: { markdown: string }) {
-  return (
-    <View style={{ gap: 14 }}>
-      {parseMarkdown(markdown).map((b, i) => {
-        switch (b.type) {
-          case 'h':
-            return (
-              <Text key={i} variant={b.level === 1 ? 'h3' : 'h4'}>
-                {b.text}
-              </Text>
-            );
-          case 'p':
-            return (
-              <Text key={i} variant="bodyLg" color={palette.inkSoft}>
-                {b.text}
-              </Text>
-            );
-          case 'ol':
-          case 'ul':
-            return (
-              <View key={i} style={{ gap: 10 }}>
-                {b.items.map((item, j) => (
-                  <View key={j} style={styles.li}>
-                    {b.type === 'ol' ? (
-                      <View style={styles.num}>
-                        <Text variant="smallStrong" color="primary" style={{ fontSize: 13 }}>
-                          {j + 1}
-                        </Text>
-                      </View>
-                    ) : (
-                      <View style={styles.bullet} />
-                    )}
-                    <Text variant="bodyLg" color={palette.inkSoft} style={{ flex: 1 }}>
-                      {item}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            );
-        }
-      })}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   banner: { backgroundColor: palette.navy, borderRadius: 18, padding: 16, flexDirection: 'row', gap: 12, alignItems: 'center' },
   row: { flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 12 },
   rowDivider: { borderBottomWidth: 1, borderBottomColor: palette.line },
-  li: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  num: { width: 24, height: 24, borderRadius: 12, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center', marginTop: 0 },
-  bullet: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.forest, marginTop: 8, marginHorizontal: 8 },
 });
