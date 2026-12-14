@@ -520,6 +520,19 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .view-item { position: relative; display: flex; align-items: center; border-radius: 8px; }
 .view-item > button:first-child { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; min-height: 34px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--text-2); font-weight: 540; text-align: left; cursor: pointer; }
 .view-item > button:first-child span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Stage and view names show in full (they're long: "1.2. Эдүлайн хэлний бэлтгэл"), with the count on the right */
+.view-item > button:first-child .view-name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+.view-item > button:first-child .view-n { flex-shrink: 0; min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); color: var(--text-3); font-size: 11.5px; font-weight: 600; text-align: center; }
+.view-item.active > button:first-child .view-n { background: var(--surface); color: var(--brand); }
+.view-item > button:first-child .view-check { margin-left: -2px; }
+.quick { display: grid; gap: 6px; margin: 0 0 10px; padding: 4px 4px 10px; border-bottom: 1px solid var(--border); }
+.quick-head { display: flex; align-items: center; justify-content: space-between; }
+.quick-head .link-btn { font-size: 12px; text-transform: none; letter-spacing: 0; }
+.quick-row { display: grid; gap: 3px; padding: 0 4px; }
+.quick-label { font-size: 12px; color: var(--text-3); font-weight: 560; }
+.quick-row select { width: 100%; min-height: 34px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; }
+.quick-row.on select { border-color: var(--brand); background: var(--brand-50); color: var(--brand); font-weight: 600; }
+.quick-row select:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .view-item > button:first-child svg { flex-shrink: 0; color: var(--text-3); }
 .view-item:hover { background: var(--surface-3); }
 .view-item.active { background: var(--brand-50); }
@@ -625,6 +638,10 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 @media (max-width: 980px) {
   .sheet-page { grid-template-columns: 1fr; }
   .views-panel { position: static; max-height: none; }
+  /* Above the table the quick filters sit side by side; 16px keeps phones from zooming in on a select */
+  .quick { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .quick-head { grid-column: 1 / -1; }
+  .quick-row select { font-size: 16px; }
   .wrow { grid-template-columns: 36px 1fr auto; }
   .wrow-stage, .wrow-aside { grid-column: 2 / -1; }
   .main, .topbar { padding-left: 16px; padding-right: 16px; }

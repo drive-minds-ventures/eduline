@@ -227,6 +227,19 @@ export function sortValue(r: Row, col: Col, ctx: Ctx): string | number {
 // ---------- filters
 const bool = (x: unknown) => (x === 'Y' || x === true || x === '1' || x === 1 ? 'Y' : 'N');
 
+/** "2026-12" for this month (0), "2026-11" for last month (-1), in local time. */
+export function monthKey(offset: number, now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+/** The month a date or a date-time falls in, on the viewer's own calendar ("2026-11-30T20:00:00Z" is December in Seoul). */
+export function monthOf(v: unknown): string {
+  const s = String(v ?? '');
+  if (s.length <= 10) return s.slice(0, 7);
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? s.slice(0, 7) : monthKey(0, d);
+}
+
 export function matches(r: Row, c: Cond, col: Col, ctx: Ctx): boolean {
   const v = raw(r, c.field);
   const wanted = asList(c.value).map((x) => (x === 'me' ? String(ctx.meId) : String(x)));
@@ -245,6 +258,7 @@ export function matches(r: Row, c: Cond, col: Col, ctx: Ctx): boolean {
     case 'on': return !!v && String(v).slice(0, 10) === String(c.value);
     case 'next': { if (!v) return false; const d = (Date.parse(String(v).slice(0, 10)) - Date.parse(new Date().toISOString().slice(0, 10))) / 864e5; return d >= 0 && d <= Number(c.value); }
     case 'olderThan': return !!v && daysSince(String(v)) > Number(c.value);
+    case 'inMonth': return !!v && monthOf(v) === monthKey(Number(c.value));
     default: return true;
   }
 }

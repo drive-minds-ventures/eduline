@@ -136,6 +136,8 @@ export interface GridProps {
   empty: string; showNext: boolean; et: number; full: boolean; writer: SheetWriter; canCopy: boolean;
   selected: Set<string>; setSelected: (s: Set<string>) => void;
   onFilter: (col: Col) => void; onHide: (key: string) => void; onMove: (key: string, dir: -1 | 1) => void;
+  /** Takes every filter off but "only mine"; without it, the filters are dropped here */
+  onClear?: () => void;
 }
 
 export function SheetGrid(p: GridProps) {
@@ -281,7 +283,7 @@ export function SheetGrid(p: GridProps) {
   }, [cols.length, rows.length, p.full]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!rows.length) return <EmptyState icon={<ListFilter size={22} />} title={p.empty}
-    action={cfg.filters.length > 0 && <button className="btn" onClick={() => setCfg({ filters: cfg.filters.filter((f) => f.field === 'ASSIGNED') })}>{t.clearFilters}</button>} />;
+    action={cfg.filters.length > 0 && <button className="btn" onClick={() => (p.onClear ? p.onClear() : setCfg({ filters: cfg.filters.filter((f) => f.field === 'ASSIGNED') }))}>{t.clearFilters}</button>} />;
 
   const nameW = widths.NAME ?? (p.full ? 196 : 230);
   const totalW = 40 + 48 + nameW + cols.reduce((s, c) => s + widthOf(c, widths, p.full), 0) + (p.showNext ? 220 : 0);
