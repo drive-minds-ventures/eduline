@@ -249,12 +249,12 @@ export function hasDocuments(user: User, part: FormPart = 'info') {
   return user.group !== 'academy';
 }
 
-/** Step-3 header kicker, eg. "3-Р АЛХАМ · ҮНДСЭН · МОНГОЛООС". */
+/** Step-3 header kicker, eg. "3-Р АЛХАМ · ҮНДСЭН АНГИ · МОНГОЛООС". */
 export function formKicker(user: User, part: FormPart = 'info') {
   if (part === 'visa') return `4-р алхам · Зөвлөгөө · ${user.applyFrom === 'kr' ? 'Солонгосоос' : 'Монголоос'}`;
-  if (user.group === 'academy') return '3-р алхам · Бэлтгэл академи';
-  if (user.group === 'language') return '3-р алхам · Хэлний сургууль';
-  return `3-р алхам · Үндсэн · ${user.applyFrom === 'kr' ? 'Солонгосоос' : 'Монголоос'}`;
+  if (user.group === 'academy') return '3-р алхам · Сургалтын төв';
+  if (user.group === 'language') return '3-р алхам · Хэлний бэлтгэл';
+  return `3-р алхам · Үндсэн анги · ${user.applyFrom === 'kr' ? 'Солонгосоос' : 'Монголоос'}`;
 }
 
 export function formTitle(user: User, part: FormPart = 'info') {

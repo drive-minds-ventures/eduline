@@ -47,9 +47,9 @@ Three **groups**, each with its own mascot, colors and content. Everything outsi
 
 | Group id | Name (mn) | Where | Mascot | Soft bg | Kicker color | Choose tab label | Choose tab target |
 |---|---|---|---|---|---|---|---|
-| `academy` | Хэлний бэлтгэл академи | Mongolia (Eduline courses, UB) | `dino-egg-academy.png` | `#FBF1D9` eggshell | `#7A4E00` | Хөтөлбөр | M12 |
-| `language` | Хэлний сургууль | Korea (university language centres) | `dino-young-language.png` | `#EEF8E4` | `#2F6B12` | Сургуулиуд | M14 |
-| `higher` | Үндсэн хөтөлбөр | Bachelor / Master / PhD | `dino-graduate-higher.png` | `#E8EEF9` | `#17357F` | Сургуулиуд | M16 (from Mongolia) / M17 (from Korea) |
+| `academy` | Сургалтын төв | Mongolia (Eduline courses, UB) | `dino-egg-academy.png` | `#FBF1D9` eggshell | `#7A4E00` | Хөтөлбөр | M12 |
+| `language` | Хэлний бэлтгэл | Korea (university language centres) | `dino-young-language.png` | `#EAF4EB` | `#1F6A2B` | Сургуулиуд | M14 |
+| `higher` | Үндсэн анги | Bachelor / Master / PhD | `dino-graduate-higher.png` | `#E6ECF2` | `#06284B` | Сургуулиуд | M16 (from Mongolia) / M17 (from Korea) |
 
 `higher` also has `applyFrom: 'mn' | 'kr'` and `degree: 'ba' | 'ma' | 'phd'`. Applying from Korea hides all visa info.
 

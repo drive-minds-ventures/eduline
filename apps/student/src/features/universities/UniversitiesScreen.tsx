@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: palette.green,
+    backgroundColor: palette.lime,
     alignItems: 'center',
     justifyContent: 'center',
   },

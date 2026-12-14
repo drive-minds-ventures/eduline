@@ -1,9 +1,10 @@
 /* ==========================================================================
    Eduline Team — design tokens
-   Warm and cozy: cream paper surfaces, warm charcoal text, Eduline greens.
-   Brand colours (swap in the exact logo hex values here, everything follows):
-     --brand        dark green  #2e6b3f  buttons, links, selected items
-     --brand-light  light green #8cc152  small accents (logo mark, progress)
+   Warm and cozy: cream paper surfaces, warm charcoal text, Eduline brandbook colours.
+   Brand colours (the brandbook's three: dark blue #06284B, forest green #2E8B3A, lime #C5E600):
+     --brand        dark blue    #06284b  buttons, links, selected items (white text passes AA on it)
+     --brand-light  forest green #2e8b3a  small accents (logo mark, progress, done steps)
+     --brand-lime   lime         #c5e600  accent fills with dark blue on top; never text on cream
    The status green (--success, "this stage is happening now") is a brighter,
    bluer emerald with a mint tint so it never reads as a brand decoration.
    ========================================================================== */
@@ -22,13 +23,14 @@
   --text-2: #554f45;
   --text-3: #6b6457;
 
-  --brand: #2e6b3f;
-  --brand-600: #245633;
-  --brand-ink: #224f2f;   /* brand text on tinted chips */
-  --brand-50: #eff4e4;
-  --brand-100: #dbe8c6;
-  --brand-light: #8cc152;
-  --brand-rgb: 46, 107, 63;
+  --brand: #06284b;
+  --brand-600: #031b33;
+  --brand-ink: #06284b;   /* brand text on tinted chips */
+  --brand-50: #e9eef4;
+  --brand-100: #d0dbe7;
+  --brand-light: #2e8b3a;
+  --brand-lime: #c5e600;
+  --brand-rgb: 6, 40, 75;
 
   --success: #0f8a56; --success-50: #e6f6ee; --success-200: #a9dfc4;
   --warning: #b54708; --warning-50: #fdf1e1; --warning-200: #f4d29f;
@@ -1997,7 +1999,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .xsteps li.on button { color: var(--brand); border-bottom-color: var(--brand); }
 .xsteps li.on .xstep-n { background: var(--brand); color: #fff; }
 .xsteps li.done button { color: var(--text); border-bottom-color: var(--brand-light); }
-.xsteps li.done .xstep-n { background: var(--brand-light); color: #fff; }
+.xsteps li.done .xstep-n { background: var(--brand-lime); color: var(--brand); }
 .xcompose { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
 .xcompose aside { display: grid; gap: 8px; }
 .xlock { padding: 26px 12px; border-radius: 26px; background: linear-gradient(160deg, #3f5f46, #1f2b22); }

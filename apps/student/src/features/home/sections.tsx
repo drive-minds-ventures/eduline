@@ -154,8 +154,8 @@ export function AcademySections({ user }: { user: User }) {
     <>
       <View style={{ gap: 12 }}>
         <SectionHeader
-          title="Eduline академийн хөтөлбөр"
-          subtitle="Улаанбаатар дахь сургалтын төв"
+          title="Сургалтын төвийн хөтөлбөр"
+          subtitle="Eduline · Улаанбаатар"
           action="Бүгд"
           onAction={() => router.navigate('/choose')}
         />

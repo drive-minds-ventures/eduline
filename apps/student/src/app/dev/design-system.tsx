@@ -221,7 +221,7 @@ export default function DesignSystemScreen() {
             <JourneyStepper labels={groupThemes[group].steps} current={2} />
           </Card>
           <View style={styles.hero}>
-            <Tag label="Үндсэн хөтөлбөр · Монголоос" tone="onPrimary" />
+            <Tag label="Үндсэн анги · Монголоос" tone="onPrimary" />
             <Text variant="h1" color={palette.white}>
               Сайн уу, Анужин!
             </Text>

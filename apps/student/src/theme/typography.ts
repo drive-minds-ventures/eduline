@@ -26,7 +26,7 @@ const heading = (size: number, lineHeight: number): TextStyle => ({
  * h1       26  tab-screen titles, home greeting
  * h2       22  hero titles on detail screens
  * h3       20  card titles on navy heroes
- * h4       18  section headers ("Eduline академийн хөтөлбөр")
+ * h4       18  section headers ("Сургалтын төвийн хөтөлбөр")
  * h5       16  group/option card titles (Montserrat)
  * title    16  Inter bold card titles, list emphasis
  * bodyLg   15  intro paragraphs, list rows

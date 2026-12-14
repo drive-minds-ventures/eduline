@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: palette.green,
+    backgroundColor: palette.lime,
     borderWidth: 4,
     borderColor: palette.ground,
     alignItems: 'center',

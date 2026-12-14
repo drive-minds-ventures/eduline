@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
     borderColor: palette.line,
     backgroundColor: palette.white,
   },
-  slotOn: { borderWidth: 2, borderColor: palette.green, backgroundColor: palette.greenWash, paddingVertical: 11, paddingHorizontal: 13 },
+  slotOn: { borderWidth: 2, borderColor: palette.forest, backgroundColor: palette.greenWash, paddingVertical: 11, paddingHorizontal: 13 },
   radio: { width: 22, height: 22, borderRadius: 11 },
   radioOn: { borderWidth: 6, borderColor: palette.navy },
   radioOff: { borderWidth: 2, borderColor: palette.dotIdle },
