@@ -152,14 +152,33 @@ Notifications.setNotificationHandler({
 });
 
 let pushToken: string | null = null;
+let registering: Promise<void> | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Push is turned off for this app in the phone's settings: the inbox says so and links to Settings. */
+export const usePushOff = create<{ off: boolean }>(() => ({ off: false }));
+
+/** This phone is registered for the signed-in account (it gets pushes). */
+export const pushRegistered = () => pushToken !== null;
 
 /**
  * Asks for permission (once: iOS won't ask again after "Don't allow") and registers this phone for the signed-in
  * account. Simulators and Expo Go without a project id can't get a token: then nothing happens and the inbox
- * still works. Safe to call on every sign-in: the API moves a token to whoever signed in last.
+ * still works. Safe to call on every sign-in and whenever the app comes back to the front: the API moves a token
+ * to whoever signed in last, and calls made while one is running share it. A failed attempt (no network, a
+ * hiccup at Expo) tries again a minute later.
  */
-export async function registerForPush(): Promise<void> {
+export function registerForPush(): Promise<void> {
+  registering ??= register().finally(() => {
+    registering = null;
+  });
+  return registering;
+}
+
+async function register(): Promise<void> {
   if (!Device.isDevice) return;
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
@@ -170,6 +189,7 @@ export async function registerForPush(): Promise<void> {
     }
     let { status } = await Notifications.getPermissionsAsync();
     if (status === 'undetermined') ({ status } = await Notifications.requestPermissionsAsync());
+    usePushOff.setState({ off: status === 'denied' });
     if (status !== 'granted') return;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
@@ -177,13 +197,21 @@ export async function registerForPush(): Promise<void> {
     pushToken = token;
   } catch (e) {
     console.warn('[push] register failed', e instanceof Error ? e.message : e);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      registerForPush();
+    }, 60_000);
   }
 }
 
 /** Before signing out: this phone stops getting the account's pushes. Needs the session still valid. */
 export async function unregisterPush(): Promise<void> {
+  await registering; // one still running would otherwise register this phone after sign-out (it never throws)
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
   const token = pushToken;
   pushToken = null;
+  usePushOff.setState({ off: false });
   useNotifications.getState().reset();
   Notifications.setBadgeCountAsync(0).catch(() => undefined);
   if (!token) return;
