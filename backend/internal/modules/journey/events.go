@@ -215,13 +215,15 @@ func eventTime(ts string) time.Time {
 }
 
 // rememberStage saves the stage a student was shown, if none is saved for the deal yet, so the next event has
-// something to compare with. It never replaces a saved stage: events keep that one up to date.
-func (m *Module) rememberStage(ctx context.Context, dealID int64, stage string) {
+// something to compare with. It never replaces a saved stage: events keep that one up to date. moved is the
+// deal's MOVED_TIME: without it, a read taken just before a move but handled after this seed couldn't be told
+// apart from a newer one, and would send a push and save the older stage.
+func (m *Module) rememberStage(ctx context.Context, dealID int64, stage string, moved *time.Time) {
 	if stage == "" || stage == "<nil>" {
 		return
 	}
-	if _, err := m.d.DB.Exec(ctx, `insert into app.bitrix_deal_stages (deal_id, stage_id) values ($1, $2) on conflict (deal_id) do nothing`,
-		dealID, stage); err != nil {
+	if _, err := m.d.DB.Exec(ctx, `insert into app.bitrix_deal_stages (deal_id, stage_id, moved_at) values ($1, $2, $3)
+		on conflict (deal_id) do nothing`, dealID, stage, moved); err != nil {
 		slog.WarnContext(ctx, "journey: stage not saved", "deal", dealID, "err", err)
 	}
 }

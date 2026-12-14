@@ -65,7 +65,8 @@ func newFakeDeals(t *testing.T) *fakeDeals {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{
-				"ID": strconv.FormatInt(id, 10), "STAGE_ID": d["stageId"], "CATEGORY_ID": "0", "CONTACT_ID": jsonString(d["contactId"])}})
+				"ID": strconv.FormatInt(id, 10), "STAGE_ID": d["stageId"], "CATEGORY_ID": "0", "CONTACT_ID": jsonString(d["contactId"]),
+				"MOVED_TIME": d["movedTime"]}})
 		case "crm.status.list":
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": []map[string]any{
 				{"STATUS_ID": "NEW", "NAME": "Шинэ", "SORT": "10"}, {"STATUS_ID": "PREPARATION", "NAME": "Бэлтгэл", "SORT": "20"}}})
@@ -368,5 +369,38 @@ func TestStatusRemembersTheStageShown(t *testing.T) {
 	}
 	if e.saved(t, deal) != "PREPARATION" {
 		t.Fatalf("saved %q", e.saved(t, deal))
+	}
+}
+
+// The stage saved when a student opens the app carries the deal's movedTime, so a read taken just before a move
+// but handled after the student opened the app is still seen as older: no push, and the newer stage stays.
+func TestStatusSeedKeepsMovedTime(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	created := time.Now().Add(-48 * time.Hour)
+	moved := time.Now().Add(-time.Minute)
+	e.f.set(deal, contact, "PREPARATION", created, moved)
+	if _, err := e.j.Status(context.Background(), stu); err != nil {
+		t.Fatal(err)
+	}
+	var savedMoved *time.Time
+	if err := e.Pool.QueryRow(context.Background(), `select moved_at from app.bitrix_deal_stages where deal_id = $1`, deal).Scan(&savedMoved); err != nil {
+		t.Fatal(err)
+	}
+	if savedMoved == nil || !savedMoved.Equal(moved.Truncate(time.Second)) {
+		t.Fatalf("seed moved_at %v, want %v", savedMoved, moved.Truncate(time.Second))
+	}
+	// The older read: the deal as it was an hour ago.
+	e.f.set(deal, contact, "NEW", created, time.Now().Add(-time.Hour))
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 0 || e.saved(t, deal) != "PREPARATION" {
+		t.Fatalf("older read after the seed: %d pushes, saved %q", n, e.saved(t, deal))
+	}
+	// The move's own event finds the stage the student already saw.
+	e.f.set(deal, contact, "PREPARATION", created, moved)
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 0 {
+		t.Fatalf("seen stage pushed: %d", n)
 	}
 }

@@ -87,7 +87,7 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 	}
 	category, _ := strconv.Atoi(fmt.Sprint(deal["CATEGORY_ID"]))
 	stageID := fmt.Sprint(deal["STAGE_ID"])
-	m.rememberStage(ctx, *dealID, stageID)
+	m.rememberStage(ctx, *dealID, stageID, bxTime(deal["MOVED_TIME"]))
 
 	all, err := m.d.Bitrix.DealStages(ctx, category)
 	if err != nil {
