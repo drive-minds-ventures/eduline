@@ -78,6 +78,7 @@ type reqFormField struct {
 	Label     string   `json:"label"`
 	Type      string   `json:"type"`
 	SheetType string   `json:"sheet_type"`
+	Format    string   `json:"format"`
 	Options   []string `json:"options"`
 }
 
@@ -125,6 +126,13 @@ func loadRequirements(raw []byte) (*reqData, error) {
 					}
 					seen[p.Code] = true
 				}
+			}
+		}
+	}
+	for _, f := range d.Forms {
+		for _, fl := range f.Fields {
+			if fl.Format != "" && (fieldFormatByKey[fl.Format] == nil || fl.Type != "string") {
+				return nil, fmt.Errorf("requirements.json: form %s field %q: format %q needs a known format on a string field", f.Key, fl.Code, fl.Format)
 			}
 		}
 	}
@@ -392,8 +400,8 @@ func importForms(ctx context.Context, tx pgx.Tx, d *reqData, res *ImportResult) 
 		}
 		batch := &pgx.Batch{}
 		for _, fl := range f.Fields {
-			batch.Queue(`insert into app.application_form_fields (form_key, code, position, number, label, type, sheet_type, options)
-				values ($1, $2, $3, $4, $5, $6, $7, $8)`, f.Key, fl.Code, fl.Position, fl.Number, fl.Label, fl.Type, fl.SheetType, nonNil(fl.Options))
+			batch.Queue(`insert into app.application_form_fields (form_key, code, position, number, label, type, sheet_type, format, options)
+				values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, f.Key, fl.Code, fl.Position, fl.Number, fl.Label, fl.Type, fl.SheetType, fl.Format, nonNil(fl.Options))
 			res.Fields++
 		}
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {

@@ -52,6 +52,9 @@ create table app.application_form_fields (
   label      text not null,
   type       text not null check (type in ('string', 'number', 'date', 'datetime', 'select', 'multiselect', 'yesno', 'link', 'money', 'file')),
   sheet_type text not null default '',  -- the type as the sheet writes it
+  -- Identifiers the sheet types Number (passport, blue card, phone, bank account, zip code) are strings with a
+  -- format the backend checks (crm.CheckFieldValue), so letters, a leading + and leading zeros are kept.
+  format     text not null default '' check (format in ('', 'phone', 'passport', 'arc', 'postal_code', 'bank_account')),
   options    text[] not null default '{}',
   primary key (form_key, code)
 );

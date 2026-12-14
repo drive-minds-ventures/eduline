@@ -163,12 +163,28 @@ func TestRequirementRoutes(t *testing.T) {
 			Fields []struct {
 				Label   string   `json:"label"`
 				Type    string   `json:"type"`
+				Format  string   `json:"format"`
 				Options []string `json:"options"`
 			} `json:"fields"`
 		} `json:"forms"`
+		Formats []struct {
+			Key     string `json:"key"`
+			Pattern string `json:"pattern"`
+			Example string `json:"example"`
+		} `json:"formats"`
 	}](t, e.do(t, "GET", "/admin/v1/crm/requirements/forms", cc, nil), 200)
 	if f := forms.Forms[1].Fields[3]; f.Type != "select" || len(f.Options) != 4 {
 		t.Fatalf("programme field: %+v", f)
+	}
+	// Passport and phone come back as text fields with a format, and the formats list carries their checks.
+	if f := forms.Forms[1].Fields[5]; f.Type != "string" || f.Format != "passport" {
+		t.Fatalf("passport field: %+v", f)
+	}
+	if f := forms.Forms[1].Fields[11]; f.Type != "string" || f.Format != "phone" {
+		t.Fatalf("phone field: %+v", f)
+	}
+	if len(forms.Formats) != 5 || forms.Formats[0].Key != "phone" || forms.Formats[0].Pattern == "" {
+		t.Fatalf("formats: %+v", forms.Formats)
 	}
 
 	// Demo item 1521: Seoul pipeline, Korea University (list 37), Бакалавр.

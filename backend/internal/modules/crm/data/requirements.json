@@ -28085,6 +28085,7 @@
      "label": "Овог",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 1,
      "code": "овог"
@@ -28094,6 +28095,7 @@
      "label": "Нэр",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 2,
      "code": "нэр"
@@ -28103,6 +28105,7 @@
      "label": "Төрсөн өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 3,
      "code": "төрсөн-өдөр"
@@ -28112,6 +28115,7 @@
      "label": "Хүйс",
      "type": "select",
      "sheet_type": "Select",
+     "format": "",
      "options": [
       "Эр",
       "Эм"
@@ -28122,8 +28126,9 @@
     {
      "number": "5",
      "label": "Утасны дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "phone",
      "options": [],
      "position": 5,
      "code": "утасны-дугаар"
@@ -28133,6 +28138,7 @@
      "label": "E-mail хаяг",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 6,
      "code": "e-mail-хаяг"
@@ -28142,6 +28148,7 @@
      "label": "Өөрийн Facebook хаяг линк",
      "type": "link",
      "sheet_type": "Link",
+     "format": "",
      "options": [],
      "position": 7,
      "code": "өөрийн-facebook-хаяг-линк"
@@ -28149,8 +28156,9 @@
     {
      "number": "8",
      "label": "Гадаад пассдортын дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "passport",
      "options": [],
      "position": 8,
      "code": "гадаад-пассдортын-дугаар"
@@ -28160,6 +28168,7 @@
      "label": "Цэнхэр үнэмлэх байгаа эсэх",
      "type": "yesno",
      "sheet_type": "Yes/No",
+     "format": "",
      "options": [
       "yes",
       "no"
@@ -28170,8 +28179,9 @@
     {
      "number": "10",
      "label": "if yes / Цэнхэр үнэмлэхний дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "arc",
      "options": [],
      "position": 10,
      "code": "if-yes-цэнхэр-үнэмлэхний-дугаар"
@@ -28181,6 +28191,7 @@
      "label": "Мэдээллийн эх сурвалж",
      "type": "multiselect",
      "sheet_type": "Multiselect",
+     "format": "",
      "options": [
       "Танил",
       "Facebook - Eduline LLC",
@@ -28200,6 +28211,7 @@
      "label": "Элсэн орох хөтөлбөр",
      "type": "select",
      "sheet_type": "Select",
+     "format": "",
      "options": [
       "Баклавр",
       "Магистр",
@@ -28214,6 +28226,7 @@
      "label": "Сурч буй хэлний бэлтгэлийн сургуулийн нэр",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 13,
      "code": "сурч-буй-хэлний-бэлтгэлийн-сургуулийн-нэр"
@@ -28223,6 +28236,7 @@
      "label": "Хэлний бэлтгэлийн одоо сурч буй лэвэл",
      "type": "select",
      "sheet_type": "Select",
+     "format": "",
      "options": [
       "1",
       "2",
@@ -28240,6 +28254,7 @@
      "label": "Анх ирэхдээ зуучлуулсан компани",
      "type": "select",
      "sheet_type": "Select",
+     "format": "",
      "options": [
       "Next Education",
       "ITOP Edu",
@@ -28267,6 +28282,7 @@
      "label": "Хэлний оноотой эсэх",
      "type": "multiselect",
      "sheet_type": "Multiselect",
+     "format": "",
      "options": [
       "IELTS",
       "TOPIK",
@@ -28284,6 +28300,7 @@
      "label": "Хэлний оноо",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 17,
      "code": "хэлний-оноо"
@@ -28293,6 +28310,7 @@
      "label": "Хэлний шалгалт өгөх эсэх",
      "type": "select",
      "sheet_type": "Select",
+     "format": "",
      "options": [
       "Сургуулийн түвшин тогтоох шалгалт",
       "Солонгос хэлний шалгалт",
@@ -28306,6 +28324,7 @@
      "label": "Сонирхож буй сургууль",
      "type": "multiselect",
      "sheet_type": "Multiselect",
+     "format": "",
      "options": [
       "Top 5д ордог их сургууль",
       "Тэтгэлэг өндөр их сургууль",
@@ -28322,6 +28341,7 @@
      "label": "Сонирхож буй мэргэжил",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 20,
      "code": "сонирхож-буй-мэргэжил"
@@ -28337,6 +28357,7 @@
      "label": "Суралцах мэргэжил",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 1,
      "code": "суралцах-мэргэжил"
@@ -28346,6 +28367,7 @@
      "label": "Овог болон нэр/гадаад пасспорт дээрх нэр бүтнээр бичих/",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 2,
      "code": "овог-болон-нэр-гадаад-пасспорт-дээрх-нэр-бүтнээр"
@@ -28355,6 +28377,7 @@
      "label": "Овог нэр солонгосоор бичих",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 3,
      "code": "овог-нэр-солонгосоор-бичих"
@@ -28364,6 +28387,7 @@
      "label": "Элсэн орох хөтөлбөр",
      "type": "select",
      "sheet_type": "Select",
+     "format": "",
      "options": [
       "Баклавр",
       "Магистр",
@@ -28378,6 +28402,7 @@
      "label": "Төрсөн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 5,
      "code": "төрсөн-он-сар-өдөр"
@@ -28385,8 +28410,9 @@
     {
      "number": "5",
      "label": "Гадаад пасспорт дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "passport",
      "options": [],
      "position": 6,
      "code": "гадаад-пасспорт-дугаар"
@@ -28396,6 +28422,7 @@
      "label": "Гадаад пасспорны дуусах он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 7,
      "code": "гадаад-пасспорны-дуусах-он-сар-өдөр"
@@ -28403,8 +28430,9 @@
     {
      "number": "7",
      "label": "Цэнхэр үнэмлэхний дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "arc",
      "options": [],
      "position": 8,
      "code": "цэнхэр-үнэмлэхний-дугаар"
@@ -28414,6 +28442,7 @@
      "label": "Виз дуусах он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 9,
      "code": "виз-дуусах-он-сар-өдөр"
@@ -28423,6 +28452,7 @@
      "label": "Солонгост анх орж ирсэн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 10,
      "code": "солонгост-анх-орж-ирсэн-он-сар-өдөр"
@@ -28432,6 +28462,7 @@
      "label": "Имэйл хаяг",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 11,
      "code": "имэйл-хаяг"
@@ -28439,8 +28470,9 @@
     {
      "number": "11",
      "label": "Утасны дугаар /өөрийн солонгос/",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "phone",
      "options": [],
      "position": 12,
      "code": "утасны-дугаар-өөрийн-солонгос"
@@ -28448,8 +28480,9 @@
     {
      "number": "12",
      "label": "Монголд холбоо барих хүний дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "phone",
      "options": [],
      "position": 13,
      "code": "монголд-холбоо-барих-хүний-дугаар"
@@ -28459,6 +28492,7 @@
      "label": "Монголд холбоо барих хүний овог нэр",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 14,
      "code": "монголд-холбоо-барих-хүний-овог-нэр"
@@ -28468,6 +28502,7 @@
      "label": "Монголд холбоо барих хүн өөрийн хэн болох",
      "type": "select",
      "sheet_type": "Select",
+     "format": "",
      "options": [
       "Эцэг",
       "Эх",
@@ -28487,6 +28522,7 @@
      "label": "Солонгос дахь гэрийн хаяг /солонгосоор/",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 16,
      "code": "солонгос-дахь-гэрийн-хаяг-солонгосоор"
@@ -28494,8 +28530,9 @@
     {
      "number": "16",
      "label": "Солонгос дахь гэрийн хаягны zip code",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "postal_code",
      "options": [],
      "position": 17,
      "code": "солонгос-дахь-гэрийн-хаягны-zip-code"
@@ -28503,8 +28540,9 @@
     {
      "number": "17",
      "label": "Монгол дахь гэрийн хаяг /англиар/",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "",
      "options": [],
      "position": 18,
      "code": "монгол-дахь-гэрийн-хаяг-англиар"
@@ -28514,6 +28552,7 @@
      "label": "Монгол дахь гэрийн хаягны zip code",
      "type": "string",
      "sheet_type": "String",
+     "format": "postal_code",
      "options": [],
      "position": 19,
      "code": "монгол-дахь-гэрийн-хаягны-zip-code"
@@ -28523,6 +28562,7 @@
      "label": "Төгссөн бага сургуулийн нэр",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 20,
      "code": "төгссөн-бага-сургуулийн-нэр"
@@ -28532,6 +28572,7 @@
      "label": "Бага сургуульд элссэн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 21,
      "code": "бага-сургуульд-элссэн-он-сар-өдөр"
@@ -28541,6 +28582,7 @@
      "label": "Бага сургуулиа төгссөн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 22,
      "code": "бага-сургуулиа-төгссөн-он-сар-өдөр"
@@ -28548,8 +28590,9 @@
     {
      "number": "22",
      "label": "Төгссөн бага сургуулийн холбогдох дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "phone",
      "options": [],
      "position": 23,
      "code": "төгссөн-бага-сургуулийн-холбогдох-дугаар"
@@ -28559,6 +28602,7 @@
      "label": "Төгссөн дунд сургуулийн нэр",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 24,
      "code": "төгссөн-дунд-сургуулийн-нэр"
@@ -28568,6 +28612,7 @@
      "label": "Дунд сургуульд элссэн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 25,
      "code": "дунд-сургуульд-элссэн-он-сар-өдөр"
@@ -28577,6 +28622,7 @@
      "label": "Дунд сургуулиа төгссөн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 26,
      "code": "дунд-сургуулиа-төгссөн-он-сар-өдөр"
@@ -28584,8 +28630,9 @@
     {
      "number": "26",
      "label": "Төгссөн дунд сургуулийн холбогдох дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "phone",
      "options": [],
      "position": 27,
      "code": "төгссөн-дунд-сургуулийн-холбогдох-дугаар"
@@ -28595,6 +28642,7 @@
      "label": "Төгссөн ахлах сургуулийн нэр",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 28,
      "code": "төгссөн-ахлах-сургуулийн-нэр"
@@ -28604,6 +28652,7 @@
      "label": "Ахлах сургуульд элссэн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 29,
      "code": "ахлах-сургуульд-элссэн-он-сар-өдөр"
@@ -28613,6 +28662,7 @@
      "label": "Ахлах сургууль төгссөн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 30,
      "code": "ахлах-сургууль-төгссөн-он-сар-өдөр"
@@ -28620,8 +28670,9 @@
     {
      "number": "30",
      "label": "Төгссөн ахлах сургуулийн холбогдох утас",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "phone",
      "options": [],
      "position": 31,
      "code": "төгссөн-ахлах-сургуулийн-холбогдох-утас"
@@ -28631,6 +28682,7 @@
      "label": "Төгссөн ахлах сургуулийн мэйл хаяг",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 32,
      "code": "төгссөн-ахлах-сургуулийн-мэйл-хаяг"
@@ -28640,6 +28692,7 @@
      "label": "Төгссөн ахлах сургуулийн дэлгэрэнгүй хаяг болон zip code",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 33,
      "code": "төгссөн-ахлах-сургуулийн-дэлгэрэнгүй-хаяг-болон"
@@ -28647,8 +28700,9 @@
     {
      "number": "33",
      "label": "Төгссөн ахлах сургуулийн холбогдох утас",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "phone",
      "options": [],
      "position": 34,
      "code": "төгссөн-ахлах-сургуулийн-холбогдох-утас-2"
@@ -28658,6 +28712,7 @@
      "label": "Хэлний оноо",
      "type": "yesno",
      "sheet_type": "Yes/No",
+     "format": "",
      "options": [
       "Yes",
       "No"
@@ -28670,6 +28725,7 @@
      "label": "if yes / топик/ielts түвшин",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 36,
      "code": "if-yes-топик-ielts-түвшин"
@@ -28679,6 +28735,7 @@
      "label": "if yes / топик/ielts оноо",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 37,
      "code": "if-yes-топик-ielts-оноо"
@@ -28688,6 +28745,7 @@
      "label": "if yes / шалгалт өгсөн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 38,
      "code": "if-yes-шалгалт-өгсөн-он-сар-өдөр"
@@ -28697,6 +28755,7 @@
      "label": "if yes / хүчинтэй хугацаа дуусах он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 39,
      "code": "if-yes-хүчинтэй-хугацаа-дуусах-он-сар-өдөр"
@@ -28706,6 +28765,7 @@
      "label": "if yes / хэдэн сарын топик, ielts оноо нэмж өгөхөө бичих",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 40,
      "code": "if-yes-хэдэн-сарын-топик-ielts-оноо-нэмж-өгөхөө"
@@ -28715,6 +28775,7 @@
      "label": "if no / хэдэн сарын топик, ielts оноо нэмж өгөхөө бичих",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 41,
      "code": "if-no-хэдэн-сарын-топик-ielts-оноо-нэмж-өгөхөө-б"
@@ -28724,6 +28785,7 @@
      "label": "Хэлний бэлтгэлийн сургуулийн нэр",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 42,
      "code": "хэлний-бэлтгэлийн-сургуулийн-нэр"
@@ -28733,6 +28795,7 @@
      "label": "Сүүлд төгссөн лэвэл",
      "type": "select",
      "sheet_type": "Select",
+     "format": "",
      "options": [
       "1",
       "2",
@@ -28750,6 +28813,7 @@
      "label": "Хамгийн сүүлд төгссөн лэвэлийн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 44,
      "code": "хамгийн-сүүлд-төгссөн-лэвэлийн-он-сар-өдөр"
@@ -28765,6 +28829,7 @@
      "label": "Шалгалт өгөх эсэх",
      "type": "yesno",
      "sheet_type": "Yes/No",
+     "format": "",
      "options": [
       "yes",
       "no"
@@ -28777,6 +28842,7 @@
      "label": "if yes / Хэддүгээр түвшинд сурч байгаа",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 2,
      "code": "if-yes-хэддүгээр-түвшинд-сурч-байгаа"
@@ -28786,6 +28852,7 @@
      "label": "Сурч буй хэлний бэлтгэл",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 3,
      "code": "сурч-буй-хэлний-бэлтгэл"
@@ -28795,6 +28862,7 @@
      "label": "Элсэн орох хөтөлбөр",
      "type": "select",
      "sheet_type": "Select",
+     "format": "",
      "options": [
       "Баклавр",
       "Магистр",
@@ -28809,6 +28877,7 @@
      "label": "Төрсөн он сар өдөр",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 5,
      "code": "төрсөн-он-сар-өдөр"
@@ -28816,8 +28885,9 @@
     {
      "number": "5",
      "label": "Пасспорт дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "passport",
      "options": [],
      "position": 6,
      "code": "пасспорт-дугаар"
@@ -28825,8 +28895,9 @@
     {
      "number": "6",
      "label": "Цэнхэр үнэмлэхний дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "arc",
      "options": [],
      "position": 7,
      "code": "цэнхэр-үнэмлэхний-дугаар"
@@ -28836,6 +28907,7 @@
      "label": "Имэйл хаяг",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 8,
      "code": "имэйл-хаяг"
@@ -28843,8 +28915,9 @@
     {
      "number": "8",
      "label": "Утасны дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "phone",
      "options": [],
      "position": 9,
      "code": "утасны-дугаар"
@@ -28852,8 +28925,9 @@
     {
      "number": "9",
      "label": "Солонгос банкны дугаар",
-     "type": "number",
+     "type": "string",
      "sheet_type": "Number",
+     "format": "bank_account",
      "options": [],
      "position": 10,
      "code": "солонгос-банкны-дугаар"
@@ -28863,6 +28937,7 @@
      "label": "Солонгос банкны эзэмшигчийн нэр",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 11,
      "code": "солонгос-банкны-эзэмшигчийн-нэр"
@@ -28872,6 +28947,7 @@
      "label": "Ямар банк болох",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 12,
      "code": "ямар-банк-болох"
@@ -28887,6 +28963,7 @@
      "label": "Шалгалт өгөх эсэх",
      "type": "yesno",
      "sheet_type": "Yes/No",
+     "format": "",
      "options": [
       "yes",
       "no"
@@ -28899,6 +28976,7 @@
      "label": "if yes / Хэддүгээр топик өгөх эсэх",
      "type": "string",
      "sheet_type": "String",
+     "format": "",
      "options": [],
      "position": 2,
      "code": "if-yes-хэддүгээр-топик-өгөх-эсэх"
@@ -28908,6 +28986,7 @@
      "label": "Шалгалтын хариу гарах огноо",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 3,
      "code": "шалгалтын-хариу-гарах-огноо"
@@ -28923,6 +29002,7 @@
      "label": "Шалгалт өгөх эсэх",
      "type": "yesno",
      "sheet_type": "Yes/No",
+     "format": "",
      "options": [
       "yes",
       "no"
@@ -28935,6 +29015,7 @@
      "label": "if yes / Шалгалт өгөх огноо",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 2,
      "code": "if-yes-шалгалт-өгөх-огноо"
@@ -28944,6 +29025,7 @@
      "label": "Шалгалтын хариу гарах огноо",
      "type": "date",
      "sheet_type": "Date",
+     "format": "",
      "options": [],
      "position": 3,
      "code": "шалгалтын-хариу-гарах-огноо"
@@ -29345,6 +29427,18 @@
    "what": "item 'Дахин гэрлэсэн тохиолдолд: Гэрлэсний бүртгэлийн лавлагаа' shares № 7 with 'Эцэг, эх нь салсан тохиолдолд:\\n1. Гэрлэлт дуусгавар болсон л'"
   },
   {
+   "where": "Forms!G3",
+   "what": "Сурагчийн зөвлөгөө өгөхөд хэрэгтэй мэдээлэл: Утасны дугаар is typed Number; stored as text (phone)"
+  },
+  {
+   "where": "Forms!J3",
+   "what": "Сурагчийн зөвлөгөө өгөхөд хэрэгтэй мэдээлэл: Гадаад пассдортын дугаар is typed Number; stored as text (passport)"
+  },
+  {
+   "where": "Forms!L3",
+   "what": "Сурагчийн зөвлөгөө өгөхөд хэрэгтэй мэдээлэл: if yes / Цэнхэр үнэмлэхний дугаар is typed Number; stored as text (arc)"
+  },
+  {
    "where": "Forms!M2",
    "what": "Сурагчийн зөвлөгөө өгөхөд хэрэгтэй мэдээлэл: № 8 after № 10"
   },
@@ -29361,6 +29455,10 @@
    "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: № 5 after № 8"
   },
   {
+   "where": "Forms!H27",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Гадаад пасспорт дугаар is typed Number; stored as text (passport)"
+  },
+  {
    "where": "Forms!I26",
    "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: № 6 after № 8"
   },
@@ -29369,8 +29467,44 @@
    "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: № 7 after № 8"
   },
   {
+   "where": "Forms!J27",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Цэнхэр үнэмлэхний дугаар is typed Number; stored as text (arc)"
+  },
+  {
    "where": "Forms!K26",
    "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: № 8 after № 8"
+  },
+  {
+   "where": "Forms!N27",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Утасны дугаар /өөрийн солонгос/ is typed Number; stored as text (phone)"
+  },
+  {
+   "where": "Forms!O27",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Монголд холбоо барих хүний дугаар is typed Number; stored as text (phone)"
+  },
+  {
+   "where": "Forms!S27",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Солонгос дахь гэрийн хаягны zip code is typed Number; stored as text (postal_code)"
+  },
+  {
+   "where": "Forms!T27",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Монгол дахь гэрийн хаяг /англиар/ is typed Number; stored as text"
+  },
+  {
+   "where": "Forms!Y27",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Төгссөн бага сургуулийн холбогдох дугаар is typed Number; stored as text (phone)"
+  },
+  {
+   "where": "Forms!F43",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Төгссөн дунд сургуулийн холбогдох дугаар is typed Number; stored as text (phone)"
+  },
+  {
+   "where": "Forms!J43",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Төгссөн ахлах сургуулийн холбогдох утас is typed Number; stored as text (phone)"
+  },
+  {
+   "where": "Forms!M43",
+   "what": "Сургуулийн интернет бүртгэл хийлгэхэд хэрэгтэй мэдээлэл: Төгссөн ахлах сургуулийн холбогдох утас is typed Number; stored as text (phone)"
   },
   {
    "where": "Forms!X42",
@@ -29389,8 +29523,16 @@
    "what": "Сургуулийн солонгос хэлний түвшин тогтоох шалгалт: № 5 after № 8"
   },
   {
+   "where": "Forms!H56",
+   "what": "Сургуулийн солонгос хэлний түвшин тогтоох шалгалт: Пасспорт дугаар is typed Number; stored as text (passport)"
+  },
+  {
    "where": "Forms!I55",
    "what": "Сургуулийн солонгос хэлний түвшин тогтоох шалгалт: № 6 after № 8"
+  },
+  {
+   "where": "Forms!I56",
+   "what": "Сургуулийн солонгос хэлний түвшин тогтоох шалгалт: Цэнхэр үнэмлэхний дугаар is typed Number; stored as text (arc)"
   },
   {
    "where": "Forms!J55",
@@ -29399,6 +29541,14 @@
   {
    "where": "Forms!K55",
    "what": "Сургуулийн солонгос хэлний түвшин тогтоох шалгалт: № 8 after № 8"
+  },
+  {
+   "where": "Forms!K56",
+   "what": "Сургуулийн солонгос хэлний түвшин тогтоох шалгалт: Утасны дугаар is typed Number; stored as text (phone)"
+  },
+  {
+   "where": "Forms!L56",
+   "what": "Сургуулийн солонгос хэлний түвшин тогтоох шалгалт: Солонгос банкны дугаар is typed Number; stored as text (bank_account)"
   },
   {
    "where": "Forms!F67",

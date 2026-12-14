@@ -148,12 +148,12 @@ func (m *Module) requirementForms(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"forms": forms})
+	return httpx.OK(w, map[string]any{"forms": forms, "formats": fieldFormats})
 }
 
 func (m *Module) applicationForms(ctx context.Context, withFields bool) ([]map[string]any, error) {
 	rows, err := m.d.DB.Query(ctx, `select f.key, f.title, f.source, coalesce(json_agg(json_build_object(
-			'code', x.code, 'number', x.number, 'label', x.label, 'type', x.type, 'sheetType', x.sheet_type, 'options', x.options)
+			'code', x.code, 'number', x.number, 'label', x.label, 'type', x.type, 'sheetType', x.sheet_type, 'format', x.format, 'options', x.options)
 			order by x.position) filter (where x.code is not null), '[]')
 		from app.application_forms f left join app.application_form_fields x on x.form_key = f.key
 		group by f.key order by f.position`)

@@ -2700,8 +2700,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [forms]
+                required: [forms, formats]
                 properties:
+                  formats:
+                    type: array
+                    description: The checks for identifier fields (format on a field). pattern applies to the trimmed value; the server's check is the one that counts.
+                    items:
+                      type: object
+                      required: [key, label, pattern, example]
+                      properties:
+                        key: { type: string, enum: [phone, passport, arc, postal_code, bank_account] }
+                        label: { type: string }
+                        pattern: { type: string }
+                        example: { type: string }
                   forms:
                     type: array
                     items:
@@ -2715,13 +2726,14 @@ paths:
                           type: array
                           items:
                             type: object
-                            required: [code, number, label, type, sheetType, options]
+                            required: [code, number, label, type, sheetType, format, options]
                             properties:
                               code: { type: string }
                               number: { type: string, description: the № as the sheet writes it }
                               label: { type: string }
                               type: { type: string, enum: [string, number, date, datetime, select, multiselect, yesno, link, money, file] }
-                              sheetType: { type: string }
+                              sheetType: { type: string, description: "the type as the sheet writes it; Number fields that hold identifiers are type string with a format" }
+                              format: { type: string, enum: ['', phone, passport, arc, postal_code, bank_account], description: "set on identifier fields; see formats" }
                               options: { type: array, items: { type: string } }
   /admin/v1/crm/requirements/{slug}:
     get:

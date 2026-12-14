@@ -87,6 +87,64 @@ func TestRequirementsData(t *testing.T) {
 	}
 }
 
+// The Seoul D2 sheet types identifiers Number. Each is stored as text with the right format, and nothing stays a
+// number.
+func TestRequirementsFormFormats(t *testing.T) {
+	d, err := loadRequirements(requirementsJSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"consultation/5":          "phone",
+		"consultation/8":          "passport",
+		"consultation/10":         "arc",
+		"school_application/5":    "passport",
+		"school_application/7":    "arc",
+		"school_application/11":   "phone",
+		"school_application/12":   "phone",
+		"school_application/16":   "postal_code",
+		"school_application/18":   "postal_code",
+		"school_application/22":   "phone",
+		"school_application/26":   "phone",
+		"school_application/30":   "phone",
+		"school_application/33":   "phone",
+		"school_placement_test/5": "passport",
+		"school_placement_test/6": "arc",
+		"school_placement_test/8": "phone",
+		"school_placement_test/9": "bank_account",
+	}
+	seen := map[string]bool{}
+	numberTyped := 0
+	for _, f := range d.Forms {
+		for _, fl := range f.Fields {
+			key := f.Key + "/" + fl.Number
+			if fl.Type == "number" {
+				t.Errorf("%s %q is still a number", key, fl.Label)
+			}
+			if fl.SheetType == "Number" {
+				numberTyped++
+			}
+			if w, ok := want[key]; ok && fl.Format == w {
+				seen[key] = true
+			} else if fl.Format != "" {
+				// Numbers repeat in the sheet (consultation 8 to 10 twice), so check the label too.
+				if !ok || fl.Format != w {
+					t.Errorf("%s %q has format %q, want %q", key, fl.Label, fl.Format, w)
+				}
+			}
+		}
+	}
+	for key := range want {
+		if !seen[key] {
+			t.Errorf("%s has no format %q", key, want[key])
+		}
+	}
+	// 16 of the 17 Number fields are identifiers; the 17th is the Mongolian home address, plain text.
+	if numberTyped != 17 {
+		t.Errorf("%d fields are typed Number in the sheet, want 17", numberTyped)
+	}
+}
+
 func TestDegreeOf(t *testing.T) {
 	for in, want := range map[string]string{"Бакалавр": "ba", "Баклавр": "ba", "Bachelor": "ba", "Магистр": "ma", "Master's": "ma",
 		"Доктор": "", "Коллеж": "", "": "", "Сонголт 1": ""} {

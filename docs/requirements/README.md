@@ -24,3 +24,11 @@ and `app.application_form_fields`.
   unpublished. Existing schools are matched by slug or name and never renamed or
   published.
 - Students' progress (`app.crm_requirement_status`) is kept across imports.
+
+## Identifier fields
+
+The Forms tab types passport, blue card, phone, bank account and zip code fields Number. The converter stores them
+as text with a `format` (phone, passport, arc, postal_code, bank_account), chosen from the field's label in
+`FORMATS` in convert.py, so letters, a leading + and leading zeros are kept. `crm.CheckFieldValue` checks an answer
+against its format, and GET /admin/v1/crm/requirements/forms returns each format's pattern for the forms to use.
+A new identifier field whose label the rules don't recognise is still stored as text and listed under `anomalies`.

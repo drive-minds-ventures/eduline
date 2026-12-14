@@ -235,6 +235,23 @@ TYPES = {'string': 'string', 'number': 'number', 'date': 'date', 'date/time': 'd
          'multiselect': 'multiselect', 'yes/no': 'yesno', 'link': 'link', 'money': 'money', 'file': 'file'}
 
 
+# Numbers that are really identifiers. The sheet types most of them Number, which would drop passport letters, the +
+# and leading 0 of phone numbers and the 0 at the start of a zip code, so they become strings with a format the
+# backend checks (crm.FieldFormats). First match wins; the label is lower-cased.
+FORMATS = [
+    ('postal_code', lambda l: 'zip code' in l and 'хаяг болон' not in l),
+    ('passport', lambda l: 'пасс' in l and 'дугаар' in l),
+    ('arc', lambda l: 'цэнхэр үнэмлэх' in l and 'дугаар' in l and 'байгаа эсэх' not in l),
+    ('bank_account', lambda l: 'банк' in l and 'дугаар' in l),
+    ('phone', lambda l: 'утас' in l or ('холбо' in l and 'дугаар' in l)),
+]
+
+
+def field_format(label):
+    low = label.lower()
+    return next((f for f, test in FORMATS if test(low)), '')
+
+
 def fclean(v):
     if v is None:
         return ''
@@ -288,8 +305,20 @@ def forms_from(src):
                 if int(number) <= last_numbered:
                     anomalies.append({'where': f'Forms!{ws.cell(rn, c).coordinate}', 'what': f'{title}: № {number} after № {last_numbered}'})
                 last_numbered = max(last_numbered, int(number))
+            fmt = field_format(label)
+            if fmt:
+                if kind not in ('string', 'number'):
+                    raise SystemExit(f'{title}: {label!r} looks like a {fmt} but is typed {typ}')
+                if kind == 'number':
+                    anomalies.append({'where': f'Forms!{ws.cell(rt, c).coordinate}', 'what': f'{title}: {label} is typed Number; stored as text ({fmt})'})
+                kind = 'string'
+            elif kind == 'number':
+                # Every Number field today is an identifier or, once, an address. Keep none as numbers: a real
+                # amount would be typed Money.
+                anomalies.append({'where': f'Forms!{ws.cell(rt, c).coordinate}', 'what': f'{title}: {label} is typed Number; stored as text'})
+                kind = 'string'
             labels[label] += 1
-            form['fields'].append({'number': number, 'label': label, 'type': kind, 'sheet_type': typ, 'options': opts})
+            form['fields'].append({'number': number, 'label': label, 'type': kind, 'sheet_type': typ, 'format': fmt, 'options': opts})
         for label, n in labels.items():
             if n > 1:
                 anomalies.append({'where': f'Forms!row {rl}', 'what': f'{title}: label {label!r} appears {n} times'})
