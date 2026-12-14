@@ -9,6 +9,8 @@ export const QUICK = 'quick';
 export const UNIVERSITY = 'UNIVERSITY';
 /** The contact-again date: most of those students sit in closed deals. */
 export const RECONTACT = 'UF_CRM_RECONTACT_DATE';
+/** The "not paid yet" quick filter (see quickFields.ts). */
+export const OUTSTANDING = 'OUTSTANDING';
 
 export const isMine = (f: Cond) => f.field === 'ASSIGNED' && f.op === 'is' && (f.value as string[] | undefined)?.[0] === 'me';
 const strip = ({ from: _f, ...c }: Cond) => c; // eslint-disable-line @typescript-eslint/no-unused-vars
@@ -131,16 +133,17 @@ export function countConds(cfg: SheetConfig, p: WebPreset, presets: WebPreset[],
   return rowConds([...base, ...ownFilters(p).map((c) => ({ ...c, from: p.id }))]);
 }
 
-/** Whether the table must take in closed deals: an item that's on asks for them, or the contact-again filter is set. */
+/** Whether the table must take in closed rows: an item that's on asks for them, or the contact-again or "not paid yet"
+ *  filter is set (most of those students sit in closed deals, confirmed deals and chosen schools). */
 export const needsClosed = (cfg: SheetConfig, presets: WebPreset[]) =>
-  presets.some((p) => p.closed && isOn(cfg, p)) || cfg.filters.some((f) => f.from === QUICK && f.field === RECONTACT);
+  presets.some((p) => p.closed && isOn(cfg, p)) || cfg.filters.some((f) => f.from === QUICK && (f.field === RECONTACT || f.field === OUTSTANDING));
 
 /** Closed deals after some filters come off: kept while still needed, and kept when they were switched on by hand
- *  (nothing needed them before); dropped when the filter that needed them is gone. */
+ *  (with the toolbar's button, or while nothing needed them); dropped when the filter that needed them is gone. */
 export const closedAfter = (prev: SheetConfig, next: SheetConfig, presets: WebPreset[]) =>
-  !!prev.closed && (needsClosed(next, presets) || !needsClosed(prev, presets));
+  !!prev.closed && (needsClosed(next, presets) || !!prev.closedByHand || !needsClosed(prev, presets));
 
-// ---------- quick filters: one each for university, days in stage, created, contact again
+// ---------- quick filters: one each for university, intake, degree, days in stage, created, contact again, payments
 export const quickCond = (cfg: SheetConfig, field: string) => cfg.filters.find((f) => f.from === QUICK && f.field === field);
 export function setQuick(cfg: SheetConfig, field: string, c: Omit<Cond, 'field' | 'from'> | null, extra: Partial<SheetConfig> = {}): SheetConfig {
   const filters = cfg.filters.filter((f) => !(f.from === QUICK && f.field === field));
@@ -190,7 +193,7 @@ export function settleView(next: SheetConfig, active: Active, presets: WebPreset
     const h = startOf(next.dataset, presets, datasets, hasMine(next));
     // Back at the start: its columns too, unless they were picked from a column set
     const keepCols = presets.some((p) => isColumnSet(p) && p.dataset === next.dataset && JSON.stringify(p.columns) === JSON.stringify(next.columns));
-    return { active: h.active, cfg: keepCols ? { ...h.cfg, columns: next.columns, sort: next.sort, filters: next.filters, closed: next.closed } : { ...h.cfg, filters: next.filters, closed: next.closed } };
+    return { active: h.active, cfg: keepCols ? { ...h.cfg, columns: next.columns, sort: next.sort, filters: next.filters, closed: next.closed, closedByHand: next.closedByHand } : { ...h.cfg, filters: next.filters, closed: next.closed, closedByHand: next.closedByHand } };
   }
   return { active, cfg: next };
 }
@@ -198,28 +201,28 @@ export function settleView(next: SheetConfig, active: Active, presets: WebPreset
 /** What doesn't count as changing the open view: quick filters (except on a saved view, where they are part of what
  *  was saved), and "only mine" where it can't be switched or on a table's rows as a whole. */
 export interface Ignore { quick: boolean; mine: boolean }
-function core(c: SheetConfig, base: SheetConfig, o: Ignore, person: boolean, recontact: boolean): SheetConfig {
+function core(c: SheetConfig, base: SheetConfig, o: Ignore, person: boolean, closing: boolean): SheetConfig {
   return {
     ...c,
     filters: c.filters.filter((f) => !(o.quick && f.from === QUICK) && !((o.mine || person) && isMine(f))),
-    // The contact-again quick filter brings closed deals in by itself
-    closed: recontact ? !!base.closed : !!c.closed,
+    // The contact-again and "not paid yet" quick filters bring closed rows in by themselves
+    closed: closing ? !!base.closed : !!c.closed,
   };
 }
 const flags = (cfg: SheetConfig, o: Ignore) => ({
   // A person picked in the quick filters takes the place of "only mine"
   person: o.quick && cfg.filters.some((f) => f.from === QUICK && f.field === 'ASSIGNED'),
-  recontact: o.quick && cfg.filters.some((f) => f.from === QUICK && f.field === RECONTACT),
+  closing: o.quick && cfg.filters.some((f) => f.from === QUICK && (f.field === RECONTACT || f.field === OUTSTANDING)),
 });
 export function viewChanged(base: SheetConfig, cfg: SheetConfig, o: Ignore): boolean {
-  const { person, recontact } = flags(cfg, o);
-  return !sameConfig(core(base, base, o, person, recontact), core(cfg, base, o, person, recontact));
+  const { person, closing } = flags(cfg, o);
+  return !sameConfig(core(base, base, o, person, closing), core(cfg, base, o, person, closing));
 }
 /** Back to the view as it was opened, keeping what doesn't count as a change. */
 export function revertTo(base: SheetConfig & { id?: string }, cfg: SheetConfig, o: Ignore): SheetConfig {
   const b = withTags(base);
   const quick = o.quick ? cfg.filters.filter((f) => f.from === QUICK) : [];
-  const { person, recontact } = flags(cfg, o);
+  const { person, closing } = flags(cfg, o);
   const mine = o.mine ? hasMine(cfg) : hasMine(b) && !person;
-  return { ...b, filters: [...withMine(b.filters, mine), ...quick], closed: !!b.closed || recontact };
+  return { ...b, filters: [...withMine(b.filters, mine), ...quick], closed: !!b.closed || closing };
 }

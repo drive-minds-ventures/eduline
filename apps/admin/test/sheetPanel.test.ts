@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  QUICK, RECONTACT, STAGES, STALL_CHOICES, closedAfter, countConds, needsClosed, isColumnSet, isMine, isOn, isToggle, revertTo, rowConds, setQuick, settleView,
+  OUTSTANDING, QUICK, RECONTACT, STAGES, STALL_CHOICES, closedAfter, countConds, needsClosed, isColumnSet, isMine, isOn, isToggle, revertTo, rowConds, setQuick, settleView,
   stageOf, stallCond, stallOf, startOf, toggle, viewChanged, withTags, type Active,
 } from '../web/sheetPanel';
 import { matches, monthKey, monthOf, type Dataset, type WebPreset, type Col, type Ctx } from '../web/sheet';
@@ -299,6 +299,10 @@ describe('the open view', () => {
     expect(viewChanged(st1, stage.cfg, opts)).toBe(false); // team-wide, like the stage's own view
     const back = settleView(toggle(stage.cfg, st1, all2)!, stage.active, all2, datasets);
     expect(back.active).toEqual({ kind: 'all', id: '2' }); // "only mine" is off, so all rows
+    // closed rows switched on by hand stay that way at the start
+    const byHand = { ...stage.cfg, closed: true, closedByHand: true };
+    const backByHand = settleView(toggle(byHand, st1, all2)!, stage.active, all2, datasets).cfg;
+    expect(backByHand.closed && backByHand.closedByHand).toBe(true);
     // a filter added from the toolbar keeps the view
     const hand = { ...start, filters: [...start.filters, { field: 'UF_X', op: 'notEmpty' as const }] };
     expect(settleView(toggle(hand, unpaid, all2)!, home, all2, datasets).active).toEqual(home);
@@ -314,6 +318,10 @@ describe('the open view', () => {
     // contact again brings closed deals in by itself
     const rc = { ...setQuick(one, RECONTACT, { op: 'olderThan', value: 0 }), closed: true };
     expect(viewChanged(unpaid, rc, opts)).toBe(false);
+    // and so does "not paid yet", which reverting keeps
+    const owed = { ...setQuick(one, OUTSTANDING, { op: 'is', value: ['fee'] }), closed: true };
+    expect(viewChanged(unpaid, owed, opts)).toBe(false);
+    expect(revertTo(unpaid, { ...owed, columns: ['PHONE'] }, opts).closed).toBe(true);
     // a person picked in the quick filters in place of "only mine"
     const person = setQuick({ ...one, filters: one.filters.filter((f) => !isMine(f)) }, 'ASSIGNED', { op: 'is', value: ['42'] });
     expect(viewChanged(unpaid, person, opts)).toBe(false);
