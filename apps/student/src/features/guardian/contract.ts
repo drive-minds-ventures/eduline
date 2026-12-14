@@ -15,7 +15,7 @@ const path = (studentId: string) => `/v1/guardian/children/${encodeURIComponent(
  * signs, then ready to co-sign the same copy, then signed.
  */
 export function useChildContract(studentId: string | undefined) {
-  return useGet<GuardianContractState>(studentId ? path(studentId) : null);
+  return useGet<GuardianContractState>(studentId ? path(studentId) : null, { notFound: 'Гэрээ олдсонгүй эсвэл танд харагдахгүй байна.' });
 }
 
 export type CoSignResult = { ok: true; data: GuardianContractState } | { ok: false; message: string; reload?: boolean };
@@ -32,6 +32,7 @@ export async function coSignContract(studentId: string, input: ContractSignInput
       if (e.code === 'contract_changed') return { ok: false, reload: true, message: 'Гэрээ шинэчлэгдсэн байна. Дахин уншаад гарын үсгээ зурна уу.' };
       if (e.code === 'already_signed') return { ok: false, reload: true, message: 'Энэ гэрээнд аль хэдийн гарын үсэг зурсан байна.' };
       if (e.code === 'child_not_signed') return { ok: false, reload: true, message: 'Хүүхэд тань эхлээд гарын үсгээ зурна.' };
+      if (e.code === 'guardian_not_required') return { ok: false, reload: true, message: 'Хүүхэд тань 18 нас хүрсэн тул таны гарын үсэг шаардлагагүй.' };
       if (e.status === 400) return { ok: false, message: 'Нэрээ бүтэн бичиж, гарын үсгээ зурна уу.' };
     }
     return { ok: false, message: 'Илгээж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.' };

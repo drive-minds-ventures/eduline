@@ -3,6 +3,10 @@ package contracts
 // The guardian's side of the contract (Module 2 × contracts; written by Murun). A guardian with an active link
 // reads the child's contract and, once the child has signed, co-signs the same copy (contract §8: students
 // under 18 need a parent's signature). Read-only otherwise: a guardian never signs for the child.
+//
+// When staff void the child's contract (adminVoid), the co-signature row is not deleted: voiding is an update,
+// so the row stays with the voided copy as its record. Lookups go through liveID, so the parent sees the
+// contract as waiting for the child again and co-signs the next signed copy afresh.
 
 import (
 	"context"
@@ -144,19 +148,31 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	case "signed":
 		return httpx.NewError(http.StatusConflict, "already_signed", "This contract is already co-signed.")
 	}
+	// Contract §8 asks for a parent's signature only while the child is under 18 (follow-up to PR 68: the app
+	// hides the button for an adult child, and the server now refuses the request too).
+	if !out.GuardianRequired {
+		return httpx.NewError(http.StatusUnprocessableEntity, "guardian_not_required", "Your child is 18 or over, so the contract doesn't need your signature.")
+	}
 	if in.Version != out.Contract.Version || in.Hash != out.Contract.Hash {
 		return httpx.NewError(http.StatusConflict, "contract_changed", "The contract was updated. Read it again before signing.")
 	}
 	var id string
 	var signedAt time.Time
+	// The insert re-checks that the copy is still live, locking it so a void can't land in between: staff may
+	// void it after guardianState read it, and a co-signature belongs on the copy the child signs next.
 	err = m.d.DB.QueryRow(r.Context(), `insert into app.guardian_contract_signatures
 		(contract_id, guardian_id, relation, signer_name, signature_svg, body_sha256, ip, user_agent)
-		values ($1, $2, $3, $4, $5, $6, $7, $8) returning id, signed_at`,
+		select c.id, $2, $3, $4, $5, $6, $7, $8 from app.student_contracts c
+		where c.id = $1 and c.voided_at is null for share
+		returning id, signed_at`,
 		contractID, p.AccountID, relation, in.SignerName, in.svg(), out.Contract.Hash, r.RemoteAddr, r.UserAgent()).
 		Scan(&id, &signedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return httpx.NewError(http.StatusConflict, "already_signed", "This contract is already co-signed.")
+	}
+	if db.IsNoRows(err) {
+		return httpx.NewError(http.StatusConflict, "contract_changed", "The contract was updated. Read it again before signing.")
 	}
 	if err != nil {
 		return err
