@@ -13,8 +13,6 @@ import { INTAKE, OUTSTANDING } from '../quickFields';
 
 type T = ReturnType<typeof useT>['t'];
 
-export { RECONTACT };
-
 /** Names for the values quick filters hold: a university, a person, an intake, a payment, a list option. */
 export interface QuickNames {
   uni: (key: string) => string; person: (id: string) => string; intake: (key: string) => string; due: (id: string) => string;
@@ -109,7 +107,7 @@ export function QuickFilters({ cfg, et, portal, me, unis, intakes, degree, dues,
         (v) => onChange(setQuick(cfg, INTAKE, v ? { op: 'is', value: [v] } : null)))}
       {degree && (degree.options.length > 0 || deg) && select('q-degree', degree.label, deg, keep(degree.options, deg, deg),
         (v) => onChange(setQuick(cfg, degree.field, v ? { op: 'is', value: [v] } : null)))}
-      {select('q-stall', t.cols.DAYS_IN_STAGE, stall, STALL_CHOICES.filter(Boolean).map((s) => [s, s === 'lte3' ? t.movedRecently : t.stalledN(Number(s.slice(3)))]),
+      {select('q-stall', t.cols.DAYS_IN_STAGE, stall, STALL_CHOICES.filter(Boolean).map((s) => [s, s.startsWith('lte') ? t.movedRecently : t.stalledN(Number(s.slice(3)))]),
         (v) => onChange(setQuick(cfg, 'DAYS_IN_STAGE', stallCond(v as Stall))))}
       {select('q-created', t.cols.CREATED, created, [['m0', t.thisMonth], ['m1', t.lastMonth], ['d7', t.lastNDays(7)], ['d30', t.lastNDays(30)]],
         (v) => onChange(setQuick(cfg, 'CREATED', v ? CREATED[v] : null)))}

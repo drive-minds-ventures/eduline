@@ -29,21 +29,18 @@ import { isManager, ownOnly } from '../../shared/perms';
 import { PhaseTag } from '../components/Phase';
 import { FieldLabel } from '../components/Field';
 import { UNIVERSITY_TYPES, universityColumns, universityOptions, useUniversityOf } from '../university';
-import { QUICK, STAGES, UNIVERSITY, closedAfter, countConds, isColumnSet, isMine, isOn, isToggle, toggle, withTags } from '../sheetPanel';
+import {
+  QUICK, STAGES, UNIVERSITY, closedAfter, countConds, isColumnSet, isMine, isOn, isToggle, revertTo, rowConds, sameConfig, settleView, startOf, toggle,
+  viewChanged, withMine, withTags, type Active,
+} from '../sheetPanel';
 import { QuickFilters, quickLabel, quickSummary } from '../components/SheetQuick';
 import { DUES, INTAKE, OUTSTANDING, PROGRAM_FIELD, dueRule, intakeOk, intakeOptions, owes, quickColumns, INTAKE_FIELDS, type DueRule } from '../quickFields';
 import { studentKey } from '../components/WorkList';
 
 import type { WebPreset } from '../sheet';
 interface SavedView { id: number; name: string; config: SheetConfig; shared: number; mine: boolean; canEdit: boolean; team: string; audience: string[]; fromTeam: string | null }
-type Active = { kind: 'preset' | 'view' | 'all'; id: string };
-
-const same = (a: SheetConfig, b: SheetConfig) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 /** Filters matched across several fields here, not by one field's value. */
 const SYNTHETIC = new Set([UNIVERSITY, INTAKE, OUTSTANDING]);
-
-const norm = (c: SheetConfig) => ({ dataset: c.dataset, filters: c.filters.map(({ from: _f, ...f }) => f), // eslint-disable-line @typescript-eslint/no-unused-vars
-   columns: c.columns, wide: c.wide || null, widths: c.widths || null, sort: c.sort || null, groupBy: c.groupBy || null, closed: !!c.closed, pivot: c.pivot || null });
 
 export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const { t, lang } = useT();
@@ -102,10 +99,17 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const base: SheetConfig | undefined = active.kind === 'preset' ? presets.find((p) => p.id === active.id)
     : active.kind === 'view' ? views.data?.find((v) => String(v.id) === active.id)?.config
       : datasets.find((d) => d.id === active.id) && allView(datasets.find((d) => d.id === active.id)!);
-  const modified = !!base && !same(base, cfg);
+  // Consultants only ever see their own students, so "only mine" is fixed for them
+  const lockedMine = ownOnly(me.persona, team);
+  const combined = active.kind !== 'view' ? presets.filter((p) => isToggle(p) && isOn(cfg, p)) : [];
+  // "Modified" means the open view was changed from the toolbar. The panel's quick filters don't count (a saved view
+  // keeps them, so there they do), nor does "only mine" where it's fixed or on a table's rows as a whole; items switched
+  // on together are a new combination rather than a changed view. "Save view" is offered for all of these.
+  const ignore = { quick: active.kind !== 'view', mine: lockedMine || active.kind === 'all' };
+  const modified = !!base && (active.kind === 'view' || combined.length <= 1) && viewChanged(base, cfg, ignore);
+  const canSave = modified || active.kind === 'all' || (active.kind !== 'view' && !!base && !sameConfig(base, cfg));
   // A view shared by another team may point at a pipeline this team only reads
   const dataset = datasets.find((d) => d.id === cfg.dataset) || datasets.find((d) => d.id === `${cfg.dataset}:ro`);
-  const combined = active.kind !== 'view' ? presets.filter((p) => isToggle(p) && isOn(cfg, p)) : [];
   const viewName = combined.length > 0 && !(combined.length === 1 && active.kind === 'preset' && active.id === combined[0].id) ? combined.map((p) => p.name[lang]).join(' + ')
     : active.kind === 'preset' ? presets.find((p) => p.id === active.id)?.name[lang]
     : active.kind === 'view' ? views.data?.find((v) => String(v.id) === active.id)?.name
@@ -142,7 +146,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const panelCols = useMemo(() => [...new Set(presets.filter((p) => p.dataset === cfg.dataset).flatMap((p) => p.filters.map((f) => f.field)).filter((k) => k.startsWith('UF_')))], [presets, cfg.dataset]);
   // The fields the intake, degree and payment quick filters read, where this person may see them
   const quickCols = useMemo(() => quickColumns(dataset?.entityTypeId).filter((k) => allowed.has(k)), [dataset?.entityTypeId, allowed]);
-  const ufCols = [...new Set([...uniCols, ...quickCols, ...shownCols, ...panelCols, ...reqCodes])].slice(0, 80);
+  // Capped for the server; the next-step fields come before the panel's, so a wide table keeps its next-step column right
+  const ufCols = [...new Set([...uniCols, ...quickCols, ...shownCols, ...reqCodes, ...panelCols])].slice(0, 80);
   const { universityOf, ready: uniReady } = useUniversityOf(portal);
   const queryOf = (closed: boolean) => qs({
     team: team.id, entityTypeId: dataset?.entityTypeId, categoryIds: dataset?.categoryIds.join(','), readonly: dataset?.readOnly ? 1 : undefined,
@@ -153,9 +158,11 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const data = useQuery({ queryKey, enabled: !!dataset, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${query}`), placeholderData: (prev) => prev });
   const writer = useSheetWriter(queryKey);
   // For the counts of items that bring closed deals in ("Contact again"), the same table with those deals, while the panel shows
+  // Loaded after the table itself, kept for 5 minutes and not reloaded when the window gets focus again: these only
+  // feed the panel's numbers, and each one is a full read of the pipelines from Bitrix24.
   const closedCounted = panelOpen && !cfg.closed && !!dataset && presets.some((p) => p.dataset === cfg.dataset && p.closed && isToggle(p));
   const closedQuery = queryOf(true);
-  const withClosed = useQuery({ queryKey: ['records', closedQuery], enabled: closedCounted, staleTime: 60_000,
+  const withClosed = useQuery({ queryKey: ['records', closedQuery], enabled: closedCounted && !!data.data, ...COUNT_QUERY,
     queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${closedQuery}`) });
 
   const cols = useMemo(() => shownKeys.map((k) => colInfo(portal, et, k, t.cols)), [shownKeys, portal, et, t.cols]);
@@ -175,7 +182,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     : matches(r, f, (r.entityTypeId === et && filterCols[f.field]) || colInfo(portal, r.entityTypeId, f.field, t.cols), ctx));
   const rows = useMemo(() => {
     let out = data.data?.rows || [];
-    out = out.filter((r) => cfg.filters.every((f) => condOk(r, f)));
+    const conds = rowConds(cfg.filters);
+    out = out.filter((r) => conds.every((f) => condOk(r, f)));
     const needle = search.trim().toLowerCase();
     if (needle) out = out.filter((r) => [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle)));
     if (cfg.sort) {
@@ -184,16 +192,21 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     }
     return out;
   }, [data.data, cfg, search, ctx.users, ctx.options, portal, cols, universityOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Each quick choice counts what the list would hold with it picked (rows, given every other filter that's on, the
+  // search box aside), like the numbers beside the panel's items. The choices themselves come from the whole table, so
+  // none drops out of its list.
+  const facetRows = (field: string) => {
+    const conds = rowConds(cfg.filters.filter((f) => !(f.from === QUICK && f.field === field)));
+    return (data.data?.rows || []).filter((r) => conds.every((f) => condOk(r, f)));
+  };
   // The universities in this table, for the quick filter and the chip's name
-  // Each quick choice counts what the list would hold with it picked, given everything else that's on (the search box
-  // aside), like the panel's items. The choices themselves come from the whole table, so none drops out of its list.
-  const facetRows = (field: string) => (data.data?.rows || []).filter((r) => cfg.filters.every((f) => (f.from === QUICK && f.field === field) || condOk(r, f)));
+  const allUnis = useMemo(() => (uniCols.length ? universityOptions(data.data?.rows || [], universityOf, studentKey) : []), [data.data, universityOf, uniCols.length]);
   const unis = useMemo(() => {
-    if (!uniCols.length) return [];
+    if (!allUnis.length) return allUnis;
     const n = new Map(universityOptions(facetRows(UNIVERSITY), universityOf, (r) => r.key).map((u) => [u.key, u.n]));
-    return universityOptions(data.data?.rows || [], universityOf, studentKey).map((u) => ({ ...u, n: n.get(u.key) ?? 0 }));
-  }, [data.data, universityOf, uniCols.length, cfg.filters, ctx.options, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
-  const uniName = (key: string) => unis.find((u) => u.key === key)?.name || key;
+    return allUnis.map((u) => ({ ...u, n: n.get(u.key) || 0 })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  }, [allUnis, data.data, cfg.filters, universityOf, filterCols, ctx.users, ctx.options, portal, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  const uniName = (key: string) => allUnis.find((u) => u.key === key)?.name || key;
   // Whose students a manager can narrow to: the people who own rows in this table
   const people = useMemo(() => {
     if (ownOnly(me.persona, team)) return [];
@@ -218,7 +231,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     if (!f || !quickCols.includes(f.year) || !quickCols.includes(f.season)) return [];
     const n = new Map(intakeOptions(facetRows(INTAKE), (id) => nameIn(f.year, id)).map((o) => [o.key, o.n]));
     return intakeOptions(data.data?.rows || [], (id) => nameIn(f.year, id)).map((o) => ({ key: o.key, name: intakeName(o.key), n: n.get(o.key) ?? 0 }));
-  }, [data.data, et, quickCols, ctx.options, t, cfg.filters, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data.data, et, quickCols, ctx.users, ctx.options, portal, filterCols, t, cfg.filters, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
   const degree = useMemo(() => {
     const code = PROGRAM_FIELD[et];
     if (!code || !quickCols.includes(code)) return undefined;
@@ -230,7 +243,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     const here = tally(facetRows(code));
     const options = [...tally(data.data?.rows || []).keys()].map((key) => ({ key, name: nameIn(code, key), n: here.get(key) ?? 0 })).sort((a, b) => Number(a.key) - Number(b.key));
     return { field: code, label: colInfo(portal, et, code, t.cols).label, options };
-  }, [data.data, et, quickCols, ctx.options, portal, t, cfg.filters, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data.data, et, quickCols, ctx.users, ctx.options, portal, filterCols, t, cfg.filters, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
   const dueName = (id: string) => { const d = DUES.find((x) => x.id === id); return d ? t.dueKind[d.kind] : id; };
   const dues = useMemo(() => (dataset ? DUES.filter((d) => d.entityTypeId === dataset.entityTypeId && dataset.categoryIds.includes(d.categoryId) && dueRules[d.id] && allowed.has(d.paid)) : [])
     .map((d) => ({ key: d.id, name: dueName(d.id) })), [dataset, dueRules, allowed, t]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -244,7 +257,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     return list.filter((r) => (p.closed || isOpenRow(r)) && p.filters.every((f) => condOk(r, f))).length;
   };
   const facet = (list: Row[], p: WebPreset, c: SheetConfig) => {
-    const conds = countConds(c, p);
+    const conds = countConds(c, p, presets, lockedMine);
     return conds ? list.filter((r) => conds.every((f) => condOk(r, f))).length : undefined;
   };
   /** The table's start: the panel's items off; quick filters, "only mine" and the toolbar's own filters stay. */
@@ -257,7 +270,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     queries: otherDs.map((d) => {
       const need = [...new Set(presets.filter((p) => p.dataset === d.id).flatMap((p) => p.filters.map((f) => f.field)).filter((k) => k.startsWith('UF_')))];
       const q = qs({ team: team.id, entityTypeId: d.entityTypeId, categoryIds: d.categoryIds.join(','), readonly: d.readOnly ? 1 : undefined, columns: need.join(',') });
-      return { queryKey: ['records', q], enabled: panelOpen, staleTime: 60_000, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${q}`) };
+      return { queryKey: ['records', q], enabled: panelOpen && !!data.data, ...COUNT_QUERY, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${q}`) };
     }),
   });
   const counts = useMemo(() => {
@@ -270,57 +283,35 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       }
       else { const i = otherDs.findIndex((d) => d.id === p.dataset); out[p.id] = i >= 0 ? countIn(others[i]?.data?.rows, p, false) : undefined; }
     }
+    // Another table's "All students" opens with "only mine" as it is now, so it counts that way
+    const mineOk = (r: Row) => !cfg.filters.some(isMine) || condOk(r, cfg.filters.find(isMine)!);
     for (const d of datasets) {
       if (d.id === cfg.dataset) {
         const h = homeCfg();
-        out[`all:${d.id}`] = here?.filter((r) => (h.closed || isOpenRow(r)) && h.filters.every((f) => condOk(r, f))).length;
-      } else out[`all:${d.id}`] = others[otherDs.findIndex((x) => x.id === d.id)]?.data?.rows.filter(isOpenRow).length;
+        const conds = rowConds(h.filters);
+        out[`all:${d.id}`] = here?.filter((r) => (h.closed || isOpenRow(r)) && conds.every((f) => condOk(r, f))).length;
+      } else out[`all:${d.id}`] = others[otherDs.findIndex((x) => x.id === d.id)]?.data?.rows.filter((r) => isOpenRow(r) && mineOk(r)).length;
     }
     return out;
-  }, [presets, datasets, data.data, withClosed.data, closedCounted, cfg, otherDs, others.map((o) => o.dataUpdatedAt).join(), ctx.options, universityOf, uniOn, uniReady]); // eslint-disable-line react-hooks/exhaustive-deps
+    // condOk reads filterCols, portal, ctx and universityOf; others is a new array each render, so its load times stand in for it
+  }, [presets, datasets, data.data, withClosed.data, closedCounted, cfg, otherDs, others.map((o) => o.dataUpdatedAt).join(), portal, filterCols, ctx.users, ctx.options, universityOf, uniOn, uniReady, lockedMine]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** After a panel item is switched on or off, the title follows what's on. One item alone opens as that view (its
-   *  columns and sort, as the panel always did); two or more keep the columns they brought together; nothing at all
-   *  goes back to the table's start. Quick filters and "only mine" stay throughout. A saved view stays the saved view,
-   *  and so does a table with filters added from the toolbar. */
-  const settle = (next: SheetConfig) => {
-    if (active.kind === 'view') return setState({ active, cfg: next });
-    const on = presets.filter((p) => isToggle(p) && isOn(next, p));
-    const byHand = next.filters.some((f) => !f.from && !isMine(f));
-    if (byHand) return setState({ active, cfg: next });
-    if (on.length === 1) {
-      const p = on[0];
-      return setState({ active: { kind: 'preset', id: p.id }, cfg: { ...next, columns: p.columns, sort: p.sort, groupBy: p.groupBy, wide: p.wide, widths: p.widths } });
-    }
-    if (on.length === 0) {
-      const h = home(next.dataset);
-      // Back at the start: its columns too, unless they were picked from a column set
-      const keepCols = presets.some((p) => isColumnSet(p) && p.dataset === next.dataset && JSON.stringify(p.columns) === JSON.stringify(next.columns));
-      return setState({ active: h.active, cfg: keepCols ? { ...h.cfg, columns: next.columns, sort: next.sort, filters: next.filters, closed: next.closed, closedByHand: next.closedByHand } : { ...h.cfg, filters: next.filters, closed: next.closed, closedByHand: next.closedByHand } });
-    }
-    setState({ active, cfg: next });
-  };
-  const home = (dsId: string): { active: Active; cfg: SheetConfig } => {
-    const p = presets.find((x) => x.dataset === dsId && isColumnSet(x));
-    if (p) return { active: { kind: 'preset', id: p.id }, cfg: withTags(p) };
-    const d = datasets.find((x) => x.id === dsId) || datasets[0];
-    return { active: { kind: 'all', id: d.id }, cfg: allView(d) };
-  };
+  const settle = (next: SheetConfig) => setState(settleView(next, active, presets, datasets));
   const pickWhole = (a: Active, c: SheetConfig) => {
     setState({ active: a, cfg: withTags(c as SheetConfig & { id?: string }) }); setSearch('');
     if (narrow) setNarrowOpen(false);
     if ((c as WebPreset).view === 'summary') setView('summary'); else if (view === 'summary') setView('full');
   };
   const onItem = (p: WebPreset) => {
-    const next = toggle(cfg, p, presets);
+    const next = toggle(cfg, p, presets, lockedMine);
     if (next) settle(next); else pickWhole({ kind: 'preset', id: p.id }, p);
   };
   const onHome = (dsId: string) => {
-    if (dsId !== cfg.dataset) { const h = home(dsId); return pickWhole(h.active, h.cfg); }
+    if (dsId !== cfg.dataset) { const h = startOf(dsId, presets, datasets, cfg.filters.some(isMine)); return pickWhole(h.active, h.cfg); }
     settle(homeCfg());
   };
   /** Every filter off but "only mine", back to the table's start. */
-  const clearAll = () => { const next = { ...cfg, filters: cfg.filters.filter(isMineCond) }; settle({ ...next, closed: closedAfter(cfg, next, presets) }); };
+  const clearAll = () => { const next = { ...cfg, filters: cfg.filters.filter(isMine) }; settle({ ...next, closed: closedAfter(cfg, next, presets) }); };
   /** A chip taken off the filter bar: a panel item's chip settles the title like switching the item off would. */
   const dropFilter = (i: number) => {
     const f = cfg.filters[i];
@@ -352,7 +343,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const canExport = isManager(me.persona) || team.kind === 'queue';
   const [exporting, setExporting] = useState(false);
   const [filterFor, setFilterFor] = useState<Col | null>(null);
-  const userFilters = cfg.filters.filter((f) => !isMineCond(f));
+  const userFilters = cfg.filters.filter((f) => !isMine(f));
 
   if (!dataset) {
     return <div className="page"><EmptyState icon={<Lock size={22} />} title={t.notInYourTeam} action={<button className="btn" onClick={() => setState(initial())}>{t.back}</button>} /></div>;
@@ -382,9 +373,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             </div>
           </div>
           <div className="sheet-head-actions">
-            {modified && <button className="btn btn-ghost btn-sm" onClick={() => base && setCfg(withTags(base as SheetConfig & { id?: string }))}><RotateCcw size={14} /> {t.revert}</button>}
+            {modified && <button className="btn btn-ghost btn-sm" onClick={() => base && setCfg(revertTo(base, cfg, ignore))}><RotateCcw size={14} /> {t.revert}</button>}
             {modified && ownView && <button className="btn btn-sm" onClick={() => saveExisting.mutate()}><Save size={14} /> {t.saveChanges}</button>}
-            {(modified || active.kind === 'all') && <button className="btn btn-primary btn-sm" onClick={() => setSaving(true)}><Bookmark size={14} /> {active.kind === 'view' ? t.saveAsNew : t.saveView}</button>}
+            {canSave && <button className="btn btn-primary btn-sm" onClick={() => setSaving(true)}><Bookmark size={14} /> {active.kind === 'view' ? t.saveAsNew : t.saveView}</button>}
           </div>
         </header>
 
@@ -425,7 +416,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
           {userFilters.length > 0 && (
             <div className="tb-filters">
               <span className="tb-filters-label"><ListFilter size={13} /> {t.filteredBy}</span>
-              {cfg.filters.map((f, i) => isMineCond(f) ? null : f.from === QUICK || SYNTHETIC.has(f.field) ? (
+              {cfg.filters.map((f, i) => isMine(f) ? null : f.from === QUICK || SYNTHETIC.has(f.field) ? (
                 <span key={i} className="fchip">
                   <span className="fchip-main"><b>{quickLabel(f, t) || filterCols[f.field]?.label || f.field}</b> {quickSummary(f, t, { uni: uniName, person: personName, intake: intakeName, due: dueName, value: nameIn })}</span>
                   <button className="fchip-x" onClick={() => dropFilter(i)} aria-label={t.remove}><X size={13} /></button>
@@ -457,12 +448,14 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       </section>
       {filterFor && (
         <Modal title={t.filterThis} onClose={() => setFilterFor(null)} size="sm">
-          <CondEditor col={filterFor} initial={cfg.filters.find((f) => f.field === filterFor.key) || { field: filterFor.key, op: opsFor(filterFor.type)[0] }} et={et} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []}
-            onApply={(f) => { setCfg({ filters: [...cfg.filters.filter((x) => x.field !== f.field), f] }); setFilterFor(null); }} />
+          <CondEditor col={filterFor} initial={cfg.filters.find((f) => f.field === filterFor.key && ownCol(f)) || { field: filterFor.key, op: opsFor(filterFor.type)[0] }} et={et} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []}
+            // It edits the column's own filter (one added by hand or a quick filter); a panel item's filter on the same
+            // field stays, so the item stays on
+            onApply={(f) => { setCfg({ filters: [...cfg.filters.filter((x) => !(x.field === f.field && ownCol(x))), f] }); setFilterFor(null); }} />
         </Modal>
       )}
       {exporting && <ExportDialog title={viewName || 'Eduline'} rows={rows} selected={selectedRows} cols={cols} ctx={ctx} groupCol={groupCol} onClose={() => setExporting(false)} />}
-      {saving && <SaveViewModal me={me} team={team} cfg={cfg} defaultName={modified ? `${viewName} (2)` : ''} onClose={() => setSaving(false)}
+      {saving && <SaveViewModal me={me} team={team} cfg={cfg} defaultName={combined.length > 1 ? viewName || '' : modified ? `${viewName} (2)` : ''} onClose={() => setSaving(false)}
         onSaved={(id, name) => { setSaving(false); toast(`${t.saved}: ${name}`); qc.invalidateQueries({ queryKey: ['views', team.id] }); setState({ active: { kind: 'view', id: String(id) }, cfg }); }} />}
     </div>
   );
@@ -586,15 +579,18 @@ function ViewsPanel({ team, presets, datasets, views, active, portal, cfg, count
   );
 }
 
-const isMineCond = (f: Cond) => f.field === 'ASSIGNED' && f.op === 'is' && (f.value as string[] | undefined)?.[0] === 'me';
+/** A filter that belongs to its column (added by hand or a quick filter), not to a panel item. */
+const ownCol = (f: Cond) => !f.from || f.from === QUICK;
+/** Reads that only feed the panel's numbers */
+const COUNT_QUERY = { staleTime: 5 * 60_000, refetchOnWindowFocus: false } as const;
 
 function MineToggle({ cfg, setCfg, disabled }: { cfg: SheetConfig; setCfg: (c: Partial<SheetConfig>) => void; disabled: boolean }) {
   const { t } = useT();
-  const on = cfg.filters.some(isMineCond);
+  const on = cfg.filters.some(isMine);
   return (
     <button type="button" className={`tb-toggle ${on ? 'on' : ''}`} aria-pressed={on} disabled={disabled}
       // "Only mine" replaces a person picked in the quick filters, and the other way round
-      onClick={() => setCfg({ filters: on ? cfg.filters.filter((f) => !isMineCond(f)) : [{ field: 'ASSIGNED', op: 'is', value: ['me'] }, ...cfg.filters.filter((f) => !(f.from === QUICK && f.field === 'ASSIGNED'))] })}>
+      onClick={() => setCfg({ filters: withMine(cfg.filters, !on) })}>
       <UserRound size={14} /> {t.onlyMine}{on && <Check size={13} className="tb-toggle-check" />}
     </button>
   );
