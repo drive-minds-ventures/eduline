@@ -9,6 +9,7 @@ import { api, qs } from '../api';
 import { bitrixSignInHref } from '../backend';
 import { useT } from '../i18n';
 import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, sumByCurrency, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
+import { teamRowsQuery } from '../university';
 import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage } from '../components/ui';
 import { useUX } from '../uxText';
 import { describe, kindOf, rankOf, urgency, type Kind } from '../nextStep';
@@ -296,7 +297,8 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const portal = usePortal().data;
   const users = useUsers().data;
   const nav = useNavigate();
-  const q = useQuery({ queryKey: ['records', qs({ team: team.id })], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${qs({ team: team.id })}`), refetchInterval: 120_000 });
+  const teamQuery = teamRowsQuery(team.id);
+  const q = useQuery({ queryKey: ['records', teamQuery], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${teamQuery}`), refetchInterval: 120_000 });
   const log = useQuery({ queryKey: ['log'], queryFn: () => api.get<any[]>('/api/log'), retry: false });
   const rows = q.data?.rows || [];
   const week = Date.now() - 7 * 864e5;

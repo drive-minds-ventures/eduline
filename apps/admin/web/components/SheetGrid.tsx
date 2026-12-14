@@ -136,7 +136,7 @@ export interface GridProps {
   empty: string; showNext: boolean; et: number; full: boolean; writer: SheetWriter; canCopy: boolean;
   selected: Set<string>; setSelected: (s: Set<string>) => void;
   onFilter: (col: Col) => void; onHide: (key: string) => void; onMove: (key: string, dir: -1 | 1) => void;
-  /** Takes every filter off but "only mine"; without it, the filters are dropped here */
+  /** Takes the filters off (the screen decides which stay); without it, only the person filters stay */
   onClear?: () => void;
 }
 

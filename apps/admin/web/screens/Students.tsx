@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
-import { api, qs } from '../api';
+import { api } from '../api';
 import { useUX } from '../uxText';
 import { usePortal, useUsers, pipelineShort, type Me, type Row } from '../lib';
 import { Card, PageHeader, Skeleton, ErrorBox, EmptyState, plainStage } from '../components/ui';
@@ -13,7 +13,7 @@ import { studentKey } from '../components/WorkList';
 import { UniversityFilter } from '../components/UniversityFilter';
 import { SortControl } from '../components/SortControl';
 import { readSort, sortRows, type SortDir, type SortKey } from '../listSort';
-import { allUniversityColumns, universityOptions, useUniversityOf } from '../university';
+import { teamRowsQuery, universityOptions, useUniversityOf } from '../university';
 import { describe, kindOf, rankOf, urgency } from '../nextStep';
 import { TodayRow } from './Homes';
 import type { Team } from '../../shared/teams';
@@ -31,7 +31,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const [group, setGroup] = useState('');
   const [text, setText] = useState('');
   // The school fields of the team's university items (the API keeps only those of the types it reads)
-  const query = qs({ team: team.id, assignedTo: assigned, columns: allUniversityColumns().join(',') });
+  const query = teamRowsQuery(team.id, assigned);
   const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: 120_000 });
   const all = q.data?.rows || [];
   const { universityOf, ready } = useUniversityOf(portal);

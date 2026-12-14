@@ -4,7 +4,7 @@
 // name instead (and by the typed name when the list says "Бусад").
 import { useCallback, useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { api } from './api';
+import { api, qs } from './api';
 import { OTHER_SCHOOL_NAME, isOtherOption } from '../shared/fieldmeta';
 import type { Portal } from '../shared/portal';
 import type { Row } from './lib';
@@ -18,6 +18,9 @@ export const universityColumns = (et?: number): string[] => {
   return m && UNIVERSITY_TYPES.includes(et!) ? [...new Set([...Object.keys(m), ...Object.values(m)])] : [];
 };
 export const allUniversityColumns = () => UNIVERSITY_TYPES.flatMap(universityColumns);
+/** A team's whole open list with the school fields along. The manager's home, the overview and the Students page all
+ *  read this same query, so they share one load (the school fields only come back on the university items). */
+export const teamRowsQuery = (team: string, assignedTo?: number) => qs({ team, assignedTo, columns: allUniversityColumns().join(',') });
 
 /** "HANYANG UNIVERSITY /ERICA/" and "Hanyang University (ERICA)" are the same school. */
 export const universityKey = (name: string) => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
