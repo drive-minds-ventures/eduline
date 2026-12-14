@@ -39,8 +39,8 @@ const trackLabels: Record<Exclude<TrackFilter, 'all'>, string> = { ko: 'Соло
 export default function UniversityScreen() {
   const { id, tab: initialTab } = useLocalSearchParams<{ id: string; tab?: Tab }>();
   const user = useSession((s) => s.user);
-  const { data: uni } = useUniversity(id);
-  const { data: detail } = useUniversityDetail(id);
+  const { data: uni, isLoading: uniLoading, error: listError } = useUniversity(id);
+  const { data: detail, isLoading: detailLoading, error: detailError } = useUniversityDetail(id);
   const documents = useSchoolDocuments(uni);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'overview');
   const [query, setQuery] = useState('');
@@ -50,10 +50,16 @@ export default function UniversityScreen() {
 
   if (!user) return null;
   if (!uni || !detail) {
+    const loading = (uniLoading || detailLoading) && !listError && detailError !== 'not_found';
+    const failed = listError || detailError === 'error';
     return (
-      <Screen header={<ScreenHeader title="Олдсонгүй" onBack={() => goBack('/choose')} />}>
+      <Screen header={<ScreenHeader title={loading ? '' : failed ? 'Ачаалж чадсангүй' : 'Олдсонгүй'} onBack={() => goBack('/choose')} />}>
         <Text variant="bodyLg" color="textMuted">
-          Энэ сургуулийн мэдээлэл олдсонгүй.
+          {loading
+            ? 'Ачаалж байна…'
+            : failed
+              ? 'Сургуулийн мэдээллийг ачаалж чадсангүй. Интернэт холболтоо шалгаад дахин оролдоно уу.'
+              : 'Энэ сургуулийн мэдээлэл олдсонгүй.'}
         </Text>
       </Screen>
     );

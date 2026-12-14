@@ -18,7 +18,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import type { FieldCategory, University, UniProgram, User } from '@/data/types';
-import { uniFields, universityBanner, universityLogo } from '@/data/universityData';
+import { getUniFields, universityBanner, universityLogo } from '@/data/universityData';
 import { SaveButton } from '@/features/saved/SaveButton';
 import { palette, radius } from '@/theme';
 import { Button, Card, FactTile, Icon, IconTile, KeyValueRow, Tag, Text } from '@/ui';
@@ -183,7 +183,7 @@ const categoryVisual: Record<FieldCategory, { icon: LucideIcon; bg: string; fg: 
   other: { icon: BookOpen, bg: palette.blueSoft, fg: palette.navy },
 };
 
-export const fieldVisual = (field?: string) => categoryVisual[(field && uniFields[field]?.cat) || 'other'];
+export const fieldVisual = (field?: string) => categoryVisual[(field && getUniFields()[field]?.cat) || 'other'];
 
 export function ProgramRow({ program: p, divider = true }: { program: UniProgram; divider?: boolean }) {
   const v = fieldVisual(p.field);

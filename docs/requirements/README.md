@@ -1,42 +1,60 @@
-# University document and form requirements
+# Universities, document lists and forms
 
-`backend/internal/modules/crm/data/requirements.json` is built from the team's
-Drive workbooks (bachelor's checklist, master's checklist, and the Seoul D2 process
-workbook's Forms tab). The backend embeds it and imports it into
-`app.school_requirement_sets`, `app.school_requirements`, `app.application_forms`
-and `app.application_form_fields`.
+The database is the source for university data. Staff keep it up to date there (admin editing is the next step);
+nothing imports spreadsheets or JSON files when the server starts.
 
-## Refresh after the sheets change
+## Tables
 
-1. Download the three workbooks as .xlsx.
-2. `python3 -I docs/requirements/convert.py BACHELOR.xlsx MASTER.xlsx SEOUL_D2.xlsx`
-   (needs openpyxl). It rewrites the JSON and lists what looked odd in the sheets under `anomalies`.
-3. New university tab? Add a row to `school-names.json` (sheet name, slug, names,
-   Bitrix spellings as aliases) before converting.
-4. Run `(cd backend && go test ./internal/modules/crm/...)`.
+| Table | What it holds |
+| --- | --- |
+| `app.schools` | One row per university: slug, names, city, kind, degrees, languages, scholarship/dorm flags, `published`, and `match_names` (every spelling used in Bitrix24, the robots, the sheets and the app, squeezed by `crm.normSchool`). |
+| `app.school_pages` | The student app's university pages (University Finder data), one per school and level (`undergrad`, `grad`, `college`): `summary` for the list and `detail` for the page, in the app's own shape. |
+| `app.study_fields` | The app's field-of-study descriptions. |
+| `app.school_requirement_sets`, `app.school_requirements` | Each university's bachelor's (`ba`) and master's (`ma`) document list, in mn / mn_plus / kr sections. |
+| `app.application_forms`, `app.application_form_fields` | The Seoul D2 forms (contract, school application and the rest) with their fields. |
+| `app.crm_requirement_status` | Each student's progress on their list. |
 
-## Import
+## Where the data came from
 
-- On start with `MIGRATE_ON_START=true` the server imports the file when its
-  sha256 differs from the last import (`app.reference_imports`).
-- By hand: `eduline import-requirements [--force]`.
-- Universities in the sheets that are missing from `app.schools` are added
-  unpublished. Existing schools are matched by slug or name and never renamed or
-  published.
-- Students' progress (`app.crm_requirement_status`) is kept across imports.
+Migrations 00025 and 00026 filled these tables once, on 2026-12-14, from:
 
-## Where it shows
+- the student app's bundled University Finder pages (79 pages, compiled 2026-10-22), now removed from the app;
+- the team's bachelor's and master's checklist workbooks (41 and 26 universities) and the Seoul D2 workbook's
+  Forms tab (5 forms, 82 fields);
+- the system reference export (Bitrix24 school fields, robot names, the language team's sheets), used to match
+  names only. The export holds secrets and is never committed.
 
-- Staff: `/admin/v1/crm/requirements…` and a Seoul university item's list and progress at
-  `/admin/v1/crm/flow/requirements/1050/{id}`.
-- Students: the Бичиг баримт tab on a university page in the student app, from `GET /v1/school-documents?name=&degree=`.
-  It matches the page's name (as is, then without brackets) against `app.schools.match_names`, reads the tables each
-  time and sends only document titles, parts and the conditional flag. Publishing a school doesn't affect it.
+The migrations insert with `on conflict do nothing`, so running them again never overwrites staff edits.
+
+### How the sources were matched
+
+Every school name in every source resolves to exactly one `app.schools` row (76 rows; 57 have app pages and are
+published, the other 19 are unpublished until staff fill them in):
+
+- 43 universities have checklists; 16 more have only app pages; 17 more appear only by name in Bitrix24 or the
+  language team's sheets (no city, Korean name or page yet).
+- Spellings merged into one row: Ewha Women's / Ewha Womans; SKKU Seoul and Suwon campuses (one checklist);
+  Hanyang Seoul / ERICA spellings (ERICA keeps its own row); "DONGKUK" → Dongguk; "SEOUL NAT'L UNIVERSITY" → Seoul
+  National; "Kyung In Women's University College" → Kyung-in; "Ajou Motor (Коллеж)" → Ajou Motor College;
+  "SAMYUOK UNIVERSITY" → Sahmyook (a reading of the typo). Bitrix24's "Бусад" (Other) has no row.
+- Where sources disagreed: the city is the undergraduate page's region (Gachon, Daegu and Yeungnam differ between
+  their pages); the Korean name is the checklist's; colleges with a bachelor's checklist (Seojeong, Kyung-in,
+  Shinansan, Induk, Jangan) have degrees `ba` and `college`; `d4` was added for the 25 schools on the language
+  team's D4 list; the dorm flag is the app's.
+
+`crm/seed_test.go` checks the counts, the name matching and the form formats.
 
 ## Identifier fields
 
-The Forms tab types passport, blue card, phone, bank account and zip code fields Number. The converter stores them
-as text with a `format` (phone, passport, arc, postal_code, bank_account), chosen from the field's label in
-`FORMATS` in convert.py, so letters, a leading + and leading zeros are kept. `crm.CheckFieldValue` checks an answer
-against its format, and GET /admin/v1/crm/requirements/forms returns each format's pattern for the forms to use.
-A new identifier field whose label the rules don't recognise is still stored as text and listed under `anomalies`.
+The Forms tab typed passport, blue card, phone, bank account and zip code fields Number. They are stored as text
+with a `format` (phone, passport, arc, postal_code, bank_account), so letters, a leading + and leading zeros are
+kept. `crm.CheckFieldValue` checks an answer against its format, and GET /admin/v1/crm/requirements/forms returns
+each format's pattern for the forms to use.
+
+## Where it shows
+
+- Students: the university list and pages from `GET /v1/universities`, `/v1/universities/{id}` and
+  `/v1/study-fields` (published schools only); the Бичиг баримт tab from `GET /v1/school-documents?page=<page id>`
+  (or `name=&degree=`).
+- Staff: `/admin/v1/crm/requirements…` and a Seoul university item's list and progress at
+  `/admin/v1/crm/flow/requirements/1050/{id}`.

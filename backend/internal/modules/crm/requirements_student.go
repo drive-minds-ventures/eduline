@@ -7,15 +7,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-// The document list a student sees on a university's page in the student app. The app's university pages come from
-// its own University Finder data, not app.schools, so the page asks by the university's name and the programme
-// level, and the list is read from the requirement tables each time, so it shows what staff last saved. Only the
-// documents themselves go out: their titles, their parts and whether they apply only in some cases. Notes, the
-// how-and-where lines and anything about a student's progress stay with staff. A school doesn't have to be
-// published: publishing is about the /v1/schools list, and these pages exist either way.
+// The document list a student sees on a university's page in the student app. The page (app.school_pages) belongs
+// to a university (app.schools), and the list is read from the requirement tables each time, so it shows what staff
+// last saved. Only the documents themselves go out: their titles, their parts and whether they apply only in some
+// cases. Notes, the how-and-where lines and anything about a student's progress stay with staff.
 
 type schoolDocItem struct {
 	Title       string   `json:"title"`
@@ -47,18 +46,43 @@ func (m *Module) matchStudentSchool(ctx context.Context, name string) (*reqSchoo
 	return nil, nil
 }
 
-// GET /v1/school-documents?name=&degree=ba|ma
+// GET /v1/school-documents?page=<page id>[&degree=ba|ma], or ?name=<university name>&degree=ba|ma. A page's
+// degree follows its level (graduate pages read the master's list, the others the bachelor's list, where the
+// colleges are) unless degree is given.
 func (m *Module) studentSchoolDocuments(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
+	page := strings.TrimSpace(cut(q.Get("page"), 200))
 	name := strings.TrimSpace(cut(q.Get("name"), 200))
 	degree := q.Get("degree")
-	if name == "" || !slices.Contains(reqDegrees, degree) {
-		return httpx.BadRequest("name and degree (ba or ma) are required")
+	if (page == "" && name == "") || (degree != "" || page == "") && !slices.Contains(reqDegrees, degree) {
+		return httpx.BadRequest("page, or name and degree (ba or ma), are required")
 	}
 	ctx := r.Context()
-	s, err := m.matchStudentSchool(ctx, name)
-	if err != nil {
-		return err
+	var s *reqSchoolRef
+	if page != "" {
+		var ref reqSchoolRef
+		var level string
+		err := m.d.DB.QueryRow(ctx, `select s.id::text, s.slug, s.name, s.name_ko, p.level
+			from app.school_pages p join app.schools s on s.id = p.school_id where p.id = $1 and s.published`, page).
+			Scan(&ref.ID, &ref.Slug, &ref.Name, &ref.NameKo, &level)
+		if db.IsNoRows(err) {
+			return httpx.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		s = &ref
+		if degree == "" {
+			degree = "ba"
+			if level == "grad" {
+				degree = "ma"
+			}
+		}
+	} else {
+		var err error
+		if s, err = m.matchStudentSchool(ctx, name); err != nil {
+			return err
+		}
 	}
 	noList := httpx.NewError(http.StatusNotFound, "no_list", "No document list for this university and programme yet.")
 	if s == nil {

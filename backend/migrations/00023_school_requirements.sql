@@ -2,8 +2,7 @@
 -- What each university asks a student for, from the team's "Материал бүрдүүлэлт" workbooks (one for bachelor's, one
 -- for master's): three lists per university and programme, the documents gathered in Mongolia (MN), the extra ones
 -- for special family cases (MN+) and what the student brings in Korea (KR, with its "extra" and "after the result"
--- parts). The data ships with the API (crm/data/requirements.json) and `eduline import-requirements` writes it here;
--- re-importing replaces a university's lists and keeps every student's progress.
+-- parts). Migration 00026 fills these tables once; from then on staff keep them up to date.
 
 -- Other names a school goes by (Bitrix24 list values, the workbooks' short tab names, Korean), lower case and
 -- squeezed (see normSchool in crm/requirements.go), so a student's university can be found from its Bitrix24 name.
@@ -77,16 +76,7 @@ create table app.crm_requirement_status (
   check (status <> 'returned' or note <> '')
 );
 
--- Which version of shipped reference data was last written (data/requirements.json's sha256), so the API writes it
--- again only when it changes.
-create table app.reference_imports (
-  name        text primary key,
-  sha256      text not null,
-  imported_at timestamptz not null default now()
-);
-
 -- +goose Down
-drop table app.reference_imports;
 drop table app.crm_requirement_status;
 drop table app.application_form_fields;
 drop table app.application_forms;

@@ -30,7 +30,6 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix/demo"
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
-	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -100,17 +99,6 @@ func run(args []string) error {
 	}
 	defer d.DB.Close()
 
-	// The universities' document lists ship with the API: written again only when they changed.
-	if cmd == "serve" && cfg.MigrateOnStart {
-		res, err := crm.ImportRequirements(ctx, d.DB, false)
-		if err != nil {
-			return fmt.Errorf("import requirements: %w", err)
-		}
-		if !res.Skipped {
-			slog.Info("university requirements imported", "lists", res.Lists, "documents", res.Documents, "schoolsAdded", len(res.SchoolsAdded), "forms", res.Forms)
-		}
-	}
-
 	if cmd == "serve" && cfg.SeedDemo && !cfg.IsProd() {
 		if err := seedDemo(ctx, d); err != nil {
 			return fmt.Errorf("seed demo: %w", err)
@@ -128,18 +116,6 @@ func run(args []string) error {
 			return errors.New("seed-demo is for dev/staging only")
 		}
 		return seedDemo(ctx, d)
-	case "import-requirements":
-		res, err := crm.ImportRequirements(ctx, d.DB, len(args) > 1 && args[1] == "--force")
-		if err != nil {
-			return err
-		}
-		if res.Skipped {
-			fmt.Println("university requirements: already imported (--force to write them again)")
-			return nil
-		}
-		fmt.Printf("university requirements: %d bachelor and %d master lists (%d and %d documents), %d forms with %d fields; %d schools matched, added unpublished: %s\n",
-			res.Lists["ba"], res.Lists["ma"], res.Documents["ba"], res.Documents["ma"], res.Forms, res.Fields, res.SchoolsMatched, strings.Join(res.SchoolsAdded, ", "))
-		return nil
 	case "seed-test-students":
 		return seedTestStudents(ctx, d)
 	case "seed-training":

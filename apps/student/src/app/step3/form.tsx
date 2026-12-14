@@ -17,6 +17,7 @@ import {
 import { useDocumentBoxOnFocus } from '@/features/documents/box';
 import { SectionCard } from '@/features/step3/components';
 import { goBack } from '@/features/navigation';
+import { useUniversityDataVersion } from '@/data/universityData';
 import { useSession } from '@/state/session';
 import { useStep3 } from '@/state/step3';
 import { groupThemes, palette } from '@/theme';
@@ -30,6 +31,7 @@ export default function Step3FormScreen() {
   const { part: partParam } = useLocalSearchParams<{ part?: string }>();
   const part: FormPart = partParam === 'visa' ? 'visa' : 'info';
   const user = useSession((s) => s.user);
+  useUniversityDataVersion(); // the intro names the chosen programme
   const completeStep3 = useSession((s) => s.completeStep3);
   const store = useStep3();
   const { started, start, openSection, complete } = store;

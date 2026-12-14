@@ -8,9 +8,9 @@ import { palette } from '@/theme';
 import { Card, Collapsible, Tag, Text } from '@/ui';
 
 /**
- * The documents a university asks for (Бичиг баримт tab). The list comes from the backend, which staff keep, not
- * from the bundled University Finder data: GET /v1/school-documents by the page's name and level. Graduate pages
- * read the master's list; bachelor's and college pages the bachelor's list, where the colleges are.
+ * The documents a university asks for (Бичиг баримт tab), from the backend's requirement lists, which staff keep:
+ * GET /v1/school-documents by the page's id. Graduate pages read the master's list; bachelor's and college pages
+ * the bachelor's list, where the colleges are.
  */
 export type SchoolDocumentsState =
   | { status: 'loading' }
@@ -19,9 +19,7 @@ export type SchoolDocumentsState =
   | { status: 'ready'; data: SchoolDocuments };
 
 export function useSchoolDocuments(u: University | null | undefined): SchoolDocumentsState {
-  const path = u
-    ? `/v1/school-documents?${new URLSearchParams({ name: u.name, degree: u.level === 'grad' ? 'ma' : 'ba' }).toString()}`
-    : null;
+  const path = u ? `/v1/school-documents?${new URLSearchParams({ page: u.id }).toString()}` : null;
   const [entry, setEntry] = useState<{ path: string; state: SchoolDocumentsState } | null>(null);
 
   useEffect(() => {

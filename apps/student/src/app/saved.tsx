@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useAcademyCourses, useLanguageSchools, useUniversities } from '@/data/hooks';
-import { findProgram } from '@/data/universityData';
+import { findProgram, useUniversityDataVersion } from '@/data/universityData';
 import { goToProgram, goToUniversity, uniTint } from '@/features/universities/components';
 import { admission, fmtDate, levelLabel, programName, regionLabel, topikShort } from '@/features/universities/logic';
 import { goBack } from '@/features/navigation';
@@ -123,6 +123,7 @@ function SavedRow({ row: r, divider }: { row: Row; divider: boolean }) {
 
 /** Resolve saved ids into display rows (the backend would return these joined). */
 function useSavedRows() {
+  useUniversityDataVersion(); // findProgram reads programme pages as they load
   const { data: unis } = useUniversities();
   const { data: courses } = useAcademyCourses();
   const { data: schools } = useLanguageSchools();

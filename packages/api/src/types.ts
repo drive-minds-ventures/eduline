@@ -98,3 +98,5 @@ export type FinPayMethod = Schemas['FinPayMethod'];
 export type FinReportRow = Schemas['FinReportRow'];
 export type FinSummary = Schemas['FinSummary'];
 export type SchoolDocuments = Schemas['SchoolDocuments'];
+export type UniversityPages = Schemas['UniversityPages'];
+export type UniversityPage = Schemas['UniversityPage'];

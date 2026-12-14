@@ -576,6 +576,26 @@ components:
                 documents: { type: integer }
                 byStatus: { type: object, description: status → documents (required = nothing yet), additionalProperties: { type: integer } }
         sections: { type: array, items: { $ref: '#/components/schemas/RequirementSection' } }
+    UniversityPages:
+      type: object
+      required: [universities, updated]
+      properties:
+        updated: { type: string, format: date, nullable: true }
+        universities:
+          type: array
+          items: { type: object, additionalProperties: true, description: "the app's University type" }
+    UniversityPage:
+      type: object
+      additionalProperties: true
+      description: "the app's UniversityDetail type"
+      required: [id, overview, programs, tuition, scholarships, dorms]
+      properties:
+        id: { type: string }
+        overview: { type: object, additionalProperties: true }
+        programs: { type: array, items: { type: object, additionalProperties: true } }
+        tuition: { type: array, items: { type: object, additionalProperties: true } }
+        scholarships: { type: array, items: { type: object, additionalProperties: true } }
+        dorms: { type: array, items: { type: object, additionalProperties: true } }
     SchoolDocuments:
       type: object
       required: [school, degree, sections]
@@ -1574,23 +1594,56 @@ paths:
       tags: [schools]
       parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
       responses: { '200': { description: School detail }, '404': { description: Not found } }
+  /v1/universities:
+    get:
+      summary: The student app's university pages (summaries), from the database
+      description: >-
+        One page per university and programme level (undergrad, grad, college), in the guide's order, for published
+        schools only. Each summary has the shape of the app's University type (apps/student/src/data/types.ts).
+        updated is when a page last changed.
+      tags: [schools]
+      responses:
+        '200':
+          description: The pages
+          content: { application/json: { schema: { $ref: '#/components/schemas/UniversityPages' } } }
+  /v1/universities/{id}:
+    get:
+      summary: One university page (overview, programmes, tuition, scholarships, dorms)
+      description: The shape of the app's UniversityDetail type. Only pages of published schools.
+      tags: [schools]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string }, description: "page id, e.g. u-korea-university" }]
+      responses:
+        '200':
+          description: The page
+          content: { application/json: { schema: { $ref: '#/components/schemas/UniversityPage' } } }
+        '404': { description: no such page, or its school is hidden }
+  /v1/study-fields:
+    get:
+      summary: The fields of study university programmes point at, by key
+      tags: [schools]
+      responses:
+        '200':
+          description: The fields
+          content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, additionalProperties: { type: object, additionalProperties: true } } } } } }
   /v1/school-documents:
     get:
       summary: The documents a university asks for, for the student app's university page
       description: >-
-        Matched by the page's university name (as is, then without bracketed parts) and read from the requirement
-        lists each time. Only document titles, their parts and whether they apply only in some cases; staff notes and
-        progress stay out. Doesn't depend on the school being published.
+        By the app's page id (its university, and the list for its level: graduate pages read the master's list, the
+        others the bachelor's list, unless degree is given), or by a university name (as is, then without bracketed
+        parts) and degree. Read from the requirement lists each time. Only document titles, their parts and whether
+        they apply only in some cases; staff notes and progress stay out.
       tags: [schools]
       parameters:
-        - { name: name, in: query, required: true, schema: { type: string }, description: "the university's name, e.g. Hanyang University (Seoul)" }
-        - { name: degree, in: query, required: true, schema: { type: string, enum: [ba, ma] }, description: "ba for bachelor's and college pages, ma for graduate pages" }
+        - { name: page, in: query, schema: { type: string }, description: "the app's page id, e.g. u-korea-university" }
+        - { name: name, in: query, schema: { type: string }, description: "the university's name, e.g. Hanyang University (Seoul); with degree" }
+        - { name: degree, in: query, schema: { type: string, enum: [ba, ma] }, description: "ba for bachelor's and college pages, ma for graduate pages; required with name" }
       responses:
         '200':
           description: The list
           content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDocuments' } } }
-        '400': { description: name or degree missing }
-        '404': { description: no_list (no list for this university and programme yet) }
+        '400': { description: neither page nor name and degree, or a bad degree }
+        '404': { description: "not_found: no such page; no_list: no list for this university and programme yet" }
   /v1/feed:
     get:
       summary: Blog/news/KT feed filtered by group and contract status
