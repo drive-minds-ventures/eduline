@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -24,6 +23,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/push"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/server"
+	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
 type env struct {
@@ -33,17 +33,8 @@ type env struct {
 
 func open(t *testing.T, opts ...func(*deps.Deps)) *env {
 	t.Helper()
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		dsn = os.Getenv("DATABASE_URL")
-	}
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL and DATABASE_URL not set; skipping Postgres tests")
-	}
+	dsn := testutil.DSN(t) // this package's own database, migrated
 	ctx := context.Background()
-	if err := db.Migrate(dsn, "up"); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
 	pool, err := db.Open(ctx, dsn)
 	if err != nil {
 		t.Fatalf("open: %v", err)

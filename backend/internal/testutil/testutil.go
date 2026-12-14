@@ -5,8 +5,9 @@
 //	id, _ := env.SeedStudent(t, "Bat", "Erdene")
 //	rec := env.Do(t, "GET", "/v1/me", env.Token(t, id), nil)
 //
-// The database comes from TEST_DATABASE_URL, else DATABASE_URL (CI sets DATABASE_URL). Migrations run
-// first. Rows are not cleaned up: every seed uses fresh UUIDs and emails, so tests don't collide.
+// The database comes from TEST_DATABASE_URL, else DATABASE_URL (CI sets DATABASE_URL); each test package
+// gets its own copy next to it (see DSN). Migrations run first. Rows are not cleaned up: every seed uses
+// fresh UUIDs and emails, so tests don't collide.
 package testutil
 
 import (
@@ -50,16 +51,10 @@ type Env struct {
 // Option changes the config the API is built with, e.g. to switch dev tools on.
 type Option func(*config.Config)
 
-// Open migrates the test database and builds the API. It skips the test when no database is set.
+// Open builds the API on this package's own test database (DSN). It skips the test when no database is set.
 func Open(t *testing.T, opts ...Option) *Env {
 	t.Helper()
-	dsn := os.Getenv("TEST_DATABASE_URL")
-	if dsn == "" {
-		dsn = os.Getenv("DATABASE_URL")
-	}
-	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL and DATABASE_URL not set; skipping Postgres tests")
-	}
+	dsn := DSN(t)
 
 	// One request-log line per call drowns the failures; set EDULINE_TEST_LOGS=1 to see them.
 	if os.Getenv("EDULINE_TEST_LOGS") == "" {
@@ -67,9 +62,6 @@ func Open(t *testing.T, opts ...Option) *Env {
 	}
 
 	ctx := context.Background()
-	if err := db.Migrate(dsn, "up"); err != nil {
-		t.Fatalf("migrate up: %v", err)
-	}
 	pool, err := db.Open(ctx, dsn)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
