@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api, ApiError } from '@/lib/api';
 
@@ -33,4 +34,18 @@ export function useGet<T>(path: string | null) {
 
   const current = state?.path === path ? state : null;
   return { data: current?.data ?? null, error: current?.error ?? null, loading: !!path && !current, refreshing, reload };
+}
+
+/** Reloads when the screen comes back into focus (eg. after signing), not on the first focus. */
+export function useReloadOnFocus(reload: () => void) {
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) {
+        first.current = false;
+        return;
+      }
+      reload();
+    }, [reload]),
+  );
 }

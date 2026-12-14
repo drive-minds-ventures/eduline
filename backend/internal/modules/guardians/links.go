@@ -232,20 +232,30 @@ var (
 )
 
 // Child is a student linked to the guardian.
+// Child is a student as their guardian sees them: enough to draw the child's journey (the same steps the
+// student sees), nothing more.
 type Child struct {
-	StudentID  string     `json:"studentId"`
-	FirstName  string     `json:"firstName"`
-	LastName   string     `json:"lastName"`
-	Group      string     `json:"group"`
-	Relation   string     `json:"relation"`
-	AcceptedAt *time.Time `json:"acceptedAt"`
+	StudentID       string     `json:"studentId"`
+	FirstName       string     `json:"firstName"`
+	LastName        string     `json:"lastName"`
+	Group           string     `json:"group"`
+	ApplyFrom       string     `json:"applyFrom"`
+	Degree          string     `json:"degree"`
+	IsMinor         bool       `json:"isMinor"`
+	DemoJourneyStep *int       `json:"demoJourneyStep"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	Relation        string     `json:"relation"`
+	AcceptedAt      *time.Time `json:"acceptedAt"`
 }
 
-const childCols = `s.account_id::text, s.first_name, s.last_name, s.group_id, l.relation, l.accepted_at`
+const childCols = `s.account_id::text, s.first_name, s.last_name, coalesce(s.group_id, ''), s.apply_from, s.degree,
+	coalesce(s.birth_date > current_date - interval '18 years', false), s.demo_journey_step,
+	s.created_at, l.relation, l.accepted_at`
 
 func scanChild(row pgx.Row) (Child, error) {
 	var c Child
-	err := row.Scan(&c.StudentID, &c.FirstName, &c.LastName, &c.Group, &c.Relation, &c.AcceptedAt)
+	err := row.Scan(&c.StudentID, &c.FirstName, &c.LastName, &c.Group, &c.ApplyFrom, &c.Degree, &c.IsMinor,
+		&c.DemoJourneyStep, &c.CreatedAt, &c.Relation, &c.AcceptedAt)
 	return c, err
 }
 

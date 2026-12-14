@@ -97,13 +97,27 @@ export default function ContractScreen() {
           Гэрээгээ анхааралтай уншаад, зөвшөөрч байвал гарын үсгээ зурна уу.
         </Text>
       )}
-      {!signed && data.guardianRequired && (
+      {data.guardianSignature ? (
         <InfoBanner
-          kicker="18 нас хүрээгүй"
-          body="Таны эцэг, эх эсвэл асран хамгаалагч гэрээг хамт баталгаажуулна. Зөвлөх тань холбогдоно."
-          tint={palette.amberSoft}
-          fg={palette.amberText}
+          icon={ShieldCheck}
+          kicker="Эцэг эх"
+          title={`${formatDate(data.guardianSignature.signedAt)}-нд хамт баталгаажуулсан`}
+          body={data.guardianSignature.signerName}
+          tint={palette.greenSoft}
         />
+      ) : (
+        data.guardianRequired && (
+          <InfoBanner
+            kicker="18 нас хүрээгүй"
+            body={
+              signed
+                ? 'Таны эцэг, эх эсвэл асран хамгаалагч Eduline аппаараа гэрээг хамт баталгаажуулна.'
+                : 'Таныг гарын үсэг зурсны дараа эцэг, эх эсвэл асран хамгаалагч тань Eduline аппаараа гэрээг хамт баталгаажуулна.'
+            }
+            tint={palette.amberSoft}
+            fg={palette.amberText}
+          />
+        )
       )}
 
       <Card padding={18} style={{ gap: 14 }}>

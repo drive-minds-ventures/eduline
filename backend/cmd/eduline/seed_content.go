@@ -183,5 +183,34 @@ func seedContent(ctx context.Context, d *deps.Deps, passwordHash string) error {
 		return err
 	}
 	fmt.Printf("%-28s %s (guardian of test.academy)\n", "test.guardian@example.com", guardianID)
+
+	// A second child, under 18 and at step 5, so the parent's contract co-signing can be tried: sign in as
+	// test.minor@example.com, sign the contract, then sign it again as test.guardian.
+	var minorID string
+	err = d.DB.QueryRow(ctx, `
+		with ins as (insert into app.accounts (id, kind, email) values (gen_random_uuid(), 'student', 'test.minor@example.com')
+		             on conflict do nothing returning id)
+		select id from ins union all select id from app.accounts where lower(email) = 'test.minor@example.com' and deleted_at is null
+		limit 1`).Scan(&minorID)
+	if err != nil {
+		return err
+	}
+	if _, err := d.DB.Exec(ctx, `insert into app.credentials (account_id, password_hash) values ($1, $2)
+		on conflict (account_id) do update set password_hash = excluded.password_hash`, minorID, passwordHash); err != nil {
+		return err
+	}
+	if _, err := d.DB.Exec(ctx, `insert into app.students (account_id, first_name, last_name, birth_date, group_id, apply_from, bitrix_status, demo_journey_step)
+		values ($1, 'test Сарнай', 'Бат', current_date - interval '16 years', 'language', 'mn', 'skipped', 5)
+		on conflict (account_id) do update set demo_journey_step = 5`, minorID); err != nil {
+		return err
+	}
+	if _, err := d.DB.Exec(ctx, `
+		insert into app.guardian_links (student_id, guardian_id, relation, full_name, phone, status, accepted_at)
+		select $1, $2, 'mother', 'test Ээж', '+97699000000', 'active', now()
+		where not exists (select 1 from app.guardian_links g where g.student_id = $1 and g.guardian_id = $2)
+		on conflict (student_id, phone) do nothing`, minorID, guardianID); err != nil {
+		return err
+	}
+	fmt.Printf("%-28s %s (under 18, step 5, child of test.guardian)\n", "test.minor@example.com", minorID)
 	return nil
 }

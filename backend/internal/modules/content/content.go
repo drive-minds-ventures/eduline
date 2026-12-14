@@ -96,5 +96,7 @@ func (m *Module) post(w http.ResponseWriter, r *http.Request) error {
 	}
 	key, _ := out["coverKey"].(string)
 	out["coverUrl"] = m.coverURL(r.Context(), &key)
+	body, _ := out["body"].(string)
+	out["files"] = m.bodyFiles(r.Context(), body)
 	return httpx.OK(w, out)
 }
