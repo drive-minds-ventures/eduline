@@ -189,10 +189,11 @@ components:
         sections: { type: array, items: { $ref: '#/components/schemas/ContractSection' } }
     ContractState:
       type: object
-      required: [status, guardianRequired, contract, signature]
+      required: [status, guardianRequired, contract, signature, guardianSignature]
       properties:
         status: { type: string, enum: [not_ready, ready, signed], description: 'not_ready until the deal reaches stage 4.1 ГЭРЭЭ' }
-        guardianRequired: { type: boolean, description: 'Under 18: a guardian co-signs (not built in the app yet)' }
+        guardianRequired: { type: boolean, description: 'Under 18: a guardian co-signs in their own app view, after the student' }
+        guardianSignature: { allOf: [{ $ref: '#/components/schemas/GuardianSignature' }], nullable: true, description: "A guardian's co-signature on the signed copy" }
         contract: { allOf: [{ $ref: '#/components/schemas/Contract' }], nullable: true, description: 'The text to sign, or the signed snapshot' }
         signature:
           type: object
@@ -201,6 +202,29 @@ components:
           properties:
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
+    GuardianSignature:
+      type: object
+      required: [signerName, relation, signedAt]
+      properties:
+        signerName: { type: string }
+        relation: { type: string, enum: [mother, father, other] }
+        signedAt: { type: string, format: date-time }
+    GuardianContractState:
+      type: object
+      description: "A child's contract as their guardian sees it. waiting_child: the child hasn't signed yet · ready: co-sign the copy the child signed · signed: both signed."
+      required: [status, guardianRequired, contract, studentSignature, guardianSignature]
+      properties:
+        status: { type: string, enum: [waiting_child, ready, signed] }
+        guardianRequired: { type: boolean, description: the child is under 18 }
+        contract: { allOf: [{ $ref: '#/components/schemas/Contract' }], nullable: true, description: 'The copy the child signed (null until then)' }
+        studentSignature:
+          type: object
+          nullable: true
+          required: [signerName, signedAt]
+          properties:
+            signerName: { type: string }
+            signedAt: { type: string, format: date-time }
+        guardianSignature: { allOf: [{ $ref: '#/components/schemas/GuardianSignature' }], nullable: true }
     ContractSignInput:
       type: object
       required: [version, hash, signerName, agreed, signature]
@@ -225,6 +249,16 @@ components:
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
             signatureSvg: { type: string, description: 'Standalone SVG of the drawn signature' }
+            guardianSignature:
+              type: object
+              nullable: true
+              description: "A guardian's co-signature, if any"
+              required: [signerName, relation, signedAt, signatureSvg]
+              properties:
+                signerName: { type: string }
+                relation: { type: string, enum: [mother, father, other] }
+                signedAt: { type: string, format: date-time }
+                signatureSvg: { type: string }
     Credentials:
       type: object
       required: [email, password]
@@ -589,12 +623,18 @@ components:
         email: { type: string }
     GuardianChild:
       type: object
-      required: [studentId, firstName, lastName, group, relation, acceptedAt]
+      description: A student as their guardian sees them, with what the app needs to draw the child's journey.
+      required: [studentId, firstName, lastName, group, applyFrom, degree, isMinor, demoJourneyStep, createdAt, relation, acceptedAt]
       properties:
         studentId: { type: string, format: uuid }
         firstName: { type: string }
         lastName: { type: string }
-        group: { type: string }
+        group: { type: string, description: "academy, language or higher; '' before the child picked one" }
+        applyFrom: { type: string, enum: [mn, kr] }
+        degree: { type: string, enum: [ba, ma, phd] }
+        isMinor: { type: boolean, description: under 18 today (the guardian co-signs the contract) }
+        demoJourneyStep: { type: [integer, 'null'], description: 'seed-demo test accounts only, as on Profile' }
+        createdAt: { type: string, format: date-time }
         relation: { type: string, enum: [mother, father, other] }
         acceptedAt: { type: [string, 'null'], format: date-time }
     FeedItem:
@@ -610,7 +650,7 @@ components:
         publishedAt: { type: string, format: date-time }
     Post:
       type: object
-      required: [id, kind, title, summary, body, coverKey, coverUrl, publishedAt]
+      required: [id, kind, title, summary, body, coverKey, coverUrl, files, publishedAt]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [blog, news, kt] }
@@ -619,6 +659,7 @@ components:
         body: { type: string, description: markdown }
         coverKey: { type: [string, 'null'] }
         coverUrl: { type: [string, 'null'], description: short-lived link to the cover image (12 h); null without a cover }
+        files: { type: object, additionalProperties: { type: string }, description: "Short-lived links (12 h) for the files in body, by key: images, ![alt](posts/<uuid>/<uuid>.png), and PDFs, [name](posts/<uuid>/<uuid>.pdf). The markdown keeps the keys; apps swap in these links" }
         publishedAt: { type: string, format: date-time }
     AppStudent:
       type: object
@@ -663,7 +704,7 @@ components:
     AdminPost:
       type: object
       description: A post as staff see it in the editor (every status).
-      required: [id, kind, title, summary, body, coverKey, coverUrl, groupIds, requiresContract, status, publishedAt, updatedAt]
+      required: [id, kind, title, summary, body, coverKey, coverUrl, files, groupIds, requiresContract, status, publishedAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [blog, news, kt] }
@@ -672,6 +713,7 @@ components:
         body: { type: string, description: markdown }
         coverKey: { type: [string, 'null'] }
         coverUrl: { type: [string, 'null'], description: short-lived link to the cover image (12 h); null without a cover }
+        files: { type: object, additionalProperties: { type: string }, description: "Short-lived links (12 h) for the files in body, by key: images, ![alt](posts/<uuid>/<uuid>.png), and PDFs, [name](posts/<uuid>/<uuid>.pdf). The markdown keeps the keys; apps swap in these links" }
         groupIds: { type: array, items: { type: string }, description: empty = every group }
         requiresContract: { type: boolean, description: only students with a signed contract see it (KT content) }
         status: { type: string, enum: [draft, published, archived] }
@@ -1503,6 +1545,29 @@ paths:
         '200': { description: Status, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationStatus' } } } }
         '403': { description: guardian accounts only }
         '404': { description: not one of the caller's active children }
+  /v1/guardian/children/{studentID}/contract:
+    get:
+      summary: "A child's contract and both signatures (guardian, read-only)"
+      tags: [guardians, contracts]
+      parameters:
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Contract state, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
+        '403': { description: guardian accounts only }
+        '404': { description: not one of the caller's active children }
+  /v1/guardian/children/{studentID}/contract/sign:
+    post:
+      summary: "Co-sign the copy the child signed, with a typed full name and a drawn signature (guardian)"
+      tags: [guardians, contracts]
+      parameters:
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
+      responses:
+        '200': { description: Co-signed, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
+        '400': { description: Missing name, agreement or signature }
+        '404': { description: not one of the caller's active children }
+        '409': { description: 'already_signed, or contract_changed (reload and read it again)' }
+        '422': { description: "child_not_signed: the child signs first" }
   /v1/devices:
     put:
       summary: Register an Expo push token for the caller
@@ -2749,16 +2814,16 @@ paths:
         '400': { description: missing or bad kind or title, unknown group, or status sent }
   /admin/v1/posts/uploads:
     post:
-      summary: Where to upload a post cover (editor). PUT the image to url, then save key as the post's coverKey.
+      summary: "Where to upload a post's file (editor): an image for the cover (save key as coverKey) or the body, or a PDF for the body ([name](key)). PUT the file to url."
       tags: [admin, content]
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [filename], properties: { filename: { type: string, description: .jpg, .jpeg, .png or .webp } } } } }
+        content: { application/json: { schema: { type: object, required: [filename], properties: { filename: { type: string, description: '.jpg, .jpeg, .png, .webp or .pdf (PDFs only in the body)' } } } } }
       responses:
         '200':
           description: Presigned upload (15 min)
           content: { application/json: { schema: { type: object, required: [key, url], properties: { key: { type: string }, url: { type: string } } } } }
-        '400': { description: not an image file name }
+        '400': { description: not an image or PDF file name }
         '503': { description: storage_unavailable (file storage isn't configured) }
   /admin/v1/posts/{id}:
     patch:

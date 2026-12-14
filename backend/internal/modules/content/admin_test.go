@@ -219,6 +219,15 @@ func TestAdminPostCover(t *testing.T) {
 	if rec := env.Do(t, "POST", "/admin/v1/posts/uploads", editor, map[string]any{"filename": "cover.JPG"}); rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("upload without storage: got %d, want 503", rec.Code)
 	}
+	// PDFs may be uploaded for the body (past the type check: 503 here only because storage is off)...
+	if rec := env.Do(t, "POST", "/admin/v1/posts/uploads", editor, map[string]any{"filename": "Гарын авлага.PDF"}); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("upload pdf: got %d, want 503", rec.Code)
+	}
+	// ...but never as the cover.
+	pdfKey := "posts/" + editorID + "/0b9f1c2e-1111-4222-8333-944455556666.pdf"
+	if rec := env.Do(t, "POST", "/admin/v1/posts", editor, map[string]any{"kind": "news", "title": "t", "coverKey": pdfKey}); rec.Code != http.StatusBadRequest {
+		t.Errorf("pdf cover: got %d, want 400", rec.Code)
+	}
 
 	key := "posts/" + editorID + "/" + "0b9f1c2e-1111-4222-8333-944455556666.jpg"
 	for _, bad := range []string{"students/" + editorID + "/x.jpg", "posts/../secret.jpg", key + ".exe"} {
@@ -229,7 +238,7 @@ func TestAdminPostCover(t *testing.T) {
 
 	rec := env.Do(t, "POST", "/admin/v1/posts", editor, map[string]any{"kind": "news", "title": "with cover", "coverKey": key})
 	p := decode[content.AdminPost](t, rec.Body.Bytes())
-	if rec.Code != http.StatusCreated || p.CoverKey == nil || *p.CoverKey != key || p.CoverURL != nil {
+	if rec.Code != http.StatusCreated || p.CoverKey == nil || *p.CoverKey != key || p.CoverURL != nil || p.Files == nil {
 		t.Fatalf("create with cover: %d %+v", rec.Code, p)
 	}
 	// Leaving coverKey out keeps it; "" removes it.

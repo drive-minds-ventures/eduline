@@ -39,16 +39,18 @@ export function TabBar({ active, onPress, chooseLabel, chatBadge }: TabBarProps)
 
 export type GuardianTabKey = 'home' | 'progress' | 'content' | 'profile';
 
-const guardianItems: Item<GuardianTabKey>[] = [
-  { key: 'home', label: 'Нүүр', icon: House },
-  { key: 'progress', label: 'Явц', icon: Route, raised: true },
-  { key: 'content', label: 'Мэдээ', icon: Newspaper },
-  { key: 'profile', label: 'Профайл', icon: User },
-];
-
-/** Bottom navigation of the parent view (no artboard): the student bar's look, with the parent's 4 tabs. */
-export function GuardianTabBar({ active, onPress }: { active: GuardianTabKey | 'none'; onPress: (tab: GuardianTabKey) => void }) {
-  return <Bar items={guardianItems} active={active} onPress={onPress} />;
+/**
+ * Bottom navigation of the parent view (no artboard): the student bar's look, with the parent's 4 tabs.
+ * `progressBadge`: things waiting for the parent (eg. a contract to co-sign), shown on Явц.
+ */
+export function GuardianTabBar({ active, onPress, progressBadge }: { active: GuardianTabKey | 'none'; onPress: (tab: GuardianTabKey) => void; progressBadge?: number }) {
+  const items: Item<GuardianTabKey>[] = [
+    { key: 'home', label: 'Нүүр', icon: House },
+    { key: 'progress', label: 'Явц', icon: Route, raised: true, badge: progressBadge },
+    { key: 'content', label: 'Мэдээ', icon: Newspaper },
+    { key: 'profile', label: 'Профайл', icon: User },
+  ];
+  return <Bar items={items} active={active} onPress={onPress} />;
 }
 
 function Bar<K extends string>({ items, active, onPress }: { items: Item<K>[]; active: K | 'none'; onPress: (tab: K) => void }) {
@@ -69,12 +71,17 @@ function Bar<K extends string>({ items, active, onPress }: { items: Item<K>[]; a
               key={t.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={label}
+              accessibilityLabel={t.badge ? `${label}, ${t.badge} хүлээгдэж буй` : label}
               onPress={() => onPress(t.key)}
               style={[styles.tab, { marginTop: -26 }]}>
               <View style={styles.fab}>
                 <Icon icon={t.icon} size={26} color={palette.white} />
               </View>
+              {!!t.badge && (
+                <View style={styles.fabBadge}>
+                  <CountBadge count={t.badge} />
+                </View>
+              )}
               <Text variant={on ? 'tabActive' : 'tab'} color={color}>
                 {label}
               </Text>
@@ -130,4 +137,5 @@ const styles = StyleSheet.create({
     ...shadow.fab,
   },
   badge: { position: 'absolute', top: 0, right: 18 },
+  fabBadge: { position: 'absolute', top: -2, right: 8 },
 });

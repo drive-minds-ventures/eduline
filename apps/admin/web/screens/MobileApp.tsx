@@ -1,7 +1,7 @@
 import { useChatSocket } from '../useChatSocket';
 // "Апп": admin for the students' mobile app. Data comes from the Go API's /admin/v1 routes (see web/backend.ts).
 // Simple by default: one list and one main button per tab; filters appear in Дэлгэрэнгүй (advanced) mode.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -15,6 +15,7 @@ import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
+import { MarkdownField, MarkdownPreview } from './postBody';
 import type {
   TrainingClass, TrainingDetail, TrainingEnrollment, TrainingOverview, AttendanceDay, AttendanceMark, ClassFees,
   AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind,
@@ -422,7 +423,7 @@ function Step({ n, title, done, optional, children }: { n: number; title: string
 }
 
 /** What the post looks like in the app's news feed: kind, cover, title, summary, then the text. */
-function PostPreview({ d, cover, groupNames }: { d: PostInput; cover: string | null; groupNames: string }) {
+function PostPreview({ d, cover, groupNames, files }: { d: PostInput; cover: string | null; groupNames: string; files: Record<string, string> }) {
   const a = useAppT();
   return (
     <div className="xphone" aria-label={a.x.preview}>
@@ -433,7 +434,7 @@ function PostPreview({ d, cover, groupNames }: { d: PostInput; cover: string | n
           <span className="app-kind">{a.kinds[d.kind]}</span>
           <h4>{d.title || a.x.untitled}</h4>
           {d.summary && <p className="xphone-summary">{d.summary}</p>}
-          {d.body && <p className="xphone-text">{d.body}</p>}
+          {d.body && <MarkdownPreview markdown={d.body} files={files} />}
         </div>
       </div>
       <div className="xphone-who"><Users size={13} /> {groupNames}{d.requiresContract ? ` · ${a.x.contractShort}` : ''}</div>
@@ -449,6 +450,8 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
   const [d, setD] = useState<PostInput>(post ? { kind: post.kind, title: post.title, summary: post.summary, body: post.body, groupIds: post.groupIds, requiresContract: post.requiresContract } : EMPTY_POST);
   const set = <K extends keyof PostInput>(k: K, v: PostInput[K]) => setD((x) => ({ ...x, [k]: v }));
   const [coverPreview, setCoverPreview] = useState<string | null>(post?.coverUrl ?? null);
+  // Links for the images and PDFs in the body: those the post came with, plus the ones uploaded now.
+  const [files, setFiles] = useState<Record<string, string>>(post?.files ?? {});
   const save = useMutation({
     mutationFn: async (publish: boolean) => {
       const saved = post ? await api.patch<AppPost>(`/api/app/posts/${post.id}`, d) : await api.post<AppPost>('/api/app/posts', d);
@@ -460,10 +463,25 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
   });
   const names = d.groupIds.length ? d.groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents;
   const canPublish = !post || post.status === 'draft';
+  // Closing by Esc, the backdrop or Cancel asks first when something was typed and not saved.
+  const [start] = useState(() => JSON.stringify(d));
+  const dirty = JSON.stringify(d) !== start;
+  const close = () => { if (!dirty || save.isPending || confirm(a.x.md.discardQ)) onClose(); };
+  // ⌘/Ctrl+S saves (as a draft when the post is one), like any editor.
+  const saveRef = useRef(() => {});
+  saveRef.current = () => { if (d.title.trim() && !save.isPending) save.mutate(false); };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveRef.current(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
-    <Modal title={post ? a.edit : a.newPost} onClose={onClose} size="lg"
+    <Modal title={post ? a.edit : a.newPost} onClose={close} size="lg"
       footer={<>
-        <button className="btn" onClick={onClose}>{a.cancel}</button>
+        <span className="muted small" style={{ marginRight: 'auto' }}>{a.x.md.saveHint}</span>
+        <button className="btn" onClick={close}>{a.cancel}</button>
         <button className={`btn ${canPublish ? '' : 'btn-primary'}`} disabled={!d.title.trim() || save.isPending} onClick={() => save.mutate(false)}>{canPublish ? a.x.saveDraft : a.save}</button>
         {canPublish && <button className="btn btn-primary" disabled={!d.title.trim() || save.isPending} onClick={() => save.mutate(true)}><Send size={15} /> {a.x.saveAndPublish}</button>}
       </>}>
@@ -471,9 +489,14 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
         <div className="xeditor-form">
           <Step n={1} title={a.x.stepContent} done={!!d.title.trim() && !!d.body.trim()}>
             <Segmented value={d.kind} onChange={(v) => set('kind', v as PostKind)} options={(['news', 'blog', 'kt'] as PostKind[]).map((k) => ({ value: k, label: <>{KIND_ICON[k]} {a.kinds[k]}</> }))} />
-            <label className="form-row"><span className="form-label">{a.postTitle}</span><input value={d.title} onChange={(e) => set('title', e.target.value)} maxLength={160} placeholder={a.x.titlePh} autoFocus /></label>
-            <label className="form-row"><span className="form-label">{a.summary}</span><input value={d.summary} onChange={(e) => set('summary', e.target.value)} maxLength={300} placeholder={a.x.summaryPh} /></label>
-            <label className="form-row"><span className="form-label">{a.body}</span><textarea rows={7} value={d.body} onChange={(e) => set('body', e.target.value)} placeholder={a.x.bodyPh} /></label>
+            <label className="form-row"><span className="form-label">{a.postTitle} <span className="muted small">{a.x.chars(d.title.length, 160)}</span></span><input value={d.title} onChange={(e) => set('title', e.target.value)} maxLength={160} placeholder={a.x.titlePh} autoFocus /></label>
+            <label className="form-row"><span className="form-label">{a.summary} <span className="muted small">{a.x.chars(d.summary.length, 300)}</span></span><input value={d.summary} onChange={(e) => set('summary', e.target.value)} maxLength={300} placeholder={a.x.summaryPh} /></label>
+            <div className="form-row"><span className="form-label">{a.body}</span>
+              <MarkdownField value={d.body} onChange={(v) => set('body', v)} placeholder={a.x.bodyPh} files={files}
+                onFile={(key, preview) => setFiles((m) => ({ ...m, [key]: preview }))}
+                onTemplate={(tpl) => setD((x) => ({ ...x, kind: x.title.trim() ? x.kind : tpl.kind, title: x.title.trim() ? x.title : tpl.title,
+                  summary: x.summary.trim() ? x.summary : tpl.summary, body: tpl.body }))} />
+            </div>
           </Step>
           <Step n={2} title={a.x.stepCover} done={!!coverPreview} optional>
             <CoverField url={coverPreview} onChange={(key, preview) => { set('coverKey', key); setCoverPreview(preview); }} />
@@ -485,7 +508,7 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
         </div>
         <aside className="xeditor-preview">
           <div className="form-label">{a.x.preview}</div>
-          <PostPreview d={d} cover={coverPreview} groupNames={names} />
+          <PostPreview d={d} cover={coverPreview} groupNames={names} files={files} />
         </aside>
       </div>
     </Modal>

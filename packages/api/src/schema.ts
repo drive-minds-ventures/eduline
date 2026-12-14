@@ -1336,6 +1336,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/guardian/children/{studentID}/contract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A child's contract and both signatures (guardian, read-only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Contract state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuardianContractState"];
+                    };
+                };
+                /** @description guardian accounts only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not one of the caller's active children */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/guardian/children/{studentID}/contract/sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Co-sign the copy the child signed, with a typed full name and a drawn signature (guardian) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentID: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ContractSignInput"];
+                };
+            };
+            responses: {
+                /** @description Co-signed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuardianContractState"];
+                    };
+                };
+                /** @description Missing name */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not one of the caller's active children */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_signed, or contract_changed (reload and read it again) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description child_not_signed: the child signs first */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices": {
         parameters: {
             query?: never;
@@ -6538,7 +6660,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Where to upload a post cover (editor). PUT the image to url, then save key as the post's coverKey. */
+        /** Where to upload a post's file (editor): an image for the cover (save key as coverKey) or the body, or a PDF for the body ([name](key)). PUT the file to url. */
         post: {
             parameters: {
                 query?: never;
@@ -6549,7 +6671,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description .jpg */
+                        /** @description .jpg, .jpeg, .png, .webp or .pdf (PDFs only in the body) */
                         filename: string;
                     };
                 };
@@ -6567,7 +6689,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description not an image file name */
+                /** @description not an image or PDF file name */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -8561,8 +8683,10 @@ export interface components {
              * @enum {string}
              */
             status: "not_ready" | "ready" | "signed";
-            /** @description Under 18: a guardian co-signs (not built in the app yet) */
+            /** @description Under 18: a guardian co-signs in their own app view, after the student */
             guardianRequired: boolean;
+            /** @description A guardian's co-signature on the signed copy */
+            guardianSignature: components["schemas"]["GuardianSignature"] | null;
             /** @description The text to sign, or the signed snapshot */
             contract: components["schemas"]["Contract"] | null;
             signature: {
@@ -8570,6 +8694,28 @@ export interface components {
                 /** Format: date-time */
                 signedAt: string;
             } | null;
+        };
+        GuardianSignature: {
+            signerName: string;
+            /** @enum {string} */
+            relation: "mother" | "father" | "other";
+            /** Format: date-time */
+            signedAt: string;
+        };
+        /** @description A child's contract as their guardian sees it. waiting_child: the child hasn't signed yet · ready: co-sign the copy the child signed · signed: both signed. */
+        GuardianContractState: {
+            /** @enum {string} */
+            status: "waiting_child" | "ready" | "signed";
+            /** @description the child is under 18 */
+            guardianRequired: boolean;
+            /** @description The copy the child signed (null until then) */
+            contract: components["schemas"]["Contract"] | null;
+            studentSignature: {
+                signerName: string;
+                /** Format: date-time */
+                signedAt: string;
+            } | null;
+            guardianSignature: components["schemas"]["GuardianSignature"] | null;
         };
         ContractSignInput: {
             version: string;
@@ -8590,6 +8736,15 @@ export interface components {
             signedAt: string;
             /** @description Standalone SVG of the drawn signature */
             signatureSvg: string;
+            /** @description A guardian's co-signature, if any */
+            guardianSignature?: {
+                signerName: string;
+                /** @enum {string} */
+                relation: "mother" | "father" | "other";
+                /** Format: date-time */
+                signedAt: string;
+                signatureSvg: string;
+            } | null;
         };
         Credentials: {
             /** Format: email */
@@ -9004,12 +9159,24 @@ export interface components {
             phone: string;
             email?: string;
         };
+        /** @description A student as their guardian sees them, with what the app needs to draw the child's journey. */
         GuardianChild: {
             /** Format: uuid */
             studentId: string;
             firstName: string;
             lastName: string;
+            /** @description academy, language or higher; '' before the child picked one */
             group: string;
+            /** @enum {string} */
+            applyFrom: "mn" | "kr";
+            /** @enum {string} */
+            degree: "ba" | "ma" | "phd";
+            /** @description under 18 today (the guardian co-signs the contract) */
+            isMinor: boolean;
+            /** @description seed-demo test accounts only, as on Profile */
+            demoJourneyStep: number | null;
+            /** Format: date-time */
+            createdAt: string;
             /** @enum {string} */
             relation: "mother" | "father" | "other";
             /** Format: date-time */
@@ -9040,6 +9207,10 @@ export interface components {
             coverKey: string | null;
             /** @description short-lived link to the cover image (12 h); null without a cover */
             coverUrl: string | null;
+            /** @description Short-lived links (12 h) for the files in body, by key: images, ![alt](posts/<uuid>/<uuid>.png), and PDFs, [name](posts/<uuid>/<uuid>.pdf). The markdown keeps the keys; apps swap in these links */
+            files: {
+                [key: string]: string;
+            };
             /** Format: date-time */
             publishedAt: string;
         };
@@ -9112,6 +9283,10 @@ export interface components {
             coverKey: string | null;
             /** @description short-lived link to the cover image (12 h); null without a cover */
             coverUrl: string | null;
+            /** @description Short-lived links (12 h) for the files in body, by key: images, ![alt](posts/<uuid>/<uuid>.png), and PDFs, [name](posts/<uuid>/<uuid>.pdf). The markdown keeps the keys; apps swap in these links */
+            files: {
+                [key: string]: string;
+            };
             /** @description empty = every group */
             groupIds: string[];
             /** @description only students with a signed contract see it (KT content) */

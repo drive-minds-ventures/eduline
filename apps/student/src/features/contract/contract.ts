@@ -9,7 +9,7 @@ import { api, ApiError } from '@/lib/api';
 
 export type { ContractState };
 
-const NOT_READY: ContractState = { status: 'not_ready', guardianRequired: false, contract: null, signature: null };
+const NOT_READY: ContractState = { status: 'not_ready', guardianRequired: false, contract: null, signature: null, guardianSignature: null };
 
 type State = {
   userId: string | null;
