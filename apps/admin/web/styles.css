@@ -1836,6 +1836,19 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .students-find { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text-3); }
 .students-find input { border: 0; outline: 0; background: none; font: inherit; color: var(--text); width: 200px; }
 .students-find:focus-within { border-color: var(--brand); }
+.uni-filter { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 4px 0 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text-3); max-width: 100%; }
+.students-tools .uni-filter { height: 38px; }
+.uni-filter select { border: 0; outline: 0; background: none; font: inherit; font-size: 13.5px; color: var(--text); min-width: 0; max-width: 300px; height: 100%; cursor: pointer; text-overflow: ellipsis; }
+.uni-filter:focus-within { border-color: var(--brand); }
+.uni-filter-on { border-color: var(--brand); color: var(--brand); }
+.list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 20px 12px; border-bottom: 1px solid var(--border); }
+.sort-ctl { display: inline-flex; align-items: center; gap: 2px; height: 34px; padding: 0 2px 0 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+.students-tools .sort-ctl { height: 38px; }
+.sort-ctl select { border: 0; outline: 0; background: none; font: inherit; font-size: 13.5px; color: var(--text); height: 100%; cursor: pointer; }
+.sort-ctl:focus-within { border-color: var(--brand); }
+.sort-dir { white-space: nowrap; }
+.wrow-uni { font-weight: 560; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .uni-filter { width: 100%; } .uni-filter select { max-width: none; flex: 1; } }
 .students-list { padding: 6px; }
 /* Help and the first-visit tour */
 .help-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }

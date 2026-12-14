@@ -28,6 +28,7 @@ import { TEAMS, type Team } from '../../shared/teams';
 import { isManager, ownOnly } from '../../shared/perms';
 import { PhaseTag } from '../components/Phase';
 import { FieldLabel } from '../components/Field';
+import { UNIVERSITY_TYPES, universityColumns, useUniversityOf } from '../university';
 
 import type { WebPreset } from '../sheet';
 interface SavedView { id: number; name: string; config: SheetConfig; shared: number; mine: boolean; canEdit: boolean; team: string; audience: string[]; fromTeam: string | null }
@@ -63,10 +64,11 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
 
   // ---------- which view is open
   const initial = (): { active: Active; cfg: SheetConfig } => {
-    const stage = params.get('stage'); const assigned = params.get('assigned');
-    if (stage || assigned) {
+    const stage = params.get('stage'); const assigned = params.get('assigned'); const uniParam = params.get('uni');
+    if (stage || assigned || uniParam) {
       const info = stage ? stageInfo(portal, stage) : null;
-      const ds = datasets.find((d) => !d.readOnly && (!info?.pipeline || d.entityTypeId === info.pipeline.entityTypeId)) || datasets[0];
+      // A university only lives on the SPA pipelines, so without a stage open one of those
+      const ds = datasets.find((d) => !d.readOnly && (info?.pipeline ? d.entityTypeId === info.pipeline.entityTypeId : !uniParam || UNIVERSITY_TYPES.includes(d.entityTypeId))) || datasets[0];
       const filters: Cond[] = [];
       if (stage) filters.push({ field: 'STAGE', op: 'is', value: [stage] });
       if (assigned) filters.push({ field: 'ASSIGNED', op: 'is', value: [assigned] });
@@ -78,8 +80,15 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     return { active: { kind: 'all', id: datasets[0]?.id }, cfg: allView(datasets[0]) };
   };
   const [state, setState] = useState(initial);
+  // The university picked on the flow screen; it narrows the rows until it's removed or another view is opened
+  const [uni, setUni] = useState(() => params.get('uni') || '');
   useEffect(() => { setState(initial()); }, [team.id, presets.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (params.get('stage') || params.get('assigned')) { setState(initial()); params.delete('stage'); params.delete('assigned'); params.delete('mine'); setParams(params, { replace: true }); } }, [params.get('stage'), params.get('assigned')]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (params.get('stage') || params.get('assigned') || params.get('uni')) {
+      setState(initial()); setUni(params.get('uni') || '');
+      params.delete('stage'); params.delete('assigned'); params.delete('mine'); params.delete('uni'); setParams(params, { replace: true });
+    }
+  }, [params.get('stage'), params.get('assigned'), params.get('uni')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { active, cfg } = state;
   const setCfg = (c: Partial<SheetConfig>) => setState((s) => ({ ...s, cfg: { ...s.cfg, ...c } }));
@@ -117,7 +126,10 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     for (const cat of dataset.categoryIds) for (const st of pipelineOf(portal, dataset.entityTypeId, cat)?.stages || []) for (const c of requiredAt(portal, dataset.entityTypeId, cat, st.id)) if (c.startsWith('UF_')) out.add(c);
     return [...out];
   }, [portal, dataset]);
-  const ufCols = [...new Set([...shownCols, ...reqCodes])].slice(0, 80);
+  const uniCols = uni ? universityColumns(dataset?.entityTypeId) : [];
+  const uniOn = uniCols.length > 0;
+  const ufCols = [...new Set([...uniCols, ...shownCols, ...reqCodes])].slice(0, 80);
+  const { universityOf, ready: uniReady } = useUniversityOf(portal);
   const query = qs({
     team: team.id, entityTypeId: dataset?.entityTypeId, categoryIds: dataset?.categoryIds.join(','), readonly: dataset?.readOnly ? 1 : undefined,
     active: cfg.closed ? '0' : undefined, columns: ufCols.join(','), parentColumns: parentColumns.join(','), contactColumns: contactColumns.join(','),
@@ -135,6 +147,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const [search, setSearch] = useState('');
   const rows = useMemo(() => {
     let out = data.data?.rows || [];
+    if (uniOn) out = out.filter((r) => universityOf(r)?.key === uni);
     out = out.filter((r) => cfg.filters.every((f) => matches(r, f, filterCols[f.field], ctx)));
     const needle = search.trim().toLowerCase();
     if (needle) out = out.filter((r) => [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle)));
@@ -143,7 +156,12 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       out = [...out].sort((a, b) => { const x = sortValue(a, sc, ctx), y = sortValue(b, sc, ctx); return (x < y ? -1 : x > y ? 1 : 0) * cfg.sort!.dir; });
     }
     return out;
-  }, [data.data, cfg, search, ctx.users, ctx.options, portal, cols]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data.data, cfg, search, ctx.users, ctx.options, portal, cols, uniOn, uni, universityOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  const uniName = useMemo(() => {
+    if (!uniOn) return '';
+    for (const r of data.data?.rows || []) { const u = universityOf(r); if (u?.key === uni) return u.name; }
+    return uni;
+  }, [uniOn, uni, data.data, universityOf]);
 
   // ---------- ticked rows
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -178,7 +196,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     <div className={`sheet-page ${panelOpen ? '' : 'panel-closed'}`}>
       {panelOpen ? (
         <ViewsPanel team={team} presets={presets} datasets={datasets} views={views.data || []} active={active} portal={portal}
-          onPick={(a, c) => { setState({ active: a, cfg: c }); setSearch(''); if (narrow) setNarrowOpen(false); if ((c as WebPreset).view === 'summary') setView('summary'); else if (view === 'summary') setView('full'); }} onDelete={remove} />
+          onPick={(a, c) => { setState({ active: a, cfg: c }); setUni(''); setSearch(''); if (narrow) setNarrowOpen(false); if ((c as WebPreset).view === 'summary') setView('summary'); else if (view === 'summary') setView('full'); }} onDelete={remove} />
       ) : (
         <button className="views-rail" onClick={() => setPanelOpen(true)} title={t.showViews} aria-label={t.showViews} aria-expanded={false}><PanelLeftOpen size={17} /><span>{t.views}</span>{narrow && <b className="views-rail-current">{viewName}</b>}</button>
       )}
@@ -234,15 +252,21 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             </div>
           </div>
 
-          {userFilters.length > 0 && (
+          {(userFilters.length > 0 || uniOn) && (
             <div className="tb-filters">
               <span className="tb-filters-label"><ListFilter size={13} /> {t.filteredBy}</span>
+              {uniOn && (
+                <span className="fchip">
+                  <span className="fchip-main"><b>{t.university}</b> {uniName}</span>
+                  <button className="fchip-x" onClick={() => setUni('')} aria-label={t.remove}><X size={13} /></button>
+                </span>
+              )}
               {cfg.filters.map((f, i) => isMineCond(f) ? null : (
                 <FilterChip key={i} f={f} col={filterCols[f.field]} ctx={ctx} et={et} me={me} dataset={dataset} rows={data.data?.rows || []}
                   onChange={(nf) => setCfg({ filters: cfg.filters.map((x, j) => (j === i ? nf : x)) })}
                   onRemove={() => setCfg({ filters: cfg.filters.filter((_, j) => j !== i) })} />
               ))}
-              <button className="link-btn tb-clear" onClick={() => setCfg({ filters: cfg.filters.filter(isMineCond) })}>{t.clearFilters}</button>
+              <button className="link-btn tb-clear" onClick={() => { setCfg({ filters: cfg.filters.filter(isMineCond) }); setUni(''); }}>{t.clearFilters}</button>
             </div>
           )}
         </div>
@@ -253,7 +277,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             onCopy={async () => { try { await navigator.clipboard.writeText(copyRows(selectedRows, cols, ctx, t.cols.NAME)); toast(t.rowsCopied(selectedRows.length)); } catch { toast(t.copyFailed, 'error'); } }} />
         )}
         {data.data?.truncated && <Callout tone="warning">{t.tooMany}</Callout>}
-        {data.isLoading ? <Skeleton lines={10} height={40} /> : data.error ? <ErrorBox error={data.error} onRetry={() => data.refetch()} /> : view === 'summary' ? (
+        {data.isLoading || (uniOn && !uniReady) ? <Skeleton lines={10} height={40} /> : data.error ? <ErrorBox error={data.error} onRetry={() => data.refetch()} /> : view === 'summary' ? (
           <SheetSummary rows={rows} cols={cols} ctx={ctx} et={et} cfg={cfg} setCfg={setCfg} title={viewName || 'Eduline'} />
         ) : (
           <SheetGrid rows={rows} cols={cols} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} empty={cfg.filters.length ? t.noMatch : t.nothingHere}
