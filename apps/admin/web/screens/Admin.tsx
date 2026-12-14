@@ -9,19 +9,21 @@ import { Skeleton, ErrorBox, EmptyState, Modal, useToast, StageBadge, PageHeader
 import { useOpenRecord } from '../components/RecordView';
 import { TEAMS, ROLES, type Role } from '../../shared/teams';
 import { nice } from '../../shared/text';
+import { useStaff, needsTeam, APP_ROLES, type StaffRow, type AppRole } from '../staff';
 
 const Loading = () => <Skeleton lines={4} />;
 const Empty = ({ children }: { children?: React.ReactNode }) => <EmptyState title={children} />;
 
 export function AdminScreen({ me }: { me: Me }) {
   const { t } = useT();
+  const waiting = (useStaff().data?.staff || []).filter(needsTeam).length;
   return (
     <div className="page">
       <PageHeader title={t.settings} />
       <div className="tabs tabs-nav">
         <NavLink to="/admin" end><Eye size={15} /> {t.viewAs}</NavLink>
         <NavLink to="/admin/test"><FlaskConical size={15} /> {t.testStudents}</NavLink>
-        <NavLink to="/admin/staff"><Users size={15} /> {t.staff}</NavLink>
+        <NavLink to="/admin/staff"><Users size={15} /> {t.staff}{waiting > 0 && <> <Badge tone="warning" title={t.noTeamCallout(waiting)}>{waiting}</Badge></>}</NavLink>
         <NavLink to="/admin/log"><History size={15} /> {t.log}</NavLink>
         <NavLink to="/admin/health"><Activity size={15} /> {t.health}</NavLink>
       </div>
@@ -150,47 +152,38 @@ function TestLab({ me }: { me: Me }) {
 }
 
 // ---------------- Staff
-interface StaffRow { email: string; name: string; teams: string; role: Role; bitrix_user_id: number | null; active: number; lang: string | null; appRole?: AppRole }
-
-/** What the person may do in the API (viewers only read). Dashboard writes need consultant or editor. */
-type AppRole = 'admin' | 'consultant' | 'editor' | 'viewer';
-const APP_ROLES: AppRole[] = ['viewer', 'consultant', 'editor', 'admin'];
-
-interface GoMember { email: string; name: string; role: AppRole; dashboardRole: Role; teams: string[]; bitrixUserId: number | null; lang: string | null; active: boolean }
-
-/** The staff list: the Go API's staff members, in the shape the screen uses. */
-async function loadStaff(): Promise<{ staff: StaffRow[]; owners: string[] }> {
-  const r = await api.get<{ staff: GoMember[] }>('/api/admin/staff');
-  return {
-    owners: [],
-    staff: r.staff.map((m) => ({ email: m.email, name: m.name, teams: m.teams.join(','), role: m.dashboardRole, bitrix_user_id: m.bitrixUserId, active: m.active ? 1 : 0, lang: m.lang, appRole: m.role })),
-  };
-}
-
+/** Saves a person: an existing one by account id (so someone with no e-mail can be edited too), a new one by e-mail. */
 function saveStaff(f: StaffRow & { teamList: string[] }) {
-  return api.post('/api/admin/staff', { email: f.email, name: f.name, teams: f.teamList, dashboardRole: f.role, role: f.appRole || 'viewer', active: !!f.active, lang: f.lang || '', bitrixUserId: f.bitrix_user_id });
+  const body = { name: f.name, teams: f.teamList, dashboardRole: f.role, role: f.appRole || 'viewer', active: !!f.active, lang: f.lang || '', bitrixUserId: f.bitrix_user_id };
+  return f.id ? api.patch(`/api/admin/staff/${encodeURIComponent(f.id)}`, body) : api.post('/api/admin/staff', { ...body, email: f.email });
 }
 
 function Staff() {
   const { t, lang } = useT();
-  const q = useQuery({ queryKey: ['staff'], queryFn: loadStaff });
+  const q = useStaff();
   const users = useUsers().data;
   const [edit, setEdit] = useState<StaffRow | null>(null);
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} />;
   const teamName = (id: string) => TEAMS.find((x) => x.id === id)?.name[lang] || id;
+  const all = q.data!.staff;
+  // People who see nothing come first, so a new Bitrix24 sign-in is easy to find; the rest keep the API's order
+  const rows = [...all.filter(needsTeam), ...all.filter((s) => !needsTeam(s))];
+  const waiting = rows.filter(needsTeam).length;
   return (
-    <div>
-      <Card title={t.staff} count={q.data!.staff.length} flush actions={<button className="btn btn-primary btn-sm" onClick={() => setEdit({ email: '', name: '', teams: '', role: 'staff', bitrix_user_id: null, active: 1, lang: 'mn', appRole: 'consultant' })}><Plus size={15} /> {t.addPerson}</button>}>
-      {q.data!.staff.length === 0 ? <Empty /> : (
+    <div className="stack-lg">
+      {waiting > 0 && <Callout tone="warning" title={t.noTeamCallout(waiting)}>{t.noTeamCalloutText}</Callout>}
+      <Card title={t.staff} count={all.length} flush actions={<button className="btn btn-primary btn-sm" onClick={() => setEdit({ id: '', email: '', name: '', teams: '', role: 'staff', bitrix_user_id: null, active: 1, lang: 'mn', appRole: 'consultant' })}><Plus size={15} /> {t.addPerson}</button>}>
+      {all.length === 0 ? <Empty /> : (
         <div>
           <table className="table">
             <thead><tr><th>{t.name}</th><th>{t.email}</th><th>{t.teams}</th><th>{t.role}</th><th>{t.bitrixUser}</th><th>{t.activeCol}</th><th /></tr></thead>
             <tbody>
-              {q.data!.staff.map((s) => (
-                <tr key={s.email} className={s.active ? '' : 'muted'}>
-                  <td><span className="person"><Avatar name={s.name} size={26} />{s.name}</span></td><td>{s.email}</td>
-                  <td>{s.teams.split(',').filter(Boolean).map((x) => <Badge key={x}>{teamName(x)}</Badge>)}</td>
+              {rows.map((s) => (
+                <tr key={s.id || s.email} className={s.active ? '' : 'muted'}>
+                  <td><span className="person"><Avatar name={s.name} size={26} />{s.name}</span></td>
+                  <td>{s.email || <span className="muted">{t.noEmail}</span>}</td>
+                  <td>{needsTeam(s) ? <Badge tone="warning">{t.noTeamBadge}</Badge> : s.teams.split(',').filter(Boolean).map((x) => <Badge key={x}>{teamName(x)}</Badge>)}</td>
                   <td>{t.roles[s.role]}{s.appRole === 'viewer' && <> <Badge tone="warning">{t.appRoles.viewer}</Badge></>}</td>
                   <td>{s.bitrix_user_id ? users?.find((u) => u.id === s.bitrix_user_id)?.name || `#${s.bitrix_user_id}` : '—'}</td>
                   <td>{s.active ? <Badge tone="success">{t.yes}</Badge> : <Badge>{t.no}</Badge>}</td>
@@ -219,10 +212,10 @@ function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
     onError: (e) => toast((e as Error).message, 'error'),
   });
   return (
-    <Modal title={row.email ? row.name : t.addPerson} onClose={onClose}
+    <Modal title={row.id ? row.name : t.addPerson} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>{t.cancel}</button><button className="btn btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>{t.save}</button></>}>
       <div className="form-grid">
-        <label className="form-row"><span className="form-label">{t.email}</span><input type="email" value={f.email} disabled={!!row.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
+        <label className="form-row"><span className="form-label">{t.email}</span><input type="email" value={f.email} placeholder={row.id && !row.email ? t.noEmail : undefined} disabled={!!row.id} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
         <label className="form-row"><span className="form-label">{t.name}</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <div className="form-row"><span className="form-label">{t.teams}</span>
           <div className="checks checks-col">

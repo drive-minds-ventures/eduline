@@ -6,6 +6,7 @@ import '@fontsource-variable/inter';
 import { I18nProvider, useT } from './i18n';
 import { ModeProvider, ToastProvider, Skeleton, EmptyState } from './components/ui';
 import { Layout } from './components/Layout';
+import { NoTeam } from './components/NoTeam';
 import { useMe, useTeam, homeFor } from './lib';
 import { ApiError } from './api';
 import { BASE } from './backend';
@@ -61,7 +62,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
   // The general director (an admin who belongs to no team) starts on the all-teams overview
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
   const homeEl = director ? <OverviewScreen me={me} setTeam={setTeam} />
-    : !team ? <div className="page"><EmptyState /></div>
+    : !team ? <NoTeam me={me} />
     : home === 'manager' ? <ManagerHome key={team.id} me={me} team={team} />
       : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
         : <QueueHome key={team.id} me={me} team={team} />;
