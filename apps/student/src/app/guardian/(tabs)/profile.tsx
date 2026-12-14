@@ -2,13 +2,14 @@ import { LogOut, Repeat, Users } from 'lucide-react-native';
 import { View } from 'react-native';
 
 import { demoAccounts, demoGuardian } from '@/data/mock/users';
+import { DeleteAccountRow } from '@/features/DeleteAccountRow';
 import { relationLabel } from '@/features/guardian/api';
 import { childName } from '@/features/guardian/components';
 import { useSession } from '@/state/session';
 import { groupThemes, palette } from '@/theme';
 import { Card, IconTile, ListRow, Screen, Tag, Text } from '@/ui';
 
-/** Parent profile: who is signed in, their children, a demo-profile switcher and sign out. */
+/** Parent profile: who is signed in, their children, a demo-profile switcher (for testing; remove before the public release), sign out and account deletion. */
 export default function GuardianProfileScreen() {
   const guardian = useSession((s) => s.guardian);
   const signInDemo = useSession((s) => s.signInDemo);
@@ -79,7 +80,8 @@ export default function GuardianProfileScreen() {
       </View>
 
       <Card padding={0}>
-        <ListRow icon={LogOut} title="Гарах" destructive divider={false} chevron={false} onPress={signOut} />
+        <ListRow icon={LogOut} title="Гарах" destructive chevron={false} onPress={signOut} />
+        <DeleteAccountRow />
       </Card>
     </Screen>
   );

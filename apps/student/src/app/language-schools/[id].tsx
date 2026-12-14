@@ -220,8 +220,8 @@ const styles = StyleSheet.create({
     borderColor: palette.line,
     backgroundColor: palette.white,
   },
-  termOn: { borderWidth: 2, borderColor: palette.green, backgroundColor: palette.greenWash, paddingVertical: 9, paddingHorizontal: 5 },
-  openDot: { position: 'absolute', top: 6, right: 6, width: 7, height: 7, borderRadius: 4, backgroundColor: palette.green },
+  termOn: { borderWidth: 2, borderColor: palette.forest, backgroundColor: palette.greenWash, paddingVertical: 9, paddingHorizontal: 5 },
+  openDot: { position: 'absolute', top: 6, right: 6, width: 7, height: 7, borderRadius: 4, backgroundColor: palette.forest },
   dorm: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   footer: { flexDirection: 'row', gap: 12 },
   chatBtn: {

@@ -1,9 +1,10 @@
 /* ==========================================================================
    Eduline Team — design tokens
-   Warm and cozy: cream paper surfaces, warm charcoal text, Eduline greens.
-   Brand colours (swap in the exact logo hex values here, everything follows):
-     --brand        dark green  #2e6b3f  buttons, links, selected items
-     --brand-light  light green #8cc152  small accents (logo mark, progress)
+   Warm and cozy: cream paper surfaces, warm charcoal text, Eduline brandbook colours.
+   Brand colours (the brandbook's three: dark blue #06284B, forest green #2E8B3A, lime #C5E600):
+     --brand        dark blue    #06284b  buttons, links, selected items (white text passes AA on it)
+     --brand-light  forest green #2e8b3a  small accents (logo mark, progress, done steps)
+     --brand-lime   lime         #c5e600  accent fills with dark blue on top; never text on cream
    The status green (--success, "this stage is happening now") is a brighter,
    bluer emerald with a mint tint so it never reads as a brand decoration.
    ========================================================================== */
@@ -22,13 +23,14 @@
   --text-2: #554f45;
   --text-3: #6b6457;
 
-  --brand: #2e6b3f;
-  --brand-600: #245633;
-  --brand-ink: #224f2f;   /* brand text on tinted chips */
-  --brand-50: #eff4e4;
-  --brand-100: #dbe8c6;
-  --brand-light: #8cc152;
-  --brand-rgb: 46, 107, 63;
+  --brand: #06284b;
+  --brand-600: #031b33;
+  --brand-ink: #06284b;   /* brand text on tinted chips */
+  --brand-50: #e9eef4;
+  --brand-100: #d0dbe7;
+  --brand-light: #2e8b3a;
+  --brand-lime: #c5e600;
+  --brand-rgb: 6, 40, 75;
 
   --success: #0f8a56; --success-50: #e6f6ee; --success-200: #a9dfc4;
   --warning: #b54708; --warning-50: #fdf1e1; --warning-200: #f4d29f;
@@ -201,7 +203,7 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding-top: 12px; }
 .page-header h1 { font-size: 26px; line-height: 34px; }
 .page-sub { color: var(--text-2); margin-top: 4px; max-width: 70ch; }
-.page-actions { display: flex; gap: 8px; }
+.page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .eyebrow { font-size: 12.5px; font-weight: 560; color: var(--text-3); }
 .eyebrow-brand { color: var(--brand); text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; font-weight: 700; }
 .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
@@ -518,6 +520,19 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .view-item { position: relative; display: flex; align-items: center; border-radius: 8px; }
 .view-item > button:first-child { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; min-height: 34px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--text-2); font-weight: 540; text-align: left; cursor: pointer; }
 .view-item > button:first-child span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Stage and view names show in full (they're long: "1.2. Эдүлайн хэлний бэлтгэл"), with the count on the right */
+.view-item > button:first-child .view-name { flex: 1; min-width: 0; white-space: normal; overflow-wrap: break-word; line-height: 1.3; }
+.view-item > button:first-child .view-n { flex: 0 0 auto; min-width: 22px; padding: 1px 6px; border-radius: 999px; background: var(--surface-3); color: var(--text-3); font-size: 11.5px; font-weight: 600; text-align: center; }
+.view-item.active > button:first-child .view-n { background: var(--surface); color: var(--brand); }
+.view-item > button:first-child .view-check { margin-left: -2px; }
+.quick { display: grid; gap: 6px; margin: 0 0 10px; padding: 4px 4px 10px; border-bottom: 1px solid var(--border); }
+.quick-head { display: flex; align-items: center; justify-content: space-between; }
+.quick-head .link-btn { font-size: 12px; text-transform: none; letter-spacing: 0; }
+.quick-row { display: grid; gap: 3px; padding: 0 4px; }
+.quick-label { font-size: 12px; color: var(--text-3); font-weight: 560; }
+.quick-row select { width: 100%; min-height: 34px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; }
+.quick-row.on select { border-color: var(--brand); background: var(--brand-50); color: var(--brand); font-weight: 600; }
+.quick-row select:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .view-item > button:first-child svg { flex-shrink: 0; color: var(--text-3); }
 .view-item:hover { background: var(--surface-3); }
 .view-item.active { background: var(--brand-50); }
@@ -623,6 +638,10 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 @media (max-width: 980px) {
   .sheet-page { grid-template-columns: 1fr; }
   .views-panel { position: static; max-height: none; }
+  /* Above the table the quick filters sit side by side; 16px keeps phones from zooming in on a select */
+  .quick { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .quick-head { grid-column: 1 / -1; }
+  .quick-row select { font-size: 16px; }
   .wrow { grid-template-columns: 36px 1fr auto; }
   .wrow-stage, .wrow-aside { grid-column: 2 / -1; }
   .main, .topbar { padding-left: 16px; padding-right: 16px; }
@@ -925,7 +944,8 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .wrow-sub .phase-tag-sub { overflow: hidden; text-overflow: ellipsis; }
 .grid td.col-next, .grid th.col-next { box-shadow: -8px 0 10px -8px rgba(var(--ink-rgb), .18); }
 .grid td .stage-badge { max-width: 230px; }
-.view-item > button:first-child > span:last-child { flex: 1; min-width: 0; }
+/* The label takes the room; a count pill on the end (.view-n) keeps its own width */
+.view-item > button:first-child > span:last-child:not(.view-n) { flex: 1; min-width: 0; }
 .view-item > button:first-child > .stage-dot, .view-item > button:first-child > .phase-dot { flex: 0 0 auto; }
 .lanes { grid-template-columns: minmax(0, 1fr); } .lane { min-width: 0; }
 
@@ -1834,6 +1854,19 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .students-find { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text-3); }
 .students-find input { border: 0; outline: 0; background: none; font: inherit; color: var(--text); width: 200px; }
 .students-find:focus-within { border-color: var(--brand); }
+.uni-filter { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 4px 0 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); color: var(--text-3); max-width: 100%; }
+.students-tools .uni-filter { height: 38px; }
+.uni-filter select { border: 0; outline: 0; background: none; font: inherit; font-size: 13.5px; color: var(--text); min-width: 0; max-width: 300px; height: 100%; cursor: pointer; text-overflow: ellipsis; }
+.uni-filter:focus-within { border-color: var(--brand); }
+.uni-filter-on { border-color: var(--brand); color: var(--brand); }
+.list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 20px 12px; border-bottom: 1px solid var(--border); }
+.sort-ctl { display: inline-flex; align-items: center; gap: 2px; height: 34px; padding: 0 2px 0 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
+.students-tools .sort-ctl { height: 38px; }
+.sort-ctl select { border: 0; outline: 0; background: none; font: inherit; font-size: 13.5px; color: var(--text); height: 100%; cursor: pointer; }
+.sort-ctl:focus-within { border-color: var(--brand); }
+.sort-dir { white-space: nowrap; }
+.wrow-uni { font-weight: 560; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .uni-filter { width: 100%; } .uni-filter select { max-width: none; flex: 1; } }
 .students-list { padding: 6px; }
 /* Help and the first-visit tour */
 .help-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -2056,7 +2089,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .xsteps li.on button { color: var(--brand); border-bottom-color: var(--brand); }
 .xsteps li.on .xstep-n { background: var(--brand); color: #fff; }
 .xsteps li.done button { color: var(--text); border-bottom-color: var(--brand-light); }
-.xsteps li.done .xstep-n { background: var(--brand-light); color: #fff; }
+.xsteps li.done .xstep-n { background: var(--brand-lime); color: var(--brand); }
 .xcompose { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
 .xcompose aside { display: grid; gap: 8px; }
 .xlock { padding: 26px 12px; border-radius: 26px; background: linear-gradient(160deg, #3f5f46, #1f2b22); }

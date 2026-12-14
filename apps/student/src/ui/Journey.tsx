@@ -37,7 +37,7 @@ export function NextStepCard({ step, total = 5, title, icon, onPress }: { step: 
           {title}
         </Text>
       </View>
-      <IconTile icon={ArrowRight} size={44} bg={palette.green} fg={palette.navy} iconSize={20} />
+      <IconTile icon={ArrowRight} size={44} bg={palette.lime} fg={palette.navy} iconSize={20} />
     </Pressable>
   );
 }
@@ -50,7 +50,7 @@ export function JourneyStepper({ labels, current }: { labels: string[]; /** 1-ba
   return (
     <View style={styles.stepper} accessibilityLabel={`${n} алхмаас ${current - 1} дууссан`}>
       <View style={[styles.stepLine, { left: '10%', right: '10%', backgroundColor: palette.line }]} />
-      <View style={[styles.stepLine, { left: '10%', width: `${donePct}%`, backgroundColor: palette.green }]} />
+      <View style={[styles.stepLine, { left: '10%', width: `${donePct}%`, backgroundColor: palette.forest }]} />
       {labels.map((label, i) => {
         const idx = i + 1;
         const state = idx < current ? 'done' : idx === current ? 'now' : 'todo';
@@ -59,7 +59,7 @@ export function JourneyStepper({ labels, current }: { labels: string[]; /** 1-ba
             <View
               style={[
                 styles.stepDot,
-                state === 'done' && { backgroundColor: palette.green },
+                state === 'done' && { backgroundColor: palette.lime },
                 state === 'now' && { backgroundColor: palette.navy },
                 state === 'todo' && { backgroundColor: palette.white, borderWidth: 2, borderColor: palette.dotIdle },
               ]}>
@@ -101,7 +101,7 @@ export function JourneyTimeline({ steps }: { steps: TimelineStep[] }) {
       {steps.map((s, i) => {
         const last = i === steps.length - 1;
         const nextState = steps[i + 1]?.state;
-        const lineColor = s.state === 'done' ? (nextState === 'done' ? palette.green : palette.navy) : palette.line;
+        const lineColor = s.state === 'done' ? (nextState === 'done' ? palette.forest : palette.navy) : palette.line;
         return (
           <View key={s.n} style={styles.tlRow}>
             <View style={styles.rail}>
@@ -120,7 +120,7 @@ function TimelineDot({ n, state }: { n: number; state: StepState }) {
   const base = styles.tlDot;
   if (state === 'done')
     return (
-      <View style={[base, { backgroundColor: palette.green }]}>
+      <View style={[base, { backgroundColor: palette.lime }]}>
         <Icon icon={Check} size={16} color={palette.navy} strokeWidth={3} />
       </View>
     );
@@ -200,7 +200,7 @@ export function ProgressRing({ value, total, size: d = 84, caption = 'алхам
           cx={d / 2}
           cy={d / 2}
           r={r}
-          stroke={palette.green}
+          stroke={palette.forest}
           strokeWidth={stroke}
           fill="none"
           strokeDasharray={`${(c * value) / total} ${c}`}
@@ -247,6 +247,6 @@ const styles = StyleSheet.create({
   tlDot: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   tlHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   tlProgress: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mini: { alignSelf: 'flex-start', height: 40, paddingHorizontal: 16, borderRadius: radius.lg, backgroundColor: palette.green, justifyContent: 'center' },
+  mini: { alignSelf: 'flex-start', height: 40, paddingHorizontal: 16, borderRadius: radius.lg, backgroundColor: palette.lime, justifyContent: 'center' },
   qa: { flex: 1, alignItems: 'center', gap: 8 },
 });

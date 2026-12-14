@@ -28,7 +28,7 @@ export function AcademyProgramsScreen({ user }: { user: User }) {
         <View style={{ flex: 1 }}>
           <Text variant="h1">Хөтөлбөр</Text>
           <Text variant="captionStrong" color={palette.eggshellText}>
-            Eduline академи · Улаанбаатар
+            Eduline сургалтын төв · Улаанбаатар
           </Text>
         </View>
         <SavedHeaderButton kinds={['course']} />
@@ -55,7 +55,7 @@ export function AcademyProgramsScreen({ user }: { user: User }) {
       <View style={styles.promo}>
         <View style={{ flex: 1, gap: 4, paddingBottom: 14 }}>
           <Text variant="kicker" color={palette.eggshellText}>
-            Eduline академи
+            Eduline сургалтын төв
           </Text>
           <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
             Монголд хэлээ сурч, Солонгост бэлд
@@ -80,7 +80,7 @@ export function AcademyProgramsScreen({ user }: { user: User }) {
       </ScrollView>
 
       <Text variant="caption" color="textMuted">
-        Зөвхөн Eduline академийн хөтөлбөрүүд · {results.length} анги
+        Зөвхөн Eduline сургалтын төвийн хөтөлбөрүүд · {results.length} анги
       </Text>
 
       {results.map((c) => (

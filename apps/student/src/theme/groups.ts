@@ -34,8 +34,8 @@ export const mascots = {
 export const groupThemes: Record<Group, GroupTheme> = {
   academy: {
     id: 'academy',
-    title: 'Хэлний бэлтгэл академи',
-    kicker: 'Монголд · Eduline академи',
+    title: 'Сургалтын төв',
+    kicker: 'Монголд · Eduline',
     description: 'Улаанбаатар дахь богино хугацааны хэлний сургалт',
     mascot: mascots.academy,
     soft: palette.eggshell,
@@ -46,7 +46,7 @@ export const groupThemes: Record<Group, GroupTheme> = {
   },
   language: {
     id: 'language',
-    title: 'Хэлний сургууль',
+    title: 'Хэлний бэлтгэл',
     kicker: 'Солонгост',
     description: 'Солонгосын их сургуулийн хэлний төвд суралцах',
     mascot: mascots.language,
@@ -58,7 +58,7 @@ export const groupThemes: Record<Group, GroupTheme> = {
   },
   higher: {
     id: 'higher',
-    title: 'Үндсэн хөтөлбөр',
+    title: 'Үндсэн анги',
     kicker: 'Их, дээд сургууль',
     description: 'Бакалавр, магистр, докторт элсэх',
     mascot: mascots.higher,

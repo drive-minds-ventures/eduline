@@ -23,13 +23,16 @@ When you add a component, add an example to that gallery too.
 ### Colour (`src/theme/colors.ts`)
 | Token | Hex | Use |
 |---|---|---|
-| `palette.navy` / `colors.primary` | #17357F | headings, primary buttons, active tab, links |
-| `palette.navyPressed` | #0F2459 | pressed primary |
-| `palette.green` / `colors.accent` | #8BD449 | selection borders, progress, done dots, accent buttons |
-| `palette.greenText` / `colors.success` | #2F6B12 | green text on light bg |
-| `palette.greenSoft` | #EEF8E4 | selected chip fill, success tag, language group |
-| `palette.greenWash` | #F7FCF2 | selected option row |
-| `palette.eggshell` | #FBF1D9 | academy group, free/promo banners |
+| `palette.navy` / `colors.primary` | #06284B | brandbook dark blue: headings, primary buttons, active tab, links |
+| `palette.navyPressed` | #031B33 | pressed primary |
+| `palette.forest` | #2E8B3A | brandbook forest green: selection borders, progress, step lines (shapes only, not small text) |
+| `palette.lime` / `colors.accent` | #C5E600 | brandbook lime: done dots, badges, accent buttons, always with navy on top; never text on white |
+| `palette.limePressed` | #B2D000 | pressed accent button |
+| `palette.greenText` / `colors.success` | #1F6A2B | green text on light bg (forest darkened to pass AA) |
+| `palette.greenSoft` | #EAF4EB | selected chip fill, success tag, Хэлний бэлтгэл group |
+| `palette.greenWash` | #F5FAF5 | selected option row |
+| `palette.greenOnNavy` | #C5E600 | lime text on navy |
+| `palette.eggshell` | #FBF1D9 | Сургалтын төв group, free/promo banners |
 | `palette.eggshellText` | #7A4E00 | text on eggshell / amber |
 | `palette.ink` / `colors.text` | #1B2433 | body text |
 | `palette.slate` / `colors.textMuted` | #5B6475 | secondary text, inactive tab |
@@ -40,8 +43,8 @@ When you add a component, add an example to that gallery too.
 | `palette.divider` | #EEF1F5 | list dividers, neutral tag |
 | `palette.track` | #E9EDF4 | segmented control track |
 | `palette.dotIdle` | #C3CBD9 | idle step dots, dashed locked card |
-| `palette.blueSoft` | #E8EEF9 | info tiles, higher-ed group, icon tiles |
-| `palette.onNavyMuted` | #C9D3EA | secondary text on navy |
+| `palette.blueSoft` | #E6ECF2 | info tiles, Үндсэн анги group, icon tiles |
+| `palette.onNavyMuted` | #C9D6E3 | secondary text on navy |
 | `palette.amberSoft` | #FFF1D6 | "next" / warning tag |
 | `palette.red` / `redDeep` / `redSoft` | #D93025 / #B3261E / #FDECEA | badges, errors, destructive |
 | `palette.purple` / `purpleSoft` | #5B2A86 / #F3E8FF | level test, Phase-2 tag |

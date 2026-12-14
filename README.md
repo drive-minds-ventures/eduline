@@ -123,11 +123,11 @@ On the login screen, tap a card under **"Демо профайл"**, or sign in 
 
 | Group | Name | Email | Password |
 |---|---|---|---|
-| Хэлний бэлтгэл академи | test Тэмүүлэн | test.academy@example.com | `demo1234` |
-| Хэлний сургууль | test Номин | test.language@example.com | `demo1234` |
-| Үндсэн хөтөлбөр | test Анужин | test.higher@example.com | `demo1234` |
+| Сургалтын төв | test Тэмүүлэн | test.academy@example.com | `demo1234` |
+| Хэлний бэлтгэл | test Номин | test.language@example.com | `demo1234` |
+| Үндсэн анги | test Анужин | test.higher@example.com | `demo1234` |
 | Guardian of test Тэмүүлэн and test Сарнай | test Ээж | test.guardian@example.com | `demo1234` |
-| Хэлний сургууль, under 18, step 5 (try the parent's co-signing: sign as her, then as test Ээж) | test Сарнай | test.minor@example.com | `demo1234` |
+| Хэлний бэлтгэл, under 18, step 5 (try the parent's co-signing: sign as her, then as test Ээж) | test Сарнай | test.minor@example.com | `demo1234` |
 | Staff dashboard's API account (admin) | — | dashboard@example.com | `demo1234` |
 
 They exist in your local database only (Docker creates them on start; `make seed` otherwise), with sample

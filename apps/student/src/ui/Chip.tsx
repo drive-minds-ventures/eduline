@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     backgroundColor: palette.white,
   },
-  choiceOn: { backgroundColor: palette.greenSoft, borderColor: palette.green },
+  choiceOn: { backgroundColor: palette.greenSoft, borderColor: palette.forest },
   solidOn: { backgroundColor: palette.navy, borderColor: palette.navy },
   flex: { flex: 1 },
 });

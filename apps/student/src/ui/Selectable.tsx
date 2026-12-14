@@ -66,8 +66,8 @@ export function OptionRow({ letter, label, selected, onPress }: { letter: string
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
       onPress={onPress}
-      style={[styles.row, selected ? { borderWidth: 2, borderColor: palette.green, backgroundColor: palette.greenWash } : { borderWidth: 1, borderColor: colors.border, backgroundColor: palette.white }]}>
-      <View style={[styles.letter, { backgroundColor: selected ? palette.green : palette.blueSoft }]}>
+      style={[styles.row, selected ? { borderWidth: 2, borderColor: palette.forest, backgroundColor: palette.greenWash } : { borderWidth: 1, borderColor: colors.border, backgroundColor: palette.white }]}>
+      <View style={[styles.letter, { backgroundColor: selected ? palette.lime : palette.blueSoft }]}>
         <Text variant="bodyBold" color="primary">
           {letter}
         </Text>
@@ -81,7 +81,7 @@ export function OptionRow({ letter, label, selected, onPress }: { letter: string
 
 const styles = StyleSheet.create({
   grp: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: radius.lgCard, backgroundColor: palette.white },
-  selected: { borderWidth: 2, borderColor: palette.green },
+  selected: { borderWidth: 2, borderColor: palette.forest },
   idle: { borderWidth: 1, borderColor: colors.border },
   mascotBox: { width: 68, height: 68, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' },
   opt: { gap: 2, paddingVertical: 10, paddingHorizontal: 12, borderRadius: radius.lg, backgroundColor: palette.white },

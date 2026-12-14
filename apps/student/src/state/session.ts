@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/data/types';
-import { loadCurrentAccount, registerStudent, signIn, signOutStudent, type Guardian } from '@/features/account';
+import { deleteAccount, loadCurrentAccount, registerStudent, signIn, signOutStudent, type Guardian } from '@/features/account';
 import { onSignedOut } from '@/lib/auth';
 
 import { useSaved } from './saved';
@@ -48,6 +48,8 @@ type SessionState = {
   /** Step 3 sent to the advisor (M28 / M25 CTA) → journey moves to step 4. */
   completeStep3: () => void;
   signOut: () => void;
+  /** Deletes the account on the API, then clears this phone. Rejects if the API refuses. */
+  deleteAccount: () => Promise<void>;
 };
 
 /** "MM.DD" for today — the date format used on journey cards. */
@@ -165,5 +167,10 @@ export const useSession = create<SessionState>((set, get) => ({
     resetUserScopedState();
     set({ user: null, guardian: null, draft: null });
     signOutStudent().catch((e) => console.warn('[session] sign out failed', e));
+  },
+  deleteAccount: async () => {
+    await deleteAccount();
+    resetUserScopedState();
+    set({ user: null, guardian: null, draft: null });
   },
 }));

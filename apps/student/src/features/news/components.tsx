@@ -74,7 +74,7 @@ export function AnnouncementBanner({ post, onPress }: { post: FeedItem; onPress:
       accessibilityLabel={post.title}
       onPress={onPress}
       style={({ pressed }) => [styles.banner, pressed && { opacity: 0.85 }]}>
-      <IconTile icon={Megaphone} size={48} radius={14} bg={palette.green} fg={palette.navy} iconSize={24} />
+      <IconTile icon={Megaphone} size={48} radius={14} bg={palette.lime} fg={palette.navy} iconSize={24} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text variant="kicker" color={palette.greenOnNavy}>
           ЗАРЛАЛ

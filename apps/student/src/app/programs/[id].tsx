@@ -199,7 +199,7 @@ function Header({ saveId }: { saveId?: string }) {
 }
 
 const statusVisual: Record<RequirementStatus, { icon: LucideIcon; bg: string; fg: string; text: string }> = {
-  ok: { icon: Check, bg: palette.green, fg: palette.navy, text: palette.slate },
+  ok: { icon: Check, bg: palette.lime, fg: palette.navy, text: palette.slate },
   warn: { icon: TriangleAlert, bg: palette.amberSoft, fg: palette.amberText, text: palette.amberText },
   pending: { icon: Clock, bg: palette.divider, fg: palette.slate, text: palette.slate },
 };

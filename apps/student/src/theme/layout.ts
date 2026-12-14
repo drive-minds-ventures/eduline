@@ -63,7 +63,7 @@ export const shadow = {
   },
   /** raised Journey button in the tab bar */
   fab: {
-    shadowColor: '#17357F',
+    shadowColor: '#06284B',
     shadowOpacity: 0.28,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },

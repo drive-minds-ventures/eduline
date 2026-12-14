@@ -12,7 +12,7 @@ import { languageSchools } from './languageSchools';
  */
 export const demoAccounts: DemoAccount[] = [
   {
-    label: 'Академи',
+    label: 'Сургалтын төв',
     email: 'test.academy@example.com',
     password: 'demo1234',
     user: {
@@ -31,7 +31,7 @@ export const demoAccounts: DemoAccount[] = [
     },
   },
   {
-    label: 'Хэлний сургууль',
+    label: 'Хэлний бэлтгэл',
     email: 'test.language@example.com',
     password: 'demo1234',
     user: {
@@ -50,7 +50,7 @@ export const demoAccounts: DemoAccount[] = [
     },
   },
   {
-    label: 'Үндсэн хөтөлбөр',
+    label: 'Үндсэн анги',
     email: 'test.higher@example.com',
     password: 'demo1234',
     user: {
@@ -84,10 +84,10 @@ export const demoGuardian = {
  * step. Slugs must match stageProfiles in backend/cmd/eduline/main.go.
  */
 export const stageProfiles = [
-  { slug: 'academy', label: 'Академи', group: 'academy' },
-  { slug: 'language', label: 'Хэлний сургууль', group: 'language' },
-  { slug: 'university-mn', label: 'Их сургууль · Монголоос', group: 'higher' },
-  { slug: 'university-kr', label: 'Их сургууль · Солонгосоос', group: 'higher' },
+  { slug: 'academy', label: 'Сургалтын төв', group: 'academy' },
+  { slug: 'language', label: 'Хэлний бэлтгэл', group: 'language' },
+  { slug: 'university-mn', label: 'Үндсэн анги · Монголоос', group: 'higher' },
+  { slug: 'university-kr', label: 'Үндсэн анги · Солонгосоос', group: 'higher' },
 ] as const satisfies readonly { slug: string; label: string; group: Group }[];
 
 export const stageSteps = [2, 3, 4, 5] as const;

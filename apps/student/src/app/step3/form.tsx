@@ -122,7 +122,7 @@ export default function Step3FormScreen() {
             {shown.map((i) => (
               <View
                 key={i}
-                style={[styles.bar, { backgroundColor: i === open ? palette.navy : done.includes(i) ? palette.green : palette.line }]}
+                style={[styles.bar, { backgroundColor: i === open ? palette.navy : done.includes(i) ? palette.forest : palette.line }]}
               />
             ))}
           </View>

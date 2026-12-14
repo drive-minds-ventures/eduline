@@ -47,19 +47,19 @@ const purple = { bg: palette.purpleSoft, fg: palette.purple };
 
 const homeCopy: Record<Group, HomeCopy> = {
   academy: {
-    heroTag: 'Хэлний бэлтгэл академи · УБ',
-    heroSubtitle: 'Eduline академийн хөтөлбөрүүдийг бэлдлээ.',
+    heroTag: 'Сургалтын төв · УБ',
+    heroSubtitle: 'Eduline сургалтын төвийн хөтөлбөрүүдийг бэлдлээ.',
     nextStepTitle: 'Хөтөлбөрөө сонгох',
     nextStepIcon: BookOpen,
     quickActions: [
-      { label: 'Хөтөлбөр', icon: BookOpen, ...blue, href: '/choose', soonTitle: 'Академийн хөтөлбөрүүд' },
+      { label: 'Хөтөлбөр', icon: BookOpen, ...blue, href: '/choose', soonTitle: 'Сургалтын төвийн хөтөлбөрүүд' },
       { label: 'Хичээлийн хуваарь', icon: Calendar, ...green, href: '/training', soonTitle: 'Хичээлийн хуваарь' },
       { label: 'Түвшин шалгах', icon: ChartColumn, ...purple, soonTitle: 'Түвшин тогтоох уулзалт' },
       { label: 'Зөвлөхөөс асуух', icon: MessageSquare, ...egg, soonTitle: 'Зөвлөхтэй чат' },
     ],
   },
   language: {
-    heroTag: 'Хэлний сургууль · Солонгос',
+    heroTag: 'Хэлний бэлтгэл · Солонгос',
     heroSubtitle: 'Хот, дотуур байр, төлбөрөөр нь хэлний сургууль харьцуулаарай.',
     nextStepTitle: 'Хэлний сургуулиа сонгох',
     nextStepIcon: Building2,
@@ -71,7 +71,7 @@ const homeCopy: Record<Group, HomeCopy> = {
     ],
   },
   higher: {
-    heroTag: 'Үндсэн хөтөлбөр · Монголоос',
+    heroTag: 'Үндсэн анги · Монголоос',
     heroSubtitle: 'Бакалаврт элсэх их сургуулиа шаардлага, тэтгэлгээр нь сонгоорой.',
     nextStepTitle: 'Их сургууль сонгох',
     nextStepIcon: GraduationCap,
@@ -99,7 +99,7 @@ export function getHomeCopy(user: User): HomeCopy {
       : copy.quickActions;
   return {
     ...copy,
-    heroTag: `Үндсэн хөтөлбөр · ${from}`,
+    heroTag: `Үндсэн анги · ${from}`,
     heroSubtitle: `${degreeLabel[user.degree]}т элсэх их сургуулиа шаардлага, тэтгэлгээр нь сонгоорой.`,
     quickActions,
   };

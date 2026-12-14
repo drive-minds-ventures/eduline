@@ -6,6 +6,7 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 |---|---|---|
 | `apps/student/` | Student app: Expo (iOS, Android) | `apps/student/AGENTS.md` |
 | `apps/admin/` | Staff dashboard: React, served by the Go API at `/admin` (no server of its own). The staff's Bitrix24 interface and the student app's admin. Uses only the types from `packages/api` | `apps/admin/README.md`, then `apps/admin/docs/app-backend-api.md` |
+| `apps/landing-page/` | The app's landing page (app.eduline.mn): static HTML, Mongolian with an English switch, not hosted yet | `apps/landing-page/README.md` |
 | `packages/api/` | Typed API client for both apps, generated from `backend/api/openapi.yaml` | `packages/api/README.md` |
 | `backend/` | Go API, Postgres migrations, Bitrix24 integration | `docs/ARCHITECTURE.md` |
 

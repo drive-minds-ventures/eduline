@@ -4,12 +4,16 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
-import { api, qs } from '../api';
+import { api } from '../api';
 import { useUX } from '../uxText';
 import { usePortal, useUsers, pipelineShort, type Me, type Row } from '../lib';
 import { Card, PageHeader, Skeleton, ErrorBox, EmptyState, plainStage } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { studentKey } from '../components/WorkList';
+import { UniversityFilter } from '../components/UniversityFilter';
+import { SortControl } from '../components/SortControl';
+import { readSort, sortRows, type SortDir, type SortKey } from '../listSort';
+import { teamRowsQuery, universityOptions, useUniversityOf } from '../university';
 import { describe, kindOf, rankOf, urgency } from '../nextStep';
 import { TodayRow } from './Homes';
 import type { Team } from '../../shared/teams';
@@ -23,11 +27,25 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const open = useOpenRecord();
   const [params, setParams] = useSearchParams();
   const assigned = Number(params.get('assigned')) || undefined;
+  const uni = params.get('uni') || '';
   const [group, setGroup] = useState('');
   const [text, setText] = useState('');
-  const query = qs({ team: team.id, assignedTo: assigned });
+  // The school fields of the team's university items (the API keeps only those of the types it reads)
+  const query = teamRowsQuery(team.id, assigned);
   const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: 120_000 });
-  const rows = q.data?.rows || [];
+  const all = q.data?.rows || [];
+  const { universityOf, ready } = useUniversityOf(portal);
+  const unis = useMemo(() => universityOptions(all, universityOf, studentKey), [all, universityOf]);
+  // A university keeps only that school's applications, so each student's line is their next step there
+  const rows = useMemo(() => (uni ? all.filter((r) => universityOf(r)?.key === uni) : all), [all, uni, universityOf]);
+  // Most urgent first unless the person picks another order
+  const sortKeys: SortKey[] = ['urgent', 'moved', 'updated', 'created', 'name', ...(unis.length ? ['school' as const] : [])];
+  const [sort, dir] = readSort(params, sortKeys, ['urgent', 'desc']);
+  const setSort = (k: SortKey, d: SortDir) => {
+    if (k === 'urgent' && d === 'desc') { params.delete('sort'); params.delete('dir'); } else { params.set('sort', k); params.set('dir', d); }
+    setParams(params, { replace: true });
+  };
+  const pickUni = (key: string) => { setGroup(''); if (key) params.set('uni', key); else params.delete('uni'); setParams(params, { replace: true }); };
 
   // The buttons: All, before the contract (deals), then each smart process in journey order
   const groups = useMemo(() => {
@@ -48,8 +66,9 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
       const prev = by.get(k);
       if (!prev || rankOf(kindOf(r)) < rankOf(kindOf(prev)) || (rankOf(kindOf(r)) === rankOf(kindOf(prev)) && urgency(r) > urgency(prev))) by.set(k, r);
     }
-    return [...by.values()].sort((a, b) => rankOf(kindOf(a)) - rankOf(kindOf(b)) || urgency(b) - urgency(a));
-  }, [rows, group, text]);
+    const urgentFirst = [...by.values()].sort((a, b) => rankOf(kindOf(a)) - rankOf(kindOf(b)) || urgency(b) - urgency(a));
+    return sortRows(urgentFirst, sort, dir, universityOf);
+  }, [rows, group, text, sort, dir, universityOf]);
 
   const who = assigned ? users?.find((u) => u.id === assigned)?.name : undefined;
   const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
@@ -71,15 +90,18 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
           <Search size={16} aria-hidden />
           <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={ux.findName} aria-label={ux.findName} />
         </label>
+        <UniversityFilter options={unis} value={uni} onChange={pickUni} />
+        <SortControl keys={sortKeys} sort={sort} dir={dir} onChange={setSort} />
       </div>
       <Card flush>
-        {q.isLoading ? <Skeleton lines={6} height={52} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !list.length ? (
+        {q.isLoading || (uni && !ready) ? <Skeleton lines={6} height={52} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !list.length ? (
           <EmptyState title={ux.noStudents} />
         ) : (
           <ul className="today-list today-list-plain students-list">
             {list.slice(0, 300).map((r) => {
               const step = describe(r, portal, ux);
-              return <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text: step.text, when: step.when, late: step.late, row: r, rank: 0, urgency: 0 }} onOpen={() => open(r)} />;
+              const u = universityOf(r);
+              return <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text: u && !uni ? `${u.name} · ${step.text}` : step.text, when: step.when, late: step.late, row: r, rank: 0, urgency: 0 }} onOpen={() => open(r)} />;
             })}
           </ul>
         )}
