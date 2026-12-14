@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { QUICK, RECONTACT, STAGES, closedAfter, countConds, needsClosed, isColumnSet, isOn, isToggle, setQuick, stageOf, stallCond, stallOf, toggle, withTags } from '../web/sheetPanel';
-import { matches, monthKey, monthOf, type WebPreset, type Col, type Ctx } from '../web/sheet';
+import {
+  QUICK, RECONTACT, STAGES, STALL_CHOICES, closedAfter, countConds, needsClosed, isColumnSet, isMine, isOn, isToggle, revertTo, rowConds, setQuick, settleView,
+  stageOf, stallCond, stallOf, startOf, toggle, viewChanged, withTags, type Active,
+} from '../web/sheetPanel';
+import { matches, monthKey, monthOf, type Dataset, type WebPreset, type Col, type Ctx } from '../web/sheet';
 import type { Row } from '../web/lib';
 import type { SheetConfig } from '../shared/presets';
 
@@ -137,19 +140,201 @@ describe('sheet panel', () => {
     const col = (field: string) => ({ key: field, label: field, type: field === 'DAYS_IN_STAGE' ? 'integer' : 'string' }) as Col;
     const count = (conds: ReturnType<typeof countConds>) => conds && rows.filter((r) => conds.every((f) => matches(r, f, col(f.field), ctx))).length;
     const list = (c: SheetConfig) => rows.filter((r) => c.filters.every((f) => matches(r, f, col(f.field), ctx))).length;
-    let c = toggle(start, st1, all)!;
-    c = toggle(c, st2, all)!;
+    // "only mine" switched on by hand stays while stages are picked
+    let c = toggle(start, st1, all, true)!;
+    c = toggle(c, st2, all, true)!;
     // mine (id 5): C9:NEW 1, C9:EXECUTING 1
-    expect(count(countConds(c, st1))).toBe(1);
-    expect(count(countConds(c, st2))).toBe(1);
+    expect(count(countConds(c, st1, all, true))).toBe(1);
+    expect(count(countConds(c, st2, all, true))).toBe(1);
     expect(list(c)).toBe(2);
     // with "stuck 7+ days" on too, only the old row in EXECUTING is left, and the counts follow
-    c = toggle(c, stale, all)!;
-    expect(count(countConds(c, st1))).toBe(0);
-    expect(count(countConds(c, st2))).toBe(1);
+    c = toggle(c, stale, all, true)!;
+    expect(count(countConds(c, st1, all, true))).toBe(0);
+    expect(count(countConds(c, st2, all, true))).toBe(1);
     expect(list(c)).toBe(1);
     // an item that's on counts the list itself; closed deals not loaded give no count
-    expect(count(countConds(c, stale))).toBe(1);
-    expect(countConds(c, later)).toBeNull();
+    expect(count(countConds(c, stale, all, true))).toBe(1);
+    expect(countConds(c, later, all, true)).toBeNull();
+    // from the start, a stage of the whole team counts the whole team, as it opens
+    expect(count(countConds(start, st2, all))).toBe(2);
+    expect(count(countConds(start, unpaid, all))).toBe(2); // "Fee not paid" stays mine: rows 2 and 4
+  });
+});
+
+// ---------- the review fixes
+const datasets: Dataset[] = [
+  { id: '2', entityTypeId: 2, categoryIds: [9], readOnly: false, phase: 'deal' },
+  { id: '1050', entityTypeId: 1050, categoryIds: [27], readOnly: false, phase: 'spa' },
+];
+const online = P('online', { dataset: '1050', filters: [me, { field: 'STAGE', op: 'is', value: ['S:NEW', 'S:PREP'] }] });
+const interview = P('interview', { dataset: '1050', filters: [me, { field: 'STAGE', op: 'is', value: ['S:CLIENT'] }] });
+const docs = P('docs', { dataset: '1050', filters: [me, { field: 'STAGE', op: 'is', value: ['S:NEW'] }, { field: 'UF_DOCS', op: 'empty' }] });
+const spaNew = P('st-s1', { kind: 'stage', dataset: '1050', filters: [{ field: 'STAGE', op: 'is', value: ['S:NEW'] }] });
+const team = P('team', { filters: [{ field: 'STAGE', op: 'is', value: ['C9:NEW'] }], columns: ['ASSIGNED'] }); // like "New enrolments": no "only mine"
+const all2 = [...all, online, interview, docs, spaNew, team];
+const mineOn = (c: SheetConfig) => c.filters.some(isMine);
+const strip = (c: SheetConfig) => c.filters.map(({ from: _f, ...f }) => f); // eslint-disable-line @typescript-eslint/no-unused-vars
+
+describe('only mine follows the item, as opening it did', () => {
+  it('opens a team-wide item or stage for the whole team when nothing else is on', () => {
+    expect(mineOn(start)).toBe(true);
+    expect(mineOn(toggle(start, st1, all2)!)).toBe(false);
+    expect(mineOn(toggle(start, team, all2)!)).toBe(false);
+    // an item of one's own students keeps it on, and turns it on when it was off
+    expect(mineOn(toggle(start, unpaid, all2)!)).toBe(true);
+    const teamWide = toggle(start, st1, all2)!;
+    expect(mineOn(toggle(teamWide, stale, all2)!)).toBe(true);
+  });
+
+  it('keeps what is set once another item is on', () => {
+    const own = toggle(start, unpaid, all2)!;
+    expect(mineOn(toggle(own, st1, all2)!)).toBe(true);
+    expect(mineOn(toggle(own, team, all2)!)).toBe(true);
+    const wide = toggle(start, team, all2)!;
+    expect(mineOn(toggle(wide, st1, all2)!)).toBe(false);
+    // switching items off never changes it
+    expect(mineOn(toggle(toggle(own, st1, all2)!, st1, all2)!)).toBe(true);
+  });
+
+  it('turning "only mine" on for an item replaces a person picked in the quick filters', () => {
+    const person = setQuick({ ...start, filters: [] }, 'ASSIGNED', { op: 'is', value: ['42'] });
+    const c = toggle(person, unpaid, all2)!;
+    expect(mineOn(c)).toBe(true);
+    expect(c.filters.some((f) => f.from === QUICK)).toBe(false);
+    // a team-wide item keeps the person
+    expect(toggle(person, team, all2)!.filters.some((f) => f.from === QUICK && f.field === 'ASSIGNED')).toBe(true);
+  });
+
+  it('leaves it alone where it is fixed', () => {
+    expect(mineOn(toggle(start, st1, all2, true)!)).toBe(true);
+    expect(mineOn(toggle(start, team, all2, true)!)).toBe(true);
+  });
+
+  it('counts each item exactly as switching it on would show it', () => {
+    const states = [start, { ...start, filters: [] }, toggle(start, unpaid, all2)!, toggle(start, team, all2)!, toggle(toggle(start, team, all2)!, stale, all2)!,
+      setQuick(start, 'DAYS_IN_STAGE', stallCond('gte7')), { ...withTags(online), filters: withTags(online).filters }];
+    let checked = 0;
+    for (const c of states) {
+      const stagePicked = c.filters.some((f) => f.from === STAGES);
+      for (const p of all2.filter((x) => isToggle(x) && x.dataset === c.dataset && !x.closed)) {
+        if (stageOf(p) && stagePicked) continue; // picked stages count one by one, by design
+        const after = isOn(c, p) ? c : toggle(c, p, all2)!;
+        expect(strip({ ...c, filters: countConds(c, p, all2)! }), `${p.id}`).toEqual(strip({ ...c, filters: rowConds(after.filters) }));
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+  });
+});
+
+describe('items on different stages', () => {
+  const rows = [
+    { id: 1, stageId: 'S:NEW', assignedById: 5 }, { id: 2, stageId: 'S:PREP', assignedById: 5 },
+    { id: 3, stageId: 'S:CLIENT', assignedById: 5 }, { id: 4, stageId: 'S:CLIENT', assignedById: 6 }, { id: 5, stageId: 'S:LATER', assignedById: 5 },
+  ] as unknown as Row[];
+  const ctx = { meId: 5 } as unknown as Ctx;
+  const col = (field: string) => ({ key: field, label: field, type: 'string' }) as Col;
+  const list = (c: SheetConfig) => rows.filter((r) => rowConds(c.filters).every((f) => matches(r, f, col(f.field), ctx))).map((r) => r.id);
+  const spaStart: SheetConfig = { dataset: '1050', filters: [me], columns: [] };
+
+  it('shows the students of either item, not nothing', () => {
+    const c = toggle(toggle(spaStart, online, all2)!, interview, all2)!;
+    expect(list(c)).toEqual([1, 2, 3]);
+    expect(rowConds(c.filters).filter((f) => f.field === 'STAGE')).toEqual([{ field: 'STAGE', op: 'is', value: ['S:NEW', 'S:PREP', 'S:CLIENT'] }]);
+    // and the counts beside them agree with that
+    const n = (conds: ReturnType<typeof countConds>) => rows.filter((r) => conds!.every((f) => matches(r, f, col(f.field), ctx))).length;
+    expect(n(countConds(toggle(spaStart, online, all2)!, interview, all2))).toBe(3);
+  });
+
+  it('still lets a picked stage narrow them', () => {
+    let c = toggle(toggle(spaStart, online, all2)!, interview, all2)!;
+    c = toggle(c, spaNew, all2)!;
+    expect(list(c)).toEqual([1]);
+    // and a stage filter added from the toolbar
+    expect(list({ ...c, filters: [...c.filters.filter((f) => f.from !== STAGES), { field: 'STAGE', op: 'is', value: ['S:CLIENT'] }] })).toEqual([3]);
+  });
+
+  it('leaves a single item, and each item\'s other filters, as they were', () => {
+    const one = toggle(spaStart, docs, all2)!;
+    expect(rowConds(one.filters)).toBe(one.filters);
+    const both = toggle(one, interview, all2)!;
+    expect(rowConds(both.filters)).toContainEqual({ field: 'UF_DOCS', op: 'empty', from: 'docs' });
+  });
+});
+
+describe('days in stage', () => {
+  it('has choices that meet at 3 days without overlapping', () => {
+    const col = { key: 'DAYS_IN_STAGE', label: '', type: 'integer' } as Col;
+    const ctx = { meId: 1 } as unknown as Ctx;
+    const recent = stallCond(STALL_CHOICES[1])!, stuck = stallCond(STALL_CHOICES[2])!;
+    for (let d = 0; d <= 20; d++) {
+      const r = { movedTime: new Date(Date.now() - (d * 24 + 1) * 3600_000).toISOString() } as unknown as Row;
+      const a = matches(r, { field: 'DAYS_IN_STAGE', ...recent }, col, ctx), b = matches(r, { field: 'DAYS_IN_STAGE', ...stuck }, col, ctx);
+      expect(a !== b, `${d} days`).toBe(true);
+      expect(a).toBe(d < 3);
+    }
+  });
+});
+
+describe('the open view', () => {
+  const home: Active = { kind: 'preset', id: 'mine' };
+  const opts = { quick: true, mine: false };
+
+  it('goes back to the table\'s start with "only mine" as it is', () => {
+    expect(startOf('2', all2, datasets, true).active).toEqual({ kind: 'preset', id: 'mine' });
+    const wide = startOf('2', all2, datasets, false);
+    expect(wide.active).toEqual({ kind: 'all', id: '2' });
+    expect(mineOn(wide.cfg)).toBe(false);
+    // a table with no column set opens whole, carrying "only mine"
+    const spa = startOf('1050', all2, datasets, true);
+    expect(spa.active).toEqual({ kind: 'all', id: '1050' });
+    expect(mineOn(spa.cfg)).toBe(true);
+  });
+
+  it('settles on the one item that is on, or on the start when none is', () => {
+    const one = settleView(toggle(start, unpaid, all2)!, home, all2, datasets);
+    expect(one.active).toEqual({ kind: 'preset', id: 'unpaid' });
+    expect(viewChanged(unpaid, one.cfg, opts)).toBe(false);
+    const stage = settleView(toggle(start, st1, all2)!, home, all2, datasets);
+    expect(viewChanged(st1, stage.cfg, opts)).toBe(false); // team-wide, like the stage's own view
+    const back = settleView(toggle(stage.cfg, st1, all2)!, stage.active, all2, datasets);
+    expect(back.active).toEqual({ kind: 'all', id: '2' }); // "only mine" is off, so all rows
+    // a filter added from the toolbar keeps the view
+    const hand = { ...start, filters: [...start.filters, { field: 'UF_X', op: 'notEmpty' as const }] };
+    expect(settleView(toggle(hand, unpaid, all2)!, home, all2, datasets).active).toEqual(home);
+    // a saved view stays the saved view
+    const saved: Active = { kind: 'view', id: '7' };
+    expect(settleView(toggle(start, unpaid, all2)!, saved, all2, datasets).active).toBe(saved);
+  });
+
+  it('does not call quick filters or a fixed "only mine" a change, but does count the toolbar\'s changes', () => {
+    const one = settleView(toggle(start, unpaid, all2)!, home, all2, datasets).cfg;
+    expect(viewChanged(unpaid, setQuick(one, 'DAYS_IN_STAGE', stallCond('gte7')), opts)).toBe(false);
+    expect(viewChanged(unpaid, setQuick(one, 'DAYS_IN_STAGE', stallCond('gte7')), { quick: false, mine: false })).toBe(true); // on a saved view it is
+    // contact again brings closed deals in by itself
+    const rc = { ...setQuick(one, RECONTACT, { op: 'olderThan', value: 0 }), closed: true };
+    expect(viewChanged(unpaid, rc, opts)).toBe(false);
+    // a person picked in the quick filters in place of "only mine"
+    const person = setQuick({ ...one, filters: one.filters.filter((f) => !isMine(f)) }, 'ASSIGNED', { op: 'is', value: ['42'] });
+    expect(viewChanged(unpaid, person, opts)).toBe(false);
+    // "only mine" switched off is a change, unless it's fixed
+    const notMine = { ...one, filters: one.filters.filter((f) => !isMine(f)) };
+    expect(viewChanged(unpaid, notMine, opts)).toBe(true);
+    expect(viewChanged(unpaid, notMine, { quick: true, mine: true })).toBe(false);
+    expect(viewChanged(unpaid, { ...one, columns: ['PHONE'] }, opts)).toBe(true);
+  });
+
+  it('reverts the toolbar\'s changes and keeps the quick filters', () => {
+    const one = settleView(toggle(start, unpaid, all2)!, home, all2, datasets).cfg;
+    const changed = { ...setQuick(one, 'DAYS_IN_STAGE', stallCond('gte7')), columns: ['PHONE'] };
+    const back = revertTo(unpaid, changed, opts);
+    expect(viewChanged(unpaid, back, opts)).toBe(false);
+    expect(back.filters.some((f) => f.from === QUICK)).toBe(true);
+    expect(isOn(back, unpaid)).toBe(true);
+    // a picked person stays in place of "only mine"
+    const person = { ...setQuick({ ...one, filters: one.filters.filter((f) => !isMine(f)) }, 'ASSIGNED', { op: 'is', value: ['42'] }), columns: ['PHONE'] };
+    const b2 = revertTo(unpaid, person, opts);
+    expect(mineOn(b2)).toBe(false);
+    expect(b2.filters.some((f) => f.from === QUICK && f.field === 'ASSIGNED')).toBe(true);
   });
 });

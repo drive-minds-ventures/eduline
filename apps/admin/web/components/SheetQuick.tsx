@@ -11,8 +11,6 @@ import type { WebPreset } from '../sheet';
 
 type T = ReturnType<typeof useT>['t'];
 
-export { RECONTACT };
-
 /** How a quick filter reads on its chip in the filter bar. */
 export function quickSummary(f: Cond, t: T, uniName: (k: string) => string, personName: (id: string) => string): string {
   const v = f.value;
@@ -73,7 +71,7 @@ export function QuickFilters({ cfg, et, portal, me, unis, people, presets, onCha
       </div>
       {UNIVERSITY_TYPES.includes(et) && select('q-uni', t.university, uni, uniList.map((u) => [u.key, u.n ? `${u.name} · ${u.n}` : u.name]),
         (v) => onChange(setQuick(cfg, UNIVERSITY, v ? { op: 'is', value: [v] } : null)))}
-      {select('q-stall', t.cols.DAYS_IN_STAGE, stall, STALL_CHOICES.filter(Boolean).map((s) => [s, s === 'lte3' ? t.movedRecently : t.stalledN(Number(s.slice(3)))]),
+      {select('q-stall', t.cols.DAYS_IN_STAGE, stall, STALL_CHOICES.filter(Boolean).map((s) => [s, s.startsWith('lte') ? t.movedRecently : t.stalledN(Number(s.slice(3)))]),
         (v) => onChange(setQuick(cfg, 'DAYS_IN_STAGE', stallCond(v as Stall))))}
       {select('q-created', t.cols.CREATED, created, [['m0', t.thisMonth], ['m1', t.lastMonth], ['d7', t.lastNDays(7)], ['d30', t.lastNDays(30)]],
         (v) => onChange(setQuick(cfg, 'CREATED', v ? CREATED[v] : null)))}
