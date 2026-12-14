@@ -46,7 +46,7 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
   const query = qs({ team: team.id, entityTypeId: et, categoryIds: cats.join(','), columns: columns.join(','), mine: manager && who === 'mine' ? 1 : undefined });
   const q = useQuery({ queryKey: ['records', query], enabled: !!et && !!portal, queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: 120_000 });
   const all = q.data?.rows || [];
-  const { universityOf } = useUniversityOf(portal);
+  const { universityOf, ready } = useUniversityOf(portal);
   const unis = useMemo(() => (uniCols.length ? universityOptions(all, universityOf, studentKey) : []), [all, universityOf, uniCols.length]);
   // Picking a university narrows the stage counts and the list alike
   const rows = useMemo(() => (uni ? all.filter((r) => universityOf(r)?.key === uni) : all), [all, uni, universityOf]);
@@ -118,7 +118,7 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
           {uni && <button className="btn btn-ghost btn-sm" onClick={() => pickUni('')}>{t.allUniversities}</button>}
           {stage && <button className="btn btn-ghost btn-sm" onClick={() => pick('')}>{t.allStages}</button>}
         </>}>
-        {q.isLoading ? <Skeleton lines={5} height={56} /> : (
+        {q.isLoading || (uni && !ready) ? <Skeleton lines={5} height={56} /> : (
           <WorkList rows={list} render={(r) => {
             // Each university is its own row, so say which one
             const u = phase === 'spa' ? universityOf(r) : null;

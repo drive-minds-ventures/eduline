@@ -24,6 +24,9 @@ export const universityKey = (name: string) => name.normalize('NFKC').toLowerCas
 
 export interface University { key: string; name: string }
 
+/** Items set to "Бусад" with no school name typed yet. */
+export const OTHER_KEY = '~other';
+
 const first = (v: unknown): unknown => (Array.isArray(v) ? v[0] : v);
 const blank = (v: unknown) => v === undefined || v === null || v === '' || v === 0 || v === '0';
 
@@ -55,7 +58,9 @@ export function resolveUniversity(r: Row, fields: SchoolField[], names: Map<numb
     if (blank(v)) continue;
     const label = f.iblockId ? names.get(f.iblockId)?.get(String(v)) : undefined;
     const typed = String(r.values?.[f.other] ?? '').trim();
-    const name = label && isOtherOption(label) ? typed || label : label || typed;
+    // "Бусад" with no typed name: one group, whichever slot list it came from (each words it differently)
+    if (label && isOtherOption(label) && !typed) return { key: OTHER_KEY, name: label };
+    const name = label && isOtherOption(label) ? typed : label || typed;
     if (!name) continue; // list not loaded yet, or an option that no longer exists
     return { key: universityKey(name) || name, name };
   }

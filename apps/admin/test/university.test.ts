@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveUniversity, universityColumns, universityKey, universityOptions, type SchoolField } from '../web/university';
+import { OTHER_KEY, resolveUniversity, universityColumns, universityKey, universityOptions, type SchoolField } from '../web/university';
 import type { Row } from '../web/lib';
 
 const row = (id: number, et: number, values: Record<string, unknown>, contactId = id): Row =>
@@ -25,6 +25,7 @@ describe('university filter', () => {
 
   it('uses the typed name for "Бусад", and nothing for deals or empty items', () => {
     expect(resolveUniversity(row(3, 1050, { UF_CRM_13_1786430297: '9', UF_CRM_13_1795444548: 'Sejong University' }), fields, names)?.name).toBe('Sejong University');
+    expect(resolveUniversity(row(6, 1050, { UF_CRM_13_1786430297: '9' }), fields, names)?.key).toBe(OTHER_KEY);
     expect(resolveUniversity(row(4, 1050, { UF_CRM_13_1786430297: '' }), fields, names)).toBeNull();
     expect(resolveUniversity(row(5, 2, { UF_CRM_13_1786430297: '5' }), fields, names)).toBeNull();
   });

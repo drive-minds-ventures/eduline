@@ -32,11 +32,11 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const query = qs({ team: team.id, assignedTo: assigned, columns: allUniversityColumns().join(',') });
   const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: 120_000 });
   const all = q.data?.rows || [];
-  const { universityOf } = useUniversityOf(portal);
+  const { universityOf, ready } = useUniversityOf(portal);
   const unis = useMemo(() => universityOptions(all, universityOf, studentKey), [all, universityOf]);
   // A university keeps only that school's applications, so each student's line is their next step there
   const rows = useMemo(() => (uni ? all.filter((r) => universityOf(r)?.key === uni) : all), [all, uni, universityOf]);
-  const pickUni = (key: string) => { if (key) params.set('uni', key); else params.delete('uni'); setParams(params, { replace: true }); };
+  const pickUni = (key: string) => { setGroup(''); if (key) params.set('uni', key); else params.delete('uni'); setParams(params, { replace: true }); };
 
   // The buttons: All, before the contract (deals), then each smart process in journey order
   const groups = useMemo(() => {
@@ -83,7 +83,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
         <UniversityFilter options={unis} value={uni} onChange={pickUni} />
       </div>
       <Card flush>
-        {q.isLoading ? <Skeleton lines={6} height={52} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !list.length ? (
+        {q.isLoading || (uni && !ready) ? <Skeleton lines={6} height={52} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !list.length ? (
           <EmptyState title={ux.noStudents} />
         ) : (
           <ul className="today-list today-list-plain students-list">
