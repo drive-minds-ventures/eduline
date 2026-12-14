@@ -12,6 +12,8 @@ import { usePortal, stageColor, daysSince, pipelineShort, type Me, type Row } fr
 import { Card, EmptyState, ErrorBox, PageHeader, Segmented, Skeleton } from '../components/ui';
 import { WorkList, WorkRow, NextAction, QuickFill, studentKey } from '../components/WorkList';
 import { UniversityFilter } from '../components/UniversityFilter';
+import { SortControl } from '../components/SortControl';
+import { readSort, sortRows, type SortDir, type SortKey } from '../listSort';
 import { universityColumns, universityOptions, useUniversityOf } from '../university';
 import { JourneyTabs, PhaseTag } from '../components/Phase';
 import { teamFlow, type Phase } from '../../shared/flows';
@@ -60,10 +62,25 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
     }
     return m;
   }, [rows]);
-  const list = useMemo(() => [...rows].filter((r) => !stage || r.stageId === stage).sort((a, b) => daysSince(b.movedTime) - daysSince(a.movedTime)), [rows, stage]);
+  // Sorting: the longest wait in the stage first unless the person picks another order
+  const sortKeys: SortKey[] = ['moved', 'updated', 'created', 'name', ...(uniCols.length ? ['school' as const] : []), ...(phase === 'deal' ? ['amount' as const] : [])];
+  const [sort, dir] = readSort(params, sortKeys, ['moved', 'asc']);
+  const late = params.get('late') === '1';
+  const list = useMemo(() => sortRows(rows.filter((r) => (!stage || r.stageId === stage) && (!late || daysSince(r.movedTime || r.updatedTime) >= 7)), sort, dir, universityOf),
+    [rows, stage, late, sort, dir, universityOf]);
+  const setSort = (k: SortKey, d: SortDir) => {
+    if (k === 'moved' && d === 'asc') { params.delete('sort'); params.delete('dir'); } else { params.set('sort', k); params.set('dir', d); }
+    setParams(params, { replace: true });
+  };
+  const toggleLate = () => { if (late) params.delete('late'); else params.set('late', '1'); setParams(params, { replace: true }); };
   const pick = (id: string) => { if (id && id !== stage) params.set('stage', id); else params.delete('stage'); setParams(params, { replace: true }); };
   const pickUni = (key: string) => { if (key) params.set('uni', key); else params.delete('uni'); setParams(params, { replace: true }); };
   const uniName = unis.find((u) => u.key === uni)?.name;
+  // The table opens on the same stage and university
+  const tableQs = new URLSearchParams();
+  if (stage) tableQs.set('stage', stage);
+  if (uni && uniCols.length) tableQs.set('uni', uni);
+  const tableLink = tableQs.size ? `/sheet?${tableQs}` : '/sheet';
   const stageName = stage && portal ? nice(portal.pipelines.flatMap((p) => p.stages).find((s) => s.id === stage)?.name || '') : '';
 
   if (!et) return <div className="page"><EmptyState title={t.nothingHere} /></div>;
@@ -76,7 +93,7 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
           {uniCols.length > 0 && <UniversityFilter options={unis} value={uni} onChange={pickUni} />}
           {manager ? <Segmented size="sm" value={who} onChange={setWho} options={[{ value: 'all', label: t.wholeTeam }, { value: 'mine', label: t.onlyMine }]} />
             : <span className="own-note" title={t.ownOnlyNote}><Lock size={13} /> {t.onlyMine}</span>}
-          <Link className="btn btn-sm" to={stage ? `/sheet?stage=${encodeURIComponent(stage)}` : '/sheet'}><Table2 size={15} /> {t.openAsTable}</Link>
+          <Link className="btn btn-sm" to={tableLink}><Table2 size={15} /> {t.openAsTable}</Link>
         </>} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
 
@@ -118,6 +135,12 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
           {uni && <button className="btn btn-ghost btn-sm" onClick={() => pickUni('')}>{t.allUniversities}</button>}
           {stage && <button className="btn btn-ghost btn-sm" onClick={() => pick('')}>{t.allStages}</button>}
         </>}>
+        <div className="list-tools">
+          <SortControl keys={sortKeys} sort={sort} dir={dir} onChange={setSort} />
+          <button type="button" className={`chip ${late ? 'chip-on' : ''}`} aria-pressed={late} onClick={toggleLate} title={t.onlyLateHint}>
+            <AlarmClock size={13} /> {t.onlyLate}
+          </button>
+        </div>
         {q.isLoading || (uni && !ready) ? <Skeleton lines={5} height={56} /> : (
           <WorkList rows={list} render={(r) => {
             // Each university is its own row, so say which one

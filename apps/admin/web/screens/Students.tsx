@@ -11,6 +11,8 @@ import { Card, PageHeader, Skeleton, ErrorBox, EmptyState, plainStage } from '..
 import { useOpenRecord } from '../components/RecordView';
 import { studentKey } from '../components/WorkList';
 import { UniversityFilter } from '../components/UniversityFilter';
+import { SortControl } from '../components/SortControl';
+import { readSort, sortRows, type SortDir, type SortKey } from '../listSort';
 import { allUniversityColumns, universityOptions, useUniversityOf } from '../university';
 import { describe, kindOf, rankOf, urgency } from '../nextStep';
 import { TodayRow } from './Homes';
@@ -36,6 +38,13 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const unis = useMemo(() => universityOptions(all, universityOf, studentKey), [all, universityOf]);
   // A university keeps only that school's applications, so each student's line is their next step there
   const rows = useMemo(() => (uni ? all.filter((r) => universityOf(r)?.key === uni) : all), [all, uni, universityOf]);
+  // Most urgent first unless the person picks another order
+  const sortKeys: SortKey[] = ['urgent', 'moved', 'updated', 'created', 'name', ...(unis.length ? ['school' as const] : [])];
+  const [sort, dir] = readSort(params, sortKeys, ['urgent', 'desc']);
+  const setSort = (k: SortKey, d: SortDir) => {
+    if (k === 'urgent' && d === 'desc') { params.delete('sort'); params.delete('dir'); } else { params.set('sort', k); params.set('dir', d); }
+    setParams(params, { replace: true });
+  };
   const pickUni = (key: string) => { setGroup(''); if (key) params.set('uni', key); else params.delete('uni'); setParams(params, { replace: true }); };
 
   // The buttons: All, before the contract (deals), then each smart process in journey order
@@ -57,8 +66,9 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
       const prev = by.get(k);
       if (!prev || rankOf(kindOf(r)) < rankOf(kindOf(prev)) || (rankOf(kindOf(r)) === rankOf(kindOf(prev)) && urgency(r) > urgency(prev))) by.set(k, r);
     }
-    return [...by.values()].sort((a, b) => rankOf(kindOf(a)) - rankOf(kindOf(b)) || urgency(b) - urgency(a));
-  }, [rows, group, text]);
+    const urgentFirst = [...by.values()].sort((a, b) => rankOf(kindOf(a)) - rankOf(kindOf(b)) || urgency(b) - urgency(a));
+    return sortRows(urgentFirst, sort, dir, universityOf);
+  }, [rows, group, text, sort, dir, universityOf]);
 
   const who = assigned ? users?.find((u) => u.id === assigned)?.name : undefined;
   const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
@@ -81,6 +91,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
           <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder={ux.findName} aria-label={ux.findName} />
         </label>
         <UniversityFilter options={unis} value={uni} onChange={pickUni} />
+        <SortControl keys={sortKeys} sort={sort} dir={dir} onChange={setSort} />
       </div>
       <Card flush>
         {q.isLoading || (uni && !ready) ? <Skeleton lines={6} height={52} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !list.length ? (
