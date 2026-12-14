@@ -970,6 +970,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/universities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The student app's university pages (summaries), from the database
+         * @description One page per university and programme level (undergrad, grad, college), in the guide's order, for published schools only. Each summary has the shape of the app's University type (apps/student/src/data/types.ts). updated is when a page last changed.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The pages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniversityPages"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/universities/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One university page (overview, programmes, tuition, scholarships, dorms)
+         * @description The shape of the app's UniversityDetail type. Only pages of published schools.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description page id, e.g. u-korea-university */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniversityPage"];
+                    };
+                };
+                /** @description no such page */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/study-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The fields of study university programmes point at, by key */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The fields */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            fields: {
+                                [key: string]: {
+                                    [key: string]: unknown;
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/school-documents": {
         parameters: {
             query?: never;
@@ -979,15 +1109,17 @@ export interface paths {
         };
         /**
          * The documents a university asks for, for the student app's university page
-         * @description Matched by the page's university name (as is, then without bracketed parts) and read from the requirement lists each time. Only document titles, their parts and whether they apply only in some cases; staff notes and progress stay out. Doesn't depend on the school being published.
+         * @description By the app's page id (its university, and the list for its level: graduate pages read the master's list, the others the bachelor's list, unless degree is given), or by a university name (as is, then without bracketed parts) and degree. Read from the requirement lists each time. Only document titles, their parts and whether they apply only in some cases; staff notes and progress stay out.
          */
         get: {
             parameters: {
-                query: {
-                    /** @description the university's name, e.g. Hanyang University (Seoul) */
-                    name: string;
-                    /** @description ba for bachelor's and college pages, ma for graduate pages */
-                    degree: "ba" | "ma";
+                query?: {
+                    /** @description the app's page id, e.g. u-korea-university */
+                    page?: string;
+                    /** @description the university's name, e.g. Hanyang University (Seoul); with degree */
+                    name?: string;
+                    /** @description ba for bachelor's and college pages, ma for graduate pages; required with name */
+                    degree?: "ba" | "ma";
                 };
                 header?: never;
                 path?: never;
@@ -1004,14 +1136,14 @@ export interface paths {
                         "application/json": components["schemas"]["SchoolDocuments"];
                     };
                 };
-                /** @description name or degree missing */
+                /** @description neither page nor name and degree */
                 400: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description no_list (no list for this university and programme yet) */
+                /** @description not_found: no such page; no_list: no list for this university and programme yet */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -9472,6 +9604,34 @@ export interface components {
                 };
             };
             sections: components["schemas"]["RequirementSection"][];
+        };
+        UniversityPages: {
+            /** Format: date */
+            updated: string | null;
+            universities: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** @description the app's UniversityDetail type */
+        UniversityPage: {
+            id: string;
+            overview: {
+                [key: string]: unknown;
+            };
+            programs: {
+                [key: string]: unknown;
+            }[];
+            tuition: {
+                [key: string]: unknown;
+            }[];
+            scholarships: {
+                [key: string]: unknown;
+            }[];
+            dorms: {
+                [key: string]: unknown;
+            }[];
+        } & {
+            [key: string]: unknown;
         };
         SchoolDocuments: {
             school: {
