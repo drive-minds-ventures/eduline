@@ -970,6 +970,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/school-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The documents a university asks for, for the student app's university page
+         * @description Matched by the page's university name (as is, then without bracketed parts) and read from the requirement lists each time. Only document titles, their parts and whether they apply only in some cases; staff notes and progress stay out. Doesn't depend on the school being published.
+         */
+        get: {
+            parameters: {
+                query: {
+                    /** @description the university's name, e.g. Hanyang University (Seoul) */
+                    name: string;
+                    /** @description ba for bachelor's and college pages, ma for graduate pages */
+                    degree: "ba" | "ma";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolDocuments"];
+                    };
+                };
+                /** @description name or degree missing */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no_list (no list for this university and programme yet) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/feed": {
         parameters: {
             query?: never;
@@ -9414,6 +9472,28 @@ export interface components {
                 };
             };
             sections: components["schemas"]["RequirementSection"][];
+        };
+        SchoolDocuments: {
+            school: {
+                slug: string;
+                name: string;
+                nameKo: string | null;
+            };
+            /** @enum {string} */
+            degree: "ba" | "ma";
+            sections: {
+                /** @enum {string} */
+                key: "mn" | "mn_plus" | "kr" | "kr_extra" | "kr_after_interview" | "kr_after_admission";
+                label: string;
+                documents: {
+                    /** @description may hold a line break */
+                    title: string;
+                    /** @description needed only in some cases (the title says which) */
+                    conditional: boolean;
+                    /** @description the papers a bundled document is made of */
+                    parts: string[];
+                }[];
+            }[];
         };
         CrmOption: {
             id: string;
