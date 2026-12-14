@@ -5599,6 +5599,315 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/flow/requirements/{et}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 1050 (a Seoul university item) */
+                et: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** A university item's document list and where each document stands. The university comes from the item's school field (or the typed name for Бусад) and the programme from Элсэн орох хөтөлбөр; school (a slug) and degree override them. school null: the university isn't recognised (candidates lists names that fit several); degree null: the programme isn't bachelor's or master's, or the university has no list for it */
+        get: {
+            parameters: {
+                query?: {
+                    school?: string;
+                    degree?: "ba" | "ma";
+                };
+                header?: never;
+                path: {
+                    /** @description 1050 (a Seoul university item) */
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ItemRequirements"];
+                    };
+                };
+                /** @description not a university item */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden (not this persona's to open) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such record or school */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Where one document (or one paper of a bundle, by its part code) stands for this student. status required clears it; returned needs a note. Logged */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description 1050 (a Seoul university item) */
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description the school's slug */
+                        school: string;
+                        /** @enum {string} */
+                        degree: "ba" | "ma";
+                        code: string;
+                        /** @enum {string} */
+                        status: "required" | "uploaded" | "returned" | "checked" | "original_received" | "in_translation" | "translated" | "notarised" | "scanned" | "shipped" | "submitted" | "not_needed";
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description bad_request, or note_required (returned without a note) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description forbidden (not this persona's to change) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no_school, or no_document (not on that university's list for that programme) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every university with a document list (from the team's Материал бүрдүүлэлт workbooks), how many documents each programme asks for, the list sections and statuses, and the application forms */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Universities */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            schools: (components["schemas"]["RequirementSchool"] & {
+                                /** @description ba / ma → that programme's list */
+                                degrees: {
+                                    [key: string]: {
+                                        documents: number;
+                                        /** @description only for some students (… тохиолдолд) */
+                                        conditional: number;
+                                        source: string;
+                                        /** Format: date-time */
+                                        importedAt: string;
+                                    };
+                                };
+                            })[];
+                            sections: components["schemas"]["RequirementSection"][];
+                            statuses: string[];
+                            forms: {
+                                key: string;
+                                title: string;
+                                source: string;
+                                fields: number;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/requirements/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The questions asked of a student for the university applications (the Seoul D2 workbook's Forms tab), the same for every university */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Forms */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description The checks for identifier fields (format on a field). pattern applies to the trimmed value; the server's check is the one that counts. */
+                            formats: {
+                                /** @enum {string} */
+                                key: "phone" | "passport" | "arc" | "postal_code" | "bank_account";
+                                label: string;
+                                pattern: string;
+                                example: string;
+                            }[];
+                            forms: {
+                                /** @description consultation, school_application, school_placement_test, topik, ielts_toefl */
+                                key: string;
+                                title: string;
+                                source: string;
+                                fields: {
+                                    code: string;
+                                    /** @description the № as the sheet writes it */
+                                    number: string;
+                                    label: string;
+                                    /** @enum {string} */
+                                    type: "string" | "number" | "date" | "datetime" | "select" | "multiselect" | "yesno" | "link" | "money" | "file";
+                                    /** @description the type as the sheet writes it; Number fields that hold identifiers are type string with a format */
+                                    sheetType: string;
+                                    /**
+                                     * @description set on identifier fields; see formats
+                                     * @enum {string}
+                                     */
+                                    format: "" | "phone" | "passport" | "arc" | "postal_code" | "bank_account";
+                                    options: string[];
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/requirements/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One university's document lists, bachelor's and master's (or the one degree asks for) */
+        get: {
+            parameters: {
+                query?: {
+                    degree?: "ba" | "ma";
+                };
+                header?: never;
+                path: {
+                    slug: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Lists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            school: components["schemas"]["RequirementSchool"];
+                            /** @description ba / ma → documents in order */
+                            lists: {
+                                [key: string]: components["schemas"]["RequirementDoc"][];
+                            };
+                            sections: components["schemas"]["RequirementSection"][];
+                        };
+                    };
+                };
+                /** @description no_school, or no_list (no list for that programme) */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/test/records": {
         parameters: {
             query?: never;
@@ -9024,6 +9333,87 @@ export interface components {
             readonly?: boolean;
             items?: components["schemas"]["CrmOption"][];
             iblockId?: number;
+        };
+        RequirementSchool: {
+            slug: string;
+            name: string;
+            nameKo: string | null;
+        };
+        RequirementSection: {
+            /** @enum {string} */
+            key: "mn" | "mn_plus" | "kr" | "kr_extra" | "kr_after_interview" | "kr_after_admission";
+            label: string;
+        };
+        RequirementLine: {
+            /** @description Эх хувь, Хуулбар, Файлаар … */
+            form: string;
+            /** @description what to do */
+            how: string;
+            /** @description where to get it */
+            where: string;
+        };
+        RequirementStatus: {
+            status: string;
+            note: string;
+            by: string;
+            at: string;
+        };
+        RequirementDoc: {
+            code: string;
+            position: number;
+            /** @enum {string} */
+            section: "mn" | "mn_plus" | "kr" | "kr_extra" | "kr_after_interview" | "kr_after_admission";
+            /**
+             * @description note: a warning (АНХААРАХ НЬ) shown between documents
+             * @enum {string}
+             */
+            kind: "document" | "note";
+            /** @description the № as the sheet writes it; several documents can share one */
+            number: string;
+            title: string;
+            /** @description only for some students (… тохиолдолд) */
+            conditional: boolean;
+            lines: components["schemas"]["RequirementLine"][];
+            parts: {
+                code: string;
+                title: string;
+                lines: components["schemas"]["RequirementLine"][];
+                status?: components["schemas"]["RequirementStatus"];
+            }[];
+            status?: components["schemas"]["RequirementStatus"];
+        };
+        ItemRequirements: {
+            item: {
+                entityTypeId: number;
+                id: number;
+                categoryId?: unknown;
+                /**
+                 * @description the item's pipeline: MN (33) or KR (27)
+                 * @enum {string}
+                 */
+                part: "MN" | "KR" | "";
+            };
+            bitrixSchool: string;
+            bitrixProgram: string;
+            school: components["schemas"]["RequirementSchool"] | null;
+            /** @enum {string} */
+            schoolFrom?: "bitrix" | "chosen";
+            candidates: components["schemas"]["RequirementSchool"][];
+            /** @enum {string|null} */
+            degree: "ba" | "ma" | null;
+            /** @enum {string} */
+            degreeFrom?: "bitrix" | "chosen";
+            /** @description the programmes this university has lists for */
+            degrees: string[];
+            documents: components["schemas"]["RequirementDoc"][];
+            summary: null | {
+                documents: number;
+                /** @description status → documents (required = nothing yet) */
+                byStatus: {
+                    [key: string]: number;
+                };
+            };
+            sections: components["schemas"]["RequirementSection"][];
         };
         CrmOption: {
             id: string;
