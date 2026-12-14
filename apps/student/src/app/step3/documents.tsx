@@ -9,6 +9,8 @@ import { DocumentBoxBody } from '@/features/documents/DocumentBoxBody';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { pickAndAttach, resolveDocState } from '@/features/step3/upload';
 import { goBack } from '@/features/navigation';
+import { useSchoolChoices, useSchoolChoicesOnFocus } from '@/features/schoolChoices/store';
+import { ChosenSchoolDocuments } from '@/features/universities/documents';
 import { useSession } from '@/state/session';
 import { seedDocs, useStep3, type DocState } from '@/state/step3';
 import { palette, radius } from '@/theme';
@@ -29,12 +31,20 @@ export default function DocumentsScreen() {
   const box = useDocumentBox((s) => s.data);
   const sending = useDocumentBox((s) => Object.keys(s.sending).length > 0);
   useDocumentBoxOnFocus(user);
+  useSchoolChoicesOnFocus(user);
+  const choices = useSchoolChoices((s) => s.choices);
 
   useEffect(() => {
     if (user) start(user);
   }, [user, start]);
 
   if (!user) return null;
+
+  // What each university the student chose asks for, in their order of preference (declined ones left out); before
+  // the list exists, the programme chosen in step 2.
+  const listed = choices.filter((c) => c.status !== 'declined' && c.pageId).map((c) => c.pageId!);
+  const fallback = user.choice?.kind === 'program' ? [user.choice.universityId] : [];
+  const choicePages = [...new Set(listed.length > 0 ? listed : fallback)];
 
   const { title, docs: list } = documentList(user);
   const local = started ? storeDocs : seedDocs(user);
@@ -99,6 +109,10 @@ export default function DocumentsScreen() {
           </Card>
         </>
       )}
+
+      {choicePages.map((pageId) => (
+        <ChosenSchoolDocuments key={pageId} pageId={pageId} />
+      ))}
 
       <View style={styles.note}>
         <Icon icon={Lock} size={18} color="textMuted" />

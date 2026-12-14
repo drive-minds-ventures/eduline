@@ -625,6 +625,36 @@ components:
                     title: { type: string, description: may hold a line break, a heading over its explanation }
                     conditional: { type: boolean, description: needed only in some cases (the title says which) }
                     parts: { type: array, items: { type: string }, description: the papers a bundled document is made of }
+    SchoolChoice:
+      type: object
+      description: >-
+        A university the student picked in the app. Only in Eduline's database until the consultant approves it; then
+        it is written into one of the deal's five school slots in Bitrix24 (slot).
+      required: [id, rank, pageId, programIndex, programName, school, status, declineReason, decidedBy, decidedAt, slot]
+      properties:
+        id: { type: string, format: uuid }
+        rank: { type: integer, minimum: 1, maximum: 5, description: the student's order of preference }
+        pageId: { type: string, nullable: true, description: "the app's university page, e.g. u-korea-university (null once the page is removed)" }
+        programIndex: { type: integer, nullable: true, description: "the programme's index in the page's programs; null = the university only" }
+        programName: { type: string, nullable: true, description: the programme's name when it was chosen (written as the slot's major) }
+        school:
+          type: object
+          required: [slug, name, nameKo]
+          properties:
+            slug: { type: string }
+            name: { type: string }
+            nameKo: { type: string, nullable: true }
+        status: { type: string, enum: [pending, approved, declined] }
+        declineReason: { type: string, nullable: true }
+        decidedBy: { type: string, nullable: true, description: the consultant's name }
+        decidedAt: { type: string, format: date-time, nullable: true }
+        slot: { type: integer, nullable: true, minimum: 1, maximum: 5, description: the deal's school slot an approved choice was written into }
+    SchoolChoices:
+      type: object
+      required: [max, choices]
+      properties:
+        max: { type: integer, description: how many the student may choose (5) }
+        choices: { type: array, items: { $ref: '#/components/schemas/SchoolChoice' } }
     CrmOption:
       type: object
       required: [id, value]
@@ -1644,6 +1674,43 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDocuments' } } }
         '400': { description: neither page nor name and degree, or a bad degree }
         '404': { description: "not_found: no such page; no_list: no list for this university and programme yet" }
+  /v1/school-choices:
+    get:
+      summary: The universities the student chose, in their order of preference, with the consultant's decision on each
+      tags: [schools]
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolChoices' } } } }
+        '403': { description: not a student }
+    put:
+      summary: Replace the student's list (at most 5, in order of preference)
+      description: >-
+        Each entry is a choice already in the list ({id}, which keeps its status) or a university page with an optional
+        programme ({pageId, programIndex}), which waits for the consultant. Choices left out are removed, except
+        approved ones: they are on the deal in Bitrix24, and only the consultant changes them (409 approved_kept).
+        Nothing here is written to Bitrix24.
+      tags: [schools]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [choices]
+              properties:
+                choices:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      pageId: { type: string }
+                      programIndex: { type: integer, nullable: true }
+      responses:
+        '200': { description: The new list, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolChoices' } } } }
+        '400': { description: "too_many, duplicate, unknown_choice, unknown_page (or a hidden school), unknown_program" }
+        '403': { description: not a student }
+        '409': { description: "approved_kept: an approved choice was left out" }
   /v1/feed:
     get:
       summary: Blog/news/KT feed filtered by group and contract status
@@ -2350,6 +2417,93 @@ paths:
                         sizeBytes: { type: [integer, 'null'] }
                         uploadedAt: { type: [string, 'null'], format: date-time }
         '403': { description: forbidden }
+  /admin/v1/crm/record/{et}/{id}/school-choices:
+    get:
+      summary: The universities the record's student chose in the app, and the deal's five school slots
+      description: >-
+        blocked says why the person can't approve choices here right now: no_deal (not a C7/C9 deal or one of its
+        items), read_only, contract_started (the deal is at 4.1 Гэрээ байгуулах or later, where robots 349/413 make
+        the contract from the slots), writes_off; empty when they can. Declining needs only the right to edit the card.
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Choices and slots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inApp, max, choices, slots, blocked]
+                properties:
+                  inApp: { type: boolean, description: an app account is linked to the record's student }
+                  max: { type: integer }
+                  choices: { type: array, items: { $ref: '#/components/schemas/SchoolChoice' } }
+                  slots:
+                    type: array
+                    items:
+                      type: object
+                      required: [n, school, major]
+                      properties:
+                        n: { type: integer }
+                        school: { type: string, description: empty when the slot is free }
+                        major: { type: string }
+                  blocked: { type: string, enum: ['', no_deal, read_only, contract_started, writes_off] }
+        '403': { description: forbidden }
+  /admin/v1/crm/record/{et}/{id}/school-choices/{choiceID}/approve:
+    post:
+      summary: Approve a student's choice and write it into the deal's school slots
+      description: >-
+        Into the slot that already holds the university (with no other programme), else the first free one (slot 2's
+        "Сургууль сонгоогүй" counts as free). The university is the slot list's entry for it, or Бусад with its name in
+        the slot's name field; the programme goes into the slot's major when that is empty. Logged, noted on the deal's
+        timeline, and the student is told.
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: choiceID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, slot, choices]
+                properties:
+                  ok: { type: boolean }
+                  slot: { type: integer }
+                  choices: { type: array, items: { $ref: '#/components/schemas/SchoolChoice' } }
+        '403': { description: forbidden }
+        '404': { description: not this student's choice }
+        '409': { description: "already_approved, no_deal, contract_started, slots_full, not_in_list" }
+        '503': { description: writes_off }
+  /admin/v1/crm/record/{et}/{id}/school-choices/{choiceID}/decline:
+    post:
+      summary: Decline a student's choice (stays in Eduline's database with the reason; the student is told)
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: choiceID, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 1000 } } } } }
+      responses:
+        '200':
+          description: Declined
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, choices]
+                properties:
+                  ok: { type: boolean }
+                  choices: { type: array, items: { $ref: '#/components/schemas/SchoolChoice' } }
+        '403': { description: forbidden }
+        '404': { description: not this student's choice }
+        '409': { description: already_approved }
   /admin/v1/crm/record/{et}/{id}/documents/{docID}/file:
     get:
       summary: A link to one of the student's files that works for 5 minutes. Every opening is logged

@@ -9,7 +9,8 @@ import { useChatSocket } from '../useChatSocket';
 import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
-import { Avatar, Badge, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
+import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
+import type { SchoolChoice } from '@eduline/api';
 import type { AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, Page } from '../../shared/appapi';
 
 export type AccessInfo = AppAccess & { configured: boolean; demo: boolean };
@@ -237,6 +238,7 @@ export function AppPanel({ et, id, inline = false }: { et: number; id: number; i
         <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
         <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}</span>
       </div>}
+      {!inline && <StudentSchoolChoices et={et} id={id} />}
       {!inline && <StudentDocuments et={et} id={id} />}
       <div className="app-panel-chat">
         <div className="app-chat-label"><span className="form-label">{a.chatTitle}</span>{live && <Badge tone="success">{a.chatLive}</Badge>}</div>
@@ -290,6 +292,89 @@ function StudentDocuments({ et, id }: { et: number; id: number }) {
           </ul>
           <p className="muted small">{a.docsHint}</p>
         </>
+      )}
+    </div>
+  );
+}
+
+interface CardChoices {
+  inApp: boolean; max: number; choices: SchoolChoice[]; slots: { n: number; school: string; major: string }[];
+  blocked: '' | 'no_deal' | 'read_only' | 'contract_started' | 'writes_off';
+}
+
+const CHOICE_TONE: Record<SchoolChoice['status'], 'warning' | 'success' | 'danger'> = { pending: 'warning', approved: 'success', declined: 'danger' };
+
+/** The universities the student chose in the app (up to five). Approving writes one into a free school slot of the
+ *  deal in Bitrix24 (the API picks the slot); declining keeps it in the app with the reason, which the student sees. */
+function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
+  const a = useAppT().choices;
+  const toast = useToast();
+  const qc = useQueryClient();
+  const key = ['app', 'choices', et, id];
+  const q = useQuery({ queryKey: key, staleTime: 30_000, queryFn: () => api.get<CardChoices>(`/api/record/${et}/${id}/school-choices`) });
+  const [declining, setDeclining] = useState<string>();
+  const [reason, setReason] = useState('');
+  const done = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['record', et, id] }); };
+  const approve = useMutation({
+    mutationFn: (c: SchoolChoice) => api.post<{ slot: number }>(`/api/record/${et}/${id}/school-choices/${c.id}/approve`),
+    onSuccess: (r) => { toast(a.approved(r.slot), 'ok'); done(); },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  const decline = useMutation({
+    mutationFn: (c: SchoolChoice) => api.post(`/api/record/${et}/${id}/school-choices/${c.id}/decline`, { reason }),
+    onSuccess: () => { toast(a.declined, 'ok'); setDeclining(undefined); setReason(''); done(); },
+    onError: (e) => toast((e as Error).message, 'error'),
+  });
+  if (q.isLoading) return <Skeleton lines={2} />;
+  if (q.error) return <AppError error={q.error} onRetry={() => q.refetch()} />;
+  const d = q.data!;
+  const busy = approve.isPending || decline.isPending;
+  return (
+    <div className="app-panel-docs">
+      <div className="form-label">{a.title} · {d.choices.length}/{d.max}</div>
+      {!d.choices.length ? <p className="muted small">{a.none}</p> : (
+        <>
+          {d.blocked && d.choices.some((c) => c.status === 'pending') && <Callout tone="warning">{a.blocked[d.blocked]}</Callout>}
+          <ul className="doc-list choice-list">
+            {d.choices.map((c) => (
+              <li key={c.id}>
+                <span className="choice-rank">{c.rank}</span>
+                <span className="doc-name">
+                  <b>{c.school.name}</b>
+                  <small className="muted">{c.programName || a.noProgram}{c.slot ? ` · ${a.slot(c.slot)}` : ''}{c.decidedBy ? ` · ${c.decidedBy}` : ''}</small>
+                  {c.status === 'declined' && c.declineReason && <small className="muted">{c.declineReason}</small>}
+                  {declining === c.id && (
+                    <span className="choice-decline">
+                      <input className="input" value={reason} maxLength={1000} placeholder={a.reasonPh} onChange={(e) => setReason(e.target.value)} autoFocus />
+                      <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => decline.mutate(c)}>{a.confirmDecline}</button>
+                      <button className="btn btn-sm" onClick={() => { setDeclining(undefined); setReason(''); }}><X size={14} /></button>
+                    </span>
+                  )}
+                </span>
+                <Badge tone={CHOICE_TONE[c.status]}>{a.status[c.status]}</Badge>
+                {c.status !== 'approved' && declining !== c.id && (
+                  <>
+                    {d.blocked !== 'read_only' && c.status !== 'declined' && (
+                      <button className="btn btn-sm" disabled={busy} onClick={() => setDeclining(c.id)}>{a.decline}</button>
+                    )}
+                    {!d.blocked && (
+                      <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => approve.mutate(c)}>{a.approve}</button>
+                    )}
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">{a.hint}</p>
+        </>
+      )}
+      {d.slots.length > 0 && (
+        <details className="choice-slots">
+          <summary className="muted small">{a.slotsTitle}</summary>
+          <ol>
+            {d.slots.map((s) => <li key={s.n}>{s.school ? <>{s.school}{s.major ? <span className="muted"> · {s.major}</span> : null}</> : <span className="muted">{a.free}</span>}</li>)}
+          </ol>
+        </details>
       )}
     </div>
   );

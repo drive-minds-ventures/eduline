@@ -69,6 +69,21 @@ const mn = {
   chatRemoveFile: 'Хавсралт хасах',
   chatAttachmentError: '10 МБ хүртэлх PDF эсвэл зураг сонгоно уу.',
   chatKeyboardHint: 'Enter илгээх · Shift + Enter шинэ мөр',
+  choices: {
+    title: 'Аппаас сонгосон сургуулиуд', none: 'Сурагч аппаас сургууль сонгоогүй байна.',
+    hint: 'Зөвшөөрвөл сургууль (хөтөлбөр нь мэргэжил болж) хэлцлийн чөлөөтэй сургуулийн талбарт бичигдэнэ. Татгалзвал зөвхөн апп-д үлдэнэ.',
+    status: { pending: 'Хүлээгдэж буй', approved: 'Зөвшөөрсөн', declined: 'Татгалзсан' } as Record<string, string>,
+    approve: 'Зөвшөөрөх', decline: 'Татгалзах', reasonPh: 'Шалтгаан (сурагчид харагдана)', confirmDecline: 'Татгалзах',
+    approved: (n: number) => `${n} дэх сургуулийн талбарт бичлээ`, declined: 'Татгалзлаа', slot: (n: number) => `${n} дэх сургууль`,
+    noProgram: 'Хөтөлбөр сонгоогүй', rank: (n: number) => `${n}-р сонголт`,
+    slotsTitle: 'Хэлцлийн сургуулийн талбарууд', free: 'Чөлөөтэй',
+    blocked: {
+      no_deal: 'Энэ карт Үндсэн ангийн (C7, C9) хэлцэл биш тул сургууль бичих боломжгүй.',
+      read_only: 'Та энэ картыг засах эрхгүй.',
+      contract_started: 'Хэлцэл 4.1 Гэрээ байгуулах шатанд эсвэл түүнээс хойш байна: гэрээ сургуулийн талбаруудаас хийгддэг тул энд бичихгүй. Сургуулиа хэлцэл дээр өөрчилнө үү.',
+      writes_off: 'Энэ сервер Bitrix24-т бичихгүй тохиргоотой.',
+    } as Record<string, string>,
+  },
   docsTitle: 'Илгээсэн бичиг баримт', noDocs: 'Сурагч аппаас бичиг баримт илгээгээгүй байна.', openDoc: 'Нээх', docsHint: 'Холбоос 5 минут ажиллана. Нээх бүрт бүртгэгдэнэ.',
   inApp: 'Аппад бүртгэлтэй', chatTitle: 'Аппын чат', noMessages: 'Одоогоор чат алга. Доор бичиж эхлүүлээрэй.', readOnlyChat: 'Та энэ сурагчид бичих эрхгүй.', unreadMsgs: (n: number) => `${n} уншаагүй мессеж`,
   // Desktop alerts for new student messages (useChatAlerts.ts)
@@ -185,6 +200,21 @@ const en: AppDict = {
   chatRemoveFile: 'Remove attachment',
   chatAttachmentError: 'Choose a PDF or image up to 10 MB.',
   chatKeyboardHint: 'Enter to send · Shift + Enter for a new line',
+  choices: {
+    title: 'Schools chosen in the app', none: 'The student hasn’t chosen any schools in the app.',
+    hint: 'Approving writes the school (and the programme, as the major) into a free school slot on the deal. Declining keeps it in the app only.',
+    status: { pending: 'Waiting', approved: 'Approved', declined: 'Declined' },
+    approve: 'Approve', decline: 'Decline', reasonPh: 'Reason (the student sees it)', confirmDecline: 'Decline',
+    approved: (n: number) => `Written to school slot ${n}`, declined: 'Declined', slot: (n: number) => `School ${n}`,
+    noProgram: 'No programme chosen', rank: (n: number) => `Choice ${n}`,
+    slotsTitle: 'The deal’s school slots', free: 'Free',
+    blocked: {
+      no_deal: 'This card is not a degree (C7, C9) deal, so schools can’t be written to it.',
+      read_only: 'You can’t change this card.',
+      contract_started: 'The deal is at 4.1 Гэрээ байгуулах or later: the contract is made from the school slots, so nothing is written from here. Change the schools on the deal.',
+      writes_off: 'This server doesn’t write to Bitrix24.',
+    },
+  },
   docsTitle: 'Documents sent', noDocs: 'The student hasn’t sent any documents from the app.', openDoc: 'Open', docsHint: 'Each link works for 5 minutes. Every opening is logged.',
   inApp: 'Uses the app', chatTitle: 'App chat', noMessages: 'No messages yet. Write below to start.', readOnlyChat: 'You can’t write to this student.', unreadMsgs: (n: number) => `${n} unread message${n === 1 ? '' : 's'}`,
   alerts: {

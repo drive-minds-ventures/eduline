@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, ArrowRight, FileText, MessageSquare, Search, Share2 } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, FileText, Search, Share2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { findUniversity } from '@/data/universityData';
 import { openSoon } from '@/features/home/navigation';
 import { goBack } from '@/features/navigation';
 import { SaveButton } from '@/features/saved/SaveButton';
+import { ChooseButton } from '@/features/schoolChoices/ChooseButton';
 import { goToUniversity, ProgramRow, StatusTag, UniBanner, UniLogo } from '@/features/universities/components';
 import { DormList, LanguageGlance, MapLinks, OverviewGroups, Rounds, ScholarshipList, TuitionList } from '@/features/universities/detailSections';
 import { documentCount, SchoolDocumentList, useSchoolDocuments } from '@/features/universities/documents';
@@ -41,7 +42,7 @@ export default function UniversityScreen() {
   const user = useSession((s) => s.user);
   const { data: uni, isLoading: uniLoading, error: listError } = useUniversity(id);
   const { data: detail, isLoading: detailLoading, error: detailError } = useUniversityDetail(id);
-  const documents = useSchoolDocuments(uni);
+  const documents = useSchoolDocuments(uni?.id);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'overview');
   const [query, setQuery] = useState('');
   const [track, setTrack] = useState<TrackFilter>('all');
@@ -88,15 +89,7 @@ export default function UniversityScreen() {
       padding="none"
       safeTop={false}
       gap={14}
-      contentStyle={{ paddingTop: 0 }}
-      footer={
-        <View style={styles.footer}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Зөвлөхөөс асуух" onPress={() => openSoon('Зөвлөхтэй чат')} style={styles.chatBtn}>
-            <Icon icon={MessageSquare} size={22} color="primary" />
-          </Pressable>
-          <Button label={tab === 'programs' ? 'Жагсаалтаас хөтөлбөрөө сонгоно уу' : 'Хөтөлбөр сонгох'} flex disabled={tab === 'programs'} onPress={() => setTab('programs')} />
-        </View>
-      }>
+      contentStyle={{ paddingTop: 0 }}>
       <UniBanner university={uni} height={170 + insets.top}>
         <View style={[styles.coverBar, { top: insets.top + 12 }]}>
           <IconButton icon={ArrowLeft} variant="plain" accessibilityLabel="Буцах" onPress={() => goBack('/choose')} />
@@ -122,6 +115,9 @@ export default function UniversityScreen() {
           {uni.womenOnly && <Tag label="Зөвхөн эмэгтэй" tone="purple" size="sm" />}
         </View>
         <MapLinks university={uni} />
+        <View style={{ marginTop: 12 }}>
+          <ChooseButton pick={{ pageId: uni.id, programIndex: null }} label="Энэ сургуулийг сонгох" size="md" />
+        </View>
       </View>
 
       <View style={[styles.pad, styles.grid]}>
@@ -232,15 +228,5 @@ const styles = StyleSheet.create({
   grid: { gap: 8 },
   gridRow: { flexDirection: 'row', gap: 8 },
   related: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: palette.lineStrong, borderRadius: radius.xl, paddingHorizontal: 14, height: 44 },
-  footer: { flexDirection: 'row', gap: 12 },
-  chatBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.xl,
-    borderWidth: 1.5,
-    borderColor: palette.lineStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   visa: { backgroundColor: palette.eggshell, borderRadius: radius.xl, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', gap: 10, alignItems: 'center' },
 });

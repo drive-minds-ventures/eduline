@@ -171,7 +171,7 @@ The Pipelines column lists the deal pipelines whose card shows the field (— me
 | `UF_CRM_1785654583` | Элсэлтийн он | list | C5, C7, C9 | Show | List 47 |
 | `UF_CRM_1785654620` | Элсэлтийн улирал | list | C5, C7, C9 | Show | List 49 |
 | `UF_CRM_1788675680` | Элсэн орох хэлний сонголт | list (multi) | C7, C9 | Show | List 63 |
-| `UF_CRM_1785406192` | Сонгосон сургууль | list | C7, C9 | Show | Slot 1, list 37. Agreed with the consultant |
+| `UF_CRM_1785406192` | Сонгосон сургууль | list | C7, C9 | Show | Slot 1, list 37. Agreed with the consultant (see the note below the table) |
 | `UF_CRM_1785639619` | 2 дахь сургууль сонгох | list | C7, C9 | Show | Slot 2, list 39. 987 = Сургууль сонгоогүй (none) |
 | `UF_CRM_1785639651` | 3 дахь сургууль сонгох | list | C7, C9 | Show | Slot 3, list 41 |
 | `UF_CRM_1785639689` | 4 дэх сургууль сонгох | list | — | Show | Slot 4, list 43 |
@@ -185,6 +185,13 @@ The Pipelines column lists the deal pipelines whose card shows the field (— me
 | `UF_CRM_1795352324` … `UF_CRM_1795352431` | 1–5 дахь сургуулийн элсэх хэл | list | C7, C9 | Show | Admission language per slot, list 63: …2324, …2351, …2374, …2400, …2431 |
 | `UF_CRM_1795359989` | Гэрээний сургуулиуд | string | — | Robot | Built at C7 and C9 stage 4.1 from the five slots, with Бусад names. Use it as the display text |
 | `UF_CRM_1789384615498` | 1 дэхь сургуулийн мэргэжил (ашиглалтаас гарах) | string | C7 | Retiring | |
+
+> **App school choices (2026-12-14).** The student picks up to five universities in the app; they are kept in
+> Eduline's database (`app.student_school_choices`), never written by the student. When the consultant approves one
+> on the student's card in the dashboard, the API writes it into the deal's first free slot (school, the programme
+> as the slot's major, or Бусад + the name field), as that staff member. Only before 4.1 Гэрээ байгуулах: robots
+> 349/413 build the contract from the slots there, and 355/415 create the university items at WON. See
+> `backend/internal/modules/crm/school_choices.go`.
 
 ### Language programme (C5)
 
