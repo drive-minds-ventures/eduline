@@ -10,8 +10,10 @@ import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { usePortal, stageColor, daysSince, pipelineShort, type Me, type Row } from '../lib';
 import { Card, EmptyState, ErrorBox, PageHeader, Segmented, Skeleton } from '../components/ui';
-import { WorkList, WorkRow, NextAction, QuickFill } from '../components/WorkList';
-import { JourneyTabs } from '../components/Phase';
+import { WorkList, WorkRow, NextAction, QuickFill, studentKey } from '../components/WorkList';
+import { UniversityFilter } from '../components/UniversityFilter';
+import { universityColumns, universityOptions, useUniversityOf } from '../university';
+import { JourneyTabs, PhaseTag } from '../components/Phase';
 import { teamFlow, type Phase } from '../../shared/flows';
 import { pipelineOf, requiredAt, type Portal } from '../../shared/portal';
 import { isManager } from '../../shared/perms';
@@ -32,15 +34,22 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
   const phase = (useParams().phase === 'spa' ? 'spa' : 'deal') as Phase;
   const [params, setParams] = useSearchParams();
   const stage = params.get('stage') || '';
+  const uni = params.get('uni') || '';
   const flow = teamFlow(team);
   const manager = isManager(me.persona);
   const [who, setWho] = useState<'all' | 'mine'>('all');
   const et = phase === 'deal' ? 2 : flow.spa?.entityTypeId;
   const cats = phase === 'deal' ? flow.dealCats : flow.spa?.categoryIds || [];
-  const columns = useMemo(() => (et ? requiredCodes(portal, et, cats) : []), [portal, et, cats.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The school fields first, so the list's 80-column limit never drops them
+  const uniCols = phase === 'spa' ? universityColumns(et) : [];
+  const columns = useMemo(() => (et ? [...new Set([...uniCols, ...requiredCodes(portal, et, cats)])].slice(0, 80) : []), [portal, et, cats.join(','), uniCols.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const query = qs({ team: team.id, entityTypeId: et, categoryIds: cats.join(','), columns: columns.join(','), mine: manager && who === 'mine' ? 1 : undefined });
   const q = useQuery({ queryKey: ['records', query], enabled: !!et && !!portal, queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: 120_000 });
-  const rows = q.data?.rows || [];
+  const all = q.data?.rows || [];
+  const { universityOf } = useUniversityOf(portal);
+  const unis = useMemo(() => (uniCols.length ? universityOptions(all, universityOf, studentKey) : []), [all, universityOf, uniCols.length]);
+  // Picking a university narrows the stage counts and the list alike
+  const rows = useMemo(() => (uni ? all.filter((r) => universityOf(r)?.key === uni) : all), [all, uni, universityOf]);
 
   const byStage = useMemo(() => {
     const m = new Map<string, { n: number; stale: number }>();
@@ -53,15 +62,18 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
   }, [rows]);
   const list = useMemo(() => [...rows].filter((r) => !stage || r.stageId === stage).sort((a, b) => daysSince(b.movedTime) - daysSince(a.movedTime)), [rows, stage]);
   const pick = (id: string) => { if (id && id !== stage) params.set('stage', id); else params.delete('stage'); setParams(params, { replace: true }); };
+  const pickUni = (key: string) => { if (key) params.set('uni', key); else params.delete('uni'); setParams(params, { replace: true }); };
+  const uniName = unis.find((u) => u.key === uni)?.name;
   const stageName = stage && portal ? nice(portal.pipelines.flatMap((p) => p.stages).find((s) => s.id === stage)?.name || '') : '';
 
   if (!et) return <div className="page"><EmptyState title={t.nothingHere} /></div>;
   return (
     <div className="page">
-      <JourneyTabs current={phase} counts={{ [phase]: q.data ? rows.length : undefined }} to={(p) => `/flow/${p}`} />
+      <JourneyTabs current={phase} counts={{ [phase]: q.data ? all.length : undefined }} to={(p) => `/flow/${p}`} />
       <PageHeader eyebrow={t.phaseN(phase === 'deal' ? 1 : 2)} title={phase === 'deal' ? t.phaseDealLong : t.phaseSpaLong}
         subtitle={phase === 'deal' ? t.phaseDealHint : t.phaseSpaHint}
         actions={<>
+          {uniCols.length > 0 && <UniversityFilter options={unis} value={uni} onChange={pickUni} />}
           {manager ? <Segmented size="sm" value={who} onChange={setWho} options={[{ value: 'all', label: t.wholeTeam }, { value: 'mine', label: t.onlyMine }]} />
             : <span className="own-note" title={t.ownOnlyNote}><Lock size={13} /> {t.onlyMine}</span>}
           <Link className="btn btn-sm" to={stage ? `/sheet?stage=${encodeURIComponent(stage)}` : '/sheet'}><Table2 size={15} /> {t.openAsTable}</Link>
@@ -101,10 +113,18 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
         })}
       </div>
 
-      <Card title={stageName || t.allStages} count={list.length} flush
-        actions={stage && <button className="btn btn-ghost btn-sm" onClick={() => pick('')}>{t.allStages}</button>}>
+      <Card title={[stageName || t.allStages, uniName].filter(Boolean).join(' · ')} count={list.length} flush
+        actions={<>
+          {uni && <button className="btn btn-ghost btn-sm" onClick={() => pickUni('')}>{t.allUniversities}</button>}
+          {stage && <button className="btn btn-ghost btn-sm" onClick={() => pick('')}>{t.allStages}</button>}
+        </>}>
         {q.isLoading ? <Skeleton lines={5} height={56} /> : (
-          <WorkList rows={list} render={(r) => <WorkRow key={r.key} r={r} aside={<NextAction r={r} />} below={<QuickFill r={r} />} />}
+          <WorkList rows={list} render={(r) => {
+            // Each university is its own row, so say which one
+            const u = phase === 'spa' ? universityOf(r) : null;
+            const sub = u ? <><PhaseTag phase="spa" sub={pipelineShort(portal, r.entityTypeId, r.categoryId)} /><span className="wrow-uni">{u.name}</span></> : undefined;
+            return <WorkRow key={r.key} r={r} sub={sub} aside={<NextAction r={r} />} below={<QuickFill r={r} />} />;
+          }}
             empty={<EmptyState icon={<Sparkles size={22} />} title={t.noOneHere} />} />
         )}
       </Card>
