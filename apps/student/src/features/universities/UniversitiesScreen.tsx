@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { Info, Search, SlidersHorizontal, X } from 'lucide-react-native';
+import { ChevronRight, Info, ListChecks, Search, SlidersHorizontal, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useUniversities, useUniversitiesUpdated } from '@/data/hooks';
 import type { User } from '@/data/types';
 import { SavedHeaderButton } from '@/features/saved/SavedHeaderButton';
+import { MAX_CHOICES, useSchoolChoices, useSchoolChoicesOnFocus } from '@/features/schoolChoices/store';
 import { useUniversityUi } from '@/state/universities';
 import { palette, radius, screen } from '@/theme';
 import { Button, Chip, Icon, IconTile, Screen, SegmentedControl, Text, TextField } from '@/ui';
@@ -58,6 +59,8 @@ export function UniversitiesScreen({ user }: { user: User }) {
         </View>
         <SavedHeaderButton kinds={['university', 'program']} />
       </View>
+
+      <MySchoolsLink user={user} />
 
       <View style={styles.searchRow}>
         <View style={{ flex: 1 }}>
@@ -216,6 +219,14 @@ function Banner({ tint, fg, body, kicker, title, text }: { tint: string; fg: str
 }
 
 const styles = StyleSheet.create({
+  mySchools: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: radius.lg,
+    backgroundColor: palette.blueSoft,
+  },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   searchRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-end' },
   filterBtn: { width: 48, height: 48, borderRadius: radius.lg, backgroundColor: palette.navy, alignItems: 'center', justifyContent: 'center' },
@@ -233,3 +244,31 @@ const styles = StyleSheet.create({
   banner: { borderRadius: radius.card, padding: 14, flexDirection: 'row', gap: 12 },
   empty: { alignItems: 'center', gap: 8, paddingVertical: 32 },
 });
+
+/** "Миний сургуулиуд · 2/5": the universities the student chose, and how many more they may. */
+function MySchoolsLink({ user }: { user: User }) {
+  useSchoolChoicesOnFocus(user);
+  const choices = useSchoolChoices((s) => s.choices);
+  const approved = choices.filter((c) => c.status === 'approved').length;
+  return (
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => router.navigate('/my-schools')}
+      style={({ pressed }) => [styles.mySchools, pressed && { opacity: 0.8 }]}>
+      <Icon icon={ListChecks} size={20} color="primary" />
+      <View style={{ flex: 1 }}>
+        <Text variant="bodyBold">
+          Миний сургуулиуд · {choices.length}/{MAX_CHOICES}
+        </Text>
+        <Text variant="caption" color="textMuted">
+          {choices.length === 0
+            ? `${MAX_CHOICES} хүртэл сургууль сонгоно`
+            : approved > 0
+              ? `${approved} нь зөвлөхөөр зөвшөөрөгдсөн`
+              : 'Зөвлөх тань шалгаж байна'}
+        </Text>
+      </View>
+      <Icon icon={ChevronRight} size={18} color="textMuted" />
+    </Pressable>
+  );
+}

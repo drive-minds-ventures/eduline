@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Check, Clock, MessageSquare, TriangleAlert, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -6,6 +6,7 @@ import { useProgram, useUniFields, useUniversityDetail } from '@/data/hooks';
 import { openSoon } from '@/features/home/navigation';
 import { goBack } from '@/features/navigation';
 import { SaveButton } from '@/features/saved/SaveButton';
+import { ChooseButton } from '@/features/schoolChoices/ChooseButton';
 import { goToUniversity } from '@/features/universities/components';
 import { LanguageGlance, Rounds, ScholarshipList } from '@/features/universities/detailSections';
 import {
@@ -25,13 +26,12 @@ import {
 } from '@/features/universities/logic';
 import { useSession } from '@/state/session';
 import { palette, radius } from '@/theme';
-import { Button, Card, FactTile, Icon, IconButton, Screen, Tag, Text } from '@/ui';
+import { Card, FactTile, Icon, IconButton, Screen, Tag, Text } from '@/ui';
 
 /** M20 — Хөтөлбөрийн дэлгэрэнгүй */
 export default function ProgramScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const user = useSession((s) => s.user);
-  const choose = useSession((s) => s.choose);
   const { data: found, isLoading, error } = useProgram(id);
   const { data: detail } = useUniversityDetail(found?.university.id);
   const { data: fields } = useUniFields();
@@ -54,12 +54,6 @@ export default function ProgramScreen() {
   const { program: p, university: uni } = found;
   const field = p.field ? fields[p.field] : undefined;
   const { nextDeadline } = admission(uni);
-  const chosen = user.choice?.kind === 'program' && user.choice.programId === p.id;
-  const onChoose = () => {
-    choose({ kind: 'program', universityId: uni.id, programId: p.id });
-    router.dismissAll();
-    router.navigate('/journey');
-  };
 
   const facts: [string, string | undefined][] = [
     ['Факультет / салбар', p.college],
@@ -81,11 +75,7 @@ export default function ProgramScreen() {
           <Pressable accessibilityRole="button" accessibilityLabel="Зөвлөхөөс асуух" onPress={() => openSoon('Зөвлөхтэй чат')} style={styles.chatBtn}>
             <Icon icon={MessageSquare} size={22} color="primary" />
           </Pressable>
-          {chosen ? (
-            <Button label="Сонгосон · Үйл явц руу" variant="accent" iconLeft={Check} flex onPress={() => router.navigate('/journey')} />
-          ) : (
-            <Button label="Энэ хөтөлбөрийг сонгох" flex onPress={onChoose} />
-          )}
+          <ChooseButton pick={{ pageId: uni.id, programIndex: Number(p.id.split('~')[1]) }} label="Энэ хөтөлбөрийг сонгох" flex />
         </View>
       }>
       <View style={{ gap: 6 }}>

@@ -112,7 +112,7 @@ posts, push notifications, chat, schools, groups) through the other `/admin/v1` 
 
 Staff sign in with Bitrix24; outside production there is also an e-mail and password form (`dashboard@example.com` /
 `demo1234` with the demo seed, `SEED_DEMO=true`, Docker's default). For made-up students set `BITRIX_DEMO=1` in
-`backend/.env`. To work on the screens with hot reload: `docker compose up --build admin` (http://localhost:8082/admin),
+`backend/.env` (`make run`), or in Docker `BITRIX_DEMO=1 docker compose up -d --force-recreate backend`. To work on the screens with hot reload: `docker compose up --build admin` (http://localhost:8082/admin),
 or without Docker `cd backend && make run`, then `cd apps/admin && npm install && npm run dev`.
 
 Which API routes it uses: [`apps/admin/docs/app-backend-api.md`](./apps/admin/docs/app-backend-api.md).

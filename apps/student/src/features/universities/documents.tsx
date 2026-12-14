@@ -2,7 +2,7 @@ import type { SchoolDocuments } from '@eduline/api';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import type { University } from '@/data/types';
+import { findUniversity, useUniversityDataVersion } from '@/data/universityData';
 import { api, ApiError } from '@/lib/api';
 import { palette } from '@/theme';
 import { Card, Collapsible, Tag, Text } from '@/ui';
@@ -18,8 +18,9 @@ export type SchoolDocumentsState =
   | { status: 'error' }
   | { status: 'ready'; data: SchoolDocuments };
 
-export function useSchoolDocuments(u: University | null | undefined): SchoolDocumentsState {
-  const path = u ? `/v1/school-documents?${new URLSearchParams({ page: u.id }).toString()}` : null;
+/** pageId: a university page's id (University.id, or a program choice's universityId). */
+export function useSchoolDocuments(pageId: string | null | undefined): SchoolDocumentsState {
+  const path = pageId ? `/v1/school-documents?${new URLSearchParams({ page: pageId }).toString()}` : null;
   const [entry, setEntry] = useState<{ path: string; state: SchoolDocumentsState } | null>(null);
 
   useEffect(() => {
@@ -61,24 +62,56 @@ export function SchoolDocumentList({ state }: { state: SchoolDocumentsState }) {
       </Text>
     );
   }
-  const { sections } = state.data;
   return (
     <>
       <Text variant="caption" color="textMuted">
         Энэ сургуульд өгөх бичиг баримт. Аль нь танд хамаатайг зөвлөх тань тодруулж өгнө.
       </Text>
       <Card padding={0} style={{ paddingHorizontal: 16 }}>
-        {sections.map((s, si) => (
-          <Collapsible key={s.key} title={`${s.label} · ${s.documents.length}`} initiallyOpen={si === 0} divider={si < sections.length - 1}>
-            <View style={{ gap: 12 }}>
-              {s.documents.map((d, di) => (
-                <DocumentRow key={`${s.key}-${di}`} index={di + 1} title={d.title} conditional={d.conditional} parts={d.parts} />
-              ))}
-            </View>
-          </Collapsible>
-        ))}
+        <Sections data={state.data} firstOpen />
       </Card>
     </>
+  );
+}
+
+function Sections({ data, firstOpen }: { data: SchoolDocuments; firstOpen: boolean }) {
+  const { sections } = data;
+  return sections.map((s, si) => (
+    <Collapsible key={s.key} title={`${s.label} · ${s.documents.length}`} initiallyOpen={firstOpen && si === 0} divider={si < sections.length - 1}>
+      <View style={{ gap: 12 }}>
+        {s.documents.map((d, di) => (
+          <DocumentRow key={`${s.key}-${di}`} index={di + 1} title={d.title} conditional={d.conditional} parts={d.parts} />
+        ))}
+      </View>
+    </Collapsible>
+  ));
+}
+
+/**
+ * On the Documents step (M28): what the university the student chose in step 2 asks for, from the same list as its
+ * page's Бичиг баримт tab. A reference only: files go to the advisor through the checklist above it. Nothing shows
+ * while it loads or when the university has no list yet.
+ */
+export function ChosenSchoolDocuments({ pageId }: { pageId: string }) {
+  useUniversityDataVersion(); // the heading names the university once the list is read
+  const state = useSchoolDocuments(pageId);
+  if (state.status !== 'ready') return null;
+  const name = findUniversity(pageId)?.name ?? state.data.school.name;
+  return (
+    <Card padding={0} style={{ paddingHorizontal: 16 }}>
+      <View style={styles.head}>
+        <Text variant="caption" color="textMuted">
+          Таны сонгосон сургууль
+        </Text>
+        <Text variant="bodyBold">
+          {name}: {documentCount(state.data)} бичиг баримт
+        </Text>
+        <Text variant="caption" color="textMuted">
+          Аль нь танд хамаатайг зөвлөх тань тодруулж өгнө.
+        </Text>
+      </View>
+      <Sections data={state.data} firstOpen={false} />
+    </Card>
   );
 }
 
@@ -115,4 +148,5 @@ function DocumentRow({ index, title, conditional, parts }: { index: number; titl
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: palette.divider },
   num: { width: 22, paddingTop: 1 },
+  head: { gap: 2, paddingTop: 14, paddingBottom: 4, borderBottomWidth: 1, borderBottomColor: palette.divider },
 });

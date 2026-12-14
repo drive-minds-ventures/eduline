@@ -21,16 +21,22 @@ type Module struct {
 	cache  *ttlCache
 	lists  *listCache
 	chat   Chat
+	notify Notifier
 }
 
 func New(d *deps.Deps) *Module {
 	return &Module{d: d, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache()}
 }
 
-// Routes: none for students; the dashboard is staff only.
-// Routes (signed-in students): the document list on a university's page.
+// Routes (signed-in students): the document list on a university's page, and the universities the student
+// chose (school_choices.go).
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/school-documents", httpx.H(m.studentSchoolDocuments))
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireKind(auth.KindStudent))
+		r.Get("/school-choices", httpx.H(m.studentSchoolChoices))
+		r.Put("/school-choices", httpx.H(m.putStudentSchoolChoices))
+	})
 }
 
 // AdminRoutes: every change needs a staff role that may write (viewers only read, as everywhere under /admin/v1).
@@ -49,6 +55,9 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/record/{et}/{id}/stage", httpx.H(m.moveStage))
 		r.With(write).Post("/record/{et}/{id}/note", httpx.H(m.note))
 		r.Get("/record/{et}/{id}/documents", httpx.H(m.documents))
+		r.Get("/record/{et}/{id}/school-choices", httpx.H(m.recordSchoolChoices))
+		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/approve", httpx.H(m.approveSchoolChoice))
+		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/decline", httpx.H(m.declineSchoolChoice))
 		r.Get("/record/{et}/{id}/documents/{docID}/file", httpx.H(m.documentFile))
 		r.With(write).Post("/bitrix/disconnect", httpx.H(m.disconnect))
 		r.Get("/app/access", httpx.H(m.appAccess))

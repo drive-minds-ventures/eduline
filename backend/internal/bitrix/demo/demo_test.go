@@ -141,6 +141,20 @@ func TestMethodsThroughTheClient(t *testing.T) {
 		!slices.Contains(dup.Contact, toInt(contact["ID"])) {
 		t.Fatalf("findbycomm %s: %v %v", phone, err, dup)
 	}
+	// An e-mail with digits in it is matched as written, not by its digits.
+	var mailContact map[string]any
+	for _, cid := range sortedIDs(p.contacts) {
+		if l, ok := p.contacts[cid]["EMAIL"].([]any); ok && len(l) > 0 {
+			mailContact = p.contacts[cid]
+			break
+		}
+	}
+	mail := jsStr(mailContact["EMAIL"].([]any)[0].(map[string]any)["VALUE"])
+	dup.Contact = nil
+	if err := c.Call(ctx, "crm.duplicate.findbycomm", map[string]any{"entity_type": "CONTACT", "type": "EMAIL", "values": []string{strings.ToUpper(mail)}}, &dup); err != nil ||
+		!slices.Contains(dup.Contact, toInt(mailContact["ID"])) {
+		t.Fatalf("findbycomm %s: %v %v", mail, err, dup)
+	}
 	if err := c.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": 1}, nil); err == nil {
 		t.Fatal("missing item should fail")
 	}

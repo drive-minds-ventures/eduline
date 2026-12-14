@@ -72,5 +72,13 @@ var ConsultStage = map[int]string{
 	PipelineDegreeKR: "C9:PREPARATION",
 }
 
+// ContractStage is the degree pipelines' "4.1 Гэрээ байгуулах" stage: robots 349 (C7) and 413 (C9) price the
+// contract and write it from the deal's five school slots there, so the app's school choices are written to the
+// slots only before it (crm/school_choices.go).
+var ContractStage = map[int]string{
+	PipelineDegreeMN: "C7:PREPAYMENT_INVOICE",
+	PipelineDegreeKR: "C9:EXECUTING",
+}
+
 // Consultant user field on deals (Хариуцсан зөвлөх); falls back to ASSIGNED_BY_ID.
 const FieldDealConsultant = "UF_CRM_1785660288"

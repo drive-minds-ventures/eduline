@@ -575,8 +575,8 @@ func (p *Portal) findByComm(typ string, values []any) any {
 	want := make([]string, len(values))
 	for i, v := range values {
 		s := jsStr(v)
-		if d := nonDigit.ReplaceAllString(s, ""); d != "" {
-			want[i] = d
+		if d := nonDigit.ReplaceAllString(s, ""); typ == "PHONE" && d != "" {
+			want[i] = d // phones compare by their digits; e-mails (student24@example.com) as they are
 		} else {
 			want[i] = strings.ToLower(s)
 		}

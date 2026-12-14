@@ -1160,6 +1160,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/school-choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The universities the student chose, in their order of preference, with the consultant's decision on each */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolChoices"];
+                    };
+                };
+                /** @description not a student */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /**
+         * Replace the student's list (at most 5, in order of preference)
+         * @description Each entry is a choice already in the list ({id}, which keeps its status) or a university page with an optional programme ({pageId, programIndex}), which waits for the consultant. Choices left out are removed, except approved ones: they are on the deal in Bitrix24, and only the consultant changes them (409 approved_kept). Nothing here is written to Bitrix24.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        choices: {
+                            /** Format: uuid */
+                            id?: string;
+                            pageId?: string;
+                            programIndex?: number | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description The new list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolChoices"];
+                    };
+                };
+                /** @description too_many, duplicate, unknown_choice, unknown_page (or a hidden school), unknown_program */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not a student */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description approved_kept: an approved choice was left out */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/feed": {
         parameters: {
             query?: never;
@@ -3972,6 +4070,213 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/school-choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The universities the record's student chose in the app, and the deal's five school slots
+         * @description blocked says why the person can't approve choices here right now: no_deal (not a C7/C9 deal or one of its items), read_only, contract_started (the deal is at 4.1 Гэрээ байгуулах or later, where robots 349/413 make the contract from the slots), writes_off; empty when they can. Declining needs only the right to edit the card.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Choices and slots */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description an app account is linked to the record's student */
+                            inApp: boolean;
+                            max: number;
+                            choices: components["schemas"]["SchoolChoice"][];
+                            slots: {
+                                n: number;
+                                /** @description empty when the slot is free */
+                                school: string;
+                                major: string;
+                            }[];
+                            /** @enum {string} */
+                            blocked: "" | "no_deal" | "read_only" | "contract_started" | "writes_off";
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/school-choices/{choiceID}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a student's choice and write it into the deal's school slots
+         * @description Into the slot that already holds the university (with no other programme), else the first free one (slot 2's "Сургууль сонгоогүй" counts as free). The university is the slot list's entry for it, or Бусад with its name in the slot's name field; the programme goes into the slot's major when that is empty. Logged, noted on the deal's timeline, and the student is told.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                    choiceID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Approved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            slot: number;
+                            choices: components["schemas"]["SchoolChoice"][];
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not this student's choice */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_approved, no_deal, contract_started, slots_full, not_in_list */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description writes_off */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/school-choices/{choiceID}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline a student's choice (stays in Eduline's database with the reason; the student is told) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                    choiceID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Declined */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            choices: components["schemas"]["SchoolChoice"][];
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not this student's choice */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_approved */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -9654,6 +9959,38 @@ export interface components {
                     parts: string[];
                 }[];
             }[];
+        };
+        /** @description A university the student picked in the app. Only in Eduline's database until the consultant approves it; then it is written into one of the deal's five school slots in Bitrix24 (slot). */
+        SchoolChoice: {
+            /** Format: uuid */
+            id: string;
+            /** @description the student's order of preference */
+            rank: number;
+            /** @description the app's university page, e.g. u-korea-university (null once the page is removed) */
+            pageId: string | null;
+            /** @description the programme's index in the page's programs; null = the university only */
+            programIndex: number | null;
+            /** @description the programme's name when it was chosen (written as the slot's major) */
+            programName: string | null;
+            school: {
+                slug: string;
+                name: string;
+                nameKo: string | null;
+            };
+            /** @enum {string} */
+            status: "pending" | "approved" | "declined";
+            declineReason: string | null;
+            /** @description the consultant's name */
+            decidedBy: string | null;
+            /** Format: date-time */
+            decidedAt: string | null;
+            /** @description the deal's school slot an approved choice was written into */
+            slot: number | null;
+        };
+        SchoolChoices: {
+            /** @description how many the student may choose (5) */
+            max: number;
+            choices: components["schemas"]["SchoolChoice"][];
         };
         CrmOption: {
             id: string;
