@@ -2,6 +2,9 @@ package crm_test
 
 import (
 	"fmt"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
@@ -280,5 +283,120 @@ func TestRequirementRoutes(t *testing.T) {
 	got = decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1521", admin, nil), 200)
 	if got.Documents[0].Status != nil {
 		t.Fatal("not cleared")
+	}
+}
+
+// The student app's university page asks for the document list by the page's name and programme level.
+func TestStudentSchoolDocuments(t *testing.T) {
+	e := open(t)
+	if _, err := crm.ImportRequirements(t.Context(), e.Pool, true); err != nil {
+		t.Fatal(err)
+	}
+	sid, _ := e.SeedStudent(t, "Bat", "Dorj")
+	tok := e.Token(t, sid)
+	type out struct {
+		School struct {
+			Slug string `json:"slug"`
+		} `json:"school"`
+		Degree   string `json:"degree"`
+		Sections []struct {
+			Key       string `json:"key"`
+			Label     string `json:"label"`
+			Documents []struct {
+				Title       string   `json:"title"`
+				Conditional bool     `json:"conditional"`
+				Parts       []string `json:"parts"`
+			} `json:"documents"`
+		} `json:"sections"`
+	}
+	get := func(name, degree string) *httptest.ResponseRecorder {
+		return e.do(t, "GET", "/v1/school-documents?"+url.Values{"name": {name}, "degree": {degree}}.Encode(), tok, nil)
+	}
+
+	// The app's names, with and without brackets, find the sheet's university.
+	for name, slug := range map[string]string{
+		"Korea University":                            "korea-university",
+		"Hanyang University (Seoul)":                  "hanyang-university",
+		"Sungkyunkwan University (SKKU)":              "sungkyunkwan-university",
+		"Gachon University (Global Campus)":           "gachon-university",
+		"Hanyang University ERICA":                    "hanyang-university-erica",
+		"Catholic University of Korea":                "the-catholic-university-of-korea",
+		"Seojeong University":                         "seojeong-university", // a college; its list is in the bachelor workbook
+		"Hankuk University of Foreign Studies (HUFS)": "hankuk-university-of-foreign-studies",
+	} {
+		got := decode[out](t, get(name, "ba"), 200)
+		if got.School.Slug != slug || got.Degree != "ba" || len(got.Sections) == 0 {
+			t.Errorf("%s: %+v", name, got.School)
+		}
+	}
+
+	// Korea University's bachelor list, as the student sees it: documents in section order, the same count the
+	// database holds, with the conditional ones marked.
+	got := decode[out](t, get("Korea University", "ba"), 200)
+	var docs, cond int
+	if err := e.Pool.QueryRow(t.Context(), `select count(*), count(*) filter (where r.conditional)
+		from app.school_requirements r join app.schools s on s.id = r.school_id
+		where s.slug = 'korea-university' and r.degree = 'ba' and r.kind = 'document'`).Scan(&docs, &cond); err != nil {
+		t.Fatal(err)
+	}
+	n, c, parts := 0, 0, 0
+	for i, s := range got.Sections {
+		if s.Label == "" || len(s.Documents) == 0 {
+			t.Errorf("section %d: %+v", i, s)
+		}
+		for _, d := range s.Documents {
+			n++
+			parts += len(d.Parts)
+			if d.Conditional {
+				c++
+			}
+			if d.Title == "" {
+				t.Error("a document with no title")
+			}
+		}
+	}
+	if got.Sections[0].Key != "mn" || n != docs || c != cond || parts == 0 {
+		t.Fatalf("sections %d, documents %d of %d, conditional %d of %d, parts %d", len(got.Sections), n, docs, c, cond, parts)
+	}
+
+	// Only the documents go out: no notes, no how-and-where lines, no codes, no progress.
+	raw := get("Korea University", "ba").Body.String()
+	for _, staffOnly := range []string{`"lines"`, `"code"`, `"status"`, `"kind"`, "E-MONGOLIA-с апостиль", `"how"`} {
+		if strings.Contains(raw, staffOnly) {
+			t.Errorf("student list carries %s", staffOnly)
+		}
+	}
+
+	// The list is read when asked, so a change staff save shows straight away.
+	e.Exec(t, `update app.school_requirements r set title = 'Шинэ нэр' from app.schools s
+		where s.id = r.school_id and s.slug = 'korea-university' and r.degree = 'ba' and r.kind = 'document' and r.position = (
+			select min(position) from app.school_requirements x where x.school_id = s.id and x.degree = 'ba' and x.kind = 'document')`)
+	if got := decode[out](t, get("Korea University", "ba"), 200); got.Sections[0].Documents[0].Title != "Шинэ нэр" {
+		t.Fatalf("edit not shown: %q", got.Sections[0].Documents[0].Title)
+	}
+
+	// Published or not makes no difference: the app's pages don't come from the schools list.
+	e.Exec(t, `update app.schools set published = false where slug = 'korea-university'`)
+	decode[out](t, get("Korea University", "ma"), 200)
+
+	// No list: a university the sheets don't have, a programme a university has no list for, the UIC page that
+	// isn't Yonsei's main list.
+	for _, c := range [][2]string{{"Seoul National University", "ba"}, {"Soongsil University", "ba"},
+		{"Yonsei University – Underwood International College (UIC)", "ba"}} {
+		if rec := get(c[0], c[1]); rec.Code != 404 || !strings.Contains(rec.Body.String(), "no_list") {
+			t.Errorf("%s %s: %d %s", c[0], c[1], rec.Code, rec.Body.String())
+		}
+	}
+	for _, q := range []string{"name=Korea+University", "name=Korea+University&degree=phd", "degree=ba", "name=+&degree=ba"} {
+		if rec := e.do(t, "GET", "/v1/school-documents?"+q, tok, nil); rec.Code != 400 {
+			t.Errorf("%s: %d", q, rec.Code)
+		}
+	}
+	if rec := e.do(t, "GET", "/v1/school-documents?name=Korea+University&degree=ba", "", nil); rec.Code != 401 {
+		t.Errorf("signed out: %d", rec.Code)
+	}
+	// Put back what this test changed, for the tests after it.
+	if _, err := crm.ImportRequirements(t.Context(), e.Pool, true); err != nil {
+		t.Fatal(err)
 	}
 }

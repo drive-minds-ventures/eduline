@@ -28,7 +28,10 @@ func New(d *deps.Deps) *Module {
 }
 
 // Routes: none for students; the dashboard is staff only.
-func (m *Module) Routes(chi.Router) {}
+// Routes (signed-in students): the document list on a university's page.
+func (m *Module) Routes(r chi.Router) {
+	r.Get("/school-documents", httpx.H(m.studentSchoolDocuments))
+}
 
 // AdminRoutes: every change needs a staff role that may write (viewers only read, as everywhere under /admin/v1).
 func (m *Module) AdminRoutes(r chi.Router) {

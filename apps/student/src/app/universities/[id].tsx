@@ -11,6 +11,7 @@ import { goBack } from '@/features/navigation';
 import { SaveButton } from '@/features/saved/SaveButton';
 import { goToUniversity, ProgramRow, StatusTag, UniBanner, UniLogo } from '@/features/universities/components';
 import { DormList, LanguageGlance, MapLinks, OverviewGroups, Rounds, ScholarshipList, TuitionList } from '@/features/universities/detailSections';
+import { documentCount, SchoolDocumentList, useSchoolDocuments } from '@/features/universities/documents';
 import {
   admission,
   agencyLabel,
@@ -29,7 +30,7 @@ import { useSession } from '@/state/session';
 import { palette, radius } from '@/theme';
 import { Button, Card, Chip, FactTile, Icon, IconButton, Screen, ScreenHeader, Tag, Text, TextField, UnderlineTabs } from '@/ui';
 
-type Tab = 'overview' | 'programs' | 'tuition' | 'scholarship' | 'dorm';
+type Tab = 'overview' | 'programs' | 'documents' | 'tuition' | 'scholarship' | 'dorm';
 const PAGE = 30;
 
 const trackLabels: Record<Exclude<TrackFilter, 'all'>, string> = { ko: 'Солонгос', en: 'Англи', zh: 'Хятад' };
@@ -40,6 +41,7 @@ export default function UniversityScreen() {
   const user = useSession((s) => s.user);
   const { data: uni } = useUniversity(id);
   const { data: detail } = useUniversityDetail(id);
+  const documents = useSchoolDocuments(uni);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'overview');
   const [query, setQuery] = useState('');
   const [track, setTrack] = useState<TrackFilter>('all');
@@ -66,6 +68,10 @@ export default function UniversityScreen() {
   const tabs: { value: Tab; label: string }[] = [
     { value: 'overview', label: 'Тойм' },
     { value: 'programs', label: `Хөтөлбөр · ${detail.programs.length}` },
+    // Shown once the university has a list (or when a link opened this tab).
+    ...(documents.status === 'ready' || tab === 'documents'
+      ? [{ value: 'documents' as const, label: documents.status === 'ready' ? `Бичиг баримт · ${documentCount(documents.data)}` : 'Бичиг баримт' }]
+      : []),
     { value: 'tuition', label: 'Төлбөр' },
     { value: 'scholarship', label: `Тэтгэлэг · ${detail.scholarships.length}` },
     { value: 'dorm', label: 'Байр' },
@@ -190,6 +196,7 @@ export default function UniversityScreen() {
           </>
         )}
 
+        {tab === 'documents' && <SchoolDocumentList state={documents} />}
         {tab === 'tuition' && <TuitionList detail={detail} />}
         {tab === 'scholarship' && <ScholarshipList scholarships={detail.scholarships} />}
         {tab === 'dorm' && <DormList detail={detail} />}

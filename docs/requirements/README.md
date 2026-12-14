@@ -25,6 +25,14 @@ and `app.application_form_fields`.
   published.
 - Students' progress (`app.crm_requirement_status`) is kept across imports.
 
+## Where it shows
+
+- Staff: `/admin/v1/crm/requirements…` and a Seoul university item's list and progress at
+  `/admin/v1/crm/flow/requirements/1050/{id}`.
+- Students: the Бичиг баримт tab on a university page in the student app, from `GET /v1/school-documents?name=&degree=`.
+  It matches the page's name (as is, then without brackets) against `app.schools.match_names`, reads the tables each
+  time and sends only document titles, parts and the conditional flag. Publishing a school doesn't affect it.
+
 ## Identifier fields
 
 The Forms tab types passport, blue card, phone, bank account and zip code fields Number. The converter stores them

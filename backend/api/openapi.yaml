@@ -576,6 +576,35 @@ components:
                 documents: { type: integer }
                 byStatus: { type: object, description: status → documents (required = nothing yet), additionalProperties: { type: integer } }
         sections: { type: array, items: { $ref: '#/components/schemas/RequirementSection' } }
+    SchoolDocuments:
+      type: object
+      required: [school, degree, sections]
+      properties:
+        school:
+          type: object
+          required: [slug, name, nameKo]
+          properties:
+            slug: { type: string }
+            name: { type: string }
+            nameKo: { type: string, nullable: true }
+        degree: { type: string, enum: [ba, ma] }
+        sections:
+          type: array
+          items:
+            type: object
+            required: [key, label, documents]
+            properties:
+              key: { type: string, enum: [mn, mn_plus, kr, kr_extra, kr_after_interview, kr_after_admission] }
+              label: { type: string }
+              documents:
+                type: array
+                items:
+                  type: object
+                  required: [title, conditional, parts]
+                  properties:
+                    title: { type: string, description: may hold a line break, a heading over its explanation }
+                    conditional: { type: boolean, description: needed only in some cases (the title says which) }
+                    parts: { type: array, items: { type: string }, description: the papers a bundled document is made of }
     CrmOption:
       type: object
       required: [id, value]
@@ -1545,6 +1574,23 @@ paths:
       tags: [schools]
       parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
       responses: { '200': { description: School detail }, '404': { description: Not found } }
+  /v1/school-documents:
+    get:
+      summary: The documents a university asks for, for the student app's university page
+      description: >-
+        Matched by the page's university name (as is, then without bracketed parts) and read from the requirement
+        lists each time. Only document titles, their parts and whether they apply only in some cases; staff notes and
+        progress stay out. Doesn't depend on the school being published.
+      tags: [schools]
+      parameters:
+        - { name: name, in: query, required: true, schema: { type: string }, description: "the university's name, e.g. Hanyang University (Seoul)" }
+        - { name: degree, in: query, required: true, schema: { type: string, enum: [ba, ma] }, description: "ba for bachelor's and college pages, ma for graduate pages" }
+      responses:
+        '200':
+          description: The list
+          content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDocuments' } } }
+        '400': { description: name or degree missing }
+        '404': { description: no_list (no list for this university and programme yet) }
   /v1/feed:
     get:
       summary: Blog/news/KT feed filtered by group and contract status
