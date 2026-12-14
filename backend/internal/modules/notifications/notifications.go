@@ -12,6 +12,7 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -56,6 +57,20 @@ func (m *Module) Notify(ctx context.Context, accountID, source, title, body stri
 		return err
 	}
 	return m.d.Jobs.Enqueue(ctx, jobs.KindPushSend, sendJob{NotificationID: id})
+}
+
+// NotifyTx is Notify inside the caller's transaction: the inbox row and the push exist only if it commits.
+func (m *Module) NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, title, body string, data map[string]any) error {
+	if data == nil {
+		data = map[string]any{}
+	}
+	var id int64
+	if err := tx.QueryRow(ctx, `
+		insert into app.notifications (account_id, source, title, body, data) values ($1, $2, $3, $4, $5) returning id`,
+		accountID, source, title, body, data).Scan(&id); err != nil {
+		return err
+	}
+	return jobs.EnqueueTx(ctx, tx, jobs.KindPushSend, sendJob{NotificationID: id})
 }
 
 type sendJob struct {

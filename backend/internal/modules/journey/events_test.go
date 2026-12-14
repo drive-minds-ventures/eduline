@@ -1,0 +1,406 @@
+package journey_test
+
+import (
+	"context"
+	"encoding/json"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/journey"
+	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
+)
+
+// fakeDeals is a Bitrix24 portal with deals in memory: crm.item.get (the event handler) and crm.deal.get +
+// crm.status.list (Status). A deal that isn't there answers NOT_FOUND; failing makes every call fail.
+type fakeDeals struct {
+	srv     *httptest.Server
+	mu      sync.Mutex
+	deals   map[int64]map[string]any
+	gets    atomic.Int64
+	failing atomic.Bool
+}
+
+func newFakeDeals(t *testing.T) *fakeDeals {
+	f := &fakeDeals{deals: map[int64]map[string]any{}}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, ok := strings.CutPrefix(r.URL.Path, "/rest/1/secret/")
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		method = strings.TrimSuffix(method, ".json")
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if f.failing.Load() {
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "ACCESS_DENIED", "error_description": "no"})
+			return
+		}
+		id, _ := strconv.ParseInt(strings.TrimSpace(jsonString(body["id"])), 10, 64)
+		f.mu.Lock()
+		d, found := f.deals[id]
+		f.mu.Unlock()
+		switch method {
+		case "crm.item.get":
+			f.gets.Add(1)
+			if !found {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": "NOT_FOUND", "error_description": "Element not found"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": d}})
+		case "crm.deal.get":
+			if !found {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]string{"error": "NOT_FOUND"})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{
+				"ID": strconv.FormatInt(id, 10), "STAGE_ID": d["stageId"], "CATEGORY_ID": "0", "CONTACT_ID": jsonString(d["contactId"]),
+				"MOVED_TIME": d["movedTime"]}})
+		case "crm.status.list":
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": []map[string]any{
+				{"STATUS_ID": "NEW", "NAME": "Шинэ", "SORT": "10"}, {"STATUS_ID": "PREPARATION", "NAME": "Бэлтгэл", "SORT": "20"}}})
+		default:
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": []any{}})
+		}
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func jsonString(v any) string {
+	switch x := v.(type) {
+	case float64:
+		return strconv.FormatInt(int64(x), 10)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case string:
+		return x
+	}
+	return ""
+}
+
+// set puts a deal on the portal: its stage, contact, and when it was created and last moved.
+func (f *fakeDeals) set(id, contact int64, stage string, created, moved time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deals[id] = map[string]any{"id": id, "stageId": stage, "categoryId": 0, "contactId": contact,
+		"createdTime": created.Format(time.RFC3339), "movedTime": moved.Format(time.RFC3339),
+		"updatedTime": time.Now().Format(time.RFC3339)}
+}
+
+func (f *fakeDeals) remove(id int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.deals, id)
+}
+
+type stageEnv struct {
+	*testutil.Env
+	f *fakeDeals
+	j *journey.Module
+}
+
+func openStages(t *testing.T) stageEnv {
+	f := newFakeDeals(t)
+	e := testutil.Open(t, func(c *config.Config) {
+		c.BitrixWebhookURL = f.srv.URL + "/rest/1/secret/"
+		c.BitrixAppToken = "app-token"
+	})
+	return stageEnv{e, f, e.App.Journey}
+}
+
+// ids that no other test run uses (the test database is shared and never cleaned).
+func freshIDs() (deal, contact int64) {
+	return 900_000_000 + rand.Int64N(99_000_000), 800_000_000 + rand.Int64N(99_000_000)
+}
+
+func (e stageEnv) student(t *testing.T, deal, contact int64) string {
+	id, _ := e.SeedStudent(t, "Bat", "Erdene")
+	e.Exec(t, `update app.students set bitrix_deal_id = $2, bitrix_contact_id = $3 where account_id = $1`, id, deal, contact)
+	return id
+}
+
+func (e stageEnv) pushes(t *testing.T, account string) int {
+	var n int
+	if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.notifications where account_id = $1 and source = 'bitrix' and title = $2`,
+		account, journey.StageChangedTitle).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func (e stageEnv) saved(t *testing.T, deal int64) string {
+	var s string
+	err := e.Pool.QueryRow(context.Background(), `select stage_id from app.bitrix_deal_stages where deal_id = $1`, deal).Scan(&s)
+	if err != nil && !strings.Contains(err.Error(), "no rows") {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (e stageEnv) event(t *testing.T, name string, deal int64) {
+	t.Helper()
+	ev := bitrix.Event{Event: name, ID: deal, TS: strconv.FormatInt(time.Now().Unix(), 10)}
+	if err := e.j.OnBitrixEvent(context.Background(), ev); err != nil {
+		t.Fatalf("%s %d: %v", name, deal, err)
+	}
+}
+
+func TestStageChangeOnlyPushesRealMoves(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	created := time.Now().Add(-time.Hour)
+	e.f.set(deal, contact, "NEW", created, created)
+
+	// A new deal is not a move.
+	e.event(t, "ONCRMDEALADD", deal)
+	if n := e.pushes(t, stu); n != 0 || e.saved(t, deal) != "NEW" {
+		t.Fatalf("add: %d pushes, saved %q", n, e.saved(t, deal))
+	}
+	// Another field changed: same stage, nothing.
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 0 {
+		t.Fatalf("field edit pushed %d", n)
+	}
+	// A real move: one push.
+	moved := time.Now().Add(-10 * time.Second)
+	e.f.set(deal, contact, "PREPARATION", created, moved)
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 1 || e.saved(t, deal) != "PREPARATION" {
+		t.Fatalf("move: %d pushes, saved %q", n, e.saved(t, deal))
+	}
+	// Bitrix24 sends the same event again (or the job retries): nothing more.
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 1 {
+		t.Fatalf("duplicate pushed again: %d", n)
+	}
+	// A read older than the saved one (events handled out of order) changes nothing.
+	e.f.set(deal, contact, "NEW", created, moved.Add(-time.Minute))
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 1 || e.saved(t, deal) != "PREPARATION" {
+		t.Fatalf("stale read: %d pushes, saved %q", n, e.saved(t, deal))
+	}
+	// Moving back is a real move too.
+	e.f.set(deal, contact, "NEW", created, time.Now())
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 2 {
+		t.Fatalf("move back: %d pushes", n)
+	}
+}
+
+func TestStageChangeFirstEventWithoutSavedStage(t *testing.T) {
+	e := openStages(t)
+	created := time.Now().Add(-48 * time.Hour)
+	cases := []struct {
+		name   string
+		event  string
+		moved  time.Time
+		create time.Time
+		want   int
+	}{
+		{"moved just now", "ONCRMDEALUPDATE", time.Now().Add(-time.Minute), created, 1},
+		{"field edit, moved last week", "ONCRMDEALUPDATE", time.Now().Add(-7 * 24 * time.Hour), created.Add(-7 * 24 * time.Hour), 0},
+		{"robot moved a brand-new deal", "ONCRMDEALUPDATE", time.Now(), time.Now().Add(-30 * time.Second), 0},
+		{"created event", "ONCRMDEALADD", time.Now(), created, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			deal, contact := freshIDs()
+			stu := e.student(t, deal, contact)
+			e.f.set(deal, contact, "PREPARATION", c.create, c.moved)
+			e.event(t, c.event, deal)
+			if n := e.pushes(t, stu); n != c.want {
+				t.Fatalf("pushes %d, want %d", n, c.want)
+			}
+			if e.saved(t, deal) != "PREPARATION" {
+				t.Fatalf("stage not saved: %q", e.saved(t, deal))
+			}
+		})
+	}
+}
+
+func TestStageChangeStudentsAndContacts(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	// A contact belongs to one app student; a deal can still be linked to several (an old link left behind).
+	a := e.student(t, deal, contact)
+	other := e.student(t, deal, contact+1) // linked to the deal, but the deal belongs to another contact
+	noContact, _ := e.SeedStudent(t, "No", "Contact")
+	e.Exec(t, `update app.students set bitrix_deal_id = $2 where account_id = $1`, noContact, deal)
+	created := time.Now().Add(-time.Hour)
+	e.f.set(deal, contact, "NEW", created, created)
+	e.event(t, "ONCRMDEALADD", deal)
+	e.f.set(deal, contact, "PREPARATION", created, time.Now())
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	for _, s := range []struct {
+		id   string
+		want int
+	}{{a, 1}, {other, 0}, {noContact, 0}} {
+		if n := e.pushes(t, s.id); n != s.want {
+			t.Fatalf("%s: %d pushes, want %d", s.id, n, s.want)
+		}
+	}
+}
+
+func TestStageChangeDealsWithoutStudentsAndDeletes(t *testing.T) {
+	e := openStages(t)
+	created := time.Now().Add(-time.Hour)
+
+	// No app student on the deal: Bitrix24 isn't asked and nothing is saved.
+	lone, contact := freshIDs()
+	e.f.set(lone, contact, "NEW", created, time.Now())
+	before := e.f.gets.Load()
+	e.event(t, "ONCRMDEALUPDATE", lone)
+	if e.f.gets.Load() != before || e.saved(t, lone) != "" {
+		t.Fatalf("deal with no student: %d calls, saved %q", e.f.gets.Load()-before, e.saved(t, lone))
+	}
+
+	// Deleted in Bitrix24 before the event was handled: no error (no retries), saved stage dropped.
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	e.f.set(deal, contact, "NEW", created, created)
+	e.event(t, "ONCRMDEALADD", deal)
+	e.f.remove(deal)
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if e.saved(t, deal) != "" || e.pushes(t, stu) != 0 {
+		t.Fatalf("deleted: saved %q", e.saved(t, deal))
+	}
+
+	// The delete event drops it too.
+	e.f.set(deal, contact, "NEW", created, created)
+	e.event(t, "ONCRMDEALADD", deal)
+	e.event(t, "ONCRMDEALDELETE", deal)
+	if e.saved(t, deal) != "" {
+		t.Fatalf("delete event left %q", e.saved(t, deal))
+	}
+
+	// Smart-process items send nothing (yet) and don't touch deal stages.
+	e.event(t, "ONCRMDYNAMICITEMUPDATE", deal)
+	if e.pushes(t, stu) != 0 {
+		t.Fatal("smart-process item pushed")
+	}
+}
+
+func TestStageChangeBitrixDownIsRetried(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	created := time.Now().Add(-time.Hour)
+	e.f.set(deal, contact, "NEW", created, created)
+	e.event(t, "ONCRMDEALADD", deal)
+
+	e.f.set(deal, contact, "PREPARATION", created, time.Now())
+	e.f.failing.Store(true)
+	ev := bitrix.Event{Event: "ONCRMDEALUPDATE", ID: deal, TS: strconv.FormatInt(time.Now().Unix(), 10)}
+	if err := e.j.OnBitrixEvent(context.Background(), ev); err == nil {
+		t.Fatal("want an error so the job is retried")
+	}
+	if e.saved(t, deal) != "NEW" || e.pushes(t, stu) != 0 {
+		t.Fatalf("failed read changed things: saved %q", e.saved(t, deal))
+	}
+	// The retry, once Bitrix24 answers, sends the push.
+	e.f.failing.Store(false)
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if e.pushes(t, stu) != 1 {
+		t.Fatalf("retry: %d pushes", e.pushes(t, stu))
+	}
+}
+
+func TestStageChangeConcurrentEventsPushOnce(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	created := time.Now().Add(-time.Hour)
+	e.f.set(deal, contact, "NEW", created, created)
+	e.event(t, "ONCRMDEALADD", deal)
+
+	// One move, several events at once (Bitrix24 fires one per robot step; the queue runs jobs side by side).
+	e.f.set(deal, contact, "PREPARATION", created, time.Now())
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ev := bitrix.Event{Event: "ONCRMDEALUPDATE", ID: deal, TS: strconv.FormatInt(time.Now().Unix(), 10)}
+			if err := e.j.OnBitrixEvent(context.Background(), ev); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := e.pushes(t, stu); n != 1 {
+		t.Fatalf("%d pushes, want 1", n)
+	}
+}
+
+func TestStatusRemembersTheStageShown(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	created := time.Now().Add(-48 * time.Hour)
+	e.f.set(deal, contact, "NEW", created, created.Add(time.Hour))
+	if _, err := e.j.Status(context.Background(), stu); err != nil {
+		t.Fatal(err)
+	}
+	if e.saved(t, deal) != "NEW" {
+		t.Fatalf("status didn't save the stage: %q", e.saved(t, deal))
+	}
+	// Moved long after anything that would count as fresh: still pushed, because the stage the student saw is known.
+	e.f.set(deal, contact, "PREPARATION", created, time.Now().Add(-time.Hour))
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 1 {
+		t.Fatalf("%d pushes, want 1", n)
+	}
+	// Status never replaces a saved stage.
+	if _, err := e.j.Status(context.Background(), stu); err != nil {
+		t.Fatal(err)
+	}
+	if e.saved(t, deal) != "PREPARATION" {
+		t.Fatalf("saved %q", e.saved(t, deal))
+	}
+}
+
+// The stage saved when a student opens the app carries the deal's movedTime, so a read taken just before a move
+// but handled after the student opened the app is still seen as older: no push, and the newer stage stays.
+func TestStatusSeedKeepsMovedTime(t *testing.T) {
+	e := openStages(t)
+	deal, contact := freshIDs()
+	stu := e.student(t, deal, contact)
+	created := time.Now().Add(-48 * time.Hour)
+	moved := time.Now().Add(-time.Minute)
+	e.f.set(deal, contact, "PREPARATION", created, moved)
+	if _, err := e.j.Status(context.Background(), stu); err != nil {
+		t.Fatal(err)
+	}
+	var savedMoved *time.Time
+	if err := e.Pool.QueryRow(context.Background(), `select moved_at from app.bitrix_deal_stages where deal_id = $1`, deal).Scan(&savedMoved); err != nil {
+		t.Fatal(err)
+	}
+	if savedMoved == nil || !savedMoved.Equal(moved.Truncate(time.Second)) {
+		t.Fatalf("seed moved_at %v, want %v", savedMoved, moved.Truncate(time.Second))
+	}
+	// The older read: the deal as it was an hour ago.
+	e.f.set(deal, contact, "NEW", created, time.Now().Add(-time.Hour))
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 0 || e.saved(t, deal) != "PREPARATION" {
+		t.Fatalf("older read after the seed: %d pushes, saved %q", n, e.saved(t, deal))
+	}
+	// The move's own event finds the stage the student already saw.
+	e.f.set(deal, contact, "PREPARATION", created, moved)
+	e.event(t, "ONCRMDEALUPDATE", deal)
+	if n := e.pushes(t, stu); n != 0 {
+		t.Fatalf("seen stage pushed: %d", n)
+	}
+}
