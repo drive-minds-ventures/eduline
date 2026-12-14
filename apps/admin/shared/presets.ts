@@ -1,11 +1,17 @@
 // Ready-made spreadsheet views per team. Each is a dataset (what rows), filters, columns and a sort.
 // People can change any of them on screen and save their own copy; edit this file to change the defaults for everyone.
 
-export type Op = 'is' | 'isNot' | 'empty' | 'notEmpty' | 'contains' | 'gte' | 'lte' | 'before' | 'after' | 'withinDays' | 'olderThan' | 'on' | 'next';
+export type Op = 'is' | 'isNot' | 'empty' | 'notEmpty' | 'contains' | 'gte' | 'lte' | 'before' | 'after' | 'withinDays' | 'olderThan' | 'on' | 'next'
+  /** In a calendar month: value 0 is this month, -1 last month (used by the sheet's quick filters) */
+  | 'inMonth';
 
 /** field: STAGE | ASSIGNED | DAYS_IN_STAGE | UPDATED | CREATED | TITLE | PHONE | OPPORTUNITY | COMMENTS | UF_… | PARENT.UF_… | PARENT.STAGE
  *  | CONTACT.LAST_NAME | CONTACT.NAME | CONTACT.BIRTHDATE | CONTACT.UF_… (the student's own fields) */
-export interface Cond { field: string; op: Op; value?: unknown }
+export interface Cond {
+  field: string; op: Op; value?: unknown;
+  /** Which panel item put it there: a preset id, "stages" for picked stages, "quick" for the quick filters. Empty for filters added by hand. */
+  from?: string;
+}
 
 export interface SheetConfig {
   /** "<entityTypeId>" for the team's editable pipelines of that type, "<entityTypeId>:ro" for its read-only ones */

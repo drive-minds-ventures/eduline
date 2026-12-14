@@ -3,7 +3,7 @@
 // compact shows a few columns. Cells are edited in place; ticked rows get bulk actions; lists download as Excel.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   X, ListFilter, Columns3, Rows3, Search, ChevronDown, ChevronRight, Save, RotateCcw, Undo2, FileSpreadsheet, Rows4, Rows2, Keyboard,
   Trash2, Users, Database, Lock, Bookmark, Check, ArrowLeft, Eye, Share2, BarChart3, PanelLeftClose, PanelLeftOpen, Maximize2, Minimize2, UserRound, Download, Archive,
@@ -28,14 +28,16 @@ import { TEAMS, type Team } from '../../shared/teams';
 import { isManager, ownOnly } from '../../shared/perms';
 import { PhaseTag } from '../components/Phase';
 import { FieldLabel } from '../components/Field';
-import { UNIVERSITY_TYPES, universityColumns, useUniversityOf } from '../university';
+import { UNIVERSITY_TYPES, universityColumns, universityOptions, useUniversityOf } from '../university';
+import {
+  QUICK, STAGES, UNIVERSITY, closedAfter, countConds, isColumnSet, isMine, isOn, isToggle, revertTo, rowConds, sameConfig, settleView, startOf, toggle,
+  viewChanged, withMine, withTags, type Active,
+} from '../sheetPanel';
+import { QuickFilters, quickSummary } from '../components/SheetQuick';
+import { studentKey } from '../components/WorkList';
 
 import type { WebPreset } from '../sheet';
 interface SavedView { id: number; name: string; config: SheetConfig; shared: number; mine: boolean; canEdit: boolean; team: string; audience: string[]; fromTeam: string | null }
-type Active = { kind: 'preset' | 'view' | 'all'; id: string };
-
-const same = (a: SheetConfig, b: SheetConfig) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
-const norm = (c: SheetConfig) => ({ dataset: c.dataset, filters: c.filters, columns: c.columns, wide: c.wide || null, widths: c.widths || null, sort: c.sort || null, groupBy: c.groupBy || null, closed: !!c.closed, pivot: c.pivot || null });
 
 export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const { t, lang } = useT();
@@ -70,22 +72,21 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       // A university only lives on the SPA pipelines, so without a stage open one of those
       const ds = datasets.find((d) => !d.readOnly && (info?.pipeline ? d.entityTypeId === info.pipeline.entityTypeId : !uniParam || UNIVERSITY_TYPES.includes(d.entityTypeId))) || datasets[0];
       const filters: Cond[] = [];
-      if (stage) filters.push({ field: 'STAGE', op: 'is', value: [stage] });
+      if (stage) filters.push({ field: 'STAGE', op: 'is', value: [stage], from: STAGES });
+      if (uniParam && UNIVERSITY_TYPES.includes(ds.entityTypeId)) filters.push({ field: UNIVERSITY, op: 'is', value: [uniParam], from: QUICK });
       if (assigned) filters.push({ field: 'ASSIGNED', op: 'is', value: [assigned] });
       if (params.get('mine') === '1') filters.push({ field: 'ASSIGNED', op: 'is', value: ['me'] });
       return { active: { kind: 'all', id: ds.id }, cfg: { ...allView(ds), filters } };
     }
     const p = presets[0];
-    if (p) return { active: { kind: 'preset', id: p.id }, cfg: p };
+    if (p) return { active: { kind: 'preset', id: p.id }, cfg: withTags(p) };
     return { active: { kind: 'all', id: datasets[0]?.id }, cfg: allView(datasets[0]) };
   };
   const [state, setState] = useState(initial);
-  // The university picked on the flow screen; it narrows the rows until it's removed or another view is opened
-  const [uni, setUni] = useState(() => params.get('uni') || '');
   useEffect(() => { setState(initial()); }, [team.id, presets.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (params.get('stage') || params.get('assigned') || params.get('uni')) {
-      setState(initial()); setUni(params.get('uni') || '');
+      setState(initial());
       params.delete('stage'); params.delete('assigned'); params.delete('mine'); params.delete('uni'); setParams(params, { replace: true });
     }
   }, [params.get('stage'), params.get('assigned'), params.get('uni')]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -95,10 +96,19 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const base: SheetConfig | undefined = active.kind === 'preset' ? presets.find((p) => p.id === active.id)
     : active.kind === 'view' ? views.data?.find((v) => String(v.id) === active.id)?.config
       : datasets.find((d) => d.id === active.id) && allView(datasets.find((d) => d.id === active.id)!);
-  const modified = !!base && !same(base, cfg);
+  // Consultants only ever see their own students, so "only mine" is fixed for them
+  const lockedMine = ownOnly(me.persona, team);
+  const combined = active.kind !== 'view' ? presets.filter((p) => isToggle(p) && isOn(cfg, p)) : [];
+  // "Modified" means the open view was changed from the toolbar. The panel's quick filters don't count (a saved view
+  // keeps them, so there they do), nor does "only mine" where it's fixed or on a table's rows as a whole; items switched
+  // on together are a new combination rather than a changed view. "Save view" is offered for all of these.
+  const ignore = { quick: active.kind !== 'view', mine: lockedMine || active.kind === 'all' };
+  const modified = !!base && (active.kind === 'view' || combined.length <= 1) && viewChanged(base, cfg, ignore);
+  const canSave = modified || active.kind === 'all' || (active.kind !== 'view' && !!base && !sameConfig(base, cfg));
   // A view shared by another team may point at a pipeline this team only reads
   const dataset = datasets.find((d) => d.id === cfg.dataset) || datasets.find((d) => d.id === `${cfg.dataset}:ro`);
-  const viewName = active.kind === 'preset' ? presets.find((p) => p.id === active.id)?.name[lang]
+  const viewName = combined.length > 0 && !(combined.length === 1 && active.kind === 'preset' && active.id === combined[0].id) ? combined.map((p) => p.name[lang]).join(' + ')
+    : active.kind === 'preset' ? presets.find((p) => p.id === active.id)?.name[lang]
     : active.kind === 'view' ? views.data?.find((v) => String(v.id) === active.id)?.name
       : dataset ? `${t.allRows}: ${datasetLabel(portal, dataset, t)}` : '';
 
@@ -126,29 +136,44 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     for (const cat of dataset.categoryIds) for (const st of pipelineOf(portal, dataset.entityTypeId, cat)?.stages || []) for (const c of requiredAt(portal, dataset.entityTypeId, cat, st.id)) if (c.startsWith('UF_')) out.add(c);
     return [...out];
   }, [portal, dataset]);
-  const uniCols = uni ? universityColumns(dataset?.entityTypeId) : [];
-  const uniOn = uniCols.length > 0;
-  const ufCols = [...new Set([...uniCols, ...shownCols, ...reqCodes])].slice(0, 80);
+  // On the SPA tables the school fields always come along, for the university filter and its list
+  const uniCols = universityColumns(dataset?.entityTypeId);
+  const uniOn = cfg.filters.some((f) => f.field === UNIVERSITY) && uniCols.length > 0;
+  // The fields the panel's items filter on, so their counts are right
+  const panelCols = useMemo(() => [...new Set(presets.filter((p) => p.dataset === cfg.dataset).flatMap((p) => p.filters.map((f) => f.field)).filter((k) => k.startsWith('UF_')))], [presets, cfg.dataset]);
+  // Capped for the server; the next-step fields come before the panel's, so a wide table keeps its next-step column right
+  const ufCols = [...new Set([...uniCols, ...shownCols, ...reqCodes, ...panelCols])].slice(0, 80);
   const { universityOf, ready: uniReady } = useUniversityOf(portal);
-  const query = qs({
+  const queryOf = (closed: boolean) => qs({
     team: team.id, entityTypeId: dataset?.entityTypeId, categoryIds: dataset?.categoryIds.join(','), readonly: dataset?.readOnly ? 1 : undefined,
-    active: cfg.closed ? '0' : undefined, columns: ufCols.join(','), parentColumns: parentColumns.join(','), contactColumns: contactColumns.join(','),
+    active: closed ? '0' : undefined, columns: ufCols.join(','), parentColumns: parentColumns.join(','), contactColumns: contactColumns.join(','),
   });
+  const query = queryOf(!!cfg.closed);
   const queryKey = ['records', query];
   const data = useQuery({ queryKey, enabled: !!dataset, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${query}`), placeholderData: (prev) => prev });
   const writer = useSheetWriter(queryKey);
+  // For the counts of items that bring closed deals in ("Contact again"), the same table with those deals, while the panel shows
+  // Loaded after the table itself, kept for 5 minutes and not reloaded when the window gets focus again: these only
+  // feed the panel's numbers, and each one is a full read of the pipelines from Bitrix24.
+  const closedCounted = panelOpen && !cfg.closed && !!dataset && presets.some((p) => p.dataset === cfg.dataset && p.closed && isToggle(p));
+  const closedQuery = queryOf(true);
+  const withClosed = useQuery({ queryKey: ['records', closedQuery], enabled: closedCounted && !!data.data, ...COUNT_QUERY,
+    queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${closedQuery}`) });
 
   const cols = useMemo(() => shownKeys.map((k) => colInfo(portal, et, k, t.cols)), [shownKeys, portal, et, t.cols]);
-  const filterCols = useMemo(() => Object.fromEntries(cfg.filters.map((f) => [f.field, colInfo(portal, et, f.field, t.cols)])), [cfg.filters, portal, et, t.cols]);
+  const filterCols = useMemo(() => Object.fromEntries(cfg.filters.filter((f) => f.field !== UNIVERSITY).map((f) => [f.field, colInfo(portal, et, f.field, t.cols)])), [cfg.filters, portal, et, t.cols]);
   const groupCol = cfg.groupBy ? colInfo(portal, et, cfg.groupBy, t.cols) : undefined;
   const options = useOptions([...cols, ...Object.values(filterCols), ...(groupCol ? [groupCol] : [])]);
   const ctx: Ctx = { portal, users, options, meId: me.persona.bitrixUserId };
 
   const [search, setSearch] = useState('');
+  // A university filter is matched by name across the school slots; every other filter by its field
+  const condOk = (r: Row, f: Cond) => (f.field === UNIVERSITY ? !universityColumns(r.entityTypeId).length || ((f.value as string[]) || []).includes(universityOf(r)?.key ?? '')
+    : matches(r, f, (r.entityTypeId === et && filterCols[f.field]) || colInfo(portal, r.entityTypeId, f.field, t.cols), ctx));
   const rows = useMemo(() => {
     let out = data.data?.rows || [];
-    if (uniOn) out = out.filter((r) => universityOf(r)?.key === uni);
-    out = out.filter((r) => cfg.filters.every((f) => matches(r, f, filterCols[f.field], ctx)));
+    const conds = rowConds(cfg.filters);
+    out = out.filter((r) => conds.every((f) => condOk(r, f)));
     const needle = search.trim().toLowerCase();
     if (needle) out = out.filter((r) => [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle)));
     if (cfg.sort) {
@@ -156,12 +181,96 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       out = [...out].sort((a, b) => { const x = sortValue(a, sc, ctx), y = sortValue(b, sc, ctx); return (x < y ? -1 : x > y ? 1 : 0) * cfg.sort!.dir; });
     }
     return out;
-  }, [data.data, cfg, search, ctx.users, ctx.options, portal, cols, uniOn, uni, universityOf]); // eslint-disable-line react-hooks/exhaustive-deps
-  const uniName = useMemo(() => {
-    if (!uniOn) return '';
-    for (const r of data.data?.rows || []) { const u = universityOf(r); if (u?.key === uni) return u.name; }
-    return uni;
-  }, [uniOn, uni, data.data, universityOf]);
+  }, [data.data, cfg, search, ctx.users, ctx.options, portal, cols, universityOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The universities in this table, for the quick filter and the chip's name. The number beside each is what the list
+  // would hold with it picked (rows, given every other filter that's on), like the numbers beside the panel's items.
+  const allUnis = useMemo(() => (uniCols.length ? universityOptions(data.data?.rows || [], universityOf, studentKey) : []), [data.data, universityOf, uniCols.length]);
+  const unis = useMemo(() => {
+    if (!allUnis.length) return allUnis;
+    const conds = rowConds(cfg.filters.filter((f) => !(f.from === QUICK && f.field === UNIVERSITY)));
+    const n = new Map(universityOptions((data.data?.rows || []).filter((r) => conds.every((f) => condOk(r, f))), universityOf, (r) => r.key).map((u) => [u.key, u.n]));
+    return allUnis.map((u) => ({ ...u, n: n.get(u.key) || 0 })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  }, [allUnis, data.data, cfg.filters, universityOf, filterCols, ctx.users, ctx.options, portal]); // eslint-disable-line react-hooks/exhaustive-deps
+  const uniName = (key: string) => allUnis.find((u) => u.key === key)?.name || key;
+  // Whose students a manager can narrow to: the people who own rows in this table
+  const people = useMemo(() => {
+    if (ownOnly(me.persona, team)) return [];
+    const ids = [...new Set((data.data?.rows || []).map((r) => r.assignedById).filter((x): x is number => !!x))];
+    return ids.map((id) => ({ id: String(id), name: users?.find((u) => u.id === id)?.name || `#${id}` })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [data.data, users, me.persona, team]);
+  const personName = (id: string) => people.find((p) => p.id === id)?.name || users?.find((u) => String(u.id) === id)?.name || `#${id}`;
+
+  // ---------- the panel: items add up. Each count is what the list would hold with that item switched on, given
+  // everything else that's on (stages picked together count one by one, and add up to the list); an item on another
+  // table opens that table whole, so it counts the way it would open.
+  const isOpenRow = (r: Row) => (stageInfo(portal, r.stageId).stage?.semantics ?? 'process') === 'process';
+  const countIn = (list: Row[] | undefined, p: WebPreset, loadedClosed: boolean) => {
+    if (!list || (p.closed && !loadedClosed)) return undefined;
+    return list.filter((r) => (p.closed || isOpenRow(r)) && p.filters.every((f) => condOk(r, f))).length;
+  };
+  const facet = (list: Row[], p: WebPreset, c: SheetConfig) => {
+    const conds = countConds(c, p, presets, lockedMine);
+    return conds ? list.filter((r) => conds.every((f) => condOk(r, f))).length : undefined;
+  };
+  /** The table's start: the panel's items off; quick filters, "only mine" and the toolbar's own filters stay. */
+  const homeCfg = (): SheetConfig => {
+    const next = { ...cfg, filters: cfg.filters.filter((f) => !f.from || f.from === QUICK) };
+    return { ...next, closed: closedAfter(cfg, next, presets) };
+  };
+  const otherDs = useMemo(() => datasets.filter((d) => d.id !== cfg.dataset && presets.some((p) => p.dataset === d.id && isToggle(p))), [datasets, presets, cfg.dataset]);
+  const others = useQueries({
+    queries: otherDs.map((d) => {
+      const need = [...new Set(presets.filter((p) => p.dataset === d.id).flatMap((p) => p.filters.map((f) => f.field)).filter((k) => k.startsWith('UF_')))];
+      const q = qs({ team: team.id, entityTypeId: d.entityTypeId, categoryIds: d.categoryIds.join(','), readonly: d.readOnly ? 1 : undefined, columns: need.join(',') });
+      return { queryKey: ['records', q], enabled: panelOpen && !!data.data, ...COUNT_QUERY, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${q}`) };
+    }),
+  });
+  const counts = useMemo(() => {
+    const out: Record<string, number | undefined> = {};
+    const here = data.data && !(uniOn && !uniReady) ? data.data.rows : undefined;
+    for (const p of presets) {
+      if (p.dataset === cfg.dataset) {
+        const closedRows = p.closed && !cfg.closed ? (closedCounted && !(uniOn && !uniReady) ? withClosed.data?.rows : undefined) : here;
+        out[p.id] = closedRows && isToggle(p) ? facet(closedRows, p, p.closed && !cfg.closed ? { ...cfg, closed: true } : cfg) : undefined;
+      }
+      else { const i = otherDs.findIndex((d) => d.id === p.dataset); out[p.id] = i >= 0 ? countIn(others[i]?.data?.rows, p, false) : undefined; }
+    }
+    // Another table's "All students" opens with "only mine" as it is now, so it counts that way
+    const mineOk = (r: Row) => !cfg.filters.some(isMine) || condOk(r, cfg.filters.find(isMine)!);
+    for (const d of datasets) {
+      if (d.id === cfg.dataset) {
+        const h = homeCfg();
+        const conds = rowConds(h.filters);
+        out[`all:${d.id}`] = here?.filter((r) => (h.closed || isOpenRow(r)) && conds.every((f) => condOk(r, f))).length;
+      } else out[`all:${d.id}`] = others[otherDs.findIndex((x) => x.id === d.id)]?.data?.rows.filter((r) => isOpenRow(r) && mineOk(r)).length;
+    }
+    return out;
+    // condOk reads filterCols, portal, ctx and universityOf; others is a new array each render, so its load times stand in for it
+  }, [presets, datasets, data.data, withClosed.data, closedCounted, cfg, otherDs, others.map((o) => o.dataUpdatedAt).join(), portal, filterCols, ctx.users, ctx.options, universityOf, uniOn, uniReady, lockedMine]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const settle = (next: SheetConfig) => setState(settleView(next, active, presets, datasets));
+  const pickWhole = (a: Active, c: SheetConfig) => {
+    setState({ active: a, cfg: withTags(c as SheetConfig & { id?: string }) }); setSearch('');
+    if (narrow) setNarrowOpen(false);
+    if ((c as WebPreset).view === 'summary') setView('summary'); else if (view === 'summary') setView('full');
+  };
+  const onItem = (p: WebPreset) => {
+    const next = toggle(cfg, p, presets, lockedMine);
+    if (next) settle(next); else pickWhole({ kind: 'preset', id: p.id }, p);
+  };
+  const onHome = (dsId: string) => {
+    if (dsId !== cfg.dataset) { const h = startOf(dsId, presets, datasets, cfg.filters.some(isMine)); return pickWhole(h.active, h.cfg); }
+    settle(homeCfg());
+  };
+  /** Every filter off but "only mine", back to the table's start. */
+  const clearAll = () => { const next = { ...cfg, filters: cfg.filters.filter(isMine) }; settle({ ...next, closed: closedAfter(cfg, next, presets) }); };
+  /** A chip taken off the filter bar: a panel item's chip settles the title like switching the item off would. */
+  const dropFilter = (i: number) => {
+    const f = cfg.filters[i];
+    const rest = { ...cfg, filters: cfg.filters.filter((_, j) => j !== i) };
+    const next = { ...rest, closed: closedAfter(cfg, rest, presets) };
+    if (f.from && f.from !== QUICK) settle(next); else setState((s) => ({ ...s, cfg: next }));
+  };
 
   // ---------- ticked rows
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -186,7 +295,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const canExport = isManager(me.persona) || team.kind === 'queue';
   const [exporting, setExporting] = useState(false);
   const [filterFor, setFilterFor] = useState<Col | null>(null);
-  const userFilters = cfg.filters.filter((f) => !isMineCond(f));
+  const userFilters = cfg.filters.filter((f) => !isMine(f));
 
   if (!dataset) {
     return <div className="page"><EmptyState icon={<Lock size={22} />} title={t.notInYourTeam} action={<button className="btn" onClick={() => setState(initial())}>{t.back}</button>} /></div>;
@@ -195,8 +304,10 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   return (
     <div className={`sheet-page ${panelOpen ? '' : 'panel-closed'}`}>
       {panelOpen ? (
-        <ViewsPanel team={team} presets={presets} datasets={datasets} views={views.data || []} active={active} portal={portal}
-          onPick={(a, c) => { setState({ active: a, cfg: c }); setUni(''); setSearch(''); if (narrow) setNarrowOpen(false); if ((c as WebPreset).view === 'summary') setView('summary'); else if (view === 'summary') setView('full'); }} onDelete={remove} />
+        <ViewsPanel team={team} presets={presets} datasets={datasets} views={views.data || []} active={active} portal={portal} cfg={cfg} counts={counts}
+          onPick={pickWhole} onItem={onItem} onHome={onHome} onDelete={remove}
+          quick={<QuickFilters cfg={cfg} et={et} portal={portal} me={me} unis={unis} people={people} onChange={(next) => setState((s) => ({ ...s, cfg: next }))}
+            presets={presets} />} />
       ) : (
         <button className="views-rail" onClick={() => setPanelOpen(true)} title={t.showViews} aria-label={t.showViews} aria-expanded={false}><PanelLeftOpen size={17} /><span>{t.views}</span>{narrow && <b className="views-rail-current">{viewName}</b>}</button>
       )}
@@ -214,9 +325,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             </div>
           </div>
           <div className="sheet-head-actions">
-            {modified && <button className="btn btn-ghost btn-sm" onClick={() => base && setCfg(base)}><RotateCcw size={14} /> {t.revert}</button>}
+            {modified && <button className="btn btn-ghost btn-sm" onClick={() => base && setCfg(revertTo(base, cfg, ignore))}><RotateCcw size={14} /> {t.revert}</button>}
             {modified && ownView && <button className="btn btn-sm" onClick={() => saveExisting.mutate()}><Save size={14} /> {t.saveChanges}</button>}
-            {(modified || active.kind === 'all') && <button className="btn btn-primary btn-sm" onClick={() => setSaving(true)}><Bookmark size={14} /> {active.kind === 'view' ? t.saveAsNew : t.saveView}</button>}
+            {canSave && <button className="btn btn-primary btn-sm" onClick={() => setSaving(true)}><Bookmark size={14} /> {active.kind === 'view' ? t.saveAsNew : t.saveView}</button>}
           </div>
         </header>
 
@@ -241,6 +352,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
               ]} />
               <span className="tb-sep" aria-hidden="true" />
               <ColumnsButton portal={portal} me={me} dataset={dataset} columns={shownKeys} onColumns={setShown} />
+              <ColumnSets sets={presets.filter((p) => p.dataset === cfg.dataset && isColumnSet(p))} cfg={cfg}
+                onPick={(p) => { setCfg({ columns: p.columns, sort: p.sort || cfg.sort }); if (view === 'full') setView('compact'); }} />
               <GroupButton portal={portal} me={me} dataset={dataset} cfg={cfg} setCfg={setCfg} />
             </div>
             {/* 3. Actions */}
@@ -252,21 +365,20 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             </div>
           </div>
 
-          {(userFilters.length > 0 || uniOn) && (
+          {userFilters.length > 0 && (
             <div className="tb-filters">
               <span className="tb-filters-label"><ListFilter size={13} /> {t.filteredBy}</span>
-              {uniOn && (
-                <span className="fchip">
-                  <span className="fchip-main"><b>{t.university}</b> {uniName}</span>
-                  <button className="fchip-x" onClick={() => setUni('')} aria-label={t.remove}><X size={13} /></button>
+              {cfg.filters.map((f, i) => isMine(f) ? null : f.from === QUICK || f.field === UNIVERSITY ? (
+                <span key={i} className="fchip">
+                  <span className="fchip-main"><b>{f.field === UNIVERSITY ? t.university : filterCols[f.field]?.label || f.field}</b> {quickSummary(f, t, uniName, personName)}</span>
+                  <button className="fchip-x" onClick={() => dropFilter(i)} aria-label={t.remove}><X size={13} /></button>
                 </span>
-              )}
-              {cfg.filters.map((f, i) => isMineCond(f) ? null : (
+              ) : (
                 <FilterChip key={i} f={f} col={filterCols[f.field]} ctx={ctx} et={et} me={me} dataset={dataset} rows={data.data?.rows || []}
                   onChange={(nf) => setCfg({ filters: cfg.filters.map((x, j) => (j === i ? nf : x)) })}
-                  onRemove={() => setCfg({ filters: cfg.filters.filter((_, j) => j !== i) })} />
+                  onRemove={() => dropFilter(i)} />
               ))}
-              <button className="link-btn tb-clear" onClick={() => { setCfg({ filters: cfg.filters.filter(isMineCond) }); setUni(''); }}>{t.clearFilters}</button>
+              <button className="link-btn tb-clear" onClick={clearAll}>{t.clearFilters}</button>
             </div>
           )}
         </div>
@@ -282,43 +394,59 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
         ) : (
           <SheetGrid rows={rows} cols={cols} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} empty={cfg.filters.length ? t.noMatch : t.nothingHere}
             showNext={!dataset.readOnly} et={et} full={full} writer={writer} canCopy={canExport} selected={selected} setSelected={setSelected}
-            onFilter={setFilterFor} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
+            onFilter={setFilterFor} onClear={clearAll} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
             onMove={(k, d) => { const arr = [...shownKeys]; const i = arr.indexOf(k); const [x] = arr.splice(i, 1); arr.splice(i + d, 0, x); setShown(arr); }} />
         )}
       </section>
       {filterFor && (
         <Modal title={t.filterThis} onClose={() => setFilterFor(null)} size="sm">
-          <CondEditor col={filterFor} initial={cfg.filters.find((f) => f.field === filterFor.key) || { field: filterFor.key, op: opsFor(filterFor.type)[0] }} et={et} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []}
-            onApply={(f) => { setCfg({ filters: [...cfg.filters.filter((x) => x.field !== f.field), f] }); setFilterFor(null); }} />
+          <CondEditor col={filterFor} initial={cfg.filters.find((f) => f.field === filterFor.key && ownCol(f)) || { field: filterFor.key, op: opsFor(filterFor.type)[0] }} et={et} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []}
+            // It edits the column's own filter (one added by hand or a quick filter); a panel item's filter on the same
+            // field stays, so the item stays on
+            onApply={(f) => { setCfg({ filters: [...cfg.filters.filter((x) => !(x.field === f.field && ownCol(x))), f] }); setFilterFor(null); }} />
         </Modal>
       )}
       {exporting && <ExportDialog title={viewName || 'Eduline'} rows={rows} selected={selectedRows} cols={cols} ctx={ctx} groupCol={groupCol} onClose={() => setExporting(false)} />}
-      {saving && <SaveViewModal me={me} team={team} cfg={cfg} defaultName={modified ? `${viewName} (2)` : ''} onClose={() => setSaving(false)}
+      {saving && <SaveViewModal me={me} team={team} cfg={cfg} defaultName={combined.length > 1 ? viewName || '' : modified ? `${viewName} (2)` : ''} onClose={() => setSaving(false)}
         onSaved={(id, name) => { setSaving(false); toast(`${t.saved}: ${name}`); qc.invalidateQueries({ queryKey: ['views', team.id] }); setState({ active: { kind: 'view', id: String(id) }, cfg }); }} />}
     </div>
   );
 }
 
 // ---------------- views panel: ready-made views by phase (① Deals, ② SPA), one per stage underneath, then saved ones
-function ViewsPanel({ team, presets, datasets, views, active, portal, onPick, onDelete }: {
+function ViewsPanel({ team, presets, datasets, views, active, portal, cfg, counts, quick, onPick, onItem, onHome, onDelete }: {
   team: Team; presets: WebPreset[]; datasets: Dataset[]; views: SavedView[]; active: Active; portal?: Portal;
-  onPick: (a: Active, c: SheetConfig) => void; onDelete: (v: SavedView) => void;
+  cfg: SheetConfig; counts: Record<string, number | undefined>; quick: ReactNode;
+  onPick: (a: Active, c: SheetConfig) => void; onItem: (p: WebPreset) => void; onHome: (datasetId: string) => void; onDelete: (v: SavedView) => void;
 }) {
   const { t, lang } = useT();
   const mine = views.filter((v) => !v.shared);
   const shared = views.filter((v) => v.shared);
-  const activeGroup = presets.find((p) => active.kind === 'preset' && p.id === active.id && p.kind === 'stage')?.group;
+  const activeGroup = presets.find((p) => p.kind === 'stage' && isOn(cfg, p))?.group;
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(activeGroup ? [activeGroup] : []));
   useEffect(() => { if (activeGroup) setOpenGroups((g) => new Set([...g, activeGroup])); }, [activeGroup]);
-  const item = (key: string, isActive: boolean, icon: ReactNode, label: string, onClick: () => void, extra?: ReactNode) => (
-    <li key={key} className={`view-item ${isActive ? 'active' : ''}`}>
-      <button onClick={onClick}>{icon}<span>{label}</span></button>{extra}
+  // Items that filter can be switched on together (aria-pressed); the rest open a whole view
+  const item = (key: string, isActive: boolean, icon: ReactNode, label: string, onClick: () => void, extra?: ReactNode, opts?: { count?: number; pressed?: boolean }) => (
+    <li key={key} className={`view-item ${isActive ? 'active' : ''} ${opts?.pressed !== undefined ? 'view-toggle' : ''}`}>
+      <button onClick={onClick} aria-pressed={opts?.pressed} title={label}>
+        {icon}<span className="view-name">{label}</span>
+        {opts?.count !== undefined && <span className="view-n tnum">{opts.count}</span>}
+        {opts?.pressed && <Check size={13} className="view-check" />}
+      </button>{extra}
     </li>
   );
   const presetItem = (p: WebPreset) => {
     const I = presetIcon(p.icon);
     const icon = p.kind === 'stage' || (p.color && p.icon === 'inbox') ? <span className="stage-dot view-dot" style={{ background: p.color }} /> : <I size={16} />;
+    if (isToggle(p)) { const on = isOn(cfg, p); return item(p.id, on, icon, p.name[lang], () => onItem(p), undefined, { count: counts[p.id], pressed: on }); }
     return item(p.id, active.kind === 'preset' && active.id === p.id, icon, p.name[lang], () => onPick({ kind: 'preset', id: p.id }, p));
+  };
+  // "All students" of a phase: its table with none of the panel's items on
+  const homeItem = (ph: string) => {
+    const dsId = presets.find((p) => p.phase === ph && !p.view && p.kind !== 'list')?.dataset;
+    if (!dsId) return null;
+    const on = cfg.dataset === dsId && !cfg.filters.some((f) => f.from && f.from !== QUICK);
+    return <ul>{item(`home-${ph}`, on, <Users size={16} />, t.allInPhase, () => onHome(dsId), undefined, { count: counts[`all:${dsId}`] })}</ul>;
   };
   const hand = (list: WebPreset[]) => {
     let last: string | undefined;
@@ -350,20 +478,24 @@ function ViewsPanel({ team, presets, datasets, views, active, portal, onPick, on
       </div>
     );
   };
-  const phases = (['deal', 'spa'] as const).filter((ph) => presets.some((p) => p.phase === ph && p.kind !== 'list'));
-  const loose = presets.filter((p) => !p.phase && p.kind !== 'list');
+  // Views that only pick columns live under the toolbar's column sets, not here
+  const inPanel = presets.filter((p) => !isColumnSet(p));
+  const phases = (['deal', 'spa'] as const).filter((ph) => inPanel.some((p) => p.phase === ph && p.kind !== 'list'));
+  const loose = inPanel.filter((p) => !p.phase && p.kind !== 'list');
   const lists = presets.filter((p) => p.kind === 'list');
   const teamName = (id: string) => TEAMS.find((x) => x.id === id)?.name[lang] || id;
   const own = datasets.filter((d) => !d.readOnly);
   const peek = datasets.filter((d) => d.readOnly);
   return (
     <nav className="views-panel" aria-label={t.views}>
+      {quick}
       {loose.length > 0 && (<><div className="views-label">{t.presets}</div>{hand(loose)}</>)}
       {phases.map((ph) => (
         <section key={ph} className={`views-phase views-phase-${ph}`}>
           <div className="views-phase-head"><PhaseTag phase={ph} long /></div>
-          {hand(presets.filter((p) => p.phase === ph && p.kind !== 'stage'))}
-          {presets.some((p) => p.phase === ph && p.kind === 'stage') && stageGroups(presets.filter((p) => p.phase === ph && p.kind === 'stage'))}
+          {homeItem(ph)}
+          {hand(inPanel.filter((p) => p.phase === ph && p.kind !== 'stage' && p.kind !== 'list'))}
+          {inPanel.some((p) => p.phase === ph && p.kind === 'stage') && stageGroups(inPanel.filter((p) => p.phase === ph && p.kind === 'stage'))}
         </section>
       ))}
       {lists.length > 0 && (
@@ -399,16 +531,42 @@ function ViewsPanel({ team, presets, datasets, views, active, portal, onPick, on
   );
 }
 
-const isMineCond = (f: Cond) => f.field === 'ASSIGNED' && f.op === 'is' && (f.value as string[] | undefined)?.[0] === 'me';
+/** A filter that belongs to its column (added by hand or a quick filter), not to a panel item. */
+const ownCol = (f: Cond) => !f.from || f.from === QUICK;
+/** Reads that only feed the panel's numbers */
+const COUNT_QUERY = { staleTime: 5 * 60_000, refetchOnWindowFocus: false } as const;
 
 function MineToggle({ cfg, setCfg, disabled }: { cfg: SheetConfig; setCfg: (c: Partial<SheetConfig>) => void; disabled: boolean }) {
   const { t } = useT();
-  const on = cfg.filters.some(isMineCond);
+  const on = cfg.filters.some(isMine);
   return (
     <button type="button" className={`tb-toggle ${on ? 'on' : ''}`} aria-pressed={on} disabled={disabled}
-      onClick={() => setCfg({ filters: on ? cfg.filters.filter((f) => !isMineCond(f)) : [{ field: 'ASSIGNED', op: 'is', value: ['me'] }, ...cfg.filters] })}>
+      // "Only mine" replaces a person picked in the quick filters, and the other way round
+      onClick={() => setCfg({ filters: withMine(cfg.filters, !on) })}>
       <UserRound size={14} /> {t.onlyMine}{on && <Check size={13} className="tb-toggle-check" />}
     </button>
+  );
+}
+
+/** Ready-made column sets (the built-in views that only choose columns): they change the columns, not the rows. */
+function ColumnSets({ sets, cfg, onPick }: { sets: WebPreset[]; cfg: SheetConfig; onPick: (p: WebPreset) => void }) {
+  const { t, lang } = useT();
+  const [open, setOpen] = useState(false);
+  if (!sets.length) return null;
+  const current = sets.find((p) => JSON.stringify(p.columns) === JSON.stringify(cfg.columns));
+  // The first set is the table's start ("My students" as a view); as columns alone it reads as the default ones
+  const name = (p: WebPreset) => (p === sets[0] ? t.defaultColumns : p.name[lang]);
+  return (
+    <Popover open={open} setOpen={setOpen} width={260}
+      trigger={<button className={`tb-btn ${current ? 'on' : ''}`} onClick={() => setOpen(!open)} title={t.columnSetsHint} aria-expanded={open}><Bookmark size={15} /> <span className="tb-label">{current ? name(current) : t.columnSets}</span><ChevronDown size={13} /></button>}>
+      <div className="menu" role="menu" aria-label={t.columnSets}>
+        <p className="muted small menu-label">{t.columnSetsHint}</p>
+        {sets.map((p) => {
+          const I = presetIcon(p.icon);
+          return <button key={p.id} role="menuitemradio" aria-checked={current?.id === p.id} className="menu-item" onClick={() => { onPick(p); setOpen(false); }}><I size={15} /> {name(p)}{current?.id === p.id && <Check size={14} className="menu-check" />}</button>;
+        })}
+      </div>
+    </Popover>
   );
 }
 
