@@ -25,6 +25,8 @@ export interface SheetConfig {
   sort?: { key: string; dir: 1 | -1 };
   groupBy?: string;
   closed?: boolean;
+  /** Closed rows were switched on with the toolbar's button, so they stay when a filter that needed them comes off */
+  closedByHand?: boolean;
   /** The summary (Нэгтгэл): count or sum rows by one field, optionally split by a second. OUTCOME = open / won / lost. */
   pivot?: { rows: string; cols?: string; sum?: string };
 }

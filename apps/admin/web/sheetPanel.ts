@@ -9,6 +9,8 @@ export const QUICK = 'quick';
 export const UNIVERSITY = 'UNIVERSITY';
 /** The contact-again date: most of those students sit in closed deals. */
 export const RECONTACT = 'UF_CRM_RECONTACT_DATE';
+/** The "not paid yet" quick filter (see quickFields.ts). */
+export const OUTSTANDING = 'OUTSTANDING';
 
 export const isMine = (f: Cond) => f.field === 'ASSIGNED' && f.op === 'is' && (f.value as string[] | undefined)?.[0] === 'me';
 const strip = ({ from: _f, ...c }: Cond) => c; // eslint-disable-line @typescript-eslint/no-unused-vars
@@ -89,16 +91,17 @@ export function countConds(cfg: SheetConfig, p: WebPreset): Cond[] | null {
   return [...cfg.filters.filter((f) => f.from !== p.id), ...ownFilters(p)];
 }
 
-/** Whether the table must take in closed deals: an item that's on asks for them, or the contact-again filter is set. */
+/** Whether the table must take in closed rows: an item that's on asks for them, or the contact-again or "not paid yet"
+ *  filter is set (most of those students sit in closed deals, confirmed deals and chosen schools). */
 export const needsClosed = (cfg: SheetConfig, presets: WebPreset[]) =>
-  presets.some((p) => p.closed && isOn(cfg, p)) || cfg.filters.some((f) => f.from === QUICK && f.field === RECONTACT);
+  presets.some((p) => p.closed && isOn(cfg, p)) || cfg.filters.some((f) => f.from === QUICK && (f.field === RECONTACT || f.field === OUTSTANDING));
 
 /** Closed deals after some filters come off: kept while still needed, and kept when they were switched on by hand
- *  (nothing needed them before); dropped when the filter that needed them is gone. */
+ *  (with the toolbar's button, or while nothing needed them); dropped when the filter that needed them is gone. */
 export const closedAfter = (prev: SheetConfig, next: SheetConfig, presets: WebPreset[]) =>
-  !!prev.closed && (needsClosed(next, presets) || !needsClosed(prev, presets));
+  !!prev.closed && (needsClosed(next, presets) || !!prev.closedByHand || !needsClosed(prev, presets));
 
-// ---------- quick filters: one each for university, days in stage, created, contact again
+// ---------- quick filters: one each for university, intake, degree, days in stage, created, contact again, payments
 export const quickCond = (cfg: SheetConfig, field: string) => cfg.filters.find((f) => f.from === QUICK && f.field === field);
 export function setQuick(cfg: SheetConfig, field: string, c: Omit<Cond, 'field' | 'from'> | null, extra: Partial<SheetConfig> = {}): SheetConfig {
   const filters = cfg.filters.filter((f) => !(f.from === QUICK && f.field === field));
