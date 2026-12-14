@@ -3,14 +3,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api, ApiError } from '@/lib/api';
 
-function errorText(e: unknown): string {
-  if (e instanceof ApiError && e.status === 404) return 'Энэ нийтлэл олдсонгүй эсвэл танд харагдахгүй байна.';
+function errorText(e: unknown, notFound: string): string {
+  if (e instanceof ApiError && e.status === 404) return notFound;
   if (e instanceof ApiError) return e.message || 'Хүсэлт амжилтгүй боллоо.';
   return 'Сервертэй холбогдож чадсангүй. Дахин оролдоно уу.';
 }
 
-/** GET a path; reload() refetches (pull to refresh, retry). Null path = nothing to load yet. */
-export function useGet<T>(path: string | null) {
+/**
+ * GET a path; reload() refetches (pull to refresh, retry). Null path = nothing to load yet. notFound is the
+ * message for a 404, which callers word for what they load (a post, a contract).
+ */
+export function useGet<T>(path: string | null, { notFound = 'Олдсонгүй эсвэл танд харагдахгүй байна.' }: { notFound?: string } = {}) {
   const [state, setState] = useState<{ path: string; data: T | null; error: string | null } | null>(null);
   const [tick, setTick] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -20,12 +23,12 @@ export function useGet<T>(path: string | null) {
     let active = true;
     api<T>(path)
       .then((data) => active && setState({ path, data, error: null }))
-      .catch((e) => active && setState((s) => ({ path, data: s?.path === path ? s.data : null, error: errorText(e) })))
+      .catch((e) => active && setState((s) => ({ path, data: s?.path === path ? s.data : null, error: errorText(e, notFound) })))
       .finally(() => active && setRefreshing(false));
     return () => {
       active = false;
     };
-  }, [path, tick]);
+  }, [path, tick, notFound]);
 
   const reload = useCallback(() => {
     setRefreshing(true);

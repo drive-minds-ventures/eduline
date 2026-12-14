@@ -1,8 +1,10 @@
 package contracts_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -121,4 +123,109 @@ func TestGuardianCoSigns(t *testing.T) {
 	if s := get(); s.Status != "waiting_child" || s.GuardianSignature != nil {
 		t.Fatalf("after void: %+v", s)
 	}
+}
+
+// Follow-up to PR 68: a parent can't co-sign the contract of a child who is 18 or over (contract §8 only asks
+// for a parent's signature under 18), even by calling the API directly.
+func TestGuardianCantCoSignForAdult(t *testing.T) {
+	e := testutil.Open(t)
+	student, _ := e.SeedStudent(t, "Болд", "Бат")
+	e.Exec(t, `update app.students set group_id = 'higher', birth_date = $2 where account_id = $1`, student, time.Now().AddDate(-19, 0, 0))
+	stok := e.Token(t, student)
+	guardian, _ := e.SeedGuardian(t)
+	e.LinkGuardian(t, guardian, student)
+	gtok := e.Token(t, guardian)
+	path := "/v1/guardian/children/" + student + "/contract"
+
+	c := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil))
+	if res := e.Do(t, "POST", "/v1/contract/sign", stok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("child signs: %d %s", res.Code, res.Body)
+	}
+	var s guardianState
+	if err := json.Unmarshal(e.Do(t, "GET", path, gtok, nil).Body.Bytes(), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.GuardianRequired || s.Contract == nil {
+		t.Fatalf("adult child's contract: %+v", s)
+	}
+	res := e.Do(t, "POST", path+"/sign", gtok, signBody(c.Contract.Version, c.Contract.Hash))
+	if res.Code != http.StatusUnprocessableEntity || !containsCode(res, "guardian_not_required") {
+		t.Fatalf("co-sign for an adult: want 422 guardian_not_required, got %d %s", res.Code, res.Body)
+	}
+	var n int
+	if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.guardian_contract_signatures g
+		join app.student_contracts c on c.id = g.contract_id where c.student_id = $1`, student).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("co-signatures saved: %d (%v)", n, err)
+	}
+}
+
+// Follow-up to PR 68: when staff void the contract while a parent's co-signature is on its way, the
+// co-signature isn't saved on the voided copy; the parent is told to reload.
+func TestGuardianCoSignRacesVoid(t *testing.T) {
+	e := testutil.Open(t)
+	ctx := context.Background()
+	student, _ := e.SeedStudent(t, "Болд", "Бат")
+	e.Exec(t, `update app.students set group_id = 'higher', birth_date = $2 where account_id = $1`, student, time.Now().AddDate(-16, 0, 0))
+	stok := e.Token(t, student)
+	guardian, _ := e.SeedGuardian(t)
+	e.LinkGuardian(t, guardian, student)
+	gtok := e.Token(t, guardian)
+	path := "/v1/guardian/children/" + student + "/contract"
+
+	c := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil))
+	if res := e.Do(t, "POST", "/v1/contract/sign", stok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("child signs: %d %s", res.Code, res.Body)
+	}
+
+	// A void in progress: the same row lock adminVoid's update takes, held until we commit.
+	tx, err := e.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	var contractID string
+	if err := tx.QueryRow(ctx, `select id from app.student_contracts where student_id = $1 and voided_at is null for no key update`, student).Scan(&contractID); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- e.Do(t, "POST", path+"/sign", gtok, signBody(c.Contract.Version, c.Contract.Hash)) }()
+
+	// Wait until the co-signature is blocked on the row (or has already finished, as it did before the fix).
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && len(done) == 0 {
+		var waiting bool
+		_ = e.Pool.QueryRow(ctx, `select exists (select 1 from pg_stat_activity
+			where wait_event_type = 'Lock' and query like '%guardian_contract_signatures%')`).Scan(&waiting)
+		if waiting {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err := tx.Exec(ctx, `update app.student_contracts set voided_at = now() where id = $1`, contractID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	res := <-done
+	if res.Code != http.StatusConflict || !containsCode(res, "contract_changed") {
+		t.Fatalf("co-sign during a void: want 409 contract_changed, got %d %s", res.Code, res.Body)
+	}
+	var n int
+	if err := e.Pool.QueryRow(ctx, `select count(*) from app.guardian_contract_signatures where contract_id = $1`, contractID).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("co-signatures on the voided copy: %d (%v)", n, err)
+	}
+}
+
+func containsCode(res *httptest.ResponseRecorder, code string) bool {
+	var body struct {
+		Code  string `json:"code"`
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(res.Body.Bytes(), &body)
+	return body.Code == code || body.Error.Code == code
 }

@@ -127,6 +127,7 @@ const contractTag: Record<GuardianContractState['status'], { label: string; tone
   ready: { label: 'Таны гарын үсэг хэрэгтэй', tone: 'warning' },
   signed: { label: 'Хоёулаа баталгаажуулсан', tone: 'success' },
 };
+const childSignedTag: { label: string; tone: TagTone } = { label: 'Хүүхэд гарын үсэг зурсан', tone: 'success' };
 
 /** The contract: whether the child signed, and the parent's own co-signature (contract §8, under 18). */
 function ChildContractCard({ child, tick }: { child: GuardianChild; tick: number }) {
@@ -137,23 +138,28 @@ function ChildContractCard({ child, tick }: { child: GuardianChild; tick: number
   // Over 18 with nothing signed yet: no contract business for the parent.
   if (!data.guardianRequired && data.status === 'waiting_child') return null;
 
-  const tag = contractTag[data.status];
+  // Follow-up to PR 68: a child of 18 or over signs alone, so "ready" isn't a request for the parent's signature.
+  const childOnly = data.status === 'ready' && !data.guardianRequired;
+  const tag = childOnly ? childSignedTag : contractTag[data.status];
   const open = () => router.push({ pathname: '/guardian/contract/[id]', params: { id: child.studentId } });
+  const childSigned = `${childName(child)} ${data.studentSignature ? formatDate(data.studentSignature.signedAt) + '-нд ' : ''}гарын үсэг зурсан.`;
   const body =
     data.status === 'waiting_child'
       ? 'Зөвлөх гэрээг бэлтгэсний дараа хүүхэд тань эхэлж гарын үсэг зурна. Дараа нь та энд хамт баталгаажуулна.'
-      : data.status === 'ready'
-        ? `${childName(child)} ${data.studentSignature ? formatDate(data.studentSignature.signedAt) + '-нд ' : ''}гарын үсэг зурсан. 18 нас хүрээгүй тул таны гарын үсэг хэрэгтэй.`
-        : `Та ${data.guardianSignature ? formatDate(data.guardianSignature.signedAt) + '-нд ' : ''}гэрээг хамт баталгаажуулсан.`;
+      : childOnly
+        ? `${childSigned} 18 нас хүрсэн тул таны гарын үсэг шаардлагагүй.`
+        : data.status === 'ready'
+          ? `${childSigned} 18 нас хүрээгүй тул таны гарын үсэг хэрэгтэй.`
+          : `Та ${data.guardianSignature ? formatDate(data.guardianSignature.signedAt) + '-нд ' : ''}гэрээг хамт баталгаажуулсан.`;
 
   return (
     <Card style={{ gap: 12 }} accessibilityLabel={`Гэрээ: ${tag.label}`}>
       <View style={styles.row}>
         <IconTile
-          icon={data.status === 'signed' ? ShieldCheck : FileSignature}
+          icon={data.status === 'signed' || childOnly ? ShieldCheck : FileSignature}
           size={40}
           radius={20}
-          bg={data.status === 'signed' ? palette.greenSoft : palette.blueSoft}
+          bg={data.status === 'signed' || childOnly ? palette.greenSoft : palette.blueSoft}
           fg={palette.navy}
           iconSize={20}
         />
@@ -167,8 +173,8 @@ function ChildContractCard({ child, tick }: { child: GuardianChild; tick: number
       <Text variant="body" color="textMuted">
         {body}
       </Text>
-      {data.status === 'ready' && <Button label="Гэрээ уншаад гарын үсэг зурах" iconLeft={FileSignature} onPress={open} />}
-      {data.status === 'signed' && <Button label="Гэрээ харах" variant="outline" onPress={open} />}
+      {data.status === 'ready' && !childOnly && <Button label="Гэрээ уншаад гарын үсэг зурах" iconLeft={FileSignature} onPress={open} />}
+      {(data.status === 'signed' || childOnly) && <Button label="Гэрээ харах" variant="outline" onPress={open} />}
     </Card>
   );
 }

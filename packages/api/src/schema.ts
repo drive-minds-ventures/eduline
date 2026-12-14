@@ -1436,14 +1436,14 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description already_signed, or contract_changed (reload and read it again) */
+                /** @description already_signed, or contract_changed (reload and read it again; also when staff voided the copy meanwhile) */
                 409: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description child_not_signed: the child signs first */
+                /** @description child_not_signed: the child signs first; guardian_not_required: the child is 18 or over */
                 422: {
                     headers: {
                         [name: string]: unknown;

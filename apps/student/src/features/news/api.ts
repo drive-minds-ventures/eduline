@@ -14,5 +14,5 @@ export function useFeed(kind: PostKind | '' = '', limit = 50) {
 
 /** M41: one post. */
 export function usePost(id: string | undefined) {
-  return useGet<Post>(id ? `/v1/posts/${encodeURIComponent(id)}` : null);
+  return useGet<Post>(id ? `/v1/posts/${encodeURIComponent(id)}` : null, { notFound: 'Энэ нийтлэл олдсонгүй эсвэл танд харагдахгүй байна.' });
 }
