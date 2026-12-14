@@ -155,14 +155,20 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   });
   const query = queryOf(!!cfg.closed);
   const queryKey = ['records', query];
-  const data = useQuery({ queryKey, enabled: !!dataset, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${query}`), placeholderData: (prev) => prev });
+  // While closed deals load, the panel's copy of that table (if it has one) stands in for the last table
+  const data = useQuery({ queryKey, enabled: !!dataset, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${query}`),
+    placeholderData: (prev) => (cfg.closed ? qc.getQueryData<{ rows: Row[]; truncated: boolean }>([COUNT_KEY, query]) : undefined) ?? prev });
   const writer = useSheetWriter(queryKey);
   // For the counts of items that bring closed deals in ("Contact again"), the same table with those deals, while the panel shows
   // Loaded after the table itself, kept for 5 minutes and not reloaded when the window gets focus again: these only
-  // feed the panel's numbers, and each one is a full read of the pipelines from Bitrix24.
+  // feed the panel's numbers, and each one is a full read of the pipelines from Bitrix24. They sit under their own key, so
+  // the reload after every save (which reloads all 'records') leaves them alone; see the effect below for their refresh.
   const closedCounted = panelOpen && !cfg.closed && !!dataset && presets.some((p) => p.dataset === cfg.dataset && p.closed && isToggle(p));
   const closedQuery = queryOf(true);
-  const withClosed = useQuery({ queryKey: ['records', closedQuery], enabled: closedCounted && !!data.data, ...COUNT_QUERY,
+  const withClosed = useQuery({ queryKey: [COUNT_KEY, closedQuery], enabled: closedCounted && !!data.data, ...COUNT_QUERY,
+    // Just back from the table with closed deals on: that table is the same read
+    initialData: () => qc.getQueryData<{ rows: Row[]; truncated: boolean }>(['records', closedQuery]),
+    initialDataUpdatedAt: () => qc.getQueryState(['records', closedQuery])?.dataUpdatedAt,
     queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${closedQuery}`) });
 
   const cols = useMemo(() => shownKeys.map((k) => colInfo(portal, et, k, t.cols)), [shownKeys, portal, et, t.cols]);
@@ -270,9 +276,13 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     queries: otherDs.map((d) => {
       const need = [...new Set(presets.filter((p) => p.dataset === d.id).flatMap((p) => p.filters.map((f) => f.field)).filter((k) => k.startsWith('UF_')))];
       const q = qs({ team: team.id, entityTypeId: d.entityTypeId, categoryIds: d.categoryIds.join(','), readonly: d.readOnly ? 1 : undefined, columns: need.join(',') });
-      return { queryKey: ['records', q], enabled: panelOpen && !!data.data, ...COUNT_QUERY, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${q}`) };
+      return { queryKey: [COUNT_KEY, q], enabled: panelOpen && !!data.data, ...COUNT_QUERY, queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${q}`) };
     }),
   });
+  // When the table reloads (a save, a move, the window coming back), the panel's numbers older than 5 minutes reload too
+  useEffect(() => {
+    if (data.dataUpdatedAt) void qc.refetchQueries({ queryKey: [COUNT_KEY], type: 'active', stale: true });
+  }, [data.dataUpdatedAt, qc]);
   const counts = useMemo(() => {
     const out: Record<string, number | undefined> = {};
     const here = data.data && !(uniOn && !uniReady) ? data.data.rows : undefined;
@@ -304,14 +314,22 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   };
   const onItem = (p: WebPreset) => {
     const next = toggle(cfg, p, presets, lockedMine);
-    if (next) settle(next); else pickWhole({ kind: 'preset', id: p.id }, p);
+    if (!next) return pickWhole({ kind: 'preset', id: p.id }, p);
+    settle(next);
+    // On a phone the panel covers the table, so a pick shows its result like a whole view does
+    if (narrow) setNarrowOpen(false);
   };
   const onHome = (dsId: string) => {
     if (dsId !== cfg.dataset) { const h = startOf(dsId, presets, datasets, cfg.filters.some(isMine)); return pickWhole(h.active, h.cfg); }
     settle(homeCfg());
+    if (narrow) setNarrowOpen(false);
   };
-  /** Every filter off but "only mine", back to the table's start. */
-  const clearAll = () => { const next = { ...cfg, filters: cfg.filters.filter(isMine) }; settle({ ...next, closed: closedAfter(cfg, next, presets) }); };
+  /** Every filter off but "only mine", back to the table's start. From an empty table, a person filter set by hand (or by
+   *  a link from the team's page) stays too, as it always has there: the table then shows that person's students. */
+  const clearAll = (keepPerson = false) => {
+    const next = { ...cfg, filters: cfg.filters.filter((f) => isMine(f) || (keepPerson && f.field === 'ASSIGNED' && !f.from)) };
+    settle({ ...next, closed: closedAfter(cfg, next, presets) });
+  };
   /** A chip taken off the filter bar: a panel item's chip settles the title like switching the item off would. */
   const dropFilter = (i: number) => {
     const f = cfg.filters[i];
@@ -426,7 +444,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
                   onChange={(nf) => setCfg({ filters: cfg.filters.map((x, j) => (j === i ? nf : x)) })}
                   onRemove={() => dropFilter(i)} />
               ))}
-              <button className="link-btn tb-clear" onClick={clearAll}>{t.clearFilters}</button>
+              <button className="link-btn tb-clear" onClick={() => clearAll()}>{t.clearFilters}</button>
             </div>
           )}
         </div>
@@ -442,7 +460,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
         ) : (
           <SheetGrid rows={rows} cols={cols} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} empty={cfg.filters.length ? t.noMatch : t.nothingHere}
             showNext={!dataset.readOnly} et={et} full={full} writer={writer} canCopy={canExport} selected={selected} setSelected={setSelected}
-            onFilter={setFilterFor} onClear={clearAll} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
+            onFilter={setFilterFor} onClear={() => clearAll(true)} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
             onMove={(k, d) => { const arr = [...shownKeys]; const i = arr.indexOf(k); const [x] = arr.splice(i, 1); arr.splice(i + d, 0, x); setShown(arr); }} />
         )}
       </section>
@@ -583,6 +601,8 @@ function ViewsPanel({ team, presets, datasets, views, active, portal, cfg, count
 const ownCol = (f: Cond) => !f.from || f.from === QUICK;
 /** Reads that only feed the panel's numbers */
 const COUNT_QUERY = { staleTime: 5 * 60_000, refetchOnWindowFocus: false } as const;
+/** The panel's count reads: not under 'records', which every save reloads in full. */
+const COUNT_KEY = 'panel-count';
 
 function MineToggle({ cfg, setCfg, disabled }: { cfg: SheetConfig; setCfg: (c: Partial<SheetConfig>) => void; disabled: boolean }) {
   const { t } = useT();

@@ -5,6 +5,7 @@ import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { useUX } from '../uxText';
 import { usePortal, daysSince, money, type Me, type Row } from '../lib';
+import { teamRowsQuery } from '../university';
 import { Card, PageHeader, Skeleton, Badge, ErrorBox } from '../components/ui';
 import { countStudents, studentKey } from '../components/WorkList';
 import { useCal } from '../calendarText';
@@ -32,7 +33,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
   const portal = usePortal().data;
   const teams = TEAMS.filter((t) => t.workspace === 'consultant' && me.teams.some((x) => x.id === t.id));
   const active = useQueries({
-    queries: teams.map((t) => ({ queryKey: ['records', qs({ team: t.id })], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${qs({ team: t.id })}`) })),
+    queries: teams.map((t) => ({ queryKey: ['records', teamRowsQuery(t.id)], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${teamRowsQuery(t.id)}`) })),
   });
   const won = useQueries({
     queries: teams.flatMap((t) => wonStages(t, portal).map((stage) => ({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OTHER_KEY, resolveUniversity, universityColumns, universityKey, universityOptions, type SchoolField } from '../web/university';
+import { OTHER_KEY, allUniversityColumns, resolveUniversity, teamRowsQuery, universityColumns, universityKey, universityOptions, type SchoolField } from '../web/university';
 import type { Row } from '../web/lib';
 
 const row = (id: number, et: number, values: Record<string, unknown>, contactId = id): Row =>
@@ -41,5 +41,10 @@ describe('university filter', () => {
     expect(universityColumns(1046)).toHaveLength(6);
     expect(universityColumns(1042)).toEqual(['UF_CRM_9_1787655637', 'UF_CRM_9_1795444592']);
     expect(universityColumns(1038)).toEqual([]);
+  });
+  it('gives the home, the overview and the Students page one shared list query per team', () => {
+    expect(teamRowsQuery('c1')).toBe(teamRowsQuery('c1', undefined));
+    expect(teamRowsQuery('c1')).toBe(`team=c1&columns=${encodeURIComponent(allUniversityColumns().join(','))}`);
+    expect(teamRowsQuery('c1', 7)).toBe(`team=c1&assignedTo=7&columns=${encodeURIComponent(allUniversityColumns().join(','))}`);
   });
 });
