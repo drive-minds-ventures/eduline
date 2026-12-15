@@ -31,7 +31,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 	case strings.Contains(q, "@"):
 		contactCmds["email"] = bitrix.Cmd{Method: "crm.duplicate.findbycomm", Params: map[string]any{"entity_type": "CONTACT", "type": "EMAIL", "values": []string{q}}}
 	case len(digits) >= 6:
-		contactCmds["phone"] = bitrix.Cmd{Method: "crm.duplicate.findbycomm", Params: map[string]any{"entity_type": "CONTACT", "type": "PHONE", "values": []string{digits}}}
+		contactCmds["phone"] = bitrix.Cmd{Method: "crm.duplicate.findbycomm", Params: map[string]any{"entity_type": "CONTACT", "type": "PHONE", "values": phoneSearchValues(digits)}}
 	default:
 		contactCmds["name"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%NAME": q}, "select": []string{"ID"}}}
 		contactCmds["last"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%LAST_NAME": q}, "select": []string{"ID"}}}
@@ -125,4 +125,38 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 		return bitrixUnavailable(err)
 	}
 	return httpx.OK(w, map[string]any{"rows": rows})
+}
+
+// phoneSearchValues: the forms a number may be stored in on the contact card. Bitrix24 matches phones by their
+// digits as stored, so "99112233" doesn't find a card saved as "+976 9911 2233" (and the other way round), nor
+// "010-1234-5678" one saved as "+82 10 1234 5678". Staff type whichever form they have in front of them.
+func phoneSearchValues(digits string) []string {
+	out := []string{}
+	add := func(v string) {
+		if v != "" && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	add(digits)
+	switch {
+	case len(digits) == 8: // Mongolian local number
+		add("976" + digits)
+	case strings.HasPrefix(digits, "976") && len(digits) == 11:
+		add(digits[3:])
+	case strings.HasPrefix(digits, "0") && len(digits) >= 10 && len(digits) <= 11: // Korean, 010-1234-5678
+		add("82" + digits[1:])
+	case strings.HasPrefix(digits, "82") && len(digits) >= 11 && len(digits) <= 12: // Korean, +82 10 1234 5678
+		add("0" + digits[2:])
+		add(digits[2:])
+	case strings.HasPrefix(digits, "10") && len(digits) == 10: // Korean mobile without the 0
+		add("0" + digits)
+		add("82" + digits)
+	}
+	// Also with a plus, in case a portal keeps it in the index.
+	for _, v := range slices.Clone(out) {
+		if strings.HasPrefix(v, "976") || strings.HasPrefix(v, "82") {
+			add("+" + v)
+		}
+	}
+	return out
 }

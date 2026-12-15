@@ -16,6 +16,7 @@ import { readSort, sortRows, type SortDir, type SortKey } from '../listSort';
 import { teamRowsQuery, universityOptions, useUniversityOf } from '../university';
 import { describe, kindOf, rankOf, urgency } from '../nextStep';
 import { TodayRow } from './Homes';
+import { phoneMatches } from '../../shared/text';
 import type { Team } from '../../shared/teams';
 
 const groupOf = (r: Row) => (r.entityTypeId === 2 ? 'deal' : `${r.entityTypeId}:${r.categoryId}`);
@@ -58,7 +59,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
 
   const list = useMemo(() => {
     const needle = text.trim().toLowerCase();
-    const pick = rows.filter((r) => (!group || groupOf(r) === group) && (!needle || (r.contact?.name || r.title || '').toLowerCase().includes(needle)));
+    const pick = rows.filter((r) => (!group || groupOf(r) === group) && (!needle || (r.contact?.name || r.title || '').toLowerCase().includes(needle) || phoneMatches(r.contact?.phone, needle)));
     // One line per student: their most urgent item
     const by = new Map<string, Row>();
     for (const r of pick) {

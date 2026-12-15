@@ -38,3 +38,22 @@ export function hue(seed: string): number {
   for (const ch of seed) h = (h * 31 + ch.codePointAt(0)!) % 360;
   return h;
 }
+
+/** The number without its country code or the Korean leading 0: "+976 9911-2233" → "99112233", "010-1234-5678" and
+ *  "+82 10 1234 5678" → "1012345678". */
+export function phoneCore(phone: string): string {
+  const d = phone.replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('976')) return d.slice(3);
+  if ((d.length === 11 || d.length === 12) && d.startsWith('82')) return d.slice(2);
+  if ((d.length === 10 || d.length === 11) && d.startsWith('0')) return d.slice(1);
+  return d;
+}
+
+/** Does a typed search (part of a number in any form, 4 digits or more) match this phone? Letters never match. */
+export function phoneMatches(phone: string | null | undefined, query: string): boolean {
+  if (!phone || /\p{L}/u.test(query)) return false;
+  const q = query.replace(/\D/g, '');
+  if (q.length < 4) return false;
+  const have = phone.replace(/\D/g, '');
+  return have.includes(q) || phoneCore(have).includes(phoneCore(q));
+}

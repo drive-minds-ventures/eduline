@@ -1,6 +1,7 @@
 package crm_test
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"net/url"
 	"slices"
@@ -161,8 +162,11 @@ func answerRecords(method string, q url.Values) (any, string) {
 		}
 		return nil, "Not found"
 	case "crm.duplicate.findbycomm":
-		if q.Get("values[0]") == "99112233" || q.Get("values[0]") == "97699112233" {
-			return map[string]any{"CONTACT": []int{501}}, ""
+		// The card keeps the number in its international form, as Bitrix24 does for most contacts.
+		for i := 0; q.Has(fmt.Sprintf("values[%d]", i)); i++ {
+			if q.Get(fmt.Sprintf("values[%d]", i)) == "97699112233" {
+				return map[string]any{"CONTACT": []int{501}}, ""
+			}
 		}
 		return []any{}, ""
 	case "crm.timeline.comment.list":
@@ -323,8 +327,11 @@ func TestSearchAndEvents(t *testing.T) {
 		return out
 	}
 	// By phone: the contact's deals (a manager may also read the other consultant teams', like 103).
-	if ids := got("9911 2233"); !slices.Equal(ids, []int64{101, 103}) {
-		t.Fatalf("phone search: %v", ids)
+	// The local number finds the card saved as +976…, and so does the international one.
+	for _, q := range []string{"9911 2233", "+976 9911-2233", "97699112233"} {
+		if ids := got(q); !slices.Equal(ids, []int64{101, 103}) {
+			t.Fatalf("phone search %q: %v", q, ids)
+		}
 	}
 	if ids := got("Claude"); !slices.Equal(ids, []int64{102, 101, 103}) {
 		t.Fatalf("title search: %v", ids)
