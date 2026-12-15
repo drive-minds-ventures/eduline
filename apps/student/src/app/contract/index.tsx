@@ -61,7 +61,10 @@ export default function ContractScreen() {
   }
 
   const { contract, signature } = data;
-  const signed = data.status === 'signed' && signature;
+  // pending_guardian: the student signed while under 18 and a parent hasn't co-signed yet; the contract isn't
+  // complete until they do.
+  const signed = (data.status === 'signed' || data.status === 'pending_guardian') && signature;
+  const waitingParent = data.status === 'pending_guardian';
 
   return (
     <Screen
@@ -86,7 +89,16 @@ export default function ContractScreen() {
           </View>
         )
       }>
-      {signed ? (
+      {signed && waitingParent ? (
+        <InfoBanner
+          icon={ShieldCheck}
+          kicker="Эцэг эхийн гарын үсэг хүлээгдэж байна"
+          title={`${formatDate(signature.signedAt)}-нд гарын үсэг зурсан`}
+          body={`${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулсны дараа гэрээ хүчин төгөлдөр болж, зөвлөх тань төлбөрийн алхмыг нээнэ.`}
+          tint={palette.amberSoft}
+          fg={palette.amberText}
+        />
+      ) : signed ? (
         <InfoBanner
           icon={ShieldCheck}
           kicker="Баталгаажсан"
@@ -108,7 +120,8 @@ export default function ContractScreen() {
           tint={palette.greenSoft}
         />
       ) : (
-        data.guardianRequired && (
+        data.guardianRequired &&
+        !waitingParent && (
           <InfoBanner
             kicker="18 нас хүрээгүй"
             body={

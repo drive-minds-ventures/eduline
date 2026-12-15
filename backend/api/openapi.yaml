@@ -192,8 +192,8 @@ components:
       type: object
       required: [status, guardianRequired, contract, signature, guardianSignature]
       properties:
-        status: { type: string, enum: [not_ready, ready, signed], description: 'not_ready until the deal reaches stage 4.1 ГЭРЭЭ' }
-        guardianRequired: { type: boolean, description: 'Under 18: a guardian co-signs in their own app view, after the student' }
+        status: { type: string, enum: [not_ready, ready, pending_guardian, signed], description: 'not_ready until the deal reaches stage 4.1 ГЭРЭЭ · ready: sign it · pending_guardian: the student (under 18 when they signed) has signed, a guardian has not co-signed yet · signed: done' }
+        guardianRequired: { type: boolean, description: 'Under 18 (for a signed contract: when the student signed): a guardian co-signs in their own app view, after the student' }
         guardianSignature: { oneOf: [{ $ref: '#/components/schemas/GuardianSignature' }, { type: 'null' }], description: "A guardian's co-signature on the signed copy" }
         contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }], description: 'The text to sign, or the signed snapshot' }
         signature:
@@ -245,12 +245,14 @@ components:
       allOf:
         - { $ref: '#/components/schemas/Contract' }
         - type: object
-          required: [signerName, signedAt, signatureSvg]
+          required: [signerName, signedAt, signatureSvg, status, guardianRequired]
           properties:
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
             signatureSvg: { type: string, description: 'Standalone SVG of the drawn signature' }
             signedDocumentUrl: { type: string, description: 'The signed copy as one PDF (contract, signature page, audit page); empty until built' }
+            status: { type: string, enum: [pending_guardian, signed], description: 'pending_guardian: the student was under 18 when they signed and no guardian has co-signed yet' }
+            guardianRequired: { type: boolean, description: 'The student was under 18 when they signed' }
             guardianSignature:
               type: [object, 'null']
               description: "A guardian's co-signature, if any"
@@ -847,7 +849,7 @@ components:
     AppStudent:
       type: object
       description: A student's app account and its link to Bitrix24, for the staff dashboard. Student information itself is in Bitrix24.
-      required: [id, email, phone, firstName, lastName, birthDate, group, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, bitrixError, bitrixLinkedAt, contractSignedAt, createdAt, isMinor, lastSeenAt, devices]
+      required: [id, email, phone, firstName, lastName, birthDate, group, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, bitrixError, bitrixLinkedAt, contractSignedAt, appContract, createdAt, isMinor, lastSeenAt, devices]
       properties:
         id: { type: string, format: uuid }
         email: { type: [string, 'null'] }
@@ -865,6 +867,7 @@ components:
         bitrixError: { type: [string, 'null'] }
         bitrixLinkedAt: { type: [string, 'null'], format: date-time }
         contractSignedAt: { type: [string, 'null'], format: date-time }
+        appContract: { type: [string, 'null'], enum: [pending_guardian, signed, null], description: 'The contract signed in the app: null until the student signs · pending_guardian: signed by a student under 18, waiting for a parent to co-sign · signed: done' }
         createdAt: { type: string, format: date-time }
         isMinor: { type: boolean, description: under 18 today }
         lastSeenAt: { type: [string, 'null'], format: date-time, description: last time one of their devices checked in }

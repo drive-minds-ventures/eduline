@@ -12268,11 +12268,11 @@ export interface components {
         };
         ContractState: {
             /**
-             * @description not_ready until the deal reaches stage 4.1 ГЭРЭЭ
+             * @description not_ready until the deal reaches stage 4.1 ГЭРЭЭ · ready: sign it · pending_guardian: the student (under 18 when they signed) has signed, a guardian has not co-signed yet · signed: done
              * @enum {string}
              */
-            status: "not_ready" | "ready" | "signed";
-            /** @description Under 18: a guardian co-signs in their own app view, after the student */
+            status: "not_ready" | "ready" | "pending_guardian" | "signed";
+            /** @description Under 18 (for a signed contract: when the student signed): a guardian co-signs in their own app view, after the student */
             guardianRequired: boolean;
             /** @description A guardian's co-signature on the signed copy */
             guardianSignature: components["schemas"]["GuardianSignature"] | null;
@@ -12331,6 +12331,13 @@ export interface components {
             signatureSvg: string;
             /** @description The signed copy as one PDF (contract, signature page, audit page); empty until built */
             signedDocumentUrl?: string;
+            /**
+             * @description pending_guardian: the student was under 18 when they signed and no guardian has co-signed yet
+             * @enum {string}
+             */
+            status: "pending_guardian" | "signed";
+            /** @description The student was under 18 when they signed */
+            guardianRequired: boolean;
             /** @description A guardian's co-signature, if any */
             guardianSignature?: {
                 signerName: string;
@@ -13024,6 +13031,11 @@ export interface components {
             bitrixLinkedAt: string | null;
             /** Format: date-time */
             contractSignedAt: string | null;
+            /**
+             * @description The contract signed in the app: null until the student signs · pending_guardian: signed by a student under 18, waiting for a parent to co-sign · signed: done
+             * @enum {string|null}
+             */
+            appContract: "pending_guardian" | "signed" | null;
             /** Format: date-time */
             createdAt: string;
             /** @description under 18 today */
