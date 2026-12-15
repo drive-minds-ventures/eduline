@@ -138,7 +138,7 @@ export const ownOnly = (p: Persona, t?: Team) => !!t && t.kind === 'consultant' 
 /**
  * Mobile-app admin (data that lives in the app backend, not Bitrix24). Managers and admins run the app's content
  * and see every app user; the catalogue (schools, groups and packages) is admin-only; the training centre is for
- * admins and the Сургалт team's managers. Consultants don't get the
+ * admins and all Сургалт team members. Consultants don't get the
  * app menu: they see a student's app account and chat inside that student's card, which is already limited to
  * their own students by the Bitrix24 rules above.
  */

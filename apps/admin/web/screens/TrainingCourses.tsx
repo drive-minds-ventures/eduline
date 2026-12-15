@@ -6,13 +6,13 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useAppT } from '../appText';
-import { useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
-import { shortDate } from '../lib';
-import { Badge, Callout, EmptyState, Modal, Progress, Skeleton, useToast } from '../components/ui';
+import { useTrainingT } from '../trainingText';
+import { Badge, Callout, EmptyState, Modal, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
-import { CLASS_TONE, ClassModal } from './TrainingClasses';
+import { ClassModal, ClassRow } from './TrainingClasses';
 import { ClassWorkspaceModal } from './TrainingClassWorkspace';
+import { parseOptionalInt } from './trainingHelpers';
 import type {
   CourseStepsResult, TrainingClass, TrainingCourse, TrainingDetail, TrainingOverview,
 } from '../../shared/appapi';
@@ -59,7 +59,7 @@ export function CoursesTab({ canManage, readOnly }: { canManage: boolean; readOn
                     style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0, border: 0, background: 'none', font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', padding: 0 }}
                     aria-expanded={on}
                     onClick={() => setOpen(on ? null : c.id)}>
-                    <span className="xcourse-level">{c.levelCode || c.level || '–'}</span>
+                    <span className="xcourse-level">{c.levelCode || '–'}</span>
                     <span className="xrow-text">
                       <span className="xrow-name">{c.title}</span>
                       {c.description && <span className="xpost-summary">{c.description}</span>}
@@ -163,33 +163,13 @@ function CourseTemplatePanel({ course, canManage, readOnly, onAddClass }: {
           )}
         </div>
         {classes.length === 0 ? <p className="muted small" style={{ margin: 0 }}>{a.noClasses}</p> : classes.map((k) => (
-          <div key={k.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button type="button" className="app-class" style={{ flex: 1 }} onClick={() => setOpenClass({ id: k.id, name: k.name })}>
-              <span className="app-class-main">
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <b>{k.name}</b>
-                  <span className="xtag">{tr.versionBadge(k.curriculumVersion)}</span>
-                </span>
-                <small className="muted">
-                  {[
-                    k.scheduleType?.label,
-                    k.teacherName && `${a.teacher}: ${k.teacherName}`,
-                    k.startsOn && `${a.starts} ${shortDate(k.startsOn, lang)}`,
-                  ].filter(Boolean).join(' · ')}
-                </small>
-              </span>
-              <span className="app-class-seats">
-                {k.seats ? <Progress value={k.seatsTaken} total={k.seats} tone={k.seatsTaken >= k.seats ? 'warning' : 'brand'} label={a.seatsOf(k.seatsTaken, k.seats)} /> : null}
-                <small>{a.seatsOf(k.seatsTaken, k.seats)}</small>
-              </span>
-              <Badge tone={CLASS_TONE[k.status] || 'neutral'}>{a.classStatus[k.status] || k.status}</Badge>
-            </button>
-            {canManage && (
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditCls(k)} aria-label={tr.editClass}>
-                <Pencil size={14} />
-              </button>
-            )}
-          </div>
+          <ClassRow
+            key={k.id}
+            cls={k}
+            canManage={canManage}
+            onOpen={() => setOpenClass({ id: k.id, name: k.name })}
+            onEdit={() => setEditCls(k)}
+          />
         ))}
       </div>
 
@@ -279,12 +259,14 @@ function CurriculumEditorModal({ detail, onClose }: { detail: TrainingDetail; on
                     className="input"
                     value={r.title}
                     placeholder={tr.stepTitlePh}
+                    aria-label={`${idx + 1}. ${tr.stepTitlePh}`}
                     onChange={(e) => updateRow(idx, { title: e.target.value })}
                   />
                   <input
                     className="input"
                     value={r.description}
                     placeholder={tr.stepDescPh}
+                    aria-label={`${idx + 1}. ${tr.stepDescPh}`}
                     onChange={(e) => updateRow(idx, { description: e.target.value })}
                   />
                 </div>
@@ -315,7 +297,6 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
   const qc = useQueryClient();
   const [levelCode, setLevelCode] = useState(course?.levelCode || '');
   const [title, setTitle] = useState(course?.title || '');
-  const [level, setLevel] = useState(course?.level != null ? String(course.level) : '');
   const [sortOrder, setSortOrder] = useState(String(course?.sortOrder ?? (courses.length + 1) * 100));
   const [nextCourseId, setNextCourseId] = useState(course?.nextCourseId || '');
   const [mode, setMode] = useState<string>(course?.mode || 'hybrid');
@@ -323,14 +304,14 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
   const [active, setActive] = useState(course ? course.active : true);
   const [stepsText, setStepsText] = useState('');
 
+  const sortParsed = parseOptionalInt(sortOrder, -10000, 100000);
+
   const save = useMutation({
     mutationFn: () => {
-      const parsedLevel = level.trim() ? Number(level) : undefined;
       const body: Record<string, unknown> = {
         levelCode: levelCode.trim(),
         title: title.trim(),
-        ...(parsedLevel !== undefined && !Number.isNaN(parsedLevel) ? { level: parsedLevel } : {}),
-        sortOrder: Number(sortOrder) || 0,
+        sortOrder: sortParsed.ok && sortParsed.value !== null ? sortParsed.value : 0,
         nextCourseId: nextCourseId || '',
         mode,
         description: description.trim(),
@@ -357,8 +338,10 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
     mutationFn: () => api.patch(`/api/app/training/courses/${course!.id}`, { archived: true }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['training', 'courses'] });
+      qc.invalidateQueries({ queryKey: ['training', 'course', course!.id] });
       qc.invalidateQueries({ queryKey: ['training', 'classes'] });
       qc.invalidateQueries({ queryKey: ['training', 'class'] });
+      qc.invalidateQueries({ queryKey: ['training', 'students'] });
       toast(tr.archived);
       onClose();
     },
@@ -378,21 +361,19 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
             </button>
           )}
           <button type="button" className="btn" onClick={onClose}>{a.cancel}</button>
-          <button type="button" className="btn btn-primary" disabled={!title.trim() || busy} onClick={() => save.mutate()}>{a.save}</button>
+          <button type="button" className="btn btn-primary" disabled={!title.trim() || !sortParsed.ok || busy} onClick={() => save.mutate()}>{a.save}</button>
         </>
       }>
       <div className="stack">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10 }}>
+        <div className="tr-grid-2">
           <label className="form-row"><span className="form-label">{tr.levelCode}</span>
             <input className="input" value={levelCode} placeholder={tr.levelCodePh} onChange={(e) => setLevelCode(e.target.value)} /></label>
           <label className="form-row"><span className="form-label">{tr.courseTitle} *</span>
             <input className="input" value={title} placeholder={tr.courseTitlePh} onChange={(e) => setTitle(e.target.value)} autoFocus /></label>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
-          <label className="form-row"><span className="form-label">{tr.levelNum}</span>
-            <input className="input" type="number" min={1} max={12} value={level} onChange={(e) => setLevel(e.target.value)} /></label>
+        <div className="tr-grid-2">
           <label className="form-row"><span className="form-label">{tr.sortOrder}</span>
-            <input className="input" type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} /></label>
+            <input className="input" type="number" step={1} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} /></label>
           <label className="form-row"><span className="form-label">{tr.mode}</span>
             <select className="input" value={mode} onChange={(e) => setMode(e.target.value)}>
               {(['offline', 'online', 'hybrid'] as const).map((m) => <option key={m} value={m}>{a.modes[m]}</option>)}

@@ -19,6 +19,7 @@ import { Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useT
 import { AppError, useAppAccess } from '../components/AppPanel';
 import { ClassesTab } from './TrainingClasses';
 import { CoursesTab } from './TrainingCourses';
+import { localeFor, parseOptionalInt } from './trainingHelpers';
 import type {
   Page, PlacementAssessment, TrainingCourse, TrainingOverview, TrainingScheduleType,
 } from '../../shared/appapi';
@@ -117,7 +118,7 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
     <div className="stack">
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {filters.map((f) => (
-          <button key={f.value || 'all'} type="button" className={`chip ${filter === f.value ? 'chip-on' : ''}`} onClick={() => setFilter(f.value)}>
+          <button key={f.value || 'all'} type="button" className={`chip ${filter === f.value ? 'chip-on' : ''}`} aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
             {f.label}
           </button>
         ))}
@@ -138,7 +139,7 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
                 <small className="muted">
                   {[
                     shortDate(x.createdAt, lang),
-                    x.scheduledAt && `${tr.scheduledAt}: ${new Date(x.scheduledAt).toLocaleString(lang, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+                    x.scheduledAt && `${tr.scheduledAt}: ${new Date(x.scheduledAt).toLocaleString(localeFor(lang), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
                     x.note,
                   ].filter(Boolean).join(' · ')}
                 </small>
@@ -180,6 +181,9 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
           item={modal.item}
           mode={modal.mode}
           courses={(courses.data?.items || []).filter((c) => c.active)}
+          coursesLoading={courses.isLoading}
+          coursesError={courses.error}
+          onRetryCourses={() => courses.refetch()}
           onClose={() => setModal(null)}
         />
       )}
@@ -187,8 +191,14 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
   );
 }
 
-function AssessmentModal({ item, mode, courses, onClose }: {
-  item: PlacementAssessment; mode: 'schedule' | 'complete'; courses: TrainingCourse[]; onClose: () => void;
+function AssessmentModal({ item, mode, courses, coursesLoading, coursesError, onRetryCourses, onClose }: {
+  item: PlacementAssessment;
+  mode: 'schedule' | 'complete';
+  courses: TrainingCourse[];
+  coursesLoading: boolean;
+  coursesError: unknown;
+  onRetryCourses: () => void;
+  onClose: () => void;
 }) {
   const a = useAppT();
   const tr = useTrainingT();
@@ -196,10 +206,14 @@ function AssessmentModal({ item, mode, courses, onClose }: {
   const qc = useQueryClient();
   const [scheduledAt, setScheduledAt] = useState(toLocalInput(item.scheduledAt));
   const [testUrl, setTestUrl] = useState(item.testUrl || '');
-  const [placedCourseId, setPlacedCourseId] = useState(
-    item.placedCourseId && courses.some((c) => c.id === item.placedCourseId) ? item.placedCourseId : (courses[0]?.id || ''),
-  );
+  const [pickedCourseId, setPickedCourseId] = useState<string | null>(null);
   const [note, setNote] = useState(item.note || '');
+
+  const defaultCourseId = item.placedCourseId && courses.some((c) => c.id === item.placedCourseId)
+    ? item.placedCourseId
+    : (courses[0]?.id || '');
+  const effectiveCourseId = pickedCourseId ?? defaultCourseId;
+  const scheduledValid = !scheduledAt || !Number.isNaN(Date.parse(scheduledAt));
 
   const save = useMutation({
     mutationFn: () => {
@@ -208,10 +222,10 @@ function AssessmentModal({ item, mode, courses, onClose }: {
         note: note.trim(),
       };
       if (mode === 'schedule') {
-        if (scheduledAt) body.scheduledAt = new Date(scheduledAt).toISOString();
+        if (scheduledAt && !Number.isNaN(Date.parse(scheduledAt))) body.scheduledAt = new Date(scheduledAt).toISOString();
         body.testUrl = testUrl.trim();
       } else {
-        body.placedCourseId = placedCourseId;
+        body.placedCourseId = effectiveCourseId;
       }
       return api.patch<PlacementAssessment>(`/api/app/training/assessments/${item.id}`, body);
     },
@@ -229,7 +243,7 @@ function AssessmentModal({ item, mode, courses, onClose }: {
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>{a.cancel}</button>
-          <button type="button" className="btn btn-primary" disabled={(mode === 'complete' && !placedCourseId) || save.isPending} onClick={() => save.mutate()}>
+          <button type="button" className="btn btn-primary" disabled={(mode === 'complete' && !effectiveCourseId) || (mode === 'schedule' && !scheduledValid) || save.isPending} onClick={() => save.mutate()}>
             {a.save}
           </button>
         </>
@@ -242,9 +256,13 @@ function AssessmentModal({ item, mode, courses, onClose }: {
             <label className="form-row"><span className="form-label">{tr.testUrl}</span>
               <input className="input" type="url" value={testUrl} placeholder="https://..." onChange={(e) => setTestUrl(e.target.value)} /></label>
           </>
+        ) : coursesLoading ? (
+          <Skeleton lines={2} />
+        ) : coursesError ? (
+          <AppError error={coursesError} onRetry={onRetryCourses} />
         ) : (
           <label className="form-row"><span className="form-label">{tr.placedCourse} *</span>
-            <select className="input" value={placedCourseId} onChange={(e) => setPlacedCourseId(e.target.value)}>
+            <select className="input" value={effectiveCourseId} onChange={(e) => setPickedCourseId(e.target.value)}>
               <option value="">{tr.pickCourse}</option>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>{c.levelCode ? `${c.levelCode} · ${c.title}` : c.title}</option>
@@ -346,17 +364,20 @@ function ScheduleModal({ item, nextOrder, onClose }: { item: TrainingScheduleTyp
   const [active, setActive] = useState(item ? item.active : true);
   const [bitrixOptionId, setBitrixOptionId] = useState(item?.bitrixOptionId != null ? String(item.bitrixOptionId) : '');
 
+  const sortParsed = parseOptionalInt(sortOrder, -10000, 100000);
+  const bitrixParsed = parseOptionalInt(bitrixOptionId, 1);
+
   const save = useMutation({
     mutationFn: () => {
-      const bitrixNum = bitrixOptionId.trim() ? Number(bitrixOptionId) : undefined;
+      const bitrixNum = bitrixParsed.ok ? bitrixParsed.value : null;
       const body: Record<string, unknown> = {
         code: code.trim(),
         label: label.trim(),
         description: description.trim(),
-        sortOrder: Number(sortOrder) || 0,
+        sortOrder: sortParsed.ok && sortParsed.value !== null ? sortParsed.value : 0,
         comingSoon,
         active,
-        ...(bitrixNum !== undefined && !Number.isNaN(bitrixNum) ? { bitrixOptionId: bitrixNum } : item ? { bitrixOptionId: 0 } : {}),
+        ...(bitrixNum !== null ? { bitrixOptionId: bitrixNum } : item ? { bitrixOptionId: 0 } : {}),
       };
       return item
         ? api.patch<TrainingScheduleType>(`/api/app/training/schedule-types/${item.id}`, body)
@@ -378,13 +399,13 @@ function ScheduleModal({ item, nextOrder, onClose }: { item: TrainingScheduleTyp
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>{a.cancel}</button>
-          <button type="button" className="btn btn-primary" disabled={!code.trim() || !label.trim() || save.isPending} onClick={() => save.mutate()}>
+          <button type="button" className="btn btn-primary" disabled={!code.trim() || !label.trim() || !sortParsed.ok || !bitrixParsed.ok || save.isPending} onClick={() => save.mutate()}>
             {a.save}
           </button>
         </>
       }>
       <div className="stack">
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 10 }}>
+        <div className="tr-grid-2">
           <label className="form-row"><span className="form-label">{tr.code} *</span>
             <input className="input" value={code} placeholder={tr.codePh} onChange={(e) => setCode(e.target.value)} /></label>
           <label className="form-row"><span className="form-label">{tr.label} *</span>
@@ -392,11 +413,11 @@ function ScheduleModal({ item, nextOrder, onClose }: { item: TrainingScheduleTyp
         </div>
         <label className="form-row"><span className="form-label">{tr.description}</span>
           <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} /></label>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="tr-grid-2">
           <label className="form-row"><span className="form-label">{tr.sortOrder}</span>
-            <input className="input" type="number" value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} /></label>
+            <input className="input" type="number" step={1} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} /></label>
           <label className="form-row"><span className="form-label">{tr.bitrixOptionId}</span>
-            <input className="input" type="number" value={bitrixOptionId} onChange={(e) => setBitrixOptionId(e.target.value)} /></label>
+            <input className="input" type="number" min={1} step={1} value={bitrixOptionId} onChange={(e) => setBitrixOptionId(e.target.value)} /></label>
         </div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <input type="checkbox" checked={comingSoon} onChange={(e) => setComingSoon(e.target.checked)} />

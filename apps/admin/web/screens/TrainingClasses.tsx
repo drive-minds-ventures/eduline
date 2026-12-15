@@ -10,6 +10,7 @@ import { shortDate } from '../lib';
 import { Badge, EmptyState, Modal, Progress, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { ClassWorkspaceModal } from './TrainingClassWorkspace';
+import { mergeClassSchedule, parseOptionalInt } from './trainingHelpers';
 import type {
   AdminTrainingClass, Page, TrainingClass, TrainingCourse, TrainingOverview, TrainingScheduleType, TrainingTeacher,
 } from '../../shared/appapi';
@@ -18,10 +19,80 @@ export const CLASS_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutr
   open: 'success', full: 'warning', in_progress: 'brand', completed: 'neutral', cancelled: 'danger',
 };
 
-export function ClassesTab({ canManage, readOnly }: { canManage: boolean; readOnly: boolean }) {
+export function TeacherSelect({ value, onChange, teachers, fallbackId, fallbackName, emptyLabel, disabled }: {
+  value: string;
+  onChange: (id: string) => void;
+  teachers: TrainingTeacher[];
+  fallbackId?: string | null;
+  fallbackName?: string | null;
+  emptyLabel: string;
+  disabled?: boolean;
+}) {
+  return (
+    <select className="input" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{emptyLabel}</option>
+      {fallbackId && !teachers.some((t) => t.id === fallbackId) && (
+        <option value={fallbackId}>{fallbackName || fallbackId}</option>
+      )}
+      {teachers.map((t) => (
+        <option key={t.id} value={t.id}>{t.fullName}</option>
+      ))}
+    </select>
+  );
+}
+
+export function ClassRow({ cls, levelCode, sessionCount, canManage, onOpen, onEdit }: {
+  cls: TrainingClass;
+  levelCode?: string | null;
+  sessionCount?: number;
+  canManage: boolean;
+  onOpen: () => void;
+  onEdit: () => void;
+}) {
   const a = useAppT();
   const tr = useTrainingT();
   const { lang } = useT();
+  const schedDays = typeof cls.schedule?.days === 'string' ? cls.schedule.days : '';
+  const schedTime = typeof cls.schedule?.time === 'string' ? cls.schedule.time : '';
+  const showLevel = levelCode !== undefined;
+
+  return (
+    <div className="tr-class-row">
+      <button type="button" className={showLevel ? 'app-class app-class-with-level' : 'app-class'} onClick={onOpen}>
+        {showLevel && <span className="xcourse-level">{levelCode || '–'}</span>}
+        <span className="app-class-main">
+          <span className="app-class-title">
+            <b>{cls.name}</b>
+            <span className="xtag">{tr.versionBadge(cls.curriculumVersion)}</span>
+            {sessionCount !== undefined && <span className="xtag">{tr.sessionsN(sessionCount)}</span>}
+          </span>
+          <small className="muted">
+            {[
+              cls.scheduleType?.label,
+              [schedDays, schedTime].filter(Boolean).join(' '),
+              cls.teacherName && `${a.teacher}: ${cls.teacherName}`,
+              cls.startsOn && `${a.starts} ${shortDate(cls.startsOn, lang)}`,
+            ].filter(Boolean).join(' · ')}
+          </small>
+        </span>
+        <span className="app-class-seats">
+          {cls.seats ? <Progress value={cls.seatsTaken} total={cls.seats} tone={cls.seatsTaken >= cls.seats ? 'warning' : 'brand'} label={a.seatsOf(cls.seatsTaken, cls.seats)} /> : null}
+          <small>{a.seatsOf(cls.seatsTaken, cls.seats)}</small>
+        </span>
+        <Badge tone={CLASS_TONE[cls.status] || 'neutral'}>{a.classStatus[cls.status] || cls.status}</Badge>
+      </button>
+      {canManage && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit} aria-label={tr.editClass}>
+          <Pencil size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function ClassesTab({ canManage, readOnly }: { canManage: boolean; readOnly: boolean }) {
+  const a = useAppT();
+  const tr = useTrainingT();
   const [courseFilter, setCourseFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [openClass, setOpenClass] = useState<{ id: string; name: string } | null>(null);
@@ -67,6 +138,7 @@ export function ClassesTab({ canManage, readOnly }: { canManage: boolean; readOn
               key={st || 'all'}
               type="button"
               className={`chip ${statusFilter === st ? 'chip-on' : ''}`}
+              aria-pressed={statusFilter === st}
               onClick={() => setStatusFilter(st)}>
               {st ? (a.classStatus[st] || st) : tr.allStatuses}
             </button>
@@ -86,42 +158,17 @@ export function ClassesTab({ canManage, readOnly }: { canManage: boolean; readOn
         />
       ) : (
         <div className="tr-class-list">
-          {items.map((k) => {
-            const schedDays = typeof k.schedule?.days === 'string' ? k.schedule.days : '';
-            const schedTime = typeof k.schedule?.time === 'string' ? k.schedule.time : '';
-            return (
-              <div key={k.id} className="tr-class-row">
-                <button type="button" className="app-class app-class-with-level" onClick={() => setOpenClass({ id: k.id, name: k.name })}>
-                  <span className="xcourse-level" style={{ width: 44, height: 44, fontSize: 15 }}>{k.levelCode || '–'}</span>
-                  <span className="app-class-main">
-                    <span className="app-class-title">
-                      <b>{k.name}</b>
-                      <span className="xtag">{tr.versionBadge(k.curriculumVersion)}</span>
-                      <span className="xtag">{tr.sessionsN(k.sessionCount)}</span>
-                    </span>
-                    <small className="muted">
-                      {[
-                        k.scheduleType?.label,
-                        [schedDays, schedTime].filter(Boolean).join(' '),
-                        k.teacherName && `${a.teacher}: ${k.teacherName}`,
-                        k.startsOn && `${a.starts} ${shortDate(k.startsOn, lang)}`,
-                      ].filter(Boolean).join(' · ')}
-                    </small>
-                  </span>
-                  <span className="app-class-seats">
-                    {k.seats ? <Progress value={k.seatsTaken} total={k.seats} tone={k.seatsTaken >= k.seats ? 'warning' : 'brand'} label={a.seatsOf(k.seatsTaken, k.seats)} /> : null}
-                    <small>{a.seatsOf(k.seatsTaken, k.seats)}</small>
-                  </span>
-                  <Badge tone={CLASS_TONE[k.status] || 'neutral'}>{a.classStatus[k.status] || k.status}</Badge>
-                </button>
-                {canManage && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditModal({ cls: k, courseId: k.courseId })} aria-label={tr.editClass}>
-                    <Pencil size={14} />
-                  </button>
-                )}
-              </div>
-            );
-          })}
+          {items.map((k) => (
+            <ClassRow
+              key={k.id}
+              cls={k}
+              levelCode={k.levelCode}
+              sessionCount={k.sessionCount}
+              canManage={canManage}
+              onOpen={() => setOpenClass({ id: k.id, name: k.name })}
+              onEdit={() => setEditModal({ cls: k, courseId: k.courseId })}
+            />
+          ))}
         </div>
       )}
 
@@ -155,12 +202,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
 
   const scheds = useQuery({ queryKey: ['training', 'schedules'], queryFn: () => api.get<Page<TrainingScheduleType>>('/api/app/training/schedule-types') });
   const teachers = useQuery({ queryKey: ['training', 'teachers'], queryFn: () => api.get<Page<TrainingTeacher>>('/api/app/training/teachers') });
-  const coursesFallback = useQuery({
-    queryKey: ['training', 'courses'],
-    enabled: !cls && !lockCourse && !courses,
-    queryFn: () => api.get<TrainingOverview>('/api/app/training/courses'),
-  });
-  const courseList = courses ?? coursesFallback.data?.items ?? [];
+  const courseList = courses ?? [];
 
   const [selectedCourseId, setSelectedCourseId] = useState(cls?.courseId || courseId || '');
   const [name, setName] = useState(cls?.name || '');
@@ -174,23 +216,18 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
   const [schedLocation, setSchedLocation] = useState(typeof cls?.schedule?.location === 'string' ? cls.schedule.location : '');
 
   const targetCourseId = cls?.courseId || selectedCourseId;
+  const seatsParsed = parseOptionalInt(seats, 1);
 
   const save = useMutation({
     mutationFn: () => {
-      const parsedSeats = seats.trim() ? Number(seats) : undefined;
-      // Preserve any unknown keys already stored in cls.schedule while updating days/time/location.
-      const mergedSchedule: Record<string, unknown> = { ...(cls?.schedule || {}) };
-      if (schedDays.trim()) mergedSchedule.days = schedDays.trim(); else delete mergedSchedule.days;
-      if (schedTime.trim()) mergedSchedule.time = schedTime.trim(); else delete mergedSchedule.time;
-      if (schedLocation.trim()) mergedSchedule.location = schedLocation.trim(); else delete mergedSchedule.location;
-
+      const mergedSchedule = mergeClassSchedule(cls?.schedule, { days: schedDays, time: schedTime, location: schedLocation });
       const body: Record<string, unknown> = {
         name: name.trim(),
         scheduleTypeId: scheduleTypeId || '',
         teacherId: teacherId || '',
         startsOn: startsOn || '',
         schedule: mergedSchedule,
-        ...(parsedSeats !== undefined && !Number.isNaN(parsedSeats) ? { seats: parsedSeats } : {}),
+        ...(seatsParsed.ok && seatsParsed.value !== null ? { seats: seatsParsed.value } : {}),
         status,
       };
       return cls
@@ -202,6 +239,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
       qc.invalidateQueries({ queryKey: ['training', 'class', saved.id] });
       qc.invalidateQueries({ queryKey: ['training', 'course', targetCourseId] });
       qc.invalidateQueries({ queryKey: ['training', 'courses'] });
+      qc.invalidateQueries({ queryKey: ['training', 'students'] });
       toast(a.saved);
       onClose();
     },
@@ -215,7 +253,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>{a.cancel}</button>
-          <button type="button" className="btn btn-primary" disabled={!name.trim() || !targetCourseId || save.isPending} onClick={() => save.mutate()}>
+          <button type="button" className="btn btn-primary" disabled={!name.trim() || !targetCourseId || !seatsParsed.ok || save.isPending} onClick={() => save.mutate()}>
             {a.save}
           </button>
         </>
@@ -239,7 +277,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
         )}
         <label className="form-row"><span className="form-label">{tr.className} *</span>
           <input className="input" value={name} placeholder={tr.classNamePh} onChange={(e) => setName(e.target.value)} autoFocus /></label>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="tr-grid-2">
           <label className="form-row"><span className="form-label">{tr.scheduleType}</span>
             <select className="input" value={scheduleTypeId} onChange={(e) => setScheduleTypeId(e.target.value)}>
               <option value="">{tr.scheduleNone}</option>
@@ -248,21 +286,21 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
               ))}
             </select></label>
           <label className="form-row"><span className="form-label">{tr.teacher}</span>
-            <select className="input" value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
-              <option value="">{tr.teacherNone}</option>
-              {cls?.teacherId && !(teachers.data?.items || []).some((t) => t.id === cls.teacherId) && (
-                <option value={cls.teacherId}>{cls.teacherName || cls.teacherId}</option>
-              )}
-              {(teachers.data?.items || []).map((t) => (
-                <option key={t.id} value={t.id}>{t.fullName}</option>
-              ))}
-            </select></label>
+            <TeacherSelect
+              value={teacherId}
+              onChange={setTeacherId}
+              teachers={teachers.data?.items || []}
+              fallbackId={cls?.teacherId}
+              fallbackName={cls?.teacherName}
+              emptyLabel={tr.teacherNone}
+            />
+          </label>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+        <div className="tr-grid-3">
           <label className="form-row"><span className="form-label">{tr.startsOn}</span>
             <input className="input" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></label>
           <label className="form-row"><span className="form-label">{tr.seats}</span>
-            <input className="input" type="number" min={1} value={seats} onChange={(e) => setSeats(e.target.value)} /></label>
+            <input className="input" type="number" min={1} step={1} value={seats} onChange={(e) => setSeats(e.target.value)} /></label>
           <label className="form-row"><span className="form-label">{tr.status}</span>
             <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
               {(['open', 'full', 'in_progress', 'completed', 'cancelled'] as const).map((s) => (
@@ -270,7 +308,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
               ))}
             </select></label>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="tr-grid-2">
           <label className="form-row"><span className="form-label">{tr.scheduleDays}</span>
             <input className="input" value={schedDays} placeholder={tr.scheduleDaysPh} onChange={(e) => setSchedDays(e.target.value)} /></label>
           <label className="form-row"><span className="form-label">{tr.scheduleTime}</span>

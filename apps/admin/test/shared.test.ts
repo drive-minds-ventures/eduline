@@ -85,10 +85,12 @@ describe('permissions', () => {
   it('training workspace access includes surgalt staff (teachers), surgalt managers, and admins', () => {
     expect(appAccess(P(['surgalt'], 'staff')).training).toBe(true);
     expect(appAccess(P(['surgalt'], 'staff')).menu).toBe(false);
+    expect(appAccess(P(['d2mn', 'surgalt'], 'staff')).training).toBe(true);
     expect(appAccess(P(['surgalt'], 'manager')).training).toBe(true);
     expect(appAccess(P([], 'admin')).training).toBe(true);
     expect(appAccess(P(['d2mn'], 'manager')).training).toBe(false);
     expect(appAccess(P(['d2mn'], 'staff')).training).toBe(false);
+    expect(appAccess(P(['acc_mn'], 'accountant')).training).toBe(false);
   });
 });
 

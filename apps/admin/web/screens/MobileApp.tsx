@@ -28,6 +28,7 @@ const LINK_TONE: Record<BitrixLinkStatus, 'success' | 'warning' | 'danger' | 'ne
 
 export function MobileAppScreen({ me }: { me: Me }) {
   const a = useAppT();
+  const { t } = useT();
   const access = useAppAccess();
   // Small counts on the tabs: unread chats, drafts waiting to be published (the same queries the tabs use)
   const posts = useQuery({ queryKey: ['app', 'posts', ''], enabled: !!access.data?.posts, retry: false, queryFn: () => api.get<Page<AppPost>>('/api/app/posts') });
@@ -45,6 +46,16 @@ export function MobileAppScreen({ me }: { me: Me }) {
     { to: 'groups', label: a.tabs.groups, icon: <Boxes size={15} />, on: x.groups, el: <Groups /> },
   ].filter((t) => t.on);
   void me;
+  if (tabs.length === 0) {
+    return (
+      <div className="page">
+        <Routes>
+          <Route path="training/*" element={<Navigate to="/training" replace />} />
+          <Route path="*" element={<EmptyState title={t.errForbidden.title}>{t.notInYourTeam}</EmptyState>} />
+        </Routes>
+      </div>
+    );
+  }
   return (
     <div className="page">
       <PageHeader title={a.title} subtitle={a.subtitle} />
@@ -53,9 +64,10 @@ export function MobileAppScreen({ me }: { me: Me }) {
         {tabs.map((t) => <NavLink key={t.to} to={`/app/${t.to}`}>{t.icon} {t.label}{t.badge ? <span className={`xtab-badge ${t.alert ? 'xtab-badge-alert' : ''}`}>{countLabel(t.badge)}</span> : null}</NavLink>)}
       </div>
       <Routes>
-        <Route index element={tabs[0] ? <Navigate to={`/app/${tabs[0].to}`} replace /> : <EmptyState />} />
+        <Route index element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
         <Route path="training/*" element={<Navigate to="/training" replace />} />
         {tabs.map((t) => <Route key={t.to} path={t.to} element={t.el} />)}
+        <Route path="*" element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
       </Routes>
     </div>
   );

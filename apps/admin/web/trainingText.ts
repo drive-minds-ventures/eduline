@@ -49,7 +49,6 @@ const mn = {
   levelCodePh: 'Жишээ: 1A, 2B',
   courseTitle: 'Нэр',
   courseTitlePh: 'Жишээ: Анхан шат 1A',
-  levelNum: 'Дугаар (1–6)',
   sortOrder: 'Эрэмбэ',
   nextCourse: 'Дараагийн түвшин',
   nextCourseNone: 'Төгсгөлийн түвшин (дараагийнх байхгүй)',
@@ -222,7 +221,6 @@ const en: TrainingDict = {
   levelCodePh: 'e.g. 1A, 2B',
   courseTitle: 'Title',
   courseTitlePh: 'e.g. Beginner 1A',
-  levelNum: 'Level number (1–6)',
   sortOrder: 'Sort order',
   nextCourse: 'Next level',
   nextCourseNone: 'Terminal level (no next level)',
@@ -342,7 +340,38 @@ const en: TrainingDict = {
   noSchedules: 'No schedule types yet',
 };
 
+const ko: TrainingDict = {
+  ...en,
+  nav: '교육 센터',
+  navHint: '교육 센터: 반, 커리큘럼, 레벨 테스트, 출결',
+  title: '교육 센터',
+  readOnly: '읽기 전용 권한이므로 변경 사항을 저장할 수 없습니다.',
+  forbiddenTitle: '교육 센터 접근 권한 없음',
+  tabs: { classes: '반 목록', courses: '코스 & 커리큘럼', assessments: '레벨 테스트', schedules: '수업 일정 유형' },
+  tabSessions: '수업 및 출결',
+  newClass: '새 반',
+  allCourses: '모든 레벨',
+  allStatuses: '모든 상태',
+  newCourse: '새 레벨',
+  editCourse: '레벨 수정',
+  editCurriculum: '커리큘럼 수정',
+  addClass: '반 추가',
+  editClass: '반 수정',
+  addStudent: '학생 추가',
+  sessionsN: (n) => `${n}회 수업`,
+  stepsCount: (n) => `${n}개 단원`,
+  cancelledSessionAtt: '취소된 수업은 출결을 수정할 수 없습니다.',
+  all: '전체',
+  assessStatus: { requested: '신청됨', scheduled: '일정 확정', completed: '배정 완료', cancelled: '취소됨' },
+  assessFormat: { in_person: '대면', online: '온라인' },
+  scheduleAssess: '일정 / 링크',
+  placeStudent: '레벨 배정',
+  changePlacement: '레벨 변경',
+  cancelAssess: '취소',
+  note: '메모',
+};
+
 export function useTrainingT(): TrainingDict {
   const { lang } = useT();
-  return lang === 'mn' ? mn : en;
+  return lang === 'mn' ? mn : lang === 'ko' ? ko : en;
 }

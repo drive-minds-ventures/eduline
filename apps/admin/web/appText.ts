@@ -14,7 +14,6 @@ const mn = {
     announce: 'Бүх сурагч, сонгосон бүлэг эсвэл нэрээр нь сонгосон сурагчдын утсанд мэдэгдэл (push) илгээнэ.',
     schools: 'Аппын сургуулийн жагсаалт.',
     groups: 'Сурагч бүртгүүлэхдээ сонгодог бүлэг, багцууд.',
-    training: 'Сургалтын төвийн курс, анги, суудал. Ангийн нэр дээр дарж хэн сууж байгааг харна.',
   },
   notReadyTitle: 'Аппын серверт энэ хэсэг хараахан бэлэн болоогүй',
   notReadyBody: (owner?: string) => `${owner ? `Хариуцагч: ${owner}. ` : ''}Сервер бэлэн болмогц энэ хуудас өөрөө ажиллана.`,
@@ -54,7 +53,7 @@ const mn = {
   // training class: attendance
   tabPeople: 'Сурагчид', tabAttendance: 'Ирц',
   marks: { present: 'Ирсэн', late: 'Хоцорсон', absent: 'Тасалсан', excused: 'Чөлөөтэй' } as Record<string, string>,
-  day: 'Өдөр', reason: 'Шалтгаан', reasonPh: 'Жишээ нь: автобус саатсан', saveAttendance: 'Ирц хадгалах', attendanceSaved: 'Ирц хадгалагдлаа',
+  reason: 'Шалтгаан', reasonPh: 'Жишээ нь: автобус саатсан', saveAttendance: 'Ирц хадгалах', attendanceSaved: 'Ирц хадгалагдлаа',
   allPresent: 'Бүгдийг «Ирсэн» болгох', unmarked: 'Бүртгээгүй', rate: (r: number) => `Ирц ${r}%`, lowRate: 'Ирц муу (80%-иас доош)',
   // student card
   cardTab: 'Апп',
@@ -133,7 +132,7 @@ const mn = {
     cantUndo: 'Илгээсний дараа буцаах боломжгүй.', sendNow: (n: string) => `${n} руу илгээх`,
     shownN: (n: number) => `Харагдаж буй ${n}`, hiddenN: (n: number) => `Нуусан ${n}`, inApp: 'Аппад харагдана',
     removeQ: 'Хасах уу?', yes: 'Тийм', no: 'Үгүй', noPackages: 'Багц алга',
-    classesN: (n: number) => `${n} анги`, showClasses: 'Ангиуд', hideClasses: 'Хураах',
+    showClasses: 'Ангиуд', hideClasses: 'Хураах',
   },
 };
 
@@ -143,7 +142,7 @@ const en: AppDict = {
   ...mn,
   tabPeople: 'Students', tabAttendance: 'Attendance',
   marks: { present: 'Present', late: 'Late', absent: 'Absent', excused: 'Excused' },
-  day: 'Day', reason: 'Reason', reasonPh: 'e.g. the bus was late', saveAttendance: 'Save attendance', attendanceSaved: 'Attendance saved',
+  reason: 'Reason', reasonPh: 'e.g. the bus was late', saveAttendance: 'Save attendance', attendanceSaved: 'Attendance saved',
   allPresent: 'Mark everyone present', unmarked: 'Not marked', rate: (r: number) => `Attendance ${r}%`, lowRate: 'Low attendance (under 80%)',
   menu: 'App', menuHint: 'The students’ mobile app', title: 'Mobile app',
   subtitle: 'App users, posts, notifications and chat. Student records stay in Bitrix24.',
@@ -154,7 +153,6 @@ const en: AppDict = {
     posts: 'Articles for the app’s news feed. They are saved as drafts; Publish shows them to students.',
     announce: 'Sends a push notification to every student, to the groups you pick, or to students you pick by name.',
     schools: 'The school list in the app.', groups: 'The groups and packages students choose when they sign up.',
-    training: 'Training centre courses, classes and seats. Click a class to see who is in it.',
   },
   modes: { online: 'Online', offline: 'In person', hybrid: 'Hybrid' },
   classStatus: { open: 'Open', full: 'Full', in_progress: 'In progress', completed: 'Finished', cancelled: 'Cancelled' },
@@ -260,7 +258,7 @@ const en: AppDict = {
     cantUndo: 'Once sent, it can’t be taken back.', sendNow: (n: string) => `Send to ${n}`,
     shownN: (n: number) => `Shown ${n}`, hiddenN: (n: number) => `Hidden ${n}`, inApp: 'Shown in the app',
     removeQ: 'Remove?', yes: 'Yes', no: 'No', noPackages: 'No packages',
-    classesN: (n: number) => `${n} classes`, showClasses: 'Classes', hideClasses: 'Hide',
+    showClasses: 'Classes', hideClasses: 'Hide',
   },
 };
 
@@ -285,7 +283,7 @@ const ko: AppDict = {
   reply: '답장 쓰기…', you: '직원', unreadMsgs: (n: number) => `읽지 않은 메시지 ${n}개`,
   tabPeople: '학생', tabAttendance: '출결',
   marks: { present: '출석', late: '지각', absent: '결석', excused: '공결' },
-  day: '날짜', reason: '사유', reasonPh: '예: 버스 지연', saveAttendance: '출결 저장', attendanceSaved: '출결이 저장되었습니다',
+  reason: '사유', reasonPh: '예: 버스 지연', saveAttendance: '출결 저장', attendanceSaved: '출결이 저장되었습니다',
   allPresent: '전원 출석 처리', unmarked: '미입력', rate: (r: number) => `출석률 ${r}%`, lowRate: '출석 저조 (80% 미만)',
   opens: '탭하면 열리는 화면', opensHint: '학생이 알림을 탭하면 앱의 이 화면이 열립니다.',
   routes: {
