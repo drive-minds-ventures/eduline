@@ -36,9 +36,6 @@ type Notifier interface {
 	Notify(ctx context.Context, accountID, source, title, body string, data map[string]any) error
 }
 
-// SetNotifier lets the module tell students when their consultant decides on a choice.
-func (m *Module) SetNotifier(n Notifier) { m.notify = n }
-
 type schoolChoice struct {
 	ID            string       `json:"id"`
 	Rank          int          `json:"rank"`

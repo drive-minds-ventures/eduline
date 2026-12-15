@@ -1,5 +1,5 @@
 // Package demo is a made-up Bitrix24 for the dashboard's demo (BITRIX_DEMO=1; never in production): the real
-// pipelines, stages and fields with fake students. It is a port of apps/admin/worker/bitrix/fake.ts. The
+// pipelines, stages and fields with fake students. It is a port of apps/admin/demo/fake.ts. The
 // students themselves are seeded by that TypeScript and exported to portal.json.gz (npm run export-rules in
 // apps/admin), so both demos show the same people; dates are shifted so the demo always looks current.
 //

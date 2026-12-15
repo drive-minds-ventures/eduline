@@ -1,6 +1,6 @@
 package crm
 
-// Changing students (worker/records.ts writeRecord, writeContact, addNote): field edits, stage moves and notes
+// Changing students: field edits, stage moves and notes
 // from the record card. Every change checks the person's rights (perms.go) and, for a stage move, the fields
 // Bitrix24 requires there and the automation trigger's guards (process.go). It is made with the person's own
 // Bitrix24 token when they signed in with Bitrix24, otherwise through the webhook, and logged either way.
