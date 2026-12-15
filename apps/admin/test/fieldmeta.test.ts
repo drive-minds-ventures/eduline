@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { choiceSlot, defaultIntake, isRetired, topicOf, widgetFor, isHiddenField, subgroupOf, pickable, PICK_RULES } from '../shared/fieldmeta';
+import { choiceSlot, defaultIntake, isRetired, topicOf, widgetFor, isHiddenField, subgroupOf, pickable, PICK_RULES, isIntakeSeason } from '../shared/fieldmeta';
 import { SNAPSHOT } from '../shared/snapshot';
 
 describe('field meaning', () => {
@@ -61,6 +61,9 @@ describe('options staff no longer pick', () => {
   it('the rules point at the fields the D2 team meant', () => {
     for (const r of PICK_RULES) for (const code of r.codes) expect(SNAPSHOT.fields[String(r.et)]?.[code], `${r.et} ${code}`).toBeDefined();
     expect(SNAPSHOT.fields['2'].UF_CRM_1782214312.label).toMatch(/Бүртгүүлж буй хот/);
+    for (const [et, code] of [['2', 'UF_CRM_1785654620'], ['1046', 'UF_CRM_11_1785659504'], ['1050', 'UF_CRM_13_1786430257']]) {
+      expect(isIntakeSeason(SNAPSHOT.fields[et][code].label)).toBe(true);
+    }
   });
   it('drops Эрдэнэт from the registration city, but keeps it where it is already picked', () => {
     expect(ids(pickable(city, { et: 2, code: 'UF_CRM_1782214312', category: 7 }))).toEqual(['793']);
@@ -68,11 +71,21 @@ describe('options staff no longer pick', () => {
     expect(ids(pickable(city, { et: 2, code: 'UF_CRM_1782214312', category: 7 }, '795'))).toEqual(['793', '795']);
     expect(ids(pickable(city, { et: 2, code: 'UF_CRM_1782214312', category: 7 }, 795))).toEqual(['793', '795']);
   });
+  it('offers only spring and autumn for D2, all four for D4 and unknown pipelines', () => {
+    expect(ids(pickable(season, { et: 2, code: 'UF_CRM_1785654620', category: 7 }))).toEqual(['1', '3']);
+    expect(ids(pickable(season, { et: 2, code: 'UF_CRM_1785654620', category: 9 }))).toEqual(['1', '3']);
+    expect(ids(pickable(season, { et: 1046, code: 'UF_CRM_11_1785659504', category: 25 }))).toEqual(['1', '3']);
+    expect(ids(pickable(season, { et: 1050, code: 'UF_CRM_13_1786430257' }))).toEqual(['1', '3']);
+    expect(ids(pickable(season, { et: 2, code: 'UF_CRM_1785654620', category: 5 }))).toEqual(['1', '2', '3', '4']);
+    expect(ids(pickable(season, { et: 2, code: 'UF_CRM_1785654620' }))).toEqual(['1', '2', '3', '4']);
+    expect(ids(pickable(season, { et: 1042, code: 'UF_CRM_9_1787546688' }))).toEqual(['1', '2', '3', '4']);
+    expect(ids(pickable(season, { et: 1046, code: 'UF_CRM_11_1785659504' }, ['2']))).toEqual(['1', '2', '3']);
+  });
   it('leaves other fields alone and offers everything if a rule would leave nothing', () => {
     expect(ids(pickable(season, { et: 2, code: 'UF_CRM_OTHER', category: 7 }))).toEqual(['1', '2', '3', '4']);
     expect(ids(pickable(season, undefined))).toEqual(['1', '2', '3', '4']);
-    const renamed = [{ id: '793', value: 'Ulaanbaatar' }, { id: '795', value: 'Эрдэнэт' }];
-    expect(ids(pickable(renamed.slice(1), { et: 2, code: 'UF_CRM_1782214312' }))).toEqual(['795']);
-    expect(pickable(undefined, { et: 2, code: 'UF_CRM_1782214312' })).toBeUndefined();
+    const renamed = [{ id: '1', value: 'Spring' }, { id: '2', value: 'Fall' }];
+    expect(ids(pickable(renamed, { et: 1046, code: 'UF_CRM_11_1785659504' }))).toEqual(['1', '2']);
+    expect(pickable(undefined, { et: 1046, code: 'UF_CRM_11_1785659504' })).toBeUndefined();
   });
 });

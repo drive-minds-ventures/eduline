@@ -115,6 +115,11 @@ interface PickRule { et: number; codes: string[]; categories?: number[]; keep?: 
 export const PICK_RULES: PickRule[] = [
   // D2 Mongolia feedback (Dec 2026): students no longer register in Erdenet
   { et: 2, codes: ['UF_CRM_1782214312'], drop: /^эрдэнэт$/, why: 'Бүртгүүлж буй хот: Эрдэнэт is no longer used' },
+  // D2 Mongolia feedback (Dec 2026): Korean universities take students in spring and autumn only. The D4 language
+  // institutes (deal pipeline 5, smart process 1042) keep all four intakes.
+  { et: 2, codes: ['UF_CRM_1785654620'], categories: [7, 9], keep: /хавар|намар/, why: 'D2 intake season: spring or autumn' },
+  { et: 1046, codes: ['UF_CRM_11_1785659504'], keep: /хавар|намар/, why: 'D2 MN intake season: spring or autumn' },
+  { et: 1050, codes: ['UF_CRM_13_1786430257'], keep: /хавар|намар/, why: 'D2 KR intake season: spring or autumn' },
 ];
 
 /** The options to offer in a picker. The value the record already holds is always kept, and if a rule would leave
