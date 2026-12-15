@@ -1,9 +1,12 @@
 package training
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -137,17 +140,14 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 	if curStatus == "completed" && in.Status != "completed" {
 		return httpx.NewError(http.StatusConflict, "assessment_closed", "completed assessments cannot be reopened or cancelled")
 	}
-	if curStatus == "completed" {
-		var hasActiveOrCompleted bool
-		if err := tx.QueryRow(r.Context(), `
-			select exists (
-				select 1 from app.enrollments e
-				join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
-				where e.student_id = $1 and e.status in ('active', 'completed')
-			)`, studentID).Scan(&hasActiveOrCompleted); err != nil {
+	// Placing a student (first time or again) must not undo what a class decided: a pending/active/paused
+	// enrollment, a passed exam that unlocked the next level, or a failed exam that requires a repeat.
+	if in.Status == "completed" {
+		placed, err := placementSettled(r.Context(), tx, studentID, eligibilitySource)
+		if err != nil {
 			return err
 		}
-		if hasActiveOrCompleted || (eligibilitySource != nil && *eligibilitySource == "exam_passed") {
+		if placed {
 			return httpx.NewError(http.StatusConflict, "assessment_closed", "student has already enrolled or advanced past placement")
 		}
 	}
@@ -218,4 +218,21 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 		return err
 	}
 	return httpx.OK(w, out)
+}
+
+// placementSettled reports whether a student's level is already decided by a class: an open enrollment
+// (pending, active or paused) or an exam outcome (passed or repeat required). Then a placement assessment must
+// not change it. Call it inside the transaction that holds the student row lock.
+func placementSettled(ctx context.Context, tx pgx.Tx, studentID string, eligibilitySource *string) (bool, error) {
+	if eligibilitySource != nil && (*eligibilitySource == "exam_passed" || *eligibilitySource == "repeat_required") {
+		return true, nil
+	}
+	var open bool
+	err := tx.QueryRow(ctx, `
+		select exists (
+			select 1 from app.enrollments e
+			join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+			where e.student_id = $1 and e.status in ('pending', 'active', 'paused')
+		)`, studentID).Scan(&open)
+	return open, err
 }

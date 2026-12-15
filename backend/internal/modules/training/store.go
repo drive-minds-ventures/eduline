@@ -233,13 +233,16 @@ func (m *Module) createPlacementAssessment(ctx context.Context, studentID, forma
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var trainingStatus string
+	var (
+		trainingStatus    string
+		eligibilitySource *string
+	)
 	err = tx.QueryRow(ctx, `
-		select s.training_status
+		select s.training_status, s.eligibility_source
 		from app.students s
 		join app.accounts a on a.id = s.account_id
 		where s.account_id = $1 and s.deleted_at is null and a.deleted_at is null
-		for update of s`, studentID).Scan(&trainingStatus)
+		for update of s`, studentID).Scan(&trainingStatus, &eligibilitySource)
 	if db.IsNoRows(err) {
 		return PlacementAssessment{}, httpx.NewError(http.StatusConflict, "profile_required", "complete your student profile before requesting an assessment")
 	}
@@ -248,6 +251,11 @@ func (m *Module) createPlacementAssessment(ctx context.Context, studentID, forma
 	}
 	if trainingStatus == "withdrawn" {
 		return PlacementAssessment{}, httpx.NewError(http.StatusConflict, "student_not_active", "withdrawn students cannot request assessments")
+	}
+	if settled, err := placementSettled(ctx, tx, studentID, eligibilitySource); err != nil {
+		return PlacementAssessment{}, err
+	} else if settled {
+		return PlacementAssessment{}, httpx.NewError(http.StatusConflict, "already_placed", "your level is already set by your class")
 	}
 
 	var id string
@@ -660,6 +668,7 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 		      exam_graded_by = null,
 		      paid_at = null,
 		      contract_signed_at = null,
+		      created_at = now(), -- a re-enrollment is a new enrollment: grading compares created_at
 		      updated_at = now()`,
 		classID, studentID, note); err != nil {
 		return EnrolledClass{}, err
@@ -702,7 +711,7 @@ func assertNoOtherOpenEnrollment(ctx context.Context, tx pgx.Tx, studentID strin
 	if err := tx.QueryRow(ctx, `
 		select exists (
 			select 1 from app.enrollments e
-			join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
+			join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null and cc.status <> 'cancelled'
 			where e.student_id = $1 and not (e.class_id = any($2::uuid[])) and e.status in ('active', 'pending')
 		)`, studentID, excludeClassIDs).Scan(&hasOtherOpen); err != nil {
 		return err

@@ -333,6 +333,14 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 		if *in.Seats < 1 {
 			return httpx.BadRequest("seats must be at least 1")
 		}
+		var taken int
+		if err := tx.QueryRow(r.Context(), `
+			select count(*) from app.enrollments where class_id = $1 and status in ('pending', 'active')`, classID).Scan(&taken); err != nil {
+			return err
+		}
+		if *in.Seats < taken {
+			return httpx.NewError(http.StatusConflict, "seats_below_taken", "seats cannot be fewer than the students already in the class")
+		}
 		cur.Seats = in.Seats
 	}
 	if in.Status != nil {
@@ -359,10 +367,25 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
+	// A cancelled class ends its enrollments: requests are cancelled and students are withdrawn, so they can join
+	// another class. A completed class only drops the requests that never started; active students stay for grading.
+	var closed int64
+	if cur.Status != before.Status && (cur.Status == "cancelled" || cur.Status == "completed") {
+		tag, err := tx.Exec(r.Context(), `
+			update app.enrollments
+			set status = case when status = 'pending' then 'cancelled' else 'withdrawn' end, updated_at = now()
+			where class_id = $1 and (status = 'pending' or ($2 and status in ('active', 'paused')))`,
+			classID, cur.Status == "cancelled")
+		if err != nil {
+			return err
+		}
+		closed = tag.RowsAffected()
+	}
 	if err := audit.Log(r.Context(), tx, p.AccountID, "training.class.update", "training:class:"+classID, map[string]any{
-		"courseId": courseID,
-		"before":   before,
-		"after":    cur,
+		"courseId":          courseID,
+		"before":            before,
+		"after":             cur,
+		"closedEnrollments": closed,
 	}); err != nil {
 		return err
 	}

@@ -180,9 +180,13 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 	defer tx.Rollback(r.Context()) //nolint:errcheck
 
 	// Consistent global lock hierarchy: students -> course_classes -> enrollments.
-	var studentTrainingStatus string
+	var (
+		studentTrainingStatus string
+		eligibleCourseID      *string
+	)
 	if err := tx.QueryRow(r.Context(), `
-		select training_status from app.students where account_id = $1 for update`, studentID).Scan(&studentTrainingStatus); err != nil && !db.IsNoRows(err) {
+		select training_status, eligible_course_id from app.students where account_id = $1 for update`, studentID).
+		Scan(&studentTrainingStatus, &eligibleCourseID); err != nil && !db.IsNoRows(err) {
 		return err
 	}
 
@@ -242,7 +246,8 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 					select 1 from app.enrollments e
 					join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 					where e.student_id = $1 and e.class_id <> $2
-					  and (e.status in ('active', 'pending') or (e.status = 'completed' and e.created_at > $3))
+					  and (e.status in ('active', 'pending', 'paused')
+					       or (e.status in ('completed', 'failed') and e.created_at > $3))
 				)`, studentID, classID, curCreatedAt).Scan(&skipEligibilityUpdate); err != nil {
 				return err
 			}
@@ -340,6 +345,10 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 			if classStatus != "open" && classStatus != "in_progress" && classStatus != "full" {
 				return httpx.NewError(http.StatusConflict, "class_not_open", "class is not accepting active enrollments")
 			}
+			// The student asked for this class at their level then; a placement or exam since may have changed it.
+			if curStatus == "pending" && (eligibleCourseID == nil || *eligibleCourseID != courseID) {
+				return httpx.NewError(http.StatusConflict, "level_not_eligible", "the student's level changed since they asked for this class")
+			}
 			if err := assertNoOtherOpenEnrollment(r.Context(), tx, studentID, []string{classID}); err != nil {
 				return err
 			}
@@ -350,8 +359,11 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 			}
 		}
 
-		stampPaid := (in.MarkPaid != nil && *in.MarkPaid) || (in.Status != nil && *in.Status == "active" && (in.MarkPaid == nil || *in.MarkPaid))
-		stampContract := (in.MarkContracted != nil && *in.MarkContracted) || (in.Status != nil && *in.Status == "active" && (in.MarkContracted == nil || *in.MarkContracted))
+		// Activating stamps paid and contract signed unless told not to. Re-sending "active" on an enrollment that is
+		// already active is not an activation, so it only stamps what markPaid/markContracted ask for.
+		activating := newStatus == "active" && curStatus != "active"
+		stampPaid := (in.MarkPaid != nil && *in.MarkPaid) || (activating && in.MarkPaid == nil)
+		stampContract := (in.MarkContracted != nil && *in.MarkContracted) || (activating && in.MarkContracted == nil)
 
 		if _, err := tx.Exec(r.Context(), `
 			update app.enrollments
@@ -710,8 +722,9 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 		      exam_result = null,
 		      exam_graded_at = null,
 		      exam_graded_by = null,
-		      paid_at = case when $5 then coalesce(app.enrollments.paid_at, now()) else null end,
-		      contract_signed_at = case when $5 then coalesce(app.enrollments.contract_signed_at, now()) else null end,
+		      paid_at = case when $5 then now() else null end,
+		      contract_signed_at = case when $5 then now() else null end,
+		      created_at = now(), -- a re-enrollment is a new enrollment: grading compares created_at
 		      updated_at = now()`,
 		classID, studentID, in.Status, note, stamp); err != nil {
 		return err
@@ -933,8 +946,9 @@ func (m *Module) adminTransferEnrollment(w http.ResponseWriter, r *http.Request)
 		      exam_result = null,
 		      exam_graded_at = null,
 		      exam_graded_by = null,
-		      paid_at = coalesce(excluded.paid_at, app.enrollments.paid_at),
-		      contract_signed_at = coalesce(excluded.contract_signed_at, app.enrollments.contract_signed_at),
+		      paid_at = excluded.paid_at,
+		      contract_signed_at = excluded.contract_signed_at,
+		      created_at = now(), -- a re-enrollment is a new enrollment: grading compares created_at
 		      updated_at = now()`,
 		targetClassID, studentID, srcStatus, note, mappedStepID, srcPaidAt, srcSignedAt); err != nil {
 		return err
