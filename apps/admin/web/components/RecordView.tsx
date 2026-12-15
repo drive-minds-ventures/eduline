@@ -21,6 +21,7 @@ import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
 import { isEmpty, nextStage, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
 import { entryRule, guardsBroken, needMet } from '../../shared/process';
+import { useSkips } from '../university';
 import { AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 
@@ -245,8 +246,10 @@ function RecordHead({ r, me, variant, onClose, onName }: { r: Rec; me: Me; varia
 function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const { t } = useT();
   const simple = useMode().mode === 'simple';
+  const skip = useSkips(usePortal().data)(r).stages;
   if (!pipe) return null;
-  const steps = pipe.stages.filter((s) => s.semantics !== 'failure');
+  // A stage only another university's students pass (Soongsil's property contract) isn't on this student's road
+  const steps = pipe.stages.filter((s) => s.semantics !== 'failure' && (!skip.has(s.id) || s.id === r.stageId));
   const here = steps.findIndex((s) => s.id === r.stageId);
   const failed = pipe.stages.find((s) => s.id === r.stageId && s.semantics === 'failure');
   const d = daysSince(r.movedTime);
@@ -280,7 +283,8 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const toast = useToast();
   const refresh = useRefresh(r);
   const current = pipe?.stages.find((s) => s.id === r.stageId);
-  const next = pipe && current?.semantics === 'process' ? nextStage(pipe, r.stageId) : undefined;
+  const skips = useSkips(portal)(r);
+  const next = pipe && current?.semantics === 'process' ? nextStage(pipe, r.stageId, skips.stages) : undefined;
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [target, setTarget] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
@@ -298,8 +302,11 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const canFill = (c: string) => editable(fieldDef(portal, r.entityTypeId, c));
   // What Bitrix24's trigger waits for before it moves the student on by itself (from the configuration export).
   // Shown as a hint, never required: some students take another path (a school without an interview).
-  const rule = next ? entryRule(portal, r.entityTypeId, next.id, r.stageId) : null;
-  const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && canFill(n.code) && !needMet(n, r.values[n.code], typeOf(n.code)));
+  // When a stage that doesn't apply was passed over, Bitrix24 still walks the student through it (a robot moves them
+  // straight on), so the hint is what moves them into that stage, not the other university's question.
+  const through = pipe && next ? nextStage(pipe, r.stageId) : undefined;
+  const rule = next ? entryRule(portal, r.entityTypeId, through?.id ?? next.id, r.stageId) : null;
+  const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && !skips.fields.has(n.code) && canFill(n.code) && !needMet(n, r.values[n.code], typeOf(n.code)));
   const broken = guardsBroken(rule, { ...r.values, ...draft });
 
   const move = useMutation({
@@ -327,7 +334,7 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   // The fee or the documents are another team's turn: say so plainly instead of offering a move
   const waitingCallout = waiting ? <Callout tone="neutral" icon={<Clock size={18} />}>{waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</Callout> : null;
   if (waiting && simple) return waitingCallout;
-  const process = pipe.stages.filter((s) => s.semantics === 'process' && s.id !== r.stageId);
+  const process = pipe.stages.filter((s) => s.semantics === 'process' && s.id !== r.stageId && !skips.stages.has(s.id));
   const failures = pipe.stages.filter((s) => s.semantics !== 'process' && s.id !== r.stageId);
 
   return (
@@ -517,7 +524,10 @@ function Details({ r }: { r: Rec }) {
   const [showEmpty, setShowEmpty] = useState(false);
   const defs = portal?.fields[String(r.entityTypeId)] || {};
   const typeOf = (c: string) => fieldDef(portal, r.entityTypeId, c)?.type;
-  const usable = (c: string) => c in r.values && !r.hidden.includes(c) && c !== 'TITLE' && !isHiddenField(defs[c]) && defs[c]?.type !== 'file';
+  // Another university's questions (Soongsil's property contract) stay out unless someone already answered them
+  const skips = useSkips(portal)(r);
+  const usable = (c: string) => c in r.values && !r.hidden.includes(c) && c !== 'TITLE' && !isHiddenField(defs[c]) && defs[c]?.type !== 'file'
+    && !(skips.fields.has(c) && isEmpty(r.values[c], defs[c]?.type));
 
   const layout = useMemo(() => {
     // University choices: "Сонгосон сургууль" = 1st choice, then "2 дахь сургууль сонгох"… up to 5, with major and language
@@ -549,7 +559,7 @@ function Details({ r }: { r: Rec }) {
     }
     const order = [...TOPICS, OTHER_TOPIC];
     return { slots, intake, checklists, topics: order.filter((tp) => topics.has(tp.id)).map((tp) => ({ topic: tp, fields: topics.get(tp.id)! })) };
-  }, [r, portal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r, portal, [...skips.fields].join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A name field shows only while its school says "Бусад" (or it already holds a name)
   const isOther = useOtherCheck(r.entityTypeId, portal);

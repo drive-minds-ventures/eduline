@@ -742,6 +742,28 @@
       "flags": "i"
     }
   },
+  "schoolOnly": {
+    "rules": [
+      {
+        "et": 1046,
+        "categoryId": 25,
+        "match": [
+          "soongsil",
+          "숭실"
+        ],
+        "stages": [
+          "DT1046_25:UC_BKCXGD"
+        ],
+        "fields": [
+          "UF_CRM_11_1792220306710",
+          "UF_CRM_11_1792220333406"
+        ]
+      }
+    ],
+    "mainSchoolField": {
+      "1046": "UF_CRM_11_1792010235851"
+    }
+  },
   "milestones": {
     "contract": [
       "C3:WON",

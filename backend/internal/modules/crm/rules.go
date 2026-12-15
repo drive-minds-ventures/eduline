@@ -88,6 +88,10 @@ var rules struct {
 		OtherName   map[string]map[string]string `json:"otherName"`
 		OtherOption jsRegex                      `json:"otherOption"`
 	} `json:"schools"`
+	SchoolOnly struct {
+		Rules           []SchoolOnly      `json:"rules"`
+		MainSchoolField map[string]string `json:"mainSchoolField"`
+	} `json:"schoolOnly"`
 	Milestones map[string][]string `json:"milestones"`
 	KR         struct {
 		Deal            map[string]any    `json:"deal"`

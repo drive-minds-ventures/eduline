@@ -90,6 +90,12 @@ func (m *Module) mywork(w http.ResponseWriter, r *http.Request) error {
 	}
 	add(rules.KR.SchoolField)
 	add(rules.KR.OtherName)
+	// The university a stage or field belongs to (Soongsil's property step), so other students' next step passes over it.
+	for et, main := range rules.SchoolOnly.MainSchoolField {
+		if slices.ContainsFunc(scopes, func(s Scope) bool { return jsString(s.EntityTypeID) == et }) {
+			add(main)
+		}
+	}
 	list, err := m.listRecords(ctx, portal, p, ListQuery{Mine: true, Active: true, Columns: cols})
 	if err != nil {
 		return bitrixUnavailable(err)
@@ -138,10 +144,16 @@ func (m *Module) mywork(w http.ResponseWriter, r *http.Request) error {
 	out := make([]workRow, 0, len(list.Rows))
 	for _, r := range list.Rows {
 		var next *Stage
+		var skipped map[string]bool
 		if isKrApp(r) {
 			next = krNext(r)
 		} else if pipe := portal.PipelineOf(r.EntityTypeID, r.CategoryID); pipe != nil {
-			next = NextStage(pipe, r.StageID)
+			skips := Skips{}
+			if hasSchoolOnly(r.EntityTypeID, r.CategoryID) {
+				skips = skipsFor(r.EntityTypeID, r.CategoryID, m.schoolNames(ctx, portal, r.EntityTypeID, r.Values))
+			}
+			next = nextStageSkipping(pipe, r.StageID, skips.Stages)
+			skipped = skips.Fields
 		}
 		wr := workRow{Row: r, Missing: []string{}}
 		if next != nil {
@@ -152,7 +164,7 @@ func (m *Module) mywork(w http.ResponseWriter, r *http.Request) error {
 				if defs[code] != nil {
 					typ = defs[code].Type
 				}
-				if strings.HasPrefix(code, "UF_") && isEmpty(r.Values[code], typ) {
+				if strings.HasPrefix(code, "UF_") && !skipped[code] && isEmpty(r.Values[code], typ) {
 					wr.Missing = append(wr.Missing, code)
 				}
 			}
