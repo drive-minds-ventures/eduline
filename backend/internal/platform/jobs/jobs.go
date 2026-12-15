@@ -25,7 +25,8 @@ const (
 	KindPushSend             = "push.send"     // payload: notifications.sendJob
 	KindPushReceipts         = "push.receipts" // payload: notifications.receiptsJob
 	KindChatAttachmentDelete = "chat.attachment.delete"
-	KindAccountDeletion      = "account.deletion" // payload: {"accountId": "..."}
+	KindAccountDeletion      = "account.deletion"  // payload: {"accountId": "..."}
+	KindContractFinalize     = "contract.finalize" // payload: {"contractId": "..."}
 )
 
 type Handler func(ctx context.Context, payload json.RawMessage) error

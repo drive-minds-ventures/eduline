@@ -22,6 +22,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
 func (m *Module) guardianRoutes(r chi.Router) {
@@ -46,6 +47,7 @@ type guardianStateOut struct {
 	Contract          *contractOut          `json:"contract"`
 	StudentSignature  *signatureOut         `json:"studentSignature"`
 	GuardianSignature *guardianSignatureOut `json:"guardianSignature"`
+	SignedDocumentURL string                `json:"signedDocumentUrl,omitempty"` // the signed copy as one PDF, once built
 }
 
 // relation returns the caller's active link to the student ("" = not their child).
@@ -103,6 +105,7 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID string
 	}
 	out.Contract = m.signedOut(studentID, done)
 	out.StudentSignature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
+	out.SignedDocumentURL = m.signedLink(studentID, done)
 	if out.GuardianSignature, err = m.guardianSignature(ctx, contractID); err != nil {
 		return out, contractID, relation, true, err
 	}
@@ -171,7 +174,11 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 			Scan(&id, &signedAt); err != nil {
 			return err
 		}
-		return audit.Log(r.Context(), tx, p.AccountID, "contract.guardian_sign", id, map[string]any{"contract": contractID, "hash": out.Contract.Hash})
+		if err := audit.Log(r.Context(), tx, p.AccountID, "contract.guardian_sign", id, map[string]any{"contract": contractID, "hash": out.Contract.Hash}); err != nil {
+			return err
+		}
+		// The signed copy is built again with the guardian's signature; until then it is the student's alone.
+		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: contractID})
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

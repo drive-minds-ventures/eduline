@@ -1,5 +1,5 @@
 import * as WebBrowser from 'expo-web-browser';
-import { ExternalLink, FileText } from 'lucide-react-native';
+import { Download, ExternalLink, FileText } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
 import type { Contract } from '@eduline/api';
@@ -17,7 +17,7 @@ export function ContractBody({ contract, onOpen }: { contract: Contract; onOpen?
   if (contract.documentUrl) {
     // A path on our API whose signed token is the key (the in-app browser can't send ours); it lasts an hour and
     // the screen reloads it on every visit.
-    const url = contract.documentUrl.startsWith('/') ? client.baseUrl + contract.documentUrl : contract.documentUrl;
+    const url = absolute(contract.documentUrl);
     return (
       <Card padding={18} style={{ gap: 14 }}>
         <View style={styles.titleRow}>
@@ -67,6 +67,27 @@ export function ContractBody({ contract, onOpen }: { contract: Contract; onOpen?
         Хувилбар {contract.version}
       </Text>
     </Card>
+  );
+}
+
+/** Our API's path for a document link (documentUrl, signedDocumentUrl) as a full URL. */
+function absolute(url: string) {
+  return url.startsWith('/') ? client.baseUrl + url : url;
+}
+
+/**
+ * The signed copy as one PDF: the contract, then a signature page and an audit page (who signed, when, from where).
+ * The API builds it shortly after each signature, so it can be missing for a moment after signing.
+ */
+export function SignedCopyButton({ url }: { url?: string }) {
+  if (!url) return null;
+  return (
+    <Button
+      label="Гарын үсэгтэй хувийг нээх"
+      variant="outline"
+      iconLeft={Download}
+      onPress={() => void WebBrowser.openBrowserAsync(absolute(url))}
+    />
   );
 }
 

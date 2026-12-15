@@ -3,7 +3,7 @@ import { FileSignature, ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { ContractBody } from '@/features/contract/ContractBody';
+import { ContractBody, SignedCopyButton } from '@/features/contract/ContractBody';
 import { formatDate, useContractOnFocus } from '@/features/contract/contract';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
@@ -122,6 +122,7 @@ export default function ContractScreen() {
         )
       )}
 
+      {signed && <SignedCopyButton url={data.signedDocumentUrl} />}
       <ContractBody contract={contract} onOpen={() => setOpened(true)} />
     </Screen>
   );

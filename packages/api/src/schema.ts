@@ -3195,7 +3195,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The contract PDF behind a Contract's documentUrl (no bearer token: the signed, hour-long token is the key) */
+        /** The contract PDF behind a Contract's documentUrl, or the signed copy behind signedDocumentUrl (no bearer token: the signed, hour-long token is the key) */
         get: {
             parameters: {
                 query?: never;
@@ -3216,14 +3216,14 @@ export interface paths {
                         "application/pdf": string;
                     };
                 };
-                /** @description The signed copy kept in storage */
+                /** @description The copy kept in storage: the PDF the student signed, or the signed copy with signature and audit pages */
                 302: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description Unknown, tampered or expired link */
+                /** @description Unknown, tampered or expired link, or a signed copy that is voided or not built yet */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -12283,6 +12283,8 @@ export interface components {
                 /** Format: date-time */
                 signedAt: string;
             } | null;
+            /** @description The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token */
+            signedDocumentUrl?: string;
         };
         GuardianSignature: {
             signerName: string;
@@ -12305,6 +12307,8 @@ export interface components {
                 signedAt: string;
             } | null;
             guardianSignature: components["schemas"]["GuardianSignature"] | null;
+            /** @description The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token */
+            signedDocumentUrl?: string;
         };
         ContractSignInput: {
             version: string;
@@ -12325,6 +12329,8 @@ export interface components {
             signedAt: string;
             /** @description Standalone SVG of the drawn signature */
             signatureSvg: string;
+            /** @description The signed copy as one PDF (contract, signature page, audit page); empty until built */
+            signedDocumentUrl?: string;
             /** @description A guardian's co-signature, if any */
             guardianSignature?: {
                 signerName: string;
