@@ -227,6 +227,7 @@ function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
             <span className="xrow-sub">
               {g && <span className="xtag">{g.name}</span>}
               {s.contractSignedAt ? <span className="xtag xtag-ok"><Check size={12} /> {a.contract}</span> : null}
+              {s.appContract === 'pending_guardian' ? <span className="xtag xtag-warn">{a.appContractPending}</span> : null}
               <span>{a.signedUp} {shortDate(s.createdAt, lang)}</span>
             </span>
           </span>
@@ -248,6 +249,9 @@ function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
             <dt>{a.x.group}</dt><dd>{[g?.name || s.group || '—', pkg?.name].filter(Boolean).join(' · ')}</dd>
             <dt>{a.x.applyFrom}</dt><dd>{a.x.from[s.applyFrom] || s.applyFrom} · {a.x.degrees[s.degree] || s.degree}</dd>
             <dt>{a.contract}</dt><dd>{s.contractSignedAt ? shortDate(s.contractSignedAt, lang) : a.noContract}</dd>
+            <dt>{a.appContract}</dt><dd className={s.appContract === 'pending_guardian' ? 'text-warning' : undefined}>
+              {s.appContract === 'pending_guardian' ? a.appContractPending : s.appContract === 'signed' ? a.appContractSigned : a.appContractNone}
+            </dd>
           </dl>
         </div>
       )}

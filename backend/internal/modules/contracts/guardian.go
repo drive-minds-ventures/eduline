@@ -109,6 +109,8 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID string
 	if out.GuardianSignature, err = m.guardianSignature(ctx, contractID); err != nil {
 		return out, contractID, relation, true, err
 	}
+	// Whether the co-signature is needed goes by the child's age when they signed.
+	out.GuardianRequired = minor(s.party.BirthDate, done.SignedAt)
 	out.Status = "ready"
 	if out.GuardianSignature != nil {
 		out.Status = "signed"
@@ -152,8 +154,8 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	case "signed":
 		return httpx.NewError(http.StatusConflict, "already_signed", "This contract is already co-signed.")
 	}
-	// Contract §8 asks for a parent's signature only while the child is under 18 (follow-up to PR 68: the app
-	// hides the button for an adult child, and the server now refuses the request too).
+	// Contract §8 asks for a parent's signature only when the child was under 18 when they signed (follow-up to
+	// PR 68: the app hides the button for an adult child, and the server refuses the request too).
 	if !out.GuardianRequired {
 		return httpx.NewError(http.StatusUnprocessableEntity, "guardian_not_required", "Your child is 18 or over, so the contract doesn't need your signature.")
 	}

@@ -84,13 +84,14 @@ func TestSignContract(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("sign: %d %s", res.Code, res.Body)
 	}
-	if s := decode(t, res); s.Status != "signed" || s.Signature == nil || s.Signature.SignerName != "Бат Болд" {
+	// Under 18: signed by the student, waiting for a parent's co-signature (guardian_test.go).
+	if s := decode(t, res); s.Status != "pending_guardian" || s.Signature == nil || s.Signature.SignerName != "Бат Болд" {
 		t.Fatalf("after sign: %+v", s)
 	}
 	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody(contracts.TemplateVersion, got.Contract.Hash)); res.Code != http.StatusConflict {
 		t.Fatalf("second sign: want 409, got %d", res.Code)
 	}
-	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Status != "signed" || s.Contract.Hash != got.Contract.Hash {
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Status != "pending_guardian" || s.Contract.Hash != got.Contract.Hash {
 		t.Fatalf("get after sign: %+v", s)
 	}
 

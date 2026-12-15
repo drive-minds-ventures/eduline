@@ -57,6 +57,9 @@ export interface AppStudent {
   bitrixError: string | null;
   bitrixLinkedAt: string | null;
   contractSignedAt: string | null;
+  /** The contract signed in the app: null until the student signs · pending_guardian: a student under 18 signed,
+   *  a parent hasn't co-signed yet · signed. */
+  appContract?: 'pending_guardian' | 'signed' | null;
   createdAt: string;
   isMinor?: boolean;
   /** Optional extras the backend may add later. */

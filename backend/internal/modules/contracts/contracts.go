@@ -80,7 +80,8 @@ type signatureOut struct {
 }
 
 type stateOut struct {
-	// not_ready: the consultant hasn't reached the contract stage · ready: sign it · signed: done.
+	// not_ready: the consultant hasn't reached the contract stage · ready: sign it · pending_guardian: signed by a
+	// student under 18, waiting for a parent's co-signature (guardian.go) · signed: done.
 	Status           string        `json:"status"`
 	GuardianRequired bool          `json:"guardianRequired"`
 	Contract         *contractOut  `json:"contract"`
@@ -112,9 +113,18 @@ func (m *Module) student(ctx context.Context, id string) (student, error) {
 	return s, err
 }
 
-// minor: under 18 today. A guardian co-signs (contract §8) once the child has signed: guardian.go.
-func minor(birth *time.Time, now time.Time) bool {
-	return birth != nil && birth.AddDate(18, 0, 0).After(now)
+// minor: under 18 at that moment. A guardian co-signs (contract §8) once the child has signed: guardian.go. For a
+// signed contract the moment is when the child signed, so turning 18 afterwards doesn't change what it needs.
+func minor(birth *time.Time, at time.Time) bool {
+	return birth != nil && birth.AddDate(18, 0, 0).After(at)
+}
+
+// signedStatus: a contract a minor signed counts as signed once a guardian has co-signed it.
+func signedStatus(guardianRequired, guardianSigned bool) string {
+	if guardianRequired && !guardianSigned {
+		return "pending_guardian"
+	}
+	return "signed"
 }
 
 // offer: the contract the student can sign now, or nil while there is none. It exists once the student's deal is
@@ -219,7 +229,6 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if done != nil {
-		out.Status = "signed"
 		out.Contract = m.signedOut(p.AccountID, done)
 		out.Signature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
 		out.SignedDocumentURL = m.signedLink(p.AccountID, done)
@@ -228,6 +237,8 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 		} else if out.GuardianSignature, err = m.guardianSignature(r.Context(), id); err != nil {
 			return err
 		}
+		out.GuardianRequired = minor(s.party.BirthDate, done.SignedAt)
+		out.Status = signedStatus(out.GuardianRequired, out.GuardianSignature != nil)
 		return httpx.OK(w, out)
 	}
 
@@ -357,9 +368,10 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	// TODO(Bel): tell the consultant. Planned: a timeline comment on the deal (crm.timeline.comment.add) with a
 	// link to the signed copy in the staff dashboard. Don't write UF_CRM_1795160621745 (Гэрээ баталгаажсан):
 	// eduline-forms owns it and trigger 149 moves a C9 deal to 4.2 on it — agree with the team first.
+	guardianRequired := minor(s.party.BirthDate, signedAt)
 	return httpx.OK(w, stateOut{
-		Status:           "signed",
-		GuardianRequired: minor(s.party.BirthDate, m.now()),
+		Status:           signedStatus(guardianRequired, false),
+		GuardianRequired: guardianRequired,
 		Contract:         offer,
 		Signature:        &signatureOut{SignerName: in.SignerName, SignedAt: signedAt},
 	})
@@ -390,7 +402,13 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 	} else if !db.IsNoRows(err) {
 		return err
 	}
+	st, err := m.student(r.Context(), chi.URLParam(r, "id"))
+	if err != nil {
+		return err
+	}
+	required := minor(st.party.BirthDate, done.SignedAt)
 	return httpx.OK(w, map[string]any{
+		"status": signedStatus(required, guardian != nil), "guardianRequired": required,
 		"version": done.Version, "draft": isDraft(done.Version), "hash": done.Hash, "title": done.Title, "sections": done.Sections,
 		"documentUrl":       m.signedOut(chi.URLParam(r, "id"), done).DocumentURL,
 		"signedDocumentUrl": m.signedLink(chi.URLParam(r, "id"), done),
