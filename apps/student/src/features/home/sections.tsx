@@ -1,18 +1,20 @@
 import { router } from 'expo-router';
 import { Building2, Calendar, ChartColumn, ChevronRight, Clock, Newspaper, Smartphone } from 'lucide-react-native';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { useAcademyCourses, useLanguageSchools, useUniversities } from '@/data/hooks';
+import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { useFeed } from '@/features/news/api';
 import { formatDate, kindMeta } from '@/features/news/components';
 import { koreanCities } from '@/data/mock/languageSchools';
 import type { User } from '@/data/types';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
+import { useTrainingCourses, useTrainingMe } from '@/features/training/api';
 import { UniversityMiniCard } from '@/features/universities/components';
 import { admission, fmtDate, homePicks } from '@/features/universities/logic';
+import { useReloadOnFocus } from '@/lib/useGet';
 import { mascots, palette, radius, screen } from '@/theme';
-import { Card, Chip, Icon, IconTile, JourneyStepper, QuickActions, QuickActionTile, SectionHeader, Tag, Text } from '@/ui';
+import { Card, Chip, Icon, IconTile, JourneyStepper, QuickActions, QuickActionTile, SectionHeader, Tag, Text, type TagTone } from '@/ui';
 
 import { openSoon } from './navigation';
 
@@ -148,51 +150,108 @@ function KtBanner() {
 
 /* ───────────── Academy (M09) ───────────── */
 
-export function AcademySections({ user }: { user: User }) {
-  const { data: courses } = useAcademyCourses();
+const accessStateMeta: Record<string, { label: string; tone: TagTone; tint: string }> = {
+  enrolled: { label: 'Суралцаж буй', tone: 'primary', tint: palette.blueSoft },
+  eligible: { label: 'Нээлттэй', tone: 'success', tint: palette.greenSoft },
+  completed: { label: 'Дууссан', tone: 'info', tint: palette.greenSoft },
+  locked: { label: 'Түгжээтэй', tone: 'neutral', tint: palette.eggshell },
+};
+
+export function AcademySections({ user: _user }: { user: User }) {
+  const { courses, reload: reloadCourses } = useTrainingCourses();
+  const { data: me, reload: reloadMe } = useTrainingMe();
+  const reloadBoth = useCallback(() => {
+    reloadCourses();
+    reloadMe();
+  }, [reloadCourses, reloadMe]);
+  useReloadOnFocus(reloadBoth);
+
+  const activeEnrollment = me?.enrollments.find((en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending');
+  const graduated = me?.eligibility.source === 'exam_passed' && !me.eligibility.eligibleCourseId;
+  const eligibleCode = me?.eligibility.eligibleLevelCode;
+  const hasOpenAssessment =
+    me?.latestAssessment?.status === 'requested' || me?.latestAssessment?.status === 'scheduled';
+
+  const bannerKicker = activeEnrollment
+    ? activeEnrollment.enrollmentStatus === 'active'
+      ? 'Миний сургалт'
+      : 'Бүртгэл хүлээгдэж буй'
+    : graduated
+      ? 'Хөтөлбөр дууссан'
+      : eligibleCode
+        ? 'Бүртгэл нээлттэй'
+        : 'Алхам 1';
+  const bannerTitle = activeEnrollment
+    ? `${activeEnrollment.levelCode ?? activeEnrollment.courseTitle} · ${activeEnrollment.className}`
+    : graduated
+      ? 'Бүх түвшний хөтөлбөр амжилттай дууссан'
+      : eligibleCode
+        ? `${eligibleCode} түвшин нээлттэй байна`
+        : hasOpenAssessment
+          ? 'Түвшин тогтоох хүсэлт илгээгдсэн'
+          : 'Түвшин тогтоох шалгалт';
+  const bannerBody = activeEnrollment
+    ? 'Хичээлийн хуваарь, ирц болон бүлгийн явцаа Хөтөлбөр хэсгээс хараарай.'
+    : graduated
+      ? 'Баяр хүргэе! Сургалтын ахиц, ирцийн түүхээ Хөтөлбөр хэсгээс харж болно.'
+      : eligibleCode
+        ? 'Өөрт тохирох хичээлийн хуваарьтай ангиа сонгож бүртгүүлээрэй.'
+        : hasOpenAssessment
+          ? 'Багш цаг эсвэл онлайн шалгалтын холбоос товлосны дараа энд харагдана.'
+          : 'Багштай танхимаар уулзах эсвэл онлайн шалгалт өгч түвшнээ тогтоолгоорой.';
+
   return (
     <>
       <View style={{ gap: 12 }}>
         <SectionHeader
-          title="Сургалтын төвийн хөтөлбөр"
-          subtitle="Eduline · Улаанбаатар"
+          title="Солонгос хэлний хөтөлбөр"
+          subtitle="Нэгдсэн сурах бичгийн дараалсан түвшнүүд"
           action="Бүгд"
           onAction={() => router.navigate('/choose')}
         />
         <Carousel>
-          {courses.map((c) => (
-            <Card key={c.id} padding={0} onPress={() => router.push({ pathname: '/academy/[id]', params: { id: c.id } })} style={styles.courseCard} accessibilityLabel={c.title}>
-              <View style={[styles.courseTop, { backgroundColor: c.tint }]}>
-                <Tag label={c.tag.label} tone={c.tag.tone} />
-              </View>
-              <View style={styles.cardBody}>
-                <Text variant="title" color="primary">
-                  {c.title}
-                </Text>
-                <Text variant="caption" color="textMuted">
-                  {c.subtitle}
-                </Text>
-                <Text variant="smallStrong" style={{ fontFamily: 'Inter_600SemiBold' }}>
-                  {c.schedule}
-                </Text>
-              </View>
-            </Card>
-          ))}
+          {courses.map((c) => {
+            const meta = accessStateMeta[c.accessState ?? 'locked'] ?? accessStateMeta.locked;
+            return (
+              <Card
+                key={c.id}
+                padding={0}
+                onPress={() => router.push({ pathname: '/training/register', params: { courseId: c.id } })}
+                style={styles.courseCard}
+                accessibilityLabel={c.title}>
+                <View style={[styles.courseTop, { backgroundColor: meta.tint }]}>
+                  <View style={styles.courseTopRow}>
+                    {c.levelCode && <Tag label={c.levelCode} tone="primary" size="sm" />}
+                    <Tag label={meta.label} tone={meta.tone} size="sm" />
+                  </View>
+                </View>
+                <View style={styles.cardBody}>
+                  <Text variant="title" color="primary" numberOfLines={2}>
+                    {c.title}
+                  </Text>
+                  <Text variant="caption" color="textMuted" numberOfLines={2}>
+                    {c.description || `${c.stepCount} үндсэн бүлэг`}
+                  </Text>
+                  <Text variant="smallStrong" style={{ fontFamily: 'Inter_600SemiBold' }}>
+                    {c.openClassCount > 0 ? `${c.openClassCount} нээлттэй анги` : `${c.stepCount} бүлэг`}
+                  </Text>
+                </View>
+              </Card>
+            );
+          })}
         </Carousel>
       </View>
 
       <PromoBanner
-        kicker="Үнэгүй"
+        kicker={bannerKicker}
         kickerColor={palette.eggshellText}
-        title="Түвшин тогтоох уулзалт"
-        body="20 минутын ярилцлагаар тохирох ангиа олоорой."
+        title={bannerTitle}
+        body={bannerBody}
         bodyColor={palette.eggshellTextDeep}
         tint={palette.eggshell}
-        onPress={() => openSoon('Уулзалт товлох')}
+        onPress={() => (activeEnrollment || graduated ? router.navigate('/choose') : router.push('/training/register'))}
         right={<IconTile icon={Calendar} size={44} bg={palette.navy} fg={palette.white} iconSize={20} />}
       />
-
-      <TopikTestBanner />
 
       <NewsRow />
     </>
@@ -298,7 +357,8 @@ const styles = StyleSheet.create({
   newsRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   promo: { borderRadius: radius.lgCard, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   courseCard: { width: 210, overflow: 'hidden' },
-  courseTop: { height: 86, padding: 10, alignItems: 'flex-start' },
+  courseTop: { height: 74, padding: 10, justifyContent: 'flex-start' },
+  courseTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   cardBody: { padding: 12, gap: 6 },
   schoolCard: { flexDirection: 'row', gap: 12 },
   schoolThumb: { width: 84, height: 84, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },

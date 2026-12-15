@@ -4,12 +4,13 @@ import { AppState } from 'react-native';
 
 import type { User } from '@/data/types';
 
-import { openNotification, registerForPush, useNotifications } from './notifications';
+import { openNotification, pushRegistered, registerForPush, useNotifications } from './notifications';
 
 /**
  * Push for the signed-in student (mounted by the tabs layout): registers this phone, keeps the bell's dot and the
  * chat tab's badge fresh
- * (on sign-in, when a push arrives, when the app comes back to the front), and opens what a tapped push points at,
+ * (on sign-in, when a push arrives, when the app comes back to the front, which also retries a registration that
+ * didn't go through), and opens what a tapped push points at,
  * including the push that launched the app.
  */
 export function usePush(user: User | null) {
@@ -23,7 +24,10 @@ export function usePush(user: User | null) {
     refresh();
     const received = Notifications.addNotificationReceivedListener(refresh);
     const front = AppState.addEventListener('change', (s) => {
-      if (s === 'active') refresh();
+      if (s !== 'active') return;
+      refresh();
+      // Not registered yet (no network at launch, or push just turned on in Settings): try again.
+      if (!pushRegistered()) registerForPush();
     });
     return () => {
       received.remove();

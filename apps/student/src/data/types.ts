@@ -52,7 +52,9 @@ export type DemoAccount = {
 
 /** Step 2 result. `kind` follows the group: academy → course, language → school, higher → program. */
 export type Choice =
-  | { kind: 'course'; courseId: string; slotId: string }
+  /** `label` names a training-API course and class (or the placement test) for the journey summary: their ids
+   *  aren't in the static academy list that the summary otherwise reads. */
+  | { kind: 'course'; courseId: string; slotId: string; label?: string }
   | { kind: 'school'; schoolId: string; intake: string }
   | { kind: 'program'; universityId: string; programId: string };
 

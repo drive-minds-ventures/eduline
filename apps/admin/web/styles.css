@@ -1746,17 +1746,38 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .app-packages li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 
 
-.app-level { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--brand-50); color: var(--brand); font-weight: 700; }
 .app-classes { display: grid; gap: 8px; padding: 0 20px 14px 72px; }
 .app-class { display: grid; grid-template-columns: minmax(0, 1fr) 180px auto; align-items: center; gap: 14px; width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font: inherit; text-align: left; cursor: pointer; }
+.app-class-with-level { grid-template-columns: 44px minmax(0, 1fr) 160px auto; }
+.app-class-with-level .xcourse-level { width: 44px; height: 44px; font-size: 15px; }
 .app-class:hover { background: var(--surface-2); }
-.app-class-main { display: grid; min-width: 0; }
+.app-class-main { display: grid; gap: 3px; min-width: 0; }
+.app-class-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .app-class-seats { display: grid; gap: 4px; font-variant-numeric: tabular-nums; }
 .app-class-seats small { color: var(--text-3); }
+.tr-class-list { display: grid; gap: 8px; }
+.tr-class-row { display: flex; align-items: center; gap: 8px; }
+.tr-class-row .app-class { flex: 1; min-width: 0; }
+.tr-panel { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.tr-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tr-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.tr-grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.tr-grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.tr-sessions { display: grid; gap: 8px; }
+.tr-session { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.tr-session-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+.tr-session-head:hover { background: var(--surface-2); }
+.tr-session-open .tr-session-head { border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.tr-session-toggle { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; }
+.tr-session-chev { color: var(--text-3); transition: transform .15s var(--ease); flex-shrink: 0; }
+.tr-session-open .tr-session-chev { transform: rotate(180deg); color: var(--brand); }
+.tr-session-body { padding: 12px 14px; background: var(--surface); display: grid; gap: 10px; }
 
 @media (max-width: 760px) {
   .app-classes { padding-left: 20px; }
   .app-class { grid-template-columns: 1fr auto; }
+  .app-class-with-level { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .app-class-with-level .xcourse-level { width: 40px; height: 40px; font-size: 13px; }
   .app-class-seats { display: none; }
   .app-chat { grid-template-columns: 1fr; }
   .app-convs { border-right: 0; border-bottom: 1px solid var(--border); max-height: 240px; }
@@ -1909,9 +1930,6 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .journey-zero { color: var(--text-3); }
 .journey-sub { margin: 0; padding: 0 16px 8px; }
 /* Training class: attendance */
-.att-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.att-date { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
-.att-date input { height: 36px; }
 .att-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .att-row { display: grid; grid-template-columns: minmax(160px, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); }
 .att-who { display: grid; gap: 1px; min-width: 0; }
@@ -1919,7 +1937,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .att-marks .chip { height: 30px; }
 .att-late.chip-on { background: var(--warning); border-color: var(--warning); }
 .att-absent.chip-on { background: var(--danger); border-color: var(--danger); }
-.att-reason, .att-none { grid-column: 1 / -1; }
+.att-reason { grid-column: 1 / -1; }
 .att-save { justify-content: flex-end; position: sticky; bottom: 0; padding-top: 8px; background: var(--surface); }
 
 /* ───────── Mobile-app admin, 10 Dec redesign: folds, rows that open, steps and previews ───────── */

@@ -3,11 +3,12 @@ import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
-  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark,
+  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
   BellRing, BellOff,
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
+import { useTrainingT } from '../trainingText';
 import { useT, type Lang } from '../i18n';
 import { Avatar, Popover, StageBadge, useToast, Badge, Segmented, useMode } from './ui';
 import { useUX } from '../uxText';
@@ -16,12 +17,13 @@ import { api } from '../api';
 import { bitrixSignInHref, signOut } from '../backend';
 import { homeFor, stageInfo, usePortal, type Me, type Row } from '../lib';
 import { RecordDrawer, useOpenRecord } from './RecordView';
-import type { Team } from '../../shared/teams';
+import { TEAMS, type Team } from '../../shared/teams';
 import { hasJourney } from '../../shared/flows';
 import { useFinMe, useInbox } from '../finance';
 import { useFin } from '../financeText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useStaff, needsTeam } from '../staff';
+import { useOpenAssessments } from '../screens/Training';
 
 const HOME_NAV = {
   consultant: { label: 'today', icon: Sun },
@@ -49,13 +51,17 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
   const access = useAppAccess().data;
   const appMenu = !!access?.menu;
+  const trainingMenu = !!access?.training;
   const a = useAppT();
+  const tr = useTrainingT();
   const unreadChats = useUnreadChats(!!access?.chatInbox);
   const alerts = useChatAlerts(!!access?.chatInbox, { title: a.alerts.title, attachment: a.alerts.attachment });
   const ux = useUX();
   const cal = useCal();
   const { mode, setMode } = useMode();
   const advanced = mode === 'advanced';
+  const openAssess = useOpenAssessments(trainingMenu);
+  const trainingWaiting = openAssess.data?.items.length || 0;
   // Санхүү: for accountants, approvers, the director, team managers (budget requests), and anyone with an open request
   const fin = useFin();
   const finMe = useFinMe().data;
@@ -97,7 +103,11 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
         <aside className={`sidebar ${navOpen ? 'open' : ''}`} id="main-nav">
           <button className="icon-btn nav-close" onClick={() => setNavOpen(false)} aria-label={t.close}><X size={18} /></button>
           <div className="brand"><span className="brand-mark">E</span><span>{t.appName}</span>{me.config.demo && <Badge tone="warning" title={t.demoHint}>{t.demo}</Badge>}</div>
-          <TeamSwitcher me={me} team={team} setTeam={(id) => { setTeam(id); nav('/'); }} />
+          <TeamSwitcher me={me} team={team} setTeam={(id) => {
+            setTeam(id);
+            const next = TEAMS.find((x) => x.id === id);
+            nav(director && next?.workspace === 'consultant' ? '/team' : '/');
+          }} />
           <nav className="nav" aria-label="Main">
             {director ? (
               <>
@@ -120,6 +130,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
             {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
             {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
+            {trainingMenu && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}{trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
             {isAdmin && <NavLink to="/admin" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
             <div className="nav-sep" />

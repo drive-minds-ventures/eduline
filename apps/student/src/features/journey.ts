@@ -55,7 +55,7 @@ export function choiceSummary(user: User) {
   if (c.kind === 'course') {
     const course = academyCourses.find((x) => x.id === c.courseId);
     const slot = course?.slots.find((s) => s.id === c.slotId);
-    return course && slot ? `${course.title} · ${slot.label} ${slot.time}` : null;
+    return course && slot ? `${course.title} · ${slot.label} ${slot.time}` : (c.label || null);
   }
   if (c.kind === 'school') {
     const school = languageSchools.find((x) => x.id === c.schoolId);
@@ -76,6 +76,7 @@ function stateFor(n: number, current: number): StepState {
 export function openStep(user: User, n: number) {
   if (n === 2) return router.navigate('/choose');
   if (n === 3) return router.push('/step3/form');
+  if (n === 4 && user.group === 'academy') return router.push('/training/register');
   if (n === 4 && splitsVisa(user)) return router.push({ pathname: '/step3/form', params: { part: 'visa' } });
   if (n === 5) return router.push('/contract');
   const def = stepDefs(user)[n - 1];

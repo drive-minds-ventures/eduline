@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 )
@@ -16,12 +17,18 @@ const (
 	nationalID  = "UF_CRM_1779882720" // contact field "Регистрийн дугаар": Never
 )
 
+// hoursAgo gives the fake deals times relative to now: "my work" marks a deal untouched for a week as stale and
+// "cheer" counts the last 7 days, so fixed dates would start failing a week after they were written.
+func hoursAgo(h int) string {
+	return time.Now().Add(-time.Duration(h) * time.Hour).Format(time.RFC3339)
+}
+
 var fakeDeals = []map[string]any{
-	{"id": 101, "title": "test Claude A", "stageId": "C7:NEW", "categoryId": 7, "assignedById": 10, "contactId": 501, "updatedTime": "2026-12-08T10:00:00+08:00"},
-	{"id": 102, "title": "test Claude B", "stageId": "C7:NEW", "categoryId": 7, "assignedById": 11, "contactId": 502, "updatedTime": "2026-12-08T11:00:00+08:00"},
-	{"id": 104, "title": "test win", "stageId": "C9:WON", "categoryId": 9, "assignedById": 30, "contactId": 502, "movedTime": "2026-12-08T09:00:00+08:00", "updatedTime": "2026-12-06T10:00:00+08:00"},
-	{"id": 105, "title": "test later", "stageId": "C9:LOSE", "categoryId": 9, "assignedById": 30, "contactId": 502, "updatedTime": "2026-12-05T10:00:00+08:00", "UF_CRM_RECONTACT_REASON": "Шалгалт"},
-	{"id": 103, "title": "[ТЕСТ] Claude C", "stageId": "C1:NEW", "categoryId": 1, "assignedById": 20, "contactId": 501, "updatedTime": "2026-12-07T10:00:00+08:00", bankAccount: "123"},
+	{"id": 101, "title": "test Claude A", "stageId": "C7:NEW", "categoryId": 7, "assignedById": 10, "contactId": 501, "updatedTime": hoursAgo(2)},
+	{"id": 102, "title": "test Claude B", "stageId": "C7:NEW", "categoryId": 7, "assignedById": 11, "contactId": 502, "updatedTime": hoursAgo(1)},
+	{"id": 104, "title": "test win", "stageId": "C9:WON", "categoryId": 9, "assignedById": 30, "contactId": 502, "movedTime": hoursAgo(3), "updatedTime": hoursAgo(50)},
+	{"id": 105, "title": "test later", "stageId": "C9:LOSE", "categoryId": 9, "assignedById": 30, "contactId": 502, "updatedTime": hoursAgo(74), "UF_CRM_RECONTACT_REASON": "Шалгалт"},
+	{"id": 103, "title": "[ТЕСТ] Claude C", "stageId": "C1:NEW", "categoryId": 1, "assignedById": 20, "contactId": 501, "updatedTime": hoursAgo(26), bankAccount: "123"},
 }
 
 // One Seoul university item of deal 104, rejected: 104 needs a decision.

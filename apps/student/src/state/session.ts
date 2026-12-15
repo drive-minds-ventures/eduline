@@ -4,8 +4,17 @@ import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/data/types';
 import { clearUniversityRetryWait } from '@/data/universityData';
 import { useSchoolChoices } from '@/features/schoolChoices/store';
-import { deleteAccount, loadCurrentAccount, registerStudent, signIn, signOutStudent, type Guardian } from '@/features/account';
-import { onSignedOut } from '@/lib/auth';
+import {
+  acceptGuardianInviteAndLoad,
+  deleteAccount,
+  loadCurrentAccount,
+  registerStudent,
+  signIn,
+  signOutStudent,
+  type Guardian,
+} from '@/features/account';
+import { stopPush } from '@/features/notifications/notifications';
+import { hasSession, onSignedOut } from '@/lib/auth';
 
 import { useSaved } from './saved';
 import { useStep3 } from './step3';
@@ -42,6 +51,11 @@ type SessionState = {
   signInDemoGuardian: () => Promise<string | null>;
   /** Reloads the guardian's children (pull to refresh). */
   reloadGuardian: () => Promise<void>;
+  /** Accepts an invite code on an authenticated non-student account and enters guardian mode. */
+  completeGuardianJoin: (
+    code: string,
+    alreadyAccepted?: boolean,
+  ) => Promise<{ error: string; resetAuth?: boolean; accepted?: boolean } | null>;
   startSignUp: (draft: SignUpDraft) => void;
   /** Creates the account after M07; the API links it to Bitrix24. Resolves to an error message, or null. */
   completeSignUp: (choice: { group: Group; applyFrom: ApplyFrom; degree: Degree }) => Promise<string | null>;
@@ -87,6 +101,7 @@ export const useSession = create<SessionState>((set, get) => ({
     initStarted = true;
     onSignedOut(() => {
       // The refresh token expired or was revoked (password reset, sign-out elsewhere, account deleted).
+      stopPush();
       if (get().user || get().guardian) {
         resetUserScopedState();
         set({ user: null, guardian: null });
@@ -126,6 +141,20 @@ export const useSession = create<SessionState>((set, get) => ({
     } catch (e) {
       console.warn('[session] guardian reload failed', e);
     }
+  },
+
+  completeGuardianJoin: async (code, alreadyAccepted = false) => {
+    const result = await acceptGuardianInviteAndLoad(code, alreadyAccepted);
+    if (result.error !== undefined) {
+      return { error: result.error, resetAuth: result.resetAuth, accepted: result.accepted };
+    }
+    // Guard against swipe-back unmount calling signOut() while the request was in flight.
+    if (!(await hasSession())) {
+      return { error: 'Хүсэлт цуцлагдлаа. Дахин оролдоно уу.' };
+    }
+    resetUserScopedState();
+    set({ user: null, guardian: result.guardian, draft: null });
+    return null;
   },
 
   startSignUp: (draft) => set({ draft }),

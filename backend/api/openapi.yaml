@@ -885,18 +885,43 @@ components:
         requiresContract: { type: boolean }
         coverKey: { type: string, description: "key from POST /admin/v1/posts/uploads; empty string removes the cover" }
         status: { type: string, enum: [draft, archived], description: "PATCH only: draft unpublishes, archived hides. Publish with POST /admin/v1/posts/{id}/publish" }
+    TrainingScheduleType:
+      type: object
+      required: [id, code, label, description, sortOrder, active, comingSoon, bitrixOptionId]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        label: { type: string }
+        description: { type: string }
+        sortOrder: { type: integer }
+        active: { type: boolean }
+        comingSoon: { type: boolean }
+        bitrixOptionId: { type: [integer, 'null'], format: int64 }
+    ScheduleTypeRef:
+      type: object
+      required: [id, code, label, comingSoon]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        label: { type: string }
+        comingSoon: { type: boolean }
     TrainingCourse:
       type: object
-      required: [id, levelCode, title, level, description, mode, stepCount, openClassCount]
+      required: [id, levelCode, title, sortOrder, nextCourseId, description, mode, active, curriculumVersion, stepCount, openClassCount, accessState]
       properties:
         id: { type: string, format: uuid }
         levelCode: { type: [string, 'null'] }
         title: { type: string }
-        level: { type: [integer, 'null'] }
+        sortOrder: { type: integer }
+        nextCourseId: { type: [string, 'null'], format: uuid }
+        bitrixOptionId: { type: [integer, 'null'], format: int64 }
         description: { type: string }
         mode: { type: [string, 'null'], enum: [online, offline, hybrid, null] }
+        active: { type: boolean }
+        curriculumVersion: { type: integer }
         stepCount: { type: integer }
         openClassCount: { type: integer }
+        accessState: { type: [string, 'null'], enum: [completed, enrolled, eligible, locked, null] }
     CurriculumStep:
       type: object
       required: [id, stepOrder, title, description, completed]
@@ -908,28 +933,111 @@ components:
         completed: { type: boolean }
     TrainingClass:
       type: object
-      required: [id, courseId, name, startsOn, schedule, seats, seatsTaken, status, teacherName, enrollmentStatus]
+      required: [id, courseId, name, startsOn, schedule, scheduleType, seats, seatsTaken, status, curriculumVersion, teacherId, teacherName, enrollmentStatus]
       properties:
         id: { type: string, format: uuid }
         courseId: { type: string, format: uuid }
         name: { type: string }
         startsOn: { type: [string, 'null'], format: date }
         schedule: { type: object, additionalProperties: true }
+        scheduleType:
+          anyOf:
+            - $ref: '#/components/schemas/ScheduleTypeRef'
+            - type: 'null'
         seats: { type: [integer, 'null'] }
         seatsTaken: { type: integer }
         status: { type: string, enum: [open, full, in_progress, completed, cancelled] }
+        curriculumVersion: { type: integer }
+        teacherId: { type: [string, 'null'], format: uuid }
         teacherName: { type: [string, 'null'] }
-        enrollmentStatus: { type: [string, 'null'], enum: [pending, active, paused, completed, withdrawn, rejected, cancelled, null] }
+        enrollmentStatus: { type: [string, 'null'], enum: [pending, active, paused, completed, failed, withdrawn, rejected, cancelled, null] }
+    AdminTrainingClass:
+      allOf:
+        - $ref: '#/components/schemas/TrainingClass'
+        - type: object
+          required: [courseTitle, levelCode, sessionCount, upcomingSessionCount]
+          properties:
+            courseTitle: { type: string }
+            levelCode: { type: [string, 'null'] }
+            sessionCount: { type: integer }
+            upcomingSessionCount: { type: integer }
+    AdminTrainingClassDetail:
+      allOf:
+        - $ref: '#/components/schemas/AdminTrainingClass'
+        - type: object
+          required: [steps, canOperate]
+          properties:
+            steps: { type: array, items: { $ref: '#/components/schemas/CurriculumStep' } }
+            canOperate: { type: boolean, description: "Whether the caller may change this class's roster, progress, sessions and attendance (admins, surgalt managers, the class's own teacher)." }
+    ClassSessionItem:
+      type: object
+      required: [id, classId, teacherId, teacherName, title, startsAt, endsAt, locationOrLink, status, attendanceCount]
+      properties:
+        id: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        teacherId: { type: string, format: uuid }
+        teacherName: { type: string }
+        title: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        locationOrLink: { type: string }
+        status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
+        attendanceCount: { type: integer }
+    SessionAttendance:
+      type: object
+      required: [sessionId, classId, date, items]
+      properties:
+        sessionId: { type: string, format: uuid }
+        classId: { type: string, format: uuid }
+        date: { type: string, format: date }
+        items: { type: array, items: { $ref: '#/components/schemas/AttendanceDayItem' } }
+    TrainingStudentOption:
+      type: object
+      required: [accountId, fullName, phone, trainingStatus, eligibleCourseId, eligibleLevelCode, activeClassId, activeClassName, eligibleForCourse]
+      properties:
+        accountId: { type: string, format: uuid }
+        fullName: { type: string }
+        phone: { type: [string, 'null'] }
+        trainingStatus: { type: string, enum: [active, paused, completed, withdrawn] }
+        eligibleCourseId: { type: [string, 'null'], format: uuid }
+        eligibleLevelCode: { type: [string, 'null'] }
+        activeClassId: { type: [string, 'null'], format: uuid }
+        activeClassName: { type: [string, 'null'] }
+        eligibleForCourse: { type: boolean }
+    CourseStepsResult:
+      type: object
+      required: [courseId, curriculumVersion, steps]
+      properties:
+        courseId: { type: string, format: uuid }
+        curriculumVersion: { type: integer }
+        steps: { type: array, items: { $ref: '#/components/schemas/CurriculumStep' } }
+    BulkProgressResult:
+      type: object
+      required: [classId, lastCompletedStepId, updatedCount]
+      properties:
+        classId: { type: string, format: uuid }
+        lastCompletedStepId: { type: [string, 'null'], format: uuid }
+        updatedCount: { type: integer }
+    TrainingTeacher:
+      type: object
+      required: [id, fullName, status]
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string }
+        status: { type: string, enum: [active, inactive] }
     TrainingCourseDetail:
       type: object
-      required: [id, levelCode, title, level, description, mode, steps, classes]
+      required: [id, levelCode, title, sortOrder, nextCourseId, description, mode, curriculumVersion, accessState, steps, classes]
       properties:
         id: { type: string, format: uuid }
         levelCode: { type: [string, 'null'] }
         title: { type: string }
-        level: { type: [integer, 'null'] }
+        sortOrder: { type: integer }
+        nextCourseId: { type: [string, 'null'], format: uuid }
         description: { type: string }
         mode: { type: [string, 'null'], enum: [online, offline, hybrid, null] }
+        curriculumVersion: { type: integer }
+        accessState: { type: [string, 'null'], enum: [completed, enrolled, eligible, locked, null] }
         steps: { type: array, items: { $ref: '#/components/schemas/CurriculumStep' } }
         classes: { type: array, items: { $ref: '#/components/schemas/TrainingClass' } }
     TrainingProfile:
@@ -939,9 +1047,35 @@ components:
         accountId: { type: string, format: uuid }
         fullName: { type: string }
         trainingStatus: { type: string, enum: [active, paused, completed, withdrawn] }
+    TrainingEligibility:
+      type: object
+      required: [eligibleCourseId, eligibleLevelCode, eligibleCourseTitle, source, updatedAt]
+      properties:
+        eligibleCourseId: { type: [string, 'null'], format: uuid }
+        eligibleLevelCode: { type: [string, 'null'] }
+        eligibleCourseTitle: { type: [string, 'null'] }
+        source: { type: [string, 'null'], enum: [assessment, exam_passed, repeat_required, staff_override, null] }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    PlacementAssessment:
+      type: object
+      required: [id, studentId, format, status, scheduledAt, testUrl, placedCourseId, placedLevelCode, placedCourseTitle, evaluatedAt, note, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        format: { type: string, enum: [in_person, online] }
+        status: { type: string, enum: [requested, scheduled, completed, cancelled] }
+        scheduledAt: { type: [string, 'null'], format: date-time }
+        testUrl: { type: string }
+        placedCourseId: { type: [string, 'null'], format: uuid }
+        placedLevelCode: { type: [string, 'null'] }
+        placedCourseTitle: { type: [string, 'null'] }
+        evaluatedAt: { type: [string, 'null'], format: date-time }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
     EnrolledClass:
       type: object
-      required: [classId, className, courseId, courseTitle, levelCode, teacherName, schedule, enrollmentStatus, note, enrolledAt]
+      required: [classId, className, courseId, courseTitle, levelCode, teacherName, schedule, scheduleType, enrollmentStatus, examResult, note, enrolledAt]
       properties:
         classId: { type: string, format: uuid }
         className: { type: string }
@@ -950,7 +1084,12 @@ components:
         levelCode: { type: [string, 'null'] }
         teacherName: { type: [string, 'null'] }
         schedule: { type: object, additionalProperties: true }
-        enrollmentStatus: { type: string, enum: [pending, active, paused, completed, withdrawn, rejected, cancelled] }
+        scheduleType:
+          anyOf:
+            - $ref: '#/components/schemas/ScheduleTypeRef'
+            - type: 'null'
+        enrollmentStatus: { type: string, enum: [pending, active, paused, completed, failed, withdrawn, rejected, cancelled] }
+        examResult: { type: [string, 'null'], enum: [passed, failed, null] }
         note: { type: string }
         enrolledAt: { type: string, format: date-time }
     UpcomingSession:
@@ -992,13 +1131,40 @@ components:
         total: { type: integer }
     TrainingMe:
       type: object
-      required: [profile, enrollments, upcomingSessions, progress, attendanceSummary]
+      required: [profile, eligibility, latestAssessment, enrollments, upcomingSessions, progress, attendanceSummary]
       properties:
         profile: { $ref: '#/components/schemas/TrainingProfile' }
+        eligibility: { $ref: '#/components/schemas/TrainingEligibility' }
+        latestAssessment:
+          anyOf:
+            - $ref: '#/components/schemas/PlacementAssessment'
+            - type: 'null'
         enrollments: { type: array, items: { $ref: '#/components/schemas/EnrolledClass' } }
         upcomingSessions: { type: array, items: { $ref: '#/components/schemas/UpcomingSession' } }
         progress: { type: array, items: { $ref: '#/components/schemas/CourseProgress' } }
         attendanceSummary: { $ref: '#/components/schemas/AttendanceSummary' }
+    TrainingEnrollmentItem:
+      type: object
+      required: [accountId, fullName, bitrixContactId, status, examResult, lastCompletedStepId, paidAt, contractSignedAt, enrolledAt]
+      properties:
+        accountId: { type: string, format: uuid }
+        fullName: { type: string }
+        bitrixContactId: { type: [integer, 'null'], format: int64 }
+        status: { type: string, enum: [pending, active, paused, completed, failed, withdrawn, rejected, cancelled] }
+        examResult: { type: [string, 'null'], enum: [passed, failed, null] }
+        lastCompletedStepId: { type: [string, 'null'], format: uuid }
+        paidAt: { type: [string, 'null'], format: date-time }
+        contractSignedAt: { type: [string, 'null'], format: date-time }
+        enrolledAt: { type: string, format: date-time }
+    AttendanceDayItem:
+      type: object
+      required: [accountId, fullName, mark, reason, rate]
+      properties:
+        accountId: { type: string, format: uuid }
+        fullName: { type: string }
+        mark: { type: [string, 'null'], enum: [present, absent, late, excused, null] }
+        reason: { type: [string, 'null'] }
+        rate: { type: [number, 'null'] }
     AttendanceRecord:
       type: object
       required: [id, sessionId, sessionTitle, className, courseTitle, teacherName, startsAt, endsAt, status, note, updatedAt]
@@ -1809,6 +1975,29 @@ paths:
         '404': { description: not one of the caller's active children }
         '409': { description: 'already_signed, or contract_changed (reload and read it again; also when staff voided the copy meanwhile)' }
         '422': { description: "child_not_signed: the child signs first; guardian_not_required: the child is 18 or over" }
+  /v1/guardian/children/{studentID}/training:
+    get:
+      summary: A linked child's Korean language training overview (enrolled classes, upcoming sessions, progress, attendance summary; guardian read-only)
+      tags: [guardians, training]
+      parameters:
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Training overview, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingMe' } } } }
+        '403': { description: guardian accounts only }
+        '404': { description: not one of the caller's active children }
+  /v1/guardian/children/{studentID}/training/attendance:
+    get:
+      summary: A linked child's paginated attendance history and summary (guardian read-only)
+      tags: [guardians, training]
+      parameters:
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [present, absent, late, excused] } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Attendance history, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingAttendanceHistory' } } } }
+        '403': { description: guardian accounts only }
+        '404': { description: not one of the caller's active children }
   /v1/devices:
     put:
       summary: Register an Expo push token for the caller
@@ -2192,9 +2381,23 @@ paths:
       summary: Presigned upload URL under the caller's own folder
       tags: [files]
       responses: { '200': { description: '{key, url}' } }
+  /v1/training/schedule-types:
+    get:
+      summary: Active dynamic class schedule types (e.g., 3-day, 5-day, evening, coming-soon online)
+      tags: [training]
+      responses:
+        '200':
+          description: Schedule types
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/TrainingScheduleType' } }
   /v1/training/courses:
     get:
-      summary: Active Korean language courses with step and open-class counts
+      summary: Active Korean language courses ordered by sortOrder with student accessState
       tags: [training]
       responses:
         '200':
@@ -2216,7 +2419,7 @@ paths:
         '404': { description: Not found }
   /v1/training/me:
     get:
-      summary: Signed-in student's training status, enrolled classes, upcoming sessions, progress, and attendance summary
+      summary: Signed-in student's training status, level eligibility, latest placement assessment, enrolled classes, upcoming sessions, progress, and attendance summary
       tags: [training]
       responses:
         '200': { description: Student training overview, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingMe' } } } }
@@ -2232,9 +2435,37 @@ paths:
       responses:
         '200': { description: Attendance history, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingAttendanceHistory' } } } }
         '403': { description: Student accounts only }
+  /v1/training/assessments:
+    post:
+      summary: Request a mandatory placement assessment (in-person meeting or online test)
+      tags: [training]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format]
+              properties:
+                format: { type: string, enum: [in_person, online] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '201': { description: Placement assessment requested, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementAssessment' } } } }
+        '403': { description: Student accounts only }
+        '409': { description: profile_required / student_not_active / assessment_already_open }
+  /v1/training/assessments/{id}:
+    delete:
+      summary: Cancel caller's own open placement assessment request
+      tags: [training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Cancelled }
+        '403': { description: Student accounts only }
+        '404': { description: Assessment not found }
+        '409': { description: cannot_cancel }
   /v1/training/classes/{id}/enroll:
     post:
-      summary: Request enrollment in an open class (placeholder pending workflow)
+      summary: Request enrollment in an open class matching the student's eligible level
       tags: [training]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       requestBody:
@@ -2246,9 +2477,9 @@ paths:
                 note: { type: string, maxLength: 500 }
       responses:
         '201': { description: Pending enrollment created, content: { application/json: { schema: { $ref: '#/components/schemas/EnrolledClass' } } } }
-        '403': { description: Student accounts only }
+        '403': { description: Student accounts only / assessment_required / level_not_eligible }
         '404': { description: Class not found }
-        '409': { description: profile_required / student_not_active / already_enrolled / class_not_open / class_full }
+        '409': { description: profile_required / student_not_active / already_enrolled / active_enrollment_exists / class_not_open / class_full }
     delete:
       summary: Cancel caller's own pending enrollment
       tags: [training]
@@ -3647,3 +3878,519 @@ paths:
         - { name: team, in: query, schema: { type: string } }
       responses:
         '200': { description: Rows, content: { application/json: { schema: { type: object, required: [rows, from, to, summary], properties: { rows: { type: array, items: { $ref: '#/components/schemas/FinReportRow' } }, from: { type: string }, to: { type: string }, summary: { type: array, items: { $ref: '#/components/schemas/FinSummary' } } } } } } }
+  /admin/v1/training/courses:
+    get:
+      summary: All non-deleted training courses (including inactive) for staff management
+      tags: [admin, training]
+      responses:
+        '200':
+          description: Courses
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingCourse' } } } } } }
+    post:
+      summary: Create a dynamic training course level (admin, surgalt manager)
+      tags: [admin, training]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                levelCode: { type: string }
+                title: { type: string }
+                sortOrder: { type: integer }
+                nextCourseId: { type: string, format: uuid }
+                bitrixOptionId: { type: integer, format: int64 }
+                description: { type: string }
+                mode: { type: string, enum: ['', offline, online, hybrid] }
+                active: { type: boolean }
+                steps:
+                  type: array
+                  maxItems: 50
+                  items: { type: object, required: [title], properties: { title: { type: string }, description: { type: string } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingCourse' } } } }
+        '400': { description: invalid input }
+        '409': { description: course_conflict }
+  /admin/v1/training/courses/{id}:
+    get:
+      summary: Course detail (active or inactive) with textbook steps and all non-deleted classes including cancelled
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Course detail, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingCourseDetail' } } } }
+        '404': { description: Not found }
+    patch:
+      summary: Update course level metadata, ordering, nextCourseId link, or archive
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                levelCode: { type: string }
+                title: { type: string }
+                sortOrder: { type: integer }
+                nextCourseId: { type: string }
+                bitrixOptionId: { type: integer, format: int64 }
+                description: { type: string }
+                mode: { type: string, enum: ['', offline, online, hybrid] }
+                active: { type: boolean }
+                archived: { type: boolean }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingCourse' } } } }
+        '204': { description: Archived }
+        '400': { description: invalid input }
+        '404': { description: Not found }
+        '409': { description: course_conflict / course_in_use }
+  /admin/v1/training/courses/{id}/steps:
+    put:
+      summary: Replace a course template's curriculum steps by creating a new immutable version (ongoing classes stay pinned to their original version)
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [steps]
+              properties:
+                steps:
+                  type: array
+                  maxItems: 50
+                  items: { type: object, required: [title], properties: { title: { type: string }, description: { type: string } } }
+      responses:
+        '200': { description: Updated template curriculum version, content: { application/json: { schema: { $ref: '#/components/schemas/CourseStepsResult' } } } }
+        '400': { description: invalid steps }
+        '404': { description: Course not found }
+  /admin/v1/training/classes:
+    get:
+      summary: Flat list of all non-deleted training class instances across courses (filterable by courseId, status, teacherId)
+      tags: [admin, training]
+      parameters:
+        - { name: courseId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [open, full, in_progress, completed, cancelled] } }
+        - { name: teacherId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Classes
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminTrainingClass' } } } } } }
+  /admin/v1/training/students:
+    get:
+      summary: Searchable active student picker for direct staff enrollment
+      tags: [admin, training]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: courseId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Students
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingStudentOption' } } } } } }
+  /admin/v1/training/schedule-types:
+    get:
+      summary: All non-deleted dynamic schedule types (including inactive and coming-soon)
+      tags: [admin, training]
+      responses:
+        '200':
+          description: Schedule types
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingScheduleType' } } } } } }
+    post:
+      summary: Create a dynamic schedule type (e.g. 3-day, 5-day, evening, online)
+      tags: [admin, training]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, label]
+              properties:
+                code: { type: string }
+                label: { type: string }
+                description: { type: string }
+                sortOrder: { type: integer }
+                active: { type: boolean }
+                comingSoon: { type: boolean }
+                bitrixOptionId: { type: integer, format: int64 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingScheduleType' } } } }
+        '409': { description: schedule_type_conflict }
+  /admin/v1/training/schedule-types/{id}:
+    patch:
+      summary: Update a dynamic schedule type (rename, reorder, open coming-soon schedules)
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string }
+                label: { type: string }
+                description: { type: string }
+                sortOrder: { type: integer }
+                active: { type: boolean }
+                comingSoon: { type: boolean }
+                bitrixOptionId: { type: integer, format: int64 }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingScheduleType' } } } }
+        '404': { description: Not found }
+  /admin/v1/training/teachers:
+    get:
+      summary: Active teachers available for class assignment
+      tags: [admin, training]
+      responses:
+        '200':
+          description: Teachers
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingTeacher' } } } } } }
+  /admin/v1/training/courses/{id}/classes:
+    post:
+      summary: Create a class cohort under a course level
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                scheduleTypeId: { type: string, format: uuid }
+                teacherId: { type: string, format: uuid }
+                startsOn: { type: string, format: date }
+                schedule: { type: object, additionalProperties: true }
+                seats: { type: integer, minimum: 1 }
+                status: { type: string, enum: [open, full, in_progress, completed, cancelled] }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingClass' } } } }
+        '400': { description: invalid input }
+        '404': { description: Course not found }
+  /admin/v1/training/classes/{id}:
+    get:
+      summary: Single class detail with its pinned curriculum version steps
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Class detail, content: { application/json: { schema: { $ref: '#/components/schemas/AdminTrainingClassDetail' } } } }
+        '404': { description: Class not found }
+    patch:
+      summary: Update a class cohort
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                scheduleTypeId: { type: string }
+                teacherId: { type: string }
+                startsOn: { type: string }
+                schedule: { type: object, additionalProperties: true }
+                seats: { type: integer, minimum: 1 }
+                status: { type: string, enum: [open, full, in_progress, completed, cancelled] }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingClass' } } } }
+        '400': { description: invalid input }
+        '404': { description: Class not found }
+  /admin/v1/training/classes/{id}/sessions:
+    get:
+      summary: List scheduled and past sessions for a class
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          description: Sessions
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/ClassSessionItem' } } } } } }
+        '404': { description: Class not found }
+    post:
+      summary: Create a single class session
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startsAt, endsAt]
+              properties:
+                title: { type: string }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+                locationOrLink: { type: string }
+                teacherId: { type: string, format: uuid }
+                status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
+      responses:
+        '201': { description: Created session, content: { application/json: { schema: { $ref: '#/components/schemas/ClassSessionItem' } } } }
+        '400': { description: invalid time range }
+        '404': { description: Class not found }
+  /admin/v1/training/classes/{id}/sessions/generate:
+    post:
+      summary: Generate recurring class sessions in Asia/Ulaanbaatar (UTC+8), skipping existing duplicates
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startDate, weekdays, startTime, endTime, count]
+              properties:
+                startDate: { type: string, format: date }
+                weekdays: { type: array, minItems: 1, maxItems: 7, items: { type: integer, minimum: 1, maximum: 7 } }
+                startTime: { type: string, example: '18:30' }
+                endTime: { type: string, example: '20:30' }
+                count: { type: integer, minimum: 1, maximum: 60 }
+                locationOrLink: { type: string }
+                titlePrefix: { type: string }
+                teacherId: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Generated sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, created, skipped]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ClassSessionItem' } }
+                  created: { type: integer }
+                  skipped: { type: integer }
+        '400': { description: invalid schedule inputs }
+        '404': { description: Class not found }
+  /admin/v1/training/sessions/{id}:
+    patch:
+      summary: Update a class session (title, time, room/link, teacher, or status)
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                startsAt: { type: string, format: date-time }
+                endsAt: { type: string, format: date-time }
+                locationOrLink: { type: string }
+                teacherId: { type: string, format: uuid }
+                status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
+      responses:
+        '200': { description: Updated session, content: { application/json: { schema: { $ref: '#/components/schemas/ClassSessionItem' } } } }
+        '400': { description: invalid time range }
+        '404': { description: Session not found }
+    delete:
+      summary: Delete a class session with zero attendance records (returns 409 if attendance exists)
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Deleted }
+        '404': { description: Session not found }
+        '409': { description: session_has_attendance }
+  /admin/v1/training/sessions/{id}/attendance:
+    get:
+      summary: Attendance roster and rates for a single class session
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Session attendance, content: { application/json: { schema: { $ref: '#/components/schemas/SessionAttendance' } } } }
+        '404': { description: Session not found }
+    put:
+      summary: Bulk-upsert attendance marks for a single class session
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [marks]
+              properties:
+                marks:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [accountId, mark]
+                    properties:
+                      accountId: { type: string, format: uuid }
+                      mark: { type: string, enum: [present, absent, late, excused] }
+                      reason: { type: [string, 'null'] }
+      responses:
+        '200': { description: Updated session attendance, content: { application/json: { schema: { $ref: '#/components/schemas/SessionAttendance' } } } }
+        '400': { description: invalid or duplicate marks }
+        '404': { description: Session not found }
+        '409': { description: session_cancelled }
+  /admin/v1/training/classes/{id}/enrollments:
+    get:
+      summary: Roster of students enrolled in a class
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          description: Enrollments
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingEnrollmentItem' } } } } } }
+        '404': { description: Class not found }
+    post:
+      summary: Directly enroll an eligible student into a class
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [studentId]
+              properties:
+                studentId: { type: string, format: uuid }
+                status: { type: string, enum: [active, pending] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '201': { description: Enrolled, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingEnrollmentItem' } } } }
+        '403': { description: assessment_required / level_not_eligible }
+        '404': { description: Class or student not found }
+        '409': { description: class_full / already_enrolled / active_enrollment_exists }
+  /admin/v1/training/classes/{id}/enrollments/{studentId}/transfer:
+    post:
+      summary: Transfer an active or paused student to another class of the same course level (preserving progress across curriculum versions)
+      tags: [admin, training]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: studentId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [targetClassId]
+              properties:
+                targetClassId: { type: string, format: uuid }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Target enrollment, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingEnrollmentItem' } } } }
+        '400': { description: cross_course_transfer }
+        '404': { description: Enrollment or class not found }
+        '409': { description: class_full / enrollment_not_active / already_enrolled }
+  /admin/v1/training/classes/{id}/progress:
+    patch:
+      summary: Bulk-update lastCompletedStepId for all active students in a class (pinned to the class's curriculum version)
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lastCompletedStepId]
+              properties:
+                lastCompletedStepId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200': { description: Bulk progress updated, content: { application/json: { schema: { $ref: '#/components/schemas/BulkProgressResult' } } } }
+        '400': { description: invalid step }
+        '404': { description: Class not found }
+  /admin/v1/training/classes/{id}/enrollments/{studentId}:
+    patch:
+      summary: Activate an enrollment after payment/contract, or record final exam pass/fail (auto-unlocking next level or requiring repeat)
+      tags: [admin, training]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: studentId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [active, paused, completed, failed, withdrawn, rejected, cancelled] }
+                examResult: { type: string, enum: [passed, failed] }
+                markPaid: { type: boolean }
+                markContracted: { type: boolean }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Updated enrollment, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingEnrollmentItem' } } } }
+        '400': { description: invalid input }
+        '404': { description: Enrollment not found }
+        '409': { description: invalid_transition / enrollment_not_active / class_full / active_enrollment_exists }
+  /admin/v1/training/classes/{id}/students/{studentId}/progress:
+    patch:
+      summary: Update a student's last completed textbook chapter step for an active or paused enrollment
+      tags: [admin, training]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: studentId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lastCompletedStepId]
+              properties:
+                lastCompletedStepId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200':
+          description: Updated student progress
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [studentId, courseId, lastCompletedStepId, status]
+                properties:
+                  studentId: { type: string, format: uuid }
+                  courseId: { type: string, format: uuid }
+                  lastCompletedStepId: { type: [string, 'null'], format: uuid }
+                  status: { type: string, enum: [not_started, in_progress, completed] }
+        '400': { description: invalid step }
+        '404': { description: Enrollment not found }
+        '409': { description: enrollment_not_active }
+  /admin/v1/training/assessments:
+    get:
+      summary: List student placement assessment requests (filterable by status, including open = requested + scheduled)
+      tags: [admin, training]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, requested, scheduled, completed, cancelled] } }
+      responses:
+        '200':
+          description: Placement assessments
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/PlacementAssessment' } } } } } }
+  /admin/v1/training/assessments/{id}:
+    patch:
+      summary: Schedule an assessment (time/link) or complete it by placing the student into a course level
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [scheduled, completed, cancelled] }
+                scheduledAt: { type: string, format: date-time }
+                testUrl: { type: string }
+                placedCourseId: { type: string, format: uuid }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: Updated assessment, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementAssessment' } } } }
+        '404': { description: Not found }
+        '409': { description: assessment_closed }

@@ -8,8 +8,10 @@ package notifications
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -40,7 +42,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/notifications/log", httpx.NotImplemented("Bel")) // app.notifications with push_status, filter by account
 }
 
-func (m *Module) RegisterJobs(q *jobs.Queue) { q.Handle(jobs.KindPushSend, m.sendJob) }
+func (m *Module) RegisterJobs(q *jobs.Queue) {
+	q.Handle(jobs.KindPushSend, m.sendJob)
+	q.Handle(jobs.KindPushReceipts, m.receiptsJob)
+}
 
 /* ───────────── Send service ───────────── */
 
@@ -113,20 +118,105 @@ func (m *Module) sendJob(ctx context.Context, payload json.RawMessage) error {
 	if err != nil {
 		return err // retried by the queue
 	}
-	status, lastErr := "sent", ""
+	// "sent" means Expo queued it for at least one phone; "failed" means no phone could get it. The receipts
+	// job later turns "sent" into "failed" when Apple or Google refused every one.
+	rj := receiptsJob{NotificationID: j.NotificationID, Total: len(results)}
 	for _, r := range results {
 		if r.Invalid {
 			_, _ = m.d.DB.Exec(ctx, `delete from app.devices where token = $1`, r.Token)
 		}
 		if r.Err != nil {
-			lastErr = r.Err.Error()
+			rj.Failed++
+			rj.LastError = r.Err.Error()
+		} else if r.TicketID != "" {
+			rj.Tickets = append(rj.Tickets, ticket{Token: r.Token, ID: r.TicketID})
 		}
 	}
-	if lastErr != "" && len(results) == 1 {
+	// The push has gone out: from here on a failure is logged, never returned. Returning it would make the queue
+	// run this job again and send every phone the same push a second time.
+	if err := m.setPushStatus(ctx, rj); err != nil {
+		slog.Error("push: record status", "notification", j.NotificationID, "err", err)
+	}
+	if len(rj.Tickets) == 0 {
+		return nil
+	}
+	if err := m.d.Jobs.EnqueueAt(ctx, jobs.KindPushReceipts, rj, time.Now().Add(receiptDelay(0))); err != nil {
+		slog.Error("push: queue receipt check", "notification", j.NotificationID, "err", err)
+	}
+	return nil
+}
+
+/* ───────────── Push receipts ───────────── */
+
+type ticket struct {
+	Token string `json:"token"`
+	ID    string `json:"id"`
+}
+
+// receiptsJob checks what APNs/FCM did with the tickets of one notification. Total counts every phone the push
+// went to, Failed those that already failed, and Tickets those still waiting for a receipt.
+type receiptsJob struct {
+	NotificationID int64    `json:"notificationId"`
+	Tickets        []ticket `json:"tickets"`
+	Total          int      `json:"total"`
+	Failed         int      `json:"failed"`
+	LastError      string   `json:"lastError,omitempty"`
+	Round          int      `json:"round"`
+}
+
+// maxReceiptRounds: Expo keeps receipts for 24 hours, and nearly all are ready by the first look.
+const maxReceiptRounds = 3
+
+// receiptDelay waits 15 minutes before the first look (Expo's advice), then 30, then 60.
+func receiptDelay(round int) time.Duration { return 15 * time.Minute << round }
+
+func (m *Module) receiptsJob(ctx context.Context, payload json.RawMessage) error {
+	var j receiptsJob
+	if err := json.Unmarshal(payload, &j); err != nil {
+		return err
+	}
+	ids := make([]string, len(j.Tickets))
+	for i, t := range j.Tickets {
+		ids[i] = t.ID
+	}
+	receipts, err := m.d.Push.Receipts(ctx, ids)
+	if err != nil {
+		return err // retried by the queue
+	}
+	var waiting []ticket
+	for _, t := range j.Tickets {
+		r, ok := receipts[t.ID]
+		switch {
+		case !ok:
+			waiting = append(waiting, t)
+		case r.Err != nil:
+			j.Failed++
+			j.LastError = r.Err.Error()
+			if r.Invalid {
+				_, _ = m.d.DB.Exec(ctx, `delete from app.devices where token = $1`, t.Token)
+			}
+		}
+	}
+	if err := m.setPushStatus(ctx, j); err != nil {
+		return err
+	}
+	j.Round++
+	if len(waiting) == 0 || j.Round >= maxReceiptRounds {
+		return nil
+	}
+	j.Tickets = waiting
+	return m.d.Jobs.EnqueueAt(ctx, jobs.KindPushReceipts, j, time.Now().Add(receiptDelay(j.Round)))
+}
+
+// setPushStatus records "failed" when every phone failed, otherwise "sent", with the last error seen (a phone
+// that failed while another got it still leaves its error, so a partly failed push can be found).
+func (m *Module) setPushStatus(ctx context.Context, j receiptsJob) error {
+	status := "sent"
+	if j.Failed >= j.Total {
 		status = "failed"
 	}
-	_, err = m.d.DB.Exec(ctx, `update app.notifications set push_status = $2, push_error = nullif($3, '') where id = $1`,
-		j.NotificationID, status, lastErr)
+	_, err := m.d.DB.Exec(ctx, `update app.notifications set push_status = $2, push_error = nullif($3, '') where id = $1`,
+		j.NotificationID, status, j.LastError)
 	return err
 }
 

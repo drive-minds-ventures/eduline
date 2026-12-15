@@ -21,14 +21,25 @@ type Message struct {
 
 // Result per token, same order as the input. Err != nil means that token failed;
 // Invalid means the token should be deleted (app uninstalled).
+// TicketID is set when the provider accepted the message: that only means "queued". Whether Apple or
+// Google took it is known later, from Receipts.
 type Result struct {
-	Token   string
-	Invalid bool
+	Token    string
+	TicketID string
+	Invalid  bool
+	Err      error
+}
+
+// Receipt is the provider's final word on one ticket. Err == nil means delivered to APNs/FCM.
+type Receipt struct {
+	Invalid bool // the token should be deleted (DeviceNotRegistered)
 	Err     error
 }
 
 type Sender interface {
 	Send(ctx context.Context, tokens []string, m Message) ([]Result, error)
+	// Receipts looks up tickets from Send. A ticket missing from the map has no receipt yet: ask again later.
+	Receipts(ctx context.Context, ticketIDs []string) (map[string]Receipt, error)
 }
 
 func New(driver, expoAccessToken string) Sender {
@@ -47,6 +58,10 @@ func (logSender) Send(ctx context.Context, tokens []string, m Message) ([]Result
 		out[i] = Result{Token: t}
 	}
 	return out, nil
+}
+
+func (logSender) Receipts(context.Context, []string) (map[string]Receipt, error) {
+	return map[string]Receipt{}, nil
 }
 
 type expo struct {
@@ -83,6 +98,7 @@ func (e *expo) Send(ctx context.Context, tokens []string, m Message) ([]Result, 
 		var parsed struct {
 			Data []struct {
 				Status  string `json:"status"`
+				ID      string `json:"id"`
 				Message string `json:"message"`
 				Details struct {
 					Error string `json:"error"`
@@ -96,13 +112,68 @@ func (e *expo) Send(ctx context.Context, tokens []string, m Message) ([]Result, 
 		}
 		for i, t := range batch {
 			r := Result{Token: t}
-			if i < len(parsed.Data) && parsed.Data[i].Status == "error" {
-				r.Err = fmt.Errorf("%s", parsed.Data[i].Message)
+			switch {
+			case i >= len(parsed.Data):
+				r.Err = fmt.Errorf("expo push: no ticket returned")
+			case parsed.Data[i].Status == "error":
+				r.Err = fmt.Errorf("%s", errText(parsed.Data[i].Details.Error, parsed.Data[i].Message))
 				r.Invalid = parsed.Data[i].Details.Error == "DeviceNotRegistered"
+			default:
+				r.TicketID = parsed.Data[i].ID
 			}
 			out = append(out, r)
 		}
 	}
-	// TODO(Bel): poll push receipts (/push/getReceipts) from a job to catch late failures.
 	return out, nil
+}
+
+// Receipts asks Expo what APNs/FCM said about each ticket. Expo keeps receipts for 24 hours; they are usually
+// ready within minutes of the send.
+func (e *expo) Receipts(ctx context.Context, ticketIDs []string) (map[string]Receipt, error) {
+	out := make(map[string]Receipt, len(ticketIDs))
+	// Expo accepts up to 1000 ids per request.
+	for start := 0; start < len(ticketIDs); start += 1000 {
+		body, _ := json.Marshal(map[string][]string{"ids": ticketIDs[start:min(start+1000, len(ticketIDs))]})
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://exp.host/--/api/v2/push/getReceipts", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if e.token != "" {
+			req.Header.Set("Authorization", "Bearer "+e.token)
+		}
+		res, err := e.http.Do(req)
+		if err != nil {
+			return out, err
+		}
+		var parsed struct {
+			Data map[string]struct {
+				Status  string `json:"status"`
+				Message string `json:"message"`
+				Details struct {
+					Error string `json:"error"`
+				} `json:"details"`
+			} `json:"data"`
+		}
+		err = json.NewDecoder(res.Body).Decode(&parsed)
+		res.Body.Close()
+		if err != nil || res.StatusCode >= 300 {
+			return out, fmt.Errorf("expo receipts: status %d: %v", res.StatusCode, err)
+		}
+		for id, r := range parsed.Data {
+			var rec Receipt
+			if r.Status == "error" {
+				rec.Err = fmt.Errorf("%s", errText(r.Details.Error, r.Message))
+				rec.Invalid = r.Details.Error == "DeviceNotRegistered"
+			}
+			out[id] = rec
+		}
+	}
+	return out, nil
+}
+
+// errText puts Expo's error code (DeviceNotRegistered, InvalidCredentials, ...) in front of its message, so
+// push_error can be grouped by cause.
+func errText(code, msg string) string {
+	if code == "" {
+		return msg
+	}
+	return code + ": " + msg
 }

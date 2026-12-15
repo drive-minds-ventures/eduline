@@ -20,26 +20,39 @@ export type ChipProps = {
   icon?: LucideIcon;
   /** Take equal share of the row. */
   flex?: boolean;
+  disabled?: boolean;
   style?: ViewStyle;
 };
 
-export function Chip({ label, selected, onPress, variant = 'choice', size: s = 'md', icon, flex, style }: ChipProps) {
+export function Chip({
+  label,
+  selected,
+  onPress,
+  variant = 'choice',
+  size: s = 'md',
+  icon,
+  flex,
+  disabled,
+  style,
+}: ChipProps) {
   const solidOn = variant === 'solid' && selected;
   const choiceOn = variant === 'choice' && selected;
-  const fg = solidOn ? palette.white : colors.primary;
+  const fg = disabled ? colors.textMuted : solidOn ? palette.white : colors.primary;
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: !!selected }}
+      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
         { height: s === 'lg' ? size.chipLg : size.chip },
         choiceOn && styles.choiceOn,
         solidOn && styles.solidOn,
+        disabled && styles.disabled,
         flex && styles.flex,
-        pressed && { opacity: 0.75 },
+        pressed && !disabled && { opacity: 0.75 },
         style,
       ]}>
       {icon && <Icon icon={icon} size={16} color={fg} />}
@@ -64,5 +77,6 @@ const styles = StyleSheet.create({
   },
   choiceOn: { backgroundColor: palette.greenSoft, borderColor: palette.forest },
   solidOn: { backgroundColor: palette.navy, borderColor: palette.navy },
+  disabled: { backgroundColor: palette.ground, borderColor: colors.divider, opacity: 0.7 },
   flex: { flex: 1 },
 });

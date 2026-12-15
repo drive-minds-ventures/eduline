@@ -4,17 +4,12 @@
  */
 import { useEffect } from 'react';
 
-import { academyCourses } from './mock/academy';
 import { languageSchools } from './mock/languageSchools';
 import type { University } from './types';
 import { findProgram, loadDetail, loadUniversities, useUniversityData } from './universityData';
 
 type Query<T> = { data: T; isLoading: boolean };
 const ok = <T>(data: T): Query<T> => ({ data, isLoading: false });
-
-/* Academy courses (M09, M12, M13) */
-export const useAcademyCourses = () => ok(academyCourses);
-export const useAcademyCourse = (id: string | undefined) => ok(academyCourses.find((c) => c.id === id) ?? null);
 
 /* Language schools (M10, M14, M15) */
 export const useLanguageSchools = (city?: string) =>
