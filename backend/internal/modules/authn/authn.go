@@ -22,7 +22,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"math/big"
-	"net"
 	"net/http"
 	"net/mail"
 	"strings"
@@ -198,7 +197,15 @@ func (m *Module) refresh(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, toks)
 }
 
+// refreshReuseGrace: how long a rotated refresh token may come back and still get a new pair. The client only
+// learns its new token from the response; when that is lost (a phone on a bad connection, a tab closed mid-way)
+// it sends the old one again. Without this the whole sign-in would end, as if the token had been stolen.
+const refreshReuseGrace = time.Minute
+
 // rotate spends a refresh token and issues new tokens in the same sign-in (family).
+//
+// A token that was already spent ends the whole sign-in (it was stolen or replayed), except within
+// refreshReuseGrace of its own rotation while the sign-in is still live: then it is a retry and gets a new pair.
 func (m *Module) rotate(ctx context.Context, refreshToken, ua string) (Tokens, error) {
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
@@ -209,21 +216,38 @@ func (m *Module) rotate(ctx context.Context, refreshToken, ua string) (Tokens, e
 	var (
 		tokID, accountID, email string
 		family                  uuid.UUID
-		revoked                 *time.Time
+		revoked, rotated        *time.Time
 		expires                 time.Time
 	)
 	err = tx.QueryRow(ctx, `
-		select t.id, t.account_id, t.family, t.revoked_at, t.expires_at, coalesce(a.email, '')
+		select t.id, t.account_id, t.family, t.revoked_at, t.rotated_at, t.expires_at, coalesce(a.email, '')
 		from app.refresh_tokens t join app.accounts a on a.id = t.account_id
 		where t.token_hash = $1 and a.deleted_at is null for update of t`, hashToken(refreshToken)).
-		Scan(&tokID, &accountID, &family, &revoked, &expires, &email)
+		Scan(&tokID, &accountID, &family, &revoked, &rotated, &expires, &email)
 	if db.IsNoRows(err) {
 		return Tokens{}, httpx.ErrUnauthorized
 	}
 	if err != nil {
 		return Tokens{}, err
 	}
+	if time.Now().After(expires) {
+		return Tokens{}, httpx.ErrUnauthorized
+	}
 	if revoked != nil {
+		if rotated != nil && time.Since(*rotated) <= refreshReuseGrace {
+			var live bool
+			if err := tx.QueryRow(ctx, `select exists (select 1 from app.refresh_tokens
+				where family = $1 and revoked_at is null and expires_at > now())`, family).Scan(&live); err != nil {
+				return Tokens{}, err
+			}
+			if live {
+				toks, err := m.issue(ctx, tx, accountID, email, family, ua)
+				if err != nil {
+					return Tokens{}, err
+				}
+				return toks, tx.Commit(ctx)
+			}
+		}
 		// A used token came back: it was stolen or replayed. End that whole sign-in.
 		if _, err := tx.Exec(ctx, `update app.refresh_tokens set revoked_at = now() where family = $1 and revoked_at is null`, family); err != nil {
 			return Tokens{}, err
@@ -233,10 +257,7 @@ func (m *Module) rotate(ctx context.Context, refreshToken, ua string) (Tokens, e
 		}
 		return Tokens{}, httpx.ErrUnauthorized
 	}
-	if time.Now().After(expires) {
-		return Tokens{}, httpx.ErrUnauthorized
-	}
-	if _, err := tx.Exec(ctx, `update app.refresh_tokens set revoked_at = now() where id = $1`, tokID); err != nil {
+	if _, err := tx.Exec(ctx, `update app.refresh_tokens set revoked_at = now(), rotated_at = now() where id = $1`, tokID); err != nil {
 		return Tokens{}, err
 	}
 	toks, err := m.issue(ctx, tx, accountID, email, family, ua)
@@ -482,10 +503,7 @@ func newIPLimiter(every rate.Limit, burst int) *ipLimiter {
 
 func (l *ipLimiter) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			ip = r.RemoteAddr
-		}
+		ip := httpx.IP(r)
 		l.mu.Lock()
 		lim, ok := l.ips[ip]
 		if !ok {

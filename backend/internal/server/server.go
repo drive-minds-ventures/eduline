@@ -62,12 +62,9 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
-	crmMod := crm.New(d)
 	chatMod := chat.New(d, notif)
-	crmMod.SetChat(chatMod)   // consultants answer the app chat from the student card
-	crmMod.SetNotifier(notif) // students hear when their consultant decides on a university they chose
-	fin := finance.New(d)
-	fin.SetFeed(crmMod) // bonuses are paid on the contracts Bitrix24 shows as signed
+	crmMod := crm.New(d, chatMod, notif)
+	fin := finance.New(d, crmMod)
 	contractsMod := contracts.New(d)
 	guard := guardians.New(d, jour)
 
@@ -97,7 +94,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	crmMod.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, requestLogger, middleware.Recoverer, securityHeaders)
+	r.Use(middleware.RequestID, httpx.ClientIP, requestLogger, middleware.Recoverer, securityHeaders)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: d.Config.CORSOrigins,
 		AllowedMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},

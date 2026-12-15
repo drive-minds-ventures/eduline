@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
@@ -160,13 +161,18 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	var signedAt time.Time
 	// The insert re-checks that the copy is still live, locking it so a void can't land in between: staff may
 	// void it after guardianState read it, and a co-signature belongs on the copy the child signs next.
-	err = m.d.DB.QueryRow(r.Context(), `insert into app.guardian_contract_signatures
-		(contract_id, guardian_id, relation, signer_name, signature_svg, body_sha256, ip, user_agent)
-		select c.id, $2, $3, $4, $5, $6, $7, $8 from app.student_contracts c
-		where c.id = $1 and c.voided_at is null for share
-		returning id, signed_at`,
-		contractID, p.AccountID, relation, in.SignerName, in.svg(), out.Contract.Hash, r.RemoteAddr, r.UserAgent()).
-		Scan(&id, &signedAt)
+	err = pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `insert into app.guardian_contract_signatures
+			(contract_id, guardian_id, relation, signer_name, signature_svg, body_sha256, ip, user_agent)
+			select c.id, $2, $3, $4, $5, $6, $7, $8 from app.student_contracts c
+			where c.id = $1 and c.voided_at is null for share
+			returning id, signed_at`,
+			contractID, p.AccountID, relation, in.SignerName, in.svg(), out.Contract.Hash, httpx.IP(r), r.UserAgent()).
+			Scan(&id, &signedAt); err != nil {
+			return err
+		}
+		return audit.Log(r.Context(), tx, p.AccountID, "contract.guardian_sign", id, map[string]any{"contract": contractID, "hash": out.Contract.Hash})
+	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return httpx.NewError(http.StatusConflict, "already_signed", "This contract is already co-signed.")
@@ -177,7 +183,6 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	_ = audit.Log(r.Context(), m.d.DB, p.AccountID, "contract.guardian_sign", id, map[string]any{"contract": contractID, "hash": out.Contract.Hash})
 	out.Status = "signed"
 	out.GuardianSignature = &guardianSignatureOut{SignerName: in.SignerName, Relation: relation, SignedAt: signedAt}
 	return httpx.OK(w, out)
