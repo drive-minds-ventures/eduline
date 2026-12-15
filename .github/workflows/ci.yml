@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-go@v5
         with: { go-version-file: backend/go.mod }
       - run: go vet ./...
+      - uses: golangci/golangci-lint-action@v8
+        with: { version: v2.16.0, working-directory: backend }
       - run: go run ./cmd/eduline migrate up
       - run: go test ./...
       - run: go build ./cmd/eduline
@@ -30,6 +32,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: package-lock.json }
       - run: npm ci # npm workspaces: installs apps/student and packages/* from the root lockfile
+      - name: OpenAPI contract is valid (redocly.yaml)
+        run: npm run api:lint
       - name: API types match backend/api/openapi.yaml
         run: |
           npm run api:generate

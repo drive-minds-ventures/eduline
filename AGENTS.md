@@ -55,10 +55,23 @@ own README covers it. Use the `make` targets in
 - New backend tests start from `testutil.Open(t)` (`backend/internal/testutil`): the real router on a real
   Postgres, plus `SeedStudent`, `SeedStaff`, `SeedGuardian`, `Token` and `Do`.
 
+## Backend rules the linters and tests enforce
+
+- `make lint` (golangci-lint, `backend/.golangci.yml`) must pass. Don't silence a finding without a reason:
+  `//nolint:<linter> // why`. Don't read `r.RemoteAddr` or forwarding headers: use `httpx.IP(r)`.
+- An audit row (`audit.Log`) goes in the same transaction as the change it records, and its error is returned.
+- Don't ignore a request body's decode error: invalid JSON is a 400.
+- Jobs (`platform/jobs`) are delivered at least once: handlers must be safe to run twice.
+- Every route is in `backend/api/openapi.yaml` and nothing else is (`internal/server/openapi_test.go`); the
+  contract must pass `npm run api:lint`. OpenAPI 3.1: write `type: [string, 'null']`, not `nullable: true`, and
+  quote any description with a comma in `{ … }`.
+- Modules get what they need through `New(...)`, not setters.
+
 ## Before committing
 
 ```bash
-(cd backend && go vet ./... && go test ./...)
+(cd backend && make lint && go test ./...)
+npm run api:lint                             # from the repo root
 (cd apps/student && npx tsc --noEmit && npx eslint .)
 (cd apps/admin && npm run typecheck && npm test)
 npm run api:generate && npm run typecheck   # from the repo root

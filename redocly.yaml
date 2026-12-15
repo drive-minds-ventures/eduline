@@ -1,0 +1,8 @@
+# OpenAPI lint for backend/api/openapi.yaml (npm run api:lint). Errors fail CI; the warnings left are style.
+extends:
+  - recommended
+rules:
+  operation-operationId: off    # the typed client calls by path (packages/api), not by operation id
+  operation-4xx-response: off   # every route can answer the shared Error body; not listed on each
+  info-license: off
+  no-server-example.com: off

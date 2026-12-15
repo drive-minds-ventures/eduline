@@ -131,8 +131,8 @@ components:
       properties:
         id: { type: string, format: uuid }
         filename: { type: string }
-        sizeBytes: { type: integer, format: int64, nullable: true }
-        uploadedAt: { type: string, format: date-time, nullable: true }
+        sizeBytes: { type: [integer, 'null'], format: int64 }
+        uploadedAt: { type: [string, 'null'], format: date-time }
     ChatAttachment:
       type: object
       required: [id, name, mime, size]
@@ -194,11 +194,10 @@ components:
       properties:
         status: { type: string, enum: [not_ready, ready, signed], description: 'not_ready until the deal reaches stage 4.1 ГЭРЭЭ' }
         guardianRequired: { type: boolean, description: 'Under 18: a guardian co-signs in their own app view, after the student' }
-        guardianSignature: { allOf: [{ $ref: '#/components/schemas/GuardianSignature' }], nullable: true, description: "A guardian's co-signature on the signed copy" }
-        contract: { allOf: [{ $ref: '#/components/schemas/Contract' }], nullable: true, description: 'The text to sign, or the signed snapshot' }
+        guardianSignature: { oneOf: [{ $ref: '#/components/schemas/GuardianSignature' }, { type: 'null' }], description: "A guardian's co-signature on the signed copy" }
+        contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }], description: 'The text to sign, or the signed snapshot' }
         signature:
-          type: object
-          nullable: true
+          type: [object, 'null']
           required: [signerName, signedAt]
           properties:
             signerName: { type: string }
@@ -217,15 +216,14 @@ components:
       properties:
         status: { type: string, enum: [waiting_child, ready, signed] }
         guardianRequired: { type: boolean, description: the child is under 18 }
-        contract: { allOf: [{ $ref: '#/components/schemas/Contract' }], nullable: true, description: 'The copy the child signed (null until then)' }
+        contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }], description: 'The copy the child signed (null until then)' }
         studentSignature:
-          type: object
-          nullable: true
+          type: [object, 'null']
           required: [signerName, signedAt]
           properties:
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
-        guardianSignature: { allOf: [{ $ref: '#/components/schemas/GuardianSignature' }], nullable: true }
+        guardianSignature: { oneOf: [{ $ref: '#/components/schemas/GuardianSignature' }, { type: 'null' }] }
     ContractSignInput:
       type: object
       required: [version, hash, signerName, agreed, signature]
@@ -251,8 +249,7 @@ components:
             signedAt: { type: string, format: date-time }
             signatureSvg: { type: string, description: 'Standalone SVG of the drawn signature' }
             guardianSignature:
-              type: object
-              nullable: true
+              type: [object, 'null']
               description: "A guardian's co-signature, if any"
               required: [signerName, relation, signedAt, signatureSvg]
               properties:
@@ -288,6 +285,35 @@ components:
         date: { type: string, format: date }
         fields: { type: object, additionalProperties: true }
         items: { type: array, items: { type: integer }, description: the applications to drop or add }
+    GroupWithPackages:
+      type: object
+      description: A student group (academy, language, higher) with its active packages.
+      required: [id, name, mascot, packages]
+      properties:
+        id: { type: string, example: academy }
+        name: { type: string }
+        mascot: { type: [string, 'null'] }
+        packages:
+          type: array
+          items:
+            type: object
+            required: [id, name, description]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              description: { type: string }
+    BitrixStage:
+      type: object
+      description: One stage of a Bitrix24 deal pipeline.
+      required: [id, name]
+      properties:
+        id: { type: string, example: 'C7:PREPARATION' }
+        name: { type: string }
+        semantics: { type: string, enum: [process, success, failure] }
+        color: { type: [string, 'null'] }
+    NotBuilt:
+      description: Registered for the dashboard, not built yet. Answers 501 with error.code not_implemented and the owner in error.message ("TODO(owner) …"); the dashboard shows "not built yet".
+      allOf: [{ $ref: '#/components/schemas/Error' }]
     Error:
       type: object
       required: [error]
@@ -374,7 +400,7 @@ components:
         bitrixUserId: { type: [integer, 'null'] }
         lang: { type: [string, 'null'], enum: [mn, en, ko, null] }
         active: { type: boolean }
-        bitrixSignIn: { type: boolean, description: has signed in with Bitrix24, so dashboard changes are made as them }
+        bitrixSignIn: { type: boolean, description: "has signed in with Bitrix24, so dashboard changes are made as them" }
         updatedAt: { type: string, format: date-time }
     StaffInput:
       type: object
@@ -581,7 +607,7 @@ components:
       type: object
       required: [universities, updated]
       properties:
-        updated: { type: string, format: date, nullable: true }
+        updated: { type: [string, 'null'], format: date }
         universities:
           type: array
           items: { type: object, additionalProperties: true, description: "the app's University type" }
@@ -607,7 +633,7 @@ components:
           properties:
             slug: { type: string }
             name: { type: string }
-            nameKo: { type: string, nullable: true }
+            nameKo: { type: [string, 'null'] }
         degree: { type: string, enum: [ba, ma] }
         sections:
           type: array
@@ -623,7 +649,7 @@ components:
                   type: object
                   required: [title, conditional, parts]
                   properties:
-                    title: { type: string, description: may hold a line break, a heading over its explanation }
+                    title: { type: string, description: "may hold a line break, a heading over its explanation" }
                     conditional: { type: boolean, description: needed only in some cases (the title says which) }
                     parts: { type: array, items: { type: string }, description: the papers a bundled document is made of }
     SchoolChoice:
@@ -635,21 +661,21 @@ components:
       properties:
         id: { type: string, format: uuid }
         rank: { type: integer, minimum: 1, maximum: 5, description: the student's order of preference }
-        pageId: { type: string, nullable: true, description: "the app's university page, e.g. u-korea-university (null once the page is removed)" }
-        programIndex: { type: integer, nullable: true, description: "the programme's index in the page's programs; null = the university only" }
-        programName: { type: string, nullable: true, description: the programme's name when it was chosen (written as the slot's major) }
+        pageId: { type: [string, 'null'], description: "the app's university page, e.g. u-korea-university (null once the page is removed)" }
+        programIndex: { type: [integer, 'null'], description: "the programme's index in the page's programs; null = the university only" }
+        programName: { type: [string, 'null'], description: the programme's name when it was chosen (written as the slot's major) }
         school:
           type: object
           required: [slug, name, nameKo]
           properties:
             slug: { type: string }
             name: { type: string }
-            nameKo: { type: string, nullable: true }
+            nameKo: { type: [string, 'null'] }
         status: { type: string, enum: [pending, approved, declined] }
-        declineReason: { type: string, nullable: true }
-        decidedBy: { type: string, nullable: true, description: the consultant's name }
-        decidedAt: { type: string, format: date-time, nullable: true }
-        slot: { type: integer, nullable: true, minimum: 1, maximum: 5, description: the deal's school slot an approved choice was written into }
+        declineReason: { type: [string, 'null'] }
+        decidedBy: { type: [string, 'null'], description: the consultant's name }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        slot: { type: [integer, 'null'], minimum: 1, maximum: 5, description: the deal's school slot an approved choice was written into }
     SchoolChoices:
       type: object
       required: [max, choices]
@@ -710,7 +736,7 @@ components:
         config: { type: object, additionalProperties: true }
         shared: { type: boolean }
         audience: { type: array, items: { type: string }, description: other teams it is shared with }
-        fromTeam: { type: [string, 'null'], description: the team it belongs to, when not the one asked for }
+        fromTeam: { type: [string, 'null'], description: "the team it belongs to, when not the one asked for" }
         mine: { type: boolean }
         canEdit: { type: boolean }
     CrmViewInput:
@@ -718,7 +744,7 @@ components:
       properties:
         team: { type: string }
         name: { type: string, maxLength: 80 }
-        config: { type: object, additionalProperties: true, description: at most 20,000 characters as JSON }
+        config: { type: object, additionalProperties: true, description: "at most 20,000 characters as JSON" }
         shared: { type: boolean, description: managers and admins only; ignored for everyone else }
         audience: { type: array, items: { type: string } }
     CrmLogRow:
@@ -1244,7 +1270,7 @@ components:
         name: { type: string }
         pct: { type: number }
         base: { type: string, enum: [gross, remaining], description: "gross pay, or what is left after the deductions above" }
-        cap: { type: integer, format: int64, description: most per month, 0 = none }
+        cap: { type: integer, format: int64, description: "most per month, 0 = none" }
     FinPayRule:
       type: object
       required: [currency, hourlyWage, monthlyBase, overtimeMultiplier, latePerMinute, latePerTime, absencePerDay, deductions]
@@ -1590,9 +1616,9 @@ components:
       required: [branch, closedThrough, closedAt, closedBy, nextToClose, canClose, canReopen]
       properties:
         branch: { $ref: '#/components/schemas/FinBranch' }
-        closedThrough: { type: string, nullable: true, description: "Newest closed month, YYYY-MM" }
-        closedAt: { type: string, format: date-time, nullable: true }
-        closedBy: { type: string, nullable: true }
+        closedThrough: { type: [string, 'null'], description: "Newest closed month, YYYY-MM" }
+        closedAt: { type: [string, 'null'], format: date-time }
+        closedBy: { type: [string, 'null'] }
         nextToClose: { type: string, description: YYYY-MM }
         canClose: { type: boolean }
         canReopen: { type: boolean }
@@ -1652,7 +1678,7 @@ paths:
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { refreshToken: { type: string } } } } } }
-      responses: { '200': { description: Tokens }, '401': { description: expired, revoked or reused } }
+      responses: { '200': { description: Tokens }, '401': { description: "expired, revoked or reused" } }
   /v1/auth/logout:
     post: { summary: End this sign-in, security: [], tags: [auth], responses: { '204': { description: done } } }
   /v1/auth/staff/methods:
@@ -1670,7 +1696,7 @@ paths:
       security: []
       tags: [auth]
       parameters: [{ name: next, in: query, description: dashboard path to return to, schema: { type: string } }]
-      responses: { '302': { description: to Bitrix24, or back to the dashboard with ?signin=not_set_up } }
+      responses: { '302': { description: "to Bitrix24, or back to the dashboard with ?signin=not_set_up" } }
   /v1/auth/staff/bitrix/callback:
     get:
       summary: Bitrix24 returns here; sets the staff cookies and stores the person's Bitrix24 tokens (sealed)
@@ -1698,7 +1724,7 @@ paths:
       tags: [auth]
       responses:
         '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSession' } } } }
-        '401': { description: not_signed_in, expired, revoked or reused }
+        '401': { description: "not_signed_in, expired, revoked or reused" }
         '403': { description: bad_origin }
   /v1/auth/staff/logout:
     post:
@@ -1729,7 +1755,8 @@ paths:
       summary: Groups with their packages (public, for the group picker)
       security: []
       tags: [groups]
-      responses: { '200': { description: List of groups } }
+      responses:
+        '200': { description: Groups, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/GroupWithPackages' } } } } }
   /v1/me:
     get:
       summary: The caller's profile
@@ -1788,6 +1815,7 @@ paths:
       responses: { '200': { description: '{items}' } }
   /v1/schools/{slug}:
     get:
+      summary: One published school
       tags: [schools]
       parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
       responses: { '200': { description: School detail }, '404': { description: Not found } }
@@ -1813,7 +1841,7 @@ paths:
         '200':
           description: The page
           content: { application/json: { schema: { $ref: '#/components/schemas/UniversityPage' } } }
-        '404': { description: no such page, or its school is hidden }
+        '404': { description: "no such page, or its school is hidden" }
   /v1/study-fields:
     get:
       summary: The fields of study university programmes point at, by key
@@ -1839,7 +1867,7 @@ paths:
         '200':
           description: The list
           content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDocuments' } } }
-        '400': { description: neither page nor name and degree, or a bad degree }
+        '400': { description: "neither page nor name and degree, or a bad degree" }
         '404': { description: "not_found: no such page; no_list: no list for this university and programme yet" }
   /v1/school-choices:
     get:
@@ -1872,7 +1900,7 @@ paths:
                     properties:
                       id: { type: string, format: uuid }
                       pageId: { type: string }
-                      programIndex: { type: integer, nullable: true }
+                      programIndex: { type: [integer, 'null'] }
       responses:
         '200': { description: The new list, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolChoices' } } } }
         '400': { description: "too_many, duplicate, unknown_choice, unknown_page (or a hidden school), unknown_program" }
@@ -1896,7 +1924,7 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
         '200': { description: Post, content: { application/json: { schema: { $ref: '#/components/schemas/Post' } } } }
-        '404': { description: no such post, or not visible to the caller }
+        '404': { description: "no such post, or not visible to the caller" }
   /v1/me/guardians:
     get:
       summary: The caller's invited and active guardians (student)
@@ -1912,8 +1940,8 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianLinkInput' } } } }
       responses:
         '201': { description: Invited, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianInvite' } } } }
-        '400': { description: bad relation, name, invalid_phone or invalid_email }
-        '409': { description: profile_required, too_many_guardians (3) or already_linked }
+        '400': { description: "bad relation, name, invalid_phone or invalid_email" }
+        '409': { description: "profile_required, too_many_guardians (3) or already_linked" }
   /v1/me/guardians/{id}:
     delete:
       summary: Remove a guardian or cancel the invite (student). The guardian loses access.
@@ -1931,8 +1959,8 @@ paths:
         content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string, description: case and dashes don't matter } } } } }
       responses:
         '200': { description: Linked, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianChild' } } } }
-        '400': { description: invalid_code (wrong, used or expired) }
-        '409': { description: student_account, staff_account or already_linked }
+        '400': { description: "invalid_code (wrong, used or expired)" }
+        '409': { description: "student_account, staff_account or already_linked" }
   /v1/guardian/children:
     get:
       summary: The students the caller is an active guardian of (guardian)
@@ -1971,7 +1999,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
       responses:
         '200': { description: Co-signed, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
-        '400': { description: Missing name, agreement or signature }
+        '400': { description: "Missing name, agreement or signature" }
         '404': { description: not one of the caller's active children }
         '409': { description: 'already_signed, or contract_changed (reload and read it again; also when staff voided the copy meanwhile)' }
         '422': { description: "child_not_signed: the child signs first; guardian_not_required: the child is 18 or over" }
@@ -2360,7 +2388,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
       responses:
         '200': { description: Signed, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
-        '400': { description: Missing name, agreement or signature }
+        '400': { description: "Missing name, agreement or signature" }
         '409': { description: 'already_signed, or contract_changed (reload and read it again)' }
         '422': { description: 'not_ready: the deal is not at the contract stage' }
   /v1/contract/document/{token}:
@@ -2373,7 +2401,7 @@ paths:
       responses:
         '200': { description: The PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
         '302': { description: The signed copy kept in storage }
-        '404': { description: Unknown, tampered or expired link }
+        '404': { description: "Unknown, tampered or expired link" }
         '410': { description: 'contract_changed: staff regenerated the contract; open it again from the app' }
         '502': { description: Bitrix24 unavailable }
   /v1/uploads:
@@ -2518,7 +2546,7 @@ paths:
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMe' } } } }
         '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMe' } } } }
-        '400': { description: bad e-mail, role, team or lang }
+        '400': { description: "bad e-mail, role, team or lang" }
         '409': { description: student_account (the e-mail belongs to a student or guardian) }
   /admin/v1/staff/{accountID}:
     patch:
@@ -2605,7 +2633,7 @@ paths:
                 required: [rows, truncated]
                 properties:
                   rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } }
-                  truncated: { type: boolean, description: a pipeline had more than 1,000 }
+                  truncated: { type: boolean, description: "a pipeline had more than 1,000" }
         '502': { description: bitrix_unavailable }
   /admin/v1/crm/record/{et}/{id}:
     get:
@@ -2629,7 +2657,7 @@ paths:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: "forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount)" }
-        '422': { description: missing_fields, with missing, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: "missing_fields, with missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
   /admin/v1/crm/record/{et}/{id}/documents:
     get:
@@ -2881,7 +2909,7 @@ paths:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage or not_eligible (a Bitrix24 trigger rules the move out)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: forbidden (not this persona's to change) or fee_confirm (only accounting confirms the fee) }
-        '422': { description: missing_fields, with missing, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: "missing_fields, with missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
   /admin/v1/crm/record/{et}/{id}/stage:
     post:
@@ -2895,7 +2923,7 @@ paths:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '403': { description: "forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount)" }
-        '422': { description: missing_fields, with missing, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: "missing_fields, with missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
   /admin/v1/crm/record/{et}/{id}/note:
     post:
@@ -3072,7 +3100,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } } } } } } }
-        '409': { description: too_late, with items }
+        '409': { description: "too_late, with items" }
         '403': { description: forbidden }
         '503': { description: writes_off }
   /admin/v1/crm/flow/deal/{id}/swap:
@@ -3083,7 +3111,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CrmReason' } } } }
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, moved: { type: array, items: { type: integer } }, failed: { type: array, items: { type: integer } } } } } } }
-        '409': { description: too_late, with items }
+        '409': { description: "too_late, with items" }
         '403': { description: forbidden }
         '503': { description: writes_off }
   /admin/v1/crm/flow/deal/{id}/reapply:
@@ -3149,7 +3177,7 @@ paths:
               type: object
               required: [school, degree, code, status]
               properties:
-                school: { type: string, description: the school's slug, as the GET gave it }
+                school: { type: string, description: "the school's slug, as the GET gave it" }
                 degree: { type: string, enum: [ba, ma] }
                 code: { type: string }
                 status: { type: string, enum: [required, uploaded, returned, checked, original_received, in_translation, translated, notarised, scanned, shipped, submitted, not_needed] }
@@ -3320,7 +3348,7 @@ paths:
         - { name: itemId, in: query, schema: { type: integer } }
         - { name: actor, in: query, description: e-mail, schema: { type: string } }
       responses:
-        '200': { description: Rows, newest first, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CrmLogRow' } } } } }
+        '200': { description: "Rows, newest first", content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CrmLogRow' } } } } }
         '403': { description: not a manager }
   /admin/v1/crm/admin/view-as:
     post:
@@ -3397,7 +3425,7 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: '#/components/schemas/AppStudent' } }
                   nextCursor: { type: [string, 'null'] }
-        '400': { description: bad bitrixStatus, bitrixContactId or cursor }
+        '400': { description: "bad bitrixStatus, bitrixContactId or cursor" }
   /admin/v1/students/{id}:
     get:
       summary: One student's app account (staff)
@@ -3425,11 +3453,17 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminSchool' } } } }
+    post:
+      summary: "Not built yet: add a school (editor)"
+      tags: [admin]
+      x-owner: Cyber
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
   /admin/v1/schools/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     patch:
       summary: Show or hide a school in the app, or fix its name, city and flags (editor)
       tags: [admin, schools]
-      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       requestBody:
         required: true
         content:
@@ -3446,6 +3480,12 @@ paths:
         '200': { description: School, content: { application/json: { schema: { $ref: '#/components/schemas/AdminSchool' } } } }
         '400': { description: bad name }
         '404': { description: Not found }
+    delete:
+      summary: "Not built yet: delete a school (editor)"
+      tags: [admin]
+      x-owner: Cyber
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
   /admin/v1/students/{id}/contract:
     get:
       summary: The student's signed contract with the signature (any staff)
@@ -3484,7 +3524,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AnnouncementInput' } } } }
       responses:
         '201': { description: Sent, content: { application/json: { schema: { $ref: '#/components/schemas/Announcement' } } } }
-        '400': { description: bad title, body or route, or unknown group }
+        '400': { description: "bad title, body or route, or unknown group" }
         '403': { description: viewers can't send }
   /admin/v1/posts:
     get:
@@ -3513,7 +3553,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PostInput' } } } }
       responses:
         '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPost' } } } }
-        '400': { description: missing or bad kind or title, unknown group, or status sent }
+        '400': { description: "missing or bad kind or title, unknown group, or status sent" }
   /admin/v1/posts/uploads:
     post:
       summary: "Where to upload a post's file (editor): an image for the cover (save key as coverKey) or the body, or a PDF for the body ([name](key)). PUT the file to url."
@@ -4394,3 +4434,182 @@ paths:
         '200': { description: Updated assessment, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementAssessment' } } } }
         '404': { description: Not found }
         '409': { description: assessment_closed }
+  /v1/home:
+    get:
+      summary: "Not built yet: the home screen (group, next step, banners, feed preview)"
+      tags: [groups]
+      x-owner: Bel
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /v1/journey:
+    get:
+      summary: "Not built yet: the 5 steps of the student's group and the current one, from stage_maps"
+      tags: [journey]
+      x-owner: Bel
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /v1/applications:
+    get:
+      summary: "Not built yet: per-school applications (smart-process items under the deal)"
+      tags: [journey]
+      x-owner: Bel
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/groups:
+    get:
+      summary: Groups with their packages, for the dashboard
+      tags: [admin]
+      responses:
+        '200': { description: Groups, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/GroupWithPackages' } } } } }
+  /admin/v1/groups/{groupID}:
+    parameters: [{ name: groupID, in: path, required: true, schema: { type: string } }]
+    patch:
+      summary: "Not built yet: edit a group (editor)"
+      tags: [admin]
+      x-owner: Bel
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/groups/{groupID}/stage-map:
+    parameters: [{ name: groupID, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "Not built yet: the group's Bitrix24 stage → journey step map"
+      tags: [admin]
+      x-owner: Bel
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+    put:
+      summary: "Not built yet: save the group's stage map (editor)"
+      tags: [admin]
+      x-owner: Bel
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/packages:
+    post:
+      summary: "Not built yet: add a package to a group (editor)"
+      tags: [admin]
+      x-owner: Bel
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/packages/{packageID}:
+    parameters: [{ name: packageID, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: "Not built yet: edit a package (editor)"
+      tags: [admin]
+      x-owner: Bel
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/bitrix/pipelines/{categoryID}/stages:
+    parameters: [{ name: categoryID, in: path, required: true, schema: { type: integer } }]
+    get:
+      summary: The stages of one Bitrix24 deal pipeline (for the stage-map editor)
+      tags: [admin]
+      responses:
+        '200': { description: Stages in order, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/BitrixStage' } } } } }
+        '400': { description: categoryID is not a number }
+  /admin/v1/notifications/log:
+    get:
+      summary: "Not built yet: sent notifications with their push status, by account"
+      tags: [admin]
+      x-owner: Bel
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/guardians/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: "Not built yet: a consultant edits a guardian (written to the Bitrix24 company)"
+      tags: [admin]
+      x-owner: Murun
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/chat/conversations/{id}/assign:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: "Not built yet: assign a conversation to a consultant"
+      tags: [chat]
+      x-owner: Myangaa
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/training/classes/{id}/fees:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: "Not built yet: a class's fees"
+      tags: [training]
+      x-owner: Tushig
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/posts/import:
+    post:
+      summary: "Not built yet: import a post from a Word or PDF file"
+      tags: [admin]
+      x-owner: Murun
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/schools/{id}/media:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: "Not built yet: upload a school photo (presigned upload)"
+      tags: [admin]
+      x-owner: Cyber
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/schools/{id}/media/{mediaID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: mediaID, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: "Not built yet: remove a school photo (editor)"
+      tags: [admin]
+      x-owner: Cyber
+      responses:
+        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+  /admin/v1/dev/bitrix/students:
+    get:
+      summary: "Dev tools (DEV_TOOLS_ENABLED, admin): app student accounts and their Bitrix24 link"
+      tags: [devtools]
+      responses:
+        '200':
+          description: Students
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [accountId, email, name, group, contactId, dealId]
+                  properties:
+                    accountId: { type: string, format: uuid }
+                    email: { type: [string, 'null'] }
+                    name: { type: string }
+                    group: { type: [string, 'null'] }
+                    contactId: { type: [integer, 'null'] }
+                    dealId: { type: [integer, 'null'] }
+  /admin/v1/dev/bitrix/deals:
+    get:
+      summary: "Dev tools: Bitrix24 deals whose title contains q (default \"test\"), newest first"
+      tags: [devtools]
+      parameters: [{ name: q, in: query, schema: { type: string } }]
+      responses:
+        '200': { description: "Deals as Bitrix24 returns them (ID, TITLE, CATEGORY_ID, STAGE_ID, CONTACT_ID, DATE_MODIFY)", content: { application/json: { schema: { type: array, items: { type: object, additionalProperties: { type: string } } } } } }
+  /admin/v1/dev/bitrix/deals/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "Dev tools: a deal, its contact, its pipeline's stages, the steps the app shows and the app accounts linked to it"
+      tags: [devtools]
+      responses:
+        '200': { description: The deal, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /admin/v1/dev/bitrix/deals/{id}/stage:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Dev tools: move a test deal (contact named \"test …\") to a stage, as a consultant would"
+      tags: [devtools]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stageId], properties: { stageId: { type: string } } } } } }
+      responses:
+        '200': { description: Moved (or unchanged), content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        '403': { description: not a test record }
+  /admin/v1/dev/bitrix/link:
+    post:
+      summary: "Dev tools: point an app account at a test deal"
+      tags: [devtools]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, dealId], properties: { email: { type: string }, dealId: { type: string } } } } } }
+      responses:
+        '200': { description: Linked, content: { application/json: { schema: { type: object, additionalProperties: true } } } }

@@ -24,6 +24,7 @@ type classAuditSnapshot struct {
 	Seats          *int           `json:"seats"`
 	Status         string         `json:"status"`
 }
+
 func (m *Module) adminListTeachers(w http.ResponseWriter, r *http.Request) error {
 	rows, err := m.d.DB.Query(r.Context(), `
 		select id, full_name, status
@@ -47,6 +48,7 @@ func (m *Module) adminListTeachers(w http.ResponseWriter, r *http.Request) error
 	}
 	return httpx.OK(w, map[string]any{"items": items})
 }
+
 /* ───────────── Admin: Flat Class Instances & Pinned Class Detail ───────────── */
 
 const adminClassSelect = `
@@ -168,6 +170,7 @@ func (m *Module) adminGetClass(w http.ResponseWriter, r *http.Request) error {
 		CanOperate:         canOperate,
 	})
 }
+
 /* ───────────── Admin: Classes ───────────── */
 
 func (m *Module) adminCreateClass(w http.ResponseWriter, r *http.Request) error {

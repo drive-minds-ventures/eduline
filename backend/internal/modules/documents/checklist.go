@@ -94,7 +94,7 @@ var spaceRe = regexp.MustCompile(`\s+`)
 
 // cleanLabel: "⭐ Гадаад пасспорт /Өөрийн/ " → "Гадаад пасспорт /Өөрийн/". Staff labels carry markers and stray spaces.
 func cleanLabel(s string) string {
-	s = strings.TrimLeft(s, "⭐❤️️ ")
+	s = strings.TrimLeft(s, "⭐❤\uFE0F ")
 	s = spaceRe.ReplaceAllString(strings.TrimSpace(s), " ")
 	// "ОЮУТНЫ СОЛОНГОСООС БҮРДҮҮЛЭХ МАТЕРИАЛ" → "Оюутны солонгосоос бүрдүүлэх материал"
 	if s == strings.ToUpper(s) && s != strings.ToLower(s) {
@@ -195,7 +195,7 @@ func number(v any) float64 {
 		return x
 	case string:
 		var f float64
-		fmt.Sscan(x, &f)
+		_, _ = fmt.Sscan(x, &f) // not a number: 0
 		return f
 	}
 	return 0

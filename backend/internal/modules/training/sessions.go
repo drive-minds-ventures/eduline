@@ -17,6 +17,7 @@ import (
 )
 
 var ulatZone = time.FixedZone("ULAT", 8*3600)
+
 func validSessionStatus(s string) bool {
 	switch s {
 	case "scheduled", "in_progress", "completed", "cancelled":
@@ -57,6 +58,7 @@ func (m *Module) resolveExplicitOrClassTeacher(ctx context.Context, tx pgx.Tx, e
 	}
 	return m.resolveTeacherForSession(ctx, tx, classTeacherID, staffAccountID)
 }
+
 /* ───────────── Admin: Class Sessions CRUD & Recurring Generator ───────────── */
 
 func (m *Module) adminListClassSessions(w http.ResponseWriter, r *http.Request) error {

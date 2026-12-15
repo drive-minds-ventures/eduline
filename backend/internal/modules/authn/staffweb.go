@@ -120,14 +120,14 @@ func (m *Module) bitrixCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	tok.UserID = user.ID
 	accountID, email, err := m.staffForBitrixUser(r, user)
-	if err == errNoStaffRow && user.Employee {
+	if errors.Is(err, errNoStaffRow) && user.Employee {
 		admin, aerr := o.IsPortalAdmin(ctx, tok.Access)
 		if aerr != nil {
 			slog.Warn("bitrix sign-in: user.admin", "err", aerr, "bitrixUser", user.ID)
 		}
 		accountID, email, err = m.addBitrixStaff(ctx, user, admin)
 	}
-	if err == errNotStaff || err == errNoStaffRow {
+	if errors.Is(err, errNotStaff) || errors.Is(err, errNoStaffRow) {
 		slog.Info("bitrix sign-in: not on the staff list", "bitrixUser", user.ID)
 		m.backToAdmin(w, r, next, "not_staff")
 		return
@@ -148,7 +148,7 @@ func (m *Module) bitrixCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.setStaffCookies(w, toks)
-	http.Redirect(w, r, m.d.Config.AdminPath+next, http.StatusFound)
+	http.Redirect(w, r, m.d.Config.AdminPath+next, http.StatusFound) //nolint:gosec // G710: next went through safeNext (a path inside the dashboard)
 }
 
 // staffForBitrixUser finds the active staff member for a Bitrix24 user: by saved Bitrix24 id, or the first
