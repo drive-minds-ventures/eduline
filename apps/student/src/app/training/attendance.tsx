@@ -3,17 +3,9 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { goBack } from '@/features/navigation';
 import { type AttendanceStatusFilter, useTrainingAttendance } from '@/features/training/api';
-import { AttendanceRow, AttendanceSummaryRow } from '@/features/training/components';
+import { ATTENDANCE_FILTERS, AttendanceRow, AttendanceSummaryRow } from '@/features/training/components';
 import { palette, screen } from '@/theme';
 import { Button, Card, Chip, Screen, ScreenHeader, Text } from '@/ui';
-
-const filterOptions: { value: AttendanceStatusFilter; label: string }[] = [
-  { value: '', label: 'Бүгд' },
-  { value: 'present', label: 'Ирсэн' },
-  { value: 'late', label: 'Хоцорсон' },
-  { value: 'absent', label: 'Тасалсан' },
-  { value: 'excused', label: 'Чөлөөтэй' },
-];
 
 export default function TrainingAttendanceScreen() {
   const [status, setStatus] = useState<AttendanceStatusFilter>('');
@@ -31,7 +23,7 @@ export default function TrainingAttendanceScreen() {
         showsHorizontalScrollIndicator={false}
         style={{ marginHorizontal: -screen.paddingX }}
         contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 8 }}>
-        {filterOptions.map((o) => (
+        {ATTENDANCE_FILTERS.map((o) => (
           <Chip key={o.value || 'all'} label={o.label} selected={status === o.value} onPress={() => setStatus(o.value)} />
         ))}
       </ScrollView>
@@ -56,6 +48,11 @@ export default function TrainingAttendanceScreen() {
       ) : (
         <View style={{ gap: 10 }}>
           {data?.items.map((item) => <AttendanceRow key={item.id} item={item} />)}
+          {error && (
+            <Text variant="caption" color={palette.redDeep}>
+              {error}
+            </Text>
+          )}
           {data?.nextCursor ? (
             <Button label="Цааш харах" variant="outline" size="sm" loading={loadingMore} onPress={loadMore} />
           ) : null}

@@ -1,6 +1,6 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { Building2, Calendar, ChartColumn, ChevronRight, Clock, Newspaper, Smartphone } from 'lucide-react-native';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLanguageSchools, useUniversities } from '@/data/hooks';
@@ -12,6 +12,7 @@ import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
 import { useTrainingCourses, useTrainingMe } from '@/features/training/api';
 import { UniversityMiniCard } from '@/features/universities/components';
 import { admission, fmtDate, homePicks } from '@/features/universities/logic';
+import { useReloadOnFocus } from '@/lib/useGet';
 import { mascots, palette, radius, screen } from '@/theme';
 import { Card, Chip, Icon, IconTile, JourneyStepper, QuickActions, QuickActionTile, SectionHeader, Tag, Text, type TagTone } from '@/ui';
 
@@ -159,31 +160,45 @@ const accessStateMeta: Record<string, { label: string; tone: TagTone; tint: stri
 export function AcademySections({ user: _user }: { user: User }) {
   const { courses, reload: reloadCourses } = useTrainingCourses();
   const { data: me, reload: reloadMe } = useTrainingMe();
-  const didMount = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (!didMount.current) {
-        didMount.current = true;
-        return;
-      }
-      reloadCourses();
-      reloadMe();
-    }, [reloadCourses, reloadMe]),
-  );
+  const reloadBoth = useCallback(() => {
+    reloadCourses();
+    reloadMe();
+  }, [reloadCourses, reloadMe]);
+  useReloadOnFocus(reloadBoth);
+
+  const activeEnrollment = me?.enrollments.find((en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending');
+  const graduated = me?.eligibility.source === 'exam_passed' && !me.eligibility.eligibleCourseId;
   const eligibleCode = me?.eligibility.eligibleLevelCode;
   const hasOpenAssessment =
     me?.latestAssessment?.status === 'requested' || me?.latestAssessment?.status === 'scheduled';
 
-  const bannerTitle = eligibleCode
-    ? `${eligibleCode} түвшин нээлттэй байна`
-    : hasOpenAssessment
-      ? 'Түвшин тогтоох хүсэлт илгээгдсэн'
-      : 'Түвшин тогтоох шалгалт';
-  const bannerBody = eligibleCode
-    ? 'Өөрт тохирох хичээлийн хуваарьтай ангиа сонгож бүртгүүлээрэй.'
-    : hasOpenAssessment
-      ? 'Багш цаг эсвэл онлайн шалгалтын холбоос товлосны дараа энд харагдана.'
-      : 'Багштай танхимаар уулзах эсвэл онлайн шалгалт өгч түвшнээ тогтоолгоорой.';
+  const bannerKicker = activeEnrollment
+    ? activeEnrollment.enrollmentStatus === 'active'
+      ? 'Миний сургалт'
+      : 'Бүртгэл хүлээгдэж буй'
+    : graduated
+      ? 'Хөтөлбөр дууссан'
+      : eligibleCode
+        ? 'Бүртгэл нээлттэй'
+        : 'Алхам 1';
+  const bannerTitle = activeEnrollment
+    ? `${activeEnrollment.levelCode ?? activeEnrollment.courseTitle} · ${activeEnrollment.className}`
+    : graduated
+      ? 'Бүх түвшний хөтөлбөр амжилттай дууссан'
+      : eligibleCode
+        ? `${eligibleCode} түвшин нээлттэй байна`
+        : hasOpenAssessment
+          ? 'Түвшин тогтоох хүсэлт илгээгдсэн'
+          : 'Түвшин тогтоох шалгалт';
+  const bannerBody = activeEnrollment
+    ? 'Хичээлийн хуваарь, ирц болон бүлгийн явцаа Хөтөлбөр хэсгээс хараарай.'
+    : graduated
+      ? 'Баяр хүргэе! Сургалтын ахиц, ирцийн түүхээ Хөтөлбөр хэсгээс харж болно.'
+      : eligibleCode
+        ? 'Өөрт тохирох хичээлийн хуваарьтай ангиа сонгож бүртгүүлээрэй.'
+        : hasOpenAssessment
+          ? 'Багш цаг эсвэл онлайн шалгалтын холбоос товлосны дараа энд харагдана.'
+          : 'Багштай танхимаар уулзах эсвэл онлайн шалгалт өгч түвшнээ тогтоолгоорой.';
 
   return (
     <>
@@ -228,13 +243,13 @@ export function AcademySections({ user: _user }: { user: User }) {
       </View>
 
       <PromoBanner
-        kicker={eligibleCode ? 'Бүртгэл нээлттэй' : 'Алхам 1'}
+        kicker={bannerKicker}
         kickerColor={palette.eggshellText}
         title={bannerTitle}
         body={bannerBody}
         bodyColor={palette.eggshellTextDeep}
         tint={palette.eggshell}
-        onPress={() => router.push('/training/register')}
+        onPress={() => (activeEnrollment || graduated ? router.navigate('/choose') : router.push('/training/register'))}
         right={<IconTile icon={Calendar} size={44} bg={palette.navy} fg={palette.white} iconSize={20} />}
       />
 

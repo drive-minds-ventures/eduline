@@ -125,12 +125,12 @@ function SavedRow({ row: r, divider }: { row: Row; divider: boolean }) {
 function useSavedRows() {
   useUniversityDataVersion(); // findProgram reads programme pages as they load
   const { data: unis } = useUniversities();
-  const { courses } = useTrainingCourses();
   const { data: schools } = useLanguageSchools();
   const uniIds = useSavedIds('university');
   const programIds = useSavedIds('program');
   const courseIds = useSavedIds('course');
   const schoolIds = useSavedIds('school');
+  const { courses } = useTrainingCourses(0, courseIds.length > 0);
 
   const universities: Row[] = uniIds.flatMap((id) => {
     const u = unis.find((x) => x.id === id);

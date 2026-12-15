@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { LogOut, Repeat, Users } from "lucide-react-native";
+import { BookOpen, LogOut, Repeat, Users } from "lucide-react-native";
 import { View } from "react-native";
 
 import { demoAccounts, demoGuardian } from "@/data/mock/users";
@@ -37,6 +37,15 @@ export default function ProfileScreen() {
       </Card>
 
       <Card padding={0}>
+        {user.group !== "academy" && (
+          <ListRow
+            icon={BookOpen}
+            title="Солонгос хэлний сургалт"
+            subtitle="Ангийн хуваарь, ирц ба бүртгэл"
+            onPress={() => router.push("/training")}
+            divider
+          />
+        )}
         <ListRow
           icon={Users}
           title="Эцэг эх, асран хамгаалагч"

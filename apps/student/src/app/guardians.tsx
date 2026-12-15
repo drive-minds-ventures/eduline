@@ -2,7 +2,7 @@ import type { GuardianInvite, GuardianLink } from '@eduline/api';
 import { Redirect } from 'expo-router';
 import { Copy, Share2, Trash2, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Platform, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Share, StyleSheet, View } from 'react-native';
 
 import {
   guardianErrorText,
@@ -60,7 +60,7 @@ export default function StudentGuardiansScreen() {
     }
   };
 
-  const handleRemove = async (id: string) => {
+  const performRemove = async (id: string) => {
     setRemovingId(id);
     setError(null);
     try {
@@ -74,11 +74,29 @@ export default function StudentGuardiansScreen() {
     }
   };
 
+  const handleRemove = (g: GuardianLink) => {
+    if (g.status !== 'active') {
+      void performRemove(g.id);
+      return;
+    }
+    const msg = `${g.fullName} таны сургалт болон бүртгэлийн мэдээллийг харах эрхгүй болно. Холболт салгах уу?`;
+    if (Platform.OS === 'web') {
+      if (typeof window === 'undefined' || window.confirm(msg)) void performRemove(g.id);
+      return;
+    }
+    Alert.alert('Холболт салгах уу?', msg, [
+      { text: 'Болих', style: 'cancel' },
+      { text: 'Салгах', style: 'destructive', onPress: () => void performRemove(g.id) },
+    ]);
+  };
+
   const handleShareCode = async (code: string) => {
     const message = `Eduline эцэг эхийн урилгын код: ${code}. Аппын нэвтрэх хэсгээс "Эцэг эхийн урилгын кодоор нэгдэх" товчоор холбогдоно уу.`;
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(code).catch(() => undefined);
-      setCopied(true);
+      await navigator.clipboard
+        .writeText(code)
+        .then(() => setCopied(true))
+        .catch(() => undefined);
       return;
     }
     await Share.share({ message }).catch(() => undefined);
@@ -149,7 +167,7 @@ export default function StudentGuardiansScreen() {
                 size="xs"
                 loading={removingId === g.id}
                 disabled={removingId !== null && removingId !== g.id}
-                onPress={() => void handleRemove(g.id)}
+                onPress={() => handleRemove(g)}
               />
             </Card>
           ))

@@ -7,8 +7,11 @@ import type {
   TrainingMe,
 } from '@eduline/api';
 
+import { mapGuardianErrorCode, validateInviteCode } from '@/features/training/logic';
 import { ApiError, api } from '@/lib/api';
 import { useGet } from '@/lib/useGet';
+
+export { validateInviteCode };
 
 /** How the child is related to the signed-in guardian, as the child entered it on the invite. */
 export const relationLabel: Record<GuardianChild['relation'], string> = {
@@ -56,24 +59,5 @@ export function acceptGuardianInvite(code: string): Promise<GuardianChild> {
 
 export function guardianErrorText(err: unknown): string {
   if (!(err instanceof ApiError)) return 'Сервертэй холбогдож чадсангүй. Дахин оролдоно уу.';
-  switch (err.code) {
-    case 'invalid_phone':
-      return 'Утасны дугаар буруу байна (жишээ: 99112233 эсвэл +97699112233).';
-    case 'invalid_email':
-      return 'Имэйл хаяг буруу байна.';
-    case 'too_many_guardians':
-      return 'Хамгийн ихдээ 3 эцэг эх, асран хамгаалагч холбох боломжтой.';
-    case 'already_linked':
-      return 'Энэ холболт аль хэдийн үүссэн байна.';
-    case 'profile_required':
-      return 'Эхлээд сурагчийн профайлаа бүрэн бөглөнө үү.';
-    case 'invalid_code':
-      return 'Урилгын код буруу, ашиглагдсан эсвэл хугацаа нь дууссан байна.';
-    case 'student_account':
-      return 'Сурагчийн бүртгэлийг эцэг эхээр ашиглах боломжгүй.';
-    case 'staff_account':
-      return 'Ажилтны бүртгэлийг эцэг эхээр ашиглах боломжгүй.';
-    default:
-      return err.message;
-  }
+  return mapGuardianErrorCode(err.code);
 }

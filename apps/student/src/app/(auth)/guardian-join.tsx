@@ -1,28 +1,38 @@
-import { router } from 'expo-router';
+import { router, useNavigation } from 'expo-router';
 import { ArrowLeft, Users } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { authenticateForGuardian } from '@/features/account';
+import { isValidPassword } from '@/features/auth';
+import { validateInviteCode } from '@/features/guardian/api';
 import { signOut } from '@/lib/auth';
 import { useSession } from '@/state/session';
+import { palette } from '@/theme';
 import { Button, IconButton, InfoBanner, Logo, Screen, SegmentedControl, Text, TextField } from '@/ui';
 
 type JoinMode = 'signup' | 'login';
 
 /** Parent join flow: create (or sign in to) an account and accept a student's XXXX-XXXX invite code. */
 export default function GuardianJoinScreen() {
+  const navigation = useNavigation();
   const completeGuardianJoin = useSession((s) => s.completeGuardianJoin);
   const [mode, setMode] = useState<JoinMode>('signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [authenticated, setAuthenticated] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const authRef = useRef(false);
+  const acceptedRef = useRef(false);
   const mountedRef = useRef(true);
+
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !busy });
+  }, [navigation, busy]);
 
   // If the user leaves before accepting an invite, clear any unlinked tokens so they are not stranded.
   // Check Zustand's guardian state synchronously — (auth)/_layout.tsx unmounts this screen as soon as guardian is set.
@@ -30,7 +40,7 @@ export default function GuardianJoinScreen() {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (authRef.current && !useSession.getState().guardian) {
+      if (authRef.current && !acceptedRef.current && !useSession.getState().guardian) {
         void signOut();
       }
     };
@@ -38,7 +48,7 @@ export default function GuardianJoinScreen() {
 
   const handleBack = async () => {
     if (busy) return;
-    if (authRef.current && !useSession.getState().guardian) {
+    if (authRef.current && !acceptedRef.current && !useSession.getState().guardian) {
       authRef.current = false;
       await signOut();
     }
@@ -49,8 +59,10 @@ export default function GuardianJoinScreen() {
     if (busy) return;
     setBusy(true);
     authRef.current = false;
+    acceptedRef.current = false;
     await signOut();
     setAuthenticated(false);
+    setAccepted(false);
     setPassword('');
     setError(null);
     setBusy(false);
@@ -58,18 +70,20 @@ export default function GuardianJoinScreen() {
 
   const handleSubmit = async () => {
     if (busy) return;
-    const cleanCode = code.replace(/[\s-]/g, '');
-    if (cleanCode.length !== 8) {
-      setError('8 оронтой урилгын кодыг зөв оруулна уу (жишээ: ABCD-EFGH).');
-      return;
+    if (!acceptedRef.current) {
+      const codeErr = validateInviteCode(code);
+      if (codeErr) {
+        setError(codeErr);
+        return;
+      }
     }
     if (!authenticated) {
       if (!email.trim() || !password) {
         setError('Имэйл болон нууц үгээ оруулна уу.');
         return;
       }
-      if (mode === 'signup' && password.length < 8) {
-        setError('Нууц үг хамгийн багадаа 8 тэмдэгттэй байна.');
+      if (mode === 'signup' && !isValidPassword(password)) {
+        setError('Нууц үг 8-аас дээш тэмдэгт, нэг тоо агуулсан байх ёстой.');
         return;
       }
     }
@@ -91,13 +105,19 @@ export default function GuardianJoinScreen() {
       setAuthenticated(true);
     }
 
-    const joinRes = await completeGuardianJoin(code);
+    const joinRes = await completeGuardianJoin(code, acceptedRef.current);
     if (!mountedRef.current) return;
     if (joinRes) {
+      if (joinRes.accepted) {
+        acceptedRef.current = true;
+        setAccepted(true);
+      }
       if (joinRes.resetAuth) {
         authRef.current = false;
+        acceptedRef.current = false;
         await signOut();
         setAuthenticated(false);
+        setAccepted(false);
       }
       setBusy(false);
       setError(joinRes.error);
@@ -120,10 +140,10 @@ export default function GuardianJoinScreen() {
       }
       footer={
         <Button
-          label={authenticated ? 'Код дахин шалгах' : 'Эцэг эхээр нэгдэх'}
+          label={accepted ? 'Дахин ачаалах' : authenticated ? 'Код дахин шалгах' : 'Эцэг эхээр нэгдэх'}
           iconLeft={Users}
           loading={busy}
-          disabled={!code.trim() || (!authenticated && (!email.trim() || !password))}
+          disabled={!accepted && (!code.trim() || (!authenticated && (!email.trim() || !password)))}
           onPress={() => void handleSubmit()}
         />
       }>
@@ -133,6 +153,8 @@ export default function GuardianJoinScreen() {
           Хүүхдийнхээ апп-аас авсан 8 оронтой урилгын кодоор холбогдож сургалтын анги, ирц, явцыг харна уу.
         </Text>
       </View>
+
+      {error && <InfoBanner title="Анхаар" body={error} tint={palette.redSoft} fg={palette.redDeep} />}
 
       {!authenticated && (
         <SegmentedControl
@@ -152,16 +174,22 @@ export default function GuardianJoinScreen() {
       {authenticated && (
         <View style={{ gap: 8 }}>
           <InfoBanner
-            title="Бүртгэл баталгаажлаа"
-            body={`${email.trim()} хаяг баталгаажлаа. Урилгын кодоо шалгаад дахин илгээнэ үү.`}
+            title={accepted ? 'Урилга баталгаажлаа' : 'Бүртгэл баталгаажлаа'}
+            body={
+              accepted
+                ? `${email.trim()} хаяг амжилттай холбогдлоо. Профайлаа дахин ачаалж орно уу.`
+                : `${email.trim()} хаяг баталгаажлаа. Урилгын кодоо шалгаад дахин илгээнэ үү.`
+            }
           />
-          <Button
-            label="Өөр имэйл ашиглах"
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onPress={() => void handleResetAccount()}
-          />
+          {!accepted && (
+            <Button
+              label="Өөр имэйл ашиглах"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onPress={() => void handleResetAccount()}
+            />
+          )}
         </View>
       )}
 
@@ -180,7 +208,7 @@ export default function GuardianJoinScreen() {
       <TextField
         label="Нууц үг"
         password
-        placeholder={mode === 'signup' ? 'Хамгийн багадаа 8 тэмдэгт' : 'Нууц үгээ оруулна уу'}
+        placeholder={mode === 'signup' ? '8+ тэмдэгт, нэг тоо агуулсан' : 'Нууц үгээ оруулна уу'}
         editable={!authenticated}
         value={password}
         onChangeText={(t) => {
@@ -193,12 +221,12 @@ export default function GuardianJoinScreen() {
         placeholder="ABCD-EFGH"
         autoCapitalize="characters"
         autoCorrect={false}
+        editable={!accepted}
         value={code}
         onChangeText={(t) => {
           setCode(t);
           setError(null);
         }}
-        error={error ?? undefined}
         onSubmitEditing={() => void handleSubmit()}
       />
       {!authenticated && mode === 'signup' && (

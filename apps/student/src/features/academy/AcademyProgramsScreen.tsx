@@ -1,10 +1,10 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { useTrainingMe } from '@/features/training/api';
 import { TrainingCatalogView } from '@/features/training/TrainingCatalogView';
 import { TrainingDashboardView } from '@/features/training/TrainingDashboardView';
+import { useReloadOnFocus } from '@/lib/useGet';
 import { palette } from '@/theme';
 import { Screen, SegmentedControl, Text } from '@/ui';
 
@@ -20,7 +20,6 @@ export function AcademyProgramsScreen() {
   const { data, loading, refreshing, error, reload, refresh } = useTrainingMe();
   const [selectedTab, setSelectedTab] = useState<AcademyTab | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
-  const didMount = useRef(false);
 
   const reloadAll = useCallback(() => {
     reload();
@@ -32,20 +31,16 @@ export function AcademyProgramsScreen() {
     setRefreshTick((t) => t + 1);
   }, [refresh]);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!didMount.current) {
-        didMount.current = true;
-        return;
-      }
-      reloadAll();
-    }, [reloadAll]),
-  );
+  useReloadOnFocus(reloadAll);
 
-  const hasOpenEnrollment = Boolean(
-    data?.enrollments.some((en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending'),
-  );
-  const activeTab: AcademyTab = selectedTab ?? (hasOpenEnrollment ? 'mine' : 'catalog');
+  // Latch the initial tab once /v1/training/me resolves so enrolled students do not flash the catalog
+  // and enrolling/cancelling never jumps away while the user is reading the confirmation banner.
+  if (selectedTab === null && (data || error)) {
+    const hasOpen = Boolean(
+      data?.enrollments.some((en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending'),
+    );
+    setSelectedTab(hasOpen ? 'mine' : 'catalog');
+  }
 
   return (
     <Screen inTabs keyboard gap={14} onRefresh={handleRefresh} refreshing={refreshing}>
@@ -56,26 +51,34 @@ export function AcademyProgramsScreen() {
         </Text>
       </View>
 
-      <SegmentedControl
-        options={tabOptions}
-        value={activeTab}
-        onChange={setSelectedTab}
-        accessibilityLabel="Сургалтын хэсэг"
-      />
-
-      {activeTab === 'mine' ? (
-        <TrainingDashboardView
-          data={data}
-          loading={loading}
-          error={error}
-          onReload={reloadAll}
-          onOpenRegister={() => setSelectedTab('catalog')}
-        />
+      {selectedTab === null ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={palette.navy} />
+        </View>
       ) : (
-        <TrainingCatalogView
-          sharedMe={{ data, loading, error, reload }}
-          refreshTick={refreshTick}
-        />
+        <>
+          <SegmentedControl
+            options={tabOptions}
+            value={selectedTab}
+            onChange={setSelectedTab}
+            accessibilityLabel="Сургалтын хэсэг"
+          />
+
+          {selectedTab === 'mine' ? (
+            <TrainingDashboardView
+              data={data}
+              loading={loading}
+              error={error}
+              onReload={reloadAll}
+              onOpenRegister={() => setSelectedTab('catalog')}
+            />
+          ) : (
+            <TrainingCatalogView
+              sharedMe={{ data, loading, refreshing, error, reload }}
+              refreshTick={refreshTick}
+            />
+          )}
+        </>
       )}
     </Screen>
   );
@@ -83,4 +86,5 @@ export function AcademyProgramsScreen() {
 
 const styles = StyleSheet.create({
   header: { gap: 2 },
+  center: { paddingVertical: 48, alignItems: 'center' },
 });

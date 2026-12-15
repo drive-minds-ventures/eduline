@@ -1,4 +1,4 @@
-import type { GuardianChild, TrainingMe } from '@eduline/api';
+import type { GuardianChild } from '@eduline/api';
 import { router } from 'expo-router';
 import { ChevronRight, FileSignature, ShieldCheck } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
@@ -10,12 +10,14 @@ import { prettyStage } from '@/features/application/status';
 import { formatDate } from '@/features/contract/contract';
 import { type AttendanceStatusFilter, useTrainingAttendance } from '@/features/training/api';
 import {
+  ATTENDANCE_FILTERS,
   AttendanceRow,
   AttendanceSummaryRow,
   CurriculumTrackerCard,
   EnrolledClassCard,
   SessionCard,
 } from '@/features/training/components';
+import { hasTrainingRecords, trainingSummaryLine } from '@/features/training/logic';
 import { useReloadOnFocus } from '@/lib/useGet';
 import { groupThemes, mascots, palette, radius, screen } from '@/theme';
 import {
@@ -52,18 +54,6 @@ function useReloadOn(tick: number, reload: () => void) {
     lastTick.current = tick;
     reload();
   }, [tick, reload]);
-}
-
-function hasTrainingRecords(t: TrainingMe | null | undefined): boolean {
-  if (!t) return false;
-  return (
-    t.enrollments.length > 0 ||
-    t.progress.length > 0 ||
-    t.upcomingSessions.length > 0 ||
-    t.attendanceSummary.total > 0 ||
-    t.latestAssessment !== null ||
-    t.eligibility.eligibleCourseId !== null
-  );
 }
 
 /** Who the child is: avatar, name, programme. `summary` is a line under it (eg. active class or current stage). */
@@ -108,18 +98,7 @@ export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; t
 
   let summary: string | undefined;
   if (training.data && (isAcademy || hasTrainingRecords(training.data))) {
-    const active = training.data.enrollments.find((e) => e.enrollmentStatus === 'active');
-    const att = training.data.attendanceSummary;
-    const rate = att.total > 0 ? Math.round(((att.present + att.late) / att.total) * 100) : null;
-    if (active) {
-      summary = `${active.levelCode ?? active.courseTitle} · ${active.className}${rate !== null ? ` · Ирц ${rate}%` : ''}`;
-    } else if (training.data.eligibility.eligibleLevelCode) {
-      summary = `${training.data.eligibility.eligibleLevelCode} түвшин нээлттэй`;
-    } else if (training.data.latestAssessment) {
-      summary = 'Түвшин тогтоох шалгалтын шатанд';
-    } else {
-      summary = 'Сургалтын бүртгэл хүлээгдэж байна';
-    }
+    summary = trainingSummaryLine(training.data);
   } else if (status.loading || training.loading) {
     summary = 'Ачаалж байна…';
   } else if (!status.error && status.data?.linked && !status.data.deal.waitingForConsultant) {
@@ -130,14 +109,6 @@ export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; t
 
   return <ChildCard child={child} summary={summary} step={user ? Math.min(user.journeyStep, 5) : undefined} onPress={onPress} />;
 }
-
-const ATTENDANCE_FILTERS: { value: AttendanceStatusFilter; label: string }[] = [
-  { value: '', label: 'Бүгд' },
-  { value: 'present', label: 'Ирсэн' },
-  { value: 'late', label: 'Хоцорсон' },
-  { value: 'absent', label: 'Тасалсан' },
-  { value: 'excused', label: 'Чөлөөтэй' },
-];
 
 /** Read-only Korean language training section for a linked child: classes, sessions, progress, and attendance. */
 export function ChildTrainingView({ child, tick }: { child: GuardianChild; tick: number }) {

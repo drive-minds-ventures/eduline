@@ -10,110 +10,45 @@ import type {
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api, ApiError } from '@/lib/api';
+import { useGet } from '@/lib/useGet';
+
+import { mapTrainingErrorCode } from './logic';
 
 export type AttendanceStatusFilter = '' | 'present' | 'absent' | 'late' | 'excused';
 export type AssessmentFormat = PlacementAssessment['format'];
 
 export function errorText(e: unknown): string {
-  if (e instanceof ApiError) {
-    switch (e.code) {
-      case 'profile_required':
-        return 'Эхлээд хувийн мэдээллээ бөглөнө үү.';
-      case 'student_not_active':
-        return 'Одоогийн сургалтын төлөвөөр шинэ ангид бүртгүүлэх боломжгүй.';
-      case 'assessment_required':
-        return 'Эхлээд түвшин тогтоох шалгалт өгч түвшнээ баталгаажуулна уу.';
-      case 'level_not_eligible':
-        return 'Та одоогоор зөвхөн өөрийн зөвшөөрөгдсөн түвшний ангид бүртгүүлэх боломжтой.';
-      case 'active_enrollment_exists':
-        return 'Танд идэвхтэй эсвэл хүлээгдэж буй ангийн бүртгэл аль хэдийн байна.';
-      case 'assessment_already_open':
-        return 'Танд хүлээгдэж буй түвшин тогтоох шалгалтын хүсэлт аль хэдийн байна.';
-      case 'already_enrolled':
-        return 'Та энэ ангид аль хэдийн бүртгүүлсэн байна.';
-      case 'class_full':
-        return 'Энэ ангийн суудал дүүрсэн байна.';
-      case 'class_not_open':
-        return 'Энэ ангийн элсэлт хаагдсан байна.';
-      case 'cannot_cancel':
-        return 'Зөвхөн хүлээгдэж буй хүсэлтийг цуцлах боломжтой.';
-      default:
-        return e.message || 'Хүсэлт амжилтгүй боллоо.';
-    }
-  }
+  if (e instanceof ApiError) return mapTrainingErrorCode(e.code);
   return 'Сервертэй холбогдож чадсангүй. Дахин оролдоно уу.';
 }
 
-function useApiResource<T>(path: string | null, externalTick = 0) {
-  const [entry, setEntry] = useState<{ path: string; data: T } | null>(null);
-  const [loadedPath, setLoadedPath] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    if (!path) return;
-    let active = true;
-    api<T>(path)
-      .then((res) => {
-        if (!active) return;
-        setEntry({ path, data: res });
-        setLoadedPath(path);
-        setError(null);
-      })
-      .catch((e) => {
-        if (!active) return;
-        setError(errorText(e));
-        setLoadedPath(path);
-      })
-      .finally(() => {
-        if (active) setRefreshing(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [path, tick, externalTick]);
-
-  const reload = useCallback(() => {
-    setTick((t) => t + 1);
-  }, []);
-
-  const refresh = useCallback(() => {
-    setRefreshing(true);
-    setTick((t) => t + 1);
-  }, []);
-
-  const data = path && entry?.path === path ? entry.data : null;
-  const loading = Boolean(path && loadedPath !== path);
-  return { data, loading, refreshing, error, reload, refresh };
-}
-
 export function useTrainingMe(enabled = true) {
-  return useApiResource<TrainingMe>(enabled ? '/v1/training/me' : null);
+  const res = useGet<TrainingMe>(enabled ? '/v1/training/me' : null, { formatError: errorText });
+  return { ...res, refresh: res.reload };
 }
 
-export function useTrainingCourses(externalTick = 0) {
-  const { data, loading, error, reload } = useApiResource<{ items: TrainingCourse[] }>(
-    '/v1/training/courses',
-    externalTick,
+export function useTrainingCourses(externalTick = 0, enabled = true) {
+  const { data, loading, refreshing, error, reload } = useGet<{ items: TrainingCourse[] }>(
+    enabled ? '/v1/training/courses' : null,
+    { externalTick, formatError: errorText },
   );
-  return { courses: data?.items ?? [], loading, error, reload };
+  return { courses: data?.items ?? [], loading, refreshing, error, reload };
 }
 
 export function useTrainingScheduleTypes(externalTick = 0) {
-  const { data, loading, error, reload } = useApiResource<{ items: TrainingScheduleType[] }>(
+  const { data, loading, refreshing, error, reload } = useGet<{ items: TrainingScheduleType[] }>(
     '/v1/training/schedule-types',
-    externalTick,
+    { externalTick, formatError: errorText },
   );
-  return { scheduleTypes: data?.items ?? [], loading, error, reload };
+  return { scheduleTypes: data?.items ?? [], loading, refreshing, error, reload };
 }
 
 export function useTrainingCourse(courseId: string | null, externalTick = 0) {
-  const { data, loading, error, reload } = useApiResource<TrainingCourseDetail>(
+  const { data, loading, refreshing, error, reload } = useGet<TrainingCourseDetail>(
     courseId ? `/v1/training/courses/${courseId}` : null,
-    externalTick,
+    { externalTick, formatError: errorText },
   );
-  return { detail: data, loading, error, reload };
+  return { detail: data, loading, refreshing, error, reload };
 }
 
 export function useTrainingAttendance(
@@ -122,8 +57,8 @@ export function useTrainingAttendance(
 ) {
   const [entry, setEntry] = useState<{ url: string; res: TrainingAttendanceHistory } | null>(null);
   const [errState, setErrState] = useState<{ url: string; message: string } | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const [loadingMoreUrl, setLoadingMoreUrl] = useState<string | null>(null);
+  const [refreshingUrl, setRefreshingUrl] = useState<string | null>(null);
   const genRef = useRef(0);
 
   const buildUrl = useCallback(
@@ -140,31 +75,39 @@ export function useTrainingAttendance(
   const activeUrl = buildUrl();
 
   useEffect(() => {
-    const gen = ++genRef.current;
-    if (!activeUrl) return;
+    const ref = genRef;
+    const gen = ++ref.current;
+    if (!activeUrl) {
+      return () => {
+        ref.current++;
+      };
+    }
     api<TrainingAttendanceHistory>(activeUrl)
       .then((res) => {
-        if (gen !== genRef.current) return;
+        if (gen !== ref.current) return;
         setEntry({ url: activeUrl, res });
         setErrState(null);
       })
       .catch((e) => {
-        if (gen !== genRef.current) return;
+        if (gen !== ref.current) return;
         setErrState({ url: activeUrl, message: errorText(e) });
       })
       .finally(() => {
-        if (gen === genRef.current) {
-          setLoadingMore(false);
-          setRefreshing(false);
+        if (gen === ref.current) {
+          setLoadingMoreUrl((u) => (u === activeUrl ? null : u));
+          setRefreshingUrl((u) => (u === activeUrl ? null : u));
         }
       });
+    return () => {
+      ref.current++;
+    };
   }, [activeUrl]);
 
   const refresh = useCallback(() => {
     if (!activeUrl) return;
     const gen = ++genRef.current;
-    setRefreshing(true);
-    setLoadingMore(false);
+    setRefreshingUrl(activeUrl);
+    setLoadingMoreUrl(null);
     setErrState(null);
     api<TrainingAttendanceHistory>(activeUrl)
       .then((res) => {
@@ -177,7 +120,7 @@ export function useTrainingAttendance(
       })
       .finally(() => {
         if (gen === genRef.current) {
-          setRefreshing(false);
+          setRefreshingUrl((u) => (u === activeUrl ? null : u));
         }
       });
   }, [activeUrl]);
@@ -185,13 +128,15 @@ export function useTrainingAttendance(
   const data = activeUrl && entry?.url === activeUrl ? entry.res : null;
   const error = activeUrl && errState?.url === activeUrl ? errState.message : null;
   const loading = Boolean(activeUrl) && !data && !error;
+  const loadingMore = Boolean(activeUrl) && loadingMoreUrl === activeUrl;
+  const refreshing = Boolean(activeUrl) && refreshingUrl === activeUrl;
 
   const nextCursor = data?.nextCursor;
   const loadMore = useCallback(() => {
     const url = nextCursor ? buildUrl(nextCursor) : null;
     if (!url || !activeUrl || loadingMore) return;
     const gen = genRef.current;
-    setLoadingMore(true);
+    setLoadingMoreUrl(activeUrl);
     setErrState(null);
     api<TrainingAttendanceHistory>(url)
       .then((res) => {
@@ -207,7 +152,7 @@ export function useTrainingAttendance(
         setErrState({ url: activeUrl, message: errorText(e) });
       })
       .finally(() => {
-        if (gen === genRef.current) setLoadingMore(false);
+        if (gen === genRef.current) setLoadingMoreUrl((u) => (u === activeUrl ? null : u));
       });
   }, [activeUrl, buildUrl, nextCursor, loadingMore]);
 

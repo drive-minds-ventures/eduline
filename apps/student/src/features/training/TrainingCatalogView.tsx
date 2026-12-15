@@ -1,4 +1,4 @@
-import type { TrainingMe } from '@eduline/api';
+import type { TrainingClass, TrainingMe } from '@eduline/api';
 import { Info, Lock } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -20,6 +20,7 @@ import {
   enrollmentStatusMeta,
   LevelRoadmapStrip,
 } from '@/features/training/components';
+import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
 import {
   Button,
@@ -30,9 +31,18 @@ import {
   NumberBadge,
   SectionHeader,
   Tag,
+  type TagTone,
   Text,
   TextField,
 } from '@/ui';
+
+const classStatusMeta: Record<TrainingClass['status'], { label: string; tone: TagTone }> = {
+  open: { label: 'Элсэлт нээлттэй', tone: 'accent' },
+  full: { label: 'Суудал дүүрсэн', tone: 'warning' },
+  in_progress: { label: 'Явагдаж байгаа', tone: 'neutral' },
+  completed: { label: 'Дууссан', tone: 'info' },
+  cancelled: { label: 'Цуцлагдсан', tone: 'neutral' },
+};
 
 function readScheduleText(schedule: Record<string, unknown>, key: string): string {
   const value = schedule[key];
@@ -42,6 +52,7 @@ function readScheduleText(schedule: Record<string, unknown>, key: string): strin
 export type SharedTrainingMe = {
   data: TrainingMe | null;
   loading: boolean;
+  refreshing?: boolean;
   error: string | null;
   reload: () => void;
 };
@@ -58,6 +69,7 @@ export function TrainingCatalogView({
   const ownMe = useTrainingMe(!sharedMe);
   const me = sharedMe ? sharedMe.data : ownMe.data;
   const meLoading = sharedMe ? sharedMe.loading : ownMe.loading;
+  const meRefreshing = sharedMe ? Boolean(sharedMe.refreshing) : ownMe.refreshing;
   const meError = sharedMe ? sharedMe.error : ownMe.error;
   const reloadMe = sharedMe ? sharedMe.reload : ownMe.reload;
 
@@ -99,12 +111,23 @@ export function TrainingCatalogView({
     return cl.scheduleType?.id === selectedScheduleTypeId;
   });
 
+  const isBusy = busyAction !== null || meRefreshing;
+
+  const advanceAcademyJourney = (courseId: string, slotId: string) => {
+    const s = useSession.getState();
+    if (s.user?.group === 'academy' && s.user.journeyStep < 3) {
+      s.choose({ kind: 'course', courseId, slotId });
+    }
+  };
+
   const handleRequestAssessment = async () => {
+    if (isBusy) return;
     setBusyAction('assessment:create');
     setFeedback(null);
     try {
       await requestPlacementAssessment(assessmentFormat, assessmentNote);
       setAssessmentNote('');
+      advanceAcademyJourney(detail?.id ?? activeCourseId ?? 'academy', 'assessment');
       setFeedback({
         kind: 'ok',
         text: 'Түвшин тогтоох шалгалтын хүсэлт илгээгдлээ. Багш цаг эсвэл онлайн холбоосыг товлож мэдэгдэнэ.',
@@ -118,6 +141,7 @@ export function TrainingCatalogView({
   };
 
   const handleCancelAssessment = async (assessmentId: string) => {
+    if (isBusy) return;
     setBusyAction('assessment:cancel');
     setFeedback(null);
     try {
@@ -132,11 +156,13 @@ export function TrainingCatalogView({
   };
 
   const handleEnroll = async (classId: string) => {
+    if (isBusy) return;
     setBusyAction(`enroll:${classId}`);
     setFeedback(null);
     try {
       await enrollInClass(classId, note);
       setNote('');
+      advanceAcademyJourney(detail?.id ?? activeCourseId ?? 'academy', classId);
       setFeedback({
         kind: 'ok',
         text: 'Бүртгэлийн хүсэлт илгээгдлээ. Төлбөр ба гэрээ баталгаажсаны дараа таны анги идэвхжинэ.',
@@ -152,6 +178,7 @@ export function TrainingCatalogView({
   };
 
   const handleCancelEnrollment = async (classId: string) => {
+    if (isBusy) return;
     setBusyAction(`cancel:${classId}`);
     setFeedback(null);
     try {
@@ -202,6 +229,7 @@ export function TrainingCatalogView({
             <AssessmentStatusCard
               assessment={openAssessment}
               cancelling={busyAction === 'assessment:cancel'}
+              disabled={isBusy}
               onCancel={() => void handleCancelAssessment(openAssessment.id)}
             />
           ) : (
@@ -232,6 +260,7 @@ export function TrainingCatalogView({
               <Button
                 label="Түвшин тогтоох шалгалт захиалах"
                 loading={busyAction === 'assessment:create'}
+                disabled={isBusy}
                 onPress={() => void handleRequestAssessment()}
               />
             </Card>
@@ -422,10 +451,12 @@ export function TrainingCatalogView({
                               tone={enrollmentStatusMeta[enStatus].tone}
                               size="sm"
                             />
-                          ) : cl.status === 'open' ? (
-                            <Tag label="Элсэлт нээлттэй" tone="accent" size="sm" />
                           ) : (
-                            <Tag label="Явагдаж байгаа" tone="neutral" size="sm" />
+                            <Tag
+                              label={classStatusMeta[cl.status].label}
+                              tone={classStatusMeta[cl.status].tone}
+                              size="sm"
+                            />
                           )}
                         </View>
 
@@ -468,6 +499,7 @@ export function TrainingCatalogView({
                             label="Хүсэлт цуцлах"
                             variant="outline"
                             size="sm"
+                            disabled={isBusy}
                             loading={busyAction === `cancel:${cl.id}`}
                             onPress={() => void handleCancelEnrollment(cl.id)}
                           />
@@ -478,10 +510,14 @@ export function TrainingCatalogView({
                             label={
                               hasOpenEnrollment
                                 ? 'Идэвхтэй эсвэл хүлээгдэж буй бүртгэл байна'
-                                : 'Энэ ангид бүртгүүлэх'
+                                : cl.status === 'full' || seatsLeft === 0
+                                  ? 'Суудал дүүрсэн'
+                                  : cl.status !== 'open'
+                                    ? 'Элсэлт хаагдсан'
+                                    : 'Энэ ангид бүртгүүлэх'
                             }
                             size="sm"
-                            disabled={!canEnroll}
+                            disabled={!canEnroll || isBusy}
                             loading={busyAction === `enroll:${cl.id}`}
                             onPress={() => void handleEnroll(cl.id)}
                           />

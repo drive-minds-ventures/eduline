@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import { DeleteAccountRow } from '@/features/DeleteAccountRow';
-import { acceptGuardianInvite, guardianErrorText, relationLabel } from '@/features/guardian/api';
+import { acceptGuardianInvite, guardianErrorText, relationLabel, validateInviteCode } from '@/features/guardian/api';
 import { childName } from '@/features/guardian/components';
 import { useSession } from '@/state/session';
 import { groupThemes, palette } from '@/theme';
@@ -28,9 +28,9 @@ export default function GuardianProfileScreen() {
 
   const handleLinkChild = async () => {
     if (busy) return;
-    const clean = code.replace(/[\s-]/g, '');
-    if (clean.length !== 8) {
-      setError('8 оронтой урилгын кодыг зөв оруулна уу (жишээ: ABCD-EFGH).');
+    const codeErr = validateInviteCode(code);
+    if (codeErr) {
+      setError(codeErr);
       return;
     }
     setBusy(true);

@@ -28,7 +28,15 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { colors, palette, radius, screen } from '@/theme';
 import { Button, Card, FactTile, Icon, NumberBadge, ProgressBar, Tag, Text, type TagTone } from '@/ui';
 
-import { formatDateTime, formatSessionDate, formatSessionTimeRange, localTimezoneLabel } from './api';
+import { type AttendanceStatusFilter, formatDateTime, formatSessionDate, formatSessionTimeRange, localTimezoneLabel } from './api';
+
+export const ATTENDANCE_FILTERS: { value: AttendanceStatusFilter; label: string }[] = [
+  { value: '', label: 'Бүгд' },
+  { value: 'present', label: 'Ирсэн' },
+  { value: 'late', label: 'Хоцорсон' },
+  { value: 'absent', label: 'Тасалсан' },
+  { value: 'excused', label: 'Чөлөөтэй' },
+];
 
 export const trainingStatusMeta: Record<TrainingProfile['trainingStatus'], { label: string; tone: TagTone }> = {
   active: { label: 'Идэвхтэй', tone: 'success' },
@@ -110,10 +118,12 @@ export function TrainingStatusCard({
 export function AssessmentStatusCard({
   assessment,
   cancelling,
+  disabled,
   onCancel,
 }: {
   assessment: PlacementAssessment;
   cancelling?: boolean;
+  disabled?: boolean;
   onCancel?: () => void;
 }) {
   const badge = assessmentStatusMeta[assessment.status];
@@ -177,6 +187,7 @@ export function AssessmentStatusCard({
           variant="outline"
           size="xs"
           loading={cancelling}
+          disabled={disabled}
           onPress={onCancel}
         />
       )}
