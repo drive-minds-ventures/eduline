@@ -18,9 +18,10 @@ import (
 
 // Kinds — one constant per job type, so grep finds producer and consumer.
 const (
-	KindBitrixEvent          = "bitrix.event" // payload: bitrix.Event
-	KindBitrixLink           = "bitrix.link"  // payload: {"accountId": "..."}
-	KindPushSend             = "push.send"    // payload: notifications.SendJob
+	KindBitrixEvent          = "bitrix.event"  // payload: bitrix.Event
+	KindBitrixLink           = "bitrix.link"   // payload: {"accountId": "..."}
+	KindPushSend             = "push.send"     // payload: notifications.sendJob
+	KindPushReceipts         = "push.receipts" // payload: notifications.receiptsJob
 	KindChatAttachmentDelete = "chat.attachment.delete"
 	KindAccountDeletion      = "account.deletion" // payload: {"accountId": "..."}
 )

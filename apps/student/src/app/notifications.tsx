@@ -1,10 +1,10 @@
 import { useFocusEffect } from 'expo-router';
-import { Bell, CheckCheck, Megaphone, MessageCircle, Route, type LucideIcon } from 'lucide-react-native';
+import { Bell, BellOff, CheckCheck, Megaphone, MessageCircle, Route, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { goBack } from '@/features/navigation';
-import { openNotification, useNotifications, type Notification } from '@/features/notifications/notifications';
+import { openNotification, useNotifications, usePushOff, type Notification } from '@/features/notifications/notifications';
 import { useSession } from '@/state/session';
 import { colors, palette, radius } from '@/theme';
 import { Button, Dot, IconTile, Mascot, Screen, ScreenHeader, SegmentedControl, Text } from '@/ui';
@@ -41,6 +41,7 @@ export default function NotificationsScreen() {
   const [filter, setFilter] = useState<Filter>('all');
   const { items, unread, loading, error, nextCursor, load, loadMore, markAllRead } = useNotifications();
   const mine = useNotifications((s) => s.userId === userId);
+  const pushOff = usePushOff((s) => s.off);
 
   useFocusEffect(
     useCallback(() => {
@@ -91,6 +92,18 @@ export default function NotificationsScreen() {
         onChange={setFilter}
         accessibilityLabel="Мэдэгдлийг шүүх"
       />
+
+      {pushOff && (
+        <View style={[styles.card, styles.pushOff]}>
+          <IconTile icon={BellOff} bg={palette.amberSoft} fg={palette.amberText} size={40} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Text variant="body" color="textMuted">
+              Утасны мэдэгдэл унтраалттай байна. Зөвлөхийн мессежийг цаг алдалгүй авахын тулд тохиргооноос асаана уу.
+            </Text>
+            <Button label="Тохиргоо нээх" variant="outline" inline onPress={() => Linking.openSettings()} />
+          </View>
+        </View>
+      )}
 
       {first && <ActivityIndicator color={colors.primary} style={{ paddingTop: 40 }} />}
 
@@ -172,5 +185,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12, padding: 14 },
   divider: { borderBottomWidth: 1, borderBottomColor: colors.divider },
   unread: { backgroundColor: palette.greenWash },
+  pushOff: { flexDirection: 'row', gap: 12, padding: 14, alignItems: 'flex-start' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });
