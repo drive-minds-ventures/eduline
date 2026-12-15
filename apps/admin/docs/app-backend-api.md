@@ -152,3 +152,27 @@ the person who did it.
   admin can reopen an approved month, with a reason, and not if a later month is approved.
 - The income/expense report combines signed contracts (income), paid budget requests, approved payroll and manual
   ledger rows. A balance sheet needs opening balances and accounts: not built yet.
+
+
+## Сургалт (training)
+
+Current implementation of the top-level `/training` workspace (`backend/internal/modules/training`, migrations `00028` and `00029`, OpenAPI tag `training`). Every write is logged to `app.audit_log` with the signed-in staff actor.
+
+### Who can do what (current implementation)
+
+Access combines the person's API role (`app.staff_members` / JWT `StaffRole`: `viewer` is always read-only) with their dashboard role and teams (`apps/admin/shared/perms.ts` → `appAccess().training` and `backend/internal/modules/training/access.go`):
+
+- **View `/training` (`canView`):** admins and any member of team `surgalt` (regardless of dashboard role; viewers stay read-only).
+- **Catalog management (`canManageCatalog`):** admins and non-viewer `surgalt` **managers**. Covers creating/editing/archiving courses (`POST/PATCH /courses`), publishing new immutable curriculum versions (`PUT /courses/{id}/steps`), managing schedule types (`POST/PATCH /schedule-types`), and creating/editing classes (`POST /courses/{id}/classes`, `PATCH /classes/{id}`).
+- **Daily class & student operations (`canOperate`):** admins and non-viewer, non-accountant `surgalt` staff (teachers and managers). Covers student lookup (`GET /students`), placement assessments (`PATCH /assessments/{id}`), sessions CRUD & bulk generator (`POST/PATCH/DELETE /sessions`), session attendance (`PUT /sessions/{id}/attendance`), enrollment add/patch/transfer (`POST/PATCH /classes/{id}/enrollments…`), and individual/bulk chapter pacing (`PATCH /classes/{id}/progress…`).
+- **Teacher class ownership (`ensureClassOperatorAccess`):** admins and `surgalt` managers may mutate any class; `surgalt` teachers (`staff`) may only mutate unassigned classes or classes assigned to themselves (`app.teachers.account_id`).
+- **Students & guardians (`/v1/training/…`, `/v1/guardian/children/{id}/training…`):** students view the dynamic level chain, request/cancel placement assessments, enroll/cancel pending enrollments for their single eligible level, and view their own schedule/progress/attendance; linked guardians have read-only access to the child's training overview and attendance.
+
+### Known RBAC follow-up: accountant payment & contract confirmation
+
+In Bitrix24 (`apps/admin/shared/teams.ts` and `perms.ts`), Mongolia Accounting (`acc_mn`, role `accountant`) owns the Сургалт payment stage (`deal(3)`, `C3:UC_OQQN2T`) and `canConfirmFee` is restricted to `accountant`, `manager`, and `admin`. In `/admin/v1/training` today, `PATCH /classes/{id}/enrollments/{studentId}` (`markPaid`, `markContracted`, and `pending -> active` activation) still sits inside `canOperate`, which currently:
+
+1. Excludes `acc_mn` accountants (they are not on team `surgalt`, and `canOperate` excludes `accountant`), and
+2. Allows `surgalt` teachers on their own classes to toggle `markPaid`, `markContracted`, and activate pending enrollments.
+
+Before changing this, decide whether `acc_mn` accountants should receive scoped access to view `/training` rosters and confirm payment/contract/activation (`markPaid`, `markContracted`, `pending -> active`) while restricting `markPaid` (and optionally activation) away from regular teachers.
