@@ -12166,6 +12166,8 @@ export interface components {
         };
         AdminTrainingClassDetail: components["schemas"]["AdminTrainingClass"] & {
             steps: components["schemas"]["CurriculumStep"][];
+            /** @description Whether the caller may change this class's roster, progress, sessions and attendance (admins, surgalt managers, the class's own teacher). */
+            canOperate: boolean;
         };
         ClassSessionItem: {
             /** Format: uuid */

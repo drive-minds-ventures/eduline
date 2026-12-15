@@ -185,6 +185,9 @@ type AdminTrainingClass struct {
 type AdminTrainingClassDetail struct {
 	AdminTrainingClass
 	Steps []CurriculumStep `json:"steps"`
+	// CanOperate says whether the caller may change this class's roster, progress, sessions and attendance:
+	// admins, surgalt managers, and the class's own teacher (any surgalt operator when it has no teacher).
+	CanOperate bool `json:"canOperate"`
 }
 
 type ClassSessionItem struct {

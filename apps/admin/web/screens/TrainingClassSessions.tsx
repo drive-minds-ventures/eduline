@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, ChevronDown, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useAppT } from '../appText';
-import { useTrainingT } from '../trainingText';
+import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { toLocalInput } from '../lib';
 import { Badge, Callout, Skeleton, useToast } from '../components/ui';
@@ -36,6 +36,7 @@ export function ClassSessionsAndAttendance({ detail, readOnly, closePanelRef }: 
   const tr = useTrainingT();
   const { lang } = useT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
 
   const [panel, setPanel] = useState<'none' | 'generate' | 'create' | { edit: ClassSessionItem }>('none');
@@ -78,7 +79,7 @@ export function ClassSessionsAndAttendance({ detail, readOnly, closePanelRef }: 
       invalidateSessions();
       toast(tr.sessionDeleted);
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const items = q.data?.items || [];
@@ -227,6 +228,7 @@ function SessionAttendanceBody({ session, readOnly, draft, setDraft, onSaved }: 
   const a = useAppT();
   const tr = useTrainingT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
   const key = ['training', 'session-attendance', session.id];
 
@@ -273,7 +275,7 @@ function SessionAttendanceBody({ session, readOnly, draft, setDraft, onSaved }: 
       onSaved();
       toast(a.attendanceSaved);
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const locked = readOnly || save.isPending;
@@ -337,6 +339,7 @@ function GenerateSessionsPanel({ detail, teachers, onClose, onDone }: {
   const tr = useTrainingT();
   const a = useAppT();
   const toast = useToast();
+  const errText = useTrainingError();
   const defaultLoc = typeof detail.schedule?.location === 'string' ? detail.schedule.location : '';
   const defaultDays = detail.scheduleType?.code === '5day' ? [1, 2, 3, 4, 5] : detail.scheduleType?.code === 'evening' ? [1, 2, 3, 4] : [1, 3, 5];
 
@@ -366,7 +369,7 @@ function GenerateSessionsPanel({ detail, teachers, onClose, onDone }: {
       ...(teacherId ? { teacherId } : {}),
     }),
     onSuccess: (res) => { toast(tr.genResult(res.created, res.skipped)); onDone(); },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   return (
@@ -428,6 +431,7 @@ function SessionFormPanel({ detail, session, teachers, onClose, onSaved }: {
   const tr = useTrainingT();
   const a = useAppT();
   const toast = useToast();
+  const errText = useTrainingError();
   const defaultLoc = typeof detail.schedule?.location === 'string' ? detail.schedule.location : '';
 
   const [title, setTitle] = useState(session?.title || '');
@@ -456,7 +460,7 @@ function SessionFormPanel({ detail, session, teachers, onClose, onSaved }: {
         : api.post<ClassSessionItem>(`/api/app/training/classes/${detail.id}/sessions`, body);
     },
     onSuccess: (saved) => { toast(tr.sessionSaved); onSaved(saved); },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   return (

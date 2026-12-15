@@ -964,9 +964,10 @@ components:
       allOf:
         - $ref: '#/components/schemas/AdminTrainingClass'
         - type: object
-          required: [steps]
+          required: [steps, canOperate]
           properties:
             steps: { type: array, items: { $ref: '#/components/schemas/CurriculumStep' } }
+            canOperate: { type: boolean, description: "Whether the caller may change this class's roster, progress, sessions and attendance (admins, surgalt managers, the class's own teacher)." }
     ClassSessionItem:
       type: object
       required: [id, classId, teacherId, teacherName, title, startsAt, endsAt, locationOrLink, status, attendanceCount]

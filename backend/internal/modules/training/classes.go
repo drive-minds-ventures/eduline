@@ -3,6 +3,7 @@ package training
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -149,9 +150,22 @@ func (m *Module) adminGetClass(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	canOperate := false
+	// The same checks as the operate routes: RequireStaff(consultant, editor), canOperate, then the class's teacher.
+	p := auth.MustFrom(r.Context())
+	staffOK := p.StaffRole == auth.RoleAdmin || p.StaffRole == auth.RoleConsultant || p.StaffRole == auth.RoleEditor
+	if staffOK && staffAccessFrom(r.Context()).canOperate() {
+		switch err := ensureClassOperatorAccess(r.Context(), m.d.DB, p.AccountID, cl.TeacherID); {
+		case err == nil:
+			canOperate = true
+		case !errors.Is(err, httpx.ErrForbidden):
+			return err
+		}
+	}
 	return httpx.OK(w, AdminTrainingClassDetail{
 		AdminTrainingClass: cl,
 		Steps:              steps,
+		CanOperate:         canOperate,
 	})
 }
 /* ───────────── Admin: Classes ───────────── */

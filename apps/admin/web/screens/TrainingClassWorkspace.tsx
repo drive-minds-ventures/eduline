@@ -8,7 +8,7 @@ import { api } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
-import { Badge, Modal, Segmented, Skeleton } from '../components/ui';
+import { Badge, Callout, Modal, Segmented, Skeleton } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { ClassPeople } from './TrainingClassRoster';
 import { ClassSessionsAndAttendance } from './TrainingClassSessions';
@@ -39,6 +39,8 @@ export function ClassWorkspaceModal({ classId, initialTitle, readOnly, onClose }
     queryFn: () => api.get<AdminTrainingClassDetail>(`/api/app/training/classes/${classId}`),
   });
   const detail = detailQ.data;
+  // Teachers change only their own classes; the API says so per class.
+  const locked = readOnly || !detail?.canOperate;
 
   const handleRequestClose = () => {
     if (closePanelRef.current?.()) return;
@@ -58,13 +60,14 @@ export function ClassWorkspaceModal({ classId, initialTitle, readOnly, onClose }
             <span className="xtag">{tr.pinnedCurriculum(detail.curriculumVersion, detail.steps.length)}</span>
             {detail.teacherName && <span className="muted">{a.teacher}: {detail.teacherName}</span>}
           </div>
+          {!readOnly && !detail.canOperate && <Callout tone="info">{tr.notYourClass}</Callout>}
           <Segmented value={tab} onChange={setTab} options={[
             { value: 'people', label: a.tabPeople },
             { value: 'sessions', label: `${tr.tabSessions} (${detail.sessionCount})` },
           ]} />
           {tab === 'people'
-            ? <ClassPeople detail={detail} readOnly={readOnly} closePanelRef={closePanelRef} />
-            : <ClassSessionsAndAttendance detail={detail} readOnly={readOnly} closePanelRef={closePanelRef} />}
+            ? <ClassPeople detail={detail} readOnly={locked} closePanelRef={closePanelRef} />
+            : <ClassSessionsAndAttendance detail={detail} readOnly={locked} closePanelRef={closePanelRef} />}
         </div>
       ) : null}
     </Modal>

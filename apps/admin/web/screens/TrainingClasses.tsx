@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GraduationCap, Pencil, Plus } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
-import { useTrainingT } from '../trainingText';
+import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Badge, EmptyState, Modal, Progress, Skeleton, useToast } from '../components/ui';
@@ -198,6 +198,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
   const a = useAppT();
   const tr = useTrainingT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
 
   const scheds = useQuery({ queryKey: ['training', 'schedules'], queryFn: () => api.get<Page<TrainingScheduleType>>('/api/app/training/schedule-types') });
@@ -216,7 +217,10 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
   const [schedLocation, setSchedLocation] = useState(typeof cls?.schedule?.location === 'string' ? cls.schedule.location : '');
 
   const targetCourseId = cls?.courseId || selectedCourseId;
-  const seatsParsed = parseOptionalInt(seats, 1);
+  // Seats can't go below the students already in the class, and a limit can't be cleared once set (the API keeps it).
+  const minSeats = Math.max(1, cls?.seatsTaken ?? 0);
+  const seatsParsed = parseOptionalInt(seats, minSeats);
+  const seatsOk = seatsParsed.ok && !(cls?.seats != null && seatsParsed.value === null);
 
   const save = useMutation({
     mutationFn: () => {
@@ -243,7 +247,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
       toast(a.saved);
       onClose();
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const pickedCourse = courseList.find((c) => c.id === selectedCourseId);
@@ -253,7 +257,12 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>{a.cancel}</button>
-          <button type="button" className="btn btn-primary" disabled={!name.trim() || !targetCourseId || !seatsParsed.ok || save.isPending} onClick={() => save.mutate()}>
+          <button type="button" className="btn btn-primary" disabled={!name.trim() || !targetCourseId || !seatsOk || save.isPending} onClick={() => {
+              // Cancelling a class withdraws its students and cancels its requests (the API does it in the same save).
+              if (cls && status === 'cancelled' && cls.status !== 'cancelled' && cls.seatsTaken > 0
+                && !window.confirm(tr.cancelClassConfirm(cls.seatsTaken))) return;
+              save.mutate();
+            }}>
             {a.save}
           </button>
         </>
@@ -300,7 +309,9 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
           <label className="form-row"><span className="form-label">{tr.startsOn}</span>
             <input className="input" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} /></label>
           <label className="form-row"><span className="form-label">{tr.seats}</span>
-            <input className="input" type="number" min={1} step={1} value={seats} onChange={(e) => setSeats(e.target.value)} /></label>
+            <input className="input" type="number" min={minSeats} step={1} value={seats} onChange={(e) => setSeats(e.target.value)}
+              aria-invalid={!seatsOk} />
+            {!seatsOk && <small className="muted">{tr.seatsMin(minSeats)}</small>}</label>
           <label className="form-row"><span className="form-label">{tr.status}</span>
             <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
               {(['open', 'full', 'in_progress', 'completed', 'cancelled'] as const).map((s) => (

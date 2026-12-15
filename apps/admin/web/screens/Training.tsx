@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
-import { useTrainingT } from '../trainingText';
+import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { shortDate, toLocalInput, type Me } from '../lib';
 import { Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useToast } from '../components/ui';
@@ -51,7 +51,8 @@ export function TrainingScreen({ me }: { me: Me }) {
     );
   }
   const canManage = me.persona.role === 'admin' || (me.persona.role === 'manager' && me.persona.teams.includes('surgalt'));
-  const readOnly = me.actual.appRole === 'viewer';
+  // Viewers and accountants only read here: the API's operate routes refuse both (training/access.go canOperate).
+  const readOnly = me.actual.appRole === 'viewer' || me.persona.role === 'accountant';
   const openCount = openAssess.data?.items.length || 0;
 
   return (
@@ -85,6 +86,7 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
   const tr = useTrainingT();
   const { lang } = useT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
   const [filter, setFilter] = useState<'open' | '' | 'requested' | 'scheduled' | 'completed' | 'cancelled'>('open');
   const q = useQuery({
@@ -100,7 +102,7 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
       qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
       toast(tr.assessSaved);
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const filters: { value: typeof filter; label: string }[] = [
@@ -203,6 +205,7 @@ function AssessmentModal({ item, mode, courses, coursesLoading, coursesError, on
   const a = useAppT();
   const tr = useTrainingT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
   const [scheduledAt, setScheduledAt] = useState(toLocalInput(item.scheduledAt));
   const [testUrl, setTestUrl] = useState(item.testUrl || '');
@@ -235,7 +238,7 @@ function AssessmentModal({ item, mode, courses, coursesLoading, coursesError, on
       toast(tr.assessSaved);
       onClose();
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   return (
@@ -282,6 +285,7 @@ function SchedulesTab({ readOnly }: { readOnly: boolean }) {
   const a = useAppT();
   const tr = useTrainingT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['training', 'schedules'], queryFn: () => api.get<Page<TrainingScheduleType>>('/api/app/training/schedule-types') });
   const [modal, setModal] = useState<TrainingScheduleType | 'new' | null>(null);
@@ -295,7 +299,7 @@ function SchedulesTab({ readOnly }: { readOnly: boolean }) {
       qc.invalidateQueries({ queryKey: ['training', 'course'] });
       toast(a.saved);
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   if (q.isLoading) return <Skeleton lines={4} />;
@@ -355,6 +359,7 @@ function ScheduleModal({ item, nextOrder, onClose }: { item: TrainingScheduleTyp
   const a = useAppT();
   const tr = useTrainingT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
   const [code, setCode] = useState(item?.code || '');
   const [label, setLabel] = useState(item?.label || '');
@@ -391,7 +396,7 @@ function ScheduleModal({ item, nextOrder, onClose }: { item: TrainingScheduleTyp
       toast(a.saved);
       onClose();
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   return (

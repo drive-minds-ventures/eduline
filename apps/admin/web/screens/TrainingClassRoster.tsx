@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRightLeft, Check, UserPlus, X } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
-import { useTrainingT } from '../trainingText';
+import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Badge, Skeleton, useToast } from '../components/ui';
@@ -25,6 +25,7 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
   const tr = useTrainingT();
   const { lang } = useT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
 
   const [showEnroll, setShowEnroll] = useState(false);
@@ -60,7 +61,7 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
       invalidateRoster();
       toast(tr.enrollUpdated);
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const patchProgress = useMutation({
@@ -70,7 +71,7 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
       qc.invalidateQueries({ queryKey: ['training', 'roster', detail.id] });
       toast(tr.progressSaved);
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const bulkProgress = useMutation({
@@ -80,7 +81,7 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
       qc.invalidateQueries({ queryKey: ['training', 'roster', detail.id] });
       toast(tr.bulkPacingSaved(res.updatedCount));
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const items = q.data?.items || [];
@@ -263,6 +264,7 @@ function EnrollStudentPanel({ detail, onClose, onEnrolled }: {
   const tr = useTrainingT();
   const a = useAppT();
   const toast = useToast();
+  const errText = useTrainingError();
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
@@ -279,7 +281,7 @@ function EnrollStudentPanel({ detail, onClose, onEnrolled }: {
     mutationFn: ({ studentId, status }: { studentId: string; status: 'active' | 'pending' }) =>
       api.post<TrainingEnrollment>(`/api/app/training/classes/${detail.id}/enrollments`, { studentId, status }),
     onSuccess: () => { toast(tr.enrolledOk); onEnrolled(); },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const items = studentsQ.data?.items || [];
@@ -340,6 +342,7 @@ function TransferStudentPanel({ detail, student, onClose, onTransferred }: {
   const tr = useTrainingT();
   const a = useAppT();
   const toast = useToast();
+  const errText = useTrainingError();
   const [targetId, setTargetId] = useState('');
   const [note, setNote] = useState('');
 
@@ -358,7 +361,7 @@ function TransferStudentPanel({ detail, student, onClose, onTransferred }: {
         note: note.trim(),
       }),
     onSuccess: (_, chosenTargetId) => { toast(tr.transferredOk); onTransferred(chosenTargetId); },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const targetClass = candidates.find((c) => c.id === targetId);

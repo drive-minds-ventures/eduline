@@ -1,4 +1,5 @@
 // Words for the top-level Сургалт (/training) workspace (screens/Training*.tsx).
+import { ApiError } from './api';
 import { useT } from './i18n';
 
 const mn = {
@@ -7,6 +8,7 @@ const mn = {
   title: 'Сургалтын төв',
   sub: 'Ангиуд (хуваарь, ирц, бүлгийн явц), курс хөтөлбөрийн загвар, түвшин тогтоох хүсэлт.',
   readOnly: 'Та зөвхөн харах эрхтэй тул өөрчлөлт хадгалах боломжгүй.',
+  notYourClass: 'Энэ анги өөр багшийнх тул та зөвхөн харах боломжтой. Ангийн багш болон менежер өөрчилнө.',
   forbiddenTitle: 'Сургалтын хэсэгт хандах эрхгүй',
   forbiddenBody: 'Энэ хэсгийг Сургалт багийн багш, менежер болон админ ашиглана.',
   tabs: { classes: 'Ангиуд', courses: 'Курс & Хөтөлбөр', assessments: 'Түвшин тогтоох', schedules: 'Хуваарийн төрөл' },
@@ -69,6 +71,8 @@ const mn = {
   teacherNone: 'Томилоогүй',
   startsOn: 'Эхлэх огноо',
   seats: 'Суудлын тоо',
+  seatsMin: (n: number) => `Хамгийн багадаа ${n} суудал оруулна уу.`,
+  cancelClassConfirm: (n: number) => `Ангийг цуцлахад ${n} сурагчийн бүртгэл хаагдана: идэвхтэй сурагчид гарсан, хүлээгдэж буй хүсэлтүүд цуцлагдсан болно. Үргэлжлүүлэх үү?`,
   status: 'Төлөв',
   // Class Workspace tabs & Roster controls
   tabSessions: 'Хичээл ба ирц',
@@ -170,6 +174,33 @@ const mn = {
   available: 'Боломжтой',
   bitrixOptionId: 'Bitrix сонголтын ID (заавал биш)',
   noSchedules: 'Хуваарийн төрөл алга',
+  // Server refusals (ApiError.code) in words staff can act on; unknown codes fall back to the server's message.
+  errors: {
+    forbidden: 'Танд энэ үйлдлийг хийх эрх алга. Зөвхөн өөрийн ангид өөрчлөлт хийх боломжтой.',
+    not_found: 'Олдсонгүй. Хуудсаа шинэчлээд дахин оролдоно уу.',
+    active_enrollment_exists: 'Сурагч өөр ангид идэвхтэй эсвэл хүлээгдэж буй бүртгэлтэй байна.',
+    already_enrolled: 'Сурагч энэ ангид аль хэдийн бүртгэлтэй.',
+    already_placed: 'Сурагчийн түвшинг ангийнх нь шийдвэр тогтоосон байна.',
+    assessment_already_open: 'Сурагч нээлттэй түвшин тогтоох хүсэлттэй байна.',
+    assessment_closed: 'Энэ түвшин тогтоолтыг өөрчлөх боломжгүй: дууссан, цуцлагдсан, эсвэл сурагч ангид суралцаж байна.',
+    assessment_required: 'Сурагч эхлээд түвшин тогтоох шалгалт өгөх ёстой.',
+    cannot_cancel: 'Зөвхөн нээлттэй хүсэлтийг цуцлах боломжтой.',
+    class_full: 'Ангид сул суудал алга.',
+    class_not_open: 'Анги бүртгэл авахгүй байна.',
+    course_conflict: 'Энэ түвшний код эсвэл Bitrix ID аль хэдийн байна.',
+    course_in_use: 'Архивлахаас өмнө энэ түвшний нээлттэй ангиудыг хаана уу.',
+    course_inactive: 'Энэ түвшин идэвхгүй байна.',
+    cross_course_transfer: 'Зөвхөн ижил түвшний ангиуд хооронд шилжүүлнэ.',
+    enrollment_not_active: 'Зөвхөн идэвхтэй сурагчид энэ үйлдлийг хийнэ.',
+    invalid_transition: 'Бүртгэлийг энэ төлөв рүү шилжүүлэх боломжгүй.',
+    level_not_eligible: 'Сурагчийн одоогийн түвшин энэ ангийнхаас өөр байна.',
+    profile_required: 'Сурагч профайлаа бөглөөгүй байна.',
+    schedule_type_conflict: 'Энэ код эсвэл Bitrix ID аль хэдийн байна.',
+    seats_below_taken: 'Суудлын тоо ангид бүртгэлтэй сурагчдаас цөөн байж болохгүй.',
+    session_cancelled: 'Цуцлагдсан хичээлийн ирцийг бөглөх боломжгүй.',
+    session_has_attendance: 'Ирц бүртгэгдсэн хичээлийг устгахгүй, цуцлагдсан гэж тэмдэглэнэ үү.',
+    student_not_active: 'Сурагч сургалтаас гарсан байна.',
+  } as Record<string, string>,
 };
 
 type TrainingDict = typeof mn;
@@ -181,6 +212,7 @@ const en: TrainingDict = {
   title: 'Training centre',
   sub: 'Live class cohorts (sessions, attendance, chapter progress), course curriculum templates, and placement requests.',
   readOnly: 'You have read-only access and cannot save changes.',
+  notYourClass: "This is another teacher's class, so you can only view it. Its teacher and the managers make changes.",
   forbiddenTitle: 'No access to Training',
   forbiddenBody: 'This workspace is for Training (Сургалт) teachers, managers, and admins.',
   tabs: { classes: 'Classes', courses: 'Courses & Curriculum', assessments: 'Placement', schedules: 'Schedule types' },
@@ -241,6 +273,8 @@ const en: TrainingDict = {
   teacherNone: 'Unassigned',
   startsOn: 'Starts on',
   seats: 'Seat capacity',
+  seatsMin: (n: number) => `Enter at least ${n} seats.`,
+  cancelClassConfirm: (n: number) => `Cancelling the class closes ${n} enrollments: active students are withdrawn and pending requests are cancelled. Continue?`,
   status: 'Status',
   tabSessions: 'Sessions & Attendance',
   cancelledSessionAtt: 'This session is cancelled and cannot record attendance.',
@@ -338,6 +372,32 @@ const en: TrainingDict = {
   available: 'Available',
   bitrixOptionId: 'Bitrix option ID (optional)',
   noSchedules: 'No schedule types yet',
+  errors: {
+    forbidden: "You don't have permission for this. You can only change your own classes.",
+    not_found: 'Not found. Refresh the page and try again.',
+    active_enrollment_exists: 'The student already has an active or pending place in another class.',
+    already_enrolled: 'The student is already in this class.',
+    already_placed: "The student's level is already set by their class.",
+    assessment_already_open: 'The student already has an open placement request.',
+    assessment_closed: "This placement can't be changed: it is closed, or the student is already in a class.",
+    assessment_required: 'The student needs a placement assessment first.',
+    cannot_cancel: 'Only open requests can be cancelled.',
+    class_full: 'The class has no seats left.',
+    class_not_open: "The class isn't taking enrollments.",
+    course_conflict: 'That level code or Bitrix ID is already in use.',
+    course_in_use: 'Close the open classes of this level before archiving it.',
+    course_inactive: 'This level is inactive.',
+    cross_course_transfer: 'Students can only move between classes of the same level.',
+    enrollment_not_active: 'Only active students can do this.',
+    invalid_transition: "The enrollment can't move to that status.",
+    level_not_eligible: "The student's current level doesn't match this class.",
+    profile_required: "The student hasn't completed their profile.",
+    schedule_type_conflict: 'That code or Bitrix ID is already in use.',
+    seats_below_taken: "Seats can't be fewer than the students already in the class.",
+    session_cancelled: "A cancelled session can't take attendance.",
+    session_has_attendance: "A session with attendance can't be deleted; mark it cancelled instead.",
+    student_not_active: 'The student has left training.',
+  },
 };
 
 const ko: TrainingDict = {
@@ -346,6 +406,7 @@ const ko: TrainingDict = {
   navHint: '교육 센터: 반, 커리큘럼, 레벨 테스트, 출결',
   title: '교육 센터',
   readOnly: '읽기 전용 권한이므로 변경 사항을 저장할 수 없습니다.',
+  notYourClass: '다른 선생님의 반이므로 보기만 가능합니다. 담당 선생님과 매니저가 변경할 수 있습니다.',
   forbiddenTitle: '교육 센터 접근 권한 없음',
   tabs: { classes: '반 목록', courses: '코스 & 커리큘럼', assessments: '레벨 테스트', schedules: '수업 일정 유형' },
   tabSessions: '수업 및 출결',
@@ -369,7 +430,48 @@ const ko: TrainingDict = {
   changePlacement: '레벨 변경',
   cancelAssess: '취소',
   note: '메모',
+  seatsMin: (n) => `최소 ${n}석을 입력하세요.`,
+  cancelClassConfirm: (n) => `반을 취소하면 ${n}명의 등록이 종료됩니다. 수강 중인 학생은 중도 포기, 대기 중인 신청은 취소 처리됩니다. 계속할까요?`,
+  errors: {
+    forbidden: '이 작업을 할 권한이 없습니다. 본인 반만 변경할 수 있습니다.',
+    not_found: '찾을 수 없습니다. 페이지를 새로고침한 뒤 다시 시도하세요.',
+    active_enrollment_exists: '학생이 다른 반에 수강 중이거나 신청 대기 중입니다.',
+    already_enrolled: '학생이 이미 이 반에 등록되어 있습니다.',
+    already_placed: '학생의 레벨은 이미 반에서 정해졌습니다.',
+    assessment_already_open: '학생에게 진행 중인 레벨 테스트 신청이 있습니다.',
+    assessment_closed: '이 레벨 테스트는 변경할 수 없습니다. 종료되었거나 학생이 이미 반에 있습니다.',
+    assessment_required: '먼저 레벨 테스트를 받아야 합니다.',
+    cannot_cancel: '진행 중인 신청만 취소할 수 있습니다.',
+    class_full: '반에 남은 자리가 없습니다.',
+    class_not_open: '이 반은 등록을 받지 않습니다.',
+    course_conflict: '이미 사용 중인 레벨 코드 또는 Bitrix ID입니다.',
+    course_in_use: '보관하기 전에 이 레벨의 진행 중인 반을 종료하세요.',
+    course_inactive: '비활성화된 레벨입니다.',
+    cross_course_transfer: '같은 레벨의 반끼리만 이동할 수 있습니다.',
+    enrollment_not_active: '수강 중인 학생만 가능합니다.',
+    invalid_transition: '등록을 그 상태로 바꿀 수 없습니다.',
+    level_not_eligible: '학생의 현재 레벨이 이 반과 다릅니다.',
+    profile_required: '학생이 프로필을 완성하지 않았습니다.',
+    schedule_type_conflict: '이미 사용 중인 코드 또는 Bitrix ID입니다.',
+    seats_below_taken: '정원은 이미 등록된 학생 수보다 적을 수 없습니다.',
+    session_cancelled: '취소된 수업은 출결을 기록할 수 없습니다.',
+    session_has_attendance: '출결이 있는 수업은 삭제할 수 없습니다. 취소로 표시하세요.',
+    student_not_active: '학생이 교육을 그만두었습니다.',
+  },
 };
+
+export const TRAINING_DICTS: Record<'mn' | 'en' | 'ko', TrainingDict> = { mn, en, ko };
+
+/** Words for a failed training request: the server's error code in the staff's language, else its own message. */
+export function trainingErrorText(dict: TrainingDict, e: unknown): string {
+  if (e instanceof ApiError) return dict.errors[e.code] || (e.status === 403 ? dict.errors.forbidden : e.message);
+  return e instanceof Error ? e.message : String(e);
+}
+
+export function useTrainingError(): (e: unknown) => string {
+  const tr = useTrainingT();
+  return (e) => trainingErrorText(tr, e);
+}
 
 export function useTrainingT(): TrainingDict {
   const { lang } = useT();

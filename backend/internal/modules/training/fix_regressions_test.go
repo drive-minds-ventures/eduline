@@ -227,3 +227,52 @@ func TestPlacementAndEnrollmentGuards(t *testing.T) {
 		}
 	})
 }
+
+// TestClassDetailCanOperate checks that the class detail tells the dashboard whether to show its change buttons,
+// matching what the operate routes allow.
+func TestClassDetailCanOperate(t *testing.T) {
+	e := openTestEnv(t)
+
+	adminID, adminEmail := e.seedStaff(t, "admin")
+	teacherID, teacherAcc := e.seedTeacher(t, "Own Teacher")
+	_, otherTeacherAcc := e.seedTeacher(t, "Other Teacher")
+	mgrID, mgrEmail := e.seedTeamStaff(t, "consultant", "manager", []string{"surgalt"})
+	accID, accEmail := e.seedTeamStaff(t, "consultant", "accountant", []string{"surgalt"})
+	viewerID, viewerEmail := e.seedTeamStaff(t, "viewer", "staff", []string{"surgalt"})
+
+	course, _ := e.seedCourseWithSteps(t, "OP-"+time.Now().Format("150405.000"), "Operate", []string{"Ch 1"})
+	cls := e.seedClass(t, course, teacherID, "Operate A", "open", 5)
+
+	cases := []struct {
+		name string
+		tok  string
+		want bool
+	}{
+		{"admin", e.token(t, adminID, adminEmail), true},
+		{"surgalt manager", e.token(t, mgrID, mgrEmail), true},
+		{"the class's teacher", e.token(t, teacherAcc, "own@test.local"), true},
+		{"another teacher", e.token(t, otherTeacherAcc, "other@test.local"), false},
+		{"surgalt accountant", e.token(t, accID, accEmail), false},
+		{"viewer", e.token(t, viewerID, viewerEmail), false},
+	}
+	for _, c := range cases {
+		rec := e.do(t, http.MethodGet, "/admin/v1/training/classes/"+cls, c.tok, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: GET class: want 200, got %d (%s)", c.name, rec.Code, rec.Body.String())
+		}
+		got := mustDecodeJSON[struct {
+			CanOperate bool `json:"canOperate"`
+		}](t, rec.Body.Bytes())
+		if got.CanOperate != c.want {
+			t.Fatalf("%s: canOperate = %v, want %v", c.name, got.CanOperate, c.want)
+		}
+		// Whatever the flag says, the operate routes agree.
+		start := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Minute)
+		patch := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls+"/sessions", c.tok, map[string]any{
+			"title": "Check " + c.name, "startsAt": start, "endsAt": start.Add(time.Hour),
+		})
+		if allowed := patch.Code == http.StatusCreated; allowed != c.want {
+			t.Fatalf("%s: create session answered %d, but canOperate = %v", c.name, patch.Code, c.want)
+		}
+	}
+}

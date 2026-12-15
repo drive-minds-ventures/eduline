@@ -7,7 +7,7 @@ import {
 import { api } from '../api';
 import { useAppT } from '../appText';
 import { useT } from '../i18n';
-import { useTrainingT } from '../trainingText';
+import { useTrainingError, useTrainingT } from '../trainingText';
 import { Badge, Callout, EmptyState, Modal, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { ClassModal, ClassRow } from './TrainingClasses';
@@ -191,6 +191,7 @@ function CurriculumEditorModal({ detail, onClose }: { detail: TrainingDetail; on
   const a = useAppT();
   const tr = useTrainingT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
   const [rows, setRows] = useState<{ key: string; title: string; description: string }[]>(() =>
     detail.steps.map((s) => ({ key: s.id, title: s.title, description: s.description })),
@@ -224,7 +225,7 @@ function CurriculumEditorModal({ detail, onClose }: { detail: TrainingDetail; on
       toast(tr.curriculumSaved(res.curriculumVersion));
       onClose();
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const handleSave = () => {
@@ -294,6 +295,7 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
   const a = useAppT();
   const tr = useTrainingT();
   const toast = useToast();
+  const errText = useTrainingError();
   const qc = useQueryClient();
   const [levelCode, setLevelCode] = useState(course?.levelCode || '');
   const [title, setTitle] = useState(course?.title || '');
@@ -331,7 +333,7 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
       toast(a.saved);
       onClose();
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const archive = useMutation({
@@ -345,7 +347,7 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
       toast(tr.archived);
       onClose();
     },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   const busy = save.isPending || archive.isPending;
