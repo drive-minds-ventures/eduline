@@ -2,6 +2,7 @@ package contracts_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,6 +27,7 @@ type state struct {
 			Heading    string   `json:"heading"`
 			Paragraphs []string `json:"paragraphs"`
 		} `json:"sections"`
+		DocumentURL string `json:"documentUrl"`
 	} `json:"contract"`
 	Signature *struct {
 		SignerName string `json:"signerName"`
@@ -120,28 +122,63 @@ func TestSignContract(t *testing.T) {
 // With Bitrix24 the contract opens at stage 4.1 (or later) of the student's own deal.
 func TestContractFollowsDealStage(t *testing.T) {
 	stage := "C9:UC_2V8BP4" // 3. БҮРТГЭХ БОЛОМЖТОЙ
-	fb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasSuffix(r.URL.Path, "/crm.deal.get.json") {
-			http.Error(w, `{"error":"not_found"}`, http.StatusNotFound)
-			return
+	// The deal's generated documents, as crm.documentgenerator.document.get returns them.
+	var docs []map[string]any
+	pdf := "%PDF-1.4 first version"
+	var fb *httptest.Server
+	fb = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ID any `json:"id"`
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"ID": "530", "CONTACT_ID": "7301", "STAGE_ID": stage, "CATEGORY_ID": "9"}})
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/crm.deal.get.json"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"ID": "530", "CONTACT_ID": "7301", "STAGE_ID": stage, "CATEGORY_ID": "9"}})
+		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.list.json"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"documents": docs}})
+		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.get.json"):
+			for _, d := range docs {
+				if fmt.Sprint(d["id"]) == fmt.Sprint(body.ID) {
+					_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"document": d}})
+					return
+				}
+			}
+			http.Error(w, `{"error":"not_found"}`, http.StatusNotFound)
+		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.getPdf/"):
+			w.Header().Set("Content-Type", "application/pdf")
+			_, _ = w.Write([]byte(pdf))
+		default:
+			http.Error(w, `{"error":"not_found"}`, http.StatusNotFound)
+		}
 	}))
 	t.Cleanup(fb.Close)
 	e := testutil.Open(t, func(c *config.Config) {
 		c.BitrixWebhookURL = fb.URL + "/rest/1/secret/"
 		c.BitrixCacheTTL = 0
 	})
+	doc := func(id, template, public, pdfURL string) map[string]any {
+		return map[string]any{"id": id, "templateId": template, "title": "Сөүл салбарын гэрээ " + id, "updateTime": "t1",
+			"publicUrl": public, "pdfUrlMachine": pdfURL}
+	}
+	pdfURL := fb.URL + "/rest/1/secret/crm.documentgenerator.document.getPdf/?token=x"
 
 	unlinked, _ := e.SeedStudent(t, "test", "unlinked")
 	if s := decode(t, e.Do(t, "GET", "/v1/contract", e.Token(t, unlinked), nil)); s.Status != "not_ready" || s.Contract != nil {
 		t.Fatalf("no deal: %+v", s)
 	}
 
-	// A seed-demo test account at step 5 has no deal but gets the contract.
-	e.Exec(t, `update app.students set demo_journey_step = 5 where account_id = $1`, unlinked)
-	if s := decode(t, e.Do(t, "GET", "/v1/contract", e.Token(t, unlinked), nil)); s.Status != "ready" {
-		t.Fatalf("demo step 5: want ready, got %s", s.Status)
+	// A seed-demo test account at step 5 has no deal but gets the app's own draft.
+	e.Exec(t, `update app.students set demo_journey_step = 5, apply_from = 'kr' where account_id = $1`, unlinked)
+	s := decode(t, e.Do(t, "GET", "/v1/contract", e.Token(t, unlinked), nil))
+	if s.Status != "ready" || s.Contract.Version != contracts.TemplateVersion {
+		t.Fatalf("demo step 5: want the draft, got %+v", s)
+	}
+	for _, sec := range s.Contract.Sections {
+		for _, p := range sec.Paragraphs {
+			if strings.Contains(p, "D-2") {
+				t.Fatalf("applying from Korea: no visa wording, got %q", p)
+			}
+		}
 	}
 
 	student, _ := e.SeedStudent(t, "test", "contract")
@@ -156,16 +193,60 @@ func TestContractFollowsDealStage(t *testing.T) {
 		t.Fatalf("sign before 4.1: want 422, got %d %s", res.Code, res.Body)
 	}
 
+	// At 4.1 the contract is the one Bitrix24 generates: nothing to sign until the robot has made it.
 	stage = "C9:EXECUTING" // 4.1. ГЭРЭЭ БАЙГУУЛАХ ШАТ
-	s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
-	if s.Status != "ready" {
-		t.Fatalf("stage 4.1: want ready, got %s", s.Status)
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Status != "not_ready" {
+		t.Fatalf("4.1 without a document: want not_ready, got %s", s.Status)
 	}
-	for _, sec := range s.Contract.Sections {
-		for _, p := range sec.Paragraphs {
-			if strings.Contains(p, "D-2") {
-				t.Fatalf("applying from Korea: no visa wording, got %q", p)
-			}
-		}
+	// An invoice (template 63) isn't the contract.
+	docs = []map[string]any{doc("70", "63", fb.URL+"/~inv", pdfURL)}
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Status != "not_ready" {
+		t.Fatalf("4.1, only an invoice: want not_ready, got %s", s.Status)
 	}
+	// A PDF link off the portal is never followed.
+	docs = []map[string]any{doc("75", "53", fb.URL+"/~abc12", "https://example.com/x.pdf")}
+	if res := e.Do(t, "GET", "/v1/contract", tok, nil); res.Code != http.StatusBadGateway {
+		t.Fatalf("foreign PDF link: want 502, got %d %s", res.Code, res.Body)
+	}
+
+	// Two generated contracts: the newer one counts, shared in Bitrix24 or not (C5 and C7 contracts aren't).
+	docs = []map[string]any{doc("76", "53", fb.URL+"/~old", pdfURL), doc("77", "53", "", pdfURL)}
+	s = decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
+	if s.Status != "ready" || s.Contract.Version != "bitrix-77" || !strings.HasPrefix(s.Contract.DocumentURL, "/v1/contract/document/") ||
+		s.Contract.Title != "Сөүл салбарын гэрээ 77" || len(s.Contract.Sections) != 0 || s.Contract.Draft {
+		t.Fatalf("4.1 with a shared contract: want document 77, got %+v", s.Contract)
+	}
+	first := s.Contract.Hash
+	link := s.Contract.DocumentURL
+
+	// The link opens the PDF without a token (the in-app browser can't send one); a tampered one opens nothing.
+	if res := e.Do(t, "GET", link, "", nil); res.Code != http.StatusOK || res.Body.String() != pdf ||
+		res.Header().Get("Content-Type") != "application/pdf" {
+		t.Fatalf("document link: want the PDF, got %d %q", res.Code, res.Header().Get("Content-Type"))
+	}
+	if res := e.Do(t, "GET", link[:len(link)-2]+"xx", "", nil); res.Code != http.StatusNotFound {
+		t.Fatalf("tampered link: want 404, got %d", res.Code)
+	}
+
+	// Staff regenerate the PDF: the copy the student read is no longer the one on offer.
+	pdf = "%PDF-1.4 second version"
+	docs[1]["updateTime"] = "t2"
+	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", first)); res.Code != http.StatusConflict {
+		t.Fatalf("sign a replaced PDF: want 409, got %d %s", res.Code, res.Body)
+	}
+	if res := e.Do(t, "GET", link, "", nil); res.Code != http.StatusGone {
+		t.Fatalf("link to a replaced PDF: want 410, got %d", res.Code)
+	}
+	s = decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
+	if s.Contract.Hash == first {
+		t.Fatal("after a refused sign the screen still offers the old PDF")
+	}
+	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", s.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("sign: want 200, got %d %s", res.Code, res.Body)
+	}
+	s = decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
+	if s.Status != "signed" || s.Contract.DocumentURL == "" || s.Contract.Version != "bitrix-77" {
+		t.Fatalf("after signing: want the signed Bitrix24 copy, got %+v", s)
+	}
+	e.Exec(t, `delete from app.student_contracts where student_id = $1`, student)
 }

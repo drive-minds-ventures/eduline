@@ -86,6 +86,15 @@ func New(o Options) *Client {
 
 func (c *Client) Configured() bool { return c != nil && c.base != "/" }
 
+// PortalURL is the portal's address without the webhook path, e.g. "https://eduline.bitrix24.com". Links read
+// from CRM fields are only followed when they point here.
+func (c *Client) PortalURL() string {
+	if i := strings.Index(c.base, "/rest/"); i >= 0 {
+		return c.base[:i]
+	}
+	return strings.TrimRight(c.base, "/")
+}
+
 // WebhookUserID is the Bitrix24 user the inbound webhook acts as (…/rest/<userID>/<token>/). Records created
 // through the webhook get this user as "responsible", so it is never shown to students as a consultant.
 func (c *Client) WebhookUserID() string {

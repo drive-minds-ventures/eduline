@@ -3,11 +3,12 @@ import { FileSignature, ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { ContractBody } from '@/features/contract/ContractBody';
 import { formatDate, useContractOnFocus } from '@/features/contract/contract';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
-import { Button, Card, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text } from '@/ui';
+import { Button, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text } from '@/ui';
 
 /**
  * Гэрээ — journey step 5 (Bitrix24 stage 4.1 ГЭРЭЭ). The student reads the contract, agrees, then signs on
@@ -17,6 +18,7 @@ export default function ContractScreen() {
   const user = useSession((s) => s.user);
   const { data, error, refresh, refreshing } = useContractOnFocus(user);
   const [agreed, setAgreed] = useState(false);
+  const [opened, setOpened] = useState(false);
   if (!user) return null;
 
   const back = () => goBack('/journey');
@@ -76,9 +78,9 @@ export default function ContractScreen() {
               label="Гэрээний нөхцөлтэй бүрэн танилцсан бөгөөд зөвшөөрч байна."
             />
             <Button
-              label="Гарын үсэг зурах"
+              label={contract?.documentUrl && !opened ? 'Эхлээд гэрээгээ нээж уншина уу' : 'Гарын үсэг зурах'}
               iconLeft={FileSignature}
-              disabled={!agreed}
+              disabled={!agreed || (!!contract?.documentUrl && !opened)}
               onPress={() => router.push('/contract/sign')}
             />
           </View>
@@ -120,32 +122,11 @@ export default function ContractScreen() {
         )
       )}
 
-      <Card padding={18} style={{ gap: 14 }}>
-        <View style={styles.titleRow}>
-          <Text variant="h3" style={{ flex: 1 }}>
-            {contract.title}
-          </Text>
-          {contract.draft && <Tag label="Төсөл" tone="warning" size="sm" />}
-        </View>
-        {contract.sections.map((s) => (
-          <View key={s.heading} style={{ gap: 6 }}>
-            <Text variant="bodyBold">{s.heading}</Text>
-            {s.paragraphs.map((p, i) => (
-              <Text key={i} variant="body" color="text">
-                {p}
-              </Text>
-            ))}
-          </View>
-        ))}
-        <Text variant="small" color="textMuted">
-          Хувилбар {contract.version}
-        </Text>
-      </Card>
+      <ContractBody contract={contract} onOpen={() => setOpened(true)} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
 });

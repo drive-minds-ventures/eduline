@@ -3,6 +3,7 @@ import { FileSignature, ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { ContractBody } from '@/features/contract/ContractBody';
 import { formatDate } from '@/features/contract/contract';
 import { relationLabel } from '@/features/guardian/api';
 import { childName } from '@/features/guardian/components';
@@ -11,7 +12,7 @@ import { useReloadOnFocus } from '@/lib/useGet';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
-import { Button, Card, Checkbox, InfoBanner, Screen, ScreenHeader, Tag, Text } from '@/ui';
+import { Button, Checkbox, InfoBanner, Screen, ScreenHeader, Text } from '@/ui';
 
 /**
  * The child's contract, for the parent (no artboard; built like the child's /contract). The parent reads the
@@ -22,6 +23,7 @@ export default function GuardianContractScreen() {
   const child = useSession((s) => s.guardian?.children.find((c) => c.studentId === id));
   const { data, error, loading, refreshing, reload } = useChildContract(id);
   const [agreed, setAgreed] = useState(false);
+  const [opened, setOpened] = useState(false);
   useReloadOnFocus(reload);
 
   const header = (
@@ -65,9 +67,9 @@ export default function GuardianContractScreen() {
               label="Гэрээний нөхцөлтэй бүрэн танилцсан бөгөөд хүүхдийнхээ өмнөөс хамт зөвшөөрч байна."
             />
             <Button
-              label="Гарын үсэг зурах"
+              label={contract?.documentUrl && !opened ? 'Эхлээд гэрээгээ нээж уншина уу' : 'Гарын үсэг зурах'}
               iconLeft={FileSignature}
-              disabled={!agreed}
+              disabled={!agreed || (!!contract?.documentUrl && !opened)}
               onPress={() => router.push({ pathname: '/guardian/contract/sign', params: { id, version: contract?.version ?? '', hash: contract?.hash ?? '' } })}
             />
           </View>
@@ -110,27 +112,7 @@ export default function GuardianContractScreen() {
             </Text>
           ) : null}
 
-          <Card padding={18} style={{ gap: 14 }}>
-            <View style={styles.titleRow}>
-              <Text variant="h3" style={{ flex: 1 }}>
-                {contract.title}
-              </Text>
-              {contract.draft && <Tag label="Төсөл" tone="warning" size="sm" />}
-            </View>
-            {contract.sections.map((s) => (
-              <View key={s.heading} style={{ gap: 6 }}>
-                <Text variant="bodyBold">{s.heading}</Text>
-                {s.paragraphs.map((p, i) => (
-                  <Text key={i} variant="body" color="text">
-                    {p}
-                  </Text>
-                ))}
-              </View>
-            ))}
-            <Text variant="small" color="textMuted">
-              Хувилбар {contract.version}
-            </Text>
-          </Card>
+          <ContractBody contract={contract} onOpen={() => setOpened(true)} />
         </>
       )}
     </Screen>
@@ -139,5 +121,4 @@ export default function GuardianContractScreen() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
 });

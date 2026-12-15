@@ -3185,6 +3185,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/contract/document/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The contract PDF behind a Contract's documentUrl (no bearer token: the signed, hour-long token is the key) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The PDF */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/pdf": string;
+                    };
+                };
+                /** @description The signed copy kept in storage */
+                302: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description contract_changed: staff regenerated the contract; open it again from the app */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bitrix24 unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/uploads": {
         parameters: {
             query?: never;
@@ -11272,14 +11338,17 @@ export interface components {
             paragraphs: string[];
         };
         Contract: {
-            /** @description Template version, e.g. draft-2026-12 */
+            /** @description The app's own template version (e.g. draft-2026-12), or bitrix-<document id> for the contract Bitrix24 generated */
             version: string;
             /** @description Not the approved text yet: the app shows a "Төсөл" tag */
             draft: boolean;
-            /** @description SHA-256 of the text; send it back when signing */
+            /** @description SHA-256 of the text, or of the PDF for a Bitrix24 contract; send it back when signing */
             hash: string;
             title: string;
+            /** @description Empty for a Bitrix24 contract */
             sections: components["schemas"]["ContractSection"][];
+            /** @description Set for the contract Bitrix24 generated for the deal: a path on this API (/v1/contract/document/{token}) that serves its PDF for an hour without a bearer token, for the in-app browser. The contract is that PDF, not sections */
+            documentUrl?: string;
         };
         ContractState: {
             /**
