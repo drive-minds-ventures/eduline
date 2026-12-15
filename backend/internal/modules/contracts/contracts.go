@@ -28,6 +28,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
 // contractStages: the deal stages where the contract is out (4.1 ГЭРЭЭ) or already behind (4.2 fee, WON).
@@ -86,6 +87,9 @@ type stateOut struct {
 	Signature        *signatureOut `json:"signature"`
 	// GuardianSignature: a parent's co-signature on the signed copy (guardian.go), if any.
 	GuardianSignature *guardianSignatureOut `json:"guardianSignature"`
+	// SignedDocumentURL: the signed copy as one PDF (the contract, a signature page, an audit page), once built
+	// (final.go). Like documentUrl, a path on this API that works for an hour.
+	SignedDocumentURL string `json:"signedDocumentUrl,omitempty"`
 }
 
 type student struct {
@@ -156,6 +160,7 @@ type signed struct {
 	Sections                                       []Section
 	SignedAt                                       time.Time
 	PDFKey                                         string // the signed PDF in storage, if kept
+	SignedKey                                      string // the signed copy with signature and audit pages, once built
 }
 
 func isBitrix(version string) bool { return strings.HasPrefix(version, "bitrix-") }
@@ -172,12 +177,15 @@ func (m *Module) signedOut(studentID string, s *signed) *contractOut {
 func (m *Module) live(ctx context.Context, studentID string) (*signed, error) {
 	var s signed
 	var body []byte
-	var pdfKey *string
-	err := m.d.DB.QueryRow(ctx, `select template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key
+	var pdfKey, signedKey *string
+	err := m.d.DB.QueryRow(ctx, `select template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key, signed_pdf_key
 		from app.student_contracts where student_id = $1 and voided_at is null`, studentID).
-		Scan(&s.Version, &s.Title, &body, &s.Hash, &s.SignerName, &s.SignatureSVG, &s.SignedAt, &pdfKey)
+		Scan(&s.Version, &s.Title, &body, &s.Hash, &s.SignerName, &s.SignatureSVG, &s.SignedAt, &pdfKey, &signedKey)
 	if pdfKey != nil {
 		s.PDFKey = *pdfKey
+	}
+	if signedKey != nil {
+		s.SignedKey = *signedKey
 	}
 	if db.IsNoRows(err) {
 		return nil, nil
@@ -214,6 +222,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 		out.Status = "signed"
 		out.Contract = m.signedOut(p.AccountID, done)
 		out.Signature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
+		out.SignedDocumentURL = m.signedLink(p.AccountID, done)
 		if id, err := m.liveID(r.Context(), p.AccountID); err != nil {
 			return err
 		} else if out.GuardianSignature, err = m.guardianSignature(r.Context(), id); err != nil {
@@ -330,7 +339,10 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 			Scan(&id, &signedAt); err != nil {
 			return err
 		}
-		return audit.Log(r.Context(), tx, p.AccountID, "contract.sign", id, map[string]any{"version": offer.Version, "hash": offer.Hash})
+		if err := audit.Log(r.Context(), tx, p.AccountID, "contract.sign", id, map[string]any{"version": offer.Version, "hash": offer.Hash}); err != nil {
+			return err
+		}
+		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: id})
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -380,8 +392,9 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 	}
 	return httpx.OK(w, map[string]any{
 		"version": done.Version, "draft": isDraft(done.Version), "hash": done.Hash, "title": done.Title, "sections": done.Sections,
-		"documentUrl": m.signedOut(chi.URLParam(r, "id"), done).DocumentURL,
-		"signerName":  done.SignerName, "signedAt": done.SignedAt, "signatureSvg": done.SignatureSVG,
+		"documentUrl":       m.signedOut(chi.URLParam(r, "id"), done).DocumentURL,
+		"signedDocumentUrl": m.signedLink(chi.URLParam(r, "id"), done),
+		"signerName":        done.SignerName, "signedAt": done.SignedAt, "signatureSvg": done.SignatureSVG,
 		"guardianSignature": guardian,
 	})
 }

@@ -25,6 +25,8 @@ type docClaims struct {
 	Student string `json:"s"`
 	Hash    string `json:"h"`
 	Exp     int64  `json:"e"`
+	// Kind: "" the contract as read · "signed" the signed copy with signature and audit pages (final.go).
+	Kind string `json:"k,omitempty"`
 }
 
 func (m *Module) docKey() []byte {
@@ -40,7 +42,20 @@ func (m *Module) mac(b []byte) []byte {
 
 // docLink is the path (on this API) that serves the PDF with this hash from this student's contract.
 func (m *Module) docLink(studentID, hash string) string {
-	b, _ := json.Marshal(docClaims{Student: studentID, Hash: hash, Exp: m.now().Add(docLinkTTL).Unix()})
+	return m.link(docClaims{Student: studentID, Hash: hash})
+}
+
+// signedLink is the path that serves the signed copy of this contract; "" until it is built.
+func (m *Module) signedLink(studentID string, s *signed) string {
+	if s.SignedKey == "" {
+		return ""
+	}
+	return m.link(docClaims{Student: studentID, Hash: s.Hash, Kind: "signed"})
+}
+
+func (m *Module) link(c docClaims) string {
+	c.Exp = m.now().Add(docLinkTTL).Unix()
+	b, _ := json.Marshal(c)
 	enc := base64.RawURLEncoding
 	return "/v1/contract/document/" + enc.EncodeToString(b) + "." + enc.EncodeToString(m.mac(b))
 }
@@ -76,6 +91,21 @@ func (m *Module) serveDocument(w http.ResponseWriter, r *http.Request) error {
 		return httpx.ErrNotFound
 	}
 	ctx := r.Context()
+	if c.Kind == "signed" {
+		done, err := m.live(ctx, c.Student)
+		if err != nil {
+			return err
+		}
+		if done == nil || done.Hash != c.Hash || done.SignedKey == "" {
+			return httpx.ErrNotFound
+		}
+		url, err := m.d.Storage.PresignGet(ctx, done.SignedKey, 5*time.Minute)
+		if err != nil {
+			return err
+		}
+		http.Redirect(w, r, url, http.StatusFound)
+		return nil
+	}
 	if done, err := m.live(ctx, c.Student); err != nil {
 		return err
 	} else if done != nil && done.Hash == c.Hash && done.PDFKey != "" {
