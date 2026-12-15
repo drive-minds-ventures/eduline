@@ -7,7 +7,8 @@ import { create } from 'zustand';
 
 import type { Notification, NotificationData, NotificationPage } from '@eduline/api';
 
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { hasSession } from '@/lib/auth';
 
 export type { Notification };
 
@@ -154,6 +155,9 @@ Notifications.setNotificationHandler({
 let pushToken: string | null = null;
 let registering: Promise<void> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retries = 0;
+/** After this many failures in a row, wait for the app to come back to the front instead of trying every minute. */
+const MAX_RETRIES = 5;
 
 /** Push is turned off for this app in the phone's settings: the inbox says so and links to Settings. */
 export const usePushOff = create<{ off: boolean }>(() => ({ off: false }));
@@ -195,13 +199,26 @@ async function register(): Promise<void> {
     const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     await api('/v1/devices', { method: 'PUT', body: { token, platform: Platform.OS === 'android' ? 'android' : 'ios' } });
     pushToken = token;
+    retries = 0;
   } catch (e) {
     console.warn('[push] register failed', e instanceof Error ? e.message : e);
-    retryTimer = setTimeout(() => {
+    // A refusal from the API (signed out, bad token) won't fix itself in a minute; network and server errors may.
+    const refused = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+    if (refused || ++retries > MAX_RETRIES) return;
+    retryTimer = setTimeout(async () => {
       retryTimer = null;
-      registerForPush();
+      if (await hasSession()) registerForPush();
     }, 60_000);
   }
+}
+
+/** The session ended without a sign-out (expired or revoked): stop retrying and forget this phone's token. */
+export function stopPush(): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  retries = 0;
+  pushToken = null;
+  usePushOff.setState({ off: false });
 }
 
 /** Before signing out: this phone stops getting the account's pushes. Needs the session still valid. */
@@ -209,6 +226,7 @@ export async function unregisterPush(): Promise<void> {
   await registering; // one still running would otherwise register this phone after sign-out (it never throws)
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
+  retries = 0;
   const token = pushToken;
   pushToken = null;
   usePushOff.setState({ off: false });

@@ -8,6 +8,7 @@ package notifications
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -131,13 +132,18 @@ func (m *Module) sendJob(ctx context.Context, payload json.RawMessage) error {
 			rj.Tickets = append(rj.Tickets, ticket{Token: r.Token, ID: r.TicketID})
 		}
 	}
+	// The push has gone out: from here on a failure is logged, never returned. Returning it would make the queue
+	// run this job again and send every phone the same push a second time.
 	if err := m.setPushStatus(ctx, rj); err != nil {
-		return err
+		slog.Error("push: record status", "notification", j.NotificationID, "err", err)
 	}
 	if len(rj.Tickets) == 0 {
 		return nil
 	}
-	return m.d.Jobs.EnqueueAt(ctx, jobs.KindPushReceipts, rj, time.Now().Add(receiptDelay(0)))
+	if err := m.d.Jobs.EnqueueAt(ctx, jobs.KindPushReceipts, rj, time.Now().Add(receiptDelay(0))); err != nil {
+		slog.Error("push: queue receipt check", "notification", j.NotificationID, "err", err)
+	}
+	return nil
 }
 
 /* ───────────── Push receipts ───────────── */

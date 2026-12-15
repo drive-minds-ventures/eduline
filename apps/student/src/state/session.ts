@@ -5,6 +5,7 @@ import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/dat
 import { clearUniversityRetryWait } from '@/data/universityData';
 import { useSchoolChoices } from '@/features/schoolChoices/store';
 import { deleteAccount, loadCurrentAccount, registerStudent, signIn, signOutStudent, type Guardian } from '@/features/account';
+import { stopPush } from '@/features/notifications/notifications';
 import { onSignedOut } from '@/lib/auth';
 
 import { useSaved } from './saved';
@@ -87,6 +88,7 @@ export const useSession = create<SessionState>((set, get) => ({
     initStarted = true;
     onSignedOut(() => {
       // The refresh token expired or was revoked (password reset, sign-out elsewhere, account deleted).
+      stopPush();
       if (get().user || get().guardian) {
         resetUserScopedState();
         set({ user: null, guardian: null });
