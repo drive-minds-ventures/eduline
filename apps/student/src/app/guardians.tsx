@@ -91,7 +91,7 @@ export default function StudentGuardiansScreen() {
   };
 
   const handleShareCode = async (code: string) => {
-    const message = `Eduline эцэг эхийн урилгын код: ${code}. Аппын нэвтрэх хэсгээс "Эцэг эхийн урилгын кодоор нэгдэх" товчоор холбогдоно уу.`;
+    const message = `Eduline эцэг эхийн урилгын код: ${code}. Аппын нэвтрэх хэсгийн "Эцэг эх үү? Урилгын кодоор нэгдэх" холбоосоор орж холбогдоно уу.`;
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard
         .writeText(code)

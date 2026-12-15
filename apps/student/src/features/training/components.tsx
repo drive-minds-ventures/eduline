@@ -28,7 +28,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { colors, palette, radius, screen } from '@/theme';
 import { Button, Card, FactTile, Icon, NumberBadge, ProgressBar, Tag, Text, type TagTone } from '@/ui';
 
-import { type AttendanceStatusFilter, formatDateTime, formatSessionDate, formatSessionTimeRange, localTimezoneLabel } from './api';
+import { type AttendanceStatusFilter, formatDateTime, formatSessionDate, formatSessionTimeRange, timeZoneNote } from './api';
 
 export const ATTENDANCE_FILTERS: { value: AttendanceStatusFilter; label: string }[] = [
   { value: '', label: 'Бүгд' },
@@ -150,7 +150,8 @@ export function AssessmentStatusCard({
         <View style={styles.metaRow}>
           <Icon icon={Clock} size={15} color="textMuted" />
           <Text variant="caption" color="text">
-            Товлогдсон цаг: {formatDateTime(assessment.scheduledAt)} ({localTimezoneLabel()})
+            Товлогдсон цаг: {formatDateTime(assessment.scheduledAt)}
+            {timeZoneNote(assessment.scheduledAt) ? ` (${timeZoneNote(assessment.scheduledAt)})` : ''}
           </Text>
         </View>
       )}
@@ -413,7 +414,8 @@ export function SessionCard({ session }: { session: UpcomingSession }) {
         <View style={styles.metaRow}>
           <Icon icon={Clock} size={15} color="textMuted" />
           <Text variant="caption" color="text">
-            {formatSessionTimeRange(session.startsAt, session.endsAt)} ({localTimezoneLabel()})
+            {formatSessionTimeRange(session.startsAt, session.endsAt)}
+            {timeZoneNote(session.startsAt) ? ` (${timeZoneNote(session.startsAt)})` : ''}
           </Text>
         </View>
         <View style={styles.metaRow}>

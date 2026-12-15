@@ -181,38 +181,4 @@ export function cancelClassEnrollment(classId: string): Promise<void> {
   return api<void>(`/v1/training/classes/${classId}/enroll`, { method: 'DELETE' });
 }
 
-/* ───────────── Local timezone formatting (UTC -> device timezone) ───────────── */
-
-export function formatSessionDate(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', weekday: 'short' }).format(d);
-}
-
-export function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d);
-}
-
-export function formatSessionTimeRange(startsAt: string, endsAt: string): string {
-  const s = new Date(startsAt);
-  const e = new Date(endsAt);
-  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return '';
-  const fmt = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
-  return `${fmt.format(s)}–${fmt.format(e)}`;
-}
-
-export function localTimezoneLabel(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local';
-  } catch {
-    return 'Local';
-  }
-}
+export { formatDateTime, formatSessionDate, formatSessionTimeRange, timeZoneNote } from './logic';

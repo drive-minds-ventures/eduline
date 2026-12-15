@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  formatDateTime,
+  formatSessionDate,
+  formatSessionTimeRange,
   hasTrainingRecords,
   mapGuardianErrorCode,
   mapTrainingErrorCode,
@@ -95,4 +98,17 @@ test('trainingSummaryLine enforces precedence: active > graduated > eligible > o
     latestAssessment: { id: 'a3', status: 'cancelled', format: 'online' },
   });
   assert.equal(trainingSummaryLine(cancelledAssessment), 'Сургалтын бүртгэл хүлээгдэж байна');
+});
+
+test('training dates read in Mongolian, in the phone time', () => {
+  const iso = new Date(2026, 11, 17, 18, 30).toISOString(); // Thursday 17 Dec, 18:30 device time
+  assert.equal(formatSessionDate(iso), '12-р сарын 17, Пү');
+  assert.equal(formatDateTime(iso), '12-р сарын 17, 18:30');
+  assert.equal(formatSessionTimeRange(iso, new Date(2026, 11, 17, 20, 5).toISOString()), '18:30–20:05');
+  assert.equal(formatSessionDate('not a date'), 'not a date');
+});
+
+test('mapTrainingErrorCode words the new server codes', () => {
+  assert.match(mapTrainingErrorCode('course_inactive'), /түвшний сургалт/);
+  assert.match(mapTrainingErrorCode('already_placed'), /түвшинг/);
 });

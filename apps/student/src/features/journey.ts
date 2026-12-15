@@ -55,7 +55,7 @@ export function choiceSummary(user: User) {
   if (c.kind === 'course') {
     const course = academyCourses.find((x) => x.id === c.courseId);
     const slot = course?.slots.find((s) => s.id === c.slotId);
-    return course && slot ? `${course.title} · ${slot.label} ${slot.time}` : null;
+    return course && slot ? `${course.title} · ${slot.label} ${slot.time}` : (c.label || null);
   }
   if (c.kind === 'school') {
     const school = languageSchools.find((x) => x.id === c.schoolId);

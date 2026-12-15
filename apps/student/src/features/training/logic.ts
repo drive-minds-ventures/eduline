@@ -31,6 +31,10 @@ export function mapTrainingErrorCode(code: string): string {
       return 'Энэ ангийн элсэлт хаагдсан байна.';
     case 'cannot_cancel':
       return 'Зөвхөн хүлээгдэж буй хүсэлтийг цуцлах боломжтой.';
+    case 'course_inactive':
+      return 'Энэ түвшний сургалт одоогоор явагдахгүй байна.';
+    case 'already_placed':
+      return 'Таны түвшинг ангийн тань шийдвэр тогтоосон тул дахин түвшин тогтоох шаардлагагүй.';
     case 'rate_limited':
       return 'Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу.';
     case 'forbidden':
@@ -105,4 +109,39 @@ export function trainingSummaryLine(t: TrainingMe): string {
     return 'Түвшин тогтоох шалгалтын шатанд';
   }
   return 'Сургалтын бүртгэл хүлээгдэж байна';
+}
+
+/* ───────────── Dates in Mongolian (device time) ───────────── */
+
+const WEEKDAYS = ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'];
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const hm = (d: Date) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+
+/** "12-р сарын 18, Пү". Written out, because a phone's Intl may not know Mongolian. */
+export function formatSessionDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.getMonth() + 1}-р сарын ${d.getDate()}, ${WEEKDAYS[d.getDay()]}`;
+}
+
+/** "12-р сарын 18, 18:30". */
+export function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${d.getMonth() + 1}-р сарын ${d.getDate()}, ${hm(d)}`;
+}
+
+/** "18:30–20:30". */
+export function formatSessionTimeRange(startsAt: string, endsAt: string): string {
+  const s = new Date(startsAt);
+  const e = new Date(endsAt);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return '';
+  return `${hm(s)}–${hm(e)}`;
+}
+
+/** Times show in the phone's own time. Say so only when that isn't Ulaanbaatar time (UTC+8), eg. a student in Korea. */
+export function timeZoneNote(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime()) || d.getTimezoneOffset() === -480) return '';
+  return 'таны утасны цагаар';
 }
