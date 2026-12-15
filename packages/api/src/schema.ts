@@ -9586,7 +9586,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Create a dynamic training course level (consultant, editor, admin) */
+        /** Create a dynamic training course level (admin, surgalt manager) */
         post: {
             parameters: {
                 query?: never;
@@ -9599,7 +9599,6 @@ export interface paths {
                     "application/json": {
                         levelCode?: string;
                         title: string;
-                        level?: number;
                         sortOrder?: number;
                         /** Format: uuid */
                         nextCourseId?: string;
@@ -9607,7 +9606,7 @@ export interface paths {
                         bitrixOptionId?: number;
                         description?: string;
                         /** @enum {string} */
-                        mode?: "offline" | "online" | "hybrid";
+                        mode?: "" | "offline" | "online" | "hybrid";
                         active?: boolean;
                         steps?: {
                             title: string;
@@ -9705,14 +9704,13 @@ export interface paths {
                     "application/json": {
                         levelCode?: string;
                         title?: string;
-                        level?: number;
                         sortOrder?: number;
                         nextCourseId?: string;
                         /** Format: int64 */
                         bitrixOptionId?: number;
                         description?: string;
                         /** @enum {string} */
-                        mode?: "offline" | "online" | "hybrid";
+                        mode?: "" | "offline" | "online" | "hybrid";
                         active?: boolean;
                         archived?: boolean;
                     };
@@ -9735,8 +9733,22 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description invalid input */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description course_conflict / course_in_use */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -10112,6 +10124,13 @@ export interface paths {
                         "application/json": components["schemas"]["TrainingClass"];
                     };
                 };
+                /** @description invalid input */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Course not found */
                 404: {
                     headers: {
@@ -10204,6 +10223,13 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["TrainingClass"];
                     };
+                };
+                /** @description invalid input */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
                 /** @description Class not found */
                 404: {
@@ -10558,6 +10584,13 @@ export interface paths {
                         "application/json": components["schemas"]["SessionAttendance"];
                     };
                 };
+                /** @description invalid or duplicate marks */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Session not found */
                 404: {
                     headers: {
@@ -10836,7 +10869,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         /** @enum {string} */
-                        status?: "active" | "paused" | "withdrawn" | "rejected" | "cancelled";
+                        status?: "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled";
                         /** @enum {string} */
                         examResult?: "passed" | "failed";
                         markPaid?: boolean;
@@ -10855,6 +10888,13 @@ export interface paths {
                         "application/json": components["schemas"]["TrainingEnrollmentItem"];
                     };
                 };
+                /** @description invalid input */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Enrollment not found */
                 404: {
                     headers: {
@@ -10862,7 +10902,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description enrollment_not_active */
+                /** @description invalid_transition / enrollment_not_active / class_full / active_enrollment_exists */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -10920,7 +10960,7 @@ export interface paths {
                             /** Format: uuid */
                             lastCompletedStepId: string | null;
                             /** @enum {string} */
-                            status: "not_started" | "in_progress";
+                            status: "not_started" | "in_progress" | "completed";
                         };
                     };
                 };
@@ -10947,96 +10987,6 @@ export interface paths {
                 };
             };
         };
-        trace?: never;
-    };
-    "/admin/v1/training/classes/{id}/attendance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Class attendance roster and per-student rate for a single day (Asia/Ulaanbaatar) */
-        get: {
-            parameters: {
-                query?: {
-                    date?: string;
-                };
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Attendance day */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AttendanceDay"];
-                    };
-                };
-                /** @description Class not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        /** Upsert attendance marks for a class day (creates/updates underlying class_sessions + attendance_records) */
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** Format: date */
-                        date: string;
-                        marks: {
-                            /** Format: uuid */
-                            accountId: string;
-                            /** @enum {string} */
-                            mark: "present" | "absent" | "late" | "excused";
-                            reason?: string | null;
-                        }[];
-                    };
-                };
-            };
-            responses: {
-                /** @description Updated attendance day */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["AttendanceDay"];
-                    };
-                };
-                /** @description Class not found */
-                404: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/admin/v1/training/assessments": {
@@ -12162,7 +12112,6 @@ export interface components {
             id: string;
             levelCode: string | null;
             title: string;
-            level: number | null;
             sortOrder: number;
             /** Format: uuid */
             nextCourseId: string | null;
@@ -12285,7 +12234,6 @@ export interface components {
             id: string;
             levelCode: string | null;
             title: string;
-            level: number | null;
             sortOrder: number;
             /** Format: uuid */
             nextCourseId: string | null;
@@ -12435,13 +12383,6 @@ export interface components {
             mark: "present" | "absent" | "late" | "excused" | null;
             reason: string | null;
             rate: number | null;
-        };
-        AttendanceDay: {
-            /** Format: uuid */
-            classId: string;
-            /** Format: date */
-            date: string;
-            items: components["schemas"]["AttendanceDayItem"][];
         };
         AttendanceRecord: {
             /** Format: uuid */

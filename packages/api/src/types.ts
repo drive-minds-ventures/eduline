@@ -67,7 +67,6 @@ export type AttendanceRecord = Schemas['AttendanceRecord'];
 export type TrainingAttendanceHistory = Schemas['TrainingAttendanceHistory'];
 export type TrainingEnrollmentItem = Schemas['TrainingEnrollmentItem'];
 export type AttendanceDayItem = Schemas['AttendanceDayItem'];
-export type AttendanceDay = Schemas['AttendanceDay'];
 
 /** The error body every endpoint uses. */
 export type ErrorBody = Schemas['Error'];
