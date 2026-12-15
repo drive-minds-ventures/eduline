@@ -100,7 +100,7 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID string
 	if contractID, err = m.liveID(ctx, studentID); err != nil {
 		return out, "", relation, true, err
 	}
-	out.Contract = &contractOut{Version: done.Version, Draft: isDraft(done.Version), Hash: done.Hash, Title: done.Title, Sections: done.Sections}
+	out.Contract = m.signedOut(studentID, done)
 	out.StudentSignature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
 	if out.GuardianSignature, err = m.guardianSignature(ctx, contractID); err != nil {
 		return out, contractID, relation, true, err

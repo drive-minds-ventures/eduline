@@ -38,8 +38,9 @@ var contractStages = map[string]bool{
 }
 
 type Module struct {
-	d   *deps.Deps
-	now func() time.Time
+	d    *deps.Deps
+	now  func() time.Time
+	docs docCache // Bitrix24 contract PDFs, bitrixdoc.go
 }
 
 func New(d *deps.Deps) *Module { return &Module{d: d, now: time.Now} }
@@ -66,6 +67,9 @@ type contractOut struct {
 	Hash     string    `json:"hash"`
 	Title    string    `json:"title"`
 	Sections []Section `json:"sections"`
+	// DocumentURL: the contract is the document Bitrix24 generated (a PDF behind this public page) and Sections
+	// is empty. The app opens it; Hash is the PDF's.
+	DocumentURL string `json:"documentUrl,omitempty"`
 }
 
 type signatureOut struct {
@@ -84,6 +88,7 @@ type stateOut struct {
 }
 
 type student struct {
+	id        string
 	party     Party
 	contactID *int64
 	dealID    *int64
@@ -91,7 +96,7 @@ type student struct {
 }
 
 func (m *Module) student(ctx context.Context, id string) (student, error) {
-	var s student
+	s := student{id: id}
 	var group *string
 	err := m.d.DB.QueryRow(ctx, `select first_name, last_name, birth_date, group_id, apply_from, bitrix_contact_id, bitrix_deal_id, demo_journey_step
 		from app.students where account_id = $1`, id).
@@ -107,41 +112,72 @@ func minor(birth *time.Time, now time.Time) bool {
 	return birth != nil && birth.AddDate(18, 0, 0).After(now)
 }
 
-// ready: the student's deal is at the contract stage or past it. Without Bitrix24 (local dev, tests) the
-// contract is always open, so the screen can be tried; so it is for a seed-demo test account at step 5
-// that has no deal (migration 00011).
-func (m *Module) ready(ctx context.Context, s student) (bool, error) {
+// offer: the contract the student can sign now, or nil while there is none. It exists once the student's deal is
+// at the contract stage or past it, and it is the PDF Bitrix24 generated for the deal (bitrixdoc.go). Without
+// Bitrix24 (local dev, tests), and for a seed-demo test account at step 5 that has no deal (migration 00011), it
+// is the app's own draft text (template.go), so the screen can be tried. fresh re-reads the PDF instead of
+// using the copy fetched in the last few minutes.
+func (m *Module) offer(ctx context.Context, s student, fresh bool) (*contractOut, *bitrixDoc, error) {
+	draft := func() (*contractOut, *bitrixDoc, error) {
+		doc := Render(s.party, m.now())
+		return &contractOut{Version: TemplateVersion, Draft: Draft, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}, nil, nil
+	}
 	if !m.d.Bitrix.Configured() {
-		return true, nil
+		return draft()
 	}
 	if s.dealID == nil && s.demoStep != nil && *s.demoStep >= 5 {
-		return true, nil
+		return draft()
 	}
 	if s.dealID == nil || s.contactID == nil {
-		return false, nil
+		return nil, nil, nil
 	}
 	var deal map[string]any
 	if err := m.d.Bitrix.Read(ctx, "crm.deal.get", map[string]any{"id": *s.dealID}, &deal); err != nil {
-		return false, err
+		return nil, nil, err
 	}
-	if fmt.Sprint(deal["CONTACT_ID"]) != strconv.FormatInt(*s.contactID, 10) {
-		return false, nil
+	if fmt.Sprint(deal["CONTACT_ID"]) != strconv.FormatInt(*s.contactID, 10) || !contractStages[fmt.Sprint(deal["STAGE_ID"])] {
+		return nil, nil, nil
 	}
-	return contractStages[fmt.Sprint(deal["STAGE_ID"])], nil
+	// At the contract stage, the contract is the one Bitrix24 generated; until the robot has made it there is
+	// nothing to sign. The student opens it through our own short-lived link (doclink.go).
+	doc, err := m.document(ctx, *s.dealID, fmt.Sprint(deal["CATEGORY_ID"]), fresh)
+	if err != nil {
+		return nil, nil, err
+	}
+	if doc == nil {
+		return nil, nil, nil
+	}
+	return &contractOut{Version: doc.version(), Hash: doc.Hash, Title: doc.Title, Sections: []Section{}, DocumentURL: m.docLink(s.id, doc.Hash)}, doc, nil
 }
 
 type signed struct {
 	Version, Title, SignerName, SignatureSVG, Hash string
 	Sections                                       []Section
 	SignedAt                                       time.Time
+	PDFKey                                         string // the signed PDF in storage, if kept
+}
+
+func isBitrix(version string) bool { return strings.HasPrefix(version, "bitrix-") }
+
+// signedOut is a signed copy as the app shows it; a Bitrix24 PDF gets a fresh link (doclink.go).
+func (m *Module) signedOut(studentID string, s *signed) *contractOut {
+	c := &contractOut{Version: s.Version, Draft: isDraft(s.Version), Hash: s.Hash, Title: s.Title, Sections: s.Sections}
+	if isBitrix(s.Version) {
+		c.DocumentURL = m.docLink(studentID, s.Hash)
+	}
+	return c
 }
 
 func (m *Module) live(ctx context.Context, studentID string) (*signed, error) {
 	var s signed
 	var body []byte
-	err := m.d.DB.QueryRow(ctx, `select template_version, title, body, body_sha256, signer_name, signature_svg, signed_at
+	var pdfKey *string
+	err := m.d.DB.QueryRow(ctx, `select template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key
 		from app.student_contracts where student_id = $1 and voided_at is null`, studentID).
-		Scan(&s.Version, &s.Title, &body, &s.Hash, &s.SignerName, &s.SignatureSVG, &s.SignedAt)
+		Scan(&s.Version, &s.Title, &body, &s.Hash, &s.SignerName, &s.SignatureSVG, &s.SignedAt, &pdfKey)
+	if pdfKey != nil {
+		s.PDFKey = *pdfKey
+	}
 	if db.IsNoRows(err) {
 		return nil, nil
 	}
@@ -175,7 +211,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	}
 	if done != nil {
 		out.Status = "signed"
-		out.Contract = &contractOut{Version: done.Version, Draft: isDraft(done.Version), Hash: done.Hash, Title: done.Title, Sections: done.Sections}
+		out.Contract = m.signedOut(p.AccountID, done)
 		out.Signature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
 		if id, err := m.liveID(r.Context(), p.AccountID); err != nil {
 			return err
@@ -185,15 +221,14 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 		return httpx.OK(w, out)
 	}
 
-	ok, err := m.ready(r.Context(), s)
+	offer, _, err := m.offer(r.Context(), s, false)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "contract: bitrix deal", "deal", s.dealID, "err", err)
 		return httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 	}
-	if ok {
-		doc := Render(s.party, now)
+	if offer != nil {
 		out.Status = "ready"
-		out.Contract = &contractOut{Version: TemplateVersion, Draft: Draft, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}
+		out.Contract = offer
 	}
 	return httpx.OK(w, out)
 }
@@ -264,27 +299,31 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	} else if done != nil {
 		return httpx.NewError(http.StatusConflict, "already_signed", "You have already signed this contract.")
 	}
-	ok, err := m.ready(r.Context(), s)
+	// What the student signs must be what they read: same version, same hash. The app's draft has the date and name
+	// in it, so one opened yesterday needs a reload; a Bitrix24 PDF is read again now, so a contract staff
+	// regenerated since needs reading again.
+	offer, doc, err := m.offer(r.Context(), s, true)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "contract: bitrix deal", "deal", s.dealID, "err", err)
 		return httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 	}
-	if !ok {
+	if offer == nil {
 		return httpx.NewError(http.StatusUnprocessableEntity, "not_ready", "Your contract isn't ready yet.")
 	}
-	// The text must be the one the student read: same version, same words (the date and name are in it, so a
-	// contract opened yesterday needs a reload).
-	doc := Render(s.party, m.now())
-	if in.Version != TemplateVersion || in.Hash != doc.Hash() {
+	if in.Version != offer.Version || in.Hash != offer.Hash {
 		return httpx.NewError(http.StatusConflict, "contract_changed", "The contract was updated. Read it again before signing.")
 	}
-	body, _ := json.Marshal(doc.Sections)
+	body, _ := json.Marshal(offer.Sections)
+	var docURL *string // the document's own public link in Bitrix24, if it has one, for staff
+	if doc != nil && doc.URL != "" {
+		docURL = &doc.URL
+	}
 	var id string
 	var signedAt time.Time
 	err = m.d.DB.QueryRow(r.Context(), `insert into app.student_contracts
-		(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, ip, user_agent, bitrix_deal_id)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id, signed_at`,
-		p.AccountID, TemplateVersion, doc.Title, body, doc.Hash(), in.SignerName, in.svg(), r.RemoteAddr, r.UserAgent(), s.dealID).
+		(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, ip, user_agent, bitrix_deal_id, document_url)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id, signed_at`,
+		p.AccountID, offer.Version, offer.Title, body, offer.Hash, in.SignerName, in.svg(), r.RemoteAddr, r.UserAgent(), s.dealID, docURL).
 		Scan(&id, &signedAt)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -293,14 +332,17 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	_ = audit.Log(r.Context(), m.d.DB, p.AccountID, "contract.sign", id, map[string]any{"version": TemplateVersion, "hash": doc.Hash()})
+	_ = audit.Log(r.Context(), m.d.DB, p.AccountID, "contract.sign", id, map[string]any{"version": offer.Version, "hash": offer.Hash})
+	if doc != nil {
+		m.keepPDF(r.Context(), p.AccountID, id, doc)
+	}
 	// TODO(Bel): tell the consultant. Planned: a timeline comment on the deal (crm.timeline.comment.add) with a
 	// link to the signed copy in the staff dashboard. Don't write UF_CRM_1795160621745 (Гэрээ баталгаажсан):
 	// eduline-forms owns it and trigger 149 moves a C9 deal to 4.2 on it — agree with the team first.
 	return httpx.OK(w, stateOut{
 		Status:           "signed",
 		GuardianRequired: minor(s.party.BirthDate, m.now()),
-		Contract:         &contractOut{Version: TemplateVersion, Draft: Draft, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections},
+		Contract:         offer,
 		Signature:        &signatureOut{SignerName: in.SignerName, SignedAt: signedAt},
 	})
 }
@@ -332,7 +374,8 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 	}
 	return httpx.OK(w, map[string]any{
 		"version": done.Version, "draft": isDraft(done.Version), "hash": done.Hash, "title": done.Title, "sections": done.Sections,
-		"signerName": done.SignerName, "signedAt": done.SignedAt, "signatureSvg": done.SignatureSVG,
+		"documentUrl": m.signedOut(chi.URLParam(r, "id"), done).DocumentURL,
+		"signerName":  done.SignerName, "signedAt": done.SignedAt, "signatureSvg": done.SignatureSVG,
 		"guardianSignature": guardian,
 	})
 }

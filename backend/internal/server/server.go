@@ -68,6 +68,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	crmMod.SetNotifier(notif) // students hear when their consultant decides on a university they chose
 	fin := finance.New(d)
 	fin.SetFeed(crmMod) // bonuses are paid on the contracts Bitrix24 shows as signed
+	contractsMod := contracts.New(d)
 
 	mods := []module{
 		authMod,
@@ -81,7 +82,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		chatMod,
 		training.New(d),
 		documents.New(d),
-		contracts.New(d),
+		contractsMod,
 		staff.New(d),
 		crmMod, // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		fin,    // the staff dashboard's accounting, under /admin/v1/finance
@@ -131,6 +132,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	r.Route("/v1", func(r chi.Router) {
 		authMod.PublicRoutes(r)
 		grp.PublicRoutes(r)
+		contractsMod.PublicRoutes(r) // the contract PDF link is its own key (contracts/doclink.go)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Middleware(verifier, d.DB))
 			for _, m := range mods {

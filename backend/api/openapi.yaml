@@ -182,11 +182,12 @@ components:
       type: object
       required: [version, draft, hash, title, sections]
       properties:
-        version: { type: string, description: 'Template version, e.g. draft-2026-12' }
+        version: { type: string, description: 'The app''s own template version (e.g. draft-2026-12), or bitrix-<document id> for the contract Bitrix24 generated' }
         draft: { type: boolean, description: 'Not the approved text yet: the app shows a "Төсөл" tag' }
-        hash: { type: string, description: 'SHA-256 of the text; send it back when signing' }
+        hash: { type: string, description: 'SHA-256 of the text, or of the PDF for a Bitrix24 contract; send it back when signing' }
         title: { type: string }
-        sections: { type: array, items: { $ref: '#/components/schemas/ContractSection' } }
+        sections: { type: array, items: { $ref: '#/components/schemas/ContractSection' }, description: 'Empty for a Bitrix24 contract' }
+        documentUrl: { type: string, description: 'Set for the contract Bitrix24 generated for the deal: a path on this API (/v1/contract/document/{token}) that serves its PDF for an hour without a bearer token, for the in-app browser. The contract is that PDF, not sections' }
     ContractState:
       type: object
       required: [status, guardianRequired, contract, signature, guardianSignature]
@@ -2173,6 +2174,19 @@ paths:
         '400': { description: Missing name, agreement or signature }
         '409': { description: 'already_signed, or contract_changed (reload and read it again)' }
         '422': { description: 'not_ready: the deal is not at the contract stage' }
+  /v1/contract/document/{token}:
+    get:
+      summary: "The contract PDF behind a Contract's documentUrl (no bearer token: the signed, hour-long token is the key)"
+      tags: [contracts]
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        '302': { description: The signed copy kept in storage }
+        '404': { description: Unknown, tampered or expired link }
+        '410': { description: 'contract_changed: staff regenerated the contract; open it again from the app' }
+        '502': { description: Bitrix24 unavailable }
   /v1/uploads:
     post:
       summary: Presigned upload URL under the caller's own folder
