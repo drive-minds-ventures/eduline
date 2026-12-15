@@ -66,7 +66,7 @@ func TestAdminAuditTrail(t *testing.T) {
 
 	// 2. Courses: create L2 (terminal, nextCourseId=nil) + L1 (chained -> L2), update L1.
 	rec = e.do(t, http.MethodPost, "/admin/v1/training/courses", tokAdmin, map[string]any{
-		"levelCode": "AL2-" + uuid.NewString()[:8], "title": "Audit L2", "level": 2, "sortOrder": 20,
+		"levelCode": "AL2-" + uuid.NewString()[:8], "title": "Audit L2", "sortOrder": 20,
 		"steps": []map[string]string{{"title": "Unit 1"}},
 	})
 	if rec.Code != http.StatusCreated {
@@ -75,7 +75,7 @@ func TestAdminAuditTrail(t *testing.T) {
 	courseL2 := mustDecodeJSON[training.TrainingCourse](t, rec.Body.Bytes())
 
 	rec = e.do(t, http.MethodPost, "/admin/v1/training/courses", tokAdmin, map[string]any{
-		"levelCode": "AL1-" + uuid.NewString()[:8], "title": "Audit L1", "level": 1, "sortOrder": 10,
+		"levelCode": "AL1-" + uuid.NewString()[:8], "title": "Audit L1", "sortOrder": 10,
 		"nextCourseId": courseL2.ID,
 		"steps":        []map[string]string{{"title": "Unit 1"}, {"title": "Exam"}},
 	})
@@ -174,15 +174,21 @@ func TestAdminAuditTrail(t *testing.T) {
 		t.Fatalf("activate fail student: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	// 6. Attendance: empty marks is a no-op (zero audit rows); non-empty marks logs {accountId, mark} without reason.
-	day := "2027-01-16"
-	if rec := e.do(t, http.MethodPut, "/admin/v1/training/classes/"+cls.ID+"/attendance", tokAdmin, map[string]any{
-		"date": day, "marks": []any{},
+	// 6. Attendance: create session, empty marks is a no-op (zero attendance audit rows); non-empty marks logs {accountId, mark} without reason.
+	dayStart := time.Date(2027, 1, 16, 1, 0, 0, 0, time.UTC)
+	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls.ID+"/sessions", tokAdmin, map[string]any{
+		"title": "Audit Session", "startsAt": dayStart, "endsAt": dayStart.Add(2 * time.Hour),
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create audit session: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	auditSess := mustDecodeJSON[training.ClassSessionItem](t, rec.Body.Bytes())
+	if rec := e.do(t, http.MethodPut, "/admin/v1/training/sessions/"+auditSess.ID+"/attendance", tokAdmin, map[string]any{
+		"marks": []any{},
 	}); rec.Code != http.StatusOK {
 		t.Fatalf("empty attendance PUT: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if rec := e.do(t, http.MethodPut, "/admin/v1/training/classes/"+cls.ID+"/attendance", tokAdmin, map[string]any{
-		"date": day,
+	if rec := e.do(t, http.MethodPut, "/admin/v1/training/sessions/"+auditSess.ID+"/attendance", tokAdmin, map[string]any{
 		"marks": []map[string]any{
 			{"accountId": stuPassID, "mark": "present"},
 			{"accountId": stuFailID, "mark": "absent", "reason": "Private medical note"},
@@ -356,8 +362,9 @@ func TestAdminAuditTrail(t *testing.T) {
 		t.Fatalf("terminal grade must set eligibleCourseId=null: %+v", termGrade)
 	}
 
-	// Attendance: exactly 1 row (empty marks skipped), exact per-student {accountId, mark} pairs, no free-text reason.
-	attData := mustOne("training.attendance.save", "training:attendance:"+cls.ID+":"+day)
+	// Session create + attendance: exactly 1 attendance row (empty marks skipped), exact per-student {accountId, mark} pairs, no free-text reason.
+	mustOne("training.session.create", "training:session:"+auditSess.ID)
+	attData := mustOne("training.attendance.save", "training:attendance:"+auditSess.ID)
 	if attData["count"] != float64(2) {
 		t.Fatalf("attendance save wrong count: %+v", attData)
 	}
@@ -382,8 +389,8 @@ func TestAdminAuditTrail(t *testing.T) {
 
 	// Total row count: 2 sched + 4 course + 4 class (create L1, patch L1, create L2, close L2)
 	// + 4 assess (schedule, complete, re-place, cancel) + 5 enroll update (3 pass L1 + 1 fail L1 + 1 pass L2)
-	// + 3 enroll grade (L1 pass, L1 fail, L2 terminal pass) + 1 att = 23.
-	if len(entries) != 23 {
-		t.Fatalf("unexpected total training audit rows for admin: want 23, got %d", len(entries))
+	// + 3 enroll grade (L1 pass, L1 fail, L2 terminal pass) + 1 session create + 1 att = 24.
+	if len(entries) != 24 {
+		t.Fatalf("unexpected total training audit rows for admin: want 24, got %d", len(entries))
 	}
 }

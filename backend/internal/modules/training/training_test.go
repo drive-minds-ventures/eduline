@@ -160,8 +160,8 @@ func (e *testEnv) seedCourseWithSteps(t *testing.T, code, title string, stepTitl
 	ctx := context.Background()
 	courseID = uuid.NewString()
 	if _, err := e.pool.Exec(ctx, `
-		insert into app.courses (id, level_code, title, level, description, mode, active)
-		values ($1, $2, $3, 1, 'desc', 'hybrid', true)`, courseID, code, title); err != nil {
+		insert into app.courses (id, level_code, title, description, mode, active)
+		values ($1, $2, $3, 'desc', 'hybrid', true)`, courseID, code, title); err != nil {
 		t.Fatalf("insert course: %v", err)
 	}
 	for i, st := range stepTitles {
@@ -679,7 +679,7 @@ func TestDynamicCatalogPlacementGatingAndExamProgression(t *testing.T) {
 
 	// 2. Dynamic courses chained via nextCourseId (L1 -> L2 -> NULL) + classes linked to scheduleTypeId.
 	rec = e.do(t, http.MethodPost, "/admin/v1/training/courses", tokAdmin, map[string]any{
-		"levelCode": "D2-" + uuid.NewString()[:4], "title": "Dynamic Level 2", "level": 2, "sortOrder": 200,
+		"levelCode": "D2-" + uuid.NewString()[:4], "title": "Dynamic Level 2", "sortOrder": 200,
 		"steps": []map[string]string{{"title": "Ch 1"}, {"title": "Final Exam"}},
 	})
 	if rec.Code != http.StatusCreated {
@@ -689,7 +689,7 @@ func TestDynamicCatalogPlacementGatingAndExamProgression(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &level2)
 
 	rec = e.do(t, http.MethodPost, "/admin/v1/training/courses", tokAdmin, map[string]any{
-		"levelCode": "D1-" + uuid.NewString()[:4], "title": "Dynamic Level 1", "level": 1, "sortOrder": 100,
+		"levelCode": "D1-" + uuid.NewString()[:4], "title": "Dynamic Level 1", "sortOrder": 100,
 		"nextCourseId": level2.ID,
 		"steps":        []map[string]string{{"title": "Ch 1"}, {"title": "Final Exam"}},
 	})
@@ -790,20 +790,28 @@ func TestDynamicCatalogPlacementGatingAndExamProgression(t *testing.T) {
 		t.Fatalf("activate enrollment: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	today := time.Now().UTC().Format("2006-01-02")
-	rec = e.do(t, http.MethodPut, "/admin/v1/training/classes/"+classL1A.ID+"/attendance", tokTeacher, map[string]any{
-		"date": today,
+	now := time.Now().UTC().Truncate(time.Minute)
+	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+classL1A.ID+"/sessions", tokTeacher, map[string]any{
+		"title": "Day 1", "startsAt": now, "endsAt": now.Add(2 * time.Hour),
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST class session: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var sessL1 training.ClassSessionItem
+	_ = json.Unmarshal(rec.Body.Bytes(), &sessL1)
+
+	rec = e.do(t, http.MethodPut, "/admin/v1/training/sessions/"+sessL1.ID+"/attendance", tokTeacher, map[string]any{
 		"marks": []map[string]any{
 			{"accountId": stuID, "mark": "late", "reason": "Traffic"},
 		},
 	})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("PUT class attendance: want 200, got %d (%s)", rec.Code, rec.Body.String())
+		t.Fatalf("PUT session attendance: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	var attDay training.AttendanceDay
+	var attDay training.SessionAttendance
 	_ = json.Unmarshal(rec.Body.Bytes(), &attDay)
 	if len(attDay.Items) != 1 || attDay.Items[0].Mark == nil || *attDay.Items[0].Mark != "late" || attDay.Items[0].Rate == nil || *attDay.Items[0].Rate != 1.0 {
-		t.Fatalf("unexpected attendance day: %+v", attDay)
+		t.Fatalf("unexpected session attendance: %+v", attDay)
 	}
 	rec = e.do(t, http.MethodGet, "/v1/training/me/attendance", tokStu, nil)
 	var stuAtt training.TrainingAttendanceHistory
@@ -915,16 +923,30 @@ func TestReviewRegressions(t *testing.T) {
 		t.Fatalf("revert completed assessment to scheduled: want 409, got %d", rec.Code)
 	}
 
-	// 2. Enroll, activate, mark attendance on teacherless class: staff email must NOT leak into teacherName.
+	// 2. Enroll, activate, verify teacherless class requires explicit teacherId (does not silently promote admin to app.teachers).
 	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classID+"/enroll", tokStu, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classID+"/enrollments/"+stuID, tokAdmin, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
 		t.Fatalf("activate: want 200, got %d", rec.Code)
 	}
-	today := time.Now().UTC().Format("2006-01-02")
-	if rec := e.do(t, http.MethodPut, "/admin/v1/training/classes/"+classID+"/attendance", tokAdmin, map[string]any{
-		"date": today, "marks": []map[string]any{{"accountId": stuID, "mark": "present"}},
+	now := time.Now().UTC().Truncate(time.Minute)
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+classID+"/sessions", tokAdmin, map[string]any{
+		"title": "No Teacher", "startsAt": now, "endsAt": now.Add(2 * time.Hour),
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("session on teacherless class without teacherId: want 400, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	teacherID, _ := e.seedTeacher(t, "Explicit Session Teacher")
+	sessRec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+classID+"/sessions", tokAdmin, map[string]any{
+		"title": "With Teacher", "startsAt": now, "endsAt": now.Add(2 * time.Hour), "teacherId": teacherID,
+	})
+	if sessRec.Code != http.StatusCreated {
+		t.Fatalf("create session with explicit teacherId: want 201, got %d (%s)", sessRec.Code, sessRec.Body.String())
+	}
+	var sess training.ClassSessionItem
+	_ = json.Unmarshal(sessRec.Body.Bytes(), &sess)
+	if rec := e.do(t, http.MethodPut, "/admin/v1/training/sessions/"+sess.ID+"/attendance", tokAdmin, map[string]any{
+		"marks": []map[string]any{{"accountId": stuID, "mark": "present"}},
 	}); rec.Code != http.StatusOK {
 		t.Fatalf("put attendance: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}

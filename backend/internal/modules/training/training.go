@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -61,10 +62,9 @@ func (m *Module) Routes(r chi.Router) {
 
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Route("/training", func(r chi.Router) {
-		r.Use(m.withAccess)
-
 		// Read endpoints: admins and surgalt team members (including viewers).
 		r.Group(func(r chi.Router) {
+			r.Use(m.withAccess)
 			r.Use(requireTrainingAccess(staffAccess.canView))
 			r.Get("/courses", httpx.H(m.adminListCourses))
 			r.Get("/courses/{id}", httpx.H(m.adminGetCourse))
@@ -74,21 +74,20 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Get("/sessions/{id}/attendance", httpx.H(m.adminGetSessionAttendance))
 			r.Get("/schedule-types", httpx.H(m.adminListScheduleTypes))
 			r.Get("/teachers", httpx.H(m.adminListTeachers))
-			r.Get("/students", httpx.H(m.adminListTrainingStudents))
 			r.Get("/classes/{id}/enrollments", httpx.H(m.adminListClassEnrollments))
-			r.Get("/classes/{id}/attendance", httpx.H(m.adminGetClassAttendance))
 			r.Get("/classes/{id}/fees", httpx.NotImplemented("Tushig"))
 			r.Get("/assessments", httpx.H(m.adminListAssessments))
 		})
 
-		// Daily teacher/staff operations: admins and non-viewer surgalt staff/managers.
+		// Daily teacher/staff operations: admins and non-viewer, non-accountant surgalt staff/managers.
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
+			r.Use(m.withAccess)
 			r.Use(requireTrainingAccess(staffAccess.canOperate))
+			r.Get("/students", httpx.H(m.adminListTrainingStudents))
 			r.Post("/classes/{id}/enrollments", httpx.H(m.adminEnrollStudent))
 			r.Patch("/classes/{id}/enrollments/{studentId}", httpx.H(m.adminPatchEnrollment))
 			r.Post("/classes/{id}/enrollments/{studentId}/transfer", httpx.H(m.adminTransferEnrollment))
-			r.Put("/classes/{id}/attendance", httpx.H(m.adminPutClassAttendance))
 			r.Patch("/classes/{id}/progress", httpx.H(m.adminBulkPatchClassProgress))
 			r.Patch("/classes/{id}/students/{studentId}/progress", httpx.H(m.adminPatchStudentProgress))
 			r.Post("/classes/{id}/sessions", httpx.H(m.adminCreateClassSession))
@@ -102,6 +101,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		// Catalog management: admins and surgalt managers only.
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
+			r.Use(m.withAccess)
 			r.Use(requireTrainingAccess(staffAccess.canManageCatalog))
 			r.Post("/courses", httpx.H(m.adminCreateCourse))
 			r.Patch("/courses/{id}", httpx.H(m.adminPatchCourse))
@@ -138,7 +138,6 @@ type TrainingCourse struct {
 	ID                string  `json:"id"`
 	LevelCode         *string `json:"levelCode"`
 	Title             string  `json:"title"`
-	Level             *int    `json:"level"`
 	SortOrder         int     `json:"sortOrder"`
 	NextCourseID      *string `json:"nextCourseId"`
 	BitrixOptionID    *int64  `json:"bitrixOptionId,omitempty"`
@@ -242,7 +241,6 @@ type TrainingCourseDetail struct {
 	ID                string           `json:"id"`
 	LevelCode         *string          `json:"levelCode"`
 	Title             string           `json:"title"`
-	Level             *int             `json:"level"`
 	SortOrder         int              `json:"sortOrder"`
 	NextCourseID      *string          `json:"nextCourseId"`
 	Description       string           `json:"description"`
@@ -380,12 +378,6 @@ type AttendanceDayItem struct {
 	Mark      *string  `json:"mark"`
 	Reason    *string  `json:"reason"`
 	Rate      *float64 `json:"rate"`
-}
-
-type AttendanceDay struct {
-	ClassID string              `json:"classId"`
-	Date    string              `json:"date"`
-	Items   []AttendanceDayItem `json:"items"`
 }
 
 /* ───────────── Student / App Handlers ───────────── */
@@ -616,10 +608,12 @@ func parseOptionalUUID(ptr *string, field string) (*string, error) {
 	if t == "" {
 		return nil, nil
 	}
-	if _, err := uuid.Parse(t); err != nil {
+	id, err := uuid.Parse(t)
+	if err != nil {
 		return nil, httpx.BadRequest("invalid " + field)
 	}
-	return &t, nil
+	s := id.String()
+	return &s, nil
 }
 
 func parseOptionalDate(ptr *string, field string) (*string, error) {
@@ -637,8 +631,12 @@ func parseOptionalDate(ptr *string, field string) (*string, error) {
 }
 
 func validHTTPURL(raw string) bool {
-	l := strings.ToLower(raw)
-	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://")
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	return (scheme == "http" || scheme == "https") && u.Host != "" && !strings.ContainsAny(raw, " \t\r\n")
 }
 
 func parseUUIDParam(r *http.Request, name string) (string, error) {

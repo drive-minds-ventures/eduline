@@ -333,9 +333,16 @@ func TestGuardianTrainingReadOnlyAndIDOR(t *testing.T) {
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
 		t.Fatalf("activate child: want 200, got %d", rec.Code)
 	}
-	day := time.Now().UTC().Format("2006-01-02")
-	if rec := e.do(t, http.MethodPut, "/admin/v1/training/classes/"+classID+"/attendance", tokTeacher, map[string]any{
-		"date": day, "marks": []map[string]any{{"accountId": stuID, "mark": "absent", "reason": "Sick"}},
+	sessStart := time.Now().UTC().Truncate(time.Minute)
+	sessRec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+classID+"/sessions", tokTeacher, map[string]any{
+		"title": "Guardian Session", "startsAt": sessStart, "endsAt": sessStart.Add(2 * time.Hour),
+	})
+	if sessRec.Code != http.StatusCreated {
+		t.Fatalf("create session: want 201, got %d (%s)", sessRec.Code, sessRec.Body.String())
+	}
+	sess := mustDecodeJSON[training.ClassSessionItem](t, sessRec.Body.Bytes())
+	if rec := e.do(t, http.MethodPut, "/admin/v1/training/sessions/"+sess.ID+"/attendance", tokTeacher, map[string]any{
+		"marks": []map[string]any{{"accountId": stuID, "mark": "absent", "reason": "Sick"}},
 	}); rec.Code != http.StatusOK {
 		t.Fatalf("put attendance: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
