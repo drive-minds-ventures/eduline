@@ -5,6 +5,7 @@ import { daysSince, money, stageInfo, stageColor, type Row, type User, type Me }
 import { PRESETS, LISTS, QUEUE_TEAMS, type Cond, type Preset, type SheetConfig, type L } from '../shared/presets';
 import { isEmpty, pipelineOf, nextStage, requiredAt, SYSTEM_FIELDS, type FieldDef, type Portal } from '../shared/portal';
 import { sensitiveGroup } from '../shared/sensitive';
+import { canonScore, isScoreField } from '../shared/langScore';
 import { isHiddenField, topicOf, choiceSlot, otherNameFor, isOtherOption, OTHER_NAME_FIELDS, type FieldAt } from '../shared/fieldmeta';
 import { sensitiveGroupsFor, teamScopes } from '../shared/perms';
 import { phaseOf, type Phase } from '../shared/flows';
@@ -230,7 +231,8 @@ export function text(r: Row, col: Col, ctx: Ctx): string {
       case 'boolean': return x === 'Y' || x === true || x === '1' ? '✓' : '';
       case 'money': return money(x);
       case 'date': case 'datetime': return String(x).slice(0, 10);
-      default: return String(x);
+      // "topik 3" and "ТОПИК-3" group and filter as one "TOPIK 3"
+      default: return isScoreField(col.key) ? canonScore(x) : String(x);
     }
   };
   return asList(v).map(one).filter(Boolean).join(', ');

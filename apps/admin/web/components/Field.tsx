@@ -1,10 +1,13 @@
 import { useQueries } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { useState } from 'react';
+import { Plus, X } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
 import { useUsers, useListOptions, usePortal, fieldDef, money } from '../lib';
 import type { FieldDef } from '../../shared/portal';
 import { essentialOf, type Essential } from '../fields';
+import { useUX } from '../uxText';
+import { SCORES, TESTS, formatScore, formatScores, isScoreField, pickerScores, scoreOf, type Score, type Test } from '../../shared/langScore';
 import { widgetFor, isIntakeYear, isIntakeSeason, defaultIntake, pickable, type Widget, type FieldAt } from '../../shared/fieldmeta';
 
 type Opt = { id: string; value: string };
@@ -63,6 +66,9 @@ export function FieldInput({ def, value, onChange, id, size, suggested, autoFocu
   const single = Array.isArray(value) ? value[0] : value;
   const set = (v: unknown) => onChange(def.multiple ? (v === '' || v === null ? [] : [v]) : v);
   const isOn = (x: unknown) => x === 'Y' || x === true || x === '1';
+
+  // "Хэлний оноо": a test and its score, saved as "TOPIK 3" so it can be grouped and filtered
+  if (def.type === 'string' && isScoreField(at?.code)) return <ScoreInput id={id} value={single} onChange={set} autoFocus={autoFocus} />;
 
   if (widget === 'buttons') {
     const opts: Opt[] = def.type === 'boolean' ? [{ id: 'Y', value: t.yes }, { id: 'N', value: t.no }] : options || [];
@@ -184,4 +190,49 @@ export function FieldLabel({ et, code, label }: { et: number; code: string; labe
   const e = essentialOf(portal, et, code);
   const def = code.startsWith('PARENT.') ? fieldDef(portal, 2, code.slice(7)) : fieldDef(portal, et, code);
   return <span className={`flabel ${e ? 'flabel-ess' : ''}`}>{e && <EssentialMark info={e} />}<span>{label ?? def?.label ?? code}</span></span>;
+}
+
+/** The language score as one or more test-and-score rows. "Бусад" keeps whatever is typed (another test, or text the
+ *  picker can't read), so nothing already written is lost. Every change saves the whole text in the one format. */
+function ScoreInput({ id, value, onChange, autoFocus }: { id?: string; value: unknown; onChange: (v: string) => void; autoFocus?: boolean }) {
+  const ux = useUX();
+  const [rows, setRows] = useState<Score[]>(() => {
+    const list = pickerScores(value);
+    return list.length ? list : [{ test: 'TOPIK', score: '' }];
+  });
+  const save = (next: Score[]) => {
+    setRows(next);
+    onChange(formatScores(next.filter((x) => x.score.trim() && (!x.test || scoreOf(x.test, x.score)))));
+  };
+  const put = (i: number, x: Partial<Score>) => save(rows.map((r, j) => (j === i ? { ...r, ...x } : r)));
+  return (
+    <div className="score-input" id={id}>
+      {rows.map((r, i) => (
+        <div className="score-row" key={i}>
+          <select aria-label={ux.scoreTest} autoFocus={autoFocus && i === 0} value={r.test}
+            onChange={(e) => {
+              const test = e.target.value as Test | '';
+              // To "Бусад" the score goes along as text; another test starts with no score
+              put(i, { test, score: !test ? (r.test && r.score ? formatScore(r) : r.score) : '' });
+            }}>
+            {TESTS.map((t) => <option key={t} value={t}>{t}</option>)}
+            <option value="">{ux.scoreOther}</option>
+          </select>
+          {r.test && SCORES[r.test] ? (
+            <select aria-label={ux.scoreValue} value={r.score} onChange={(e) => put(i, { score: e.target.value })}>
+              <option value="">—</option>
+              {SCORES[r.test]!.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          ) : r.test ? (
+            <input aria-label={ux.scoreValue} type="number" min={0} max={120} step={1} value={r.score} onChange={(e) => put(i, { score: e.target.value })} />
+          ) : (
+            <input aria-label={ux.scoreValue} type="text" value={r.score} placeholder={ux.scoreOtherHint} onChange={(e) => put(i, { score: e.target.value })} />
+          )}
+          <button type="button" className="icon-btn icon-btn-xs" aria-label={ux.scoreRemove}
+            onClick={() => save(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{ test: 'TOPIK', score: '' }])}><X size={13} /></button>
+        </div>
+      ))}
+      <button type="button" className="btn btn-ghost btn-sm score-add" onClick={() => setRows([...rows, { test: 'IELTS', score: '' }])}><Plus size={14} /> {ux.scoreAdd}</button>
+    </div>
+  );
 }

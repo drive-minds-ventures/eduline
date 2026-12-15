@@ -89,6 +89,8 @@ const mn = {
   // students page
   studentsSub: 'Таны бүх сурагч шатаар нь, шат бүрийн тоотой. Дээрх товчоор шүүнэ.',
   byStageView: 'Шатаар бүлэглэх', studentCount: (n: number) => `${n} сурагч`,
+  // language score picker
+  scoreTest: 'Шалгалт', scoreValue: 'Оноо', scoreOther: 'Бусад', scoreOtherHint: 'Шалгалт, оноогоо бичнэ', scoreAdd: 'Оноо нэмэх', scoreRemove: 'Хасах',
   allStudents: 'Бүгд', beforeContract: 'Гэрээ хүртэл', afterContract: 'Гэрээний дараа', findName: 'Нэр, утсаар хайх', noStudents: 'Энд сурагч алга',
   // director overview
   overviewSub: 'Баг бүрийн гол тоо. Мөр дээр дарж тухайн багийг нээнэ.',
@@ -181,6 +183,7 @@ const en: UX = {
   },
   studentsSub: 'All your students by stage, with a count for each. Use the buttons above to filter.',
   byStageView: 'Group by stage', studentCount: (n) => (n === 1 ? '1 student' : `${n} students`),
+  scoreTest: 'Test', scoreValue: 'Score', scoreOther: 'Other', scoreOtherHint: 'Type the test and score', scoreAdd: 'Add a score', scoreRemove: 'Remove',
   allStudents: 'All', beforeContract: 'Before contract', afterContract: 'After contract', findName: 'Find by name or phone', noStudents: 'No students here',
   overviewSub: "Each team's key numbers. Click a row to open that team.",
   colTeam: 'Team', colActive: 'Active students', colContracts: 'Contracts this week', colFees: 'Fees confirmed', colLate: 'Late',
@@ -200,6 +203,7 @@ const ko: UX = {
   sheetYes: '네, 이동', sheetAfter: '다음에 일어나는 일:', helpTitle: '도움말', tourNext: '다음', tourDone: '알겠어요', tourSkip: '건너뛰기',
   studentsSub: '모든 학생을 단계별로, 단계마다 인원수와 함께 보여줘요. 위 버튼으로 걸러 보세요.',
   byStageView: '단계별 묶기', studentCount: (n) => `${n}명`,
+  scoreTest: '시험', scoreValue: '점수', scoreOther: '기타', scoreOtherHint: '시험과 점수를 입력', scoreAdd: '점수 추가', scoreRemove: '삭제',
   allStudents: '전체', beforeContract: '계약 전', afterContract: '계약 후', findName: '이름·전화번호로 찾기', colTeam: '팀', colActive: '진행 중 학생', colContracts: '이번 주 계약', colFees: '확인된 수수료', colLate: '지연',
   docsTitle: '번역·서류',
 };
