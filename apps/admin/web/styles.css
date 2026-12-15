@@ -1900,6 +1900,10 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .wrow-uni { font-weight: 560; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .uni-filter { width: 100%; } .uni-filter select { max-width: none; flex: 1; } }
 .students-list { padding: 6px; }
+.students-tools > .chip { height: 38px; gap: 6px; padding: 0 14px; border-radius: var(--r); }
+.students-sections { display: grid; gap: 8px; padding: 8px; }
+.students-sections .fold-body { padding: 0 4px 6px; }
+.students-sections .students-list { padding: 0; }
 /* Help and the first-visit tour */
 .help-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .help-step { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }

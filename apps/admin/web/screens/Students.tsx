@@ -1,9 +1,10 @@
 // Every student of mine (or of my team, for a manager) in one plain list: who, the one next step, where they are.
-// A row of buttons on top filters by part of the journey. Nothing on a row moves a student; the card does that.
+// A row of buttons on top filters by part of the journey, and the list comes in sections by stage, each with its count
+// (or as one list, if the person turns that off). Nothing on a row moves a student; the card does that.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Layers, Search } from 'lucide-react';
 import { api } from '../api';
 import { useUX } from '../uxText';
 import { usePortal, useUsers, pipelineShort, type Me, type Row } from '../lib';
@@ -15,7 +16,8 @@ import { SortControl } from '../components/SortControl';
 import { readSort, sortRows, type SortDir, type SortKey } from '../listSort';
 import { teamRowsQuery, universityOptions, useUniversityOf } from '../university';
 import { describe, kindOf, rankOf, urgency } from '../nextStep';
-import { TodayRow } from './Homes';
+import { Fold, TodayRow } from './Homes';
+import { stageSections } from '../stageSections';
 import { phoneMatches } from '../../shared/text';
 import type { Team } from '../../shared/teams';
 
@@ -29,6 +31,8 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const [params, setParams] = useSearchParams();
   const assigned = Number(params.get('assigned')) || undefined;
   const uni = params.get('uni') || '';
+  const byStage = params.get('view') !== 'list';
+  const setByStage = (on: boolean) => { if (on) params.delete('view'); else params.set('view', 'list'); setParams(params, { replace: true }); };
   const [group, setGroup] = useState('');
   const [text, setText] = useState('');
   // The school fields of the team's university items (the API keeps only those of the types it reads)
@@ -48,14 +52,15 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   };
   const pickUni = (key: string) => { setGroup(''); if (key) params.set('uni', key); else params.delete('uni'); setParams(params, { replace: true }); };
 
+  const journey = useMemo(() => team.scopes.map((s) => (s.entityTypeId === 2 ? 'deal' : `${s.entityTypeId}:${s.categoryId}`)), [team]);
   // The buttons: All, before the contract (deals), then each smart process in journey order
   const groups = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of rows) m.set(groupOf(r), (m.get(groupOf(r)) || 0) + 1);
-    const order = team.scopes.map((s) => (s.entityTypeId === 2 ? 'deal' : `${s.entityTypeId}:${s.categoryId}`));
+    const order = journey;
     return [...m.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
       .map(([id, n]) => ({ id, n, label: id === 'deal' ? ux.beforeContract : plainStage(pipelineShort(portal, Number(id.split(':')[0]), Number(id.split(':')[1]))) }));
-  }, [rows, team, portal, ux]);
+  }, [rows, journey, portal, ux]);
 
   const list = useMemo(() => {
     const needle = text.trim().toLowerCase();
@@ -73,6 +78,15 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
 
   const who = assigned ? users?.find((u) => u.id === assigned)?.name : undefined;
   const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
+  const shown = useMemo(() => list.slice(0, 300), [list]);
+  // Sections count every student (the plain list stops at 300); each can be folded away
+  const sections = useMemo(() => (byStage ? stageSections(list, portal, journey) : []), [byStage, list, portal, journey]);
+  const manyPipes = new Set(sections.map((x) => x.pipeline)).size > 1;
+  const rowOf = (r: Row) => {
+    const step = describe(r, portal, ux);
+    const u = universityOf(r);
+    return <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text: u && !uni ? `${u.name} · ${step.text}` : step.text, when: step.when, late: step.late, row: r, rank: 0, urgency: 0 }} onOpen={() => open(r)} />;
+  };
 
   return (
     <div className="page home-focus">
@@ -93,18 +107,25 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
         </label>
         <UniversityFilter options={unis} value={uni} onChange={pickUni} />
         <SortControl keys={sortKeys} sort={sort} dir={dir} onChange={setSort} />
+        <button type="button" className={`chip ${byStage ? 'chip-on' : ''}`} aria-pressed={byStage} onClick={() => setByStage(!byStage)}>
+          <Layers size={15} aria-hidden /> {ux.byStageView}
+        </button>
       </div>
       <Card flush>
         {q.isLoading || (uni && !ready) ? <Skeleton lines={6} height={52} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !list.length ? (
           <EmptyState title={ux.noStudents} />
         ) : (
-          <ul className="today-list today-list-plain students-list">
-            {list.slice(0, 300).map((r) => {
-              const step = describe(r, portal, ux);
-              const u = universityOf(r);
-              return <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text: u && !uni ? `${u.name} · ${step.text}` : step.text, when: step.when, late: step.late, row: r, rank: 0, urgency: 0 }} onOpen={() => open(r)} />;
-            })}
-          </ul>
+          byStage ? (
+            <div className="students-sections">
+              {sections.map((x) => (
+                <Fold key={x.id} defaultOpen title={manyPipes && x.pipeline ? `${plainStage(x.pipeline)} · ${x.name}` : x.name} hint={ux.studentCount(x.rows.length)}>
+                  <ul className="today-list today-list-plain students-list">{x.rows.map(rowOf)}</ul>
+                </Fold>
+              ))}
+            </div>
+          ) : (
+            <ul className="today-list today-list-plain students-list">{shown.map(rowOf)}</ul>
+          )
         )}
       </Card>
     </div>

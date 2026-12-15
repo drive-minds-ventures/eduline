@@ -87,7 +87,8 @@ const mn = {
     overview: 'Баг бүрийн гол тоо. Багийн мөр дээр дарж тухайн багийн тоймыг нээнэ.',
   },
   // students page
-  studentsSub: 'Таны бүх сурагч нэг дор. Шатаар шүүхийн тулд дээрх товчийг дарна.',
+  studentsSub: 'Таны бүх сурагч шатаар нь, шат бүрийн тоотой. Дээрх товчоор шүүнэ.',
+  byStageView: 'Шатаар бүлэглэх', studentCount: (n: number) => `${n} сурагч`,
   allStudents: 'Бүгд', beforeContract: 'Гэрээ хүртэл', afterContract: 'Гэрээний дараа', findName: 'Нэр, утсаар хайх', noStudents: 'Энд сурагч алга',
   // director overview
   overviewSub: 'Баг бүрийн гол тоо. Мөр дээр дарж тухайн багийг нээнэ.',
@@ -178,7 +179,8 @@ const en: UX = {
     students: 'All your students. The buttons on top filter by stage.',
     overview: "Each team's key numbers. Click a team to open its overview.",
   },
-  studentsSub: 'All your students in one place. Use the buttons above to filter by stage.',
+  studentsSub: 'All your students by stage, with a count for each. Use the buttons above to filter.',
+  byStageView: 'Group by stage', studentCount: (n) => (n === 1 ? '1 student' : `${n} students`),
   allStudents: 'All', beforeContract: 'Before contract', afterContract: 'After contract', findName: 'Find by name or phone', noStudents: 'No students here',
   overviewSub: "Each team's key numbers. Click a row to open that team.",
   colTeam: 'Team', colActive: 'Active students', colContracts: 'Contracts this week', colFees: 'Fees confirmed', colLate: 'Late',
@@ -196,6 +198,8 @@ const ko: UX = {
   quietFold: (n) => `아직 할 일 없음 · ${n}`, winsFold: (n) => `이번 주 성과 · ${n}`,
   sceneOpen: '오늘의 그림', sceneClose: '그림 접기',
   sheetYes: '네, 이동', sheetAfter: '다음에 일어나는 일:', helpTitle: '도움말', tourNext: '다음', tourDone: '알겠어요', tourSkip: '건너뛰기',
+  studentsSub: '모든 학생을 단계별로, 단계마다 인원수와 함께 보여줘요. 위 버튼으로 걸러 보세요.',
+  byStageView: '단계별 묶기', studentCount: (n) => `${n}명`,
   allStudents: '전체', beforeContract: '계약 전', afterContract: '계약 후', findName: '이름·전화번호로 찾기', colTeam: '팀', colActive: '진행 중 학생', colContracts: '이번 주 계약', colFees: '확인된 수수료', colLate: '지연',
   docsTitle: '번역·서류',
 };
