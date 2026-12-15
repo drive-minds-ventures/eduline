@@ -108,7 +108,7 @@ func (e *expo) Send(ctx context.Context, tokens []string, m Message) ([]Result, 
 		err = json.NewDecoder(res.Body).Decode(&parsed)
 		res.Body.Close()
 		if err != nil || res.StatusCode >= 300 {
-			return out, fmt.Errorf("expo push: status %d: %v", res.StatusCode, err)
+			return out, fmt.Errorf("expo push: status %d: %w", res.StatusCode, err)
 		}
 		for i, t := range batch {
 			r := Result{Token: t}
@@ -155,7 +155,7 @@ func (e *expo) Receipts(ctx context.Context, ticketIDs []string) (map[string]Rec
 		err = json.NewDecoder(res.Body).Decode(&parsed)
 		res.Body.Close()
 		if err != nil || res.StatusCode >= 300 {
-			return out, fmt.Errorf("expo receipts: status %d: %v", res.StatusCode, err)
+			return out, fmt.Errorf("expo receipts: status %d: %w", res.StatusCode, err)
 		}
 		for id, r := range parsed.Data {
 			var rec Receipt

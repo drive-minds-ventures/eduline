@@ -22,7 +22,7 @@ func TestEncodeQuery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The same string apps/admin/worker/bitrix/qs.ts makes (keys sorted here).
+	// The same string apps/admin/demo/qs.ts makes (keys sorted here).
 	want := "empty=&entityTypeId=1050&filter%5B%25title%5D=%D0%91%D0%B0%D1%82%20%D0%AD%D1%80%D0%B4%D1%8D%D0%BD%D1%8D" +
 		"&filter%5B%40contactId%5D%5B0%5D=1&filter%5B%40contactId%5D%5B1%5D=2&filter%5Bactive%5D=Y&none=&off=N&order=" +
 		"&select%5B0%5D=id&select%5B1%5D=title"

@@ -1,6 +1,6 @@
 package crm
 
-// Admin → Test students (worker/routes/test.ts): make a dummy student in any deal pipeline, step it through the
+// Admin → Test students: make a dummy student in any deal pipeline, step it through the
 // stages with made-up values in the required fields, then remove it and everything robots created for it.
 // Test students are titled "[ТЕСТ] …" and kept in app.crm_test_records so they can be found and removed.
 
@@ -170,7 +170,9 @@ func (m *Module) fillTestRecord(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		StageID string `json:"stageId"`
 	}
-	_ = decodeLoose(r, &in)
+	if err := decodeLoose(r, &in); err != nil {
+		return err
+	}
 	ctx := r.Context()
 	portal := m.portalNow(ctx, false).Portal
 	it, ref, err := m.loadItem(ctx, et, id)

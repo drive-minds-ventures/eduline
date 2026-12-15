@@ -141,7 +141,7 @@ func TestCancellationReversesTieredBonus(t *testing.T) {
 	}
 	// Reconciled: 740k − 200k − 70k equals what 9 students earn.
 	nine, _ := TierBonus(9, 10, "marginal", seoulTiers)
-	if 740_000-200_000-70_000 != nine {
+	if nine != 740_000-200_000-70_000 {
 		t.Fatalf("not reconciled: paid %d, nine students earn %d", 740_000-270_000, nine)
 	}
 	// Recalculating November later gives the same answer (December's cancellation isn't counted in it).

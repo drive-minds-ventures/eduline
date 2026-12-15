@@ -20,9 +20,13 @@ type staffAccess struct {
 	ReadOnly   bool
 }
 
-func (a staffAccess) canView() bool          { return a.Admin || a.InSurgalt }
-func (a staffAccess) canOperate() bool       { return !a.ReadOnly && (a.Admin || (a.InSurgalt && !a.Accountant)) }
-func (a staffAccess) canManageCatalog() bool { return !a.ReadOnly && (a.Admin || (a.Manager && a.InSurgalt)) }
+func (a staffAccess) canView() bool { return a.Admin || a.InSurgalt }
+func (a staffAccess) canOperate() bool {
+	return !a.ReadOnly && (a.Admin || (a.InSurgalt && !a.Accountant))
+}
+func (a staffAccess) canManageCatalog() bool {
+	return !a.ReadOnly && (a.Admin || (a.Manager && a.InSurgalt))
+}
 
 type accessCtxKey struct{}
 

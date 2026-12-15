@@ -191,7 +191,7 @@ func TestAnnouncementToStudents(t *testing.T) {
 	if sent.Recipients != 1 || len(sent.StudentIDs) != 1 || len(sent.Students) != 1 || sent.Students[0].ID != picked || sent.Students[0].Name == "" {
 		t.Fatalf("sent = %+v, want one named recipient", sent)
 	}
-	var got map[string]int = map[string]int{}
+	got := map[string]int{}
 	rows, err := e.Pool.Query(ctx, `select account_id::text, count(*) from app.notifications where announcement_id = $1 group by 1`, sent.ID)
 	if err != nil {
 		t.Fatal(err)

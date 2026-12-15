@@ -125,8 +125,7 @@ func TestContractFollowsDealStage(t *testing.T) {
 	// The deal's generated documents, as crm.documentgenerator.document.get returns them.
 	var docs []map[string]any
 	pdf := "%PDF-1.4 first version"
-	var fb *httptest.Server
-	fb = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	fb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			ID any `json:"id"`
 		}

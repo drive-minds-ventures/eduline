@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
@@ -320,11 +321,17 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	}
 	var id string
 	var signedAt time.Time
-	err = m.d.DB.QueryRow(r.Context(), `insert into app.student_contracts
-		(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, ip, user_agent, bitrix_deal_id, document_url)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id, signed_at`,
-		p.AccountID, offer.Version, offer.Title, body, offer.Hash, in.SignerName, in.svg(), r.RemoteAddr, r.UserAgent(), s.dealID, docURL).
-		Scan(&id, &signedAt)
+	// The signature and its audit row are one record: both are written, or neither.
+	err = pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `insert into app.student_contracts
+			(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, ip, user_agent, bitrix_deal_id, document_url)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id, signed_at`,
+			p.AccountID, offer.Version, offer.Title, body, offer.Hash, in.SignerName, in.svg(), httpx.IP(r), r.UserAgent(), s.dealID, docURL).
+			Scan(&id, &signedAt); err != nil {
+			return err
+		}
+		return audit.Log(r.Context(), tx, p.AccountID, "contract.sign", id, map[string]any{"version": offer.Version, "hash": offer.Hash})
+	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return httpx.NewError(http.StatusConflict, "already_signed", "You have already signed this contract.")
@@ -332,7 +339,6 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	_ = audit.Log(r.Context(), m.d.DB, p.AccountID, "contract.sign", id, map[string]any{"version": offer.Version, "hash": offer.Hash})
 	if doc != nil {
 		m.keepPDF(r.Context(), p.AccountID, id, doc)
 	}
@@ -386,16 +392,20 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	studentID := chi.URLParam(r, "id")
-	var id string
-	err := m.d.DB.QueryRow(r.Context(), `update app.student_contracts set voided_at = now(), voided_by = $2
-		where student_id = $1 and voided_at is null returning id`, studentID, p.AccountID).Scan(&id)
+	err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		var id string
+		if err := tx.QueryRow(r.Context(), `update app.student_contracts set voided_at = now(), voided_by = $2
+			where student_id = $1 and voided_at is null returning id`, studentID, p.AccountID).Scan(&id); err != nil {
+			return err
+		}
+		return audit.Log(r.Context(), tx, p.AccountID, "contract.void", id, map[string]any{"student": studentID})
+	})
 	if db.IsNoRows(err) || isBadUUID(err) {
 		return httpx.ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	_ = audit.Log(r.Context(), m.d.DB, p.AccountID, "contract.void", id, map[string]any{"student": studentID})
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }

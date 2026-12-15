@@ -1,4 +1,5 @@
-// Package jobs is a small Postgres-backed queue (app.jobs, FOR UPDATE SKIP LOCKED).
+// Package jobs is a small Postgres-backed queue (app.jobs, FOR UPDATE SKIP LOCKED, leased claims).
+// Delivery is at least once: handlers must be safe to run twice.
 // Used for anything that must survive a crash or be retried: Bitrix events, Bitrix writes, push sends,
 // account deletion. No Redis needed; move to River/Asynq only if volume demands it.
 package jobs
@@ -6,6 +7,7 @@ package jobs
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -36,8 +38,15 @@ type Queue struct {
 
 func New(pool *pgxpool.Pool) *Queue { return &Queue{pool: pool, handlers: map[string]Handler{}} }
 
+// Enqueue adds a job due now. "Now" is the database's clock (the column default), not this process's: the
+// worker compares run_at with Postgres's now(), and the two clocks can disagree by more than the poll interval.
 func (q *Queue) Enqueue(ctx context.Context, kind string, payload any) error {
-	return q.EnqueueAt(ctx, kind, payload, time.Now())
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = q.pool.Exec(ctx, `insert into app.jobs (kind, payload) values ($1, $2)`, kind, b)
+	return err
 }
 
 func (q *Queue) EnqueueAt(ctx context.Context, kind string, payload any, at time.Time) error {
@@ -65,7 +74,17 @@ func (q *Queue) Handle(kind string, h Handler) {
 	q.handlers[kind] = h
 }
 
-const maxAttempts = 8
+const (
+	maxAttempts = 8
+	// jobTimeout bounds one run of a handler.
+	jobTimeout = 2 * time.Minute
+	// lease: a claimed job is hidden from other workers this long. If the worker dies mid-run, the job comes back
+	// when the lease ends. Longer than jobTimeout, so a live run always finishes (and records itself) first.
+	lease = jobTimeout + time.Minute
+	// A job whose worker keeps dying (a crash in the handler that recover can't catch, an OOM kill) would come back
+	// forever; past this many claims it is failed without running.
+	maxClaims = maxAttempts + 3
+)
 
 // Run polls until ctx is cancelled.
 func (q *Queue) Run(ctx context.Context, concurrency int) {
@@ -75,7 +94,7 @@ func (q *Queue) Run(ctx context.Context, concurrency int) {
 		go func() {
 			defer wg.Done()
 			for ctx.Err() == nil {
-				worked, err := q.runOne(ctx)
+				worked, err := q.RunOnce(ctx)
 				if err != nil {
 					slog.Error("jobs: poll", "err", err)
 				}
@@ -91,61 +110,67 @@ func (q *Queue) Run(ctx context.Context, concurrency int) {
 	wg.Wait()
 }
 
-func (q *Queue) runOne(ctx context.Context) (bool, error) {
-	tx, err := q.pool.Begin(ctx)
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-
+// RunOnce claims the next due job, runs it and records the outcome. false: nothing was due. Tests call it to run
+// the queue by hand.
+//
+// The claim is its own short transaction: no transaction or row lock is held while the handler runs (handlers
+// call Bitrix24 and Expo, which can take a while). The flip side is at-least-once delivery: a worker that dies
+// after the handler succeeded but before it recorded that leaves the job to run again once its lease ends.
+// Handlers must be safe to repeat.
+func (q *Queue) RunOnce(ctx context.Context) (bool, error) {
 	var (
 		id       int64
 		kind     string
 		payload  json.RawMessage
 		attempts int
 	)
-	err = tx.QueryRow(ctx, `
-		select id, kind, payload, attempts from app.jobs
-		where done_at is null and failed_at is null and run_at <= now()
-		order by run_at limit 1 for update skip locked`).Scan(&id, &kind, &payload, &attempts)
-	if err == pgx.ErrNoRows {
+	err := q.pool.QueryRow(ctx, `
+		update app.jobs set run_at = now() + make_interval(secs => $1), attempts = attempts + 1
+		where id = (
+			select id from app.jobs
+			where done_at is null and failed_at is null and run_at <= now()
+			order by run_at limit 1 for update skip locked)
+		returning id, kind, payload, attempts`, lease.Seconds()).Scan(&id, &kind, &payload, &attempts)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
 
-	q.mu.RLock()
-	h := q.handlers[kind]
-	q.mu.RUnlock()
-
 	var runErr error
-	if h == nil {
-		runErr = fmt.Errorf("no handler for job kind %q", kind)
-	} else {
-		jctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		runErr = safeRun(jctx, h, payload)
-		cancel()
+	switch {
+	case attempts > maxClaims:
+		runErr = fmt.Errorf("claimed %d times without finishing: the worker keeps dying on it", attempts)
+	default:
+		q.mu.RLock()
+		h := q.handlers[kind]
+		q.mu.RUnlock()
+		if h == nil {
+			runErr = fmt.Errorf("no handler for job kind %q", kind)
+		} else {
+			jctx, cancel := context.WithTimeout(ctx, jobTimeout)
+			runErr = safeRun(jctx, h, payload)
+			cancel()
+		}
 	}
 
-	attempts++
+	// Record the outcome even when ctx was cancelled (shutdown) mid-run: otherwise the job waits out its lease.
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
 	switch {
 	case runErr == nil:
-		_, err = tx.Exec(ctx, `update app.jobs set done_at = now(), attempts = $2 where id = $1`, id, attempts)
+		_, err = q.pool.Exec(rctx, `update app.jobs set done_at = now() where id = $1`, id)
 	case attempts >= maxAttempts:
 		slog.Error("jobs: giving up", "id", id, "kind", kind, "err", runErr)
-		_, err = tx.Exec(ctx, `update app.jobs set failed_at = now(), attempts = $2, last_error = $3 where id = $1`,
-			id, attempts, runErr.Error())
+		_, err = q.pool.Exec(rctx, `update app.jobs set failed_at = now(), last_error = $2 where id = $1`, id, runErr.Error())
 	default:
 		backoff := time.Duration(math.Pow(2, float64(attempts))) * time.Second
 		slog.Warn("jobs: retry", "id", id, "kind", kind, "attempt", attempts, "err", runErr)
-		_, err = tx.Exec(ctx, `update app.jobs set attempts = $2, last_error = $3, run_at = now() + $4::interval where id = $1`,
-			id, attempts, runErr.Error(), backoff.String())
+		_, err = q.pool.Exec(rctx, `update app.jobs set last_error = $2, run_at = now() + make_interval(secs => $3) where id = $1`,
+			id, runErr.Error(), backoff.Seconds())
 	}
-	if err != nil {
-		return true, err
-	}
-	return true, tx.Commit(ctx)
+	return true, err
 }
 
 func safeRun(ctx context.Context, h Handler, p json.RawMessage) (err error) {

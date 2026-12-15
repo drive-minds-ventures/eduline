@@ -144,7 +144,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description expired */
+                /** @description expired, revoked or reused */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -253,7 +253,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description to Bitrix24 */
+                /** @description to Bitrix24, or back to the dashboard with ?signin=not_set_up */
                 302: {
                     headers: {
                         [name: string]: unknown;
@@ -396,7 +396,7 @@ export interface paths {
                         "application/json": components["schemas"]["StaffSession"];
                     };
                 };
-                /** @description not_signed_in */
+                /** @description not_signed_in, expired, revoked or reused */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -640,12 +640,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description List of groups */
+                /** @description Groups */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["GroupWithPackages"][];
+                    };
                 };
             };
         };
@@ -935,6 +937,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** One published school */
         get: {
             parameters: {
                 query?: never;
@@ -1041,7 +1044,7 @@ export interface paths {
                         "application/json": components["schemas"]["UniversityPage"];
                     };
                 };
-                /** @description no such page */
+                /** @description no such page, or its school is hidden */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1136,7 +1139,7 @@ export interface paths {
                         "application/json": components["schemas"]["SchoolDocuments"];
                     };
                 };
-                /** @description neither page nor name and degree */
+                /** @description neither page nor name and degree, or a bad degree */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -1327,7 +1330,7 @@ export interface paths {
                         "application/json": components["schemas"]["Post"];
                     };
                 };
-                /** @description no such post */
+                /** @description no such post, or not visible to the caller */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -1405,14 +1408,14 @@ export interface paths {
                         "application/json": components["schemas"]["GuardianInvite"];
                     };
                 };
-                /** @description bad relation */
+                /** @description bad relation, name, invalid_phone or invalid_email */
                 400: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description profile_required */
+                /** @description profile_required, too_many_guardians (3) or already_linked */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1505,14 +1508,14 @@ export interface paths {
                         "application/json": components["schemas"]["GuardianChild"];
                     };
                 };
-                /** @description invalid_code (wrong */
+                /** @description invalid_code (wrong, used or expired) */
                 400: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
-                /** @description student_account */
+                /** @description student_account, staff_account or already_linked */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -1710,7 +1713,7 @@ export interface paths {
                         "application/json": components["schemas"]["GuardianContractState"];
                     };
                 };
-                /** @description Missing name */
+                /** @description Missing name, agreement or signature */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3156,7 +3159,7 @@ export interface paths {
                         "application/json": components["schemas"]["ContractState"];
                     };
                 };
-                /** @description Missing name */
+                /** @description Missing name, agreement or signature */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -3220,7 +3223,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Unknown */
+                /** @description Unknown, tampered or expired link */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -3864,7 +3867,7 @@ export interface paths {
                         "application/json": components["schemas"]["StaffMe"];
                     };
                 };
-                /** @description bad e-mail */
+                /** @description bad e-mail, role, team or lang */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -4200,7 +4203,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             rows: components["schemas"]["CrmRow"][];
-                            /** @description a pipeline had more than 1 */
+                            /** @description a pipeline had more than 1,000 */
                             truncated: boolean;
                         };
                     };
@@ -4323,7 +4326,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description missing_fields */
+                /** @description missing_fields, with missing */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5147,7 +5150,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description missing_fields */
+                /** @description missing_fields, with missing */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -5226,7 +5229,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description missing_fields */
+                /** @description missing_fields, with missing */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -6092,7 +6095,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description too_late */
+                /** @description too_late, with items */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6161,7 +6164,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description too_late */
+                /** @description too_late, with items */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -6496,7 +6499,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @description the school's slug */
+                        /** @description the school's slug, as the GET gave it */
                         school: string;
                         /** @enum {string} */
                         degree: "ba" | "ma";
@@ -7062,7 +7065,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Rows */
+                /** @description Rows, newest first */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -7320,7 +7323,7 @@ export interface paths {
                         };
                     };
                 };
-                /** @description bad bitrixStatus */
+                /** @description bad bitrixStatus, bitrixContactId or cursor */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7461,7 +7464,27 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Not built yet: add a school (editor) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -7472,13 +7495,37 @@ export interface paths {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                id: string;
+            };
             cookie?: never;
         };
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Not built yet: delete a school (editor) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         /** Show or hide a school in the app, or fix its name, city and flags (editor) */
@@ -7677,7 +7724,7 @@ export interface paths {
                         "application/json": components["schemas"]["Announcement"];
                     };
                 };
-                /** @description bad title */
+                /** @description bad title, body or route, or unknown group */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -7767,7 +7814,7 @@ export interface paths {
                         "application/json": components["schemas"]["AdminPost"];
                     };
                 };
-                /** @description missing or bad kind or title */
+                /** @description missing or bad kind or title, unknown group, or status sent */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -11160,6 +11207,875 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Not built yet: the home screen (group, next step, banners, feed preview) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/journey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Not built yet: the 5 steps of the student's group and the current one, from stage_maps */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Not built yet: per-school applications (smart-process items under the deal) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Groups with their packages, for the dashboard */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Groups */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GroupWithPackages"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/groups/{groupID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Not built yet: edit a group (editor) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    groupID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/groups/{groupID}/stage-map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupID: string;
+            };
+            cookie?: never;
+        };
+        /** Not built yet: the group's Bitrix24 stage → journey step map */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    groupID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        /** Not built yet: save the group's stage map (editor) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    groupID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Not built yet: add a package to a group (editor) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/packages/{packageID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                packageID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Not built yet: edit a package (editor) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    packageID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/bitrix/pipelines/{categoryID}/stages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryID: number;
+            };
+            cookie?: never;
+        };
+        /** The stages of one Bitrix24 deal pipeline (for the stage-map editor) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    categoryID: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Stages in order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BitrixStage"][];
+                    };
+                };
+                /** @description categoryID is not a number */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/notifications/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Not built yet: sent notifications with their push status, by account */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/guardians/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Not built yet: a consultant edits a guardian (written to the Bitrix24 company) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/chat/conversations/{id}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Not built yet: assign a conversation to a consultant */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/classes/{id}/fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Not built yet: a class's fees */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/posts/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Not built yet: import a post from a Word or PDF file */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Not built yet: upload a school photo (presigned upload) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/media/{mediaID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                mediaID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Not built yet: remove a school photo (editor) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    mediaID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Not built yet */
+                501: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NotBuilt"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/dev/bitrix/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dev tools (DEV_TOOLS_ENABLED, admin): app student accounts and their Bitrix24 link */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            accountId: string;
+                            email: string | null;
+                            name: string;
+                            group: string | null;
+                            contactId: number | null;
+                            dealId: number | null;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/dev/bitrix/deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dev tools: Bitrix24 deals whose title contains q (default "test"), newest first */
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deals as Bitrix24 returns them (ID, TITLE, CATEGORY_ID, STAGE_ID, CONTACT_ID, DATE_MODIFY) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: string;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/dev/bitrix/deals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Dev tools: a deal, its contact, its pipeline's stages, the steps the app shows and the app accounts linked to it */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The deal */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/dev/bitrix/deals/{id}/stage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dev tools: move a test deal (contact named "test …") to a stage, as a consultant would */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        stageId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Moved (or unchanged) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description not a test record */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/dev/bitrix/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dev tools: point an app account at a test deal */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        email: string;
+                        dealId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Linked */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -11460,6 +12376,30 @@ export interface components {
             /** @description the applications to drop or add */
             items?: number[];
         };
+        /** @description A student group (academy, language, higher) with its active packages. */
+        GroupWithPackages: {
+            /** @example academy */
+            id: string;
+            name: string;
+            mascot: string | null;
+            packages: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                description: string;
+            }[];
+        };
+        /** @description One stage of a Bitrix24 deal pipeline. */
+        BitrixStage: {
+            /** @example C7:PREPARATION */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            semantics?: "process" | "success" | "failure";
+            color?: string | null;
+        };
+        /** @description Registered for the dashboard, not built yet. Answers 501 with error.code not_implemented and the owner in error.message ("TODO(owner) …"); the dashboard shows "not built yet". */
+        NotBuilt: components["schemas"]["Error"];
         Error: {
             error: {
                 code: string;
@@ -11558,7 +12498,7 @@ export interface components {
             /** @enum {string|null} */
             lang: "mn" | "en" | "ko" | null;
             active: boolean;
-            /** @description has signed in with Bitrix24 */
+            /** @description has signed in with Bitrix24, so dashboard changes are made as them */
             bitrixSignIn: boolean;
             /** Format: date-time */
             updatedAt: string;
@@ -11820,7 +12760,7 @@ export interface components {
                 key: "mn" | "mn_plus" | "kr" | "kr_extra" | "kr_after_interview" | "kr_after_admission";
                 label: string;
                 documents: {
-                    /** @description may hold a line break */
+                    /** @description may hold a line break, a heading over its explanation */
                     title: string;
                     /** @description needed only in some cases (the title says which) */
                     conditional: boolean;
@@ -11915,7 +12855,7 @@ export interface components {
             shared: boolean;
             /** @description other teams it is shared with */
             audience: string[];
-            /** @description the team it belongs to */
+            /** @description the team it belongs to, when not the one asked for */
             fromTeam: string | null;
             mine: boolean;
             canEdit: boolean;
@@ -11923,7 +12863,7 @@ export interface components {
         CrmViewInput: {
             team?: string;
             name?: string;
-            /** @description at most 20 */
+            /** @description at most 20,000 characters as JSON */
             config?: {
                 [key: string]: unknown;
             };
@@ -12541,7 +13481,7 @@ export interface components {
             base: "gross" | "remaining";
             /**
              * Format: int64
-             * @description most per month
+             * @description most per month, 0 = none
              */
             cap: number;
         };

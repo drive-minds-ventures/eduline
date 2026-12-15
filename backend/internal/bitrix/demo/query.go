@@ -7,7 +7,7 @@ import (
 )
 
 // DecodeQuery reads a PHP-style query (a[b][0]=c), as Bitrix24 does inside batch commands. Maps whose keys are
-// 0, 1, 2… become lists, as in apps/admin/worker/bitrix/qs.ts decode.
+// 0, 1, 2… become lists, as in apps/admin/demo/qs.ts decode.
 func DecodeQuery(q string) map[string]any {
 	root := map[string]any{}
 	for _, pair := range strings.Split(q, "&") {

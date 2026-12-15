@@ -13,6 +13,7 @@ package devtools
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -319,7 +320,7 @@ func pipelineName(cat int) string {
 
 // bitrixErr shows the Bitrix error to the (admin-only) page instead of a bare 500.
 func bitrixErr(err error) error {
-	if err == bitrix.ErrNotConfigured {
+	if errors.Is(err, bitrix.ErrNotConfigured) {
 		return httpx.NewError(http.StatusServiceUnavailable, "bitrix_not_configured", "set BITRIX_WEBHOOK_URL in backend/.env")
 	}
 	return httpx.NewError(http.StatusBadGateway, "bitrix_error", err.Error())

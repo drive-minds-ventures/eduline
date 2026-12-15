@@ -38,7 +38,7 @@ var (
 // appChecklist is the student's list by group; academy has no documents step.
 func appChecklist(group, applyFrom string) *Group {
 	var docs []appDoc
-	title := ""
+	var title string
 	switch {
 	case group == "language":
 		docs, title = appLanguage, "D-4 визийн бичиг баримт"

@@ -30,11 +30,12 @@ func mountAdminWeb(r chi.Router, prefix, dir string) {
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		rel := path.Clean("/" + strings.TrimPrefix(req.URL.Path, prefix))
 		file := filepath.Join(dir, filepath.FromSlash(rel))
-		if st, err := os.Stat(file); err == nil && !st.IsDir() {
+		// rel is path.Clean'd from "/", so file can't leave dir.
+		if st, err := os.Stat(file); err == nil && !st.IsDir() { //nolint:gosec // G703: see above
 			if strings.HasPrefix(rel, "/assets/") {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
-			http.ServeFile(w, req, file)
+			http.ServeFile(w, req, file) //nolint:gosec // G703: file stays inside dir
 			return
 		}
 		if strings.HasPrefix(rel, "/assets/") || strings.HasPrefix(rel, "/v1/") || rel == "/v1" {

@@ -5,6 +5,7 @@ package documents
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -282,11 +283,15 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 		_, _ = m.d.DB.Exec(r.Context(), `update app.student_documents set deleted_at = now() where id = $1`, id)
 		return httpx.NewError(http.StatusRequestEntityTooLarge, "too_large", "max 10 MB")
 	}
-	if _, err := m.d.DB.Exec(r.Context(), `update app.student_documents set status = 'uploaded', size_bytes = $2, uploaded_at = now()
-		where id = $1`, id, size); err != nil {
+	if err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `update app.student_documents set status = 'uploaded', size_bytes = $2, uploaded_at = now()
+			where id = $1`, id, size); err != nil {
+			return err
+		}
+		return audit.Log(r.Context(), tx, p.AccountID, "document.upload", id, map[string]any{"requirement": req, "label": label, "size": size})
+	}); err != nil {
 		return err
 	}
-	_ = audit.Log(r.Context(), m.d.DB, p.AccountID, "document.upload", id, map[string]any{"requirement": req, "label": label, "size": size})
 	// TODO(Bel): tell the consultant in Bitrix24. Planned: a timeline comment on the smart-process item
 	// (crm.timeline.comment.add, ENTITY_TYPE "dynamic_<et>") with the label and a link to the file in the
 	// staff dashboard, which presigns a fresh URL on open. Not the presigned URL itself: it expires in
@@ -319,8 +324,13 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	id := chi.URLParam(r, "id")
 	var key string
-	err := m.d.DB.QueryRow(r.Context(), `update app.student_documents set deleted_at = now()
-		where id = $1 and student_id = $2 and deleted_at is null returning object_key`, id, p.AccountID).Scan(&key)
+	err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `update app.student_documents set deleted_at = now()
+			where id = $1 and student_id = $2 and deleted_at is null returning object_key`, id, p.AccountID).Scan(&key); err != nil {
+			return err
+		}
+		return audit.Log(r.Context(), tx, p.AccountID, "document.delete", id, nil)
+	})
 	if db.IsNoRows(err) || isBadUUID(err) {
 		return httpx.ErrNotFound
 	}
@@ -330,12 +340,11 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) error {
 	if err := m.d.Storage.Delete(r.Context(), key); err != nil {
 		slog.WarnContext(r.Context(), "documents: delete object", "key", key, "err", err)
 	}
-	_ = audit.Log(r.Context(), m.d.DB, p.AccountID, "document.delete", id, nil)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
 
 // isBadUUID: a malformed id in the path is a 404, not a 500.
 func isBadUUID(err error) bool {
-	return err != nil && err != pgx.ErrNoRows && strings.Contains(err.Error(), "invalid input syntax for type uuid")
+	return err != nil && !errors.Is(err, pgx.ErrNoRows) && strings.Contains(err.Error(), "invalid input syntax for type uuid")
 }

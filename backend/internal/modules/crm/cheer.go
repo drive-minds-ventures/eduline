@@ -1,6 +1,6 @@
 package crm
 
-// The home screen's warm bits (worker/cheer.ts): this week's wins (students who reached a big milestone) and how
+// The home screen's warm bits: this week's wins (students who reached a big milestone) and how
 // many students the person helped move forward. Never a ranking: the count is only ever the person's own (or, for
 // a manager, the whole team's together), and nobody else's number is sent.
 

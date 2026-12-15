@@ -71,7 +71,7 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		slog.ErrorContext(r.Context(), "unhandled error", "err", err, "path", r.URL.Path)
 		e = NewError(http.StatusInternalServerError, "internal", "")
 	}
-	JSON(w, e.Status, map[string]any{"error": e})
+	_ = JSON(w, e.Status, map[string]any{"error": e}) // the client went away: nothing to do
 }
 
 func JSON(w http.ResponseWriter, status int, v any) error {
@@ -99,7 +99,7 @@ func Decode(r *http.Request, dst any) error {
 // owner = who picks it up (see docs/ARCHITECTURE.md module table).
 func NotImplemented(owner string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		JSON(w, http.StatusNotImplemented, map[string]any{
+		_ = JSON(w, http.StatusNotImplemented, map[string]any{
 			"error": Error{Code: "not_implemented", Message: "TODO(" + owner + "): " + r.Method + " " + r.URL.Path},
 		})
 	}

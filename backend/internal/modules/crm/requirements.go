@@ -25,12 +25,6 @@ type reqLine struct {
 }
 
 // A part of a document that has several (one per family member, say).
-type reqPart struct {
-	Code  string    `json:"code"`
-	Title string    `json:"title"`
-	Lines []reqLine `json:"lines"`
-}
-
 // normSchool squeezes a school name for matching: lower case, letters and digits only, without the words that
 // every name has ("University", "of", "campus", 대학교). "KYUNGHEE (SEOUL) UNIVERSITY" and "Kyung Hee (Seoul)" both
 // become "kyungheeseoul". app.schools.match_names holds every squeezed name a school goes by.

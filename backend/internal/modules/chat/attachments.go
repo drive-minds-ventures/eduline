@@ -70,14 +70,14 @@ func (m *Module) staffUpload(w http.ResponseWriter, r *http.Request) error {
 
 func (m *Module) upload(w http.ResponseWriter, r *http.Request, conv, sender string, authorize func(context.Context) error, recordAuthorized bool) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAttachmentBytes+(64<<10))
-	if err := r.ParseMultipartForm(1 << 20); err != nil {
+	if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // G120: the body is capped by MaxBytesReader above
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			return httpx.NewError(http.StatusRequestEntityTooLarge, "file_too_large", "")
 		}
 		return httpx.BadRequest("expected a multipart file")
 	}
-	defer r.MultipartForm.RemoveAll()
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	if len(r.MultipartForm.File["file"]) != 1 || len(r.MultipartForm.File) != 1 {
 		return httpx.BadRequest("attach one file per message")
 	}
@@ -227,7 +227,7 @@ func (m *Module) downloadAttachment(w http.ResponseWriter, r *http.Request, conv
 	w.Header().Set("Cache-Control", "no-store")
 	if redirect {
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		http.Redirect(w, r, url, http.StatusFound)
+		http.Redirect(w, r, url, http.StatusFound) //nolint:gosec // G710: url is our own storage's presigned link
 		return nil
 	}
 	return httpx.OK(w, map[string]string{"url": url})

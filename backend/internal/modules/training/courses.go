@@ -22,6 +22,7 @@ type courseAuditSnapshot struct {
 	Mode           *string `json:"mode"`
 	Active         bool    `json:"active"`
 }
+
 /* ───────────── Admin: Courses ───────────── */
 
 func (m *Module) adminListCourses(w http.ResponseWriter, r *http.Request) error {
@@ -328,6 +329,7 @@ func (m *Module) queryCourseByID(ctx context.Context, courseID string) (Training
 			&it.BitrixOptionID, &it.Description, &it.Mode, &it.Active, &it.CurriculumVersion, &it.StepCount, &it.OpenClassCount)
 	return it, err
 }
+
 /* ───────────── Admin: Versioned Course Template Curriculum ───────────── */
 
 func (m *Module) adminPutCourseSteps(w http.ResponseWriter, r *http.Request) error {
@@ -467,6 +469,7 @@ func queryStepsForVersion(ctx context.Context, q interface {
 	}
 	return out, rows.Err()
 }
+
 /* ───────────── Admin: Schedule Types ───────────── */
 
 func (m *Module) adminListScheduleTypes(w http.ResponseWriter, r *http.Request) error {

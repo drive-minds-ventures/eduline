@@ -1,6 +1,6 @@
 package crm
 
-// Reads for the Seoul (D2 Korea) student card (worker/routes/flow.ts): what the dashboard keeps beside a
+// Reads for the Seoul (D2 Korea) student card: what the dashboard keeps beside a
 // record (app.crm_extras), each university's own steps (app.crm_school_prefs), and the home screen's
 // follow-ups. The moves themselves come in phase 3.
 

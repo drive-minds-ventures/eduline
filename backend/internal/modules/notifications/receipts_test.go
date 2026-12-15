@@ -141,8 +141,10 @@ func TestPushReceipts(t *testing.T) {
 
 	// A receipt that isn't ready is asked for again, up to three rounds.
 	id, _ = notify("late")
-	if !runReceipts(id) || !runReceipts(id) {
-		t.Fatal("a missing receipt wasn't asked for again")
+	for round := 1; round <= 2; round++ {
+		if !runReceipts(id) {
+			t.Fatalf("a missing receipt wasn't asked for again (round %d)", round)
+		}
 	}
 	if runReceipts(id) {
 		t.Fatal("asked for a receipt a fourth time")
