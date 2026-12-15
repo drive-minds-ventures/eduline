@@ -5,7 +5,7 @@ import { useT } from '../i18n';
 import { useUsers, useListOptions, usePortal, fieldDef, money } from '../lib';
 import type { FieldDef } from '../../shared/portal';
 import { essentialOf, type Essential } from '../fields';
-import { widgetFor, isIntakeYear, isIntakeSeason, defaultIntake, type Widget } from '../../shared/fieldmeta';
+import { widgetFor, isIntakeYear, isIntakeSeason, defaultIntake, pickable, type Widget, type FieldAt } from '../../shared/fieldmeta';
 
 type Opt = { id: string; value: string };
 const asArray = (v: unknown) => (Array.isArray(v) ? v : v === null || v === undefined || v === '' ? [] : [v]);
@@ -49,13 +49,16 @@ export function FieldValue({ def, value }: { def?: FieldDef; value: unknown }) {
   return <span className="field-value">{vals.map((v, i) => <span key={i}>{i > 0 && ', '}{one(v, i)}</span>)}</span>;
 }
 
-/** The easiest input for the field: buttons for yes/no and short lists, a slider for score scales, a dropdown otherwise. */
-export function FieldInput({ def, value, onChange, id, size, suggested, autoFocus }: {
-  def: FieldDef; value: unknown; onChange: (v: unknown) => void; id?: string; size?: 'sm'; suggested?: unknown; autoFocus?: boolean;
+/** The easiest input for the field: buttons for yes/no and short lists, a slider for score scales, a dropdown otherwise.
+ *  `at` says which record the field is on, so options staff no longer pick there are left out (see PICK_RULES). */
+export function FieldInput({ def, value, onChange, id, size, suggested, autoFocus, at }: {
+  def: FieldDef; value: unknown; onChange: (v: unknown) => void; id?: string; size?: 'sm'; suggested?: unknown; autoFocus?: boolean; at?: FieldAt;
 }) {
   const { t } = useT();
   const users = useUsers();
-  const { options, loading } = useOptions(def);
+  const listed = useOptions(def);
+  const options = pickable(listed.options, at, value);
+  const loading = listed.loading;
   const widget = widgetFor(def, options);
   const single = Array.isArray(value) ? value[0] : value;
   const set = (v: unknown) => onChange(def.multiple ? (v === '' || v === null ? [] : [v]) : v);

@@ -5,7 +5,7 @@ import { daysSince, money, stageInfo, stageColor, type Row, type User, type Me }
 import { PRESETS, LISTS, QUEUE_TEAMS, type Cond, type Preset, type SheetConfig, type L } from '../shared/presets';
 import { isEmpty, pipelineOf, nextStage, requiredAt, SYSTEM_FIELDS, type FieldDef, type Portal } from '../shared/portal';
 import { sensitiveGroup } from '../shared/sensitive';
-import { isHiddenField, topicOf, choiceSlot, otherNameFor, isOtherOption, OTHER_NAME_FIELDS } from '../shared/fieldmeta';
+import { isHiddenField, topicOf, choiceSlot, otherNameFor, isOtherOption, OTHER_NAME_FIELDS, type FieldAt } from '../shared/fieldmeta';
 import { sensitiveGroupsFor, teamScopes } from '../shared/perms';
 import { phaseOf, type Phase } from '../shared/flows';
 import { nice } from '../shared/text';
@@ -134,6 +134,26 @@ export function visibleContactFields(portal: Portal | undefined, me: Me): [strin
     const g = sensitiveGroup(code, f.label, f.type);
     return !g || allowed.includes(g);
   });
+}
+
+/** Which record a sheet cell writes to, for the picker's option rules: the student, the parent deal or the row itself.
+ *  A deal's pipeline is read from its stage ("C7:NEW" is pipeline 7, "NEW" is pipeline 0). */
+export function cellAt(r: Row, col: Col): FieldAt {
+  if (col.contact) return { et: 3, code: col.key.slice(8) };
+  if (col.parent) {
+    const m = /^C(\d+):/.exec(r.parent?.stageId || '');
+    return { et: 2, code: col.key.slice(7), category: r.parent ? (m ? Number(m[1]) : 0) : undefined };
+  }
+  return { et: r.entityTypeId, code: col.key, category: r.categoryId };
+}
+
+/** The same for many rows at once (fill a column): the pipeline counts only when all rows share it. */
+export function cellsAt(rows: Row[], col: Col): FieldAt | undefined {
+  const ats = rows.map((r) => cellAt(r, col));
+  if (!ats.length) return undefined;
+  const [first] = ats;
+  if (ats.some((a) => a.et !== first.et)) return undefined;
+  return ats.every((a) => a.category === first.category) ? first : { et: first.et, code: first.code };
 }
 
 export function colInfo(portal: Portal | undefined, et: number, key: string, cols: Record<string, string>): Col {

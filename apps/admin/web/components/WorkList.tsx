@@ -246,7 +246,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
               return (
                 <label key={c} className="form-row">
                   <span className="form-label"><FieldLabel et={r.entityTypeId} code={c} label={d.label} />{!ask.includes(c) && <span className="muted small"> · {t.optional}</span>}</span>
-                  <FieldInput def={d} value={draft[c]} autoFocus={c === ask[0]} onChange={(v) => setDraft((x) => ({ ...x, [c]: v }))} />
+                  <FieldInput def={d} at={{ et: r.entityTypeId, code: c, category: r.categoryId }} value={draft[c]} autoFocus={c === ask[0]} onChange={(v) => setDraft((x) => ({ ...x, [c]: v }))} />
                 </label>
               );
             })}
@@ -329,7 +329,7 @@ export function QuickFill({ r }: { r: Row }) {
       {codes.map((c, i) => (
         <div key={c} className="quickfill-field">
           <span className="quickfill-name">{defs[i]!.label}</span>
-          <FieldInput def={defs[i]!} size="sm" value={r.values?.[c]} onChange={(v) => save(c, v)} />
+          <FieldInput def={defs[i]!} at={{ et: r.entityTypeId, code: c, category: r.categoryId }} size="sm" value={r.values?.[c]} onChange={(v) => save(c, v)} />
         </div>
       ))}
     </div>

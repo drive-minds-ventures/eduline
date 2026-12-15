@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { choiceSlot, defaultIntake, isRetired, topicOf, widgetFor, isHiddenField, subgroupOf } from '../shared/fieldmeta';
+import { choiceSlot, defaultIntake, isRetired, topicOf, widgetFor, isHiddenField, subgroupOf, pickable, PICK_RULES } from '../shared/fieldmeta';
 import { SNAPSHOT } from '../shared/snapshot';
 
 describe('field meaning', () => {
@@ -50,5 +50,29 @@ describe('fields to hide, sliders and sub-groups', () => {
     expect(new Set(subs)).toEqual(new Set(['slot-2']));
     expect(subgroupOf('TOPIK түвшин', 'language')?.id).toBe(subgroupOf('IELTS оноо', 'language')?.id);
     expect(subgroupOf('2-р улирлын ирц', 'semester')?.id).toBe('sem-2');
+  });
+});
+
+describe('options staff no longer pick', () => {
+  const season = [{ id: '1', value: 'Хавар' }, { id: '2', value: 'Зун' }, { id: '3', value: 'Намар' }, { id: '4', value: 'Өвөл' }];
+  const city = [{ id: '793', value: 'Улаанбаатар' }, { id: '795', value: 'Эрдэнэт' }];
+  const ids = (o?: { id: string }[]) => o?.map((x) => x.id);
+
+  it('the rules point at the fields the D2 team meant', () => {
+    for (const r of PICK_RULES) for (const code of r.codes) expect(SNAPSHOT.fields[String(r.et)]?.[code], `${r.et} ${code}`).toBeDefined();
+    expect(SNAPSHOT.fields['2'].UF_CRM_1782214312.label).toMatch(/Бүртгүүлж буй хот/);
+  });
+  it('drops Эрдэнэт from the registration city, but keeps it where it is already picked', () => {
+    expect(ids(pickable(city, { et: 2, code: 'UF_CRM_1782214312', category: 7 }))).toEqual(['793']);
+    expect(ids(pickable(city, { et: 2, code: 'UF_CRM_1782214312' }))).toEqual(['793']);
+    expect(ids(pickable(city, { et: 2, code: 'UF_CRM_1782214312', category: 7 }, '795'))).toEqual(['793', '795']);
+    expect(ids(pickable(city, { et: 2, code: 'UF_CRM_1782214312', category: 7 }, 795))).toEqual(['793', '795']);
+  });
+  it('leaves other fields alone and offers everything if a rule would leave nothing', () => {
+    expect(ids(pickable(season, { et: 2, code: 'UF_CRM_OTHER', category: 7 }))).toEqual(['1', '2', '3', '4']);
+    expect(ids(pickable(season, undefined))).toEqual(['1', '2', '3', '4']);
+    const renamed = [{ id: '793', value: 'Ulaanbaatar' }, { id: '795', value: 'Эрдэнэт' }];
+    expect(ids(pickable(renamed.slice(1), { et: 2, code: 'UF_CRM_1782214312' }))).toEqual(['795']);
+    expect(pickable(undefined, { et: 2, code: 'UF_CRM_1782214312' })).toBeUndefined();
   });
 });

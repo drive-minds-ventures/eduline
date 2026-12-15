@@ -275,7 +275,7 @@ function LaterModal({ r, onClose, onDone, initial, path = 'later', extra = {}, t
             <span className="muted small">{ft.alsoNeeded}</span>
             {req.map((code) => (
               <label key={code} className="form-row"><span className="form-label"><FieldLabel et={2} code={code} /></span>
-                <FieldInput def={fieldDef(portal, 2, code)!} value={draft[code]} onChange={(v) => setDraft({ ...draft, [code]: v })} /></label>
+                <FieldInput def={fieldDef(portal, 2, code)!} at={{ et: 2, code, category: r.categoryId }} value={draft[code]} onChange={(v) => setDraft({ ...draft, [code]: v })} /></label>
             ))}
           </div>
         )}
