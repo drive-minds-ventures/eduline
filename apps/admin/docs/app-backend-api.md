@@ -152,3 +152,89 @@ the person who did it.
   admin can reopen an approved month, with a reason, and not if a later month is approved.
 - The income/expense report combines signed contracts (income), paid budget requests, approved payroll and manual
   ledger rows. A balance sheet needs opening balances and accounts: not built yet.
+
+
+## Сургалт (training)
+
+Current implementation of the top-level `/training` workspace (`backend/internal/modules/training`, migrations `00028` and `00029`, OpenAPI tag `training`). Every write is logged to `app.audit_log` with the signed-in staff actor.
+
+### Who can do what (current implementation)
+
+Access combines the person's API role (`app.staff_members` / JWT `StaffRole`: `viewer` is always read-only) with their dashboard role and teams (`apps/admin/shared/perms.ts` → `appAccess().training` and `backend/internal/modules/training/access.go`):
+
+- **View `/training` (`canView`):** admins and any member of team `surgalt` (regardless of dashboard role; viewers stay read-only).
+- **Catalog management (`canManageCatalog`):** admins and non-viewer `surgalt` **managers**. Covers creating/editing/archiving courses (`POST/PATCH /courses`), publishing new immutable curriculum versions (`PUT /courses/{id}/steps`), managing schedule types (`POST/PATCH /schedule-types`), and creating/editing classes (`POST /courses/{id}/classes`, `PATCH /classes/{id}`).
+- **Daily class & student operations (`canOperate`):** admins and non-viewer, non-accountant `surgalt` staff (teachers and managers). Covers student lookup (`GET /students`), placement assessments (`PATCH /assessments/{id}`), sessions CRUD & bulk generator (`POST/PATCH/DELETE /sessions`), session attendance (`PUT /sessions/{id}/attendance`), enrollment add/patch/transfer (`POST/PATCH /classes/{id}/enrollments…`), and individual/bulk chapter pacing (`PATCH /classes/{id}/progress…`).
+- **Teacher class ownership (`ensureClassOperatorAccess`):** admins and `surgalt` managers may mutate any class; `surgalt` teachers (`staff`) may only mutate unassigned classes or classes assigned to themselves (`app.teachers.account_id`).
+- **Students & guardians (`/v1/training/…`, `/v1/guardian/children/{id}/training…`):** students view the dynamic level chain, request/cancel placement assessments, enroll/cancel pending enrollments for their single eligible level, and view their own schedule/progress/attendance; linked guardians have read-only access to the child's training overview and attendance.
+
+### Known RBAC follow-up: accountant payment & contract confirmation
+
+In Bitrix24 (`apps/admin/shared/teams.ts` and `perms.ts`), Mongolia Accounting (`acc_mn`, role `accountant`) owns the Сургалт payment stage (`deal(3)`, `C3:UC_OQQN2T`) and `canConfirmFee` is restricted to `accountant`, `manager`, and `admin`. In `/admin/v1/training` today, `PATCH /classes/{id}/enrollments/{studentId}` (`markPaid`, `markContracted`, and `pending -> active` activation) still sits inside `canOperate`, which currently:
+
+1. Excludes `acc_mn` accountants (they are not on team `surgalt`, and `canOperate` excludes `accountant`), and
+2. Allows `surgalt` teachers on their own classes to toggle `markPaid`, `markContracted`, and activate pending enrollments.
+
+Before changing this, decide whether `acc_mn` accountants should receive scoped access to view `/training` rosters and confirm payment/contract/activation (`markPaid`, `markContracted`, `pending -> active`) while restricting `markPaid` (and optionally activation) away from regular teachers.
+
+### Training walkthrough (screenshots)
+
+Captured from the local Docker stack with the demo seed (`SEED_DEMO=true`, `BITRIX_DEMO=1`). Students and guardians: `test.language@example.com`, `test.academy@example.com`, `test.guardian@example.com`; staff: `dashboard@example.com` (all password `demo1234`). Student screens are the Expo web build at phone width.
+
+**Flow 1: placement, registration, activation** (`test Номин`, who starts without a level)
+
+1. **Placement gate.** An unplaced student sees every level but can open none. They pick in-person or online and request a placement assessment.
+
+   ![Student placement gate](img/training/01_student_placement_gate.png)
+
+2. **Request queued.** The open request shows `Хүсэлт илгээсэн` and can be cancelled while it waits.
+
+   ![Assessment requested](img/training/02_student_assessment_requested.png)
+
+3. **Staff place the student.** In `/training/assessments`, staff schedule a time or test link, or place the student in a level (`PATCH /admin/v1/training/assessments/{id}`).
+
+   ![Admin placement modal](img/training/03_admin_place_student_modal.png)
+
+4. **Level unlocks.** Only the placed level (`1A`) opens. The student filters classes by schedule type.
+
+   ![Level 1A unlocked](img/training/04_student_1a_unlocked_enroll.png)
+
+5. **Registration.** Choosing a class creates a `pending` enrollment and takes a seat. The student can cancel it until staff act on it.
+
+   ![Pending enrollment](img/training/05_student_pending_enrollment.png)
+
+6. **Staff activate.** In `/training/classes`, the class workspace lists the pending student with **Идэвхжүүлэх** and **Татгалзах**, next to the class's pinned curriculum version and seat count.
+
+   ![Class workspace, activate enrollment](img/training/06_admin_class_activate_modal.png)
+
+7. **Active class.** The student now sees their class, upcoming sessions, attendance summary and the curriculum tracker.
+
+   ![Student active class](img/training/07_student_active_class.png)
+
+**Flow 2: attendance, curriculum progress, guardian** (`test Тэмүүлэн` in `1B · Оройн анги`)
+
+8. **Roster and pacing.** The class workspace's roster tab moves the whole class, or one student, to a chapter, and records the exam result, transfer or pause.
+
+   ![Roster and chapter pacing](img/training/08_admin_1b_roster_pacing.png)
+
+9. **Sessions and attendance.** The sessions tab lists meetings in order. Opening one marks each student present, late, absent or excused, and shows their running attendance rate.
+
+   ![Sessions with inline attendance](img/training/09_admin_1b_sessions_attendance.png)
+
+10. **Student progress.** The student sees chapters done out of the class's pinned curriculum, and the attendance tiles.
+
+    ![Student curriculum tracker](img/training/10b_student_1b_curriculum_tracker.png)
+
+11. **Student attendance history.** A paginated log with status filters and teacher notes.
+
+    ![Student attendance history](img/training/11_student_1b_attendance_history.png)
+
+12. **Guardian home.** A linked parent sees each child's current class on one screen.
+
+    ![Guardian home](img/training/12_guardian_home_summary.png)
+
+13. **Guardian child view.** The same progress and attendance as the student, read-only.
+
+    ![Guardian child progress](img/training/13_guardian_child_curriculum_progress.png)
+
+    ![Guardian child attendance](img/training/14_guardian_child_attendance_history.png)

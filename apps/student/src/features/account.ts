@@ -3,6 +3,7 @@ import type { GuardianChild, Profile, Tokens } from '@eduline/api';
 import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
 import { demoChoice } from '@/data/mock/users';
 import { unregisterPush } from '@/features/notifications/notifications';
+import { acceptGuardianInvite, guardianErrorText } from '@/features/guardian/api';
 import { api, ApiError } from '@/lib/api';
 import { hasSession, setTokens, signOut } from '@/lib/auth';
 
@@ -80,12 +81,14 @@ async function loadGuardian(me: Profile): Promise<Guardian> {
   return { id: me.id, email: me.email ?? '', children: items };
 }
 
-/** Loads the signed-in account. A student without a group yet counts as not signed in. */
+/** Loads the signed-in account. A student without a group yet counts as not signed in (clears orphaned tokens). */
 export async function loadCurrentAccount(): Promise<Account> {
   if (!(await hasSession())) return null;
   const me = await api<Profile>('/v1/me');
   if (me.kind === 'guardian') return { guardian: await loadGuardian(me) };
-  return me.hasProfile && me.group ? { user: toUser({ ...me, group: me.group }) } : null;
+  if (me.hasProfile && me.group) return { user: toUser({ ...me, group: me.group }) };
+  await signOut().catch(() => undefined);
+  return null;
 }
 
 /** Loads the signed-in student. Null = no session, a guardian, or an account without a finished sign-up. */
@@ -166,6 +169,56 @@ export async function signIn(email: string, password: string): Promise<SignInRes
     return { account };
   } catch (e) {
     return { error: authMessage(e) };
+  }
+}
+
+/** Signs up or logs in an account intended to accept a guardian invite (no student profile required). */
+export async function authenticateForGuardian(
+  mode: 'signup' | 'login',
+  email: string,
+  password: string,
+): Promise<{ error?: string }> {
+  try {
+    const path = mode === 'signup' ? '/v1/auth/signup' : '/v1/auth/login';
+    const tokens = await api<Tokens>(path, {
+      method: 'POST',
+      auth: false,
+      body: { email: email.trim(), password },
+    });
+    await setTokens(tokens);
+    return {};
+  } catch (e) {
+    return { error: authMessage(e) };
+  }
+}
+
+/** Accepts a student's one-time invite code on the authenticated account and loads the guardian profile. */
+export async function acceptGuardianInviteAndLoad(
+  code: string,
+  alreadyAccepted = false,
+): Promise<
+  | { guardian: Guardian; error?: undefined; resetAuth?: undefined; accepted?: undefined }
+  | { guardian?: undefined; error: string; resetAuth?: boolean; accepted?: boolean }
+> {
+  let accepted = alreadyAccepted;
+  try {
+    if (!accepted) {
+      await acceptGuardianInvite(code);
+      accepted = true;
+    }
+    const account = await loadCurrentAccount();
+    if (!account?.guardian) {
+      return { error: 'Эцэг эхийн профайл ачаалж чадсангүй. Дахин оролдоно уу.', accepted };
+    }
+    return { guardian: account.guardian };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      const resetAuth = !accepted && (e.code === 'student_account' || e.code === 'staff_account');
+      if (resetAuth || e.code === 'invalid_code' || e.code === 'already_linked') {
+        return { error: guardianErrorText(e), resetAuth, accepted };
+      }
+    }
+    return { error: authMessage(e), accepted };
   }
 }
 

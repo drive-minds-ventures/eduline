@@ -79,7 +79,7 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) error {
 	}
 	return httpx.OK(w, map[string]any{
 		"persona": p,
-		"actual":  map[string]any{"email": a.Email, "name": a.Name, "role": a.Role, "isOwner": false, "lang": a.Lang},
+		"actual":  map[string]any{"email": a.Email, "name": a.Name, "role": a.Role, "appRole": a.AppRole, "isOwner": false, "lang": a.Lang},
 		"bitrix":  map[string]any{"connected": connected, "userId": a.BitrixUserID, "oauthReady": m.d.BitrixOAuth != nil},
 		"teams":   teams,
 		"config": map[string]any{

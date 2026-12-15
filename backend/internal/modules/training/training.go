@@ -1,20 +1,24 @@
-// Package training — Module 9: Сургалтын төв (training centre: courses, classes, sessions, attendance, progress).
+// Package training — Module 9: Сургалтын төв (training centre: dynamic levels & schedules,
+// placement assessments, level-gated enrollment, classes, sessions, attendance, and progress).
 // Owner: Tushig. Bitrix: pipeline C3, SPA 1038 (students per level), SPA 1062 (classes and seats).
 package training
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -22,11 +26,20 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-type Module struct{ d *deps.Deps }
+// GuardianChecker verifies whether a guardian has an active link to a student (implemented by modules/guardians).
+type GuardianChecker interface {
+	CanRead(ctx context.Context, guardianID, studentID string) (bool, error)
+}
 
-func New(d *deps.Deps) *Module { return &Module{d: d} }
+type Module struct {
+	d     *deps.Deps
+	guard GuardianChecker
+}
+
+func New(d *deps.Deps, guard GuardianChecker) *Module { return &Module{d: d, guard: guard} }
 
 func (m *Module) Routes(r chi.Router) {
+	r.Get("/training/schedule-types", httpx.H(m.listScheduleTypes))
 	r.Get("/training/courses", httpx.H(m.listCourses))
 	r.Get("/training/courses/{id}", httpx.H(m.getCourse))
 
@@ -34,37 +47,107 @@ func (m *Module) Routes(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
 		r.Get("/training/me", httpx.H(m.getMe))
 		r.Get("/training/me/attendance", httpx.H(m.getMyAttendance))
+		r.Post("/training/assessments", httpx.H(m.requestAssessment))
+		r.Delete("/training/assessments/{id}", httpx.H(m.cancelAssessment))
 		r.Post("/training/classes/{id}/enroll", httpx.H(m.enrollClass))
 		r.Delete("/training/classes/{id}/enroll", httpx.H(m.cancelEnrollment))
+	})
+
+	r.Group(func(r chi.Router) {
+		r.Use(auth.RequireKind(auth.KindGuardian))
+		r.Get("/guardian/children/{studentID}/training", httpx.H(m.guardianChildTraining))
+		r.Get("/guardian/children/{studentID}/training/attendance", httpx.H(m.guardianChildAttendance))
 	})
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {
-	r.Group(func(r chi.Router) {
-		r.Use(auth.RequireStaff(auth.RoleEditor, auth.RoleConsultant))
-		r.Get("/training/courses", httpx.NotImplemented("Tushig"))
-		r.Post("/training/courses", httpx.NotImplemented("Tushig"))
-		r.Patch("/training/courses/{id}", httpx.NotImplemented("Tushig"))
-		r.Post("/training/courses/{id}/classes", httpx.NotImplemented("Tushig"))
-		r.Get("/training/classes/{id}/enrollments", httpx.NotImplemented("Tushig"))
-		// The dashboard's class sheet (apps/admin/docs/app-backend-api.md): attendance by day and monthly fees.
-		r.Get("/training/classes/{id}/attendance", httpx.NotImplemented("Tushig"))
-		r.Put("/training/classes/{id}/attendance", httpx.NotImplemented("Tushig"))
-		r.Get("/training/classes/{id}/fees", httpx.NotImplemented("Tushig"))
+	r.Route("/training", func(r chi.Router) {
+		// Read endpoints: admins and surgalt team members (including viewers).
+		r.Group(func(r chi.Router) {
+			r.Use(m.withAccess)
+			r.Use(requireTrainingAccess(staffAccess.canView))
+			r.Get("/courses", httpx.H(m.adminListCourses))
+			r.Get("/courses/{id}", httpx.H(m.adminGetCourse))
+			r.Get("/classes", httpx.H(m.adminListClasses))
+			r.Get("/classes/{id}", httpx.H(m.adminGetClass))
+			r.Get("/classes/{id}/sessions", httpx.H(m.adminListClassSessions))
+			r.Get("/sessions/{id}/attendance", httpx.H(m.adminGetSessionAttendance))
+			r.Get("/schedule-types", httpx.H(m.adminListScheduleTypes))
+			r.Get("/teachers", httpx.H(m.adminListTeachers))
+			r.Get("/classes/{id}/enrollments", httpx.H(m.adminListClassEnrollments))
+			r.Get("/classes/{id}/fees", httpx.NotImplemented("Tushig"))
+			r.Get("/assessments", httpx.H(m.adminListAssessments))
+		})
+
+		// Daily teacher/staff operations: admins and non-viewer, non-accountant surgalt staff/managers.
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
+			r.Use(m.withAccess)
+			r.Use(requireTrainingAccess(staffAccess.canOperate))
+			r.Get("/students", httpx.H(m.adminListTrainingStudents))
+			r.Post("/classes/{id}/enrollments", httpx.H(m.adminEnrollStudent))
+			r.Patch("/classes/{id}/enrollments/{studentId}", httpx.H(m.adminPatchEnrollment))
+			r.Post("/classes/{id}/enrollments/{studentId}/transfer", httpx.H(m.adminTransferEnrollment))
+			r.Patch("/classes/{id}/progress", httpx.H(m.adminBulkPatchClassProgress))
+			r.Patch("/classes/{id}/students/{studentId}/progress", httpx.H(m.adminPatchStudentProgress))
+			r.Post("/classes/{id}/sessions", httpx.H(m.adminCreateClassSession))
+			r.Post("/classes/{id}/sessions/generate", httpx.H(m.adminGenerateClassSessions))
+			r.Patch("/sessions/{id}", httpx.H(m.adminPatchSession))
+			r.Put("/sessions/{id}/attendance", httpx.H(m.adminPutSessionAttendance))
+			r.Delete("/sessions/{id}", httpx.H(m.adminDeleteSession))
+			r.Patch("/assessments/{id}", httpx.H(m.adminPatchAssessment))
+		})
+
+		// Catalog management: admins and surgalt managers only.
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
+			r.Use(m.withAccess)
+			r.Use(requireTrainingAccess(staffAccess.canManageCatalog))
+			r.Post("/courses", httpx.H(m.adminCreateCourse))
+			r.Patch("/courses/{id}", httpx.H(m.adminPatchCourse))
+			r.Put("/courses/{id}/steps", httpx.H(m.adminPutCourseSteps))
+			r.Post("/schedule-types", httpx.H(m.adminCreateScheduleType))
+			r.Patch("/schedule-types/{id}", httpx.H(m.adminPatchScheduleType))
+			r.Post("/courses/{id}/classes", httpx.H(m.adminCreateClass))
+			r.Patch("/classes/{id}", httpx.H(m.adminPatchClass))
+		})
 	})
 }
 
 /* ───────────── DTOs ───────────── */
 
+type TrainingScheduleType struct {
+	ID             string `json:"id"`
+	Code           string `json:"code"`
+	Label          string `json:"label"`
+	Description    string `json:"description"`
+	SortOrder      int    `json:"sortOrder"`
+	Active         bool   `json:"active"`
+	ComingSoon     bool   `json:"comingSoon"`
+	BitrixOptionID *int64 `json:"bitrixOptionId"`
+}
+
+type ScheduleTypeRef struct {
+	ID         string `json:"id"`
+	Code       string `json:"code"`
+	Label      string `json:"label"`
+	ComingSoon bool   `json:"comingSoon"`
+}
+
 type TrainingCourse struct {
-	ID             string  `json:"id"`
-	LevelCode      *string `json:"levelCode"`
-	Title          string  `json:"title"`
-	Level          *int    `json:"level"`
-	Description    string  `json:"description"`
-	Mode           *string `json:"mode"`
-	StepCount      int     `json:"stepCount"`
-	OpenClassCount int     `json:"openClassCount"`
+	ID                string  `json:"id"`
+	LevelCode         *string `json:"levelCode"`
+	Title             string  `json:"title"`
+	SortOrder         int     `json:"sortOrder"`
+	NextCourseID      *string `json:"nextCourseId"`
+	BitrixOptionID    *int64  `json:"bitrixOptionId,omitempty"`
+	Description       string  `json:"description"`
+	Mode              *string `json:"mode"`
+	Active            bool    `json:"active"`
+	CurriculumVersion int     `json:"curriculumVersion"`
+	StepCount         int     `json:"stepCount"`
+	OpenClassCount    int     `json:"openClassCount"`
+	AccessState       *string `json:"accessState"`
 }
 
 type CurriculumStep struct {
@@ -76,27 +159,99 @@ type CurriculumStep struct {
 }
 
 type TrainingClass struct {
-	ID               string         `json:"id"`
-	CourseID         string         `json:"courseId"`
-	Name             string         `json:"name"`
-	StartsOn         *string        `json:"startsOn"`
-	Schedule         map[string]any `json:"schedule"`
-	Seats            *int           `json:"seats"`
-	SeatsTaken       int            `json:"seatsTaken"`
-	Status           string         `json:"status"`
-	TeacherName      *string        `json:"teacherName"`
-	EnrollmentStatus *string        `json:"enrollmentStatus"`
+	ID                string           `json:"id"`
+	CourseID          string           `json:"courseId"`
+	Name              string           `json:"name"`
+	StartsOn          *string          `json:"startsOn"`
+	Schedule          map[string]any   `json:"schedule"`
+	ScheduleType      *ScheduleTypeRef `json:"scheduleType"`
+	Seats             *int             `json:"seats"`
+	SeatsTaken        int              `json:"seatsTaken"`
+	Status            string           `json:"status"`
+	CurriculumVersion int              `json:"curriculumVersion"`
+	TeacherID         *string          `json:"teacherId"`
+	TeacherName       *string          `json:"teacherName"`
+	EnrollmentStatus  *string          `json:"enrollmentStatus"`
+}
+
+type AdminTrainingClass struct {
+	TrainingClass
+	CourseTitle          string  `json:"courseTitle"`
+	LevelCode            *string `json:"levelCode"`
+	SessionCount         int     `json:"sessionCount"`
+	UpcomingSessionCount int     `json:"upcomingSessionCount"`
+}
+
+type AdminTrainingClassDetail struct {
+	AdminTrainingClass
+	Steps []CurriculumStep `json:"steps"`
+	// CanOperate says whether the caller may change this class's roster, progress, sessions and attendance:
+	// admins, surgalt managers, and the class's own teacher (any surgalt operator when it has no teacher).
+	CanOperate bool `json:"canOperate"`
+}
+
+type ClassSessionItem struct {
+	ID              string    `json:"id"`
+	ClassID         string    `json:"classId"`
+	TeacherID       string    `json:"teacherId"`
+	TeacherName     string    `json:"teacherName"`
+	Title           string    `json:"title"`
+	StartsAt        time.Time `json:"startsAt"`
+	EndsAt          time.Time `json:"endsAt"`
+	LocationOrLink  string    `json:"locationOrLink"`
+	Status          string    `json:"status"`
+	AttendanceCount int       `json:"attendanceCount"`
+}
+
+type SessionAttendance struct {
+	SessionID string              `json:"sessionId"`
+	ClassID   string              `json:"classId"`
+	Date      string              `json:"date"`
+	Items     []AttendanceDayItem `json:"items"`
+}
+
+type TrainingStudentOption struct {
+	AccountID         string  `json:"accountId"`
+	FullName          string  `json:"fullName"`
+	Phone             *string `json:"phone"`
+	TrainingStatus    string  `json:"trainingStatus"`
+	EligibleCourseID  *string `json:"eligibleCourseId"`
+	EligibleLevelCode *string `json:"eligibleLevelCode"`
+	ActiveClassID     *string `json:"activeClassId"`
+	ActiveClassName   *string `json:"activeClassName"`
+	EligibleForCourse bool    `json:"eligibleForCourse"`
+}
+
+type CourseStepsResult struct {
+	CourseID          string           `json:"courseId"`
+	CurriculumVersion int              `json:"curriculumVersion"`
+	Steps             []CurriculumStep `json:"steps"`
+}
+
+type BulkProgressResult struct {
+	ClassID             string  `json:"classId"`
+	LastCompletedStepID *string `json:"lastCompletedStepId"`
+	UpdatedCount        int     `json:"updatedCount"`
+}
+
+type TrainingTeacher struct {
+	ID       string `json:"id"`
+	FullName string `json:"fullName"`
+	Status   string `json:"status"`
 }
 
 type TrainingCourseDetail struct {
-	ID          string           `json:"id"`
-	LevelCode   *string          `json:"levelCode"`
-	Title       string           `json:"title"`
-	Level       *int             `json:"level"`
-	Description string           `json:"description"`
-	Mode        *string          `json:"mode"`
-	Steps       []CurriculumStep `json:"steps"`
-	Classes     []TrainingClass  `json:"classes"`
+	ID                string           `json:"id"`
+	LevelCode         *string          `json:"levelCode"`
+	Title             string           `json:"title"`
+	SortOrder         int              `json:"sortOrder"`
+	NextCourseID      *string          `json:"nextCourseId"`
+	Description       string           `json:"description"`
+	Mode              *string          `json:"mode"`
+	CurriculumVersion int              `json:"curriculumVersion"`
+	AccessState       *string          `json:"accessState"`
+	Steps             []CurriculumStep `json:"steps"`
+	Classes           []TrainingClass  `json:"classes"`
 }
 
 type TrainingProfile struct {
@@ -105,17 +260,43 @@ type TrainingProfile struct {
 	TrainingStatus string `json:"trainingStatus"`
 }
 
+type TrainingEligibility struct {
+	EligibleCourseID    *string    `json:"eligibleCourseId"`
+	EligibleLevelCode   *string    `json:"eligibleLevelCode"`
+	EligibleCourseTitle *string    `json:"eligibleCourseTitle"`
+	Source              *string    `json:"source"`
+	UpdatedAt           *time.Time `json:"updatedAt"`
+}
+
+type PlacementAssessment struct {
+	ID                string     `json:"id"`
+	StudentID         string     `json:"studentId"`
+	StudentName       string     `json:"studentName,omitempty"`
+	Format            string     `json:"format"`
+	Status            string     `json:"status"`
+	ScheduledAt       *time.Time `json:"scheduledAt"`
+	TestURL           string     `json:"testUrl"`
+	PlacedCourseID    *string    `json:"placedCourseId"`
+	PlacedLevelCode   *string    `json:"placedLevelCode"`
+	PlacedCourseTitle *string    `json:"placedCourseTitle"`
+	EvaluatedAt       *time.Time `json:"evaluatedAt"`
+	Note              string     `json:"note"`
+	CreatedAt         time.Time  `json:"createdAt"`
+}
+
 type EnrolledClass struct {
-	ClassID          string         `json:"classId"`
-	ClassName        string         `json:"className"`
-	CourseID         string         `json:"courseId"`
-	CourseTitle      string         `json:"courseTitle"`
-	LevelCode        *string        `json:"levelCode"`
-	TeacherName      *string        `json:"teacherName"`
-	Schedule         map[string]any `json:"schedule"`
-	EnrollmentStatus string         `json:"enrollmentStatus"`
-	Note             string         `json:"note"`
-	EnrolledAt       time.Time      `json:"enrolledAt"`
+	ClassID          string           `json:"classId"`
+	ClassName        string           `json:"className"`
+	CourseID         string           `json:"courseId"`
+	CourseTitle      string           `json:"courseTitle"`
+	LevelCode        *string          `json:"levelCode"`
+	TeacherName      *string          `json:"teacherName"`
+	Schedule         map[string]any   `json:"schedule"`
+	ScheduleType     *ScheduleTypeRef `json:"scheduleType"`
+	EnrollmentStatus string           `json:"enrollmentStatus"`
+	ExamResult       *string          `json:"examResult"`
+	Note             string           `json:"note"`
+	EnrolledAt       time.Time        `json:"enrolledAt"`
 }
 
 type UpcomingSession struct {
@@ -153,11 +334,13 @@ type AttendanceSummary struct {
 }
 
 type TrainingMe struct {
-	Profile           TrainingProfile   `json:"profile"`
-	Enrollments       []EnrolledClass   `json:"enrollments"`
-	UpcomingSessions  []UpcomingSession `json:"upcomingSessions"`
-	Progress          []CourseProgress  `json:"progress"`
-	AttendanceSummary AttendanceSummary `json:"attendanceSummary"`
+	Profile           TrainingProfile      `json:"profile"`
+	Eligibility       TrainingEligibility  `json:"eligibility"`
+	LatestAssessment  *PlacementAssessment `json:"latestAssessment"`
+	Enrollments       []EnrolledClass      `json:"enrollments"`
+	UpcomingSessions  []UpcomingSession    `json:"upcomingSessions"`
+	Progress          []CourseProgress     `json:"progress"`
+	AttendanceSummary AttendanceSummary    `json:"attendanceSummary"`
 }
 
 type AttendanceRecord struct {
@@ -180,10 +363,43 @@ type TrainingAttendanceHistory struct {
 	NextCursor string             `json:"nextCursor"`
 }
 
-/* ───────────── Handlers ───────────── */
+type TrainingEnrollmentItem struct {
+	AccountID           string     `json:"accountId"`
+	FullName            string     `json:"fullName"`
+	BitrixContactID     *int64     `json:"bitrixContactId"`
+	Status              string     `json:"status"`
+	ExamResult          *string    `json:"examResult"`
+	LastCompletedStepID *string    `json:"lastCompletedStepId"`
+	PaidAt              *time.Time `json:"paidAt"`
+	ContractSignedAt    *time.Time `json:"contractSignedAt"`
+	EnrolledAt          time.Time  `json:"enrolledAt"`
+}
+
+type AttendanceDayItem struct {
+	AccountID string   `json:"accountId"`
+	FullName  string   `json:"fullName"`
+	Mark      *string  `json:"mark"`
+	Reason    *string  `json:"reason"`
+	Rate      *float64 `json:"rate"`
+}
+
+/* ───────────── Student / App Handlers ───────────── */
+
+func (m *Module) listScheduleTypes(w http.ResponseWriter, r *http.Request) error {
+	items, err := m.queryScheduleTypes(r.Context(), true)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"items": items})
+}
 
 func (m *Module) listCourses(w http.ResponseWriter, r *http.Request) error {
-	items, err := m.queryCourses(r.Context())
+	p := auth.MustFrom(r.Context())
+	var studentID string
+	if p.Kind == auth.KindStudent {
+		studentID = p.AccountID
+	}
+	items, err := m.queryCourses(r.Context(), true, studentID)
 	if err != nil {
 		return err
 	}
@@ -200,7 +416,7 @@ func (m *Module) getCourse(w http.ResponseWriter, r *http.Request) error {
 	if p.Kind == auth.KindStudent {
 		studentID = p.AccountID
 	}
-	detail, err := m.queryCourseDetail(r.Context(), courseID, studentID)
+	detail, err := m.queryCourseDetail(r.Context(), courseID, studentID, true)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -223,7 +439,10 @@ func (m *Module) getMe(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (m *Module) getMyAttendance(w http.ResponseWriter, r *http.Request) error {
-	p := auth.MustFrom(r.Context())
+	return m.serveStudentAttendance(w, r, auth.MustFrom(r.Context()).AccountID)
+}
+
+func (m *Module) serveStudentAttendance(w http.ResponseWriter, r *http.Request, studentID string) error {
 	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
 	if statusFilter != "" && !validAttendanceStatus(statusFilter) {
 		return httpx.BadRequest("status must be present, absent, late, or excused")
@@ -237,11 +456,97 @@ func (m *Module) getMyAttendance(w http.ResponseWriter, r *http.Request) error {
 		}
 		cur = &c
 	}
-	res, err := m.queryStudentAttendance(r.Context(), p.AccountID, statusFilter, page.Limit, cur)
+	res, err := m.queryStudentAttendance(r.Context(), studentID, statusFilter, page.Limit, cur)
 	if err != nil {
 		return err
 	}
 	return httpx.OK(w, res)
+}
+
+func (m *Module) authorizeGuardianChild(r *http.Request) (string, error) {
+	if m.guard == nil {
+		return "", httpx.ErrNotFound
+	}
+	studentID := strings.TrimSpace(chi.URLParam(r, "studentID"))
+	if _, err := uuid.Parse(studentID); err != nil {
+		return "", httpx.ErrNotFound
+	}
+	ok, err := m.guard.CanRead(r.Context(), auth.MustFrom(r.Context()).AccountID, studentID)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", httpx.ErrNotFound
+	}
+	return studentID, nil
+}
+
+func (m *Module) guardianChildTraining(w http.ResponseWriter, r *http.Request) error {
+	studentID, err := m.authorizeGuardianChild(r)
+	if err != nil {
+		return err
+	}
+	me, err := m.queryStudentMe(r.Context(), studentID)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, me)
+}
+
+func (m *Module) guardianChildAttendance(w http.ResponseWriter, r *http.Request) error {
+	studentID, err := m.authorizeGuardianChild(r)
+	if err != nil {
+		return err
+	}
+	var alive bool
+	if err := m.d.DB.QueryRow(r.Context(), `
+		select exists (
+			select 1 from app.students s
+			join app.accounts a on a.id = s.account_id
+			where s.account_id = $1 and s.deleted_at is null and a.deleted_at is null
+		)`, studentID).Scan(&alive); err != nil {
+		return err
+	}
+	if !alive {
+		return httpx.ErrNotFound
+	}
+	return m.serveStudentAttendance(w, r, studentID)
+}
+
+func (m *Module) requestAssessment(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	var in struct {
+		Format string `json:"format"`
+		Note   string `json:"note"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	in.Format = strings.TrimSpace(in.Format)
+	if in.Format != "in_person" && in.Format != "online" {
+		return httpx.BadRequest("format must be in_person or online")
+	}
+	in.Note = clipText(in.Note, 500)
+	res, err := m.createPlacementAssessment(r.Context(), p.AccountID, in.Format, in.Note)
+	if err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusCreated, res)
+}
+
+func (m *Module) cancelAssessment(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
+	assessmentID, err := parseUUIDParam(r, "id")
+	if err != nil {
+		return err
+	}
+	if err := m.cancelStudentAssessment(r.Context(), p.AccountID, assessmentID); err != nil {
+		return err
+	}
+	return httpx.JSON(w, http.StatusNoContent, nil)
 }
 
 func (m *Module) enrollClass(w http.ResponseWriter, r *http.Request) error {
@@ -253,23 +558,11 @@ func (m *Module) enrollClass(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Note string `json:"note"`
 	}
-	if r.Body != nil {
-		raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 1<<20))
-		if err != nil {
-			return httpx.BadRequest("invalid JSON body: " + err.Error())
-		}
-		if len(bytes.TrimSpace(raw)) > 0 {
-			dec := json.NewDecoder(bytes.NewReader(raw))
-			dec.DisallowUnknownFields()
-			if err := dec.Decode(&in); err != nil {
-				return httpx.BadRequest("invalid JSON body: " + err.Error())
-			}
-		}
+	if err := decodeOptionalJSON(r, &in); err != nil {
+		return err
 	}
 	in.Note = clipText(in.Note, 500)
 
-	// shortcut: enrollment stays pending without parent/staff approval or payment gate;
-	// wire the approval workflow in Milestone 2/3 once the team confirms who approves.
 	enrolled, err := m.createPendingEnrollment(r.Context(), p.AccountID, classID, in.Note)
 	if err != nil {
 		return err
@@ -291,6 +584,64 @@ func (m *Module) cancelEnrollment(w http.ResponseWriter, r *http.Request) error 
 
 /* ───────────── Pure boundary helpers ───────────── */
 
+func decodeOptionalJSON(r *http.Request, dst any) error {
+	if r.Body == nil {
+		return nil
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 1<<20))
+	if err != nil {
+		return httpx.BadRequest("invalid JSON body: " + err.Error())
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return httpx.BadRequest("invalid JSON body: " + err.Error())
+	}
+	return nil
+}
+
+func parseOptionalUUID(ptr *string, field string) (*string, error) {
+	if ptr == nil {
+		return nil, nil
+	}
+	t := strings.TrimSpace(*ptr)
+	if t == "" {
+		return nil, nil
+	}
+	id, err := uuid.Parse(t)
+	if err != nil {
+		return nil, httpx.BadRequest("invalid " + field)
+	}
+	s := id.String()
+	return &s, nil
+}
+
+func parseOptionalDate(ptr *string, field string) (*string, error) {
+	if ptr == nil {
+		return nil, nil
+	}
+	t := strings.TrimSpace(*ptr)
+	if t == "" {
+		return nil, nil
+	}
+	if _, err := time.Parse("2006-01-02", t); err != nil {
+		return nil, httpx.BadRequest(field + " must be YYYY-MM-DD")
+	}
+	return &t, nil
+}
+
+func validHTTPURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	return (scheme == "http" || scheme == "https") && u.Host != "" && !strings.ContainsAny(raw, " \t\r\n")
+}
+
 func parseUUIDParam(r *http.Request, name string) (string, error) {
 	raw := chi.URLParam(r, name)
 	id, err := uuid.Parse(raw)
@@ -309,6 +660,24 @@ func validAttendanceStatus(s string) bool {
 	}
 }
 
+func validClassStatus(s string) bool {
+	switch s {
+	case "open", "full", "in_progress", "completed", "cancelled":
+		return true
+	default:
+		return false
+	}
+}
+
+func validCourseMode(s string) bool {
+	switch s {
+	case "offline", "online", "hybrid":
+		return true
+	default:
+		return false
+	}
+}
+
 func clipText(s string, max int) string {
 	s = strings.TrimSpace(s)
 	r := []rune(s)
@@ -316,6 +685,22 @@ func clipText(s string, max int) string {
 		return string(r[:max])
 	}
 	return s
+}
+
+func isPGCode(err error, code string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == code
+}
+
+func buildScheduleTypeRef(id, code, label *string, comingSoon *bool) *ScheduleTypeRef {
+	if id == nil || code == nil || label == nil {
+		return nil
+	}
+	cs := false
+	if comingSoon != nil {
+		cs = *comingSoon
+	}
+	return &ScheduleTypeRef{ID: *id, Code: *code, Label: *label, ComingSoon: cs}
 }
 
 type attendanceCursor struct {

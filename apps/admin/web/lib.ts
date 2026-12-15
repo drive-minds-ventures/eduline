@@ -10,7 +10,7 @@ import { OTHER_SCHOOL_NAME, isOtherOption } from '../shared/fieldmeta';
 
 export interface Me {
   persona: Persona;
-  actual: { email: string; name: string; role: string; isOwner: boolean; lang: string | null };
+  actual: { email: string; name: string; role: string; appRole?: string; isOwner: boolean; lang: string | null };
   bitrix: { connected: boolean; userId: number | null; oauthReady: boolean };
   teams: { id: string; name: { mn: string; en: string; ko: string }; kind: string; note?: string }[];
   config: { portalUrl: string; writeMode: string; demo: boolean; access: boolean };
@@ -114,6 +114,15 @@ export function shortDate(iso?: string | null, lang = 'mn') {
   if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
   if (lang === 'mn') return `${d.getMonth() + 1}/${d.getDate()}${d.getFullYear() !== new Date().getFullYear() ? `/${d.getFullYear()}` : ''}`;
   return d.toLocaleDateString(lang === 'ko' ? 'ko-KR' : 'en-GB', { month: 'short', day: 'numeric' });
+}
+
+/** Formats an ISO timestamp for an HTML datetime-local input in the browser's local timezone. */
+export function toLocalInput(iso?: string | null) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function money(v: unknown): string {

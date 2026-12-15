@@ -16,16 +16,20 @@ func TestAppTabAndDocuments(t *testing.T) {
 	cid, _, cons := e.staff(t, auth.RoleConsultant, "staff", "d2mn")
 	e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, cid, *deal.AssignedByID)
 	_, _, boss := e.staff(t, auth.RoleConsultant, "manager", "surgalt")
+	_, _, teacher := e.staff(t, auth.RoleConsultant, "staff", "surgalt")
 	if deal.ContactID == nil {
 		t.Fatal("demo deal has no contact")
 	}
 	// The test database outlives the run: an earlier run's student may still hold this demo contact.
 	e.Exec(t, `update app.students set bitrix_contact_id = null where bitrix_contact_id = $1`, *deal.ContactID)
 
-	// Access: managers get the app menu, the training-centre manager gets training too; schools are admin only.
+	// Access: managers get the app menu, surgalt team members (managers + teachers) get training; schools are admin only.
 	acc := decode[map[string]bool](t, e.do(t, "GET", "/admin/v1/crm/app/access", boss, nil), 200)
 	if !acc["menu"] || !acc["training"] || acc["schools"] || !acc["configured"] {
 		t.Fatalf("manager access: %v", acc)
+	}
+	if acc := decode[map[string]bool](t, e.do(t, "GET", "/admin/v1/crm/app/access", teacher, nil), 200); acc["menu"] || !acc["training"] || acc["schools"] {
+		t.Fatalf("surgalt teacher access: %v", acc)
 	}
 	if acc := decode[map[string]bool](t, e.do(t, "GET", "/admin/v1/crm/app/access", cons, nil), 200); acc["menu"] || acc["training"] {
 		t.Fatalf("consultant access: %v", acc)

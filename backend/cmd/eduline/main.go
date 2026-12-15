@@ -477,8 +477,9 @@ func seedStageAccounts(ctx context.Context, d *deps.Deps, passwordHash string) e
 	return nil
 }
 
-// seedTraining seeds representative Korean language courses, steps, classes, sessions, attendance, and progress
-// for test.academy@example.com. Safe to re-run (deterministic IDs + ON CONFLICT DO NOTHING).
+// seedTraining seeds dynamic schedule types, the 1A–6B Korean textbook level chain, textbook chapter steps,
+// classes across schedules, and 3 demo student states (active 1B after passing 1A, unplaced new student,
+// and failed 2A requiring repeat). Safe to re-run (deterministic IDs + idempotent upserts).
 func seedTraining(ctx context.Context, d *deps.Deps, passwordHash string) error {
 	if passwordHash == "" {
 		hash, err := bcrypt.GenerateFromPassword([]byte("demo1234"), 12)
@@ -501,160 +502,287 @@ func seedTraining(ctx context.Context, d *deps.Deps, passwordHash string) error 
 		on conflict (account_id) do update set password_hash = excluded.password_hash`, teacherAccountID, passwordHash); err != nil {
 		return err
 	}
-
-	const (
-		teacherID         = "10000000-0000-4000-8000-000000000001"
-		courseSejong1A    = "20000000-0000-4000-8000-000000000001"
-		courseTopik1      = "20000000-0000-4000-8000-000000000002"
-		courseTopik2      = "20000000-0000-4000-8000-000000000003"
-		classSejongEve    = "30000000-0000-4000-8000-000000000001"
-		classSejongMorn   = "30000000-0000-4000-8000-000000000002"
-		classTopik1Eve    = "30000000-0000-4000-8000-000000000003"
-		classTopik1Wknd   = "30000000-0000-4000-8000-000000000004"
-		classTopik2Online = "30000000-0000-4000-8000-000000000005"
-	)
-
+	if err := grantStaff(ctx, d, "test.teacher@example.com", "consultant"); err != nil {
+		return err
+	}
 	if _, err := d.DB.Exec(ctx, `
-		insert into app.teachers (id, account_id, full_name, bio, status)
-		values ($1, $2, 'Ким Сүжин багш', 'Сэжон болон TOPIK хөтөлбөрийн ахлах багш', 'active')
-		on conflict (account_id) do nothing`, teacherID, teacherAccountID); err != nil {
+		update app.staff_members
+		set teams = array['surgalt'], dashboard_role = 'staff', display_name = 'Ким Сүжин багш'
+		where account_id = $1`, teacherAccountID); err != nil {
 		return err
 	}
 
-	courses := []struct {
-		id, code, title, desc, mode string
-		level                       int
-		steps                       []struct{ id, title, desc string }
-	}{
-		{
-			id: courseSejong1A, code: "SEJONG-1A", title: "Сэжон 1A · Анхан шат",
-			desc: "Солонгос хэлний анхан шатны цагаан толгой, өдөр тутмын яриа ба суурь дүрэм.", mode: "hybrid", level: 1,
-			steps: []struct{ id, title, desc string }{
-				{"40000000-0000-4000-8000-000000000001", "Хангыл үсэг ба авиа", "Эгшиг, гийгүүлэгч ба үе холбох дүрэм"},
-				{"40000000-0000-4000-8000-000000000002", "Мэндчилгээ ба танилцуулга", "Өөрийгөө танилцуулах, мэргэжил, улс орон"},
-				{"40000000-0000-4000-8000-000000000003", "Тоо ба цаг хугацаа", "Солонгос ба хятад тоо, цаг хэлэх"},
-				{"40000000-0000-4000-8000-000000000004", "Өдөр тутмын худалдаа ба хоол", "Үнэ асуух, захиалга өгөх харилцан яриа"},
-				{"40000000-0000-4000-8000-000000000005", "1A түвшний нэгтгэл ба шалгалт", "Сонсгол, уншлага, ярианы түвшний шалгалт"},
-			},
-		},
-		{
-			id: courseTopik1, code: "TOPIK-1", title: "TOPIK I бэлтгэл",
-			desc: "TOPIK 1–2-р зэрэгт бэлтгэх сонсгол, уншлагын стратеги ба жишиг тест.", mode: "offline", level: 2,
-			steps: []struct{ id, title, desc string }{
-				{"40000000-0000-4000-8000-000000000011", "TOPIK I үгийн сан ба суурь дүрэм", "Түгээмэл 800 үг ба нөхцөлүүд"},
-				{"40000000-0000-4000-8000-000000000012", "Сонсголын 1-р хэсэг", "Богино харилцан яриа ба зураг тааруулах"},
-				{"40000000-0000-4000-8000-000000000013", "Уншлагын стратеги", "Зарлал, мессеж, богино эх унших"},
-				{"40000000-0000-4000-8000-000000000014", "Жишиг шалгалт №1", "Цаг барьж шалгалт өгөх ба алдааны шинжилгээ"},
-				{"40000000-0000-4000-8000-000000000015", "Жишиг шалгалт №2 ба зөвлөгөө", "Сүүлийн шалгалт ба онооны үнэлгээ"},
-			},
-		},
-		{
-			id: courseTopik2, code: "TOPIK-2", title: "TOPIK II дунд шат",
-			desc: "TOPIK 3–4-р зэрэгт зориулсан бичгийн даалгавар, академик уншлага.", mode: "online", level: 4,
-			steps: []struct{ id, title, desc string }{
-				{"40000000-0000-4000-8000-000000000021", "Дунд шатны холбоос дүрэм", "Шалтгаан, нөхцөл, эсрэгцэл илэрхийлэх"},
-				{"40000000-0000-4000-8000-000000000022", "Бичгийн 51–52-р даалгавар", "Албан ба тайлбар бичвэр нөхөх"},
-				{"40000000-0000-4000-8000-000000000023", "График тайлбарлах (53-р даалгавар)", "Өгөгдөл харьцуулж дүгнэх бүтэц"},
-				{"40000000-0000-4000-8000-000000000024", "Эссэ бичих (54-р даалгавар)", "Санаа гаргах ба догол мөр зохион байгуулах"},
-				{"40000000-0000-4000-8000-000000000025", "Бүрэн жишиг шалгалт", "Сонсгол, бичиг, уншлагын нэгдсэн сорил"},
-			},
-		},
+	const (
+		defaultTeacherID = "10000000-0000-4000-8000-000000000001"
+		sched3Day    = "60000000-0000-4000-8000-000000000001"
+		sched5Day    = "60000000-0000-4000-8000-000000000002"
+		schedEvening = "60000000-0000-4000-8000-000000000003"
+		schedOnline  = "60000000-0000-4000-8000-000000000004"
+
+		course1A = "21000000-0000-4000-8000-000000000001"
+		course1B = "21000000-0000-4000-8000-000000000002"
+		course2A = "21000000-0000-4000-8000-000000000003"
+		course2B = "21000000-0000-4000-8000-000000000004"
+		course3A = "21000000-0000-4000-8000-000000000005"
+		course3B = "21000000-0000-4000-8000-000000000006"
+		course4A = "21000000-0000-4000-8000-000000000007"
+		course4B = "21000000-0000-4000-8000-000000000008"
+		course5A = "21000000-0000-4000-8000-000000000009"
+		course5B = "21000000-0000-4000-8000-000000000010"
+		course6A = "21000000-0000-4000-8000-000000000011"
+		course6B = "21000000-0000-4000-8000-000000000012"
+
+		class1A3Day   = "31000000-0000-4000-8000-000000000001"
+		class1A5Day   = "31000000-0000-4000-8000-000000000002"
+		class1APast   = "31000000-0000-4000-8000-000000000003"
+		class1BEve    = "31000000-0000-4000-8000-000000000004"
+		class1B5Day   = "31000000-0000-4000-8000-000000000005"
+		class2APast   = "31000000-0000-4000-8000-000000000006"
+		class2A3Day   = "31000000-0000-4000-8000-000000000007"
+		class2AEve    = "31000000-0000-4000-8000-000000000008"
+		class2B5Day   = "31000000-0000-4000-8000-000000000009"
+		class3A3Day   = "31000000-0000-4000-8000-000000000010"
+		assessHigher  = "71000000-0000-4000-8000-000000000001"
+	)
+
+	// Retire the earlier Milestone 1 placeholder catalog if present on an existing local dev volume.
+	if _, err := d.DB.Exec(ctx, `
+		update app.course_classes set deleted_at = now()
+		where id in ('30000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002',
+		             '30000000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000004',
+		             '30000000-0000-4000-8000-000000000005')
+		  and deleted_at is null`); err != nil {
+		return err
+	}
+	if _, err := d.DB.Exec(ctx, `
+		update app.courses set deleted_at = now(), active = false
+		where id in ('20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002',
+		             '20000000-0000-4000-8000-000000000003')
+		  and deleted_at is null`); err != nil {
+		return err
 	}
 
-	for _, c := range courses {
+	var teacherID string
+	if err := d.DB.QueryRow(ctx, `
+		insert into app.teachers (id, account_id, full_name, bio, status)
+		values ($1, $2, 'Ким Сүжин багш', 'Солонгос хэлний 1A–6B хөтөлбөрийн ахлах багш', 'active')
+		on conflict (account_id) do update set deleted_at = null, status = 'active'
+		returning id`, defaultTeacherID, teacherAccountID).Scan(&teacherID); err != nil {
+		return err
+	}
+
+	optID := func(v int64) *int64 { return &v }
+	scheduleTypes := []struct {
+		id, code, label, desc string
+		sortOrder             int
+		comingSoon            bool
+		bitrixOptionID        *int64
+	}{
+		{sched3Day, "3day", "7 хоногт 3 удаа", "Даваа, Лхагва, Баасан гарагийн танхимын хуваарь", 10, false, optID(2203)},
+		{sched5Day, "5day", "7 хоногт 5 удаа", "Даваа–Баасан гарагийн эрчимжүүлсэн танхимын хуваарь", 20, false, optID(2201)},
+		{schedEvening, "evening", "Оройн анги", "Ажил болон сургуулийн дараах 18:30 оройн хуваарь", 30, false, nil},
+		{schedOnline, "online", "Онлайн анги", "Удахгүй нээгдэх зайн сургалтын хуваарь", 40, true, optID(2267)},
+	}
+	for _, st := range scheduleTypes {
 		if _, err := d.DB.Exec(ctx, `
-			insert into app.courses (id, level_code, title, level, description, mode, active)
-			values ($1, $2, $3, $4, $5, $6, true)
-			on conflict (id) do nothing`, c.id, c.code, c.title, c.level, c.desc, c.mode); err != nil {
+			insert into app.training_schedule_types (id, code, label, description, sort_order, active, coming_soon, bitrix_option_id)
+			values ($1, $2, $3, $4, $5, true, $6, $7)
+			on conflict (id) do nothing`, st.id, st.code, st.label, st.desc, st.sortOrder, st.comingSoon, st.bitrixOptionID); err != nil {
 			return err
 		}
-		for i, st := range c.steps {
+	}
+
+	type levelSeed struct {
+		id, nextID, code, title, desc string
+		sortOrder                     int
+		bitrixOptionID                int64
+		chapters                      [4]string
+	}
+	levels := []levelSeed{
+		{course1A, course1B, "1A", "Солонгос хэл 1A · Анхан I", "Хангыл үсэг, үндсэн авиа, мэндчилгээ ба өдөр тутмын энгийн өгүүлбэр.", 100, 2211, [4]string{"1-р бүлэг · Хангыл үсэг ба авиа", "2-р бүлэг · Мэндчилгээ ба танилцуулга", "3-р бүлэг · Тоо ба цаг хугацаа", "4-р бүлэг · Худалдаа ба хоол захиалах"}},
+		{course1B, course2A, "1B", "Солонгос хэл 1B · Анхан II", "Өнгөрсөн ба ирээдүй цаг, уулзалт товлох, зам асуух ба өдөр тутмын яриа.", 200, 2213, [4]string{"5-р бүлэг · Өдөр тутмын төлөвлөгөө", "6-р бүлэг · Зам асуух ба тээвэр", "7-р бүлэг · Уулзалт ба урилга", "8-р бүлэг · Хобби ба амралтын өдөр"}},
+		{course2A, course2B, "2A", "Солонгос хэл 2A · Суурь I", "Шалтгаан ба нөхцөл, туршлага ярих, эмнэлэг болон үйлчилгээний харилцаа.", 300, 2215, [4]string{"9-р бүлэг · Цаг агаар ба улирал", "10-р бүлэг · Эрүүл мэнд ба эмнэлэг", "11-р бүлэг · Аялал ба туршлага", "12-р бүлэг · Зөвлөгөө ба хүсэлт"}},
+		{course2B, course3A, "2B", "Солонгос хэл 2B · Суурь II", "Шууд бус яриа, харьцуулалт, ахуйн асуудал шийдвэрлэх ба богино эх бичих.", 400, 2217, [4]string{"13-р бүлэг · Орон сууц ба орчин", "14-р бүлэг · Мэдээлэл дамжуулах", "15-р бүлэг · Соёлын ялгаа ба ёс заншил", "16-р бүлэг · Богино эсээ ба тайлбар"}},
+		{course3A, course3B, "3A", "Солонгос хэл 3A · Дунд I", "Академик үгийн сан, албан бус ба албан харилцаа, санал бодлоо үндэслэх.", 500, 2219, [4]string{"17-р бүлэг · Нийгмийн харилцаа", "18-р бүлэг · Суралцах арга барил", "19-р бүлэг · Албан захидал ба и-мэйл", "20-р бүлэг · Санал бодлоо илэрхийлэх"}},
+		{course3B, course4A, "3B", "Солонгос хэл 3B · Дунд II", "Мэдээ нийтлэл унших, шалтгаан үр дагавар шинжлэх, TOPIK II суурь бичиг.", 600, 2221, [4]string{"21-р бүлэг · Хэвлэл мэдээлэл ба мэдээ", "22-р бүлэг · Технологи ба амьдрал", "23-р бүлэг · Өгөгдөл ба график тайлбар", "24-р бүлэг · Дунд шатны эсээ бичих"}},
+		{course4A, course4B, "4A", "Солонгос хэл 4A · Ахисан дунд I", "Солонгосын их сургуулийн лекц ойлгох, хэлэлцүүлэг ба тайлан бичих.", 700, 2223, [4]string{"25-р бүлэг · Их сургуулийн хичээл ба илтгэл", "26-р бүлэг · Эдийн засаг ба хэрэглээ", "27-р бүлэг · Байгаль орчин ба нийгэм", "28-р бүлэг · Шүүмжлэлт уншлага"}},
+		{course4B, course5A, "4B", "Солонгос хэл 4B · Ахисан дунд II", "Нарийн холбоос дүрэм, албан ярилцлага ба судалгааны эх бэлтгэх.", 800, 2225, [4]string{"29-р бүлэг · Ажлын ярилцлага ба CV", "30-р бүлэг · Солонгосын түүх ба соёл", "31-р бүлэг · Мэтгэлцээн ба нотолгоо", "32-р бүлэг · Тайлан ба дүгнэлт бичих"}},
+		{course5A, course5B, "5A", "Солонгос хэл 5A · Ахисан I", "Мэргэжлийн эх унших, хэлц үг ба соёлын далд утга, гүнзгий яриа.", 900, 2227, [4]string{"33-р бүлэг · Хэлц үг ба зүйр цэцэн үг", "34-р бүлэг · Нийгмийн бодлого ба хандлага", "35-р бүлэг · Академик өгүүлэл унших", "36-р бүлэг · Илтгэл тавих ур чадвар"}},
+		{course5B, course6A, "5B", "Солонгос хэл 5B · Ахисан II", "Шинжлэх ухаан, урлаг, олон улсын сэдвээр чөлөөтэй ярих ба бичих.", 1000, 2229, [4]string{"37-р бүлэг · Шинжлэх ухаан ба инноваци", "38-р бүлэг · Урлаг ба утга зохиол", "39-р бүлэг · Олон улсын харилцаа", "40-р бүлэг · Ахисан шатны эсээ"}},
+		{course6A, course6B, "6A", "Солонгос хэл 6A · Мэргэжлийн I", "TOPIK 6-р зэргийн түвшний сонсгол, задлан шинжилгээ ба бичгийн найруулга.", 1100, 2231, [4]string{"41-р бүлэг · Уран зохиол ба найруулга", "42-р бүлэг · Хууль ба нийгмийн хэм хэмжээ", "43-р бүлэг · Философи ба сэтгэлгээ", "44-р бүлэг · Академик бичвэрийн бүтэц"}},
+		{course6B, "", "6B", "Солонгос хэл 6B · Мэргэжлийн II", "Төгсөлтийн ахисан шат: бүрэн академик илтгэл, судалгаа ба төгсөлтийн шалгалт.", 1200, 2233, [4]string{"45-р бүлэг · Судалгааны эх бичих", "46-р бүлэг · Мэргэжлийн орчуулга", "47-р бүлэг · Төгсөлтийн илтгэл хамгаалах", "48-р бүлэг · Нийт хөтөлбөрийн нэгтгэл"}},
+	}
+
+	// Pass 1: insert all levels without next_course_id so FK targets exist before linking.
+	for _, lv := range levels {
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.courses (id, level_code, title, sort_order, description, mode, active, bitrix_option_id)
+			values ($1, $2, $3, $4, $5, 'offline', true, $6)
+			on conflict (id) do update
+			  set sort_order = excluded.sort_order,
+			      bitrix_option_id = coalesce(app.courses.bitrix_option_id, excluded.bitrix_option_id)`,
+			lv.id, lv.code, lv.title, lv.sortOrder, lv.desc, lv.bitrixOptionID); err != nil {
+			return err
+		}
+	}
+	// Pass 2: wire next_course_id chain + curriculum steps (4 textbook chapters + 1 final exam).
+	for idx, lv := range levels {
+		var nextID *string
+		if lv.nextID != "" {
+			n := lv.nextID
+			nextID = &n
+		}
+		if _, err := d.DB.Exec(ctx, `
+			update app.courses set next_course_id = $2 where id = $1 and next_course_id is null`,
+			lv.id, nextID); err != nil {
+			return err
+		}
+		steps := []struct{ title, desc string }{
+			{lv.chapters[0], "Нэгдсэн сурах бичгийн үндсэн хичээл ба дасгал"},
+			{lv.chapters[1], "Үгийн сан, дүрмийн дадлага ба харилцан яриа"},
+			{lv.chapters[2], "Сонсгол, уншлагын бататгал дасгал"},
+			{lv.chapters[3], "Бичиг ба ярианы нэгтгэсэн дадлага"},
+			{fmt.Sprintf("%s түвшний төгсөлтийн шалгалт", lv.code), "Тэнцвэл дараагийн түвшин автоматаар нээгдэнэ"},
+		}
+		for sIdx, st := range steps {
+			stepUUID := fmt.Sprintf("41000000-0000-4000-8000-%012d", (idx+1)*100+(sIdx+1))
 			if _, err := d.DB.Exec(ctx, `
 				insert into app.curriculum_steps (id, course_id, step_order, title, description)
 				values ($1, $2, $3, $4, $5)
-				on conflict (id) do nothing`, st.id, c.id, i+1, st.title, st.desc); err != nil {
+				on conflict (id) do nothing`, stepUUID, lv.id, sIdx+1, st.title, st.desc); err != nil {
 				return err
 			}
 		}
 	}
 
 	classes := []struct {
-		id, courseID, name, status, schedule string
-		seats                                int
+		id, courseID, schedTypeID, name, status, schedule string
+		seats, startOffsetDays                            int
 	}{
-		{classSejongEve, courseSejong1A, "Оройн анги · Даваа–Пүрэв 18:30", "in_progress", `{"days":"Даваа – Пүрэв","time":"18:30–20:30","location":"Улаанбаатар · 302 тоот"}`, 15},
-		{classSejongMorn, courseSejong1A, "Өглөөний анги · Даваа–Баасан 09:00", "open", `{"days":"Даваа – Баасан","time":"09:00–11:00","location":"Улаанбаатар · 204 тоот"}`, 12},
-		{classTopik1Eve, courseTopik1, "Оройн анги · Мягмар, Пүрэв 19:00", "open", `{"days":"Мягмар, Пүрэв","time":"19:00–21:00","location":"Улаанбаатар · 305 тоот"}`, 15},
-		{classTopik1Wknd, courseTopik1, "Амралтын өдрийн анги · Бямба 10:00", "open", `{"days":"Бямба, Ням","time":"10:00–13:00","location":"Улаанбаатар · 301 тоот"}`, 12},
-		{classTopik2Online, courseTopik2, "Онлайн анги · Даваа, Лхагва 20:00", "open", `{"days":"Даваа, Лхагва","time":"20:00–22:00","location":"Онлайн · Zoom"}`, 20},
+		{class1A3Day, course1A, sched3Day, "1A · 3 өдрийн анги (Да, Лх, Ба 10:00)", "open", `{"days":"Даваа, Лхагва, Баасан","time":"10:00–12:00","location":"Улаанбаатар · 204 тоот"}`, 14, 7},
+		{class1A5Day, course1A, sched5Day, "1A · 5 өдрийн эрчимжүүлсэн анги (09:00)", "open", `{"days":"Даваа – Баасан","time":"09:00–11:00","location":"Улаанбаатар · 201 тоот"}`, 12, 10},
+		{class1APast, course1A, schedEvening, "1A · Оройн анги (Өмнөх элсэлт)", "completed", `{"days":"Даваа – Пүрэв","time":"18:30–20:30","location":"Улаанбаатар · 302 тоот"}`, 15, -60},
+		{class1BEve, course1B, schedEvening, "1B · Оройн анги (Да–Пү 18:30)", "in_progress", `{"days":"Даваа – Пүрэв","time":"18:30–20:30","location":"Улаанбаатар · 302 тоот"}`, 15, -14},
+		{class1B5Day, course1B, sched5Day, "1B · 5 өдрийн анги (14:00)", "open", `{"days":"Даваа – Баасан","time":"14:00–16:00","location":"Улаанбаатар · 205 тоот"}`, 12, 7},
+		{class2APast, course2A, sched3Day, "2A · 3 өдрийн анги (Өмнөх элсэлт)", "completed", `{"days":"Даваа, Лхагва, Баасан","time":"14:00–16:00","location":"Улаанбаатар · 305 тоот"}`, 14, -50},
+		{class2A3Day, course2A, sched3Day, "2A · 3 өдрийн анги (Да, Лх, Ба 15:00)", "open", `{"days":"Даваа, Лхагва, Баасан","time":"15:00–17:00","location":"Улаанбаатар · 305 тоот"}`, 14, 5},
+		{class2AEve, course2A, schedEvening, "2A · Оройн анги (Да–Пү 19:00)", "open", `{"days":"Даваа – Пүрэв","time":"19:00–21:00","location":"Улаанбаатар · 304 тоот"}`, 15, 12},
+		{class2B5Day, course2B, sched5Day, "2B · 5 өдрийн анги (10:00)", "open", `{"days":"Даваа – Баасан","time":"10:00–12:00","location":"Улаанбаатар · 301 тоот"}`, 12, 9},
+		{class3A3Day, course3A, sched3Day, "3A · 3 өдрийн анги (Мя, Пү, Бя 11:00)", "open", `{"days":"Мягмар, Пүрэв, Бямба","time":"11:00–13:00","location":"Улаанбаатар · 401 тоот"}`, 12, 14},
 	}
 	for _, cl := range classes {
 		if _, err := d.DB.Exec(ctx, `
-			insert into app.course_classes (id, course_id, teacher_id, name, starts_on, schedule, seats, status)
-			values ($1, $2, $3, $4, current_date + 7, $5::jsonb, $6, $7)
-			on conflict (id) do nothing`, cl.id, cl.courseID, teacherID, cl.name, cl.schedule, cl.seats, cl.status); err != nil {
+			insert into app.course_classes (id, course_id, schedule_type_id, teacher_id, name, starts_on, schedule, seats, status)
+			values ($1, $2, $3, $4, $5, current_date + $6::int, $7::jsonb, $8, $9)
+			on conflict (id) do update
+			  set schedule_type_id = coalesce(app.course_classes.schedule_type_id, excluded.schedule_type_id)`,
+			cl.id, cl.courseID, cl.schedTypeID, teacherID, cl.name, cl.startOffsetDays, cl.schedule, cl.seats, cl.status); err != nil {
 			return err
 		}
 	}
 
-	var academyStudentID string
-	err = d.DB.QueryRow(ctx, `
-		select s.account_id from app.students s
-		join app.accounts a on a.id = s.account_id
-		where lower(a.email) = 'test.academy@example.com' and a.deleted_at is null`).Scan(&academyStudentID)
-	if err != nil {
-		// Demo students may not be seeded yet if running seed-training standalone.
-		return nil
+	studentByEmail := func(email string) (string, bool) {
+		var sid string
+		err := d.DB.QueryRow(ctx, `
+			select s.account_id from app.students s
+			join app.accounts a on a.id = s.account_id
+			where lower(a.email) = $1 and a.deleted_at is null`, email).Scan(&sid)
+		return sid, err == nil
 	}
 
-	if _, err := d.DB.Exec(ctx, `
-		insert into app.enrollments (class_id, student_id, status)
-		values ($1, $2, 'active')
-		on conflict (class_id, student_id) do nothing`, classSejongEve, academyStudentID); err != nil {
-		return err
-	}
-
-	if _, err := d.DB.Exec(ctx, `
-		insert into app.student_progress (student_id, course_id, last_completed_step_id, status, updated_by)
-		values ($1, $2, $3, 'in_progress', $4)
-		on conflict (student_id, course_id) do nothing`,
-		academyStudentID, courseSejong1A, "40000000-0000-4000-8000-000000000003", teacherAccountID); err != nil {
-		return err
-	}
-
-	now := time.Now().UTC().Truncate(time.Hour)
-	sessions := []struct {
-		id, title, loc, status string
-		startOffset            time.Duration
-		attStatus, attNote     string
-	}{
-		{"50000000-0000-4000-8000-000000000001", "Хангыл эгшиг ба гийгүүлэгч", "Eduline төв · 302 тоот", "completed", -144 * time.Hour, "present", "Идэвхтэй оролцсон."},
-		{"50000000-0000-4000-8000-000000000002", "Мэндчилгээ ба танилцуулга", "Eduline төв · 302 тоот", "completed", -96 * time.Hour, "late", "10 минут хоцорч орсон."},
-		{"50000000-0000-4000-8000-000000000003", "Тоо ба цаг хугацаа", "https://zoom.us/j/9876543210", "completed", -48 * time.Hour, "excused", "Урьдчилан мэдэгдэж чөлөө авсан."},
-		{"50000000-0000-4000-8000-000000000004", "Өдөр тутмын худалдаа ба хоол", "Eduline төв · 302 тоот", "scheduled", 24 * time.Hour, "", ""},
-		{"50000000-0000-4000-8000-000000000005", "Харилцан ярианы дадлага", "https://zoom.us/j/9876543210", "scheduled", 72 * time.Hour, "", ""},
-		{"50000000-0000-4000-8000-000000000006", "1A түвшний нэгтгэл давталт", "Eduline төв · 302 тоот", "scheduled", 144 * time.Hour, "", ""},
-	}
-	for _, s := range sessions {
-		startsAt := now.Add(s.startOffset)
-		endsAt := startsAt.Add(2 * time.Hour)
+	// Demo student 1: test.academy@example.com — graduated 1A, eligible for 1B, actively studying 1B evening.
+	if academyStudentID, ok := studentByEmail("test.academy@example.com"); ok {
 		if _, err := d.DB.Exec(ctx, `
-			insert into app.class_sessions (id, class_id, teacher_id, title, starts_at, ends_at, location_or_link, status)
-			values ($1, $2, $3, $4, $5, $6, $7, $8)
-			on conflict (id) do nothing`,
-			s.id, classSejongEve, teacherID, s.title, startsAt, endsAt, s.loc, s.status); err != nil {
+			update app.students
+			set eligible_course_id = $2, eligibility_source = 'exam_passed', eligibility_updated_at = now() - interval '14 days'
+			where account_id = $1 and eligible_course_id is null`, academyStudentID, course1B); err != nil {
 			return err
 		}
-		if s.attStatus != "" {
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.enrollments (class_id, student_id, status, last_completed_step_id, exam_result, exam_graded_at, exam_graded_by, contract_signed_at, paid_at)
+			values ($1, $2, 'completed', '41000000-0000-4000-8000-000000000105', 'passed', now() - interval '14 days', $3, now() - interval '60 days', now() - interval '60 days')
+			on conflict (class_id, student_id) do nothing`, class1APast, academyStudentID, teacherAccountID); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.student_progress (student_id, course_id, last_completed_step_id, status, updated_by)
+			values ($1, $2, '41000000-0000-4000-8000-000000000105', 'completed', $3)
+			on conflict (student_id, course_id) do nothing`, academyStudentID, course1A, teacherAccountID); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.enrollments (class_id, student_id, status, last_completed_step_id, contract_signed_at, paid_at)
+			values ($1, $2, 'active', '41000000-0000-4000-8000-000000000203', now() - interval '12 days', now() - interval '12 days')
+			on conflict (class_id, student_id) do nothing`, class1BEve, academyStudentID); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.student_progress (student_id, course_id, last_completed_step_id, status, updated_by)
+			values ($1, $2, '41000000-0000-4000-8000-000000000203', 'in_progress', $3)
+			on conflict (student_id, course_id) do nothing`, academyStudentID, course1B, teacherAccountID); err != nil {
+			return err
+		}
+
+		now := time.Now().UTC().Truncate(time.Hour)
+		sessions := []struct {
+			id, title, loc, status string
+			startOffset            time.Duration
+			attStatus, attNote     string
+		}{
+			{"51000000-0000-4000-8000-000000000001", "5-р бүлэг · Өдөр тутмын төлөвлөгөө", "Eduline төв · 302 тоот", "completed", -144 * time.Hour, "present", "Идэвхтэй оролцсон."},
+			{"51000000-0000-4000-8000-000000000002", "6-р бүлэг · Зам асуух ба тээвэр", "Eduline төв · 302 тоот", "completed", -96 * time.Hour, "late", "10 минут хоцорч орсон."},
+			{"51000000-0000-4000-8000-000000000003", "7-р бүлэг · Уулзалт ба урилга", "Eduline төв · 302 тоот", "completed", -48 * time.Hour, "excused", "Урьдчилан мэдэгдэж чөлөө авсан."},
+			{"51000000-0000-4000-8000-000000000004", "8-р бүлэг · Хобби ба амралтын өдөр", "Eduline төв · 302 тоот", "scheduled", 24 * time.Hour, "", ""},
+			{"51000000-0000-4000-8000-000000000005", "1B ярианы дадлага ба давталт", "Eduline төв · 302 тоот", "scheduled", 72 * time.Hour, "", ""},
+			{"51000000-0000-4000-8000-000000000006", "1B түвшний төгсөлтийн шалгалт", "Eduline төв · 302 тоот", "scheduled", 144 * time.Hour, "", ""},
+		}
+		for _, s := range sessions {
+			startsAt := now.Add(s.startOffset)
+			endsAt := startsAt.Add(2 * time.Hour)
 			if _, err := d.DB.Exec(ctx, `
-				insert into app.attendance_records (session_id, student_id, status, note, recorded_by)
-				values ($1, $2, $3, $4, $5)
-				on conflict (session_id, student_id) do nothing`,
-				s.id, academyStudentID, s.attStatus, s.attNote, teacherAccountID); err != nil {
+				insert into app.class_sessions (id, class_id, teacher_id, title, starts_at, ends_at, location_or_link, status)
+				values ($1, $2, $3, $4, $5, $6, $7, $8)
+				on conflict (id) do nothing`,
+				s.id, class1BEve, teacherID, s.title, startsAt, endsAt, s.loc, s.status); err != nil {
 				return err
+			}
+			if s.attStatus != "" {
+				if _, err := d.DB.Exec(ctx, `
+					insert into app.attendance_records (session_id, student_id, status, note, recorded_by)
+					values ($1, $2, $3, $4, $5)
+					on conflict (session_id, student_id) do nothing`,
+					s.id, academyStudentID, s.attStatus, s.attNote, teacherAccountID); err != nil {
+					return err
+				}
 			}
 		}
 	}
-	fmt.Printf("%-28s %s (seeded training data)\n", "test.teacher@example.com", teacherID)
+
+	// Demo student 2: test.language@example.com stays unplaced (eligible_course_id = NULL)
+	// so the mandatory placement assessment gate can be exercised immediately.
+
+	// Demo student 3: test.higher@example.com — placed into 2A, failed 2A final exam, must repeat 2A.
+	if higherStudentID, ok := studentByEmail("test.higher@example.com"); ok {
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.placement_assessments (id, student_id, format, status, placed_course_id, evaluated_by, evaluated_at, note)
+			values ($1, $2, 'in_person', 'completed', $3, $4, now() - interval '55 days', 'Түвшин тогтоох уулзалтаар 2A түвшинд хуваарилав.')
+			on conflict (id) do nothing`, assessHigher, higherStudentID, course2A, teacherAccountID); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.enrollments (class_id, student_id, status, exam_result, exam_graded_at, exam_graded_by, contract_signed_at, paid_at)
+			values ($1, $2, 'failed', 'failed', now() - interval '3 days', $3, now() - interval '50 days', now() - interval '50 days')
+			on conflict (class_id, student_id) do nothing`, class2APast, higherStudentID, teacherAccountID); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			update app.students
+			set eligible_course_id = $2, eligibility_source = 'repeat_required', eligibility_updated_at = now() - interval '3 days'
+			where account_id = $1 and eligible_course_id is null`, higherStudentID, course2A); err != nil {
+			return err
+		}
+	}
+
+	fmt.Printf("%-28s %s (seeded dynamic training catalog 1A–6B)\n", "test.teacher@example.com", teacherID)
 	return nil
 }

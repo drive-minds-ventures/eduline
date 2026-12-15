@@ -5,19 +5,18 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Users, MessageCircle, Newspaper, BellRing, School, Boxes, GraduationCap, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
-  ChevronDown, Check, Copy, IdCard, BookOpen, Smartphone, ArrowLeft, ArrowRight, X,
+  Users, MessageCircle, Newspaper, BellRing, School, Boxes, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
+  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, Smartphone, ArrowLeft, ArrowRight, X,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
-import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Progress, Segmented, Skeleton, useMode, useToast } from '../components/ui';
+import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
 import type {
-  TrainingClass, TrainingDetail, TrainingEnrollment, TrainingOverview, AttendanceDay, AttendanceMark, ClassFees,
   AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind,
 } from '../../shared/appapi';
 
@@ -29,6 +28,7 @@ const LINK_TONE: Record<BitrixLinkStatus, 'success' | 'warning' | 'danger' | 'ne
 
 export function MobileAppScreen({ me }: { me: Me }) {
   const a = useAppT();
+  const { t } = useT();
   const access = useAppAccess();
   // Small counts on the tabs: unread chats, drafts waiting to be published (the same queries the tabs use)
   const posts = useQuery({ queryKey: ['app', 'posts', ''], enabled: !!access.data?.posts, retry: false, queryFn: () => api.get<Page<AppPost>>('/api/app/posts') });
@@ -42,11 +42,20 @@ export function MobileAppScreen({ me }: { me: Me }) {
     { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, on: x.chatInbox, el: <ChatInbox />, badge: unread, alert: true },
     { to: 'posts', label: a.tabs.posts, icon: <Newspaper size={15} />, on: x.posts, el: <Posts />, badge: drafts },
     { to: 'announce', label: a.tabs.announce, icon: <BellRing size={15} />, on: x.announce, el: <Announcements /> },
-    { to: 'training', label: a.tabs.training, icon: <GraduationCap size={15} />, on: x.training, el: <Training /> },
     { to: 'schools', label: a.tabs.schools, icon: <School size={15} />, on: x.schools, el: <Schools /> },
     { to: 'groups', label: a.tabs.groups, icon: <Boxes size={15} />, on: x.groups, el: <Groups /> },
   ].filter((t) => t.on);
   void me;
+  if (tabs.length === 0) {
+    return (
+      <div className="page">
+        <Routes>
+          <Route path="training/*" element={<Navigate to="/training" replace />} />
+          <Route path="*" element={<EmptyState title={t.errForbidden.title}>{t.notInYourTeam}</EmptyState>} />
+        </Routes>
+      </div>
+    );
+  }
   return (
     <div className="page">
       <PageHeader title={a.title} subtitle={a.subtitle} />
@@ -55,8 +64,10 @@ export function MobileAppScreen({ me }: { me: Me }) {
         {tabs.map((t) => <NavLink key={t.to} to={`/app/${t.to}`}>{t.icon} {t.label}{t.badge ? <span className={`xtab-badge ${t.alert ? 'xtab-badge-alert' : ''}`}>{countLabel(t.badge)}</span> : null}</NavLink>)}
       </div>
       <Routes>
-        <Route index element={tabs[0] ? <Navigate to={`/app/${tabs[0].to}`} replace /> : <EmptyState />} />
+        <Route index element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
+        <Route path="training/*" element={<Navigate to="/training" replace />} />
         {tabs.map((t) => <Route key={t.to} path={t.to} element={t.el} />)}
+        <Route path="*" element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
       </Routes>
     </div>
   );
@@ -808,211 +819,6 @@ function Announcements() {
       })}
       {open && <Composer onClose={() => setOpen(false)} />}
     </div>
-  );
-}
-
-/* ───────────── Training centre ───────────── */
-
-const CLASS_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
-  open: 'success', full: 'warning', in_progress: 'brand', completed: 'neutral', cancelled: 'danger',
-};
-
-/** Courses as cards; a course unfolds into its classes, and a class opens who is in it, attendance and fees. */
-function Training() {
-  const a = useAppT();
-  const list = useQuery({ queryKey: ['app', 'training'], queryFn: () => api.get<TrainingOverview>('/api/app/training') });
-  const [open, setOpen] = useState<string | null>(null);
-  if (list.isLoading) return <Skeleton lines={4} />;
-  if (list.error) return <AppError error={list.error} onRetry={() => list.refetch()} />;
-  const items = list.data!.items;
-  return (
-    <div className="stack">
-      <p className="xbar-text">{a.intro.training}</p>
-      {items.length === 0 ? <EmptyState icon={<GraduationCap size={22} />} title={a.noCourses} /> : (
-        <div className="xcourses">
-          {items.map((c) => {
-            const on = open === c.id;
-            return (
-              <section key={c.id} className={`xcourse ${on ? 'xcourse-open' : ''}`}>
-                <button type="button" className="xcourse-head" aria-expanded={on} onClick={() => setOpen(on ? null : c.id)}>
-                  <span className="xcourse-level">{c.level ?? '–'}</span>
-                  <span className="xrow-text">
-                    <span className="xrow-name">{c.title}</span>
-                    {c.description && <span className="xpost-summary">{c.description}</span>}
-                    <span className="xrow-sub">
-                      {c.mode && <span className="xtag">{a.modes[c.mode] || c.mode}</span>}
-                      <Badge tone={c.openClassCount ? 'success' : 'neutral'}>{a.openClasses(c.openClassCount)}</Badge>
-                    </span>
-                  </span>
-                  <span className="xcourse-cta">{on ? a.x.hideClasses : a.x.showClasses} <ChevronDown size={15} className="xrow-chev" /></span>
-                </button>
-                {on && <CourseClasses id={c.id} />}
-              </section>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CourseClasses({ id }: { id: string }) {
-  const a = useAppT();
-  const { lang } = useT();
-  const q = useQuery({ queryKey: ['app', 'training', id], queryFn: () => api.get<TrainingDetail>(`/api/app/training/${id}`) });
-  const [cls, setCls] = useState<TrainingClass | null>(null);
-  if (q.isLoading) return <div className="app-classes"><Skeleton lines={2} /></div>;
-  if (q.error) return <div className="app-classes"><AppError error={q.error} /></div>;
-  const classes = q.data!.classes;
-  return (
-    <div className="app-classes">
-      {classes.length === 0 ? <p className="muted small">{a.noClasses}</p> : classes.map((k) => (
-        <button key={k.id} className="app-class" onClick={() => setCls(k)}>
-          <span className="app-class-main"><b>{k.name}</b><small className="muted">{[k.teacherName && `${a.teacher}: ${k.teacherName}`, k.startsOn && `${a.starts} ${shortDate(k.startsOn, lang)}`].filter(Boolean).join(' · ')}</small></span>
-          <span className="app-class-seats">
-            {k.seats ? <Progress value={k.seatsTaken} total={k.seats} tone={k.seatsTaken >= k.seats ? 'warning' : 'brand'} label={a.seatsOf(k.seatsTaken, k.seats)} /> : null}
-            <small>{a.seatsOf(k.seatsTaken, k.seats)}</small>
-          </span>
-          <Badge tone={CLASS_TONE[k.status] || 'neutral'}>{a.classStatus[k.status] || k.status}</Badge>
-        </button>
-      ))}
-      {cls && <ClassRoster cls={cls} onClose={() => setCls(null)} />}
-    </div>
-  );
-}
-
-/** A class: who is in it, then (one click away) the day's attendance and the month's fees. */
-function ClassRoster({ cls, onClose }: { cls: TrainingClass; onClose: () => void }) {
-  const a = useAppT();
-  const [tab, setTab] = useState<'people' | 'attendance' | 'fees'>('people');
-  return (
-    <Modal title={cls.name} onClose={onClose} size="lg">
-      <div className="stack">
-        <Segmented value={tab} onChange={setTab} options={[
-          { value: 'people', label: a.tabPeople }, { value: 'attendance', label: a.tabAttendance }, { value: 'fees', label: a.tabFees },
-        ]} />
-        {tab === 'people' ? <ClassPeople cls={cls} /> : tab === 'attendance' ? <ClassAttendance cls={cls} /> : <ClassFeesView cls={cls} />}
-      </div>
-    </Modal>
-  );
-}
-
-function ClassPeople({ cls }: { cls: TrainingClass }) {
-  const a = useAppT();
-  const { lang } = useT();
-  const q = useQuery({ queryKey: ['app', 'roster', cls.id], queryFn: () => api.get<Page<TrainingEnrollment>>(`/api/app/training/classes/${cls.id}/enrollments`) });
-  return (
-    <>
-      <div className="form-label">{a.whoIsIn} · {a.seatsOf(cls.seatsTaken, cls.seats)}</div>
-      {q.isLoading ? <Skeleton lines={3} /> : q.error ? <AppError error={q.error} /> : q.data!.items.length === 0 ? <p className="muted">{a.nobodyYet}</p> : (
-        <ul className="app-packages">
-          {q.data!.items.map((e) => (
-            <li key={e.accountId}>
-              <span><b>{e.fullName}</b> <small className="muted">· {shortDate(e.enrolledAt, lang)}</small></span>
-              <Badge tone={e.status === 'active' ? 'success' : e.status === 'pending' ? 'warning' : 'neutral'}>{a.enrollStatus[e.status] || e.status}</Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-const LOW_RATE = 0.8;
-const MARKS: AttendanceMark[] = ['present', 'late', 'absent', 'excused'];
-const todayYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-
-/** One day's attendance: a mark per student (a reason when late or away), then one Save. */
-function ClassAttendance({ cls }: { cls: TrainingClass }) {
-  const a = useAppT();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [date, setDate] = useState(todayYmd);
-  const key = ['app', 'attendance', cls.id, date];
-  const q = useQuery({ queryKey: key, queryFn: () => api.get<AttendanceDay>(`/api/app/training/classes/${cls.id}/attendance?${qs({ date })}`) });
-  const [draft, setDraft] = useState<Record<string, { mark: AttendanceMark; reason: string }>>({});
-  useEffect(() => { setDraft({}); }, [date]);
-  const items = q.data?.items || [];
-  const markOf = (id: string) => draft[id]?.mark ?? items.find((x) => x.accountId === id)?.mark ?? null;
-  const reasonOf = (id: string) => draft[id]?.reason ?? items.find((x) => x.accountId === id)?.reason ?? '';
-  const set = (id: string, patch: Partial<{ mark: AttendanceMark; reason: string }>) =>
-    setDraft((d) => ({ ...d, [id]: { mark: patch.mark ?? markOf(id) ?? 'present', reason: patch.reason ?? reasonOf(id) } }));
-  const save = useMutation({
-    mutationFn: () => api.put<AttendanceDay>(`/api/app/training/classes/${cls.id}/attendance`, {
-      date, marks: Object.entries(draft).map(([accountId, x]) => ({ accountId, mark: x.mark, reason: x.mark === 'present' ? null : x.reason || null })),
-    }),
-    onSuccess: (d) => { qc.setQueryData(key, d); setDraft({}); toast(a.attendanceSaved); },
-    onError: (e) => toast(e instanceof Error ? e.message : String(e), 'error'),
-  });
-  const came = items.filter((x) => ['present', 'late'].includes(markOf(x.accountId) || '')).length;
-  return (
-    <>
-      <div className="att-head">
-        <label className="att-date"><span>{a.day}</span><input type="date" value={date} max={todayYmd()} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
-        {items.length > 0 && <span className="muted small">{came}/{items.length}</span>}
-        {items.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => items.forEach((x) => !markOf(x.accountId) && set(x.accountId, { mark: 'present' }))}>{a.allPresent}</button>}
-      </div>
-      {q.isLoading ? <Skeleton lines={4} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? <p className="muted">{a.nobodyYet}</p> : (
-        <ul className="att-list">
-          {items.map((x) => {
-            const m = markOf(x.accountId);
-            const low = x.rate !== null && x.rate < LOW_RATE;
-            return (
-              <li key={x.accountId} className="att-row">
-                <span className="att-who">
-                  <b>{x.fullName}</b>
-                  {x.rate !== null && <small className={low ? 'text-danger' : 'muted'} title={low ? a.lowRate : undefined}>{a.rate(Math.round(x.rate * 100))}</small>}
-                </span>
-                <span className="att-marks" role="group" aria-label={x.fullName}>
-                  {MARKS.map((k) => (
-                    <button key={k} type="button" className={`chip att-${k} ${m === k ? 'chip-on' : ''}`} aria-pressed={m === k} onClick={() => set(x.accountId, { mark: k })}>{a.marks[k]}</button>
-                  ))}
-                </span>
-                {m && m !== 'present' && (
-                  <input className="input att-reason" value={reasonOf(x.accountId)} placeholder={a.reasonPh} aria-label={a.reason}
-                    onChange={(e) => set(x.accountId, { reason: e.target.value })} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {Object.keys(draft).length > 0 && (
-        <div className="row-actions att-save">
-          <button className="btn btn-ghost" onClick={() => setDraft({})}>{a.cancel}</button>
-          <button className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{a.saveAttendance}</button>
-        </div>
-      )}
-    </>
-  );
-}
-
-/** The month's fees: who paid, who hasn't, and when it is due. */
-function ClassFeesView({ cls }: { cls: TrainingClass }) {
-  const a = useAppT();
-  const { lang } = useT();
-  const [period, setPeriod] = useState(() => todayYmd().slice(0, 7));
-  const q = useQuery({ queryKey: ['app', 'fees', cls.id, period], queryFn: () => api.get<ClassFees>(`/api/app/training/classes/${cls.id}/fees?${qs({ period })}`) });
-  const items = [...(q.data?.items || [])].sort((x, y) => Number(!!x.paidAt) - Number(!!y.paidAt) || x.fullName.localeCompare(y.fullName));
-  const paid = items.filter((x) => x.paidAt).length;
-  return (
-    <>
-      <div className="att-head">
-        <label className="att-date"><span>{a.month}</span><input type="month" value={period} onChange={(e) => e.target.value && setPeriod(e.target.value)} /></label>
-        {items.length > 0 && <Badge tone={paid === items.length ? 'success' : 'warning'}>{a.feesSummary(paid, items.length)}</Badge>}
-      </div>
-      {q.isLoading ? <Skeleton lines={4} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? <p className="muted">{a.nobodyYet}</p> : (
-        <ul className="app-packages">
-          {items.map((x) => (
-            <li key={x.accountId}>
-              <span><b>{x.fullName}</b> <small className="muted">· {x.amount.toLocaleString('en-US')}₮ · {a.dueOn(shortDate(x.dueOn, lang))}</small></span>
-              <Badge tone={x.paidAt ? 'success' : 'danger'}>{x.paidAt ? `${a.paid} ${shortDate(x.paidAt, lang)}` : a.unpaid}</Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="muted small">{a.feesHint}</p>
-    </>
   );
 }
 

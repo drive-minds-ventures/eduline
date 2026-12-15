@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { encode, decode } from '../demo/qs';
 import { requiredAt, missingFor, nextStage, pipelineOf } from '../shared/portal';
 import { SNAPSHOT } from '../shared/snapshot';
-import { canEdit, canRead, peekScopes, sensitiveGroupsFor, type Persona } from '../shared/perms';
+import { appAccess, canEdit, canRead, peekScopes, sensitiveGroupsFor, type Persona } from '../shared/perms';
 import { sensitiveGroup } from '../shared/sensitive';
 
 const P = (teams: string[], role: Persona['role'] = 'staff'): Persona => ({ email: 'a@b.c', name: 'A', teams, role, bitrixUserId: 5 });
@@ -81,6 +81,16 @@ describe('permissions', () => {
     expect(sensitiveGroup('UF_CRM_1792212830688')).toBe('immigration');
     expect(sensitiveGroup('UF_X', 'Паспортын дугаар', 'string')).toBe('identity');
     expect(sensitiveGroup('UF_Y', 'Гадаад пасспорт /Эцэг, эх/', 'boolean')).toBeNull();
+  });
+  it('training workspace access includes surgalt staff (teachers), surgalt managers, and admins', () => {
+    expect(appAccess(P(['surgalt'], 'staff')).training).toBe(true);
+    expect(appAccess(P(['surgalt'], 'staff')).menu).toBe(false);
+    expect(appAccess(P(['d2mn', 'surgalt'], 'staff')).training).toBe(true);
+    expect(appAccess(P(['surgalt'], 'manager')).training).toBe(true);
+    expect(appAccess(P([], 'admin')).training).toBe(true);
+    expect(appAccess(P(['d2mn'], 'manager')).training).toBe(false);
+    expect(appAccess(P(['d2mn'], 'staff')).training).toBe(false);
+    expect(appAccess(P(['acc_mn'], 'accountant')).training).toBe(false);
   });
 });
 

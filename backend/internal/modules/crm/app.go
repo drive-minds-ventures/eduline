@@ -7,6 +7,7 @@ package crm
 import (
 	"context"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -30,12 +31,7 @@ type AppAccess struct {
 
 func appAccessFor(p Persona) AppAccess {
 	mgr, adm := IsManager(p), IsAdmin(p)
-	training := adm
-	if mgr {
-		for _, t := range p.Teams {
-			training = training || t == "surgalt"
-		}
-	}
+	training := adm || slices.Contains(p.Teams, "surgalt")
 	return AppAccess{Menu: mgr, Users: mgr, Posts: mgr, Announce: mgr, ChatInbox: mgr, Schools: adm, Groups: adm, Training: training}
 }
 

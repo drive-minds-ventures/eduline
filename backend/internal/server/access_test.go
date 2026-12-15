@@ -308,9 +308,15 @@ func TestStudentsCannotReachEachOther(t *testing.T) {
 	t.Run("guardian of another student", func(t *testing.T) {
 		bobsMum, _ := env.SeedGuardian(t)
 		env.LinkGuardian(t, bobsMum, bob)
-		rec := env.Do(t, "GET", "/v1/guardian/children/"+alice+"/status", env.Token(t, bobsMum), nil)
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("bob's guardian reads alice's status: got %d, want 404", rec.Code)
+		for _, path := range []string{
+			"/v1/guardian/children/" + alice + "/status",
+			"/v1/guardian/children/" + alice + "/training",
+			"/v1/guardian/children/" + alice + "/training/attendance",
+		} {
+			rec := env.Do(t, "GET", path, env.Token(t, bobsMum), nil)
+			if rec.Code != http.StatusNotFound {
+				t.Errorf("bob's guardian reads %s: got %d, want 404", path, rec.Code)
+			}
 		}
 	})
 }

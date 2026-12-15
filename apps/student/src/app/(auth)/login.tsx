@@ -51,6 +51,12 @@ export default function LoginScreen() {
               Бүртгүүлэх
             </Text>
           </Text>
+          <Text variant="caption" color="textMuted" align="center">
+            Эцэг эх үү?{' '}
+            <Text variant="captionStrong" color="link" onPress={() => router.push('/guardian-join')}>
+              Урилгын кодоор нэгдэх
+            </Text>
+          </Text>
         </>
       }>
       <View style={{ paddingTop: 24 }}>

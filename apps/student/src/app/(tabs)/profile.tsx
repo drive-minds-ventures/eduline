@@ -37,12 +37,21 @@ export default function ProfileScreen() {
       </Card>
 
       <Card padding={0}>
+        {user.group !== "academy" && (
+          <ListRow
+            icon={BookOpen}
+            title="Солонгос хэлний сургалт"
+            subtitle="Ангийн хуваарь, ирц ба бүртгэл"
+            onPress={() => router.push("/training")}
+            divider
+          />
+        )}
         <ListRow
-          icon={BookOpen}
-          title="Солонгос хэлний сургалт"
-          subtitle="Хичээлийн хуваарь, ахиц, ирц, бүртгэл"
+          icon={Users}
+          title="Эцэг эх, асран хамгаалагч"
+          subtitle="Урилгын код үүсгэж ирц, хичээлийн явцаа хуваалцах"
+          onPress={() => router.push("/guardians")}
           divider={false}
-          onPress={() => router.push("/training")}
         />
       </Card>
 
