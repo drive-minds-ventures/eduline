@@ -1,0 +1,418 @@
+// Package kt is the KT section: KT (the phone partner) numbers for students, KT's monthly bill sheets, each
+// student's bill with "I paid", the reminders, and the account students pay KT into. Design: the "Eduline KT
+// section: design" doc.
+//
+// Bitrix24 keeps the KT items (D4 pipeline 47, D2 Mongolia pipeline 37) as the record of what was sold; this
+// module keeps a copy (app.kt_deals, linked by item id) and what Bitrix24 has no place for. Every staff change is
+// written to app.audit_log ("kt.*").
+//
+// Who may do what (access below), from the person's dashboard teams and role (app.staff_members):
+//   - admins: everything; only an admin can ask to change the pay-to account
+//   - the KT agent (team kt, dashboard role staff or manager): numbers, sheets, bills, receipts, settings
+//   - accounting (dashboard role accountant, or team acc_mn / acc_kr): reads bills
+//   - viewers (app role) only read, as everywhere
+//
+// Students see their own number and bills. Push messages never carry an amount or an account number: the app
+// shows those once it is open and signed in.
+package kt
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"time"
+	_ "time/tzdata" // Seoul time, even on an image without zoneinfo
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+// Notifier sends an inbox message and a push (implemented by the notifications module).
+type Notifier interface {
+	Notify(ctx context.Context, accountID, source, title, body string, data map[string]any) error
+	NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, title, body string, data map[string]any) error
+}
+
+// Feed reads the KT items from Bitrix24 (implemented by the crm module).
+type Feed interface {
+	KTItems(ctx context.Context) ([]Item, error)
+}
+
+// Item is one Bitrix24 KT item: D4 (entity 1042, pipeline 47) or D2 Mongolia (entity 1046, pipeline 37).
+type Item struct {
+	EntityType int
+	ID         int64
+	ContactID  int64
+	Title      string
+	Stage      string // new | paid | not_paid (the pipeline's process, success and failure stages)
+	Number     string // the Korean number field, as typed
+	Carrier    string // "Оператор", as typed; empty on most items
+	Connected  string // "Холбосон огноо" (YYYY-MM-DD…), empty when not filled
+	Created    time.Time
+}
+
+type Module struct {
+	d     *deps.Deps
+	notif Notifier
+	feed  Feed
+	now   func() time.Time
+}
+
+func New(d *deps.Deps, notif Notifier, feed Feed) *Module {
+	return &Module{d: d, notif: notif, feed: feed, now: time.Now}
+}
+
+// SetFeed swaps the Bitrix24 reader. Only tests use it, to feed made-up KT items.
+func (m *Module) SetFeed(f Feed) { m.feed = f }
+
+// SetClock swaps the clock. Only tests use it (reminders depend on the day).
+func (m *Module) SetClock(now func() time.Time) { m.now = now }
+
+// seoul: KT's bills, due dates and reminders are Korean days.
+var seoul = func() *time.Location {
+	if z, err := time.LoadLocation("Asia/Seoul"); err == nil {
+		return z
+	}
+	return time.FixedZone("KST", 9*3600)
+}()
+
+// today is the current day in Seoul, as a UTC midnight (how dates come back from Postgres).
+func (m *Module) today() time.Time {
+	t := m.now().In(seoul)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func (m *Module) Routes(r chi.Router) {
+	r.Route("/kt", func(r chi.Router) {
+		r.Use(auth.RequireKind(auth.KindStudent))
+		r.Get("/", httpx.H(m.studentHome))
+		r.Post("/bills/{id}/paid", httpx.H(m.markPaid))
+		r.Delete("/bills/{id}/paid", httpx.H(m.undoPaid))
+		r.Post("/bills/{id}/receipt", httpx.H(m.uploadReceipt))
+	})
+}
+
+func (m *Module) AdminRoutes(r chi.Router) {
+	write := auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor) // viewers only read, as everywhere
+	r.Route("/kt", func(r chi.Router) {
+		r.Use(m.withAccess)
+		r.Get("/me", httpx.H(m.staffMe))
+		r.Get("/settings", httpx.H(m.getSettings))
+		r.With(write).Put("/settings", httpx.H(m.putSettings))
+
+		r.Get("/pay-to", httpx.H(m.getPayTo))
+		r.With(write).Post("/pay-to/changes", httpx.H(m.requestPayTo))
+		r.With(write).Post("/pay-to/changes/{id}/approve", httpx.H(m.approvePayTo))
+		r.With(write).Post("/pay-to/changes/{id}/cancel", httpx.H(m.cancelPayTo))
+
+		r.Get("/deals", httpx.H(m.listDeals))
+		r.With(write).Post("/deals", httpx.H(m.createDeal))
+		r.With(write).Post("/deals/backfill", httpx.H(m.backfill))
+		r.Get("/deals/{id}", httpx.H(m.getDeal))
+		r.With(write).Patch("/deals/{id}", httpx.H(m.patchDeal))
+
+		r.Get("/imports", httpx.H(m.listImports))
+		r.With(write).Post("/imports", httpx.H(m.uploadImport))
+		r.Get("/imports/{id}", httpx.H(m.getImport))
+		r.Get("/imports/{id}/file", httpx.H(m.importFile))
+		r.With(write).Put("/imports/{id}/columns", httpx.H(m.putColumns))
+		r.With(write).Post("/imports/{id}/rows/{row}/decision", httpx.H(m.decideRow))
+		r.With(write).Post("/imports/{id}/publish", httpx.H(m.publishImport))
+		r.With(write).Post("/imports/{id}/withdraw", httpx.H(m.withdrawImport))
+
+		r.Get("/bills", httpx.H(m.listBills))
+		r.With(write).Post("/bills", httpx.H(m.addBill))
+		r.With(write).Patch("/bills/{id}", httpx.H(m.patchBill))
+		r.Get("/bills/{id}/receipt", httpx.H(m.billReceipt))
+	})
+}
+
+/* ───────────── Who the caller is ───────────── */
+
+type access struct {
+	AccountID  string `json:"accountId"`
+	Name       string `json:"name"`
+	Admin      bool   `json:"admin"`
+	Agent      bool   `json:"agent"`      // the KT agent: team kt, dashboard role staff or manager
+	Accounting bool   `json:"accounting"` // reads bills
+	ReadOnly   bool   `json:"readOnly"`   // app role viewer
+}
+
+// canSee: the KT workspace at all.
+func (a access) canSee() bool { return a.Admin || a.Agent || a.Accounting }
+
+// canWork: numbers, sheets, bills, settings.
+func (a access) canWork() bool { return !a.ReadOnly && (a.Admin || a.Agent) }
+
+// canSeeDeals: who sees the number list (accounting reads bills only).
+func (a access) canSeeDeals() bool { return a.Admin || a.Agent }
+
+type ctxKey struct{}
+
+func accessFrom(ctx context.Context) access { a, _ := ctx.Value(ctxKey{}).(access); return a }
+
+func (m *Module) withAccess(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a, err := m.loadAccess(r.Context(), auth.MustFrom(r.Context()))
+		if err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		if !a.canSee() {
+			httpx.WriteError(w, r, httpx.ErrForbidden)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, a)))
+	})
+}
+
+func (m *Module) loadAccess(ctx context.Context, p auth.Principal) (access, error) {
+	a := access{AccountID: p.AccountID, Admin: p.StaffRole == auth.RoleAdmin, ReadOnly: p.StaffRole == auth.RoleViewer}
+	var role string
+	var teams []string
+	err := m.d.DB.QueryRow(ctx, `
+		select coalesce(nullif(s.display_name, ''), split_part(coalesce(a.email, ''), '@', 1)), s.dashboard_role, s.teams
+		from app.staff_members s join app.accounts a on a.id = s.account_id
+		where s.account_id = $1 and s.active`, p.AccountID).Scan(&a.Name, &role, &teams)
+	if db.IsNoRows(err) {
+		return a, httpx.ErrForbidden
+	}
+	if err != nil {
+		return a, err
+	}
+	a = accessOf(a, role, teams)
+	return a, nil
+}
+
+// accessOf applies the dashboard role and teams (kept apart so the rule is easy to read and test).
+func accessOf(a access, dashboardRole string, teams []string) access {
+	if dashboardRole == "admin" {
+		a.Admin = true
+	}
+	a.Agent = slices.Contains(teams, "kt") && (dashboardRole == "staff" || dashboardRole == "manager")
+	a.Accounting = dashboardRole == "accountant" || slices.Contains(teams, "acc_mn") || slices.Contains(teams, "acc_kr")
+	return a
+}
+
+func (m *Module) staffMe(w http.ResponseWriter, r *http.Request) error {
+	a := accessFrom(r.Context())
+	out := map[string]any{"access": a, "canWork": a.canWork(), "canSeeDeals": a.canSeeDeals(), "canEditSettings": a.Admin && !a.ReadOnly}
+	if a.canSeeDeals() {
+		var pending *string
+		if err := m.d.DB.QueryRow(r.Context(), `select id::text from app.kt_pay_to_changes where status = 'pending'`).Scan(&pending); err != nil && !db.IsNoRows(err) {
+			return err
+		}
+		out["pendingPayToChange"] = pending
+	}
+	return httpx.OK(w, out)
+}
+
+/* ───────────── Settings ───────────── */
+
+// PayTo is the account students pay KT into. One account for every student (the design's default).
+type PayTo struct {
+	Bank          string `json:"bank"`
+	AccountName   string `json:"accountName"`
+	AccountNumber string `json:"accountNumber"`
+	Note          string `json:"note"` // e.g. "write your phone number as the payment note"
+}
+
+func (p PayTo) empty() bool { return p.Bank == "" && p.AccountName == "" && p.AccountNumber == "" }
+
+// Help is who students ask about KT.
+type Help struct {
+	AgentName string `json:"agentName"`
+	Phone     string `json:"phone"`
+	Facebook  string `json:"facebook"`
+	Kakao     string `json:"kakao"`
+	Note      string `json:"note"`
+}
+
+// Reminders: when bill reminders go out (Seoul time).
+type Reminders struct {
+	DaysBefore int  `json:"daysBefore"` // 0 = none before the due day
+	OnDueDay   bool `json:"onDueDay"`
+	Hour       int  `json:"hour"` // 0–21, Seoul time
+}
+
+// BillRules are the answers the design left open, kept as settings so they can change without a release.
+type BillRules struct {
+	// EarlierUnpaid: KT's sheet shows only what is due now, and whether that includes last month's unpaid
+	// amount isn't known. "hide" trusts the sheet; "show" also lists the student's earlier bills not marked paid.
+	EarlierUnpaid string `json:"earlierUnpaid"`
+	// MarkPaidUndoHours: how long a student can take back "I paid" (the design says the same day; 0 = the same
+	// Seoul day).
+	MarkPaidUndoHours int `json:"markPaidUndoHours"`
+}
+
+// Settings is everything in app.kt_settings except the pay-to account, which changes only through a pay-to
+// change (payto.go).
+type Settings struct {
+	Help      Help      `json:"help"`
+	Reminders Reminders `json:"reminders"`
+	Bills     BillRules `json:"bills"`
+	Sheet     ColumnMap `json:"sheet"` // the column map last used, offered for the next upload
+}
+
+func defaultSettings() Settings {
+	return Settings{
+		Reminders: Reminders{DaysBefore: 3, OnDueDay: true, Hour: 9},
+		Bills:     BillRules{EarlierUnpaid: "hide"},
+		Sheet:     ColumnMap{HeaderRow: 1, Phone: -1, Amount: -1, DueDate: -1, Name: -1},
+	}
+}
+
+var settingKeys = []string{"help_contacts", "reminders", "bills", "sheet"}
+
+func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
+	s := defaultSettings()
+	rows, err := q.Query(ctx, `select key, value from app.kt_settings where key = any($1)`, settingKeys)
+	if err != nil {
+		return s, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		var v json.RawMessage
+		if err := rows.Scan(&k, &v); err != nil {
+			return s, err
+		}
+		var dst any
+		switch k {
+		case "help_contacts":
+			dst = &s.Help
+		case "reminders":
+			dst = &s.Reminders
+		case "bills":
+			dst = &s.Bills
+		case "sheet":
+			dst = &s.Sheet
+		}
+		if err := json.Unmarshal(v, dst); err != nil {
+			return s, err
+		}
+	}
+	return s, rows.Err()
+}
+
+func (m *Module) payTo(ctx context.Context, q querier) (PayTo, *time.Time, error) {
+	var p PayTo
+	var raw json.RawMessage
+	var at time.Time
+	err := q.QueryRow(ctx, `select value, updated_at from app.kt_settings where key = 'pay_to'`).Scan(&raw, &at)
+	if db.IsNoRows(err) {
+		return p, nil, nil
+	}
+	if err != nil {
+		return p, nil, err
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, nil, err
+	}
+	return p, &at, nil
+}
+
+func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) error {
+	s, err := m.settings(r.Context(), m.d.DB)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, s)
+}
+
+// querier is a pool or a transaction.
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// PUT /admin/v1/kt/settings — admins only (the design: "Settings, admin only to change"). The pay-to account
+// is not here: it changes through /pay-to/changes.
+func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) error {
+	a := accessFrom(r.Context())
+	if !a.Admin || a.ReadOnly {
+		return httpx.ErrForbidden
+	}
+	var in struct {
+		Help      *Help      `json:"help"`
+		Reminders *Reminders `json:"reminders"`
+		Bills     *BillRules `json:"bills"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.Reminders != nil {
+		if in.Reminders.DaysBefore < 0 || in.Reminders.DaysBefore > 14 {
+			return httpx.BadRequest("reminders.daysBefore must be 0 to 14")
+		}
+		if in.Reminders.Hour < 0 || in.Reminders.Hour > lastReminderHour {
+			return httpx.BadRequest("reminders.hour must be 0 to 21 (Seoul time; no reminders at night)")
+		}
+	}
+	if in.Bills != nil {
+		if in.Bills.EarlierUnpaid != "hide" && in.Bills.EarlierUnpaid != "show" {
+			return httpx.BadRequest("bills.earlierUnpaid must be hide or show")
+		}
+		if in.Bills.MarkPaidUndoHours < 0 || in.Bills.MarkPaidUndoHours > 72 {
+			return httpx.BadRequest("bills.markPaidUndoHours must be 0 to 72")
+		}
+	}
+	if in.Help != nil {
+		for _, v := range []string{in.Help.AgentName, in.Help.Phone, in.Help.Facebook, in.Help.Kakao} {
+			if len([]rune(v)) > 200 {
+				return httpx.BadRequest("each help contact must have at most 200 characters")
+			}
+		}
+		if len([]rune(in.Help.Note)) > 1000 {
+			return httpx.BadRequest("help.note must have at most 1000 characters")
+		}
+	}
+	ctx := r.Context()
+	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		for key, v := range map[string]any{"help_contacts": in.Help, "reminders": in.Reminders, "bills": in.Bills} {
+			if isNil(v) {
+				continue
+			}
+			if err := putSetting(ctx, tx, key, v, a.AccountID); err != nil {
+				return err
+			}
+			if err := audit.Log(ctx, tx, a.AccountID, "kt.settings", key, v); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return m.getSettings(w, r)
+}
+
+func isNil(v any) bool {
+	switch t := v.(type) {
+	case *Help:
+		return t == nil
+	case *Reminders:
+		return t == nil
+	case *BillRules:
+		return t == nil
+	}
+	return v == nil
+}
+
+func putSetting(ctx context.Context, q querier, key string, v any, by string) error {
+	_, err := q.Exec(ctx, `
+		insert into app.kt_settings (key, value, updated_by, updated_at) values ($1, $2, $3, now())
+		on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
+		key, v, by)
+	return err
+}
