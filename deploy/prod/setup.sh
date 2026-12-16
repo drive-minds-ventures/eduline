@@ -65,4 +65,4 @@ WantedBy=timers.target
 UNIT
 sudo systemctl daemon-reload
 sudo systemctl enable --now eduline-backup.timer >/dev/null
-echo "backups: nightly at 03:30 into ~/backups (journalctl -u eduline-backup)"
+echo "backups: nightly at 03:30 into the object storage (journalctl -u eduline-backup)"
