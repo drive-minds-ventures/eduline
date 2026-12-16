@@ -72,9 +72,15 @@ lists what was deployed when.
 docker compose ps                                # what runs, and its health
 docker compose logs -f backend                   # the API log (password-reset codes too, while MAIL_DRIVER=log)
 docker compose exec db psql -U eduline eduline   # the database
-deploy/prod/backup.sh                            # a backup now (~/backups, 14 days kept)
+deploy/prod/backup.sh                            # a backup now, into the object storage (14 days kept)
+docker compose run --rm backup-store             # the backups there
 ```
 
-Restoring a backup:
-`docker compose exec -T db pg_restore -U eduline -d eduline --clean --if-exists < ~/backups/<file>.dump`.
-Backups stay on this server. Copy them off it too, for example to the object storage, before real data piles up.
+Backups go to the object storage (`S3_*`, folder `db-backups`), not to this server's disk: the dump waits in a
+temporary folder only until its upload is checked. `BACKUP_S3_BUCKET` in `.env` puts them in a bucket of their own;
+the bucket has to exist already. Restoring one:
+
+```bash
+docker compose run --rm -T backup-store sh -c 'rclone cat "$BACKUP_DEST/<file>.dump"' \
+  | docker compose exec -T db pg_restore -U eduline -d eduline --clean --if-exists
+```
