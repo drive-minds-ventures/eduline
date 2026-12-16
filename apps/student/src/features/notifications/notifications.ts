@@ -144,13 +144,15 @@ export function openNotification(n: Pick<Notification, 'id' | 'data'>) {
 /* ───────────── Push (Expo push token → PUT /v1/devices) ───────────── */
 
 // While the app is open a push still shows as a banner (and refreshes the bell), except a chat message while the
-// chat is on screen: it's already there.
-Notifications.setNotificationHandler({
-  handleNotification: async (n) => {
-    const inChat = n.request.content.data?.route === '/chat' && useNotifications.getState().chatOpen;
-    return { shouldShowBanner: !inChat, shouldShowList: !inChat, shouldPlaySound: !inChat, shouldSetBadge: !inChat };
-  },
-});
+// chat is on screen: it's already there. Web gets no pushes, so it has no handler.
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async (n) => {
+      const inChat = n.request.content.data?.route === '/chat' && useNotifications.getState().chatOpen;
+      return { shouldShowBanner: !inChat, shouldShowList: !inChat, shouldPlaySound: !inChat, shouldSetBadge: !inChat };
+    },
+  });
+}
 
 let pushToken: string | null = null;
 let registering: Promise<void> | null = null;
@@ -180,7 +182,8 @@ export function registerForPush(): Promise<void> {
 }
 
 async function register(): Promise<void> {
-  if (!Device.isDevice) return;
+  // No push on web (and simulators can't get a token): the inbox still works.
+  if (Platform.OS === 'web' || !Device.isDevice) return;
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   try {

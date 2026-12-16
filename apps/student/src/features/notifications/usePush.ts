@@ -1,10 +1,16 @@
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import type { User } from '@/data/types';
 
 import { openNotification, pushRegistered, registerForPush, useNotifications } from './notifications';
+
+// Push only exists on phones. On web, expo-notifications throws on the last tap (getLastNotificationResponse) and
+// does nothing with listeners, so the web app keeps only the bell and the chat badge fresh.
+const pushSupported = Platform.OS !== 'web';
+const noResponse = (): Notifications.NotificationResponse | null | undefined => null;
+const useLastResponse = pushSupported ? Notifications.useLastNotificationResponse : noResponse;
 
 /**
  * Push for the signed-in student (mounted by the tabs layout): registers this phone, keeps the bell's dot and the
@@ -22,7 +28,7 @@ export function usePush(user: User | null) {
     const refresh = () => { refreshUnread(userId); refreshChat(userId); };
     registerForPush();
     refresh();
-    const received = Notifications.addNotificationReceivedListener(refresh);
+    const received = pushSupported ? Notifications.addNotificationReceivedListener(refresh) : null;
     const front = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
       refresh();
@@ -30,13 +36,13 @@ export function usePush(user: User | null) {
       if (!pushRegistered()) registerForPush();
     });
     return () => {
-      received.remove();
+      received?.remove();
       front.remove();
     };
   }, [userId]);
 
   // A tap, while running or from a cold start. Each response is handled once.
-  const last = Notifications.useLastNotificationResponse();
+  const last = useLastResponse();
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!userId || !last || last.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
