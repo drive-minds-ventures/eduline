@@ -27,9 +27,25 @@ var ktPipelines = []ktPipeline{
 const ktMaxItems = 5000
 
 func (m *Module) KTItems(ctx context.Context) ([]kt.Item, error) {
+	return m.ktItems(ctx, nil)
+}
+
+// KTItemsOf: one contact's KT items (the request queue links a deal to the one Bitrix24's robots made).
+func (m *Module) KTItemsOf(ctx context.Context, contactID int64) ([]kt.Item, error) {
+	if contactID <= 0 {
+		return nil, nil
+	}
+	return m.ktItems(ctx, map[string]any{"contactId": contactID})
+}
+
+func (m *Module) ktItems(ctx context.Context, extra map[string]any) ([]kt.Item, error) {
 	var out []kt.Item
 	for _, p := range ktPipelines {
-		items, err := m.listItems(ctx, p.entityType, map[string]any{"categoryId": p.category},
+		filter := map[string]any{"categoryId": p.category}
+		for k, v := range extra {
+			filter[k] = v
+		}
+		items, err := m.listItems(ctx, p.entityType, filter,
 			[]string{"id", "title", "stageId", "contactId", "createdTime", p.number, p.carrier, p.date},
 			map[string]string{"id": "ASC"}, ktMaxItems)
 		if err != nil {

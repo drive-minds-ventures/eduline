@@ -13,8 +13,8 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
-// KindHourly runs once an hour: due-date reminders, a pay-to change going live, and removing old files. It
-// schedules its own next run.
+// KindHourly runs once an hour: due-date reminders, a pay-to change going live, the request queue's timed work
+// (sync.go) and removing old files. It schedules its own next run.
 const KindHourly = "kt.hourly"
 
 // keepFiles: KT sheets and receipt photos are deleted this long after their month (the bills stay).
@@ -34,6 +34,7 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 		}
 		return m.hourly(ctx)
 	})
+	q.Handle(KindBitrix, m.runBitrixJob)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := m.scheduleHourly(ctx, time.Now().Add(time.Minute)); err != nil {
@@ -60,6 +61,9 @@ func (m *Module) hourly(ctx context.Context) error {
 	}
 	if _, err := m.payToGoLive(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("pay-to: %w", err))
+	}
+	if err := m.queueWork(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("requests: %w", err))
 	}
 	if err := m.deleteOldFiles(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("old files: %w", err))

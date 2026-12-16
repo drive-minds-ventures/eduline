@@ -19,8 +19,10 @@ package kt
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 	_ "time/tzdata" // Seoul time, even on an image without zoneinfo
 
@@ -41,10 +43,33 @@ type Notifier interface {
 	NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, title, body string, data map[string]any) error
 }
 
-// Feed reads the KT items from Bitrix24 (implemented by the crm module).
+// Feed is the KT module's way into Bitrix24 (implemented by the crm module). The reads are always on; the two
+// writes run only when an admin turns Bitrix24 writing on in the KT settings.
 type Feed interface {
+	// KTItems: every item in the two "Korean number" pipelines (the one-off copy of existing numbers).
 	KTItems(ctx context.Context) ([]Item, error)
+	// KTItemsOf: one contact's items in those pipelines.
+	KTItemsOf(ctx context.Context, contactID int64) ([]Item, error)
+	// KTFlight: the flight date on the student's D4 travel item, nil when there is none.
+	KTFlight(ctx context.Context, contactID int64) (*time.Time, error)
+	// KTRequest sets "wants a Korean number" on the student's item, which starts the KT item through
+	// Bitrix24's own robots. It says which pipeline it wrote to (d4 or d2mn), or ErrNotInBitrix.
+	KTRequest(ctx context.Context, contactID int64) (string, error)
+	// KTRecord writes the number, connection fee, date and carrier "KT" to a KT item.
+	KTRecord(ctx context.Context, entityType int, itemID int64, r Record) error
 }
+
+// Record is what KTRecord writes to a KT item.
+type Record struct {
+	Number      string // +8210…
+	Fee         *float64
+	FeeCurrency string // KRW or MNT
+	On          time.Time
+}
+
+// ErrNotInBitrix: the student has no Bitrix24 item that a KT request can be written to (not linked, or not at
+// a stage that has one yet).
+var ErrNotInBitrix = errors.New("no Bitrix24 item to write the KT request to")
 
 // Item is one Bitrix24 KT item: D4 (entity 1042, pipeline 47) or D2 Mongolia (entity 1046, pipeline 37).
 type Item struct {
@@ -97,6 +122,9 @@ func (m *Module) Routes(r chi.Router) {
 		r.Post("/bills/{id}/paid", httpx.H(m.markPaid))
 		r.Delete("/bills/{id}/paid", httpx.H(m.undoPaid))
 		r.Post("/bills/{id}/receipt", httpx.H(m.uploadReceipt))
+		r.Get("/plans/{id}", httpx.H(m.studentPlan))
+		r.Post("/requests", httpx.H(m.createRequest))
+		r.Delete("/requests/current", httpx.H(m.cancelRequest))
 	})
 }
 
@@ -112,6 +140,18 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/pay-to/changes", httpx.H(m.requestPayTo))
 		r.With(write).Post("/pay-to/changes/{id}/approve", httpx.H(m.approvePayTo))
 		r.With(write).Post("/pay-to/changes/{id}/cancel", httpx.H(m.cancelPayTo))
+
+		r.Get("/plans", httpx.H(m.listPlans))
+		r.With(write).Post("/plans", httpx.H(m.createPlan))
+		r.With(write).Patch("/plans/{id}", httpx.H(m.patchPlan))
+
+		r.Get("/queue", httpx.H(m.queue))
+		r.With(write).Post("/deals/{id}/visit", httpx.H(m.bookVisit))
+		r.With(write).Post("/deals/{id}/sign", httpx.H(m.recordSigning))
+		r.With(write).Post("/deals/{id}/handover", httpx.H(m.recordHandover))
+		r.With(write).Post("/deals/{id}/cancel", httpx.H(m.cancelDeal))
+		r.With(write).Post("/deals/{id}/bitrix", httpx.H(m.retryBitrix))
+		r.With(write).Post("/deals/{id}/bitrix-item", httpx.H(m.linkBitrixItem))
 
 		r.Get("/deals", httpx.H(m.listDeals))
 		r.With(write).Post("/deals", httpx.H(m.createDeal))
@@ -211,6 +251,11 @@ func (m *Module) staffMe(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		out["pendingPayToChange"] = pending
+		var newRequests int
+		if err := m.d.DB.QueryRow(r.Context(), `select count(*) from app.kt_deals where status = 'requested'`).Scan(&newRequests); err != nil {
+			return err
+		}
+		out["newRequests"] = newRequests
 	}
 	return httpx.OK(w, out)
 }
@@ -253,24 +298,65 @@ type BillRules struct {
 	MarkPaidUndoHours int `json:"markPaidUndoHours"`
 }
 
+// Requests: who can ask for a KT number in the app. The design left these open (when requests open, whether
+// students applying from Korea use it), so they are settings.
+type Requests struct {
+	Open bool `json:"open"` // false: students read plans but can't ask
+	// RequireContract: only students whose Eduline contract is signed (the KT pages were already gated on it).
+	RequireContract bool `json:"requireContract"`
+	// StageIDs: when not empty, only students whose Bitrix24 deal is at one of these stages (e.g. the visa
+	// stages); empty = the contract is enough.
+	StageIDs []string `json:"stageIds"`
+	// FromKorea: students applying from Korea (D2 Seoul) can ask too.
+	FromKorea bool `json:"fromKorea"`
+	// ConsentText: what the student agrees to before their details go to KT. Saved with each request.
+	ConsentText string `json:"consentText"`
+	// CancelReasons: the list the agent picks from when cancelling.
+	CancelReasons []string `json:"cancelReasons"`
+	// FlightWarnDays: a request with no visit booked this close to the flight is marked in the queue.
+	FlightWarnDays int `json:"flightWarnDays"`
+}
+
+// BitrixSync: whether the app writes requests and numbers to Bitrix24. Off until the Bitrix24 changes on
+// Eduline's side are made (the design's release 2 prerequisites); reading Bitrix24 is always on.
+type BitrixSync struct {
+	Write bool `json:"write"`
+}
+
 // Settings is everything in app.kt_settings except the pay-to account, which changes only through a pay-to
 // change (payto.go).
 type Settings struct {
-	Help      Help      `json:"help"`
-	Reminders Reminders `json:"reminders"`
-	Bills     BillRules `json:"bills"`
-	Sheet     ColumnMap `json:"sheet"` // the column map last used, offered for the next upload
+	Help      Help       `json:"help"`
+	Reminders Reminders  `json:"reminders"`
+	Bills     BillRules  `json:"bills"`
+	Requests  Requests   `json:"requests"`
+	Bitrix    BitrixSync `json:"bitrix"`
+	Sheet     ColumnMap  `json:"sheet"` // the column map last used, offered for the next upload
+}
+
+const defaultConsent = "KT-ийн дугаар авахын тулд Eduline миний нэр, паспортын мэдээлэл, утасны дугаар болон " +
+	"гэрээний мэдээллийг KT-д дамжуулахыг зөвшөөрч байна."
+
+var defaultCancelReasons = []string{
+	"Оюутан өөрөө цуцалсан",       // the student changed their mind
+	"Өөр операторын дугаар авсан", // got a number from another carrier
+	"Солонгос явахаа больсон",     // not going to Korea
+	"Холбогдох боломжгүй",         // couldn't reach the student
+	"KT татгалзсан",               // KT refused
+	"Бусад",                       // other (with a note)
 }
 
 func defaultSettings() Settings {
 	return Settings{
 		Reminders: Reminders{DaysBefore: 3, OnDueDay: true, Hour: 9},
 		Bills:     BillRules{EarlierUnpaid: "hide"},
-		Sheet:     ColumnMap{HeaderRow: 1, Phone: -1, Amount: -1, DueDate: -1, Name: -1},
+		Requests: Requests{Open: true, RequireContract: true, StageIDs: []string{}, ConsentText: defaultConsent,
+			CancelReasons: defaultCancelReasons, FlightWarnDays: 7},
+		Sheet: ColumnMap{HeaderRow: 1, Phone: -1, Amount: -1, DueDate: -1, Name: -1},
 	}
 }
 
-var settingKeys = []string{"help_contacts", "reminders", "bills", "sheet"}
+var settingKeys = []string{"help_contacts", "reminders", "bills", "requests", "bitrix", "sheet"}
 
 func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
 	s := defaultSettings()
@@ -293,6 +379,10 @@ func (m *Module) settings(ctx context.Context, q querier) (Settings, error) {
 			dst = &s.Reminders
 		case "bills":
 			dst = &s.Bills
+		case "requests":
+			dst = &s.Requests
+		case "bitrix":
+			dst = &s.Bitrix
 		case "sheet":
 			dst = &s.Sheet
 		}
@@ -343,9 +433,11 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) error {
 		return httpx.ErrForbidden
 	}
 	var in struct {
-		Help      *Help      `json:"help"`
-		Reminders *Reminders `json:"reminders"`
-		Bills     *BillRules `json:"bills"`
+		Help      *Help       `json:"help"`
+		Reminders *Reminders  `json:"reminders"`
+		Bills     *BillRules  `json:"bills"`
+		Requests  *Requests   `json:"requests"`
+		Bitrix    *BitrixSync `json:"bitrix"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -366,6 +458,11 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) error {
 			return httpx.BadRequest("bills.markPaidUndoHours must be 0 to 72")
 		}
 	}
+	if in.Requests != nil {
+		if err := in.Requests.check(); err != nil {
+			return err
+		}
+	}
 	if in.Help != nil {
 		for _, v := range []string{in.Help.AgentName, in.Help.Phone, in.Help.Facebook, in.Help.Kakao} {
 			if len([]rune(v)) > 200 {
@@ -378,7 +475,8 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
-		for key, v := range map[string]any{"help_contacts": in.Help, "reminders": in.Reminders, "bills": in.Bills} {
+		for key, v := range map[string]any{"help_contacts": in.Help, "reminders": in.Reminders, "bills": in.Bills,
+			"requests": in.Requests, "bitrix": in.Bitrix} {
 			if isNil(v) {
 				continue
 			}
@@ -405,6 +503,10 @@ func isNil(v any) bool {
 		return t == nil
 	case *BillRules:
 		return t == nil
+	case *Requests:
+		return t == nil
+	case *BitrixSync:
+		return t == nil
 	}
 	return v == nil
 }
@@ -415,4 +517,43 @@ func putSetting(ctx context.Context, q querier, key string, v any, by string) er
 		on conflict (key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
 		key, v, by)
 	return err
+}
+
+func (q *Requests) check() error {
+	q.ConsentText = strings.TrimSpace(q.ConsentText)
+	if q.ConsentText == "" {
+		return httpx.BadRequest("requests.consentText is required: students agree to it before their details go to KT")
+	}
+	if len([]rune(q.ConsentText)) > 2000 {
+		return httpx.BadRequest("requests.consentText must have at most 2000 characters")
+	}
+	if q.StageIDs == nil {
+		q.StageIDs = []string{}
+	}
+	if len(q.StageIDs) > 50 {
+		return httpx.BadRequest("requests.stageIds can have at most 50 stages")
+	}
+	for i, id := range q.StageIDs {
+		q.StageIDs[i] = strings.TrimSpace(id)
+		if q.StageIDs[i] == "" || len(q.StageIDs[i]) > 60 {
+			return httpx.BadRequest("requests.stageIds must be Bitrix24 stage ids such as DT1042_21:SUCCESS")
+		}
+	}
+	var reasons []string
+	for _, r := range q.CancelReasons {
+		if r = strings.TrimSpace(r); r != "" && !slices.Contains(reasons, r) {
+			if len([]rune(r)) > 100 {
+				return httpx.BadRequest("each cancel reason must have at most 100 characters")
+			}
+			reasons = append(reasons, r)
+		}
+	}
+	if len(reasons) == 0 || len(reasons) > 20 {
+		return httpx.BadRequest("requests.cancelReasons needs 1 to 20 reasons")
+	}
+	q.CancelReasons = reasons
+	if q.FlightWarnDays < 0 || q.FlightWarnDays > 30 {
+		return httpx.BadRequest("requests.flightWarnDays must be 0 to 30")
+	}
+	return nil
 }

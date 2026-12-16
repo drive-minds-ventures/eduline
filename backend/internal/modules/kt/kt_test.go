@@ -32,6 +32,7 @@ type fixture struct {
 	view  who // team kt but app role viewer: reads only
 	other who // a consultant with no KT access
 	now   time.Time
+	feed  *fakeFeed // Bitrix24, made up: every test starts with none of its items
 }
 
 // setup: the KT tables start empty and every earlier staff member is switched off, so the admin count (which
@@ -42,9 +43,11 @@ func setup(t *testing.T) *fixture {
 	env.Exec(t, `truncate app.kt_sent, app.kt_pay_to_changes, app.kt_settings, app.kt_bills, app.kt_import_rows, app.kt_imports,
 		app.kt_numbers, app.kt_deals, app.kt_plans cascade`)
 	env.Exec(t, `update app.staff_members set active = false`)
-	env.Exec(t, `delete from app.jobs where kind = $1`, kt.KindHourly)
+	env.Exec(t, `delete from app.jobs where kind = any($1)`, []string{kt.KindHourly, kt.KindBitrix})
 	f := &fixture{env: env, store: storage.NewMemory()}
 	env.Deps.Storage = f.store
+	f.feed = &fakeFeed{flights: map[int64]time.Time{}}
+	env.App.KT.SetFeed(f.feed)
 	f.setClock(time.Date(2026, 12, 10, 10, 0, 0, 0, seoul))
 	f.admin = f.staff(t, auth.RoleAdmin, "admin")
 	f.agent = f.staff(t, auth.RoleConsultant, "staff", "kt")
@@ -298,9 +301,54 @@ func TestDeals(t *testing.T) {
 	}
 }
 
-type fakeFeed struct{ items []kt.Item }
+// fakeFeed stands in for Bitrix24: KT items to read, flight dates by contact, and a record of every write.
+type fakeFeed struct {
+	items      []kt.Item
+	flights    map[int64]time.Time
+	requested  []int64     // contacts KTRequest was called for
+	recorded   []kt.Record // what KTRecord wrote
+	recordedOn []int64     // …to which item
+	fail       error       // every write fails with this while set
+	noItem     bool        // KTRequest finds no Bitrix24 item
+}
 
-func (f fakeFeed) KTItems(context.Context) ([]kt.Item, error) { return f.items, nil }
+func (f *fakeFeed) KTItems(context.Context) ([]kt.Item, error) { return f.items, nil }
+
+func (f *fakeFeed) KTItemsOf(_ context.Context, contact int64) ([]kt.Item, error) {
+	var out []kt.Item
+	for _, it := range f.items {
+		if it.ContactID == contact {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeFeed) KTFlight(_ context.Context, contact int64) (*time.Time, error) {
+	if at, ok := f.flights[contact]; ok {
+		return &at, nil
+	}
+	return nil, nil
+}
+
+func (f *fakeFeed) KTRequest(_ context.Context, contact int64) (string, error) {
+	if f.fail != nil {
+		return "", f.fail
+	}
+	if f.noItem {
+		return "", kt.ErrNotInBitrix
+	}
+	f.requested = append(f.requested, contact)
+	return "d4", nil
+}
+
+func (f *fakeFeed) KTRecord(_ context.Context, _ int, item int64, r kt.Record) error {
+	if f.fail != nil {
+		return f.fail
+	}
+	f.recorded, f.recordedOn = append(f.recorded, r), append(f.recordedOn, item)
+	return nil
+}
 
 func TestBackfill(t *testing.T) {
 	f := setup(t)
@@ -315,7 +363,7 @@ func TestBackfill(t *testing.T) {
 	}
 	f.deal(t, c, "010-3333-3333") // already typed in by hand: linked, not copied twice
 	created := time.Date(2026, 8, 20, 3, 0, 0, 0, time.UTC)
-	f.env.App.KT.SetFeed(fakeFeed{items: []kt.Item{
+	f.env.App.KT.SetFeed(&fakeFeed{items: []kt.Item{
 		{EntityType: 1042, ID: 1, ContactID: 900000, Stage: "paid", Number: "010-1111-1111", Connected: "2026-08-25T00:00:00+09:00", Created: created},
 		{EntityType: 1046, ID: 2, ContactID: 900001, Stage: "new", Number: "+82 10 2222 2222", Created: created},
 		{EntityType: 1046, ID: 3, ContactID: 900002, Stage: "paid", Number: "01033333333", Created: created},

@@ -325,6 +325,9 @@ func (m *Module) billReceipt(w http.ResponseWriter, r *http.Request) error {
 
 type studentKT struct {
 	Deal *studentDeal `json:"deal"`
+	// Plans on sale, and whether the student can ask for one now.
+	Plans   []plan      `json:"plans"`
+	Request requestInfo `json:"request"`
 	// Bill is this month's bill if there is one, else the latest bill still due.
 	Bill *bill `json:"bill"`
 	// Earlier: the bills before, newest first (12 at most).
@@ -339,42 +342,26 @@ type studentKT struct {
 	CanUndoPaid    bool    `json:"canUndoPaid"`
 }
 
-type studentDeal struct {
-	Status       string  `json:"status"`
-	KoreanNumber *string `json:"koreanNumber"`
-	SimType      *string `json:"simType"`
-	PlanName     *string `json:"planName"`
-	ContractEnds *string `json:"contractEndsOn"`
-}
-
 // GET /v1/kt — the student's own KT number and bills.
 func (m *Module) studentHome(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	ctx := r.Context()
 	out := studentKT{Earlier: []bill{}, EarlierUnpaid: []bill{}}
-	var d studentDeal
-	var ends *time.Time
-	err := m.d.DB.QueryRow(ctx, `
-		select status, korean_number, sim_type, plan_snapshot->>'nameMn', contract_ends_on
-		from app.kt_deals where student_id = $1
-		order by (status not in ('cancelled', 'ended')) desc, created_at desc limit 1`, p.AccountID).
-		Scan(&d.Status, &d.KoreanNumber, &d.SimType, &d.PlanName, &ends)
-	switch {
-	case err == nil:
-		if ends != nil {
-			s := ends.Format("2006-01-02")
-			d.ContractEnds = &s
-		}
-		out.Deal = &d
-	case !db.IsNoRows(err):
+	s, err := m.settings(ctx, m.d.DB)
+	if err != nil {
+		return err
+	}
+	if out.Deal, err = m.studentDeal(ctx, m.d.DB, p.AccountID, s); err != nil {
+		return err
+	}
+	if out.Plans, err = m.plansForSale(ctx, m.d.DB); err != nil {
+		return err
+	}
+	if out.Request, err = m.requestState(ctx, m.d.DB, p.AccountID, s); err != nil {
 		return err
 	}
 	bills, err := m.collectBills(m.d.DB.Query(ctx, billSelect+`
 		where b.student_id = $1 and b.state <> 'withdrawn' order by b.bill_month desc limit 13`, p.AccountID))
-	if err != nil {
-		return err
-	}
-	s, err := m.settings(ctx, m.d.DB)
 	if err != nil {
 		return err
 	}

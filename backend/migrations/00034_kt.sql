@@ -51,8 +51,18 @@ create table app.kt_deals (
   bitrix_entity_type      integer check (bitrix_entity_type in (1042, 1046)),
   bitrix_item_id          bigint,
   source                  text not null default 'app' check (source in ('app', 'consultant', 'backfill')),
-  note                    text not null default '',
+  note                    text not null default '',   -- staff's note
+  request_note            text not null default '',   -- the student's note to the agent
+  consent_at              timestamptz,                -- when the student agreed to their details going to KT
+  consent_text            text not null default '',   -- the words they agreed to, as shown
   cancel_reason           text not null default '',
+  cancelled_by            text check (cancelled_by in ('student', 'staff', 'system')),
+  -- The flight date from the student's D4 travel item in Bitrix24 (read, never written): the queue's deadline.
+  flight_at               timestamptz,
+  flight_checked_at       timestamptz,
+  -- Writing the request and the number to Bitrix24 (a job; off until an admin turns it on in settings).
+  bitrix_sync             text not null default 'none' check (bitrix_sync in ('none', 'pending', 'done', 'failed')),
+  bitrix_error            text not null default '',
   version                 integer not null default 1,
   created_by              uuid references app.accounts (id),
   created_at              timestamptz not null default now(),

@@ -52,7 +52,13 @@ type deal struct {
 	BitrixItemID       *int64       `json:"bitrixItemId"`
 	Source             string       `json:"source"`
 	Note               string       `json:"note"`
+	RequestNote        string       `json:"requestNote"`
+	ConsentAt          *time.Time   `json:"consentAt"`
 	CancelReason       string       `json:"cancelReason"`
+	CancelledBy        *string      `json:"cancelledBy"`
+	FlightAt           *time.Time   `json:"flightAt"`
+	BitrixSync         string       `json:"bitrixSync"`
+	BitrixError        string       `json:"bitrixError"`
 	Version            int          `json:"version"`
 	PastNumbers        []pastNumber `json:"pastNumbers,omitempty"`
 	CreatedAt          time.Time    `json:"createdAt"`
@@ -70,7 +76,8 @@ const dealSelect = `
 	       d.plan_snapshot, d.sim_type, d.visit_at, d.visit_place, d.korean_number, d.connection_fee::float8,
 	       d.connection_fee_currency, d.fee_waived, d.signed_on, d.sim_handed_on, d.esim_sent_on, d.contract_months,
 	       d.contract_ends_on, d.commission_amount::float8, d.commission_currency, d.bitrix_entity_type, d.bitrix_item_id,
-	       d.source, d.note, d.cancel_reason, d.version, d.created_at, d.updated_at
+	       d.source, d.note, d.request_note, d.consent_at, d.cancel_reason, d.cancelled_by, d.flight_at, d.bitrix_sync,
+	       d.bitrix_error, d.version, d.created_at, d.updated_at
 	from app.kt_deals d join app.students s on s.account_id = d.student_id`
 
 func scanDeal(row pgx.Row, a access) (deal, error) {
@@ -79,7 +86,8 @@ func scanDeal(row pgx.Row, a access) (deal, error) {
 	err := row.Scan(&d.ID, &d.StudentID, &d.StudentName, &d.Status, &d.PlanID, &d.PlanSnapshot, &d.SimType, &d.VisitAt,
 		&d.VisitPlace, &d.KoreanNumber, &d.ConnectionFee, &d.ConnectionFeeCurrency, &d.FeeWaived, &signed, &handed, &esim,
 		&d.ContractMonths, &ends, &d.CommissionAmount, &d.CommissionCurrency, &d.BitrixEntityType, &d.BitrixItemID,
-		&d.Source, &d.Note, &d.CancelReason, &d.Version, &d.CreatedAt, &d.UpdatedAt)
+		&d.Source, &d.Note, &d.RequestNote, &d.ConsentAt, &d.CancelReason, &d.CancelledBy, &d.FlightAt, &d.BitrixSync,
+		&d.BitrixError, &d.Version, &d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
 		return d, err
 	}
