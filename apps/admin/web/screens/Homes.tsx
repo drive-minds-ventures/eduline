@@ -25,6 +25,8 @@ import { PhaseTag } from '../components/Phase';
 import { KrFollowups } from '../components/KrFollowups';
 import { HomeHero, WinsStrip, CaughtUp } from '../components/Cheer';
 import { UpcomingFold } from './Calendar';
+import { useKtMe } from '../kt';
+import { useKtT } from '../ktText';
 
 const inTeam = (team: Team, r: { entityTypeId: number; categoryId: number }) =>
   team.scopes.some((s) => s.entityTypeId === r.entityTypeId && s.categoryId === r.categoryId);
@@ -436,6 +438,18 @@ function checklistFields(portal: Portal | undefined, et: number, categoryId: num
   return (portal?.cards[`${et}:${categoryId}`] || []).flatMap((s) => s.fields).filter((c) => defs[c]?.type === 'boolean');
 }
 
+/** The KT team's requests, bills and plans now live in the KT workspace; this points there from the old phones queue. */
+function KtHomeHint() {
+  const k = useKtT();
+  const me = useKtMe().data;
+  if (!me?.can.workspace) return null;
+  return (
+    <Callout tone="info" action={<Link className="btn btn-sm" to="/kt">{k.openKt}</Link>}>
+      {k.homeHint}{me.newRequests ? ` ${k.newRequests(me.newRequests)}.` : ''}
+    </Callout>
+  );
+}
+
 export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const { t, lang } = useT();
   const ux = useUX();
@@ -608,6 +622,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={META.title} subtitle={META.lead} help={ux.tips[ws as keyof typeof ux.tips]} />
       <ConnectCallout me={me} />
+      {ws === 'phones' && <KtHomeHint />}
       <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
         actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>
         {!q.isLoading && rows.length > 0 && <p className="queue-summary">{summary.join(' · ')}</p>}

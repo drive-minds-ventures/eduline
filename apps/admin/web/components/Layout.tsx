@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
-  BellRing, BellOff,
+  BellRing, BellOff, Phone,
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
@@ -21,6 +21,8 @@ import { TEAMS, type Team } from '../../shared/teams';
 import { hasJourney } from '../../shared/flows';
 import { useFinMe, useInbox } from '../finance';
 import { useFin } from '../financeText';
+import { useKtMe } from '../kt';
+import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useStaff, needsTeam } from '../staff';
 import { useOpenAssessments } from '../screens/Training';
@@ -68,6 +70,9 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const finInbox = useInbox(!!finMe).data;
   const finWaiting = (finInbox?.toApprove || 0) + (finInbox?.toPay || 0) + (finInbox?.payrollToApprove || 0);
   const finMenu = !!finMe && (finMe.branches.length > 0 || finMe.canRequestBudget || !!finInbox?.myOpen);
+  const ktMe = useKtMe().data;
+  const ktText = useKtT();
+  const ktMenu = !!ktMe?.can.workspace;
   // On a phone the menu slides in from the left; it closes when you go somewhere
   const [navOpen, setNavOpen] = useState(false);
   const loc = useLocation();
@@ -130,6 +135,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
             {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
             {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
+            {ktMenu && <NavLink to="/kt" title={ktText.title}><Phone size={18} />{ktText.nav}{!!ktMe?.newRequests && <span className="nav-count">{ktMe.newRequests}</span>}</NavLink>}
             {trainingMenu && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}{trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
             {isAdmin && <NavLink to="/admin" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}

@@ -11,13 +11,13 @@
 import type {
   AdminPost, AdminTrainingClass, AdminTrainingClassDetail, Announcement, AnnouncementInput, AttendanceDayItem,
   BulkProgressResult, ClassSessionItem, CourseStepsResult, PlacementAssessment, SessionAttendance,
-  StaffChatConversation, StaffChatMessage, TrainingClass, TrainingCourse, TrainingCourseDetail,
+  KtLine, StaffChatConversation, StaffChatMessage, TrainingClass, TrainingCourse, TrainingCourseDetail,
   TrainingEnrollmentItem, TrainingScheduleType, TrainingStudentOption, TrainingTeacher,
 } from '@eduline/api';
 
 export type {
   AdminTrainingClass, AdminTrainingClassDetail,
-  BulkProgressResult, ClassSessionItem, CourseStepsResult, PlacementAssessment, SessionAttendance,
+  BulkProgressResult, ClassSessionItem, CourseStepsResult, KtLine, PlacementAssessment, SessionAttendance,
   StaffMe, TrainingClass, TrainingCourse,
   TrainingScheduleType, TrainingStudentOption, TrainingTeacher,
 } from '@eduline/api';
@@ -115,17 +115,6 @@ export interface AppLink {
   kt?: KtLine | null;
 }
 
-/** The KT line on a student's page (backend kt.Line): no bank details, amounts or commission. */
-export interface KtLine {
-  status: 'requested' | 'visit_booked' | 'signed' | 'sim_handed' | 'cancelled' | 'ended';
-  plan: string | null;
-  koreanNumber: string | null;
-  requestedAt: string;
-  visitAt: string | null;
-  simHandedOn: string | null;
-  contractEndsOn: string | null;
-  bill: { month: string; state: 'due' | 'marked_paid'; dueOn: string | null } | null;
-}
 
 export interface AppStatus {
   configured: boolean;

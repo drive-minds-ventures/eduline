@@ -4798,6 +4798,8 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** @description The student's KT line, null with no KT number or bill */
+                            kt: components["schemas"]["KtLine"] | null;
                             student: {
                                 [key: string]: unknown;
                             } | null;
@@ -12076,6 +12078,2235 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/kt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The student's KT screen. Their number, this month's bill, earlier bills, where to pay and the agent's contacts. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description KT home */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtStudentHome"];
+                    };
+                };
+                /** @description not a student */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kt/bills/{id}/paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "I paid". Stops that bill's reminders; KT's next sheet is what counts. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description KT home */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtStudentHome"];
+                    };
+                };
+                /** @description not their bill */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description nothing_to_pay */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Take back "I paid" (the same day in Seoul, unless settings allow longer) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description KT home */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtStudentHome"];
+                    };
+                };
+                /** @description not their bill */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description undo_closed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kt/bills/{id}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A photo or PDF of the transfer (JPG, PNG, HEIC, WebP or PDF, up to 20 MB). Marks the bill paid; a second file replaces the first. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description KT home */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtStudentHome"];
+                    };
+                };
+                /** @description not their bill */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description nothing_to_pay */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description file_too_large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description unsupported_file */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kt/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One plan on sale, or the one the student already asked for */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Plan */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtPlan"];
+                    };
+                };
+                /** @description not on sale */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kt/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask for a KT number. consent is the student's own agreement to the consent text, saved with the request along with the plan's price at that moment. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        planId: string;
+                        /**
+                         * @description Rentals and purchases: the student's pick. SIM and eSIM plans set it.
+                         * @enum {string}
+                         */
+                        simType?: "sim" | "esim";
+                        note?: string;
+                        consent: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description KT home */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtStudentHome"];
+                    };
+                };
+                /** @description consent_needed, plan_unavailable, bad simType */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description cannot_request (reason: see KtRequestInfo) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kt/requests/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancel the request while it is only requested. After a visit is booked the agent cancels. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description KT home */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtStudentHome"];
+                    };
+                };
+                /** @description no_request, ask_agent */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/kt/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn plan offers off or on. Bill and request messages can't be turned off. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        offersMuted: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            offersMuted: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the caller may do in KT (admin, the KT agent, accounting) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Me */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtMe"];
+                    };
+                };
+                /** @description not admin, the KT agent or accounting */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Help contacts, reminder times, bill rules and the sheet's last column map */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Settings */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtSettings"];
+                    };
+                };
+            };
+        };
+        /** Change help, reminders, bills, requests or Bitrix24 writing (admins). Parts left out stay. Logged. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        help?: components["schemas"]["KtHelp"];
+                        reminders?: components["schemas"]["KtReminders"];
+                        bills?: components["schemas"]["KtBillRules"];
+                        requests?: components["schemas"]["KtRequestRules"];
+                        bitrix?: components["schemas"]["KtBitrixSync"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtSettings"];
+                    };
+                };
+                /** @description not an admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/pay-to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The pay-to account, a change waiting, and earlier changes (admin and the KT agent) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pay-to */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            current: components["schemas"]["KtPayTo"] | null;
+                            /** Format: date-time */
+                            changedAt: string | null;
+                            pending: components["schemas"]["KtPayToChange"] | null;
+                            history: components["schemas"]["KtPayToChange"][];
+                            /** @description Active admins; two or more means a change needs a second admin */
+                            admins: number;
+                            canRequest: boolean;
+                            canCancel: boolean;
+                            /** @description An admin other than the one who asked, while the change waits for approval */
+                            canApprove: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/pay-to/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask to change the pay-to account (admins). Goes live 24 hours later, and only after another admin approves when there are two or more. Admins and the KT agent are e-mailed. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        bank: string;
+                        accountName: string;
+                        accountNumber: string;
+                        note?: string;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Waiting */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtPayToChange"];
+                    };
+                };
+                /** @description not an admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description change_pending */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/pay-to/changes/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a waiting change (an admin other than the one who asked). It still waits for its 24 hours. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Approved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtPayToChange"];
+                    };
+                };
+                /** @description own_change, or not an admin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_pending */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/pay-to/changes/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a waiting change (any admin or the KT agent) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Cancelled */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtPayToChange"];
+                    };
+                };
+                /** @description not_pending */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every plan, on and off, with how many deals use it (admin and the KT agent) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Plans */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["KtPlan"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a plan. Logged. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["KtPlanInput"] & Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtPlan"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/plans/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a plan. Requests already made keep the plan as it was. Logged. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["KtPlanInput"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtPlan"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/kt/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Plan offers sent, newest first (the last 200), with how many students opened each (admin and the KT agent) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Offers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["KtOffer"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Send a plan offer: an inbox message and a push to every student with a KT number (signed or SIM handed over), or those on planIds, who hasn't turned offers off. All or nothing. Logged. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title: string;
+                        body: string;
+                        /** @description Empty: every student with a KT number */
+                        planIds?: string[];
+                        /**
+                         * Format: uuid
+                         * @description The plan the offer opens (must be on sale)
+                         */
+                        planId?: string | null;
+                        /**
+                         * Format: date
+                         * @description The last day it shows on the KT screen: today to a year from now
+                         */
+                        showUntil: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Sent */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            recipients: number;
+                            /** @description Students left out because they turned offers off */
+                            muted: number;
+                            /** Format: date-time */
+                            createdAt: string;
+                        };
+                    };
+                };
+                /** @description bad title, body, showUntil or plan */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no_recipients, plan_unavailable */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/offers/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** How many students an offer to these plans would reach (the count shown before Send) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        planIds?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Count */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            recipients: number;
+                            muted: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/commission": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Commission on deals signed from..to (this month by default; at most 400 days), with totals per currency (admins and accounting). Cancelled deals only if commission was entered on them. */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Report */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date */
+                            from: string;
+                            /** Format: date */
+                            to: string;
+                            items: {
+                                /** Format: uuid */
+                                dealId: string;
+                                student: string;
+                                koreanNumber: string | null;
+                                plan: string | null;
+                                status: string;
+                                /** Format: date */
+                                signedOn: string;
+                                /** @description Null until entered */
+                                amount: number | null;
+                                /** @enum {string|null} */
+                                currency: "KRW" | "MNT" | "USD" | null;
+                            }[];
+                            totals: {
+                                currency: string;
+                                amount: number;
+                                deals: number;
+                            }[];
+                            /** @description Deals in the period with no commission entered */
+                            missing: number;
+                        };
+                    };
+                };
+                /** @description not admin or accounting */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The request queue, one tab at a time, soonest flight first (admin and the KT agent) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description cancelled: the last 90 days. ending_soon: contracts ending within the renewal days (30 by default). */
+                    tab?: "requested" | "visit_booked" | "signed" | "sim_handed" | "cancelled" | "ending_soon";
+                    /** @description Name or number */
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Queue */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Per tab */
+                            counts: {
+                                [key: string]: number;
+                            };
+                            items: components["schemas"]["KtQueueRow"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/deals/{id}/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Book or move the office visit (Ulaanbaatar time). The student is told each time and reminded the day before. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** Format: date-time */
+                        visitAt: string;
+                        place: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The deal now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtDeal"];
+                    };
+                };
+                /** @description stale (someone changed it first), wrong_step */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/deals/{id}/sign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Signed with KT and paid: the number and fee (or feeWaived). handOver records the SIM handover in the same form. The contract runs from the handover, or the signing day until then. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        koreanNumber: string;
+                        connectionFee?: number | null;
+                        /**
+                         * @default KRW
+                         * @enum {string}
+                         */
+                        connectionFeeCurrency?: "KRW" | "MNT";
+                        feeWaived?: boolean;
+                        /**
+                         * Format: date
+                         * @description Default today (Seoul)
+                         */
+                        signedOn?: string | null;
+                        /** @description Default: the plan's, as the student saw it */
+                        contractMonths?: number | null;
+                        /** @enum {string} */
+                        simType?: "sim" | "esim";
+                        handOver?: boolean;
+                        /** Format: date */
+                        handedOn?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description The deal now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtDeal"];
+                    };
+                };
+                /** @description stale, wrong_step, number_taken (student: whose it is) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/deals/{id}/handover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The SIM was handed over, or the eSIM sent (only its day is kept). The student is told. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** @enum {string} */
+                        simType?: "sim" | "esim";
+                        /** Format: date */
+                        handedOn?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description The deal now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtDeal"];
+                    };
+                };
+                /** @description stale (someone changed it first), wrong_step */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/deals/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a request (not a handed-over number). The reason is one from KT settings; the student is told. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        reason: string;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The deal now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtDeal"];
+                    };
+                };
+                /** @description stale (someone changed it first), wrong_step */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/deals/{id}/bitrix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write this deal to Bitrix24 again (after a failure) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The deal now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtDeal"];
+                    };
+                };
+                /** @description stale, wrong_step, bitrix_write_off */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/deals/{id}/bitrix-item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link the deal to its KT item in Bitrix24 by hand */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                        /** @enum {integer} */
+                        entityType: 1042 | 1046;
+                        /** Format: int64 */
+                        itemId: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The deal now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtDeal"];
+                    };
+                };
+                /** @description stale, bitrix_item_taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Students' KT numbers (admin and the KT agent) */
+        get: {
+            parameters: {
+                query?: {
+                    status?: "open" | "requested" | "visit_booked" | "signed" | "sim_handed" | "cancelled" | "ended";
+                    /** @description Name or number (any format) */
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Numbers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["KtDeal"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a student's KT number by hand */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        studentId: string;
+                        koreanNumber?: string;
+                        /** @enum {string} */
+                        status?: "requested" | "visit_booked" | "signed" | "sim_handed";
+                        /** @enum {string|null} */
+                        simType?: "sim" | "esim" | null;
+                        /** Format: date */
+                        signedOn?: string | null;
+                        /** Format: date */
+                        simHandedOn?: string | null;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtDeal"];
+                    };
+                };
+                /** @description student_has_open_deal, number_taken */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/deals/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy the numbers already in Bitrix24 (D4 pipeline 47, D2 Mongolia pipeline 37). Safe to run again; items already copied are skipped. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Result */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtBackfillResult"];
+                    };
+                };
+                /** @description Bitrix24 didn't answer */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/deals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One KT number, with the numbers it had before */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Number */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtDeal"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change status, number, dates, fee or note (commission is admin only). Send the version you read; a changed number keeps the old one in pastNumbers. Logged. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        version: number;
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtDeal"];
+                    };
+                };
+                /** @description stale (someone changed it first), number_taken, student_has_open_deal */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/kt/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** KT sheets uploaded (newest first) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description YYYY-MM */
+                    month?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sheets */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["KtImport"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Upload KT's monthly sheet (xlsx or csv, up to 20 MB) for a month. Nothing reaches students until it is published. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        /** @example 2026-12 */
+                        month: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Draft with its rows matched */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtReview"];
+                    };
+                };
+                /** @description unreadable_sheet */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A sheet's review. Every row with its match, what needs a decision, students missing from it, and what publishing changes. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Review */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtReview"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/imports/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A link to download the original file (10 minutes) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            url: string;
+                            fileName: string;
+                        };
+                    };
+                };
+                /** @description file_deleted (13 months after its month) */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/imports/{id}/columns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Choose the sheet and which column holds the phone, amount, due date and name (draft only). The rows are matched again. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["KtColumnMap"];
+                };
+            };
+            responses: {
+                /** @description Review */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtReview"];
+                    };
+                };
+                /** @description not_draft */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/imports/{id}/rows/{row}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                row: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide a row: link it to a student's number, ignore it (with a note), or clear the decision (draft only) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    row: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "link" | "ignore" | "clear";
+                        /** Format: uuid */
+                        dealId?: string;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Review */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtReview"];
+                    };
+                };
+                /** @description not_draft, deal_cancelled */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/imports/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish the month. Bills are made and students told; a sheet already published for the month is replaced (students no longer on it lose their bill). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        confirmSameFile?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Review */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtReview"];
+                    };
+                };
+                /** @description rows_need_decision, same_file (send confirmSameFile), no_rows, not_draft */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/imports/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a sheet (draft or published). Its bills are hidden and reminders stop; messages already sent stay sent. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Review */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtReview"];
+                    };
+                };
+                /** @description not_withdrawable */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A month's bills, paid and unpaid (admin, the KT agent, accounting) */
+        get: {
+            parameters: {
+                query: {
+                    /** @description YYYY-MM */
+                    month: string;
+                    state?: "due" | "marked_paid" | "withdrawn" | "overdue";
+                    /** @description Name or phone */
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bills */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["KtBill"][];
+                            /** @description Won due, marked_paid and overdue, and count */
+                            totals: {
+                                [key: string]: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a bill by hand for a student the sheet missed (with a reason). The student is told. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        studentId: string;
+                        month: string;
+                        /** Format: int64 */
+                        amountKrw: number;
+                        /** Format: date */
+                        dueOn: string;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtBill"];
+                    };
+                };
+                /** @description bill_exists */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/kt/bills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Fix a bill's amount, due date or state (with a reason). A new amount clears "I paid" and tells the student. Logged. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: int64 */
+                        amountKrw?: number;
+                        /** Format: date */
+                        dueOn?: string;
+                        /** @enum {string} */
+                        state?: "due" | "marked_paid" | "withdrawn";
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Fixed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["KtBill"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/kt/bills/{id}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A link to the student's receipt (10 minutes) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            url: string;
+                        };
+                    };
+                };
+                /** @description no receipt */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -12132,6 +14363,8 @@ export interface components {
             data: {
                 route?: string;
             };
+            /** @description Set on a KT plan offer (sent from the KT workspace): every student with a KT number when empty, else those on these plans. Null on every other announcement. */
+            ktPlanIds?: string[] | null;
             /** @description Students it was sent to */
             recipients: number;
             /** @description Recipients who have opened it */
@@ -13949,6 +16182,602 @@ export interface components {
             byCategory: {
                 [key: string]: number;
             };
+        };
+        /** @description Where students send KT's money. Changes only through POST /admin/v1/kt/pay-to/changes. */
+        KtPayTo: {
+            bank: string;
+            accountName: string;
+            accountNumber: string;
+            /** @description What to write as the payment note, e.g. "your phone number" */
+            note: string;
+        };
+        /** @description The KT agent's contacts, shown to students */
+        KtHelp: {
+            agentName: string;
+            phone: string;
+            facebook: string;
+            kakao: string;
+            note: string;
+        };
+        KtReminders: {
+            /** @description 0 = no reminder before the due day */
+            daysBefore: number;
+            onDueDay: boolean;
+            /** @description Seoul time */
+            hour: number;
+            /**
+             * @description Days before a contract ends that the student is told to talk to the agent about renewing, and the deal shows in Ending soon. 0 = no message (Ending soon then uses 30).
+             * @default 30
+             */
+            renewalDays: number;
+        };
+        KtBillRules: {
+            /**
+             * @description show: an earlier month still due stays on the student's KT screen. hide (default): KT's sheet already carries what is owed.
+             * @enum {string}
+             */
+            earlierUnpaid: "hide" | "show";
+            /** @description 0 = until midnight Seoul time on the day it was marked */
+            markPaidUndoHours: number;
+        };
+        /** @description Which column of the sheet holds what (0-based; -1 = none) */
+        KtColumnMap: {
+            /** @description "" = the first visible sheet */
+            sheet: string;
+            /** @description Rows 1..headerRow are headings (0 = none) */
+            headerRow: number;
+            phone: number;
+            amount: number;
+            dueDate: number;
+            name: number;
+            /**
+             * Format: date
+             * @description The due date of every row when the sheet has none
+             */
+            fixedDueOn?: string;
+        };
+        /** @description Who can ask for a KT number in the app */
+        KtRequestRules: {
+            /** @description false: students read plans but can't ask */
+            open: boolean;
+            /** @description Only students whose Eduline contract is signed */
+            requireContract: boolean;
+            /** @description When not empty, only students whose Bitrix24 deal is at one of these stages */
+            stageIds: string[];
+            /** @description Students applying from Korea can ask too */
+            fromKorea: boolean;
+            /** @description What the student agrees to before their details go to KT; saved with each request */
+            consentText: string;
+            /** @description The list the agent picks from when cancelling */
+            cancelReasons: string[];
+            /** @description A request with no visit this close to the flight is flagged; 0 = off */
+            flightWarnDays: number;
+        };
+        KtBitrixSync: {
+            /** @description Write requests and numbers to Bitrix24. Off until the Bitrix24 stage and field changes are made; reading is always on. */
+            write: boolean;
+        };
+        KtSettings: {
+            help: components["schemas"]["KtHelp"];
+            reminders: components["schemas"]["KtReminders"];
+            bills: components["schemas"]["KtBillRules"];
+            sheet: components["schemas"]["KtColumnMap"];
+            requests: components["schemas"]["KtRequestRules"];
+            bitrix: components["schemas"]["KtBitrixSync"];
+        };
+        KtAccess: {
+            /** Format: uuid */
+            accountId: string;
+            name: string;
+            admin: boolean;
+            /** @description The KT agent: team kt with dashboard role staff or manager */
+            agent: boolean;
+            /** @description Reads bills only */
+            accounting: boolean;
+            /** @description App role viewer */
+            readOnly: boolean;
+        };
+        /** @description What the dashboard may show and do in KT. Mirrors ktAccess in apps/admin/shared/perms.ts. */
+        KtRules: {
+            /** @description The KT workspace at all */
+            workspace: boolean;
+            /** @description The queue, deal drawer, numbers, plans and offers sent */
+            deals: boolean;
+            /** @description Move deals, edit plans, upload and publish sheets, edit bills, send offers */
+            work: boolean;
+            /** @description Every student's bills and paid marks */
+            bills: boolean;
+            /** @description Commission across deals (admins and accounting) */
+            commissionRead: boolean;
+            /** @description Enter commission on a deal (admins and the KT agent) */
+            commissionEnter: boolean;
+            /** @description Change the KT settings (admins) */
+            settings: boolean;
+            /** @description Ask for and approve a pay-to change (admins) */
+            payToChange: boolean;
+        };
+        KtMe: {
+            access: components["schemas"]["KtAccess"];
+            can: components["schemas"]["KtRules"];
+            /** @description Numbers, sheets, bills, settings (admin or agent, not viewer) */
+            canWork: boolean;
+            /** @description The number list and sheets (admin or agent) */
+            canSeeDeals: boolean;
+            /** @description Admins (not viewers) */
+            canEditSettings: boolean;
+            /**
+             * Format: uuid
+             * @description A pay-to change waiting to go live (show a banner)
+             */
+            pendingPayToChange?: string | null;
+            /** @description Requests not yet booked (the queue badge) */
+            newRequests?: number;
+        };
+        KtBill: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            /** Format: uuid */
+            dealId: string | null;
+            /** @example 2026-12 */
+            billMonth: string;
+            /**
+             * Format: int64
+             * @description Whole won; 0 or below = nothing to pay
+             */
+            amountKrw: number;
+            /** Format: date */
+            dueOn: string | null;
+            /** @example +821012345678 */
+            phone: string | null;
+            /** @enum {string} */
+            state: "due" | "marked_paid" | "withdrawn";
+            overdue: boolean;
+            nothingToPay: boolean;
+            /** Format: date-time */
+            markedPaidAt: string | null;
+            hasReceipt: boolean;
+            /** @description Added by hand, not from a sheet */
+            manual: boolean;
+            /** Format: uuid */
+            importId: string | null;
+            importRowNo: number | null;
+            editReason: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description The student's KT screen. The pay-to account comes only with a bill. */
+        KtStudentHome: {
+            /** @description The open request or number, else the latest one */
+            deal: components["schemas"]["KtStudentDeal"] | null;
+            /** @description Plans on sale today */
+            plans: components["schemas"]["KtPlan"][];
+            request: components["schemas"]["KtRequestInfo"];
+            /** @description This month's bill (the newest) */
+            bill: components["schemas"]["KtBill"] | null;
+            /** @description Earlier months, newest first (up to 12) */
+            earlier: components["schemas"]["KtBill"][];
+            /** @description Earlier months still due (empty unless settings say show) */
+            earlierUnpaid: components["schemas"]["KtBill"][];
+            payTo: components["schemas"]["KtPayTo"] | null;
+            /**
+             * Format: date
+             * @description Set for 30 days after the account changed
+             */
+            payToChangedOn: string | null;
+            help: components["schemas"]["KtHelp"];
+            canUndoPaid: boolean;
+            /** @description Plan offers this student got that still show, newest first (up to 5) */
+            offers: components["schemas"]["KtStudentOffer"][];
+            /** @description The student turned plan offers off */
+            offersMuted: boolean;
+        };
+        KtStudentOffer: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            body: string;
+            /**
+             * Format: uuid
+             * @description The plan the offer opens
+             */
+            planId: string | null;
+            /** Format: date */
+            showUntil: string;
+            /** Format: date-time */
+            sentAt: string;
+        };
+        KtOffer: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            body: string;
+            /** @description Empty: every student with a KT number */
+            planIds: string[];
+            /** @description The audience plans' names */
+            plans: string[];
+            /** Format: uuid */
+            planId: string | null;
+            planName: string | null;
+            /** Format: date */
+            showUntil: string | null;
+            recipients: number;
+            /** @description Recipients who opened it */
+            read: number;
+            sentBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description The KT line on a student's page: read-only, with no bank details, amounts or commission */
+        KtLine: {
+            /** @enum {string} */
+            status: "requested" | "visit_booked" | "signed" | "sim_handed" | "cancelled" | "ended";
+            plan: string | null;
+            koreanNumber: string | null;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: date-time */
+            visitAt: string | null;
+            /** Format: date */
+            simHandedOn: string | null;
+            /** Format: date */
+            contractEndsOn: string | null;
+            bill: {
+                /** @example 2026-12 */
+                month: string;
+                /** @enum {string} */
+                state: "due" | "marked_paid";
+                /** Format: date */
+                dueOn: string | null;
+            } | null;
+        };
+        /** @description A plan as it was when the student asked (the price they saw) */
+        KtPlanSnapshot: {
+            /** Format: uuid */
+            id: string;
+            nameMn: string;
+            nameOriginal: string;
+            /** @enum {string} */
+            kind: "sim" | "esim" | "rental" | "purchase";
+            monthlyKrw: number | null;
+            connectionFee: number | null;
+            /** @enum {string} */
+            connectionFeeCurrency: "KRW" | "MNT";
+            contractMonths: number | null;
+            includesMn: string;
+        };
+        /** @description A KT plan. Never deleted: switched off, or given an availableUntil day. updatedBy and deals are staff only. */
+        KtPlan: {
+            /** Format: uuid */
+            id: string;
+            nameMn: string;
+            /** @description KT's own name for it */
+            nameOriginal: string;
+            /** @enum {string} */
+            kind: "sim" | "esim" | "rental" | "purchase";
+            monthlyKrw: number | null;
+            connectionFee: number | null;
+            /** @enum {string} */
+            connectionFeeCurrency: "KRW" | "MNT";
+            /** @description Data, calls, texts */
+            includesMn: string;
+            contractMonths: number | null;
+            /** @description What to bring to the office */
+            docsMn: string;
+            /** @description How getting it works */
+            stepsMn: string;
+            active: boolean;
+            /**
+             * Format: date
+             * @description Last day on sale (Seoul)
+             */
+            availableUntil: string | null;
+            sort: number;
+            updatedBy?: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Requests and numbers that use it */
+            deals?: number;
+        };
+        /** @description In a PATCH, a field left out stays as it is and null clears it */
+        KtPlanInput: {
+            nameMn?: string;
+            nameOriginal?: string;
+            /** @enum {string} */
+            kind?: "sim" | "esim" | "rental" | "purchase";
+            monthlyKrw?: number | null;
+            connectionFee?: number | null;
+            /** @enum {string} */
+            connectionFeeCurrency?: "KRW" | "MNT";
+            includesMn?: string;
+            contractMonths?: number | null;
+            docsMn?: string;
+            stepsMn?: string;
+            active?: boolean;
+            /** Format: date */
+            availableUntil?: string | null;
+            sort?: number;
+        };
+        KtRequestInfo: {
+            canRequest: boolean;
+            /**
+             * @description Why not: one in progress; requests are off; Eduline contract not signed; not at the stage requests open; applying from Korea; cancelled twice already (the agent helps from here)
+             * @enum {string}
+             */
+            reason?: "open_request" | "closed" | "no_contract" | "stage" | "from_korea" | "ask_agent";
+            /** @description The words the consent tick agrees to */
+            consentText: string;
+        };
+        /** @description The student's own request or number, without staff notes, commission or Bitrix24 details */
+        KtStudentDeal: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "requested" | "visit_booked" | "signed" | "sim_handed" | "cancelled" | "ended";
+            plan: components["schemas"]["KtPlanSnapshot"] | null;
+            planName: string | null;
+            /** @enum {string|null} */
+            simType: "sim" | "esim" | null;
+            koreanNumber: string | null;
+            /** Format: date-time */
+            requestedAt: string;
+            requestNote: string;
+            /** Format: date-time */
+            visitAt: string | null;
+            visitPlace: string;
+            /** Format: date */
+            signedOn: string | null;
+            /** Format: date */
+            simHandedOn: string | null;
+            /** Format: date */
+            esimSentOn: string | null;
+            /** Format: date */
+            contractEndsOn: string | null;
+            cancelReason: string;
+            /** @enum {string|null} */
+            cancelledBy: "student" | "staff" | "system" | null;
+            /** @description Only while nothing is booked */
+            canCancel: boolean;
+            /** @description The flight is near and no visit is booked: "contact the KT agent" */
+            flightSoon: boolean;
+        };
+        KtQueueRow: components["schemas"]["KtDeal"] & {
+            /** @description Flight within the warning days and no visit booked: show in red */
+            flightSoon: boolean;
+            /** @description Today's price, when it differs from the one the student saw */
+            planNow: components["schemas"]["KtPlanSnapshot"] | null;
+            /** @description Who answers the student's chat */
+            consultant: string;
+        };
+        KtPastNumber: {
+            number: string;
+            /** Format: date */
+            fromOn?: string | null;
+            /** Format: date */
+            toOn?: string | null;
+        };
+        /** @description A student's KT number (one open at a time). commissionAmount and commissionCurrency are sent to admins only. */
+        KtDeal: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            studentId: string;
+            studentName: string;
+            /** @enum {string} */
+            status: "requested" | "visit_booked" | "signed" | "sim_handed" | "cancelled" | "ended";
+            /** Format: uuid */
+            planId: string | null;
+            /** @description The plan as the student chose it */
+            planSnapshot: components["schemas"]["KtPlanSnapshot"] | null;
+            /** @enum {string|null} */
+            simType: "sim" | "esim" | null;
+            /** Format: date-time */
+            visitAt: string | null;
+            visitPlace: string;
+            /** @example +821012345678 */
+            koreanNumber: string | null;
+            connectionFee: number | null;
+            /** @enum {string|null} */
+            connectionFeeCurrency: "KRW" | "MNT" | null;
+            feeWaived: boolean;
+            /** Format: date */
+            signedOn: string | null;
+            /** Format: date */
+            simHandedOn: string | null;
+            /** Format: date */
+            esimSentOn: string | null;
+            contractMonths: number | null;
+            /** Format: date */
+            contractEndsOn: string | null;
+            commissionAmount?: number | null;
+            /** @enum {string|null} */
+            commissionCurrency?: "KRW" | "MNT" | "USD" | null;
+            hasCommission: boolean;
+            /** @enum {integer|null} */
+            bitrixEntityType: 1042 | 1046 | null;
+            /** Format: int64 */
+            bitrixItemId: number | null;
+            /** @enum {string} */
+            source: "app" | "consultant" | "backfill";
+            /** @description Staff's note */
+            note: string;
+            /** @description The student's note to the agent */
+            requestNote: string;
+            /**
+             * Format: date-time
+             * @description When the student agreed to their details going to KT
+             */
+            consentAt: string | null;
+            cancelReason: string;
+            /** @enum {string|null} */
+            cancelledBy: "student" | "staff" | "system" | null;
+            /**
+             * Format: date-time
+             * @description From the student's D4 travel item in Bitrix24
+             */
+            flightAt: string | null;
+            /**
+             * @description Writing the request or number to Bitrix24
+             * @enum {string}
+             */
+            bitrixSync: "none" | "pending" | "done" | "failed";
+            bitrixError: string;
+            /** @description Send it back with PATCH and the queue steps */
+            version: number;
+            pastNumbers?: components["schemas"]["KtPastNumber"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        KtDealRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            studentId: string;
+            firstName: string;
+            lastName: string;
+            status: string;
+            number: string;
+        };
+        KtImport: {
+            /** Format: uuid */
+            id: string;
+            /** @example 2026-12 */
+            billMonth: string;
+            fileName: string;
+            fileSha256: string;
+            /** Format: int64 */
+            fileSize: number;
+            /** @description The file is deleted 13 months after its month; the rows stay */
+            fileDeleted: boolean;
+            sheets?: string[];
+            columnMap: components["schemas"]["KtColumnMap"];
+            /** @enum {string} */
+            status: "draft" | "published" | "withdrawn" | "replaced";
+            rowsTotal: number;
+            rowsMatched: number;
+            uploadedBy: string | null;
+            /** Format: date-time */
+            uploadedAt: string;
+            publishedBy: string | null;
+            /** Format: date-time */
+            publishedAt: string | null;
+            /** Format: date-time */
+            withdrawnAt: string | null;
+            withdrawReason: string;
+            /** Format: uuid */
+            replacesId: string | null;
+        };
+        KtRow: {
+            /** @description 1-based, as in the spreadsheet */
+            rowNo: number;
+            raw: string[];
+            phoneRaw: string;
+            phone?: string;
+            /** Format: int64 */
+            amountKrw: number | null;
+            /** Format: date */
+            dueOn: string | null;
+            nameRaw: string;
+            /** @enum {string} */
+            match: "header" | "matched" | "unmatched" | "duplicate" | "ignored" | "skipped";
+            deal: components["schemas"]["KtDealRef"] | null;
+            /** @description Blocking until decided: amount_unreadable, due_unreadable, deal_cancelled, same_student_twice (and every unmatched or duplicate row) */
+            warnings: ("phone_unreadable" | "not_found" | "duplicate_number" | "same_student_twice" | "old_number" | "deal_ended" | "deal_cancelled" | "name_mismatch" | "amount_unreadable" | "nothing_to_pay" | "due_unreadable" | "due_outside_month" | "due_passed")[];
+            /** @description The KT agent chose the student */
+            linked: boolean;
+            ignored: boolean;
+        };
+        KtBillChange: {
+            /** Format: uuid */
+            studentId: string;
+            name: string;
+            /** @enum {string} */
+            kind: "added" | "removed" | "amount" | "due";
+            /** Format: int64 */
+            oldAmountKrw: number | null;
+            /** Format: int64 */
+            newAmountKrw: number | null;
+            /** Format: date */
+            oldDueOn: string | null;
+            /** Format: date */
+            newDueOn: string | null;
+            /** @description The student marked the old bill paid and the amount changed */
+            losesPaidMark: boolean;
+        };
+        KtReview: {
+            import: components["schemas"]["KtImport"];
+            rows: components["schemas"]["KtRow"][];
+            counts: {
+                [key: string]: number;
+            };
+            /** @description Row numbers to link or ignore before publishing */
+            needsDecision: number[];
+            /** @description Students with a KT number who are not on the sheet */
+            missing: components["schemas"]["KtDealRef"][];
+            /** @description The sheet already published for this month */
+            published: components["schemas"]["KtImport"] | null;
+            /** @description What publishing changes against it */
+            changes: components["schemas"]["KtBillChange"][];
+            /** @description The same file was published before */
+            sameFileAs: components["schemas"]["KtImport"] | null;
+            columns: {
+                index: number;
+                letter: string;
+                heading: string;
+                samples: string[];
+            }[];
+        };
+        KtPayToChange: {
+            /** Format: uuid */
+            id: string;
+            old: components["schemas"]["KtPayTo"] | null;
+            new: components["schemas"]["KtPayTo"];
+            reason: string;
+            /** @enum {string} */
+            status: "pending" | "live" | "cancelled";
+            /** @description Two or more admins when it was asked for */
+            needsApproval: boolean;
+            requestedBy: string;
+            /** Format: uuid */
+            requestedById: string;
+            /** Format: date-time */
+            requestedAt: string;
+            approvedBy: string | null;
+            /** Format: date-time */
+            approvedAt: string | null;
+            /**
+             * Format: date-time
+             * @description 24 hours after it was asked for
+             */
+            effectiveAt: string;
+            /** Format: date-time */
+            liveAt: string | null;
+            cancelledBy: string | null;
+            /** Format: date-time */
+            cancelledAt: string | null;
+        };
+        KtBackfillResult: {
+            created: number;
+            linked: number;
+            existing: number;
+            noStudent: number;
+            noNumber: number;
+            notPaid: number;
+            problems: {
+                entityType: number;
+                /** Format: int64 */
+                itemId: number;
+                title: string;
+                number: string;
+                /** @enum {string} */
+                problem: "bad_number" | "number_taken" | "student_has_other_number" | "other_carrier";
+                /** Format: uuid */
+                studentId?: string;
+            }[];
         };
     };
     responses: never;

@@ -1,92 +1,144 @@
+import type { KtStudentHome } from '@eduline/api';
 import { router } from 'expo-router';
-import { ArrowLeft, ExternalLink, Info, Lightbulb } from 'lucide-react-native';
-import { Image, StyleSheet, View } from 'react-native';
+import { ArrowLeft, Info } from 'lucide-react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
-import { ktOffers } from '@/data/partners/kt';
 import { goBack } from '@/features/navigation';
-import { ktOfferStyle, openKt } from '@/features/partners/kt';
+import { useFeed } from '@/features/news/api';
+import { ArticleRow } from '@/features/news/components';
+import { hasNumber, isOpen, requestReason, useKtHome } from '@/features/partners/kt';
+import { BillCard, HelpCard, MyNumber, OffersSection, PastBills, PayToChanged, PlanCard, RequestTracker } from '@/features/partners/KtParts';
+import { useReloadOnFocus } from '@/lib/useGet';
 import { colors, mascots, palette, radius } from '@/theme';
-import { Button, Card, Icon, IconButton, IconTile, Screen, Tag, Text } from '@/ui';
+import { Button, Card, Icon, IconButton, Screen, SectionHeader, Text } from '@/ui';
 
-/** M42 — KT утас, дугаар: partner offers; details on M43, sign-up on KT's own site. */
-export default function KtOffersScreen() {
-  return (
-    <Screen
-      gap={16}
-      header={
-        <View style={styles.header}>
-          <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => goBack('/')} />
-          <View style={{ flex: 1 }}>
-            <Text variant="kicker" color="primary">
-              Хамтрагч үйлчилгээ · KT
-            </Text>
-            <Text variant="h4">Утас, дугаар</Text>
-          </View>
-        </View>
-      }>
-      <View style={styles.hero}>
-        <View style={{ flex: 1, gap: 6, paddingBottom: 16 }}>
-          <Text variant="h5" style={{ fontSize: 18, lineHeight: 23 }}>
-            Солонгост ирэхээсээ өмнө дугаараа бэлд
-          </Text>
-          <Text variant="caption" color="#3A4A6B">
-            Банк, сургууль, ARC бүртгэлд Солонгос дугаар хэрэгтэй.
-          </Text>
-        </View>
-        <Image source={mascots.language} style={styles.mascot} resizeMode="contain" accessibilityIgnoresInvertColors />
-      </View>
+/**
+ * M42 — KT утас, дугаар. One screen whose content follows the student: plans before a request, the four-step
+ * tracker while it is open, then their number and this month's bill. Plan details are on M43.
+ */
+export default function KtHomeScreen() {
+  const res = useKtHome();
+  // A write answers with the whole screen; it stands until the next load brings a newer one.
+  const [swap, setSwap] = useState<{ from: KtStudentHome | null; value: KtStudentHome } | null>(null);
+  const home = swap && swap.from === res.data ? swap.value : res.data;
+  const setHome = (value: KtStudentHome) => setSwap({ from: res.data, value });
+  useReloadOnFocus(res.reload);
 
-      {ktOffers.map((o) => {
-        const look = ktOfferStyle[o.icon];
-        const details = () => router.push({ pathname: '/partners/kt/[offerId]', params: { offerId: o.id } });
-        return (
-          <Card key={o.id} style={{ gap: 12 }}>
-            <View style={styles.offerTop}>
-              <IconTile icon={look.icon} size={48} radius={14} bg={look.bg} fg={look.fg} iconSize={24} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="title" color="primary">
-                  {o.title}
-                </Text>
-                <Text variant="caption" color="textMuted">
-                  {o.subtitle}
-                </Text>
-              </View>
-              {o.popular && <Tag label="Түгээмэл" tone="accent" />}
-            </View>
-            <View style={styles.pills}>
-              {o.pills.map((p) => (
-                <View key={p} style={styles.pill}>
-                  <Text variant="smallStrong" color="#3A4459" style={{ fontFamily: 'Inter_600SemiBold' }}>
-                    {p}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            <View style={styles.actions}>
-              <Button label="Дэлгэрэнгүй" variant="outline" size="sm" flex onPress={details} />
-              <Button label="KT сайт" iconRight={ExternalLink} size="sm" flex onPress={() => openKt(o.url)} />
-            </View>
-          </Card>
-        );
-      })}
-
-      <View style={styles.tip}>
-        <Icon icon={Lightbulb} size={18} color={palette.eggshellText} />
-        <Text variant="caption" color={palette.eggshellTextDeep} style={{ flex: 1 }}>
-          <Text variant="captionStrong" color={palette.eggshellTextDeep}>
-            Зөвлөгөө:
-          </Text>{' '}
-          Ирсэн даруйдаа паспортоороо урьдчилсан төлбөрт SIM аваарай. ARC гарсны дараа сарын багц руу шилжих боломжтой.
+  const header = (
+    <View style={styles.header}>
+      <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => goBack('/')} />
+      <View style={{ flex: 1 }}>
+        <Text variant="kicker" color="primary">
+          Хамтрагч үйлчилгээ · KT
         </Text>
+        <Text variant="h4">Утас, дугаар</Text>
       </View>
+    </View>
+  );
+
+  if (!home) {
+    return (
+      <Screen header={header}>
+        {res.error ? (
+          <Card style={{ gap: 12 }}>
+            <Text variant="body">{res.error}</Text>
+            <Button label="Дахин оролдох" variant="outline" size="sm" onPress={res.reload} />
+          </Card>
+        ) : (
+          <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
+        )}
+      </Screen>
+    );
+  }
+
+  const deal = home.deal;
+  const open = isOpen(deal);
+  const active = hasNumber(deal);
+  const showPlans = !open && !active;
+  const reason = home.request.canRequest ? '' : requestReason(home.request);
+  // Offers go to students with a signed contract or a number, so only they get the switch.
+  const gotOffers = !!deal && (deal.status === 'signed' || deal.status === 'sim_handed');
+
+  return (
+    <Screen header={header} gap={16} onRefresh={res.reload} refreshing={res.refreshing}>
+      {!!home.payToChangedOn && !!home.payTo && <PayToChanged on={home.payToChangedOn} />}
+
+      {open && <RequestTracker deal={deal} onSwap={setHome} />}
+
+      {active && <MyNumber deal={deal} />}
+
+      {home.bill && <BillCard bill={home.bill} payTo={home.payTo} canUndo={home.canUndoPaid} onSwap={setHome} />}
+
+      {home.earlierUnpaid.map((b) => (
+        <BillCard key={b.id} bill={b} payTo={home.payTo} canUndo={false} onSwap={setHome} compact />
+      ))}
+
+      <OffersSection key={String(home.offersMuted)} offers={home.offers} muted={home.offersMuted} showSwitch={gotOffers} />
+
+      {showPlans && (
+        <>
+          <View style={styles.hero}>
+            <View style={{ flex: 1, gap: 6, paddingBottom: 16 }}>
+              <Text variant="h5" style={{ fontSize: 18, lineHeight: 23 }}>
+                Солонгост ирэхээсээ өмнө дугаараа бэлд
+              </Text>
+              <Text variant="caption" color="#3A4A6B">
+                Банк, сургууль, ARC бүртгэлд Солонгос дугаар хэрэгтэй.
+              </Text>
+            </View>
+            <Image source={mascots.language} style={styles.mascot} resizeMode="contain" accessibilityIgnoresInvertColors />
+          </View>
+
+          {deal?.status === 'cancelled' && (
+            <Text variant="caption" color="textMuted">
+              Өмнөх хүсэлт тань цуцлагдсан{deal.cancelReason ? `: ${deal.cancelReason}` : ''}.
+            </Text>
+          )}
+
+          {!!reason && (
+            <View style={styles.note}>
+              <Icon icon={Info} size={18} color="textMuted" />
+              <Text variant="caption" color="textMuted" style={{ flex: 1 }}>
+                {reason}
+              </Text>
+            </View>
+          )}
+
+          <SectionHeader title="KT-ийн багцууд" subtitle={home.plans.length ? undefined : 'Одоогоор худалдаанд гарсан багц алга.'} />
+          {home.plans.map((p) => (
+            <PlanCard key={p.id} plan={p} onPress={() => router.push({ pathname: '/partners/kt/[planId]', params: { planId: p.id } })} />
+          ))}
+        </>
+      )}
+
+      {active && <AfterYouLand />}
+
+      <PastBills bills={home.earlier} />
+
+      <HelpCard help={home.help} />
 
       <View style={styles.note}>
         <Icon icon={Info} size={18} color="textMuted" />
         <Text variant="caption" color="textMuted" style={{ flex: 1 }}>
-          Бүртгэл, гэрээ, төлбөр KT-ийн өөрийн сайт дээр хийгдэнэ. Eduline зөвхөн мэдээлэл өгнө.
+          Гэрээ, төлбөр KT-тэй шууд хийгдэнэ. Eduline таны хүсэлтийг KT-ийн агентад дамжуулж, сарын төлбөрийг сануулна.
         </Text>
       </View>
     </Screen>
+  );
+}
+
+/** "After you land": the KT posts staff write (activation steps, no signal, help). */
+function AfterYouLand() {
+  const { items } = useFeed('kt', 3);
+  if (!items.length) return null;
+  return (
+    <View style={{ gap: 4 }}>
+      <SectionHeader title="Ирсний дараа" subtitle="SIM идэвхжүүлэх, сүлжээ байхгүй үед" />
+      {items.map((p, i) => (
+        <ArticleRow key={p.id} post={p} divider={i < items.length - 1} onPress={() => router.push({ pathname: '/news/[id]', params: { id: p.id } })} />
+      ))}
+    </View>
   );
 }
 
@@ -102,10 +154,5 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   mascot: { height: 112, width: 100, marginBottom: -6 },
-  offerTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  pill: { height: 28, paddingHorizontal: 10, borderRadius: 8, backgroundColor: colors.background, justifyContent: 'center' },
-  actions: { flexDirection: 'row', gap: 8 },
-  tip: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: palette.eggshell, borderRadius: radius.card, padding: 14 },
   note: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
 });

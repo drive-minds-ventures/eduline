@@ -2255,3 +2255,30 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .fin-tile.on { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; background: var(--brand-50); color: var(--brand); }
 .fin-scroll { max-height: 520px; overflow: auto; }
 .fin-void td { text-decoration: line-through; }
+
+/* KT workspace (screens/Kt*.tsx) */
+.kt-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 22px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--bg); z-index: 1; }
+.kt-drawer-body { padding: 18px 22px 28px; }
+.kt-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.kt-nowrap { white-space: nowrap; }
+.kt-urgent { color: var(--danger); }
+.kt-row-urgent td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.kt-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.kt-problems { margin: 0; padding-left: 18px; max-height: 220px; overflow: auto; }
+.kt-search { min-width: 220px; }
+.kt-wide { grid-column: 1 / -1; }
+.kt-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kt-imports { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.kt-imports li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.kt-import-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.kt-import-text .small { flex-basis: 100%; }
+.kt-missing { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.kt-rows td { vertical-align: top; }
+.kt-warns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.kt-fieldset { border: 0; margin: 0; min-width: 0; }
+.kt-fieldset:disabled input, .kt-fieldset:disabled textarea, .kt-fieldset:disabled select { background: var(--surface-2); color: var(--text-2); }
+.kt-payto-diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+@media (max-width: 640px) {
+  .kt-drawer-head, .kt-drawer-body { padding-left: 16px; padding-right: 16px; }
+  .kt-search { min-width: 0; flex: 1; }
+}
