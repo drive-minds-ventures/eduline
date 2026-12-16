@@ -340,6 +340,9 @@ type studentKT struct {
 	PayToChangedOn *string `json:"payToChangedOn"`
 	Help           Help    `json:"help"`
 	CanUndoPaid    bool    `json:"canUndoPaid"`
+	// Offers: plan offers this student got that still show; OffersMuted: they turned offers off.
+	Offers      []studentOffer `json:"offers"`
+	OffersMuted bool           `json:"offersMuted"`
 }
 
 // GET /v1/kt — the student's own KT number and bills.
@@ -358,6 +361,12 @@ func (m *Module) studentHome(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if out.Request, err = m.requestState(ctx, m.d.DB, p.AccountID, s); err != nil {
+		return err
+	}
+	if out.Offers, err = m.studentOffers(ctx, m.d.DB, p.AccountID); err != nil {
+		return err
+	}
+	if out.OffersMuted, err = offersMuted(ctx, m.d.DB, p.AccountID); err != nil {
 		return err
 	}
 	bills, err := m.collectBills(m.d.DB.Query(ctx, billSelect+`

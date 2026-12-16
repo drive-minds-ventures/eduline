@@ -36,10 +36,13 @@ type announcement struct {
 	StudentIDs []string       `json:"studentIds"`
 	Students   []studentRef   `json:"students"` // the picked students' names, for the dashboard's list
 	Data       map[string]any `json:"data"`
-	Recipients int            `json:"recipients"`
-	Read       int            `json:"read"`
-	SentBy     *string        `json:"sentBy"` // display name, else email
-	CreatedAt  time.Time      `json:"createdAt"`
+	// KTPlanIDs: set on a KT plan offer (sent from the KT workspace): every student with a KT number when empty,
+	// else those on these plans. Null on every other announcement.
+	KTPlanIDs  []string  `json:"ktPlanIds"`
+	Recipients int       `json:"recipients"`
+	Read       int       `json:"read"`
+	SentBy     *string   `json:"sentBy"` // display name, else email
+	CreatedAt  time.Time `json:"createdAt"`
 }
 
 type studentRef struct {
@@ -176,7 +179,7 @@ func (m *Module) sendAnnouncement(w http.ResponseWriter, r *http.Request) error 
 func (m *Module) listAnnouncements(w http.ResponseWriter, r *http.Request) error {
 	page := httpx.PageFrom(r)
 	rows, err := m.d.DB.Query(r.Context(), `
-		select a.id, a.title, a.body, a.group_ids, a.student_ids::text[], `+studentsOf+`, a.data, a.recipients,
+		select a.id, a.title, a.body, a.group_ids, a.student_ids::text[], `+studentsOf+`, a.data, a.kt_plan_ids::text[], a.recipients,
 		       (select count(*) from app.notifications n where n.announcement_id = a.id and n.read_at is not null),
 		       coalesce(nullif(s.display_name, ''), acc.email), a.created_at
 		from app.announcements a
@@ -191,7 +194,7 @@ func (m *Module) listAnnouncements(w http.ResponseWriter, r *http.Request) error
 	items := []announcement{}
 	for rows.Next() {
 		var a announcement
-		if err := rows.Scan(&a.ID, &a.Title, &a.Body, &a.GroupIDs, &a.StudentIDs, &a.Students, &a.Data, &a.Recipients, &a.Read, &a.SentBy, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.Title, &a.Body, &a.GroupIDs, &a.StudentIDs, &a.Students, &a.Data, &a.KTPlanIDs, &a.Recipients, &a.Read, &a.SentBy, &a.CreatedAt); err != nil {
 			return err
 		}
 		items = append(items, a)

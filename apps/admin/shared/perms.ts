@@ -148,3 +148,45 @@ export function appAccess(p: Persona): import('./appapi').AppAccess {
   const training = adm || p.teams.includes('surgalt');
   return { menu: mgr, users: mgr, posts: mgr, announce: mgr, chatInbox: mgr, schools: adm, groups: adm, training };
 }
+
+/** What a person may see and do in the KT section (the KT workspace and the app's KT data). */
+export interface KtAccess {
+  /** The KT workspace at all. */
+  workspace: boolean;
+  /** The queue, deal drawer, numbers, plans and offers sent. */
+  deals: boolean;
+  /** Move deals, edit plans, upload and publish sheets, edit bills, send offers. */
+  work: boolean;
+  /** Every student's bills and paid marks. */
+  bills: boolean;
+  /** Commission across deals (the report). */
+  commissionRead: boolean;
+  /** Enter commission on a deal; the KT agent enters it but doesn't read it back. */
+  commissionEnter: boolean;
+  /** Change the KT settings. */
+  settings: boolean;
+  /** Ask for (and approve) a change of the account students pay KT into. */
+  payToChange: boolean;
+}
+
+/**
+ * The KT section's roles (the "Eduline KT section: design" doc): admins do everything; the KT agent (team kt, as
+ * staff or manager) works the queue, plans, sheets, bills and offers and enters commission; accounting (accountants,
+ * and the acc_mn / acc_kr teams) reads bills and commission. Only an admin changes settings or the pay-to account.
+ * Mirrors Rules in backend/internal/modules/kt/kt.go, which also makes an app viewer read-only.
+ */
+export function ktAccess(p: Persona): KtAccess {
+  const admin = p.role === 'admin';
+  const agent = p.teams.includes('kt') && (p.role === 'staff' || p.role === 'manager');
+  const accounting = p.role === 'accountant' || p.teams.includes('acc_mn') || p.teams.includes('acc_kr');
+  return {
+    workspace: admin || agent || accounting,
+    deals: admin || agent,
+    work: admin || agent,
+    bills: admin || agent || accounting,
+    commissionRead: admin || accounting,
+    commissionEnter: admin || agent,
+    settings: admin,
+    payToChange: admin,
+  };
+}

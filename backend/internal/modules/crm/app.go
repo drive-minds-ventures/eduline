@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/forms"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/kt"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -142,8 +143,9 @@ func (m *Module) studentByContact(ctx context.Context, contactID int64) (*appStu
 	return &s, err
 }
 
-// GET /admin/v1/crm/app/record/{et}/{id} → {student, conversation, configured, canWrite}: the student card's
-// App tab. conversation is null until someone writes; canWrite is whether this persona may chat with them.
+// GET /admin/v1/crm/app/record/{et}/{id} → {student, conversation, configured, canWrite, kt}: the student card's
+// App tab. conversation is null until someone writes; canWrite is whether this persona may chat with them; kt is
+// the student's KT line (kt.Line, read-only), null when they have no KT number or bill.
 func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
 	et, id, err := etID(r)
 	if err != nil {
@@ -159,12 +161,16 @@ func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var conv *appConversation
+	var ktLine *kt.Line
 	if s != nil {
 		if conv, err = m.conversationOf(ctx, s, actualFrom(ctx).AccountID); err != nil {
 			return err
 		}
+		if ktLine, err = kt.StudentLine(ctx, m.d.DB, s.ID); err != nil {
+			return err
+		}
 	}
-	return httpx.OK(w, map[string]any{"student": s, "conversation": conv, "configured": true,
+	return httpx.OK(w, map[string]any{"student": s, "conversation": conv, "configured": true, "kt": ktLine,
 		"canWrite": canEdit && m.chat != nil && canWriteApp(actualFrom(ctx))})
 }
 
