@@ -5744,7 +5744,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [current, changedAt, pending, history, admins, canRequest, canCancel]
+                required: [current, changedAt, pending, history, admins, canRequest, canCancel, canApprove]
                 properties:
                   current: { oneOf: [{ $ref: '#/components/schemas/KtPayTo' }, { type: 'null' }] }
                   changedAt: { type: [string, 'null'], format: date-time }
@@ -5753,6 +5753,7 @@ paths:
                   admins: { type: integer, description: 'Active admins; two or more means a change needs a second admin' }
                   canRequest: { type: boolean }
                   canCancel: { type: boolean }
+                  canApprove: { type: boolean, description: 'An admin other than the one who asked, while the change waits for approval' }
   /admin/v1/kt/pay-to/changes:
     post:
       summary: Ask to change the pay-to account (admins). Goes live 24 hours later, and only after another admin approves when there are two or more. Admins and the KT agent are e-mailed.

@@ -584,7 +584,9 @@ func TestReceipt(t *testing.T) {
 	if n := len(f.store.Keys()); n != 2 { // the sheet and the second receipt; the first receipt was replaced
 		t.Fatalf("stored files = %v", f.store.Keys())
 	}
-	f.call(t, f.acct, "GET", "/admin/v1/kt/bills/"+bill+"/receipt", nil, 200)
+	// Receipts are for admins and the KT agent (the design's roles table); accounting reads bills, not receipts.
+	f.call(t, f.agent, "GET", "/admin/v1/kt/bills/"+bill+"/receipt", nil, 200)
+	f.call(t, f.acct, "GET", "/admin/v1/kt/bills/"+bill+"/receipt", nil, 403)
 	_ = home
 }
 
@@ -690,6 +692,15 @@ func TestPayToAccount(t *testing.T) {
 	f.runHourly(t)
 	if h := f.call(t, s, "GET", "/v1/kt", nil, 200); h["payTo"].(map[string]any)["accountNumber"] != "123-456-789012" {
 		t.Fatal("an unapproved change went live")
+	}
+	// Only the other admin is offered Approve.
+	for _, c := range []struct {
+		u    who
+		want bool
+	}{{f.admin, true}, {admin2, false}, {f.agent, false}} {
+		if got := f.call(t, c.u, "GET", "/admin/v1/kt/pay-to", nil, 200); got["canApprove"] != c.want {
+			t.Fatalf("canApprove = %v, want %v", got["canApprove"], c.want)
+		}
 	}
 	f.call(t, admin2, "POST", "/admin/v1/kt/pay-to/changes/"+id+"/approve", nil, 403)
 	f.call(t, f.agent, "POST", "/admin/v1/kt/pay-to/changes/"+id+"/approve", nil, 403)
