@@ -1,6 +1,6 @@
 package crm
 
-// Record lists and one record, read live from Bitrix24 (worker/records.ts). Every row is checked with
+// Record lists and one record, read live from Bitrix24. Every row is checked with
 // CanRead/CanEdit, and every field the persona may not see (sensitive groups, plus the API's Never fields)
 // is left out before it leaves the API.
 
@@ -237,7 +237,7 @@ func (c *listCache) put(key string, v any) {
 
 /* ───────────── lists ───────────── */
 
-// ListQuery is GET /records' query (worker/records.ts ListQuery).
+// ListQuery is GET /records' query.
 type ListQuery struct {
 	Team            string   `json:"team,omitempty"`
 	Mine            bool     `json:"mine,omitempty"`

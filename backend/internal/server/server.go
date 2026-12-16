@@ -62,12 +62,10 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
-	crmMod := crm.New(d)
 	chatMod := chat.New(d, notif)
-	crmMod.SetChat(chatMod)   // consultants answer the app chat from the student card
-	crmMod.SetNotifier(notif) // students hear when their consultant decides on a university they chose
-	fin := finance.New(d)
-	fin.SetFeed(crmMod) // bonuses are paid on the contracts Bitrix24 shows as signed
+	crmMod := crm.New(d, chatMod, notif)
+	fin := finance.New(d, crmMod)
+	contractsMod := contracts.New(d)
 	guard := guardians.New(d, jour)
 
 	mods := []module{
@@ -82,7 +80,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		chatMod,
 		training.New(d, guard),
 		documents.New(d),
-		contracts.New(d),
+		contractsMod,
 		staff.New(d),
 		crmMod, // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		fin,    // the staff dashboard's accounting, under /admin/v1/finance
@@ -94,9 +92,10 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	jour.RegisterJobs(d.Jobs)
 	notif.RegisterJobs(d.Jobs)
 	crmMod.RegisterJobs(d.Jobs)
+	contractsMod.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, requestLogger, middleware.Recoverer, securityHeaders)
+	r.Use(middleware.RequestID, httpx.ClientIP, requestLogger, middleware.Recoverer, securityHeaders)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: d.Config.CORSOrigins,
 		AllowedMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -132,6 +131,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	r.Route("/v1", func(r chi.Router) {
 		authMod.PublicRoutes(r)
 		grp.PublicRoutes(r)
+		contractsMod.PublicRoutes(r) // the contract PDF link is its own key (contracts/doclink.go)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Middleware(verifier, d.DB))
 			for _, m := range mods {

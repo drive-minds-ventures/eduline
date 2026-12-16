@@ -60,9 +60,10 @@ type Module struct {
 	now  func() time.Time
 }
 
-func New(d *deps.Deps) *Module { return &Module{d: d, now: time.Now} }
+// New builds the module; feed reads the contracts Bitrix24 shows as signed (bonuses are paid on them).
+func New(d *deps.Deps, feed ContractFeed) *Module { return &Module{d: d, feed: feed, now: time.Now} }
 
-// SetFeed connects the Bitrix24 contract reader.
+// SetFeed swaps the contract reader. Only tests use it, to feed made-up contracts.
 func (m *Module) SetFeed(f ContractFeed) { m.feed = f }
 
 func (m *Module) Routes(chi.Router) {}
@@ -301,7 +302,7 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		return s, err
 	}
 	if err := json.Unmarshal(raw, &s); err != nil {
-		return defaultSettings(), nil
+		return defaultSettings(), nil //nolint:nilerr // unreadable settings: the defaults
 	}
 	for _, p := range []*perBranch{&s.Approvers.Budget, &s.Approvers.Payroll} {
 		if *p == nil {
@@ -314,11 +315,6 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		}
 	}
 	return s, nil
-}
-
-type namedPerson struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
 }
 
 func (m *Module) names(ctx context.Context, ids []string) (map[string]string, error) {

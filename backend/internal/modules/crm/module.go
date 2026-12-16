@@ -24,8 +24,11 @@ type Module struct {
 	notify Notifier
 }
 
-func New(d *deps.Deps) *Module {
-	return &Module{d: d, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache()}
+// New builds the module. chat (the app chat, so consultants answer from the student card) and notify (alerts to
+// students when their consultant decides on a university they chose) may be nil: without chat the App tab shows
+// the chat read-only and empty, without notify students aren't told.
+func New(d *deps.Deps, chat Chat, notify Notifier) *Module {
+	return &Module{d: d, chat: chat, notify: notify, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache()}
 }
 
 // Routes (signed-in students): the document list on a university's page, and the universities the student

@@ -69,6 +69,29 @@ func TestGuardianCoSigns(t *testing.T) {
 	if s.Status != "ready" || s.Contract == nil || s.Contract.Hash != c.Contract.Hash || s.StudentSignature == nil || s.GuardianSignature != nil {
 		t.Fatalf("after the child signs: %+v", s)
 	}
+	// The child's contract waits for the parent, and staff see it waiting.
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Status != "pending_guardian" {
+		t.Fatalf("child's view before the co-signature: want pending_guardian, got %s", s.Status)
+	}
+	viewer, _ := e.SeedStaff(t, auth.RoleViewer)
+	appContract := func() string {
+		t.Helper()
+		var v struct {
+			Status      string  `json:"status"`
+			AppContract *string `json:"appContract"`
+		}
+		res := e.Do(t, "GET", "/admin/v1/students/"+student+"/contract", e.Token(t, viewer), nil)
+		_ = json.Unmarshal(res.Body.Bytes(), &v)
+		res = e.Do(t, "GET", "/admin/v1/students/"+student, e.Token(t, viewer), nil)
+		_ = json.Unmarshal(res.Body.Bytes(), &v)
+		if v.AppContract == nil {
+			return v.Status + "/<nil>"
+		}
+		return v.Status + "/" + *v.AppContract
+	}
+	if got := appContract(); got != "pending_guardian/pending_guardian" {
+		t.Fatalf("staff before the co-signature: %s", got)
+	}
 
 	// Another guardian, a student and staff can't see or sign it.
 	stranger, _ := e.SeedGuardian(t)
@@ -93,6 +116,12 @@ func TestGuardianCoSigns(t *testing.T) {
 	}
 	if s := get(); s.Status != "signed" || s.GuardianSignature == nil || s.GuardianSignature.SignerName != "Бат Болд" || s.GuardianSignature.Relation == "" {
 		t.Fatalf("after co-signing: %+v", s)
+	}
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Status != "signed" {
+		t.Fatalf("child's view after the co-signature: want signed, got %s", s.Status)
+	}
+	if got := appContract(); got != "signed/signed" {
+		t.Fatalf("staff after the co-signature: %s", got)
 	}
 	if res := e.Do(t, "POST", path+"/sign", gtok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusConflict {
 		t.Fatalf("second co-sign: want 409, got %d", res.Code)
@@ -228,4 +257,35 @@ func containsCode(res *httptest.ResponseRecorder, code string) bool {
 	}
 	_ = json.Unmarshal(res.Body.Bytes(), &body)
 	return body.Code == code || body.Error.Code == code
+}
+
+// A child who signed at 17 and has turned 18 since still needs the parent's co-signature: what counts is their age
+// when they signed.
+func TestGuardianCoSignsAfterChildTurns18(t *testing.T) {
+	e := testutil.Open(t)
+	student, _ := e.SeedStudent(t, "Болд", "Бат")
+	e.Exec(t, `update app.students set group_id = 'higher', birth_date = $2 where account_id = $1`, student, time.Now().AddDate(-17, -11, 0))
+	stok := e.Token(t, student)
+	guardian, _ := e.SeedGuardian(t)
+	e.LinkGuardian(t, guardian, student)
+	gtok := e.Token(t, guardian)
+
+	c := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil))
+	if res := e.Do(t, "POST", "/v1/contract/sign", stok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("child signs: %d %s", res.Code, res.Body)
+	}
+	// Two months pass: the child was 17 when they signed and is 18 now.
+	e.Exec(t, `update app.student_contracts set signed_at = now() - interval '2 months' where student_id = $1`, student)
+	e.Exec(t, `update app.students set birth_date = $2 where account_id = $1`, student, time.Now().AddDate(-18, -1, 0))
+
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Status != "pending_guardian" || !s.GuardianRequired {
+		t.Fatalf("child now 18, signed at 17: want pending_guardian, got %+v", s)
+	}
+	path := "/v1/guardian/children/" + student + "/contract"
+	if res := e.Do(t, "POST", path+"/sign", gtok, signBody(c.Contract.Version, c.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("co-sign after the 18th birthday: want 200, got %d %s", res.Code, res.Body)
+	}
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Status != "signed" {
+		t.Fatalf("after the co-signature: want signed, got %s", s.Status)
+	}
 }

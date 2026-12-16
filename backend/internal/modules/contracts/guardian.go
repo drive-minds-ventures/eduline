@@ -15,12 +15,14 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
 func (m *Module) guardianRoutes(r chi.Router) {
@@ -45,6 +47,7 @@ type guardianStateOut struct {
 	Contract          *contractOut          `json:"contract"`
 	StudentSignature  *signatureOut         `json:"studentSignature"`
 	GuardianSignature *guardianSignatureOut `json:"guardianSignature"`
+	SignedDocumentURL string                `json:"signedDocumentUrl,omitempty"` // the signed copy as one PDF, once built
 }
 
 // relation returns the caller's active link to the student ("" = not their child).
@@ -100,11 +103,14 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID string
 	if contractID, err = m.liveID(ctx, studentID); err != nil {
 		return out, "", relation, true, err
 	}
-	out.Contract = &contractOut{Version: done.Version, Draft: isDraft(done.Version), Hash: done.Hash, Title: done.Title, Sections: done.Sections}
+	out.Contract = m.signedOut(studentID, done)
 	out.StudentSignature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
+	out.SignedDocumentURL = m.signedLink(studentID, done)
 	if out.GuardianSignature, err = m.guardianSignature(ctx, contractID); err != nil {
 		return out, contractID, relation, true, err
 	}
+	// Whether the co-signature is needed goes by the child's age when they signed.
+	out.GuardianRequired = minor(s.party.BirthDate, done.SignedAt)
 	out.Status = "ready"
 	if out.GuardianSignature != nil {
 		out.Status = "signed"
@@ -148,8 +154,8 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	case "signed":
 		return httpx.NewError(http.StatusConflict, "already_signed", "This contract is already co-signed.")
 	}
-	// Contract §8 asks for a parent's signature only while the child is under 18 (follow-up to PR 68: the app
-	// hides the button for an adult child, and the server now refuses the request too).
+	// Contract §8 asks for a parent's signature only when the child was under 18 when they signed (follow-up to
+	// PR 68: the app hides the button for an adult child, and the server refuses the request too).
 	if !out.GuardianRequired {
 		return httpx.NewError(http.StatusUnprocessableEntity, "guardian_not_required", "Your child is 18 or over, so the contract doesn't need your signature.")
 	}
@@ -160,13 +166,22 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	var signedAt time.Time
 	// The insert re-checks that the copy is still live, locking it so a void can't land in between: staff may
 	// void it after guardianState read it, and a co-signature belongs on the copy the child signs next.
-	err = m.d.DB.QueryRow(r.Context(), `insert into app.guardian_contract_signatures
-		(contract_id, guardian_id, relation, signer_name, signature_svg, body_sha256, ip, user_agent)
-		select c.id, $2, $3, $4, $5, $6, $7, $8 from app.student_contracts c
-		where c.id = $1 and c.voided_at is null for share
-		returning id, signed_at`,
-		contractID, p.AccountID, relation, in.SignerName, in.svg(), out.Contract.Hash, r.RemoteAddr, r.UserAgent()).
-		Scan(&id, &signedAt)
+	err = pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `insert into app.guardian_contract_signatures
+			(contract_id, guardian_id, relation, signer_name, signature_svg, body_sha256, ip, user_agent)
+			select c.id, $2, $3, $4, $5, $6, $7, $8 from app.student_contracts c
+			where c.id = $1 and c.voided_at is null for share
+			returning id, signed_at`,
+			contractID, p.AccountID, relation, in.SignerName, in.svg(), out.Contract.Hash, httpx.IP(r), r.UserAgent()).
+			Scan(&id, &signedAt); err != nil {
+			return err
+		}
+		if err := audit.Log(r.Context(), tx, p.AccountID, "contract.guardian_sign", id, map[string]any{"contract": contractID, "hash": out.Contract.Hash}); err != nil {
+			return err
+		}
+		// The signed copy is built again with the guardian's signature; until then it is the student's alone.
+		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: contractID})
+	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return httpx.NewError(http.StatusConflict, "already_signed", "This contract is already co-signed.")
@@ -177,7 +192,6 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	_ = audit.Log(r.Context(), m.d.DB, p.AccountID, "contract.guardian_sign", id, map[string]any{"contract": contractID, "hash": out.Contract.Hash})
 	out.Status = "signed"
 	out.GuardianSignature = &guardianSignatureOut{SignerName: in.SignerName, Relation: relation, SignedAt: signedAt}
 	return httpx.OK(w, out)

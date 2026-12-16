@@ -8,7 +8,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 )
 
-// listItems reads up to max items of one type (first page, then the rest in batches): worker/bitrix/client.ts listItems.
+// listItems reads up to max items of one type (first page, then the rest in batches).
 func (m *Module) listItems(ctx context.Context, et int, filter map[string]any, sel []string, order map[string]string, max int) ([]item, error) {
 	if max <= 0 {
 		max = 500

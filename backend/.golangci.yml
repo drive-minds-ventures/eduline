@@ -1,0 +1,65 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose     # every http.Response body closed
+    - errorlint     # errors.Is/As, not == or type switches, on wrapped errors
+    - forbidigo     # the rules below
+    - gosec
+    - misspell
+    - nilerr        # `if err != nil { return nil }`
+    - rowserrcheck  # rows.Err() checked after a loop
+    - sqlclosecheck # rows/statements closed
+    - unconvert
+    - wastedassign
+  settings:
+    staticcheck:
+      checks: ["all", "-ST1000", "-ST1003", "-ST1016", "-ST1020", "-ST1021", "-ST1022", "-QF1001"]
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^middleware\.RealIP$
+          pkg: ^github\.com/go-chi/chi/v5/middleware$
+          msg: "trusts X-Real-IP / True-Client-IP from anyone. httpx.ClientIP is already in the router; read httpx.IP(r)."
+        - pattern: ^http\.Request\.RemoteAddr$
+          pkg: ^net/http$
+          msg: "use httpx.IP(r): the client's address without a port, worked out behind Caddy."
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: "use slog (cmd/ and internal/devseed may print)."
+    gosec:
+      excludes:
+        - G104 # unhandled errors: errcheck does this
+        - G115 # integer conversions: too noisy for ids and counts
+        - G124 # cookie flags: Secure is set at runtime (off only in dev/test), which gosec can't see
+        - G202 # SQL string concatenation: we build where-clauses from fixed fragments; args are always $n
+        - G201
+        - G304 # file paths from variables: config and embedded files
+        - G404 # math/rand: used for jitter and demo data, never secrets (crypto/rand is used for tokens)
+    errcheck:
+      exclude-functions:
+        - (net/http.ResponseWriter).Write
+        - (github.com/jackc/pgx/v5.Tx).Rollback # deferred after Commit: returns ErrTxClosed by design
+  exclusions:
+    presets: [std-error-handling]
+    rules:
+      - path: _test\.go
+        linters: [gosec, forbidigo, bodyclose, errcheck]
+      - path: ^(cmd/|internal/devseed/)
+        linters: [forbidigo]
+        text: fmt\.Print
+      - path: internal/platform/httpx/clientip\.go
+        linters: [forbidigo]
+      # The demo portal answers with Bitrix24's own error texts ("Not found").
+      - path: internal/bitrix/demo/
+        linters: [staticcheck]
+        text: ST1005
+
+formatters:
+  enable: [gofmt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [github.com/drive-minds-ventures/eduline]

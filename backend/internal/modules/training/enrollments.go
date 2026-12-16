@@ -69,6 +69,7 @@ func validEnrollmentTransition(from, to string) bool {
 		return false
 	}
 }
+
 /* ───────────── Admin: Class Enrollments & Exam Grading ───────────── */
 
 func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Request) error {
@@ -532,6 +533,7 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 		"status":              outStatus,
 	})
 }
+
 /* ───────────── Admin: Student Picker, Direct Enroll, Transfer & Bulk Pacing ───────────── */
 
 func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Request) error {
@@ -982,15 +984,15 @@ func (m *Module) adminTransferEnrollment(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := audit.Log(r.Context(), tx, p.AccountID, "training.enrollment.transfer", "training:enrollment:"+targetClassID+":"+studentID, map[string]any{
-		"sourceClassId":       sourceClassID,
-		"targetClassId":       targetClassID,
-		"courseId":            dst.courseID,
-		"studentId":           studentID,
-		"status":              out.Status,
-		"sourceStepId":        srcStepID,
-		"mappedStepId":        mappedStepID,
-		"sourceVersion":       src.curriculumVersion,
-		"targetVersion":       dst.curriculumVersion,
+		"sourceClassId": sourceClassID,
+		"targetClassId": targetClassID,
+		"courseId":      dst.courseID,
+		"studentId":     studentID,
+		"status":        out.Status,
+		"sourceStepId":  srcStepID,
+		"mappedStepId":  mappedStepID,
+		"sourceVersion": src.curriculumVersion,
+		"targetVersion": dst.curriculumVersion,
 	}); err != nil {
 		return err
 	}

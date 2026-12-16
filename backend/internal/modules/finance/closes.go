@@ -10,6 +10,7 @@ package finance
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -73,7 +74,7 @@ func (m *Module) listCloses(w http.ResponseWriter, r *http.Request) error {
 		var month *time.Time
 		if err := m.d.DB.QueryRow(r.Context(), `
 			select month, closed_at, closed_by::text from app.fin_month_closes where branch = $1 order by month desc limit 1`, b).
-			Scan(&month, &c.ClosedAt, &c.ClosedBy); err != nil && err != pgx.ErrNoRows {
+			Scan(&month, &c.ClosedAt, &c.ClosedBy); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		current := monthOf(m.now(), b)

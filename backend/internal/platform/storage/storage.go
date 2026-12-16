@@ -22,6 +22,9 @@ type Store interface {
 	Put(ctx context.Context, key string, content io.Reader, size int64, contentType string) error
 	PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error)
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
+	// Get reads a whole object, up to max bytes (more is an error). For files the API builds from, not for
+	// streaming to clients: those get a presigned URL.
+	Get(ctx context.Context, key string, max int64) ([]byte, error)
 	Delete(ctx context.Context, key string) error
 	// Size of a stored object; an error if it doesn't exist (e.g. an upload that never finished).
 	Size(ctx context.Context, key string) (int64, error)
@@ -117,6 +120,26 @@ func (s *s3Store) PresignGet(ctx context.Context, key string, ttl time.Duration)
 	return u.String(), nil
 }
 
+func (s *s3Store) Get(ctx context.Context, key string, max int64) ([]byte, error) {
+	obj, err := s.c.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer obj.Close()
+	return readMax(obj, max)
+}
+
+func readMax(r io.Reader, max int64) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("storage: object over %d bytes", max)
+	}
+	return b, nil
+}
+
 func (s *s3Store) Delete(ctx context.Context, key string) error {
 	return s.c.RemoveObject(ctx, s.bucket, key, minio.RemoveObjectOptions{})
 }
@@ -140,9 +163,19 @@ func (disabled) PresignPut(context.Context, string, time.Duration) (string, erro
 func (disabled) PresignGet(context.Context, string, time.Duration) (string, error) {
 	return "", fmt.Errorf("storage not configured (S3_ENDPOINT)")
 }
+func (disabled) Get(context.Context, string, int64) ([]byte, error) {
+	return nil, fmt.Errorf("storage not configured (S3_ENDPOINT)")
+}
 func (disabled) Delete(context.Context, string) error { return nil }
 func (disabled) Size(context.Context, string) (int64, error) {
 	return 0, fmt.Errorf("storage not configured (S3_ENDPOINT)")
+}
+
+// Configured: false while S3_ENDPOINT is empty (every call fails). Background work that only stores files skips
+// itself then, instead of failing and retrying.
+func Configured(s Store) bool {
+	_, off := s.(disabled)
+	return !off
 }
 
 // Key builds an object key scoped to an owner: "<scope>/<ownerID>/<uuid>.<ext>".

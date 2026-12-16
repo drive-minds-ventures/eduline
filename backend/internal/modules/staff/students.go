@@ -40,16 +40,24 @@ type AppStudent struct {
 	BitrixError      *string    `json:"bitrixError"`
 	BitrixLinkedAt   *time.Time `json:"bitrixLinkedAt"`
 	ContractSignedAt *time.Time `json:"contractSignedAt"`
-	CreatedAt        time.Time  `json:"createdAt"`
-	IsMinor          bool       `json:"isMinor"`
-	LastSeenAt       *time.Time `json:"lastSeenAt"`
-	Devices          int        `json:"devices"`
+	// AppContract: the contract signed in the app (modules/contracts), null until then · pending_guardian: signed
+	// by a student under 18, waiting for a parent's co-signature · signed.
+	AppContract *string    `json:"appContract"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	IsMinor     bool       `json:"isMinor"`
+	LastSeenAt  *time.Time `json:"lastSeenAt"`
+	Devices     int        `json:"devices"`
 }
 
 const studentCols = `
 	s.account_id::text, a.email, a.phone, s.first_name, s.last_name, to_char(s.birth_date, 'YYYY-MM-DD'),
 	s.group_id, s.package_id::text, s.apply_from, s.degree, s.bitrix_status, s.bitrix_contact_id, s.bitrix_deal_id,
-	s.bitrix_error, s.bitrix_linked_at, s.contract_signed_at, s.created_at,
+	s.bitrix_error, s.bitrix_linked_at, s.contract_signed_at,
+	(select case when g.id is null and s.birth_date + interval '18 years' > (c.signed_at at time zone 'UTC')
+		then 'pending_guardian' else 'signed' end
+	 from app.student_contracts c left join app.guardian_contract_signatures g on g.contract_id = c.id
+	 where c.student_id = s.account_id and c.voided_at is null),
+	s.created_at,
 	coalesce(s.birth_date > current_date - interval '18 years', false),
 	(select max(d.updated_at) from app.devices d where d.account_id = s.account_id),
 	(select count(*) from app.devices d where d.account_id = s.account_id)::int
@@ -61,7 +69,7 @@ func scanStudent(row scanner) (AppStudent, error) {
 	var s AppStudent
 	err := row.Scan(&s.ID, &s.Email, &s.Phone, &s.FirstName, &s.LastName, &s.BirthDate, &s.Group, &s.PackageID,
 		&s.ApplyFrom, &s.Degree, &s.BitrixStatus, &s.BitrixContactID, &s.BitrixDealID, &s.BitrixError,
-		&s.BitrixLinkedAt, &s.ContractSignedAt, &s.CreatedAt, &s.IsMinor, &s.LastSeenAt, &s.Devices)
+		&s.BitrixLinkedAt, &s.ContractSignedAt, &s.AppContract, &s.CreatedAt, &s.IsMinor, &s.LastSeenAt, &s.Devices)
 	return s, err
 }
 

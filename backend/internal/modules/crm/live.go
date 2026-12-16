@@ -1,7 +1,7 @@
 package crm
 
-// The live portal: the export snapshot refreshed with Bitrix24's own stage names and field options
-// (worker/portalLive.ts). Kept in memory for 10 minutes (1 minute when the refresh failed);
+// The live portal: the export snapshot refreshed with Bitrix24's own stage names and field options.
+// Kept in memory for 10 minutes (1 minute when the refresh failed);
 // Admin → Health can force a refresh.
 
 import (
@@ -41,7 +41,7 @@ func (f *flexInt) UnmarshalJSON(b []byte) error {
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil {
-		return nil // not a number: treat as unset
+		return nil //nolint:nilerr // not a number: treat as unset
 	}
 	*f = flexInt(n)
 	return nil

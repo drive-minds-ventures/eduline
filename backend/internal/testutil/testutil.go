@@ -38,11 +38,12 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/server"
 )
 
-const jwtSecret = "test-only-jwt-secret-0123456789abcdef"
+const jwtSecret = "test-only-jwt-secret-0123456789abcdef" //nolint:gosec // G101: tests only
 
 // Env is one running API on a real database.
 type Env struct {
 	App      *server.App
+	Deps     *deps.Deps // what the API was built with, for code that takes deps directly (seeds, jobs)
 	Pool     *pgxpool.Pool
 	Verifier *auth.Verifier
 	Router   http.Handler
@@ -96,7 +97,7 @@ func Open(t *testing.T, opts ...Option) *Env {
 		Mail:    mail.New("log", "test@eduline.mn"),
 	}
 	app := server.New(d, v)
-	return &Env{App: app, Pool: pool, Verifier: v, Router: app.Router}
+	return &Env{App: app, Deps: d, Pool: pool, Verifier: v, Router: app.Router}
 }
 
 // WithBitrixDemo builds the API on the made-up demo portal (internal/bitrix/demo), fresh for this test.

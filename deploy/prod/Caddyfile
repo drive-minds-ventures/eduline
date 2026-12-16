@@ -9,6 +9,16 @@
 	email {$ACME_EMAIL}
 }
 
+# The API works out the client's address from X-Forwarded-For only (backend/internal/platform/httpx/clientip.go);
+# Caddy replaces that header with the real one. Drop the other client-IP headers so nothing behind us can be
+# fooled by them.
+(api) {
+	reverse_proxy backend:8080 {
+		header_up -X-Real-IP
+		header_up -True-Client-IP
+	}
+}
+
 (common) {
 	encode zstd gzip
 	header {
@@ -27,7 +37,7 @@
 		not path /admin/v1/*
 	}
 	redir @dashboard https://{$STAFF_DOMAIN}{uri} 308
-	reverse_proxy backend:8080
+	import api
 }
 
 {$STAFF_DOMAIN} {
@@ -46,7 +56,7 @@
 	@notInstall not path /bitrix/install
 	header @notInstall X-Frame-Options DENY
 	redir / /admin/ 308
-	reverse_proxy backend:8080
+	import api
 }
 
 {$STUDENT_DOMAIN} {

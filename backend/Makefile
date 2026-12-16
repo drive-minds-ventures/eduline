@@ -4,7 +4,7 @@ include .env
 export
 endif
 
-.PHONY: up down run migrate seed seed-training staff migration routes token test test-docker lint build
+.PHONY: up down run migrate seed seed-training staff migration routes token test test-docker lint fmt build
 
 up:            ## Postgres from the root compose.yaml (for `make run` on the host)
 	docker compose -f ../compose.yaml up -d db
@@ -30,7 +30,10 @@ token:         ## make token id=<uuid> email=<email>
 	go run ./cmd/eduline devtoken $(id) $(email)
 test:
 	go test ./...
-lint:
+lint:          ## go vet + golangci-lint (.golangci.yml); fmt fixes formatting
 	go vet ./...
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
+fmt:
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 fmt ./...
 build:
 	CGO_ENABLED=0 go build -o bin/eduline ./cmd/eduline

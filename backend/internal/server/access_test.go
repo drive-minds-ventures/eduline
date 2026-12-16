@@ -43,6 +43,9 @@ var publicRoutes = map[string]bool{
 	"POST /v1/auth/password/forgot": true,
 	"POST /v1/auth/password/reset":  true,
 	"GET /v1/groups":                true, // shown on the sign-up screen
+	// The contract PDF opens in the in-app browser, which can't send a token: the link itself is signed, names one
+	// student and one PDF, and expires in an hour (contracts/doclink.go).
+	"GET /v1/contract/document/{token}": true,
 	// Staff dashboard sign-in (authn/staffweb.go): the way in, so no token yet. refresh and logout use the
 	// httpOnly refresh cookie plus the X-Requested-With CSRF header instead of a bearer token.
 	"GET /v1/auth/staff/methods":         true, // which sign-in buttons to show; two booleans, no data

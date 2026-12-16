@@ -31,9 +31,6 @@ type Chat interface {
 	RecordSocket(w http.ResponseWriter, r *http.Request, conv, sender string, authorize func(context.Context) error)
 }
 
-// SetChat connects the app chat. Without it the App tab shows the chat as read-only and empty.
-func (m *Module) SetChat(c Chat) { m.chat = c }
-
 const maxChatBody = 4000
 
 var errNotInApp = httpx.NewError(http.StatusConflict, "not_in_app", "This student doesn’t use the app yet.")

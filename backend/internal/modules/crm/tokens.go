@@ -3,7 +3,7 @@ package crm
 // Changes "as the person": staff who signed in with Bitrix24 have their OAuth tokens sealed in
 // app.crm_bitrix_tokens (authn saves them). A change made with their token shows their name in Bitrix24's
 // history and follows their own Bitrix24 permissions; without one it goes through the webhook and the
-// dashboard adds "<name> via dashboard" to the timeline (worker/bitrix/oauth.ts).
+// dashboard adds "<name> via dashboard" to the timeline.
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 
 // KindTokenKeepAlive refreshes tokens nobody used for 3 weeks, so they don't expire while someone is on
 // holiday (Bitrix24 refresh tokens last about 4 weeks). It runs daily and schedules its next run.
-const KindTokenKeepAlive = "crm.tokens.keepalive"
+const KindTokenKeepAlive = "crm.tokens.keepalive" //nolint:gosec // G101: a job kind, not a credential
 
 // userToken is a valid access token for this person, refreshed if needed; "" when they haven't connected
 // Bitrix24 (or sign-in with Bitrix24 isn't set up).

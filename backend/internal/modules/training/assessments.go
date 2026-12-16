@@ -19,6 +19,7 @@ var assessmentAuditAction = map[string]string{
 	"completed": "training.assessment.complete",
 	"cancelled": "training.assessment.cancel",
 }
+
 /* ───────────── Admin: Placement Assessments ───────────── */
 
 func (m *Module) adminListAssessments(w http.ResponseWriter, r *http.Request) error {
