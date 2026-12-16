@@ -58,12 +58,15 @@ screen lists). Only students: no staff, posts or training data. They are never l
 
 ```bash
 cd ~/eduline
+git pull --ff-only origin main
 deploy/prod/deploy.sh              # origin/main
 deploy/prod/deploy.sh v1.2.0       # a tag or commit
+deploy/prod/deploy.sh HEAD backend # only the API and the staff dashboard it serves
 ```
 
 It backs up the database, checks out the ref, then rebuilds and restarts what changed and waits until all is healthy.
-The API runs new migrations on start. A failed build leaves the old containers running. `.git/eduline-deploys`
+Use the backend-only form when the release does not change other services. The API runs new migrations on start.
+A failed build leaves the old containers running. `.git/eduline-deploys`
 lists what was deployed when.
 
 ## Server telemetry
