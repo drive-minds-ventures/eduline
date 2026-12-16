@@ -23,9 +23,16 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
-type Module struct{ d *deps.Deps }
+type Module struct {
+	d                  *deps.Deps
+	countClientFailure func(operation, platform string)
+}
 
 func New(d *deps.Deps) *Module { return &Module{d: d} }
+
+func (m *Module) ObserveClientFailures(count func(operation, platform string)) {
+	m.countClientFailure = count
+}
 
 // Routes are mounted under /v1 for any verified token (also mid sign-up, before a profile exists).
 func (m *Module) Routes(r chi.Router) {
@@ -34,6 +41,7 @@ func (m *Module) Routes(r chi.Router) {
 	r.Post("/me/bitrix-link", httpx.H(m.postBitrixLink))
 	r.Get("/me/consents", httpx.H(m.getConsents))
 	r.Post("/me/consents", httpx.H(m.postConsent))
+	r.Post("/me/diagnostics", httpx.H(m.postDiagnostics))
 	r.Delete("/me", httpx.H(m.deleteMe))
 }
 
@@ -215,6 +223,19 @@ func (m *Module) postBitrixLink(w http.ResponseWriter, r *http.Request) error {
 
 /* ───────────── Consent ───────────── */
 
+const diagnosticsConsent = "diagnostics"
+
+func (m *Module) permitsDiagnostics(ctx context.Context, p auth.Principal) (bool, error) {
+	if p.Kind == auth.KindGuardian {
+		return true, nil
+	}
+	if p.Kind != auth.KindStudent {
+		return false, nil
+	}
+	profile, err := m.load(ctx, p.AccountID)
+	return err == nil && profile.BirthDate != nil && !profile.IsMinor, err
+}
+
 func (m *Module) getConsents(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	rows, err := m.d.DB.Query(r.Context(), `
@@ -238,6 +259,18 @@ func (m *Module) getConsents(w http.ResponseWriter, r *http.Request) error {
 		}
 		out = append(out, c)
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range out {
+		if out[i].Kind == diagnosticsConsent && out[i].Granted {
+			allowed, err := m.permitsDiagnostics(r.Context(), p)
+			if err != nil {
+				return err
+			}
+			out[i].Granted = allowed
+		}
+	}
 	return httpx.OK(w, out)
 }
 
@@ -256,6 +289,15 @@ func (m *Module) postConsent(w http.ResponseWriter, r *http.Request) error {
 	}
 	if in.Kind == "" || in.Version == "" {
 		return httpx.BadRequest("kind and version are required")
+	}
+	if in.Kind == diagnosticsConsent && in.Granted {
+		allowed, err := m.permitsDiagnostics(r.Context(), p)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return httpx.ErrForbidden
+		}
 	}
 	// Append-only: the history is the record.
 	_, err := m.d.DB.Exec(r.Context(), `insert into app.consents (account_id, kind, version, granted) values ($1, $2, $3, $4)`,

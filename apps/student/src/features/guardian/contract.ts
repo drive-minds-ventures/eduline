@@ -1,5 +1,6 @@
 import type { ContractSignInput, GuardianContractState } from '@eduline/api';
 
+import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/state/session';
 import { useGet } from '@/lib/useGet';
@@ -22,12 +23,14 @@ export type CoSignResult = { ok: true; data: GuardianContractState } | { ok: fal
 
 /** POST …/contract/sign with the version and hash of the copy the parent just read. */
 export async function coSignContract(studentId: string, input: ContractSignInput): Promise<CoSignResult> {
+  const reportFailure = criticalFailure('guardian_contract_sign');
   try {
     const data = await api<GuardianContractState>(`${path(studentId)}/sign`, { method: 'POST', body: input });
     const kids = useSession.getState().guardian?.children;
     if (kids) void useGuardianTodo.getState().load(kids);
     return { ok: true, data };
   } catch (e) {
+    reportFailure(e);
     if (e instanceof ApiError) {
       if (e.code === 'contract_changed') return { ok: false, reload: true, message: 'Гэрээ шинэчлэгдсэн байна. Дахин уншаад гарын үсгээ зурна уу.' };
       if (e.code === 'already_signed') return { ok: false, reload: true, message: 'Энэ гэрээнд аль хэдийн гарын үсэг зурсан байна.' };

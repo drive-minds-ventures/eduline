@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -37,6 +38,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/mail"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/push"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
 	"github.com/drive-minds-ventures/eduline/backend/internal/server"
 )
 
@@ -59,6 +61,14 @@ func run(args []string) error {
 	}
 	if cfg.Env == "dev" {
 		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
+	}
+	if cmd == "serve" || cmd == "worker" {
+		flushErrors, err := telemetry.InitErrors(cfg.SentryDSN, cfg.Env)
+		if err != nil {
+			slog.Error("Sentry configuration is invalid; error reporting is disabled")
+		} else {
+			defer flushErrors()
+		}
 	}
 
 	switch cmd {
@@ -197,6 +207,23 @@ func newVerifier(cfg config.Config) (*auth.Verifier, error) {
 }
 
 func serve(ctx context.Context, cfg config.Config, d *deps.Deps, app *server.App) error {
+	if app.Metrics != nil {
+		listener, err := net.Listen("tcp", cfg.MetricsAddr)
+		if err != nil {
+			return fmt.Errorf("listen for metrics: %w", err)
+		}
+		metrics := &http.Server{
+			Handler:           app.Metrics,
+			ReadHeaderTimeout: 5 * time.Second,
+			WriteTimeout:      5 * time.Second,
+		}
+		defer metrics.Close() //nolint:errcheck
+		go func() {
+			if err := metrics.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("metrics listener stopped", "err", err)
+			}
+		}()
+	}
 	go app.Chat.RunFanout(ctx)
 	srv := &http.Server{
 		Addr:              cfg.Addr,

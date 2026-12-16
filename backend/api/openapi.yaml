@@ -1802,6 +1802,28 @@ paths:
   /v1/me/consents:
     get: { summary: Latest consent per kind, tags: [accounts], responses: { '200': { description: ok } } }
     post: { summary: Record a consent decision (append-only), tags: [accounts], responses: { '201': { description: created } } }
+  /v1/me/diagnostics:
+    post:
+      summary: Count a critical client-side failure for an eligible account with diagnostics consent
+      tags: [accounts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operation, platform]
+              properties:
+                operation:
+                  type: string
+                  enum: [document_upload, contract_sign, guardian_contract_sign, chat_send, chat_attachment, push_registration, guardian_reload]
+                platform: { type: string, enum: [android, ios, web] }
+      responses:
+        '204': { description: Signal accepted }
+        '400': { description: Invalid signal }
+        '401': { description: Authentication required }
+        '403': { description: Diagnostics consent required }
   /v1/application-status:
     get:
       summary: Live deal stage from Bitrix24 (allowlisted fields only)

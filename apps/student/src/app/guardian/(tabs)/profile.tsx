@@ -4,6 +4,7 @@ import { View } from 'react-native';
 
 import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import { DeleteAccountRow } from '@/features/DeleteAccountRow';
+import { DiagnosticsPreference } from '@/features/diagnostics/DiagnosticsPreference';
 import { acceptGuardianInvite, guardianErrorText, relationLabel, validateInviteCode } from '@/features/guardian/api';
 import { childName } from '@/features/guardian/components';
 import { useSession } from '@/state/session';
@@ -140,6 +141,7 @@ export default function GuardianProfileScreen() {
         </Card>
       </View>
 
+      <DiagnosticsPreference />
       <Card padding={0}>
         <ListRow icon={LogOut} title="Гарах" destructive chevron={false} onPress={signOut} />
         <DeleteAccountRow />

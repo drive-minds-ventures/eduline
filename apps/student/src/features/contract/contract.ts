@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import type { ContractSignInput, ContractState } from '@eduline/api';
 
 import type { User } from '@/data/types';
+import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { api, ApiError } from '@/lib/api';
 
 export type { ContractState };
@@ -72,11 +73,13 @@ export type SignResult = { ok: true } | { ok: false; message: string };
 
 /** POST /v1/contract/sign. On success the store holds the signed state. */
 export async function signContract(input: ContractSignInput): Promise<SignResult> {
+  const reportFailure = criticalFailure('contract_sign');
   try {
     const data = await api<ContractState>('/v1/contract/sign', { method: 'POST', body: input });
     useContract.setState({ data });
     return { ok: true };
   } catch (e) {
+    reportFailure(e);
     if (e instanceof ApiError) {
       const code = e.code;
       if (code === 'contract_changed') {

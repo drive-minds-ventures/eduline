@@ -854,6 +854,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Count a critical client-side failure for an eligible account with diagnostics consent */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        operation: "document_upload" | "contract_sign" | "guardian_contract_sign" | "chat_send" | "chat_attachment" | "push_registration" | "guardian_reload";
+                        /** @enum {string} */
+                        platform: "android" | "ios" | "web";
+                    };
+                };
+            };
+            responses: {
+                /** @description Signal accepted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid signal */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Authentication required */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Diagnostics consent required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/application-status": {
         parameters: {
             query?: never;

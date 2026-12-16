@@ -10,8 +10,9 @@ import (
 )
 
 type Config struct {
-	Env  string // dev | staging | prod
-	Addr string // ":8080"
+	Env         string // dev | staging | prod
+	Addr        string // ":8080"
+	MetricsAddr string // separate listener; empty disables Prometheus
 
 	DatabaseURL string
 
@@ -60,6 +61,7 @@ type Config struct {
 	PushDriver      string
 	ExpoPushToken   string
 	SentryDSN       string
+	AdminSentryDSN  string
 	MailDriver      string // "log" until an e-mail provider is chosen
 	MailFrom        string
 	CORSOrigins     []string
@@ -73,6 +75,7 @@ func Load() (Config, error) {
 	c := Config{
 		Env:                 get("APP_ENV", "dev"),
 		Addr:                get("ADDR", ":8080"),
+		MetricsAddr:         os.Getenv("METRICS_ADDR"),
 		DatabaseURL:         os.Getenv("DATABASE_URL"),
 		JWTSecret:           os.Getenv("AUTH_JWT_SECRET"),
 		JWTIssuer:           get("AUTH_JWT_ISSUER", "eduline"),
@@ -103,6 +106,7 @@ func Load() (Config, error) {
 		PushDriver:          get("PUSH_DRIVER", "log"),
 		ExpoPushToken:       os.Getenv("EXPO_ACCESS_TOKEN"),
 		SentryDSN:           os.Getenv("SENTRY_DSN"),
+		AdminSentryDSN:      os.Getenv("ADMIN_SENTRY_DSN"),
 		CORSOrigins:         split(get("CORS_ORIGINS", "*")),
 		WorkerInline:        get("WORKER_INLINE", "true") == "true",
 		MigrateOnStart:      get("MIGRATE_ON_START", "false") == "true",

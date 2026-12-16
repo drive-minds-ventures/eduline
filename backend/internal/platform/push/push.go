@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
 )
 
 type Message struct {
@@ -93,6 +95,9 @@ func (e *expo) Send(ctx context.Context, tokens []string, m Message) ([]Result, 
 		}
 		res, err := e.http.Do(req)
 		if err != nil {
+			if ctx.Err() == nil {
+				telemetry.CaptureError(ctx, "Expo push request failed", "expo_push")
+			}
 			return out, err
 		}
 		var parsed struct {
@@ -108,6 +113,7 @@ func (e *expo) Send(ctx context.Context, tokens []string, m Message) ([]Result, 
 		err = json.NewDecoder(res.Body).Decode(&parsed)
 		res.Body.Close()
 		if err != nil || res.StatusCode >= 300 {
+			telemetry.CaptureError(ctx, "Expo push response failed", "expo_push")
 			return out, fmt.Errorf("expo push: status %d: %w", res.StatusCode, err)
 		}
 		for i, t := range batch {

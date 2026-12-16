@@ -1,0 +1,586 @@
+{
+  "uid": "eduline-ops",
+  "title": "Eduline operations",
+  "description": "API, host and database health from Prometheus.",
+  "schemaVersion": 40,
+  "version": 3,
+  "tags": [
+    "eduline"
+  ],
+  "editable": false,
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Scrape targets",
+      "description": "Prometheus scrape success. 1 means reachable, 0 means the exporter did not respond. Missing data can mean the collector or cloud export is offline.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Waiting for metrics",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"eduline\"}",
+          "legendFormat": "Eduline API",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "up{job=\"host\"}",
+          "legendFormat": "Server host",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "API dependencies",
+      "description": "1 means the API can ping Postgres or the chat listener is connected. A drop can explain API failures or missing live chat updates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Waiting for metrics",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value",
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "eduline_database_up{job=\"eduline\"}",
+          "legendFormat": "Postgres",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "eduline_chat_fanout_up{job=\"eduline\"}",
+          "legendFormat": "Live chat",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Alerts",
+      "description": "Number of currently firing Prometheus rules. Open the rule details before acting. A zero is only meaningful while metrics are arriving.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Waiting for metrics",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(ALERTS{alertstate=\"firing\"}) or (0 * max(up{job=\"eduline\"}))",
+          "legendFormat": "Firing",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "API traffic and server errors",
+      "description": "Total requests and HTTP 5xx per second, excluding 501 from errors. Compare failures to traffic to distinguish a busy period from a fault.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Errors / second"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(eduline_http_request_duration_seconds_count{job=\"eduline\"}[$__rate_interval]))",
+          "legendFormat": "All requests / second",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(eduline_http_request_duration_seconds_count{job=\"eduline\",status=~\"5..\",status!=\"501\"}[$__rate_interval])) or (0 * sum(rate(eduline_http_request_duration_seconds_count{job=\"eduline\"}[$__rate_interval])))",
+          "legendFormat": "Errors / second",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "API response time (slowest 5%)",
+      "description": "Estimated 95th percentile API request time. It highlights slow requests masked by averages. Upgraded WebSockets are excluded.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No data",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(eduline_http_request_duration_seconds_bucket{job=\"eduline\"}[$__rate_interval])))",
+          "legendFormat": "95th percentile",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Database connection pool",
+      "description": "Checked-out connections versus configured capacity. Sustained proximity to the limit can delay work waiting for a connection.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "eduline_database_pool_acquired_connections{job=\"eduline\"}",
+          "legendFormat": "Connections in use",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "eduline_database_pool_max_connections{job=\"eduline\"}",
+          "legendFormat": "Pool limit",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Host CPU load",
+      "description": "Host load averages over 1, 5 and 15 minutes. Sustained load near or above the CPU core count merits investigation.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "node_load1{job=\"host\"}",
+          "legendFormat": "1 min",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "node_load5{job=\"host\"}",
+          "legendFormat": "5 min",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "node_load15{job=\"host\"}",
+          "legendFormat": "15 min",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Host available memory",
+      "description": "Linux memory available to new work. The Mac preview shows free memory as a fallback. Declining headroom can precede swapping or process kills.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "No data",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "node_memory_MemAvailable_bytes{job=\"host\"} or on(instance, job) node_memory_free_bytes{job=\"host\"}",
+          "legendFormat": "Linux available / Mac free",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Free disk space (root filesystem)",
+      "description": "Fraction of the root filesystem available. Low space can interrupt database writes, backups and container builds.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 20
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No data",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "red"
+              },
+              {
+                "value": 0.15,
+                "color": "green"
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "node_filesystem_avail_bytes{job=\"host\",mountpoint=\"/\"} / node_filesystem_size_bytes{job=\"host\",mountpoint=\"/\"}",
+          "legendFormat": "Available",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Metrics export queue and failures",
+      "description": "Pending samples and failed samples per second for Grafana Cloud. Rising pending samples can indicate slow or blocked delivery. Check the local Prometheus instance if the cloud view stops updating.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Failed samples / second"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(prometheus_remote_storage_samples_pending{job=\"prometheus\",remote_name=\"grafana_cloud\"})",
+          "legendFormat": "Pending samples",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "expr": "sum(rate(prometheus_remote_storage_samples_failed_total{job=\"prometheus\",remote_name=\"grafana_cloud\"}[$__rate_interval]))",
+          "legendFormat": "Failed samples / second",
+          "range": true,
+          "instant": false
+        }
+      ]
+    }
+  ]
+}

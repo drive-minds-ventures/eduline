@@ -3,6 +3,7 @@
 
 # docker compose settings for your own computer (S3_PUBLIC_ENDPOINT…)
 /.env
+/.telemetry/
 
 # dependencies (any package)
 node_modules/

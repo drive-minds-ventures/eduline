@@ -9,6 +9,7 @@ COPY apps/admin/package.json apps/admin/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY packages/api /app/packages/api
 COPY apps/admin ./
+ARG VITE_SENTRY_DSN
 RUN npm run build
 
 FROM golang:1.27-alpine AS build

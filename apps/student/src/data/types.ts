@@ -15,6 +15,7 @@ export type User = {
   lastName?: string;
   /** "2006.04.12" — prefilled into step 3 when known. */
   birthDate?: string;
+  diagnosticsEligible?: boolean;
   phone: string;
   group: Group;
   applyFrom: ApplyFrom;

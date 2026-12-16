@@ -19,7 +19,7 @@ student.eduline.mn ──┤    (HTTPS, all four)    └──► the app's web 
 app.eduline.mn     ──┘                         └──► apps/landing-page (static, mounted)
 ```
 
-Only ports 22, 80 and 443 are open. The API and Postgres have no published ports.
+Only ports 22, 80 and 443 are open externally. Postgres and Prometheus publish only on host loopback.
 
 ## First time
 
@@ -31,8 +31,8 @@ Only ports 22, 80 and 443 are open. The API and Postgres have no published ports
    and `git -C ~/eduline config core.sshCommand 'ssh -i ~/.ssh/github_eduline'`.
 3. `cd ~/eduline && deploy/prod/setup.sh`: Docker, firewall, `.env` with generated secrets, nightly backups.
    Log out and in again (docker group).
-4. **Fill in `.env`:** `ACME_EMAIL`, Bitrix24 (`BITRIX_WEBHOOK_URL`, `BITRIX_APP_TOKEN`, `BITRIX_CLIENT_ID`/`SECRET`) and the
-   object storage (`S3_*`). `env.example` explains each one.
+4. **Fill in `.env`:** `ACME_EMAIL`, Bitrix24 (`BITRIX_WEBHOOK_URL`, `BITRIX_APP_TOKEN`, `BITRIX_CLIENT_ID`/`SECRET`)
+   and object storage (`S3_*`). `env.example` explains each one.
 5. **Bitrix24:**
    - The staff sign-in application: a server local application, "script only", scopes crm, user, task, lists.
      Handler path `https://staff.eduline.mn/v1/auth/staff/bitrix/callback`, initial installation path
@@ -65,6 +65,129 @@ deploy/prod/deploy.sh v1.2.0       # a tag or commit
 It backs up the database, checks out the ref, then rebuilds and restarts what changed and waits until all is healthy.
 The API runs new migrations on start. A failed build leaves the old containers running. `.git/eduline-deploys`
 lists what was deployed when.
+
+## Server telemetry
+
+The production Compose stack defines Prometheus and Node Exporter. Prometheus scrapes the API on the private
+Compose network and stores up to 15 days of samples, with a 1 GiB retention threshold for blocks. The active
+write-ahead log and head can temporarily take additional space. API metrics include HTTP duration and status
+by route template, Go runtime and process stats, database pool usage and connectivity, and chat fanout
+readiness. Host metrics cover CPU, load, memory and filesystems. Labels omit request URLs, identifiers,
+query strings, headers and payloads. Grafana Cloud hosts the dashboards and stores a selected set of metrics.
+The phone app and API send scrubbed exceptions separately through Sentry.
+
+### Grafana Cloud rollout
+
+1. In Grafana Cloud, open the stack's Prometheus metrics connection settings. Copy the remote-write URL and
+   metrics instance ID. Create a stack-scoped access policy token with `metrics:write`.
+2. From the production checkout for the release, generate the config with the URL and instance ID:
+
+   ```bash
+   bash deploy/prod/prepare-grafana-cloud.sh https://prometheus-REGION.grafana.net/api/prom/push METRICS_INSTANCE_ID
+   ```
+
+3. In the server's existing `.env`, set `COMPOSE_FILE=compose.prod.yaml:compose.telemetry-cloud.yaml` and set
+   `GRAFANA_CLOUD_METRICS_TOKEN`. The generated file contains only the endpoint and instance ID.
+4. Validate the Compose model and Prometheus config from that same checkout before restarting services:
+
+   ```bash
+   docker compose config --quiet
+   docker compose run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml
+   ```
+
+5. Deploy the approved release with `deploy/prod/deploy.sh <ref>`. Check `/readyz`, Prometheus targets and
+   `up{environment="production",job=~"eduline|host"}` in Grafana Cloud. Both API and host should be 1.
+   Open both dashboards and check that the newest sample is recent. Then verify the phone with a preview build
+   and confirm the Sentry alert destination before relying on alerts outside the dashboards.
+
+If forwarding fails, use the local Prometheus targets and logs. To pause cloud forwarding, restore
+`COMPOSE_FILE=compose.prod.yaml` and run `docker compose up -d --no-deps prometheus`. This restores the
+local configuration while keeping the stored metrics.
+
+### Dashboard metrics
+
+| Panel | What it measures | Why it matters |
+|---|---|---|
+| Scrape targets | `up` is 1 for a successful scrape and 0 for a failed scrape. Check the timestamp as well. | Shows whether the API or host measurements can be trusted. |
+| API dependencies | Postgres ping and chat fanout readiness. Each is 1 when ready. | Explains broad API failures or loss of live chat updates. |
+| Alerts | Number of firing Prometheus rules. | Shows active incidents. If data has stopped arriving, check local Prometheus directly. |
+| HTTP requests per second | Request volume and 5xx errors per second. Excludes 501 from the error series. | Helps distinguish traffic spikes from errors at ordinary traffic levels. |
+| API p95 response time | Approximate latency below which 95% of HTTP responses completed. | Shows slow requests that an average can hide. |
+| Database connection pool | Checked-out connections and the configured maximum. | A pool near its limit can make API requests wait. |
+| Host CPU load | 1-, 5- and 15-minute averages. | Sustained load near or above the CPU core count warrants investigation. |
+| Host available memory | Memory Linux can use for new work, with free memory in the Mac preview. | Shrinking headroom increases the risk of swapping or process kills. |
+| Host root disk available | Available fraction of the root filesystem. | Low space can interrupt Postgres writes, backups and container builds. |
+| Metrics export queue and failures | Pending samples and failed sends per second. | Growing queues indicate delayed delivery. Check local Prometheus if the cloud graph goes stale. |
+| Requests by workflow | Requests grouped into intake, applications, documents, contracts, payments and other areas. | Shows which student or staff workflows are active. |
+| Server errors by workflow | 5xx responses grouped by workflow, excluding 501. | Identifies the workflow affected by an API incident. |
+| p95 latency by workflow | Slow-end latency grouped by workflow. | Pinpoints slow operations even when they succeed. |
+| Background job attempts | Successful, retried and terminal attempts by job type. | Separates transient failures from work the queue gave up on. Attempts include retries. |
+| Client-side failures | Reported failures by operation and platform, from opted-in sessions. | Surfaces app-side issues such as failed uploads or chat sends. Use Sentry to inspect an individual report. |
+
+The production dashboards are defined in `deploy/prod/grafana/dashboards/`. Generate import files with
+`python3 deploy/prod/grafana/export-cloud.py <output-directory>`. In Grafana Cloud, import each file and
+select the stack's Prometheus data source. For local troubleshooting, forward the server's Prometheus port:
+
+```bash
+ssh -N -L 127.0.0.1:9090:127.0.0.1:9090 user@server
+```
+
+The [local Alerts page](http://127.0.0.1:9090/alerts) shows scrape failures, dependency failures, elevated HTTP 5xx,
+recurring critical client failures, metrics export failures and low disk space. Alert rules are evaluated on the
+Eduline server. External notifications and whole-host outage detection require a configured contact point or
+an external uptime check.
+
+### Sentry error reporting
+
+Create separate API, admin and student projects in the same Sentry organization. Set `SENTRY_DSN` and
+`ADMIN_SENTRY_DSN` on the host and redeploy with the usual Compose build. The admin DSN is public build
+configuration and its HTTPS origin is added to the dashboard's connection policy. Configure the project
+to discard IP addresses. The API sends recovered panics and selected service failures, with stack locations
+and fixed descriptions. The dashboard reports unhandled browser errors.
+
+For the student app, set `EXPO_PUBLIC_SENTRY_DSN`, `SENTRY_ORG` and `SENTRY_PROJECT` in each EAS environment
+that should report. Store `SENTRY_AUTH_TOKEN` as a sensitive EAS variable so the Expo plugin can upload
+source maps and debug files on EAS Build. For OTA releases, export the corresponding values in the release
+shell and publish from `apps/student` with:
+
+```bash
+npm run update:sentry -- --channel production --environment production --message "Release notes"
+```
+
+This runs EAS Update and uploads the generated maps from `dist`. A switch in the student and guardian
+profiles enables JavaScript error reports for the account's session. It is off by default and unavailable
+to minors and students whose age is unknown. A guardian's switch covers their own session. Native crash
+upload is disabled pending a verified native scrubber and consent lifecycle. Test with a new preview build
+and an update on that preview channel. Check symbolication and inspect the captured event before enabling
+production collection. Review the App Store privacy labels and Play Data Safety form before release.
+
+The **Client-side failures** panel shows aggregate counts from opted-in sessions by operation and platform.
+Caught client failures are also grouped in Sentry for document upload, contract signing and co-signing, chat
+send and attachments, push registration, and refreshing the guardian profile. The app sends fixed operation
+names and stack locations and limits repeated reports to one per operation per minute in the active session.
+Expected cancellations are omitted. API failures already appear in server telemetry. Counting a client
+failure does not refresh credentials, retry the user's action or queue reports offline. Cold-start events
+before consent loads and native crashes remain outside this reporting path.
+
+### Workflow coverage
+
+Grafana groups requests by a fixed set of workflow areas. Sentry uses the same area names for API and client
+errors, and adds a fixed component name for terminal job and provider failures. These signals show where
+the software is failing. They do not measure completion of a student's case or the delivery of an external
+message. Operators should use the application and its audit trail to investigate a specific case.
+
+| Reference-pack area | Signals available now | Coverage to add with the workflow |
+|---|---|---|
+| Intake, identity and guardians | Sign-in, account, package and guardian API errors, plus consented client diagnostics | Staff-only intake verification and sensitive-field access audit reports |
+| D4, D2 Mongolia and D2 Seoul | School and application-status API requests, CRM activity, document and contract errors | Case and application creation, intake rescheduling, independent application outcomes, visa, collateral and departure milestones |
+| Finance | Existing finance routes and server errors | Approved fee and refund rules, gateway reconciliation and duplicate-invoice detection |
+| Training | Existing course, enrollment and attendance API routes | Capacity, recurring payment and attendance business checks as the workflows are implemented |
+| Bitrix24 handover and messaging | Webhook and CRM requests, retry and terminal job counts, provider request failures | Per-transition ownership checks and detection of duplicate messages, documents, invoices and follow-on records |
+
+For the first D2 Mongolia intake rehearsal, verify assignment, checklist submission, document review, payment
+confirmation and the agreed departure milestone on demo records. Compare the audit trail before and after a
+retry or intake-date change. Workflow metrics cannot substitute for that check. Product funnels, EAS release
+health and host-outage alert delivery require their own instrumentation or destination.
 
 ## Day to day
 

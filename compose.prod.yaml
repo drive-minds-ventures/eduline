@@ -7,7 +7,7 @@
 # Files go to the object storage in S3_* (the API hands out signed links to it); nothing is stored here
 # except Postgres, which deploy/prod/backup.sh dumps every night.
 #
-# Only Caddy is reachable from outside (80, 443). The API and Postgres have no published ports: use
+# Only Caddy is reachable from outside (80, 443). Postgres and Prometheus bind to host loopback: use
 #   docker compose exec db psql -U eduline eduline
 #   docker compose logs -f backend
 # Deploys are by hand: deploy/prod/deploy.sh (deploy/prod/README.md). Put every variable below in ./.env
@@ -23,6 +23,8 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        VITE_SENTRY_DSN: ${ADMIN_SENTRY_DSN:-}
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -31,6 +33,7 @@ services:
     environment:
       APP_ENV: prod # refuses BITRIX_DEMO, turns off password sign-in for staff, demo seeding and dev tools
       ADDR: ":8080"
+      METRICS_ADDR: ":9091" # private Compose network; Caddy proxies only :8080
       # Only used for the Bitrix24 sign-in's return address: staff sign in on the dashboard's address, so the
       # session cookies are set there.
       PUBLIC_URL: https://${STAFF_DOMAIN:?set STAFF_DOMAIN in .env}
@@ -64,6 +67,7 @@ services:
       CHAT_SERVICE_EMAIL: ${CHAT_SERVICE_EMAIL:-}
       CHAT_RETENTION_DAYS: ${CHAT_RETENTION_DAYS:-0}
       SENTRY_DSN: ${SENTRY_DSN:-}
+      ADMIN_SENTRY_DSN: ${ADMIN_SENTRY_DSN:-}
       SEED_DEMO: "false"
       DEV_TOOLS_ENABLED: "false"
     healthcheck:
@@ -130,7 +134,42 @@ services:
       retries: 3
       start_period: 10s
 
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    cpus: 0.40
+    mem_limit: 384m
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    ports:
+      - "127.0.0.1:9090:9090" # access through SSH
+    volumes:
+      - ./deploy/prod/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prod/prometheus-rules.yml:/etc/prometheus/prometheus-rules.yml:ro
+      - prometheus_data:/prometheus
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    cpus: 0.10
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.filesystem
+      - --collector.loadavg
+      - --collector.meminfo
+    volumes:
+      - /:/host:ro,rslave
+
 volumes:
   postgres_data:
   caddy_data:
   caddy_config:
+  prometheus_data:
