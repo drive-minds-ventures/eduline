@@ -355,6 +355,34 @@ components:
         staffRole: { type: string, enum: [admin, consultant, editor, viewer] }
         isMinor: { type: boolean }
         demoJourneyStep: { type: [integer, 'null'], minimum: 2, maximum: 5, description: 'Test accounts from seed-demo start at this journey step; null for real students' }
+        formStartedAt: { type: [string, 'null'], format: date-time, description: 'When the student opened the step 3 form (GET /v1/me/form): they are on step 3' }
+        formSubmittedAt: { type: [string, 'null'], format: date-time, description: 'When they sent it to the consultant: step 3 is done' }
+    StudentFormSection:
+      type: object
+      required: [title, fields]
+      properties:
+        title: { type: string }
+        fields:
+          type: array
+          items: { type: object, required: [key, label], properties: { key: { type: string }, label: { type: string } } }
+    StudentForm:
+      type: object
+      description: The step 3 form ("Мэдээлэл"). The questions are the app's; sections is how the app showed them, so staff see each answer with its label.
+      required: [started, answers, sections, done, submittedAt, visaSubmittedAt, updatedAt]
+      properties:
+        started: { type: boolean, description: false until the first save }
+        answers:
+          type: object
+          description: question key → a string (text, one chip) or a list of strings (several chips)
+          additionalProperties:
+            oneOf:
+              - { type: string }
+              - { type: array, items: { type: string } }
+        sections: { type: array, items: { $ref: '#/components/schemas/StudentFormSection' } }
+        done: { type: array, items: { type: integer, minimum: 0, maximum: 3 }, description: the sections the student finished }
+        submittedAt: { type: [string, 'null'], format: date-time, description: sent to the consultant (step 3 done) }
+        visaSubmittedAt: { type: [string, 'null'], format: date-time, description: "higher-ed's step 4 part (sponsor, visa documents) sent" }
+        updatedAt: { type: [string, 'null'], format: date-time }
     ApplicationStatus:
       oneOf:
         - type: object
@@ -1794,6 +1822,34 @@ paths:
                 degree: { type: string, enum: [ba, ma, phd] }
       responses:
         '200': { description: Profile, content: { application/json: { schema: { $ref: '#/components/schemas/Profile' } } } }
+  /v1/me/form:
+    get:
+      summary: The student's step 3 form as saved (started false before the first save)
+      tags: [accounts]
+      responses:
+        '200': { description: Form, content: { application/json: { schema: { $ref: '#/components/schemas/StudentForm' } } } }
+    put:
+      summary: Save the step 3 form; the first save starts step 3 (and opens the document box)
+      description: >-
+        Replaces the answers, the questions as shown and the finished sections. submit "info" marks the form sent to
+        the consultant (step 3 done), "visa" higher-ed's step 4 part; sending again keeps the first time.
+      tags: [accounts]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers, sections, done]
+              properties:
+                answers: { $ref: '#/components/schemas/StudentForm/properties/answers' }
+                sections: { type: array, items: { $ref: '#/components/schemas/StudentFormSection' } }
+                done: { type: array, items: { type: integer, minimum: 0, maximum: 3 } }
+                submit: { type: string, enum: [info, visa] }
+      responses:
+        '200': { description: The saved form, content: { application/json: { schema: { $ref: '#/components/schemas/StudentForm' } } } }
+        '400': { description: "bad_request: an answer that isn't a string or list of strings, or too long" }
+        '409': { description: 'no_profile: sign-up not finished' }
   /v1/me/bitrix-link:
     post:
       summary: Link to Bitrix24 now (match contact by phone/email, else create; reuse or create the deal)
@@ -2695,6 +2751,28 @@ paths:
                         contentType: { type: string }
                         sizeBytes: { type: [integer, 'null'] }
                         uploadedAt: { type: [string, 'null'], format: date-time }
+        '403': { description: forbidden }
+  /admin/v1/crm/record/{et}/{id}/form:
+    get:
+      summary: "The step 3 form the record's student filled in the app, with each answer's question. inApp false: no app account is linked"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Form
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inApp, form]
+                properties:
+                  inApp: { type: boolean }
+                  form:
+                    oneOf:
+                      - { $ref: '#/components/schemas/StudentForm' }
+                      - { type: 'null' }
         '403': { description: forbidden }
   /admin/v1/crm/record/{et}/{id}/school-choices:
     get:

@@ -1,7 +1,9 @@
+import type { StudentForm, StudentFormSection } from '@eduline/api';
 import { create } from 'zustand';
 
 import type { User } from '@/data/types';
-import { initialDone, initialValues, type Values } from '@/features/step3/definitions';
+import { formSections, initialDone, initialValues, type Field, type Values } from '@/features/step3/definitions';
+import { api } from '@/lib/api';
 
 export type DocStatus = 'missing' | 'uploading' | 'reviewing' | 'verified';
 export type DocState = { status: DocStatus; fileName?: string; size?: string; progress?: number };
@@ -25,11 +27,41 @@ type Step3State = {
   complete: (i: number, total: number) => void;
   /** Simulated upload: progress → "Шалгаж байна". The backend upload replaces this. */
   attach: (docId: string, fileName: string, size: string) => void;
+  /** Saves the form now (real accounts); submit marks it sent to the consultant. Resolves to an error text or null. */
+  save: (submit?: 'info' | 'visa') => Promise<string | null>;
   reset: () => void;
 };
 
 const empty = { started: false, values: {}, done: [] as number[], open: null, docs: {} };
 let timers: ReturnType<typeof setInterval>[] = [];
+
+/**
+ * Saving (Module: backend forms, PUT /v1/me/form). Real accounts keep the form on the server, so it survives a
+ * restart and the consultant sees it on the student's card; demo profiles (no account) stay in memory. The first
+ * save starts step 3, which also opens the document box. Typing saves after a pause; finishing a section and
+ * sending save at once.
+ */
+let owner: User | null = null; // whose form is loaded: the account that started it
+let pending: ReturnType<typeof setTimeout> | null = null;
+let loaded = false; // the server's copy has been read, so a save can't overwrite answers not shown yet
+
+const syncs = (user: User | null): user is User => !!user?.account;
+
+/** The questions as the student sees them, for the dashboard: section titles and each field's key and label. */
+export function questionSnapshot(user: User): StudentFormSection[] {
+  const flat = (f: Field): { key: string; label: string }[] =>
+    f.kind === 'row' ? f.fields.flatMap(flat) : f.kind === 'text' || f.kind === 'chips' ? [{ key: f.key, label: f.label }] : [];
+  return formSections(user).map((s) => ({ title: s.title, fields: s.fields.flatMap(flat) }));
+}
+
+/** Saved answers over the starting values; only strings and lists of strings are kept. */
+function merge(user: User, answers: StudentForm['answers']): Values {
+  const v: Values = { ...initialValues(user) };
+  for (const [k, x] of Object.entries(answers)) {
+    if (typeof x === 'string' || (Array.isArray(x) && x.every((i) => typeof i === 'string'))) v[k] = x;
+  }
+  return v;
+}
 
 /** Demo profiles start with a couple of documents already handled, so M28 shows every status. */
 export function seedDocs(user: User): Record<string, DocState> {
@@ -48,26 +80,66 @@ export const useStep3 = create<Step3State>((set, get) => ({
     const done = initialDone(user);
     const open = [0, 1, 2, 3].find((i) => !done.includes(i)) ?? null;
     set({ started: true, values: initialValues(user), done, open, docs: seedDocs(user) });
+    owner = user;
+    loaded = false;
+    if (!syncs(user)) return;
+    api<StudentForm>('/v1/me/form')
+      .then((form) => {
+        if (owner !== user) return; // signed out or switched meanwhile
+        loaded = true;
+        if (!form.started) {
+          void get().save(); // the first save: the student is on step 3 now
+          return;
+        }
+        const d = [...new Set([...done, ...form.done])];
+        set({ values: merge(user, form.answers), done: d, open: [0, 1, 2, 3].find((i) => !d.includes(i)) ?? null });
+      })
+      .catch((e) => console.warn('[step3] form not loaded', e));
   },
 
-  setValue: (key, value) => set((s) => ({ values: { ...s.values, [key]: value } })),
+  setValue: (key, value) => {
+    set((s) => ({ values: { ...s.values, [key]: value } }));
+    later(get);
+  },
 
-  pick: (key, option, multi) =>
+  pick: (key, option, multi) => {
     set((s) => {
       if (!multi) return { values: { ...s.values, [key]: option } };
       const list = Array.isArray(s.values[key]) ? (s.values[key] as string[]) : [];
       const next = list.includes(option) ? list.filter((o) => o !== option) : [...list, option];
       return { values: { ...s.values, [key]: next } };
-    }),
+    });
+    later(get);
+  },
 
   openSection: (open) => set({ open }),
 
-  complete: (i, total) =>
+  complete: (i, total) => {
     set((s) => {
       const done = s.done.includes(i) ? s.done : [...s.done, i];
       const next = Array.from({ length: total }, (_, k) => (i + 1 + k) % total).find((k) => !done.includes(k));
       return { done, open: next ?? null };
-    }),
+    });
+    void get().save();
+  },
+
+  save: async (submit) => {
+    if (pending) clearTimeout(pending);
+    pending = null;
+    const user = owner;
+    if (!syncs(user) || !loaded) return null;
+    const { values, done } = get();
+    try {
+      await api<StudentForm>('/v1/me/form', {
+        method: 'PUT',
+        body: { answers: values, sections: questionSnapshot(user), done, ...(submit ? { submit } : {}) },
+      });
+      return null;
+    } catch (e) {
+      console.warn('[step3] form not saved', e);
+      return 'Мэдээлэл хадгалагдсангүй. Интернэтээ шалгаад дахин оролдоно уу.';
+    }
+  },
 
   attach: (docId, fileName, size) => {
     set((s) => ({ docs: { ...s.docs, [docId]: { status: 'uploading', fileName, size, progress: 0 } } }));
@@ -86,9 +158,20 @@ export const useStep3 = create<Step3State>((set, get) => ({
   reset: () => {
     timers.forEach(clearInterval);
     timers = [];
+    if (pending) clearTimeout(pending);
+    pending = null;
+    owner = null;
+    loaded = false;
     set(empty);
   },
 }));
+
+/** Saves 1.5 s after the last keystroke or chip. */
+function later(get: () => Step3State) {
+  if (!syncs(owner)) return;
+  if (pending) clearTimeout(pending);
+  pending = setTimeout(() => void get().save(), 1500);
+}
 
 /** Indexes of the form sections done, for the Journey progress ("1/2 хэсэг") — works before the form was opened. */
 export function useStep3Progress(user: User | null): number[] {

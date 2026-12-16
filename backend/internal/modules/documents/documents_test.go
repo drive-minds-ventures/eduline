@@ -176,9 +176,24 @@ func TestDocumentBox(t *testing.T) {
 		t.Fatalf("academy unlinked: %d %s", res.Code, res.Body)
 	}
 
-	// Higher-ed from Mongolia, no Bitrix24 checklist yet: the app's own step 3/4 list.
+	// Higher-ed from Mongolia, no Bitrix24 checklist yet, still on step 2: nothing to bring yet, and an app line
+	// can't be uploaded to.
 	e.Exec(t, `update app.students set group_id = 'higher', apply_from = 'mn' where account_id = $1`, other)
 	var early listResp
+	res = e.Do(t, "GET", "/v1/documents", otok, nil)
+	_ = json.Unmarshal(res.Body.Bytes(), &early)
+	if res.Code != http.StatusOK || len(early.Groups) != 0 || early.Outstanding != 0 {
+		t.Fatalf("before step 3: %s", res.Body)
+	}
+	if res := e.Do(t, "POST", "/v1/documents/uploads", otok, map[string]any{"requirement": "app:passport", "filename": "p.pdf"}); res.Code != http.StatusUnprocessableEntity {
+		t.Errorf("app line before step 3: %d %s", res.Code, res.Body)
+	}
+
+	// Step 3 (the form opened): the app's own step 3/4 list.
+	if res := e.Do(t, "PUT", "/v1/me/form", otok, map[string]any{"answers": map[string]any{}, "sections": []any{}, "done": []int{}}); res.Code != http.StatusOK {
+		t.Fatalf("start the form: %d %s", res.Code, res.Body)
+	}
+	early = listResp{}
 	res = e.Do(t, "GET", "/v1/documents", otok, nil)
 	_ = json.Unmarshal(res.Body.Bytes(), &early)
 	if len(early.Groups) != 1 || early.Groups[0].ID != "app" || len(early.Groups[0].Items) != 5 || early.Outstanding != 5 {

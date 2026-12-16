@@ -2,7 +2,7 @@
 // whether the student uses the mobile app and lets their consultant chat with them there.
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Construction, ExternalLink, FileText, Paperclip, PlugZap, Send, Smartphone, X } from 'lucide-react';
+import { Check, Construction, ExternalLink, FileText, Paperclip, PlugZap, Send, Smartphone, X } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { goPath } from '../backend';
 import { useChatSocket } from '../useChatSocket';
@@ -10,7 +10,7 @@ import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
-import type { SchoolChoice } from '@eduline/api';
+import type { SchoolChoice, StudentForm } from '@eduline/api';
 import type { AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, Page } from '../../shared/appapi';
 
 export type AccessInfo = AppAccess & { configured: boolean; demo: boolean };
@@ -239,6 +239,7 @@ export function AppPanel({ et, id, inline = false }: { et: number; id: number; i
         <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}</span>
       </div>}
       {!inline && <StudentSchoolChoices et={et} id={id} />}
+      {!inline && <StudentFormAnswers et={et} id={id} />}
       {!inline && <StudentDocuments et={et} id={id} />}
       <div className="app-panel-chat">
         <div className="app-chat-label"><span className="form-label">{a.chatTitle}</span>{live && <Badge tone="success">{a.chatLive}</Badge>}</div>
@@ -246,6 +247,40 @@ export function AppPanel({ et, id, inline = false }: { et: number; id: number; i
           <ChatThread key={`${et}/${id}`} messages={msgs.data?.items || []} nextCursor={msgs.data?.nextCursor} canWrite={!!d.canWrite} sending={send.isPending} emptyText={a.noMessages} basePath={`/api/app/record/${et}/${id}`} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} />
         )}
       </div>
+    </div>
+  );
+}
+
+/** The step 3 form the student filled in the app, section by section, each answer under its question as the
+ *  student saw it (the app sends the questions with the answers). */
+function StudentFormAnswers({ et, id }: { et: number; id: number }) {
+  const a = useAppT();
+  const { lang } = useT();
+  const q = useQuery({
+    queryKey: ['app', 'form', et, id], staleTime: 30_000,
+    queryFn: () => api.get<{ inApp: boolean; form: StudentForm | null }>(`/api/record/${et}/${id}/form`),
+  });
+  if (q.isLoading) return <Skeleton lines={2} />;
+  if (q.error) return <AppError error={q.error} onRetry={() => q.refetch()} />;
+  const f = q.data!.form;
+  if (!q.data!.inApp) return null;
+  const show = (v: StudentForm['answers'][string] | undefined) => (Array.isArray(v) ? v.join(', ') : v) || a.formEmpty;
+  return (
+    <div className="app-panel-docs">
+      <div className="form-label">{a.formTitle}</div>
+      {!f?.started ? <p className="muted small">{a.formNone}</p> : (
+        <>
+          <p className="muted small">{f.submittedAt ? a.formSent(shortDate(f.submittedAt, lang)) : a.formDraft}</p>
+          {f.sections.filter((s) => s.fields.length).map((s, i) => (
+            <dl key={i} className="form-answers">
+              <dt className="form-answers-title">{s.title}{f.done.includes(i) && <Check size={14} aria-hidden />}</dt>
+              {s.fields.map((fl) => (
+                <div key={fl.key} className="form-answers-row"><dt className="muted">{fl.label}</dt><dd>{show(f.answers[fl.key])}</dd></div>
+              ))}
+            </dl>
+          ))}
+        </>
+      )}
     </div>
   );
 }

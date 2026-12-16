@@ -182,6 +182,9 @@ export const useSession = create<SessionState>((set, get) => ({
         stepDates: { ...user.stepDates, 2: user.stepDates[2] ?? today() },
       },
     });
+    // Step 3 starts now: start the form, so it is saved (and the document box opens) before the student opens it.
+    const next = get().user;
+    if (next) useStep3.getState().start(next);
   },
 
   completeStep3: () => {

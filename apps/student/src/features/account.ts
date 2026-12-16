@@ -40,8 +40,9 @@ export function doneDates(step: number, first: string) {
 }
 
 function toUser(p: Profile & { group: Group }): User {
-  // Test accounts from seed-demo start at a given step (Profile.demoJourneyStep); everyone else at step 2.
-  const step = p.demoJourneyStep ?? 2;
+  // Test accounts from seed-demo start at a given step (Profile.demoJourneyStep). Everyone else: step 2, or 3 once
+  // they've opened the step 3 form, or 4 once they've sent it (saved on the server, modules/forms).
+  const step = p.demoJourneyStep ?? (p.formSubmittedAt ? 4 : p.formStartedAt ? 3 : 2);
   return {
     id: p.id,
     firstName: p.firstName,

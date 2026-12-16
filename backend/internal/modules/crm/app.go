@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/forms"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -207,6 +208,32 @@ func (m *Module) documents(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.OK(w, map[string]any{"inApp": true, "items": items})
+}
+
+// GET /admin/v1/crm/record/{et}/{id}/form → {inApp, form}: the step 3 form the student filled in the app
+// (modules/forms), with each answer's question as the student saw it. inApp false = no app account is linked.
+func (m *Module) studentForm(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	contactID, _, _, err := m.recordContact(ctx, et, id)
+	if err != nil {
+		return err
+	}
+	s, err := m.studentByContact(ctx, contactID)
+	if err != nil {
+		return err
+	}
+	if s == nil {
+		return httpx.OK(w, map[string]any{"inApp": false, "form": nil})
+	}
+	f, err := forms.Load(ctx, m.d.DB, s.ID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"inApp": true, "form": f})
 }
 
 // GET /admin/v1/crm/record/{et}/{id}/documents/{docID}/file → {url}: a link to the file that works for 5 minutes.

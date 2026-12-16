@@ -26,6 +26,9 @@ export default function DocumentsScreen() {
   const user = useSession((s) => s.user);
   const completeStep3 = useSession((s) => s.completeStep3);
   const start = useStep3((s) => s.start);
+  const save = useStep3((s) => s.save);
+  const [submitting, setSubmitting] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
   const started = useStep3((s) => s.started);
   const storeDocs = useStep3((s) => s.docs);
   const box = useDocumentBox((s) => s.data);
@@ -65,7 +68,12 @@ export default function DocumentsScreen() {
   const live = !!user.account && box != null && box.groups.length > 0;
   const advisor = advisorFor(user);
 
-  const send = () => {
+  const send = async () => {
+    setSendError(null);
+    setSubmitting(true);
+    const err = await save(visa ? 'visa' : 'info');
+    setSubmitting(false);
+    if (err) return setSendError(err);
     if (!visa) completeStep3();
     router.dismissAll();
     router.replace({ pathname: '/step3/submitted', params: visa ? { part: 'visa' } : {} });
@@ -85,7 +93,16 @@ export default function DocumentsScreen() {
           </View>
         </View>
       }
-      footer={<Button label="Зөвлөхөд илгээх" disabled={uploading} onPress={send} />}>
+      footer={
+        <View style={{ gap: 8 }}>
+          {sendError && (
+            <Text variant="caption" color="danger" style={{ textAlign: 'center' }}>
+              {sendError}
+            </Text>
+          )}
+          <Button label="Зөвлөхөд илгээх" disabled={uploading} loading={submitting} onPress={send} />
+        </View>
+      }>
       {live ? (
         <DocumentBoxBody />
       ) : (
