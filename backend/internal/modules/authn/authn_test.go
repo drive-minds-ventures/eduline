@@ -65,6 +65,28 @@ func TestSignupLoginAndMe(t *testing.T) {
 	wantStatus(t, env.Do(t, "POST", "/v1/auth/login", "", map[string]string{"email": "nobody-" + email, "password": password}), http.StatusUnauthorized)
 }
 
+// Follow registerStudent: the signup token must save a profile and then read it back.
+func TestStudentRegistration(t *testing.T) {
+	env := testutil.Open(t)
+	email, _, toks := signup(t, env)
+	body := map[string]string{
+		"firstName": "Test", "lastName": "Student", "phone": "+97699112233",
+		"group": "academy", "applyFrom": "mn", "degree": "ba",
+	}
+	wantStatus(t, env.Do(t, http.MethodPut, "/v1/me/profile", toks.AccessToken, body), http.StatusOK)
+	rec := env.Do(t, http.MethodGet, "/v1/me", toks.AccessToken, nil)
+	wantStatus(t, rec, http.StatusOK)
+	profile := decode[struct {
+		ID, Kind, Email, FirstName, LastName, Phone, Group, ApplyFrom, Degree string
+		HasProfile                                                            bool
+	}](t, rec)
+	if !profile.HasProfile || profile.ID != toks.AccountID || profile.Email != email || profile.Kind != "student" ||
+		profile.FirstName != body["firstName"] || profile.LastName != body["lastName"] || profile.Phone != body["phone"] ||
+		profile.Group != body["group"] || profile.ApplyFrom != body["applyFrom"] || profile.Degree != body["degree"] {
+		t.Fatalf("registration returned an incomplete or incorrect profile: %+v", profile)
+	}
+}
+
 func TestSignupRejectsBadInput(t *testing.T) {
 	env := testutil.Open(t)
 	for _, body := range []map[string]string{
