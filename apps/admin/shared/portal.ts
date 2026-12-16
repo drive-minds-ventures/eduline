@@ -98,9 +98,10 @@ export function missingFor(p: Portal, entityTypeId: number, item: Record<string,
  *  Eduline classes start. Next-step guidance skips them. */
 export const SIDE_STAGES = new Set(['C5:UC_QRD8L1', 'C7:UC_CRYD6T', 'C9:UC_GUHVWY']);
 
-/** The next process stage after the current one, by sort order. */
-export function nextStage(pipe: Pipeline, stageId: string): Stage | undefined {
-  const order = pipe.stages.filter((s) => s.semantics !== 'failure' && (!SIDE_STAGES.has(s.id) || s.id === stageId));
+/** The next process stage after the current one, by sort order. `skip` holds stages that don't apply to this item
+ *  (shared/schoolOnly.ts); the item's own stage always counts. */
+export function nextStage(pipe: Pipeline, stageId: string, skip?: Set<string>): Stage | undefined {
+  const order = pipe.stages.filter((s) => s.semantics !== 'failure' && ((!SIDE_STAGES.has(s.id) && !skip?.has(s.id)) || s.id === stageId));
   const i = order.findIndex((s) => s.id === stageId);
   return i >= 0 ? order[i + 1] : undefined;
 }

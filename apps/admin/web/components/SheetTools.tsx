@@ -8,7 +8,7 @@ import { useT } from '../i18n';
 import { stageInfo, type Row } from '../lib';
 import { Modal, Progress, StageBadge, useToast, Callout } from './ui';
 import { FieldInput, editable } from './Field';
-import { text, toneOf, toTable, toTsv, toCsv, type Col, type Ctx, type Tone } from '../sheet';
+import { text, toneOf, toTable, toTsv, toCsv, cellsAt, type Col, type Ctx, type Tone } from '../sheet';
 import { buildXlsx, download } from '../xlsx';
 import { pipelineOf, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
@@ -62,7 +62,7 @@ function BulkField({ rows, cols, writer, onClose }: { rows: Row[]; cols: Col[]; 
                 {cols.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
               </select>
             </label>
-            {col?.def && <label className="form-row"><span className="form-label">{t.newValue}</span><FieldInput def={col.def} value={value} onChange={setValue} /></label>}
+            {col?.def && <label className="form-row"><span className="form-label">{t.newValue}</span><FieldInput def={col.def} at={cellsAt(targets, col)} value={value} onChange={setValue} /></label>}
             {targets.length < rows.length && <p className="muted small">{t.someReadOnly(rows.length - targets.length)}</p>}
             {done !== null && <Progress value={done} total={targets.length} />}
             <p className="muted small">{t.bulkUndoHint}</p>

@@ -15,7 +15,7 @@ import { Avatar, StageBadge, Popover, EmptyState, useToast } from './ui';
 import { FieldInput, editable, useWidget, EssentialMark } from './Field';
 import { useOpenRecord } from './RecordView';
 import { NextAction } from './WorkList';
-import { raw, text, toneOf, toTable, toTsv, type Col, type Ctx } from '../sheet';
+import { raw, text, toneOf, toTable, toTsv, cellAt, type Col, type Ctx } from '../sheet';
 import { essentialOf, fieldColor } from '../fields';
 import { hue } from '../../shared/text';
 import type { SheetConfig } from '../../shared/presets';
@@ -451,7 +451,7 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
           if (e.key === 'Tab') { e.preventDefault(); onDone(instant ? undefined : draft, 'right'); }
         }}
         onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onDone(instant ? undefined : draft); }}>
-        <FieldInput def={col.def} autoFocus size="sm" value={draft} onChange={(v) => { setDraft(v); if (instant) onDone(v); }} />
+        <FieldInput def={col.def} at={cellAt(r, col)} autoFocus size="sm" value={draft} onChange={(v) => { setDraft(v); if (instant) onDone(v); }} />
       </td>
     );
   }

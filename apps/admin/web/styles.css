@@ -1642,8 +1642,11 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .sprout-leaf-r { transform-origin: 0% 100%; animation-delay: -2s; }
 @keyframes sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
 
-/* Cards on the home screens arrive one after another */
-.home-anim > * { animation: enter .45s var(--ease) both; }
+/* Cards on the home screens arrive one after another.
+   Fill mode is backwards, not both: a kept transform would make every card its own layer
+   and the later cards would paint over the "?" help popup in the page header. */
+.home-anim > * { animation: enter .45s var(--ease) backwards; }
+.home-anim > .page-header { position: relative; z-index: 3; }
 .home-anim > :nth-child(2) { animation-delay: .05s; }
 .home-anim > :nth-child(3) { animation-delay: .1s; }
 .home-anim > :nth-child(4) { animation-delay: .15s; }
@@ -1812,7 +1815,10 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .wins-open .wins-list { margin-top: 10px; }
 
 /* Page title with a "?" */
-.page-title-row { display: flex; align-items: center; gap: 10px; }
+.page-title-row { display: flex; align-items: center; gap: 10px; position: relative; }
+/* The help popup hangs from the start of the title, so it stays on screen on a phone too */
+.page-title-row > .pop-wrap { position: static; }
+.page-title-row .popover { max-width: calc(100vw - 32px); }
 .help-tip {
   width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-2);
   font: inherit; font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; display: inline-grid; place-items: center; flex-shrink: 0;
@@ -1894,6 +1900,16 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .wrow-uni { font-weight: 560; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .uni-filter { width: 100%; } .uni-filter select { max-width: none; flex: 1; } }
 .students-list { padding: 6px; }
+/* Language score: test + score rows */
+.score-input { display: grid; gap: 6px; }
+.score-row { display: flex; align-items: center; gap: 6px; }
+.score-row select, .score-row input { min-width: 0; }
+.score-row > :nth-child(2) { flex: 1; }
+.score-add { justify-self: start; }
+.students-tools > .chip { height: 38px; gap: 6px; padding: 0 14px; border-radius: var(--r); }
+.students-sections { display: grid; gap: 8px; padding: 8px; }
+.students-sections .fold-body { padding: 0 4px 6px; }
+.students-sections .students-list { padding: 0; }
 /* Help and the first-visit tour */
 .help-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .help-step { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }

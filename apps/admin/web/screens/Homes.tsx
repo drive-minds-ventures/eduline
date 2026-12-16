@@ -111,6 +111,7 @@ export function Fold({ title, hint, children, defaultOpen = false }: { title: Re
 export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const { t } = useT();
   const ux = useUX();
+  const nav = useNavigate();
   const portal = usePortal().data;
   const open = useOpenRecord();
   const startFocus = useStartFocus();
@@ -184,8 +185,19 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
         <CaughtUp>{ux.todayClear}</CaughtUp>
       )}
 
+      {/* The team overview's numbers and stage spread, for my own students */}
+      <WeekStats rows={rows} />
+
       <div className="folds">
         <UpcomingFold team={team} mine Fold={Fold} />
+        {rows.length > 0 && (
+          <Fold title={t.stageSpread} hint={ux.studentCount(countStudents(rows))}>
+            <div className="fold-cards">
+              {hasJourney(team) ? <JourneyCards rows={rows} portal={portal} />
+                : <StageBars rows={rows} portal={portal} title={t.stageSpread} onPick={(s) => nav(`/sheet?stage=${encodeURIComponent(s)}`)} />}
+            </div>
+          </Fold>
+        )}
         {rest.length > 0 && (
           <Fold title={ux.restFold(rest.length)}>
             <ul className="today-list today-list-plain">{rest.map((x) => <TodayRow key={x.key} item={x} onOpen={() => x.row && open(x.row)} />)}</ul>
@@ -216,6 +228,34 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
           </Fold>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The overview's four numbers, counted in students (one student can have a deal and several smart-process items):
+ *  open, new this week, moved this week, and deals with no move for STALE_DAYS. The manager sees the team's, a
+ *  consultant their own. */
+export function weekStats(rows: Row[]) {
+  const week = Date.now() - 7 * 864e5;
+  return {
+    active: countStudents(rows),
+    fresh: countStudents(rows.filter((r) => Date.parse(r.createdTime || '') >= week)),
+    moved: countStudents(rows.filter((r) => Date.parse(r.movedTime || '') >= week)),
+    // Waiting only means something in the deal phase; SPA timing follows university deadlines instead
+    stale: countStudents(rows.filter((r) => isDeal(r) && daysSince(r.movedTime || r.updatedTime) >= STALE_DAYS)),
+  };
+}
+
+function WeekStats({ rows, loading }: { rows: Row[]; loading?: boolean }) {
+  const { t } = useT();
+  const stats = useMemo(() => weekStats(rows), [rows]);
+  const v = (n: number) => (loading ? '…' : n);
+  return (
+    <div className="stats">
+      <Stat label={t.active} value={v(stats.active)} hint={t.activeHint} icon={<Users size={18} />} />
+      <Stat label={t.newThisWeek} value={v(stats.fresh)} hint={t.newHint} tone="brand" icon={<Sparkles size={18} />} />
+      <Stat label={t.movedThisWeek} value={v(stats.moved)} hint={t.movedHint} tone="success" icon={<TrendingUp size={18} />} />
+      <Stat label={t.attention} value={v(stats.stale)} hint={t.dealStaleHint} tone="warning" icon={<AlarmClock size={18} />} />
     </div>
   );
 }
@@ -302,14 +342,6 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const log = useQuery({ queryKey: ['log'], queryFn: () => api.get<any[]>('/api/log'), retry: false });
   const rows = q.data?.rows || [];
   const week = Date.now() - 7 * 864e5;
-  const stats = useMemo(() => ({
-    // Counted in students, not records: one student can have a deal and several smart-process items
-    active: countStudents(rows),
-    fresh: countStudents(rows.filter((r) => Date.parse(r.createdTime || '') >= week)),
-    moved: countStudents(rows.filter((r) => Date.parse(r.movedTime || '') >= week)),
-    // Waiting only means something in the deal phase; SPA timing follows university deadlines instead
-    stale: countStudents(rows.filter((r) => isDeal(r) && daysSince(r.movedTime || r.updatedTime) >= STALE_DAYS)),
-  }), [rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const people = useMemo(() => {
     const m = new Map<number, { id: number; active: Set<string>; stale: Set<string>; moved: Set<string>; oldest: number }>();
     for (const r of rows) {
@@ -333,12 +365,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       <PageHeader title={t.overview} subtitle={team.name[lang]} help={ux.tips.manager} />
       <ConnectCallout me={me} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
-      <div className="stats">
-        <Stat label={t.active} value={q.isLoading ? '…' : stats.active} hint={t.activeHint} icon={<Users size={18} />} />
-        <Stat label={t.newThisWeek} value={q.isLoading ? '…' : stats.fresh} hint={t.newHint} tone="brand" icon={<Sparkles size={18} />} />
-        <Stat label={t.movedThisWeek} value={q.isLoading ? '…' : stats.moved} hint={t.movedHint} tone="success" icon={<TrendingUp size={18} />} />
-        <Stat label={t.attention} value={q.isLoading ? '…' : stats.stale} hint={t.dealStaleHint} tone="warning" icon={<AlarmClock size={18} />} />
-      </div>
+      <WeekStats rows={rows} loading={q.isLoading} />
       <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
       <Card title={t.consultants} count={people.length} flush>
         {q.isLoading ? <Skeleton lines={4} /> : (

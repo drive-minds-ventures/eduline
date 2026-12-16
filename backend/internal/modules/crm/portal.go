@@ -143,18 +143,7 @@ func (p *Portal) RequiredAt(et, cat int, stageID string) []string {
 
 // NextStage is the next process stage after the current one by sort order, skipping side entrances.
 func NextStage(pipe *Pipeline, stageID string) *Stage {
-	var order []Stage
-	for _, s := range pipe.Stages {
-		if s.Semantics != "failure" && (!sideStages[s.ID] || s.ID == stageID) {
-			order = append(order, s)
-		}
-	}
-	for i, s := range order {
-		if s.ID == stageID && i+1 < len(order) {
-			return &order[i+1]
-		}
-	}
-	return nil
+	return nextStageSkipping(pipe, stageID, nil)
 }
 
 // SensitiveGroup says which sensitive group a field belongs to ("" = none). Checkbox fields

@@ -104,6 +104,37 @@ export function defaultIntake(now = new Date()): { year: string; season: string 
   return { year: String(y), season: 'Намар' };
 }
 
+// ---------- options nobody should pick any more
+/** Where a field is being filled in: its record type, its code and, when known, the pipeline (deal category). */
+export interface FieldAt { et: number; code: string; category?: number }
+
+/** Options staff should no longer pick in one field. The option stays in Bitrix24 and still reads on records that hold
+ *  it (filters too); only the picker leaves it out. Without `categories` the rule holds in every pipeline; with them,
+ *  only where the pipeline is known to be one of them, so an unknown pipeline keeps every option. */
+interface PickRule { et: number; codes: string[]; categories?: number[]; keep?: RegExp; drop?: RegExp; why: string }
+export const PICK_RULES: PickRule[] = [
+  // D2 Mongolia feedback (Dec 2026): students no longer register in Erdenet
+  { et: 2, codes: ['UF_CRM_1782214312'], drop: /^эрдэнэт$/, why: 'Бүртгүүлж буй хот: Эрдэнэт is no longer used' },
+  // D2 Mongolia feedback (Dec 2026): Korean universities take students in spring and autumn only. The D4 language
+  // institutes (deal pipeline 5, smart process 1042) keep all four intakes.
+  { et: 2, codes: ['UF_CRM_1785654620'], categories: [7, 9], keep: /хавар|намар/, why: 'D2 intake season: spring or autumn' },
+  { et: 1046, codes: ['UF_CRM_11_1785659504'], keep: /хавар|намар/, why: 'D2 MN intake season: spring or autumn' },
+  { et: 1050, codes: ['UF_CRM_13_1786430257'], keep: /хавар|намар/, why: 'D2 KR intake season: spring or autumn' },
+];
+
+/** The options to offer in a picker. The value the record already holds is always kept, and if a rule would leave
+ *  nothing (the list was renamed in Bitrix24), every option is offered. */
+export function pickable<O extends { id: string; value: string }>(options: O[] | undefined, at: FieldAt | undefined, current?: unknown): O[] | undefined {
+  if (!options || !at) return options;
+  const rules = PICK_RULES.filter((r) => r.et === at.et && r.codes.includes(at.code)
+    && (!r.categories || (at.category !== undefined && r.categories.includes(at.category))));
+  if (!rules.length) return options;
+  const held = new Set((Array.isArray(current) ? current : [current]).filter((v) => v !== null && v !== undefined && v !== '').map(String));
+  const label = (o: O) => o.value.replace(/\s+/g, ' ').trim().toLowerCase();
+  const out = options.filter((o) => held.has(o.id) || rules.every((r) => (!r.keep || r.keep.test(label(o))) && (!r.drop || !r.drop.test(label(o)))));
+  return out.some((o) => !held.has(o.id)) ? out : options;
+}
+
 /** Bitrix24 lists with only a few entries (year, season, program, admission language): shown as buttons. */
 export const SHORT_LIST_IBLOCKS = [47, 49, 61, 63];
 

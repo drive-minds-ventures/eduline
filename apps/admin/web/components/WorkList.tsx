@@ -14,6 +14,7 @@ import { isEmpty, nextStage, pipelineOf, requiredAt } from '../../shared/portal'
 import { entryRule, startValue, ASK_ALSO } from '../../shared/process';
 import { useUX } from '../uxText';
 import { effectsOf } from '../nextStep';
+import { useSkips } from '../university';
 
 /** One student per row: who, where they are, how long, and what to do. Click anywhere to open the side panel;
  *  for the keyboard and screen readers the student's name is the button, so the row's own buttons stay separate. */
@@ -188,12 +189,19 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
   const toast = useToast();
   const qc = useQueryClient();
   const openRec = useOpenRecord();
-  const rule = entryRule(portal, r.entityTypeId, stageId, r.stageId);
+  // Moving past a stage that doesn't apply to this student (Soongsil's property contract): Bitrix24 walks them
+  // through it, so the answers asked are the ones that lead into it, never the other university's question.
+  const skips = useSkips(portal)(r);
+  const pipe = portal ? pipelineOf(portal, r.entityTypeId, r.categoryId) : undefined;
+  const through = pipe ? nextStage(pipe, r.stageId) : undefined;
+  const passesOver = !!through && skips.stages.has(through.id) && nextStage(pipe!, r.stageId, skips.stages)?.id === stageId;
+  const rule = entryRule(portal, r.entityTypeId, passesOver ? through!.id : stageId, r.stageId);
   const def = (c: string) => fieldDef(portal, r.entityTypeId, c);
   const preset: Record<string, unknown> = { ...given };
   const ask: string[] = [];
   let blocked = false;
   for (const n of rule?.need || []) {
+    if (skips.fields.has(n.code)) continue;
     if (!editable(def(n.code))) { blocked = true; continue; } // a file: only the record page can take it
     if (n.value !== undefined) preset[n.code] = startValue(n, def(n.code)?.type);
     else ask.push(n.code);
@@ -246,7 +254,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
               return (
                 <label key={c} className="form-row">
                   <span className="form-label"><FieldLabel et={r.entityTypeId} code={c} label={d.label} />{!ask.includes(c) && <span className="muted small"> · {t.optional}</span>}</span>
-                  <FieldInput def={d} value={draft[c]} autoFocus={c === ask[0]} onChange={(v) => setDraft((x) => ({ ...x, [c]: v }))} />
+                  <FieldInput def={d} at={{ et: r.entityTypeId, code: c, category: r.categoryId }} value={draft[c]} autoFocus={c === ask[0]} onChange={(v) => setDraft((x) => ({ ...x, [c]: v }))} />
                 </label>
               );
             })}
@@ -269,7 +277,8 @@ export function useNext(r: Row) {
   const portal = usePortal().data;
   const pipe = portal ? pipelineOf(portal, r.entityTypeId, r.categoryId) : undefined;
   const current = pipe?.stages.find((s) => s.id === r.stageId);
-  const next = pipe && current?.semantics === 'process' ? nextStage(pipe, r.stageId) : undefined;
+  const skip = useSkips(portal)(r).stages;
+  const next = pipe && current?.semantics === 'process' ? nextStage(pipe, r.stageId, skip) : undefined;
   const req = next && portal ? requiredAt(portal, r.entityTypeId, r.categoryId, next.id) : [];
   const known = !!r.values && req.every((c) => c in (r.values || {}) || !c.startsWith('UF_'));
   const missing = r.missing ?? (known ? req.filter((c) => c.startsWith('UF_') && isEmpty(r.values?.[c], fieldDef(portal, r.entityTypeId, c)?.type)) : undefined);
@@ -329,7 +338,7 @@ export function QuickFill({ r }: { r: Row }) {
       {codes.map((c, i) => (
         <div key={c} className="quickfill-field">
           <span className="quickfill-name">{defs[i]!.label}</span>
-          <FieldInput def={defs[i]!} size="sm" value={r.values?.[c]} onChange={(v) => save(c, v)} />
+          <FieldInput def={defs[i]!} at={{ et: r.entityTypeId, code: c, category: r.categoryId }} size="sm" value={r.values?.[c]} onChange={(v) => save(c, v)} />
         </div>
       ))}
     </div>

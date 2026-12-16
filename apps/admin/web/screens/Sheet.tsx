@@ -23,7 +23,7 @@ import { fieldColor } from '../fields';
 import { SheetGrid, useSheetWriter } from '../components/SheetGrid';
 import { BulkBar, ExportDialog, copyRows } from '../components/SheetTools';
 import { SheetSummary } from '../components/SheetSummary';
-import { nice } from '../../shared/text';
+import { nice, phoneMatches } from '../../shared/text';
 import { TEAMS, type Team } from '../../shared/teams';
 import { isManager, ownOnly } from '../../shared/perms';
 import { PhaseTag } from '../components/Phase';
@@ -191,7 +191,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     const conds = rowConds(cfg.filters);
     out = out.filter((r) => conds.every((f) => condOk(r, f)));
     const needle = search.trim().toLowerCase();
-    if (needle) out = out.filter((r) => [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle)));
+    if (needle) out = out.filter((r) => phoneMatches(r.contact?.phone, needle) || [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle)));
     if (cfg.sort) {
       const sc = colInfo(portal, et, cfg.sort.key, t.cols);
       out = [...out].sort((a, b) => { const x = sortValue(a, sc, ctx), y = sortValue(b, sc, ctx); return (x < y ? -1 : x > y ? 1 : 0) * cfg.sort!.dir; });

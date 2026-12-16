@@ -11,7 +11,7 @@ import { useUX } from '../uxText';
 import { effectsOf, waitingOn } from '../nextStep';
 import { teamById } from '../../shared/teams';
 import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget } from './Field';
-import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor } from '../../shared/fieldmeta';
+import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor, type FieldAt } from '../../shared/fieldmeta';
 import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
 import { canChangeFee, isSeoulDeal } from '../../shared/perms';
 import { splitSubs } from '../fields';
@@ -21,6 +21,7 @@ import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
 import { isEmpty, nextStage, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
 import { entryRule, guardsBroken, needMet } from '../../shared/process';
+import { useSkips } from '../university';
 import { AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 
@@ -43,6 +44,9 @@ export interface Rec {
 const InfoCtx = createContext<{ open: boolean; setOpen: (v: boolean) => void; tick: number }>({ open: false, setOpen: () => {}, tick: 0 });
 
 export const recordPath = (r: { entityTypeId: number; id: number }) => `/r/${r.entityTypeId}/${r.id}`;
+
+/** Where a field on this record is filled in, for the picker's option rules (see PICK_RULES). */
+const fieldAt = (r: Rec, code: string): FieldAt => ({ et: r.entityTypeId, code, category: r.categoryId });
 
 /** Open a record in the side drawer from anywhere: ?r=<entityTypeId>:<id> */
 export function useOpenRecord() {
@@ -242,8 +246,10 @@ function RecordHead({ r, me, variant, onClose, onName }: { r: Rec; me: Me; varia
 function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const { t } = useT();
   const simple = useMode().mode === 'simple';
+  const skip = useSkips(usePortal().data)(r).stages;
   if (!pipe) return null;
-  const steps = pipe.stages.filter((s) => s.semantics !== 'failure');
+  // A stage only another university's students pass (Soongsil's property contract) isn't on this student's road
+  const steps = pipe.stages.filter((s) => s.semantics !== 'failure' && (!skip.has(s.id) || s.id === r.stageId));
   const here = steps.findIndex((s) => s.id === r.stageId);
   const failed = pipe.stages.find((s) => s.id === r.stageId && s.semantics === 'failure');
   const d = daysSince(r.movedTime);
@@ -277,7 +283,8 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const toast = useToast();
   const refresh = useRefresh(r);
   const current = pipe?.stages.find((s) => s.id === r.stageId);
-  const next = pipe && current?.semantics === 'process' ? nextStage(pipe, r.stageId) : undefined;
+  const skips = useSkips(portal)(r);
+  const next = pipe && current?.semantics === 'process' ? nextStage(pipe, r.stageId, skips.stages) : undefined;
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [target, setTarget] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
@@ -295,8 +302,11 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const canFill = (c: string) => editable(fieldDef(portal, r.entityTypeId, c));
   // What Bitrix24's trigger waits for before it moves the student on by itself (from the configuration export).
   // Shown as a hint, never required: some students take another path (a school without an interview).
-  const rule = next ? entryRule(portal, r.entityTypeId, next.id, r.stageId) : null;
-  const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && canFill(n.code) && !needMet(n, r.values[n.code], typeOf(n.code)));
+  // When a stage that doesn't apply was passed over, Bitrix24 still walks the student through it (a robot moves them
+  // straight on), so the hint is what moves them into that stage, not the other university's question.
+  const through = pipe && next ? nextStage(pipe, r.stageId) : undefined;
+  const rule = next ? entryRule(portal, r.entityTypeId, through?.id ?? next.id, r.stageId) : null;
+  const autoNeeds = (rule?.need || []).filter((n) => !req.includes(n.code) && !skips.fields.has(n.code) && canFill(n.code) && !needMet(n, r.values[n.code], typeOf(n.code)));
   const broken = guardsBroken(rule, { ...r.values, ...draft });
 
   const move = useMutation({
@@ -324,7 +334,7 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   // The fee or the documents are another team's turn: say so plainly instead of offering a move
   const waitingCallout = waiting ? <Callout tone="neutral" icon={<Clock size={18} />}>{waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</Callout> : null;
   if (waiting && simple) return waitingCallout;
-  const process = pipe.stages.filter((s) => s.semantics === 'process' && s.id !== r.stageId);
+  const process = pipe.stages.filter((s) => s.semantics === 'process' && s.id !== r.stageId && !skips.stages.has(s.id));
   const failures = pipe.stages.filter((s) => s.semantics !== 'process' && s.id !== r.stageId);
 
   return (
@@ -364,7 +374,7 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
                     <span className="req-icon">{ok ? <Check size={14} /> : <CircleDashed size={14} />}</span>
                     <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} />{code in suggestions && draft[code] === suggestions[code] && <span className="suggest-tag">{t.suggested}</span>}</span>
                     <span className="req-input">
-                      {def && canFill(code) ? <FieldInput id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />
+                      {def && canFill(code) ? <FieldInput at={fieldAt(r, code)} id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />
                         : <span className="muted small">{t.fillInBitrix}</span>}
                     </span>
                   </label>
@@ -384,7 +394,7 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
                     <label key={code} className={`req-row ${ok ? 'req-ok' : ''}`}>
                       <span className="req-icon">{ok ? <Check size={14} /> : <CircleDashed size={14} />}</span>
                       <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} />{want && <span className="suggest-tag">{nice(want)}</span>}</span>
-                      <span className="req-input">{def && <FieldInput id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />}</span>
+                      <span className="req-input">{def && <FieldInput at={fieldAt(r, code)} id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />}</span>
                     </label>
                   );
                 })}
@@ -462,7 +472,7 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
                 <label key={code} className={`req-row ${!isEmpty(v, def?.type) ? 'req-ok' : ''}`}>
                   <span className="req-icon">{!isEmpty(v, def?.type) ? <Check size={14} /> : <CircleDashed size={14} />}</span>
                   <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} /></span>
-                  <span className="req-input">{def && editable(def) ? <FieldInput def={def} value={v} onChange={(x) => setDraft({ ...draft, [code]: x })} /> : <span className="muted small">{t.fillInBitrix}</span>}</span>
+                  <span className="req-input">{def && editable(def) ? <FieldInput at={fieldAt(r, code)} def={def} value={v} onChange={(x) => setDraft({ ...draft, [code]: x })} /> : <span className="muted small">{t.fillInBitrix}</span>}</span>
                 </label>
               );
             })}
@@ -514,7 +524,10 @@ function Details({ r }: { r: Rec }) {
   const [showEmpty, setShowEmpty] = useState(false);
   const defs = portal?.fields[String(r.entityTypeId)] || {};
   const typeOf = (c: string) => fieldDef(portal, r.entityTypeId, c)?.type;
-  const usable = (c: string) => c in r.values && !r.hidden.includes(c) && c !== 'TITLE' && !isHiddenField(defs[c]) && defs[c]?.type !== 'file';
+  // Another university's questions (Soongsil's property contract) stay out unless someone already answered them
+  const skips = useSkips(portal)(r);
+  const usable = (c: string) => c in r.values && !r.hidden.includes(c) && c !== 'TITLE' && !isHiddenField(defs[c]) && defs[c]?.type !== 'file'
+    && !(skips.fields.has(c) && isEmpty(r.values[c], defs[c]?.type));
 
   const layout = useMemo(() => {
     // University choices: "Сонгосон сургууль" = 1st choice, then "2 дахь сургууль сонгох"… up to 5, with major and language
@@ -546,7 +559,7 @@ function Details({ r }: { r: Rec }) {
     }
     const order = [...TOPICS, OTHER_TOPIC];
     return { slots, intake, checklists, topics: order.filter((tp) => topics.has(tp.id)).map((tp) => ({ topic: tp, fields: topics.get(tp.id)! })) };
-  }, [r, portal]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [r, portal, [...skips.fields].join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A name field shows only while its school says "Бусад" (or it already holds a name)
   const isOther = useOtherCheck(r.entityTypeId, portal);
@@ -644,7 +657,7 @@ export function EditableField({ r, code, suggested }: { r: Rec; code: string; su
       </>
     );
   }
-  if (widget === 'buttons' || widget === 'chips') return <FieldInput def={def} size="sm" value={value} onChange={save(code)} suggested={isEmpty(value, def.type) ? suggested : undefined} />;
+  if (widget === 'buttons' || widget === 'chips') return <FieldInput at={fieldAt(r, code)} def={def} size="sm" value={value} onChange={save(code)} suggested={isEmpty(value, def.type) ? suggested : undefined} />;
   // Lists, dates and people save as soon as something is picked
   const instant = widget === 'select' || ['date', 'employee'].includes(def.type);
   const commit = (v: unknown) => {
@@ -658,7 +671,7 @@ export function EditableField({ r, code, suggested }: { r: Rec; code: string; su
       <span className="inline-edit"
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } if (e.key === 'Enter' && def.type !== 'text' && !instant) commit(draft); }}
         onBlur={(e) => { if (!instant && !e.currentTarget.contains(e.relatedTarget as Node)) commit(draft); }}>
-        <FieldInput def={def} autoFocus value={draft} onChange={(v) => { setDraft(v); if (instant) commit(v); }} />
+        <FieldInput at={fieldAt(r, code)} def={def} autoFocus value={draft} onChange={(v) => { setDraft(v); if (instant) commit(v); }} />
         {!instant && <button type="button" className="icon-btn icon-btn-xs inline-ok" onClick={() => commit(draft)} aria-label={t.save} title={t.save}><Check size={14} /></button>}
         <button type="button" className="icon-btn icon-btn-xs" onClick={() => setEditing(false)} aria-label={t.cancel} title={t.cancel}><X size={14} /></button>
       </span>
@@ -898,7 +911,7 @@ export function Choices({ r, slots, intake }: { r: Rec; slots: Map<number, { sch
             {intake.map((c) => (
               <div key={c} className="intake-item">
                 <span className="form-label"><FieldLabel et={r.entityTypeId} code={c} /></span>
-                {editing ? <FieldInput def={fieldDef(portal, r.entityTypeId, c)!} size="sm" value={val(c) ?? suggestions[c]} onChange={(v) => setDraft({ ...draft, [c]: v })} />
+                {editing ? <FieldInput at={fieldAt(r, c)} def={fieldDef(portal, r.entityTypeId, c)!} size="sm" value={val(c) ?? suggestions[c]} onChange={(v) => setDraft({ ...draft, [c]: v })} />
                   : <EditableField r={r} code={c} suggested={suggestions[c]} />}
               </div>
             ))}
@@ -916,7 +929,7 @@ export function Choices({ r, slots, intake }: { r: Rec; slots: Map<number, { sch
                 </div>
                 <dl className="kv kv-compact">
                   {sl.school && <><dt><FieldLabel et={r.entityTypeId} code={sl.school} label={t.choiceSchool} /></dt><dd className="choice-school">{editing
-                    ? <FieldInput def={sd!} value={val(sl.school)} onChange={(v) => setDraft({ ...draft, [sl.school!]: v })} />
+                    ? <FieldInput at={fieldAt(r, sl.school!)} def={sd!} value={val(sl.school)} onChange={(v) => setDraft({ ...draft, [sl.school!]: v })} />
                     : <EditableField r={r} code={sl.school} />}</dd></>}
                   {(() => {
                     // "Бусад / Сургуулийн нэр бичих/": the school isn't on the list, so its name is typed beside it
@@ -926,14 +939,14 @@ export function Choices({ r, slots, intake }: { r: Rec; slots: Map<number, { sch
                     const on = isOther(sl.school!, val(sl.school!));
                     if (!on && isEmpty(val(nm), 'string')) return null;
                     return <><dt><FieldLabel et={r.entityTypeId} code={nm} label={t.otherSchoolName} /></dt><dd className="choice-other">{editing
-                      ? <FieldInput def={nd} value={val(nm)} onChange={(v) => setDraft({ ...draft, [nm]: v })} />
+                      ? <FieldInput at={fieldAt(r, nm!)} def={nd} value={val(nm)} onChange={(v) => setDraft({ ...draft, [nm]: v })} />
                       : <><EditableField r={r} code={nm} />{on && isEmpty(r.values[nm], 'string') && <span className="field-warn">{t.otherNameNeeded}</span>}</>}</dd></>;
                   })()}
                   {sl.major && <><dt><FieldLabel et={r.entityTypeId} code={sl.major} label={t.choiceMajor} /></dt><dd>{editing
-                    ? <FieldInput def={fieldDef(portal, r.entityTypeId, sl.major)!} value={val(sl.major)} onChange={(v) => setDraft({ ...draft, [sl.major!]: v })} />
+                    ? <FieldInput at={fieldAt(r, sl.major!)} def={fieldDef(portal, r.entityTypeId, sl.major)!} value={val(sl.major)} onChange={(v) => setDraft({ ...draft, [sl.major!]: v })} />
                     : <EditableField r={r} code={sl.major} />}</dd></>}
                   {sl.lang && <><dt><FieldLabel et={r.entityTypeId} code={sl.lang} label={t.admissionLang} /></dt><dd>{editing
-                    ? <FieldInput def={fieldDef(portal, r.entityTypeId, sl.lang)!} size="sm" value={val(sl.lang)} onChange={(v) => setDraft({ ...draft, [sl.lang!]: v })} />
+                    ? <FieldInput at={fieldAt(r, sl.lang!)} def={fieldDef(portal, r.entityTypeId, sl.lang)!} size="sm" value={val(sl.lang)} onChange={(v) => setDraft({ ...draft, [sl.lang!]: v })} />
                     : <EditableField r={r} code={sl.lang} />}</dd></>}
                 </dl>
               </div>
@@ -1011,7 +1024,7 @@ function FieldSection({ r, topicId, title, fields, showEmpty, color, force = [],
                 return (
                   <label key={code} className="form-row">
                     <span className="form-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} /></span>
-                    {def && editable(def) ? <FieldInput id={`e-${code}`} def={def} value={code in draft ? draft[code] : r.values[code]} onChange={(v) => setDraft({ ...draft, [code]: v })} />
+                    {def && editable(def) ? <FieldInput at={fieldAt(r, code)} id={`e-${code}`} def={def} value={code in draft ? draft[code] : r.values[code]} onChange={(v) => setDraft({ ...draft, [code]: v })} />
                       : <span className="form-static"><FieldValue def={def} value={r.values[code]} /></span>}
                     {code in suggestions && draft[code] === suggestions[code] && isEmpty(r.values[code], def?.type) && <span className="suggest-tag">{t.suggested}</span>}
                   </label>

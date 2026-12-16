@@ -6,6 +6,7 @@ import { useCallback, useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { api, qs } from './api';
 import { OTHER_SCHOOL_NAME, isOtherOption } from '../shared/fieldmeta';
+import { MAIN_SCHOOL_FIELD, NO_SKIPS, hasSchoolOnly, skipsFor, type Skips } from '../shared/schoolOnly';
 import type { Portal } from '../shared/portal';
 import type { Row } from './lib';
 
@@ -82,4 +83,26 @@ export function universityOptions(rows: Row[], universityOf: (r: Row) => Univers
   }
   return [...m.values()].map((e) => ({ key: e.key, name: e.name, n: e.students.size }))
     .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+}
+
+/** The name an item's university goes by. The 1.6 robot's plain list (MAIN_SCHOOL_FIELD) decides once it's set,
+ *  as Bitrix24's own robots at the Soongsil stage go by it; before that, the item's school field. */
+export function schoolNames(r: Pick<Row, 'entityTypeId' | 'values'>, portal: Portal | undefined, universityOf: (r: Row) => University | null): string[] {
+  const main = MAIN_SCHOOL_FIELD[String(r.entityTypeId)];
+  const v = main ? first(r.values?.[main]) : undefined;
+  if (main && !blank(v)) {
+    const label = portal?.fields[String(r.entityTypeId)]?.[main]?.items?.find((o) => o.id === String(v))?.value;
+    if (label && !isOtherOption(label)) return [label];
+  }
+  const u = universityOf(r as Row);
+  return u && u.key !== OTHER_KEY ? [u.name] : [];
+}
+
+/** `skipsOf(record)`: the stages and fields that don't apply to it because they belong to another university
+ *  (shared/schoolOnly.ts). Nothing is skipped while its university isn't known. */
+export function useSkips(portal?: Portal) {
+  const { universityOf } = useUniversityOf(portal);
+  return useCallback((r: Pick<Row, 'entityTypeId' | 'categoryId' | 'values'>): Skips =>
+    hasSchoolOnly(r.entityTypeId, r.categoryId) ? skipsFor(r.entityTypeId, r.categoryId, schoolNames(r, portal, universityOf)) : NO_SKIPS,
+  [portal, universityOf]);
 }

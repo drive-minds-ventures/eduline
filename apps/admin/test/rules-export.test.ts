@@ -22,6 +22,7 @@ import { ADMISSIONS_FIELDS } from '../shared/admissions';
 import { requiredAt, nextStage, SIDE_STAGES } from '../shared/portal';
 import { entryRule, FORMS_OWNED } from '../shared/process';
 import { SNAPSHOT } from '../shared/snapshot';
+import { SCHOOL_ONLY, MAIN_SCHOOL_FIELD, skipsFor, schoolText } from '../shared/schoolOnly';
 
 const CRM = fileURLToPath(new URL('../../../backend/internal/modules/crm/', import.meta.url));
 const UPDATE = import.meta.env.MODE === 'update';
@@ -46,6 +47,7 @@ function rules() {
     sideStages: [...SIDE_STAGES],
     formsOwned: [...FORMS_OWNED],
     schools: { fields: SCHOOL_FIELDS, otherName: OTHER_SCHOOL_NAME, otherOption: re(OTHER_OPTION) },
+    schoolOnly: { rules: SCHOOL_ONLY, mainSchoolField: MAIN_SCHOOL_FIELD },
     milestones: MILESTONES,
     kr: {
       deal: KR, spa: KR_SPA, item: ITEM, steps: KR_STEPS, movable: MOVABLE, skippable: SKIPPABLE, defaultOrder: DEFAULT_PREFS.order,
@@ -158,6 +160,21 @@ function cases() {
     stages.push({ et: pipe.entityTypeId, cat: pipe.categoryId, stage: s.id, required: requiredAt(SNAPSHOT, pipe.entityTypeId, pipe.categoryId, s.id).sort(), next: nextStage(pipe, s.id)?.id ?? null });
   }
 
+  // Stages and fields only one university asks for (shared/schoolOnly.ts), and the next step once they're skipped
+  const SKIP_NAMES = [[], [''], ['Soongsil University'], ['SOONGSIL UNIV.'], ['Soong-sil'], ['Seoul National University'], ['Seoul National University', 'Soongsil University'],
+    ['숭실대학교'], ['  '], ['Бусад']];
+  const schoolSkips: unknown[] = [];
+  for (const [et, cat] of [[1046, 25], [1046, 31], [1050, 27], [2, 7]]) for (const names of SKIP_NAMES) {
+    const k = skipsFor(et, cat, names);
+    schoolSkips.push([et, cat, names, [...k.stages].sort(), [...k.fields].sort()]);
+  }
+  const skipNext: unknown[] = [];
+  for (const pipe of SNAPSHOT.pipelines) {
+    const skip = skipsFor(pipe.entityTypeId, pipe.categoryId, ['Seoul National University']).stages;
+    if (!skip.size) continue;
+    for (const st of pipe.stages) skipNext.push([pipe.entityTypeId, pipe.categoryId, st.id, nextStage(pipe, st.id, skip)?.id ?? null]);
+  }
+
   // The trigger a stage move follows (shared/process.ts entryRule): every trigger's target, from each stage its
   // conditions name, from its pipeline's first stage, and from nowhere.
   const entry: unknown[] = [];
@@ -187,6 +204,9 @@ function cases() {
     schoolKey: SCHOOL_VALUES.map((v) => [v, schoolKey(v)]),
     needsDecision: DECISION_SETS.map((set) => [set, needsDecision(set)]),
     entry,
+    schoolSkips,
+    skipNext,
+    schoolText: [...SCHOOL_NAMES, ...OTHER_LABELS, 'SOONGSIL  UNIV.', 'Soong-sil', '숭실대학교'].map((n) => [n, schoolText(n)]),
     schoolMatchKey: [...SCHOOL_NAMES, ...OTHER_LABELS].flatMap((n) => [null, '', '  Gachon  Univ ', 'Ж'].map((o) => [n, o, schoolMatchKey(n, o)])),
   };
 }
