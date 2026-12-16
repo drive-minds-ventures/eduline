@@ -302,6 +302,10 @@ func (m *Module) patchBill(w http.ResponseWriter, r *http.Request) error {
 
 // GET /admin/v1/kt/bills/{id}/receipt → a link to the student's receipt photo, for 10 minutes.
 func (m *Module) billReceipt(w http.ResponseWriter, r *http.Request) error {
+	// Receipts are for admins and the KT agent; accounting reads the bills and paid marks, not students' receipts.
+	if !accessFrom(r.Context()).canSeeDeals() {
+		return httpx.ErrForbidden
+	}
 	id := chi.URLParam(r, "id")
 	if _, err := uuid.Parse(id); err != nil {
 		return httpx.ErrNotFound

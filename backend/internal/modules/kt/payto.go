@@ -112,8 +112,11 @@ func (m *Module) getPayTo(w http.ResponseWriter, r *http.Request) error {
 	if !cur.empty() {
 		current = &cur
 	}
+	// Only another admin approves, and only a change that needs it and has not been approved.
+	canApprove := pending != nil && a.Admin && !a.ReadOnly && pending.NeedsApproval && pending.ApprovedAt == nil &&
+		pending.RequestedByID != a.AccountID
 	return httpx.OK(w, map[string]any{"current": current, "changedAt": at, "pending": pending, "history": history,
-		"admins": admins, "canRequest": a.Admin && !a.ReadOnly, "canCancel": a.canWork()})
+		"admins": admins, "canRequest": a.Admin && !a.ReadOnly, "canCancel": a.canWork(), "canApprove": canApprove})
 }
 
 func (m *Module) adminCount(ctx context.Context, q querier) (int, error) {
