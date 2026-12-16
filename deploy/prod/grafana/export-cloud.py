@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 
@@ -18,6 +19,28 @@ def use_cloud_source(value):
     return value
 
 
+def production_query(expression):
+    return re.sub(r'\{((?:job|alertstate)=)', r'{environment="production",\1', expression)
+
+
+def configure_production(dashboard):
+    dashboard["tags"].append("production")
+    dashboard["description"] += " Live production metrics."
+    dashboard.setdefault("links", []).append({
+        "title": "API traces",
+        "type": "link",
+        "url": "/d/eduline-api-traces/eduline-api-traces",
+        "includeVars": False,
+        "keepTime": True,
+    })
+    for panel in dashboard["panels"]:
+        for target in panel["targets"]:
+            target["expr"] = production_query(target["expr"])
+    for variable in dashboard.get("templating", {}).get("list", []):
+        variable["definition"] = production_query(variable["definition"])
+        variable["query"]["query"] = production_query(variable["query"]["query"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -26,6 +49,7 @@ def main():
     sources = Path(__file__).resolve().parent / "dashboards"
     for path in sorted(sources.glob("*.json")):
         dashboard = use_cloud_source(json.loads(path.read_text()))
+        configure_production(dashboard)
         dashboard.update(
             id=None,
             editable=True,

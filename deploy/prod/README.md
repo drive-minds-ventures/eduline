@@ -207,3 +207,16 @@ the bucket has to exist already. Restoring one:
 docker compose run --rm -T backup-store sh -c 'rclone cat "$BACKUP_DEST/<file>.dump"' \
   | docker compose exec -T db pg_restore -U eduline -d eduline --clean --if-exists
 ```
+
+### API traces in Grafana Cloud
+
+Set `TRACE_OTLP_ENDPOINT` to the stack's full OTLP HTTP endpoint ending in `/v1/traces`,
+`TRACE_OTLP_INSTANCE_ID` to the ID shown on the OpenTelemetry connection page, and
+`TRACE_OTLP_TOKEN` to a stack-scoped `traces:write` credential. The API samples 5% of HTTP
+requests by default and exports traces asynchronously. Set `TRACE_SAMPLE_RATE=0` to disable
+sampling. The API adds timing for PostgreSQL queries and Bitrix24 calls without their SQL,
+URLs, headers, or payloads. Health probes and WebSocket sessions stay out of the sample.
+
+Import `deploy/prod/grafana/cloud/eduline-api-traces.json` into Grafana Cloud. The table
+shows sampled requests for the chosen time range. Click a trace ID to inspect how much
+time the request spent in the API and its dependencies.

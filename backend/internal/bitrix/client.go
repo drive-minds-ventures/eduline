@@ -217,7 +217,9 @@ func (c *Client) doFull(ctx context.Context, method string, params any) (Respons
 }
 
 // send posts with retries (network errors, 5xx, rate limits) under the shared limiter.
-func (c *Client) send(ctx context.Context, url, method string, body []byte) (Response, error) {
+func (c *Client) send(ctx context.Context, url, method string, body []byte) (_ Response, err error) {
+	ctx, span := telemetry.StartDependency(ctx, "Bitrix24 REST")
+	defer func() { telemetry.EndDependency(span, err != nil) }()
 	var last error
 	for attempt := range 4 {
 		if attempt > 0 {

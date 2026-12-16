@@ -71,6 +71,14 @@ func run(args []string) error {
 		}
 	}
 
+	if cmd == "serve" {
+		stopTracing, err := telemetry.InitTracing(cfg.Env)
+		if err != nil {
+			slog.Warn("Tracing configuration is invalid; trace export is disabled")
+		}
+		defer stopTracing()
+	}
+
 	switch cmd {
 	case "migrate":
 		sub := "up"

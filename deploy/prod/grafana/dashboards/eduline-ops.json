@@ -267,8 +267,8 @@
     {
       "id": 5,
       "type": "timeseries",
-      "title": "API response time (slowest 5%)",
-      "description": "Estimated 95th percentile API request time. It highlights slow requests masked by averages. Upgraded WebSockets are excluded.",
+      "title": "API response time (p95)",
+      "description": "Estimated time within which 95% of API requests finish. A sustained rise means more users are waiting. Upgraded WebSockets are excluded.",
       "datasource": {
         "type": "prometheus",
         "uid": "eduline-prometheus"
