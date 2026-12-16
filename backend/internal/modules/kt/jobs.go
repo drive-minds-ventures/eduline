@@ -65,6 +65,9 @@ func (m *Module) hourly(ctx context.Context) error {
 	if err := m.queueWork(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("requests: %w", err))
 	}
+	if err := m.renewalReminders(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("renewals: %w", err))
+	}
 	if err := m.deleteOldFiles(ctx); err != nil {
 		errs = append(errs, fmt.Errorf("old files: %w", err))
 	}
@@ -135,6 +138,51 @@ func (m *Module) sendReminders(ctx context.Context) (int, error) {
 		}
 	}
 	return sent, nil
+}
+
+// renewalReminders: a contract ending within the renewal days (and not yet ended) gets one message to talk to the
+// agent about renewing, from the reminder hour (Seoul time: the student is in Korea by then). A contract whose end
+// day changes gets a new message (the key has the day). Deals with no end day (length not known) get none.
+func (m *Module) renewalReminders(ctx context.Context) error {
+	s, err := m.settings(ctx, m.d.DB)
+	if err != nil {
+		return err
+	}
+	days := s.Reminders.RenewalDays
+	hour := m.now().In(seoul).Hour()
+	if days == 0 || hour < s.Reminders.Hour || hour > lastReminderHour {
+		return nil
+	}
+	today := m.today()
+	rows, err := m.d.DB.Query(ctx, `
+		select d.id::text, d.student_id::text, d.contract_ends_on from app.kt_deals d
+		join app.accounts a on a.id = d.student_id
+		where d.status = 'sim_handed' and d.contract_ends_on between $1 and $2 and a.deleted_at is null`,
+		today, today.AddDate(0, 0, days))
+	if err != nil {
+		return err
+	}
+	type one struct {
+		id, student string
+		ends        time.Time
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (one, error) {
+		var o one
+		return o, r.Scan(&o.id, &o.student, &o.ends)
+	})
+	if err != nil {
+		return err
+	}
+	for _, o := range list {
+		day := o.ends.Format(time.DateOnly)
+		// "1-р сарын 5": the month and day, as the design's "ends on Mar 1" (no long numbers in a push).
+		body := fmt.Sprintf("KT-ийн гэрээ тань %d-р сарын %d-нд дуусна. Сунгах эсэхээ KT-ийн агенттай ярилцаарай.", int(o.ends.Month()), o.ends.Day())
+		if err := m.sendOnce(ctx, "renew:"+o.id+":"+day, o.student, "KT-ийн гэрээ тань дуусах гэж байна", body,
+			map[string]any{"route": requestRoute, "ktDealId": o.id}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // deleteOldFiles removes sheets and receipt photos whose month is more than keepFiles months back. The rows stay

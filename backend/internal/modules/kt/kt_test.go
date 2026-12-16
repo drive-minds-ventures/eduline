@@ -41,7 +41,8 @@ func setup(t *testing.T) *fixture {
 	t.Helper()
 	env := testutil.Open(t)
 	env.Exec(t, `truncate app.kt_sent, app.kt_pay_to_changes, app.kt_settings, app.kt_bills, app.kt_import_rows, app.kt_imports,
-		app.kt_numbers, app.kt_deals, app.kt_plans cascade`)
+		app.kt_numbers, app.kt_deals, app.kt_plans, app.kt_offer_mutes cascade`)
+	env.Exec(t, `delete from app.announcements where kt_plan_ids is not null`)
 	env.Exec(t, `update app.staff_members set active = false`)
 	env.Exec(t, `delete from app.jobs where kind = any($1)`, []string{kt.KindHourly, kt.KindBitrix})
 	f := &fixture{env: env, store: storage.NewMemory()}

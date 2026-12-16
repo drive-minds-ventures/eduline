@@ -21,8 +21,16 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
-// endingSoonDays: a contract ending within this many days shows in "Ending soon".
+// endingSoonDays: a contract ending within this many days shows in "Ending soon" when the renewal message is off.
 const endingSoonDays = 30
+
+// endingSoon: the "Ending soon" window, the same as the renewal message's.
+func endingSoon(s Settings) int {
+	if s.Reminders.RenewalDays > 0 {
+		return s.Reminders.RenewalDays
+	}
+	return endingSoonDays
+}
 
 var queueTabs = []string{"requested", "visit_booked", "signed", "sim_handed", "cancelled", "ending_soon"}
 
@@ -55,7 +63,7 @@ func (m *Module) queue(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	today := m.today()
-	soon := today.AddDate(0, 0, endingSoonDays)
+	soon := today.AddDate(0, 0, endingSoon(s))
 	counts := map[string]int{}
 	rows, err := m.d.DB.Query(ctx, `
 		select status, count(*)::int from app.kt_deals

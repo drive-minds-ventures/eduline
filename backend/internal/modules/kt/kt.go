@@ -125,6 +125,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/plans/{id}", httpx.H(m.studentPlan))
 		r.Post("/requests", httpx.H(m.createRequest))
 		r.Delete("/requests/current", httpx.H(m.cancelRequest))
+		r.Put("/preferences", httpx.H(m.putPreferences))
 	})
 }
 
@@ -144,6 +145,11 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/plans", httpx.H(m.listPlans))
 		r.With(write).Post("/plans", httpx.H(m.createPlan))
 		r.With(write).Patch("/plans/{id}", httpx.H(m.patchPlan))
+
+		r.Get("/offers", httpx.H(m.listOffers))
+		r.With(write).Post("/offers/preview", httpx.H(m.previewOffer))
+		r.With(write).Post("/offers", httpx.H(m.sendOffer))
+		r.Get("/commission", httpx.H(m.commissionReport))
 
 		r.Get("/queue", httpx.H(m.queue))
 		r.With(write).Post("/deals/{id}/visit", httpx.H(m.bookVisit))
@@ -195,6 +201,30 @@ func (a access) canWork() bool { return !a.ReadOnly && (a.Admin || a.Agent) }
 // canSeeDeals: who sees the number list (accounting reads bills only).
 func (a access) canSeeDeals() bool { return a.Admin || a.Agent }
 
+// canReadCommission: commission across deals is for admins and accounting; the KT agent enters it on a deal but
+// doesn't read it back.
+func (a access) canReadCommission() bool { return a.Admin || a.Accounting }
+
+// Rules is what the dashboard may show and do in the KT section. It mirrors ktAccess in apps/admin/shared/perms.ts
+// (same names); `npm run export-rules` writes the TypeScript's answers into crm/testdata/rule-cases.json and
+// rules_test.go checks Go gives the same. The dashboard reads these from /kt/me; the routes check them again.
+type Rules struct {
+	Workspace       bool `json:"workspace"`       // the KT workspace at all
+	Deals           bool `json:"deals"`           // the queue, deal drawer, numbers, plans and offers sent
+	Work            bool `json:"work"`            // move deals, edit plans, upload and publish sheets, edit bills, send offers
+	Bills           bool `json:"bills"`           // every student's bills and paid marks
+	CommissionRead  bool `json:"commissionRead"`  // commission across deals
+	CommissionEnter bool `json:"commissionEnter"` // enter commission on a deal
+	Settings        bool `json:"settings"`        // change the KT settings
+	PayToChange     bool `json:"payToChange"`     // ask for (and approve) a change of the pay-to account
+}
+
+func (a access) rules() Rules {
+	admin := a.Admin && !a.ReadOnly
+	return Rules{Workspace: a.canSee(), Deals: a.canSeeDeals(), Work: a.canWork(), Bills: a.canSee(),
+		CommissionRead: a.canReadCommission(), CommissionEnter: a.canWork(), Settings: admin, PayToChange: admin}
+}
+
 type ctxKey struct{}
 
 func accessFrom(ctx context.Context) access { a, _ := ctx.Value(ctxKey{}).(access); return a }
@@ -244,7 +274,7 @@ func accessOf(a access, dashboardRole string, teams []string) access {
 
 func (m *Module) staffMe(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
-	out := map[string]any{"access": a, "canWork": a.canWork(), "canSeeDeals": a.canSeeDeals(), "canEditSettings": a.Admin && !a.ReadOnly}
+	out := map[string]any{"access": a, "can": a.rules(), "canWork": a.canWork(), "canSeeDeals": a.canSeeDeals(), "canEditSettings": a.Admin && !a.ReadOnly}
 	if a.canSeeDeals() {
 		var pending *string
 		if err := m.d.DB.QueryRow(r.Context(), `select id::text from app.kt_pay_to_changes where status = 'pending'`).Scan(&pending); err != nil && !db.IsNoRows(err) {
@@ -286,6 +316,9 @@ type Reminders struct {
 	DaysBefore int  `json:"daysBefore"` // 0 = none before the due day
 	OnDueDay   bool `json:"onDueDay"`
 	Hour       int  `json:"hour"` // 0–21, Seoul time
+	// RenewalDays: this many days before a contract ends, the student is told to talk to the agent about renewing,
+	// and the deal shows in the queue's "Ending soon" (0 = no message; the list then uses 30).
+	RenewalDays int `json:"renewalDays"`
 }
 
 // BillRules are the answers the design left open, kept as settings so they can change without a release.
@@ -348,7 +381,7 @@ var defaultCancelReasons = []string{
 
 func defaultSettings() Settings {
 	return Settings{
-		Reminders: Reminders{DaysBefore: 3, OnDueDay: true, Hour: 9},
+		Reminders: Reminders{DaysBefore: 3, OnDueDay: true, Hour: 9, RenewalDays: 30},
 		Bills:     BillRules{EarlierUnpaid: "hide"},
 		Requests: Requests{Open: true, RequireContract: true, StageIDs: []string{}, ConsentText: defaultConsent,
 			CancelReasons: defaultCancelReasons, FlightWarnDays: 7},
@@ -448,6 +481,9 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) error {
 		}
 		if in.Reminders.Hour < 0 || in.Reminders.Hour > lastReminderHour {
 			return httpx.BadRequest("reminders.hour must be 0 to 21 (Seoul time; no reminders at night)")
+		}
+		if in.Reminders.RenewalDays < 0 || in.Reminders.RenewalDays > 120 {
+			return httpx.BadRequest("reminders.renewalDays must be 0 to 120")
 		}
 	}
 	if in.Bills != nil {

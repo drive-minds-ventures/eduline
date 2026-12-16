@@ -111,6 +111,20 @@ export interface Page<T> { items: T[]; nextCursor?: string | null }
 export interface AppLink {
   student: Pick<AppStudent, 'id' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt'> | null;
   conversation: AppConversation | null;
+  /** The student's KT line (read-only), null when they have no KT number or bill. Older servers leave it out. */
+  kt?: KtLine | null;
+}
+
+/** The KT line on a student's page (backend kt.Line): no bank details, amounts or commission. */
+export interface KtLine {
+  status: 'requested' | 'visit_booked' | 'signed' | 'sim_handed' | 'cancelled' | 'ended';
+  plan: string | null;
+  koreanNumber: string | null;
+  requestedAt: string;
+  visitAt: string | null;
+  simHandedOn: string | null;
+  contractEndsOn: string | null;
+  bill: { month: string; state: 'due' | 'marked_paid'; dueOn: string | null } | null;
 }
 
 export interface AppStatus {

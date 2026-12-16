@@ -201,7 +201,20 @@ create table app.kt_sent (
   sent_at    timestamptz not null default now()
 );
 
+-- Plan offers are announcements (dashboard → Mobile app → Announcements) with a KT audience: every student with a
+-- KT number (empty list) or those on the listed plans. Null = an ordinary announcement. The send picks the students
+-- at that moment, as other announcements do; data holds the offer's plan link and its "show until" day.
+alter table app.announcements add column kt_plan_ids uuid[];
+
+-- Students who turned plan offers off (the KT screen's settings). Bills and request messages can't be turned off.
+create table app.kt_offer_mutes (
+  student_id uuid primary key references app.students (account_id) on delete cascade,
+  muted_at   timestamptz not null default now()
+);
+
 -- +goose Down
+drop table app.kt_offer_mutes;
+alter table app.announcements drop column kt_plan_ids;
 drop table app.kt_sent;
 drop table app.kt_pay_to_changes;
 drop table app.kt_settings;
