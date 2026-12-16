@@ -12,7 +12,7 @@ main() {
 	local target
 	target=$(git rev-parse --verify "$ref^{commit}")
 	echo "deploying $(git log --oneline -1 "$target")"
-	deploy/prod/backup.sh # a dump from just before, in case a migration goes wrong
+	deploy/prod/backup.sh # a dump in the object storage from just before, in case a migration goes wrong (stops here if it fails)
 	git checkout --quiet --detach "$target"
 	docker compose up -d --build --remove-orphans --wait --wait-timeout 600
 	docker image prune -f >/dev/null

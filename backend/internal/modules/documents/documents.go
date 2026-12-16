@@ -32,8 +32,8 @@ var allowedExt = map[string]bool{".pdf": true, ".jpg": true, ".jpeg": true, ".pn
 
 type Module struct {
 	d *deps.Deps
-	// items reads the student's smart-process items under their deal. A field so tests can replace it.
-	items func(ctx context.Context, dealID int64) ([]bxItem, error)
+	// items reads the student's smart-process items, found by their contact. A field so tests can replace it.
+	items func(ctx context.Context, contactID int64) ([]bxItem, error)
 }
 
 func New(d *deps.Deps) *Module {
@@ -120,18 +120,18 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 // linked=false: no deal yet (or Bitrix24 isn't set up here).
 func (m *Module) checklist(ctx context.Context, studentID string, files map[string][]fileOut) ([]Group, bool, error) {
 	var group, applyFrom *string
-	var dealID *int64
-	err := m.d.DB.QueryRow(ctx, `select group_id, apply_from, bitrix_deal_id from app.students where account_id = $1`, studentID).
-		Scan(&group, &applyFrom, &dealID)
+	var dealID, contactID *int64
+	err := m.d.DB.QueryRow(ctx, `select group_id, apply_from, bitrix_deal_id, bitrix_contact_id from app.students where account_id = $1`, studentID).
+		Scan(&group, &applyFrom, &dealID, &contactID)
 	if err != nil && !db.IsNoRows(err) {
 		return nil, false, err
 	}
 	var groups []Group
 	linked := dealID != nil && m.d.Bitrix.Configured()
-	if linked {
-		items, err := m.items(ctx, *dealID)
+	if linked && contactID != nil {
+		items, err := m.items(ctx, *contactID)
 		if err != nil {
-			slog.ErrorContext(ctx, "documents: bitrix items", "deal", *dealID, "err", err)
+			slog.ErrorContext(ctx, "documents: bitrix items", "contact", *contactID, "err", err)
 			return nil, true, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 		}
 		groups = loadIndex().checklist(items)
@@ -164,13 +164,18 @@ func deref(s *string) string {
 }
 
 // bitrixItems: one uncached batch (staff tick lines while the student watches), one list per smart process.
-func (m *Module) bitrixItems(ctx context.Context, dealID int64) ([]bxItem, error) {
+// The items are found by the student's contact: deals and smart-process items share the contact and are not
+// linked by parentId2 (docs/bitrix-architecture/bitrix24-dev-dictionary.md §3), and 1042 refuses that filter.
+// Only items in a working stage count (checklist.go), so an old deal's closed items stay out. A smart process
+// that answers with an error is logged and left out, so one bad list doesn't empty the whole box; only a
+// failed batch is an error.
+func (m *Module) bitrixItems(ctx context.Context, contactID int64) ([]bxItem, error) {
 	ix := loadIndex()
 	cmds := map[string]bitrix.Cmd{}
 	for _, et := range checklistTypes {
 		sel := append([]string{"id", "title", "stageId", "categoryId"}, ix.codesByET[et]...)
 		cmds[fmt.Sprint(et)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
-			"entityTypeId": et, "filter": map[string]any{"parentId2": dealID}, "select": sel, "useOriginalUfNames": "Y"}}
+			"entityTypeId": et, "filter": map[string]any{"contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
 	}
 	res, err := m.d.Bitrix.Batch(ctx, cmds)
 	if err != nil {
@@ -179,7 +184,8 @@ func (m *Module) bitrixItems(ctx context.Context, dealID int64) ([]bxItem, error
 	var out []bxItem
 	for _, et := range checklistTypes {
 		if msg := res.Errors[fmt.Sprint(et)]; msg != "" {
-			return nil, fmt.Errorf("crm.item.list %d: %s", et, msg)
+			slog.ErrorContext(ctx, "documents: bitrix items", "entityTypeId", et, "contact", contactID, "err", msg)
+			continue
 		}
 		out = append(out, decodeItems(et, res.Results[fmt.Sprint(et)])...)
 	}

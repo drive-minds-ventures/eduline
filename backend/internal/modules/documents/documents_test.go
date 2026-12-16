@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
@@ -11,8 +13,9 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
-// fakeBitrix answers the one batch the module sends: the student's smart-process items.
-// Deal 500: an open 1046:31 visa item (passport ticked), an open 1050:27 school, and a failed 1050:27 school.
+// fakeBitrix answers the one batch the module sends: the student's smart-process items, by contact 7001.
+// An open 1046:31 visa item (passport ticked), an open 1050:27 school, and a failed 1050:27 school. 1042
+// answers with the error the live portal gave for a deal filter: one bad list must not empty the box.
 func fakeBitrix(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -20,9 +23,21 @@ func fakeBitrix(t *testing.T) *httptest.Server {
 			http.Error(w, `{"error":"not_found"}`, http.StatusNotFound)
 			return
 		}
+		var in struct {
+			Cmd map[string]string `json:"cmd"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		for et, cmd := range in.Cmd {
+			q, _ := url.QueryUnescape(cmd)
+			if !strings.Contains(q, "filter[contactId]=7001") || strings.Contains(q, "parentId2") {
+				t.Errorf("%s: want the items by the student's contact, got %s", et, q)
+			}
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{
+			"result_error": map[string]any{
+				"1042": map[string]any{"error": "INVALID_ARG_VALUE", "error_description": "Invalid filter: field 'PARENT_ID_2' is not allowed in filter"},
+			},
 			"result": map[string]any{
-				"1042": map[string]any{"items": []any{}},
 				"1046": map[string]any{"items": []any{
 					map[string]any{"id": 81, "title": "test documents", "stageId": "DT1046_31:NEW", "categoryId": 31, "UF_CRM_11_1785670256": "Y"},
 				}},
