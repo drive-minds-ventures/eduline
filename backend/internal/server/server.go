@@ -179,6 +179,7 @@ func requestLogger(metrics *telemetry.Metrics) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
+			r, span := telemetry.StartRequest(r)
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			next.ServeHTTP(ww, r)
 			elapsed := time.Since(start)
@@ -202,6 +203,7 @@ func requestLogger(metrics *telemetry.Metrics) func(http.Handler) http.Handler {
 			default:
 				method = "OTHER"
 			}
+			telemetry.EndRequest(span, method, route, status)
 			if metrics != nil && !upgraded {
 				metrics.ObserveHTTP(method, route, strconv.Itoa(status), elapsed)
 			}
