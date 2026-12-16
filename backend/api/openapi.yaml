@@ -1981,7 +1981,7 @@ components:
         nothingToPay: { type: boolean }
         markedPaidAt: { type: [string, 'null'], format: date-time }
         hasReceipt: { type: boolean }
-        manual: { type: boolean, description: Added by hand, not from a sheet }
+        manual: { type: boolean, description: 'Added by hand, not from a sheet' }
         importId: { type: [string, 'null'], format: uuid }
         importRowNo: { type: [integer, 'null'] }
         editReason: { type: string }
@@ -1995,7 +1995,7 @@ components:
         plans: { type: array, items: { $ref: '#/components/schemas/KtPlan' }, description: Plans on sale today }
         request: { $ref: '#/components/schemas/KtRequestInfo' }
         bill: { oneOf: [{ $ref: '#/components/schemas/KtBill' }, { type: 'null' }], description: This month's bill (the newest) }
-        earlier: { type: array, items: { $ref: '#/components/schemas/KtBill' }, description: Earlier months, newest first (up to 12) }
+        earlier: { type: array, items: { $ref: '#/components/schemas/KtBill' }, description: 'Earlier months, newest first (up to 12)' }
         earlierUnpaid: { type: array, items: { $ref: '#/components/schemas/KtBill' }, description: 'Earlier months still due (empty unless settings say show)' }
         payTo: { oneOf: [{ $ref: '#/components/schemas/KtPayTo' }, { type: 'null' }] }
         payToChangedOn: { type: [string, 'null'], format: date, description: Set for 30 days after the account changed }
@@ -2228,7 +2228,7 @@ components:
       type: object
       required: [rowNo, raw, phoneRaw, amountKrw, dueOn, nameRaw, match, deal, warnings, linked, ignored]
       properties:
-        rowNo: { type: integer, description: 1-based, as in the spreadsheet }
+        rowNo: { type: integer, description: '1-based, as in the spreadsheet' }
         raw: { type: array, items: { type: string } }
         phoneRaw: { type: string }
         phone: { type: string }
@@ -5719,7 +5719,7 @@ paths:
       tags: [admin, kt]
       responses:
         '200': { description: Me, content: { application/json: { schema: { $ref: '#/components/schemas/KtMe' } } } }
-        '403': { description: not admin, the KT agent or accounting }
+        '403': { description: 'not admin, the KT agent or accounting' }
   /admin/v1/kt/settings:
     get:
       summary: Help contacts, reminder times, bill rules and the sheet's last column map
@@ -5770,7 +5770,7 @@ paths:
       tags: [admin, kt]
       responses:
         '200': { description: Approved, content: { application/json: { schema: { $ref: '#/components/schemas/KtPayToChange' } } } }
-        '403': { description: own_change, or not an admin }
+        '403': { description: 'own_change, or not an admin' }
         '409': { description: not_pending }
   /admin/v1/kt/pay-to/changes/{id}/cancel:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -5824,7 +5824,7 @@ paths:
                 showUntil: { type: string, format: date, description: 'The last day it shows on the KT screen: today to a year from now' }
       responses:
         '201': { description: Sent, content: { application/json: { schema: { type: object, required: [id, recipients, muted, createdAt], properties: { id: { type: string, format: uuid }, recipients: { type: integer }, muted: { type: integer, description: Students left out because they turned offers off }, createdAt: { type: string, format: date-time } } } } } }
-        '400': { description: bad title, body, showUntil or plan }
+        '400': { description: 'bad title, body, showUntil or plan' }
         '409': { description: 'no_recipients, plan_unavailable' }
   /admin/v1/kt/offers/preview:
     post:
@@ -5974,7 +5974,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [studentId], properties: { studentId: { type: string, format: uuid }, koreanNumber: { type: string }, status: { type: string, enum: [requested, visit_booked, signed, sim_handed] }, simType: { type: [string, 'null'], enum: [sim, esim, null] }, signedOn: { type: [string, 'null'], format: date }, simHandedOn: { type: [string, 'null'], format: date }, note: { type: string } } } } } }
       responses:
         '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
-        '409': { description: student_has_open_deal, number_taken }
+        '409': { description: 'student_has_open_deal, number_taken' }
   /admin/v1/kt/deals/backfill:
     post:
       summary: Copy the numbers already in Bitrix24 (D4 pipeline 47, D2 Mongolia pipeline 37). Safe to run again; items already copied are skipped.
@@ -5995,7 +5995,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version], properties: { version: { type: integer } }, additionalProperties: true } } } }
       responses:
         '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
-        '409': { description: stale (someone changed it first), number_taken, student_has_open_deal }
+        '409': { description: 'stale (someone changed it first), number_taken, student_has_open_deal' }
   /admin/v1/kt/imports:
     get:
       summary: KT sheets uploaded (newest first)
@@ -6053,7 +6053,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [link, ignore, clear] }, dealId: { type: string, format: uuid }, note: { type: string } } } } } }
       responses:
         '200': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/KtReview' } } } }
-        '409': { description: not_draft, deal_cancelled }
+        '409': { description: 'not_draft, deal_cancelled' }
   /admin/v1/kt/imports/{id}/publish:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
@@ -6062,7 +6062,7 @@ paths:
       requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { confirmSameFile: { type: boolean } } } } } }
       responses:
         '200': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/KtReview' } } } }
-        '409': { description: rows_need_decision, same_file (send confirmSameFile), no_rows, not_draft }
+        '409': { description: 'rows_need_decision, same_file (send confirmSameFile), no_rows, not_draft' }
   /admin/v1/kt/imports/{id}/withdraw:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
