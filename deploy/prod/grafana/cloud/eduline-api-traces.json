@@ -308,7 +308,7 @@
             "type": "tempo",
             "uid": "grafanacloud-traces"
           },
-          "queryType": "traceql",
+          "queryType": "traceId",
           "query": "${traceId}"
         }
       ]
