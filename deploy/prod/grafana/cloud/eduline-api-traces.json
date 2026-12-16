@@ -179,6 +179,114 @@
       }
     },
     {
+      "id": 5,
+      "type": "table",
+      "title": "Bitrix24 calls",
+      "description": "Sampled API requests that called Bitrix24. Open the trace to see the Eduline route and time spent waiting for Bitrix24.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "datasource": {
+        "type": "tempo",
+        "uid": "grafanacloud-traces"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "grafanacloud-traces"
+          },
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"eduline-api\" && resource.deployment.environment.name = \"production\" && name = \"Bitrix24 REST\" }",
+          "limit": 20
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "traceID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "View request waterfall",
+                    "url": "/d/eduline-api-traces/eduline-api-traces?${__url_time_range}&var-traceId=${__value.raw}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Slow or failed Bitrix24 calls",
+      "description": "Bitrix24 calls that returned an error or took longer than one second, including any retries and time waiting for the rate limiter.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "datasource": {
+        "type": "tempo",
+        "uid": "grafanacloud-traces"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "grafanacloud-traces"
+          },
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"eduline-api\" && resource.deployment.environment.name = \"production\" && name = \"Bitrix24 REST\" && (duration > 1s || status = error) }",
+          "limit": 20
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "traceID"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "View request waterfall",
+                    "url": "/d/eduline-api-traces/eduline-api-traces?${__url_time_range}&var-traceId=${__value.raw}",
+                    "targetBlank": false
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": 4,
       "type": "traces",
       "title": "Request waterfall",
@@ -187,7 +295,7 @@
         "h": 15,
         "w": 24,
         "x": 0,
-        "y": 16
+        "y": 24
       },
       "datasource": {
         "type": "tempo",
