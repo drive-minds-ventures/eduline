@@ -1,3 +1,4 @@
+import { chatActionUrls, chatBody } from '../chatActions';
 // The app side of a student: shared bits for the "Апп" screens, and the panel inside a student's card that shows
 // whether the student uses the mobile app and lets their consultant chat with them there.
 import { useEffect, useRef, useState } from 'react';
@@ -61,6 +62,11 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
   const [older, setOlder] = useState<Page<AppMessage>>();
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState('');
+  const [actionUrl, setActionUrl] = useState('');
+  const actionLabels: Record<string, string> = {
+    [chatActionUrls.form]: a.chatForm,
+    [chatActionUrls.documents]: a.chatDocuments,
+  };
   const [file, setFile] = useState<File>();
   const [fileError, setFileError] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
@@ -96,8 +102,8 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
   }, [latest]);
 
   const send = async () => {
-    const body = draft.trim();
-    if ((!body && !file) || sending || pending.current) return;
+    const body = chatBody(draft, actionUrl);
+    if ((!body && !file) || body.length > 4000 || sending || pending.current) return;
     pending.current = true;
     follow.current = true;
     if (!attempt.current || attempt.current.body !== body || attempt.current.file !== file) {
@@ -106,6 +112,7 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
     try {
       await onSend(body, file, attempt.current.id);
       attempt.current = undefined;
+      setActionUrl('');
       setFile(undefined);
       setDraft((current) => current === draft ? '' : current);
     } catch {
@@ -133,7 +140,7 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
               {startsGroup && <div className="app-msg-sender"><Avatar name={name} size={26} /><span>{name}</span></div>}
               {!!m.body && <div className="app-bubble" dir="auto">
                 {m.body.split(chatLinkPattern).map((part, index) => index % 2 === 0 ? part : (
-                  <a key={index} href={part} target="_blank" rel="noopener noreferrer">{part}</a>
+                  <a key={index} href={part} target="_blank" rel="noopener noreferrer">{(!m.fromStudent && actionLabels[part]) || part}</a>
                 ))}
               </div>}
               {m.attachments?.filter((file) => !!file?.id).map((file) => (
@@ -148,6 +155,12 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
       </div>
       {canWrite ? (
         <form className="app-reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+          <select className="input app-reply-status" aria-label={a.chatAction} value={actionUrl} disabled={sending}
+            onChange={(event) => setActionUrl(event.target.value)}>
+            <option value="">{a.chatAction}</option>
+            {Object.entries(actionLabels).map(([url, label]) => <option value={url} key={url}
+              disabled={draft.trim().length + 1 + url.length > 4000}>{label}</option>)}
+          </select>
           {fileError && <small className="app-reply-status" role="alert">{a.chatAttachmentError}</small>}
           {file && <div className="app-chat-file app-reply-status"><FileText size={16} /><span>{file.name}</span>
             <button type="button" className="btn btn-ghost" disabled={sending}
@@ -166,14 +179,14 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
                 if (!invalid) setFile(picked);
               }} />
           </label>
-          <textarea rows={1} maxLength={4000} value={draft} placeholder={a.reply} aria-label={a.reply}
+          <textarea rows={1} maxLength={actionUrl ? 3999 - actionUrl.length : 4000} value={draft} placeholder={a.reply} aria-label={a.reply}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
               event.preventDefault();
               if (!event.repeat) void send();
             }} />
-          <button type="submit" className="btn btn-primary" disabled={sending || (!draft.trim() && !file)}><Send size={15} /> {a.send}</button>
+          <button type="submit" className="btn btn-primary" disabled={sending || (!draft.trim() && !file && !actionUrl)}><Send size={15} /> {a.send}</button>
           <small className="muted app-reply-hint">{a.chatKeyboardHint}</small>
         </form>
       ) : <p className="muted small">{a.readOnlyChat}</p>}

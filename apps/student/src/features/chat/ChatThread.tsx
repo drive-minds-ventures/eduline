@@ -1,4 +1,5 @@
 import type { StudentChatMessage } from '@eduline/api';
+import { router } from 'expo-router';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { FileText, MessageSquareText, Paperclip, Send, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
@@ -10,6 +11,7 @@ import { ApiError } from '@/lib/api';
 import { Avatar, Button, Card, IconButton, IconTile, Screen, Text, TextField } from '@/ui';
 
 import { getChatAttachmentURL } from './api';
+import { parseChatAction } from './chatAction';
 import { useChat } from './useChat';
 
 const dateTime = new Intl.DateTimeFormat('mn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -19,6 +21,7 @@ const attachmentHint = '10 МБ хүртэлх PDF, JPG, PNG, GIF эсвэл Web
 
 function ChatBubble({ message, mine, startsGroup }: { message: StudentChatMessage; mine: boolean; startsGroup: boolean }) {
   const [linkError, setLinkError] = useState(false);
+  const { action, text } = parseChatAction(message.body, message.senderId, mine);
   const time = dateTime.format(new Date(message.createdAt));
   const name = message.senderName?.trim() || (mine ? 'Та' : 'Зөвлөх');
   const initials = name.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toLocaleUpperCase();
@@ -31,8 +34,8 @@ function ChatBubble({ message, mine, startsGroup }: { message: StudentChatMessag
         </View>
       )}
       <View style={[styles.bubble, mine ? styles.bubbleSent : styles.bubbleReceived]}>
-        {!!message.body && <Text color={mine ? 'onPrimary' : 'text'} style={styles.messageText} selectable>
-          {message.body.split(urlPattern).map((part, index) =>
+        {!!text && <Text color={mine ? 'onPrimary' : 'text'} style={styles.messageText} selectable>
+          {text.split(urlPattern).map((part, index) =>
             index % 2 === 0 ? part : (
               <Text
                 key={index}
@@ -45,6 +48,12 @@ function ChatBubble({ message, mine, startsGroup }: { message: StudentChatMessag
             ),
           )}
         </Text>}
+        {action && (
+          <View style={{ gap: space[2] }}>
+            <Text variant="smallStrong">{action.title}</Text>
+            <Button label={action.label} iconLeft={FileText} variant="secondary" onPress={() => router.push(action.route)} />
+          </View>
+        )}
         {message.attachments.filter((file) => !!file?.id).map((file) => (
           <Button
             key={file.id}

@@ -229,7 +229,7 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 
 ### Phase 9 — Consultation (Phase 2) — M30–M33
 - [x] M30 Chat: consultant header, message groups, stored history, real-time messages and attachments.
-- [ ] M30 Chat: consultant action cards.
+- [x] M30 Chat: consultant action cards for the application form and selected universities’ document requirements.
 - [ ] M31 Booking: topic chips, format cards (office/online), day strip, time grid, summary + submit
 - [ ] M32 Appointment confirmed: details card, add to calendar (`expo-calendar`, check docs), reschedule/cancel
 - [ ] M33 FAQ: category chips + accordion (`Collapsible` from `src/ui`)
