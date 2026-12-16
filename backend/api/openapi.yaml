@@ -141,6 +141,52 @@ components:
         name: { type: string }
         mime: { type: string, enum: [application/pdf, image/jpeg, image/png, image/gif, image/webp] }
         size: { type: integer, maximum: 10485760 }
+    AdvisorReview:
+      type: object
+      required: [studentId, key, action, revision]
+      properties:
+        studentId: { type: string, format: uuid }
+        key: { type: string }
+        action: { type: string, enum: [request, resend, approve, correct] }
+        revision: { type: integer }
+        feedback: { type: string, maxLength: 500 }
+    AdvisorAnswers:
+      type: object
+      required: [revision, answers, submit]
+      properties:
+        revision: { type: integer }
+        submit: { type: boolean }
+        answers: { type: object, additionalProperties: { type: array, items: { type: string, maxLength: 1000 } } }
+    AdvisorForm:
+      type: object
+      required: [key, title, status, revision, feedback, fields, answers, canReview]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [new, requested, draft, submitted, correction, approved] }
+        revision: { type: integer }
+        feedback: { type: string }
+        suggestedSchools: { type: array, items: { type: string } }
+        canReview: { type: boolean }
+        answers: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [code, label, type, format, options]
+            properties:
+              showIf:
+                type: object
+                required: [code, value]
+                properties:
+                  code: { type: string }
+                  value: { type: string, enum: ['yes', 'no'] }
+              required: { type: boolean }
+              code: { type: string }
+              label: { type: string }
+              type: { type: string }
+              format: { type: string }
+              options: { type: array, items: { type: string } }
     StudentChatMessage:
       type: object
       required: [id, conversationId, senderId, body, attachments, createdAt]
@@ -1897,6 +1943,50 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDocuments' } } }
         '400': { description: "neither page nor name and degree, or a bad degree" }
         '404': { description: "not_found: no such page; no_list: no list for this university and programme yet" }
+  /v1/advisor-forms/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Open one requested form for the signed-in student
+      tags: [crm]
+      responses:
+        '200': { description: Form, content: { application/json: { schema: { $ref: '#/components/schemas/AdvisorForm' } } } }
+        '404': { description: No request for this student }
+    put:
+      summary: Save a private draft or submit a requested form for review
+      tags: [crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdvisorAnswers' }
+      responses:
+        '200': { description: Updated form, content: { application/json: { schema: { $ref: '#/components/schemas/AdvisorForm' } } } }
+        '404': { description: Not requested }
+        '409': { description: Stale revision or locked form }
+        '422': { description: Invalid answer }
+  /admin/v1/crm/record/{et}/{id}/advisor-forms:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: List form requests and permitted submitted answers for a linked student
+      tags: [admin, crm]
+      responses:
+        '200': { description: Forms, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdvisorForm' } } } } }
+        '403': { description: No edit permission }
+    post:
+      summary: Send a form request or review a submission and deliver its chat card
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdvisorReview' }
+      responses:
+        '200': { description: Sent, content: { application/json: { schema: { type: object, required: [sent], properties: { sent: { type: boolean } } } } } }
+        '403': { description: Insufficient access }
+        '409': { description: Stale revision or student link }
   /v1/school-choices:
     get:
       summary: The universities the student chose, in their order of preference, with the consultant's decision on each

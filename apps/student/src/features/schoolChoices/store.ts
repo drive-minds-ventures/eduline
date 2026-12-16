@@ -163,12 +163,12 @@ export function useChoiceFor(pageId: string | null): SchoolChoice | undefined {
 }
 
 /** Loads the list when the screen comes into focus; returns a pull-to-refresh handler. */
-export function useSchoolChoicesOnFocus(user: User | null) {
+export function useSchoolChoicesOnFocus(user: User | null, refreshOnFocus = false) {
   const load = useSchoolChoices((s) => s.load);
   useFocusEffect(
     useCallback(() => {
-      if (user) void load(user);
-    }, [user, load]),
+      if (user) void load(user, refreshOnFocus);
+    }, [user, load, refreshOnFocus]),
   );
   const refreshing = useSchoolChoices((s) => s.loading && s.loaded);
   const refresh = useCallback(() => {

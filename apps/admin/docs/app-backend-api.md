@@ -238,3 +238,20 @@ Captured from the local Docker stack with the demo seed (`SEED_DEMO=true`, `BITR
     ![Guardian child progress](img/training/13_guardian_child_curriculum_progress.png)
 
     ![Guardian child attendance](img/training/14_guardian_child_attendance_history.png)
+
+### Advisor forms
+
+Open **Анкет хүсэх, шалгах** on the linked student record. GET and POST
+`/admin/v1/crm/record/{et}/{id}/advisor-forms` list templates and handle
+requests, resends, corrections and approval. Refresh before reviewing.
+Each student has one response per template across schools. Draft answers
+stay private. Only authorized staff can review submitted answers.
+Use resend if chat delivery fails after saving the request.
+
+A star marks a suggestion. Select the form to see the matching schools.
+Suggestions use pending or approved choices for published universities
+with matching undergraduate or master's requirements. The shared application
+is suggested for these schools. Exam forms are suggested when a requirement
+title mentions TOPIK, IELTS or TOEFL. A mention can be one of several
+alternatives. Confirm the applicable exam with the student before sending.
+Placement and consultation requests remain manual. No suggestion sends a card.

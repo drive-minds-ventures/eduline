@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingHorizontal: 6,
   },
-  tab: { width: 72, alignItems: 'center', gap: 4 },
+  tab: { width: 72, flexShrink: 1, minWidth: 0, alignItems: 'center', gap: 4 },
   fab: {
     width: size.tabFab,
     height: size.tabFab,

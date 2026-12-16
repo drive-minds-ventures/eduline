@@ -54,7 +54,7 @@ export function SchoolDocumentList({ state }: { state: SchoolDocumentsState }) {
       state.status === 'loading'
         ? 'Ачаалж байна…'
         : state.status === 'none'
-          ? 'Энэ сургуулийн бичиг баримтын жагсаалт удахгүй нэмэгдэнэ.'
+          ? 'Энэ хөтөлбөрийн жагсаалт одоогоор алга. Зөвлөхөөсөө тодруулаарай.'
           : 'Жагсаалтыг ачаалж чадсангүй. Дараа дахин оролдоно уу.';
     return (
       <Text variant="body" color="textMuted">
@@ -89,19 +89,26 @@ function Sections({ data, firstOpen }: { data: SchoolDocuments; firstOpen: boole
 
 /**
  * On the Documents step (M28): what the university the student chose in step 2 asks for, from the same list as its
- * page's Бичиг баримт tab. A reference only: files go to the advisor through the checklist above it. Nothing shows
- * while it loads or when the university has no list yet.
+ * page's Бичиг баримт tab. A reference only: files go to the advisor through the checklist above it. Missing lists stay visible so students can ask their advisor.
  */
 export function ChosenSchoolDocuments({ pageId }: { pageId: string }) {
   useUniversityDataVersion(); // the heading names the university once the list is read
   const state = useSchoolDocuments(pageId);
-  if (state.status !== 'ready') return null;
-  const name = findUniversity(pageId)?.name ?? state.data.school.name;
+  const university = findUniversity(pageId);
+  if (state.status !== 'ready') {
+    return (
+      <Card style={{ gap: 8 }}>
+        <Text variant="bodyBold">{university?.name ?? 'Сонгосон сургууль'}</Text>
+        <SchoolDocumentList state={state} />
+      </Card>
+    );
+  }
+  const name = university?.name ?? state.data.school.name;
   return (
     <Card padding={0} style={{ paddingHorizontal: 16 }}>
       <View style={styles.head}>
         <Text variant="caption" color="textMuted">
-          Таны сонгосон сургууль
+          {state.data.degree === 'ma' ? 'Магистр' : university?.level === 'college' ? 'Коллеж' : 'Бакалавр'}
         </Text>
         <Text variant="bodyBold">
           {name}: {documentCount(state.data)} бичиг баримт

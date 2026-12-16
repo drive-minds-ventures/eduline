@@ -30,7 +30,7 @@ const statusTone: Record<SchoolChoice['status'], TagTone> = { pending: 'warning'
 export default function MySchoolsScreen() {
   const user = useSession((s) => s.user);
   useUniversityDataVersion(); // names and programmes come from the university pages as they load
-  const { refresh, refreshing } = useSchoolChoicesOnFocus(user);
+  const { refresh, refreshing } = useSchoolChoicesOnFocus(user, true);
   const choices = useSchoolChoices((s) => s.choices);
   const loaded = useSchoolChoices((s) => s.loaded);
   const loadError = useSchoolChoices((s) => s.error);

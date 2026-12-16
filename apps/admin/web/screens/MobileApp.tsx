@@ -12,7 +12,7 @@ import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
-import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
+import { useActionLabels, AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
@@ -263,6 +263,7 @@ function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
 
 /** Every app chat: unread first, a search, and the student's name opens their card. */
 function ChatInbox() {
+  const actionLabels = useActionLabels();
   const a = useAppT();
   const { lang } = useT();
   const toast = useToast();
@@ -298,6 +299,14 @@ function ChatInbox() {
   const cur = items.find((thread) => thread.id === selected?.id)
     ?? (filter === 'unread' ? selected : items[0]);
   const id = cur?.id;
+  const studentId = cur?.studentId;
+  const profile = useQuery({
+    queryKey: ['app', 'action-profile', studentId], enabled: !!studentId, staleTime: 60_000, retry: false,
+    queryFn: async () => {
+      const { group, degree } = await api.get<AppStudent>(`/api/app/students/${encodeURIComponent(studentId!)}`);
+      return { group, degree };
+    },
+  });
   const connected = useChatSocket(id ?? null);
   const msgs = useQuery({
     queryKey: ['app', 'msgs', id], enabled: !!id, refetchInterval: connected ? false : 15_000,
@@ -323,7 +332,7 @@ function ChatInbox() {
             <li key={c.id}>
               <button className={`app-conv ${c.id === id ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} onClick={() => setSelected(c)}>
                 <Avatar name={c.studentName || '?'} size={34} />
-                <span className="app-conv-main"><b>{c.studentName || '—'}</b><small>{c.lastMessage || ''}</small></span>
+                <span className="app-conv-main"><b>{c.studentName || '—'}</b><small>{c.lastMessage?.split('\n').map(line => Object.hasOwn(actionLabels, line) ? actionLabels[line] : line).join(' · ')}</small></span>
                 <span className="app-conv-side">
                   <small className="muted">{shortDate(c.lastMessageAt, lang)}</small>
                   {c.unread > 0 && <span className="app-unread" aria-label={a.x.newMsgs(c.unread)}>{c.unread}</span>}
@@ -346,7 +355,7 @@ function ChatInbox() {
               <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {a.x.studentCard}</button>
             </div>
             {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={3} /> : (
-              <ChatThread key={id} messages={msgs.data?.items || []} studentName={cur.studentName} canWrite basePath={`/api/app/conversations/${id}`} nextCursor={msgs.data?.nextCursor} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} sending={send.isPending} emptyText={a.noMessages} />
+              <ChatThread profile={profile.data} key={id} messages={msgs.data?.items || []} studentName={cur.studentName} canWrite basePath={`/api/app/conversations/${id}`} nextCursor={msgs.data?.nextCursor} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} sending={send.isPending} emptyText={a.noMessages} />
             )}
           </>
         )}

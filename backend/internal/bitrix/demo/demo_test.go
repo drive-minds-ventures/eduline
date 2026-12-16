@@ -209,3 +209,23 @@ func TestWonRobotsMakeTheFirstStep(t *testing.T) {
 		}
 	}
 }
+
+func TestJourneyReadsDashboardDeal(t *testing.T) {
+	p := newAt(time.Now)
+	for id, it := range p.items[2] {
+		if it["contactId"] == nil || it["stageId"] == nil {
+			continue
+		}
+		var deal map[string]any
+		if err := client(p).Read(t.Context(), "crm.deal.get", map[string]any{"id": id}, &deal); err != nil {
+			t.Fatal(err)
+		}
+		for legacy, field := range map[string]string{"CONTACT_ID": "contactId", "CATEGORY_ID": "categoryId", "STAGE_ID": "stageId"} {
+			if fmt.Sprint(deal[legacy]) != fmt.Sprint(it[field]) {
+				t.Fatalf("mismatched %s", legacy)
+			}
+		}
+		return
+	}
+	t.Fatal("no linked deals")
+}

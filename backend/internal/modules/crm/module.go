@@ -37,6 +37,8 @@ func (m *Module) Routes(r chi.Router) {
 	r.Get("/school-documents", httpx.H(m.studentSchoolDocuments))
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
+		r.Get("/advisor-forms/{key}", httpx.H(m.studentForm))
+		r.Put("/advisor-forms/{key}", httpx.H(m.studentForm))
 		r.Get("/school-choices", httpx.H(m.studentSchoolChoices))
 		r.Put("/school-choices", httpx.H(m.putStudentSchoolChoices))
 	})
@@ -58,6 +60,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/record/{et}/{id}/stage", httpx.H(m.moveStage))
 		r.With(write).Post("/record/{et}/{id}/note", httpx.H(m.note))
 		r.Get("/record/{et}/{id}/documents", httpx.H(m.documents))
+		r.With(write).Get("/record/{et}/{id}/advisor-forms", httpx.H(m.staffForms))
+		r.With(write).Post("/record/{et}/{id}/advisor-forms", httpx.H(m.staffForms))
 		r.Get("/record/{et}/{id}/school-choices", httpx.H(m.recordSchoolChoices))
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/approve", httpx.H(m.approveSchoolChoice))
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/decline", httpx.H(m.declineSchoolChoice))

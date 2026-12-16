@@ -229,7 +229,7 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 
 ### Phase 9 — Consultation (Phase 2) — M30–M33
 - [x] M30 Chat: consultant header, message groups, stored history, real-time messages and attachments.
-- [x] M30 Chat: consultant action cards for the application form and selected universities’ document requirements.
+- [x] M30 Chat: consultant action cards for training registration, language schools, degree-specific university selection, saved choices, forms and document checklists.
 - [ ] M31 Booking: topic chips, format cards (office/online), day strip, time grid, summary + submit
 - [ ] M32 Appointment confirmed: details card, add to calendar (`expo-calendar`, check docs), reschedule/cancel
 - [ ] M33 FAQ: category chips + accordion (`Collapsible` from `src/ui`)
@@ -284,3 +284,20 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 | M40–M41 | Мэдээ | PromoBanner, Chip(solid), ArticleRow |
 | M42–M44 | KT, Ажил | OfferCard, Pill, NumberedStep, FeatureRow |
 | M45–M49 | Профайл | Avatar, MenuRow, Switch, TextField, GroupRadioCard |
+
+### Advisor-requested forms
+
+A chat card opens `/advisor-form?key=…` for an existing request. GET and PUT
+`/v1/advisor-forms/{key}` load and save the student's response. Save drafts
+explicitly before leaving. Submission locks editing until a correction
+request. Templates have no required-field flags, so the counter shows
+answered questions and staff check completeness. The separate Step 3
+form does not share these answers.
+
+- [x] Split consultation, placement and university forms into sections. Save
+  changed drafts when advancing and allow explicit saves before leaving.
+- [x] Offer profile prefill for matching empty fields. Students can edit the
+  values before saving. Never infer a passport name or Korean phone number.
+- [x] Use API field conditions for yes/no follow-ups. Exam forms require the
+  attendance choice. The source templates provide no general mandatory-field
+  list, so advisors still verify completeness.

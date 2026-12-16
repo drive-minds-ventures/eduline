@@ -370,6 +370,18 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		return ok(p.statuses(jsStrOrEmpty(asMap(q["filter"])["ENTITY_ID"]))), nil
 	case "crm.item.list":
 		return p.itemList(q), nil
+	case "crm.deal.get":
+		id := toInt(q["id"])
+		it := p.table(2)[id]
+		if it == nil {
+			return nil, fmt.Errorf("Not found")
+		}
+		// The student journey reads the legacy deal shape from the same demo rows as the dashboard.
+		return ok(map[string]any{
+			"ID": id, "CONTACT_ID": it["contactId"], "CATEGORY_ID": it["categoryId"],
+			"STAGE_ID": it["stageId"], "MOVED_TIME": it["movedTime"], "DATE_MODIFY": it["updatedTime"],
+			"ASSIGNED_BY_ID": it["assignedById"],
+		}), nil
 	case "crm.item.get":
 		it := p.table(int(toInt(q["entityTypeId"])))[toInt(q["id"])]
 		if it == nil {

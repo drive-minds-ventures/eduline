@@ -1,16 +1,17 @@
-import { chatActionUrls, chatBody } from '../chatActions';
+import { AdvisorForms } from './AdvisorForms';
+import { availableActions, chatActionUrls, chatBody, type ActionProfile } from '../chatActions';
 // The app side of a student: shared bits for the "Апп" screens, and the panel inside a student's card that shows
 // whether the student uses the mobile app and lets their consultant chat with them there.
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Construction, ExternalLink, FileText, Paperclip, PlugZap, Send, Smartphone, X } from 'lucide-react';
+import { ArrowRight, ChevronRight, ChevronDown, CircleCheck, GraduationCap, ClipboardList, FolderUp, Construction, ExternalLink, FileText, Paperclip, PlugZap, Send, Smartphone, X } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { goPath } from '../backend';
 import { useChatSocket } from '../useChatSocket';
 import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
-import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
+import { Popover, Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
 import type { SchoolChoice } from '@eduline/api';
 import type { AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, Page } from '../../shared/appapi';
 
@@ -52,9 +53,46 @@ const chatDownloadPath = (base: string, id: string) => {
 
 const chatLinkPattern = /(https?:\/\/[^\s<>]+)/gi;
 
-export function ChatThread({ messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName }: {
+export function useActionLabels(profile?: ActionProfile) {
+  const a = useAppT();
+  const actionLabels: Record<string, string> = {
+    ...Object.fromEntries(Object.entries(a.advisorTitles).map(([key, title]) =>
+      ['https://student.eduline.mn/advisor-form?key=' + key, title])),
+    [chatActionUrls.training]: a.chatTraining,
+    [chatActionUrls.choose]: profile?.group === 'language' ? a.chatLanguage : profile?.group === 'higher'
+      ? profile.degree === 'ba' ? a.chatUndergrad : a.chatGraduate
+      : a.chooseAction,
+    [chatActionUrls.schools]: a.chatSchools,
+    [chatActionUrls.form]: a.chatForm,
+    [chatActionUrls.documents]: a.chatDocuments,
+  };
+  return actionLabels;
+}
+
+function ActionPicker({ profile, actionUrl, setActionUrl, sending, noteLength }: {
+  profile: ActionProfile; actionUrl: string; setActionUrl: (value: string) => void; sending: boolean; noteLength: number;
+}) {
+  const a = useAppT();
+  const actionLabels = useActionLabels(profile);
+  return (
+    <div className="app-reply-status app-actions" role="group" aria-label={a.chatAction}>
+      {availableActions(profile).map((url) => {
+        const label = actionLabels[url];
+        const Icon = url === chatActionUrls.form ? ClipboardList : url === chatActionUrls.documents ? FolderUp : GraduationCap;
+        const selected = actionUrl === url;
+        return <button key={url} type="button" aria-pressed={selected}
+          disabled={sending || (!selected && noteLength + 1 + url.length > 4000)}
+          onClick={() => setActionUrl(selected ? '' : url)}>
+          <Icon size={16} />{label}{selected && <X size={14} />}
+        </button>;
+      })}
+    </div>
+  );
+}
+
+export function ChatThread({ messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName, profile }: {
   messages: AppMessage[]; canWrite: boolean; onSend: (body: string, file: File | undefined, clientMessageId: string) => Promise<unknown>; sending: boolean; emptyText: string; basePath: string; nextCursor?: string | null;
-  studentName?: string;
+  studentName?: string; profile?: ActionProfile;
 }) {
   const a = useAppT();
   const { lang } = useT();
@@ -63,10 +101,7 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState('');
   const [actionUrl, setActionUrl] = useState('');
-  const actionLabels: Record<string, string> = {
-    [chatActionUrls.form]: a.chatForm,
-    [chatActionUrls.documents]: a.chatDocuments,
-  };
+  const actionLabels = useActionLabels(profile);
   const [file, setFile] = useState<File>();
   const [fileError, setFileError] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
@@ -102,6 +137,7 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
   }, [latest]);
 
   const send = async () => {
+    if (actionUrl && !availableActions(profile).some(url => url === actionUrl)) return;
     const body = chatBody(draft, actionUrl);
     if ((!body && !file) || body.length > 4000 || sending || pending.current) return;
     pending.current = true;
@@ -132,17 +168,21 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
         {earlierCursor && <button type="button" className="btn btn-ghost app-chat-history" disabled={loadingOlder} onClick={() => { void loadOlder(); }}>{a.more}</button>}
         {allMessages.map((m, index) => {
           const name = m.senderName?.trim() || (m.fromStudent ? studentName || a.chatStudent : a.chatStaff);
+          const lastLine = m.body?.split('\n').at(-1);
+          const card = !m.fromStudent && m.senderId && lastLine && Object.hasOwn(actionLabels, lastLine) ? lastLine : null;
+          const note = card ? m.body.slice(0, -card.length).trimEnd() : m.body;
           const previous = allMessages[index - 1];
           const startsGroup = !previous || previous.senderId !== m.senderId || previous.fromStudent !== m.fromStudent
             || Date.parse(m.createdAt) - Date.parse(previous.createdAt) >= 5 * 60_000;
           return (
             <div key={m.id} className={`app-msg ${m.fromStudent ? 'them' : 'us'}`}>
               {startsGroup && <div className="app-msg-sender"><Avatar name={name} size={26} /><span>{name}</span></div>}
-              {!!m.body && <div className="app-bubble" dir="auto">
-                {m.body.split(chatLinkPattern).map((part, index) => index % 2 === 0 ? part : (
-                  <a key={index} href={part} target="_blank" rel="noopener noreferrer">{(!m.fromStudent && actionLabels[part]) || part}</a>
+              {!!note && <div className="app-bubble" dir="auto">
+                {note.split(chatLinkPattern).map((part, index) => index % 2 === 0 ? part : (
+                  <a key={index} href={part} target="_blank" rel="noopener noreferrer">{part}</a>
                 ))}
               </div>}
+              {card && <div className="app-action-sent"><Smartphone size={17} />{actionLabels[card]}</div>}
               {m.attachments?.filter((file) => !!file?.id).map((file) => (
                 <a className="app-chat-file" key={file.id} href={chatDownloadPath(basePath, file.id)} target="_blank" rel="noopener noreferrer">
                   <FileText size={16} /> <span>{file.name}</span>
@@ -155,12 +195,7 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
       </div>
       {canWrite ? (
         <form className="app-reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-          <select className="input app-reply-status" aria-label={a.chatAction} value={actionUrl} disabled={sending}
-            onChange={(event) => setActionUrl(event.target.value)}>
-            <option value="">{a.chatAction}</option>
-            {Object.entries(actionLabels).map(([url, label]) => <option value={url} key={url}
-              disabled={draft.trim().length + 1 + url.length > 4000}>{label}</option>)}
-          </select>
+          {profile && availableActions(profile).length > 0 && <ActionPicker profile={profile} actionUrl={actionUrl} setActionUrl={setActionUrl} sending={sending} noteLength={draft.trim().length} />}
           {fileError && <small className="app-reply-status" role="alert">{a.chatAttachmentError}</small>}
           {file && <div className="app-chat-file app-reply-status"><FileText size={16} /><span>{file.name}</span>
             <button type="button" className="btn btn-ghost" disabled={sending}
@@ -217,6 +252,86 @@ export function useAppLink(et: number, id: number, enabled = true) {
     refetchInterval: (query) => query.state.data?.student && !query.state.data.conversation ? 20_000 : 30_000,
     queryFn: () => api.get<LinkInfo>(`/api/app/record/${et}/${id}`),
   });
+}
+
+/** Send a student task through the linked conversation, independently of CRM stage changes. */
+export function RecordActions({ et, id, studentId, profile, recipient, conversationId }: {
+  et: number; id: number; studentId: string; profile: ActionProfile; recipient: string; conversationId?: string;
+}) {
+  const a = useAppT();
+  const labels = useActionLabels(profile);
+  const options: readonly string[] = availableActions(profile);
+  const qc = useQueryClient();
+  const [actionUrl, setActionUrl] = useState('');
+  const [note, setNote] = useState('');
+  const [menu, setMenu] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const attempt = useRef<{ body: string; id: string }>(undefined);
+  const send = useMutation({
+    mutationFn: (message: { body: string; id: string }) =>
+      postChatMessage(`/api/app/record/${et}/${id}`, message.body, undefined, message.id),
+    onSuccess: () => {
+      attempt.current = undefined;
+      setActionUrl('');
+      setNote('');
+      setExpanded(false);
+      for (const queryKey of [['app', 'cardmsgs', et, id], ['app', 'link', et, id], ['app', 'convs']]) {
+        void qc.invalidateQueries({ queryKey });
+      }
+      if (conversationId) void qc.invalidateQueries({ queryKey: ['app', 'msgs', conversationId] });
+    },
+  });
+  const body = chatBody(note, actionUrl);
+  const submit = () => {
+    if (!options.includes(actionUrl) || send.isPending || body.length > 4000) return;
+    if (attempt.current?.body !== body) attempt.current = { body, id: crypto.randomUUID() };
+    send.mutate(attempt.current);
+  };
+  if (!options.length) return null;
+  return (
+    <section className="nextstep record-actions" aria-label={a.recordAction}>
+      <header className="nextstep-head">
+        <div>
+          <div className="eyebrow eyebrow-brand">{a.recordAction}</div>
+          {actionUrl && <h2 className="nextstep-target"><ArrowRight size={18} />{labels[actionUrl]}</h2>}
+          <div className="record-recipient"><Smartphone size={15} />{a.chatTitle} · <strong>{recipient}</strong></div>
+        </div>
+        <Popover open={menu} setOpen={setMenu} align="right" width={260}
+          trigger={<button type="button" className={actionUrl ? 'btn btn-ghost btn-sm' : 'btn btn-primary'} aria-expanded={menu} disabled={send.isPending}
+            onClick={() => setMenu(!menu)}>{actionUrl ? a.changeAction : a.chooseAction}<ChevronDown size={14} /></button>}>
+          <div className="menu">
+            {options.map((url) => {
+              const label = labels[url];
+              const Icon = url === chatActionUrls.form ? ClipboardList : url === chatActionUrls.documents ? FolderUp : GraduationCap;
+              return <button type="button" className="menu-item" key={url} aria-pressed={actionUrl === url}
+                onClick={() => { setActionUrl(url); setMenu(false); send.reset(); }}>
+                <Icon size={16} />{label}{actionUrl === url && <CircleCheck size={14} />}
+              </button>;
+            })}
+          </div>
+        </Popover>
+      </header>
+      {send.isSuccess && <div className="nextstep-progress" role="status"><CircleCheck size={16} />{a.actionSent}</div>}
+      {actionUrl && <>
+        <button type="button" className="link-btn" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{a.actionNote}{note.trim() && !expanded && ' •'}
+        </button>
+        {expanded && <textarea className="input" rows={2} aria-label={a.actionNote} placeholder={a.actionNote} value={note}
+          disabled={send.isPending} maxLength={3999 - Math.max(...Object.keys(labels).map(url => url.length))}
+          onChange={e => setNote(e.target.value)} />}
+        <div className="nextstep-actions">
+          <button type="button" className="btn btn-primary btn-lg" disabled={send.isPending || body.length > 4000}
+            onClick={submit}>
+            {a.sendAction}<ArrowRight size={17} />
+          </button>
+          <button type="button" className="btn btn-ghost" disabled={send.isPending}
+            onClick={() => { setActionUrl(''); setNote(''); setExpanded(false); send.reset(); }}>{a.cancel}</button>
+        </div>
+      </>}
+      {send.error && <div role="alert">{(send.error as Error).message}</div>}
+      {!actionUrl && <AdvisorForms et={et} id={id} studentId={studentId} />}
+    </section>
+  );
 }
 
 /** The "Апп" tab of a student card. */

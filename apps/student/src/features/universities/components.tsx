@@ -107,20 +107,22 @@ export function UniversityTopTag({ university: u, user }: { university: Universi
 /** Compact card for the Home carousel (M11). */
 export function UniversityMiniCard({ university: u, user }: { university: University; user: User }) {
   return (
-    <Card padding={0} onPress={() => goToUniversity(u.id)} style={styles.mini} accessibilityLabel={u.name}>
-      <UniBanner university={u} height={90} style={styles.bannerRow}>
-        <UniversityTopTag university={u} user={user} />
-        <SaveButton id={u.id} />
-      </UniBanner>
-      <View style={styles.body}>
-        <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }} numberOfLines={1}>
-          {u.name}
-        </Text>
-        <Text variant="caption" color="textMuted" numberOfLines={1}>
-          {regionLabel[u.region]} · {levelLabel[u.level]}
-        </Text>
-        <Tag label={topikShort(u.lang)} tone="info" />
-      </View>
+    <Card padding={0} style={styles.mini}>
+      <Pressable accessibilityRole="button" accessibilityLabel={u.name} onPress={() => goToUniversity(u.id)}>
+        <UniBanner university={u} height={90} style={styles.bannerRow}>
+          <UniversityTopTag university={u} user={user} />
+        </UniBanner>
+        <View style={styles.body}>
+          <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }} numberOfLines={1}>
+            {u.name}
+          </Text>
+          <Text variant="caption" color="textMuted" numberOfLines={1}>
+            {regionLabel[u.region]} · {levelLabel[u.level]}
+          </Text>
+          <Tag label={topikShort(u.lang)} tone="info" />
+        </View>
+      </Pressable>
+      <View style={styles.save}><SaveButton id={u.id} /></View>
     </Card>
   );
 }
@@ -132,7 +134,6 @@ export function UniversityCard({ university: u, user }: { university: University
       <Pressable accessibilityRole="button" accessibilityLabel={u.name} onPress={() => goToUniversity(u.id)}>
         <UniBanner university={u} height={84} style={styles.bannerRow}>
           <UniversityTopTag university={u} user={user} />
-          <SaveButton id={u.id} />
         </UniBanner>
         <View style={styles.cardBody}>
           <View style={styles.titleRow}>
@@ -159,6 +160,7 @@ export function UniversityCard({ university: u, user }: { university: University
           <KeyValueRow label="Сургалтын төлбөр / улирал" value={tuitionRange(u)} strong divider={false} />
         </View>
       </Pressable>
+      <View style={styles.save}><SaveButton id={u.id} /></View>
       <View style={styles.actions}>
         <Button label="Дэлгэрэнгүй" variant="outline" size="md" flex onPress={() => goToUniversity(u.id)} />
         <Button label={`Хөтөлбөр · ${u.programCount}`} size="md" flex onPress={() => goToUniversity(u.id, 'programs')} />
@@ -216,7 +218,8 @@ export function ProgramRow({ program: p, divider = true }: { program: UniProgram
 const styles = StyleSheet.create({
   whiteTag: { backgroundColor: palette.white, borderRadius: radius.pill, height: 24, paddingHorizontal: 10, justifyContent: 'center' },
   mini: { width: 220, overflow: 'hidden' },
-  bannerRow: { padding: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
+  save: { position: 'absolute', top: 10, right: 10 },
+  bannerRow: { padding: 10, paddingRight: 50, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   body: { padding: 12, gap: 6 },
   logo: { backgroundColor: palette.white, borderWidth: 1, borderColor: palette.line, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   cardBody: { padding: 14, gap: 10 },

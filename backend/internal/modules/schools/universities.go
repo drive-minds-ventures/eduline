@@ -20,7 +20,7 @@ func (m *Module) universities(w http.ResponseWriter, r *http.Request) error {
 	var list json.RawMessage
 	var updated *time.Time
 	err := m.d.DB.QueryRow(r.Context(), `
-		select coalesce(jsonb_agg(p.summary order by p.position, p.id), '[]'), max(p.updated_at)
+		select coalesce(jsonb_agg(p.summary order by p.position, p.id), '[]'), (max(p.updated_at) at time zone 'Asia/Ulaanbaatar')::date
 		from app.school_pages p join app.schools s on s.id = p.school_id
 		where s.published`).Scan(&list, &updated)
 	if err != nil {

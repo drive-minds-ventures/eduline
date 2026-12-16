@@ -1,14 +1,17 @@
 import type { StudentChatMessage } from '@eduline/api';
 import { router } from 'expo-router';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
-import { FileText, MessageSquareText, Paperclip, Send, X } from 'lucide-react-native';
+import { ArrowRight, FileText, MessageSquareText, Paperclip, Send, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, StyleSheet, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { useSession } from '@/state/session';
+import { useUniversityUi } from '@/state/universities';
 import { colors, palette, radius, size, space } from '@/theme';
 import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { ApiError } from '@/lib/api';
-import { Avatar, Button, Card, IconButton, IconTile, Screen, Text, TextField } from '@/ui';
+import { Avatar, Button, Card, Icon, IconButton, IconTile, Screen, Text, TextField } from '@/ui';
 
 import { getChatAttachmentURL } from './api';
 import { parseChatAction } from './chatAction';
@@ -21,19 +24,42 @@ const attachmentHint = '10 МБ хүртэлх PDF, JPG, PNG, GIF эсвэл Web
 
 function ChatBubble({ message, mine, startsGroup }: { message: StudentChatMessage; mine: boolean; startsGroup: boolean }) {
   const [linkError, setLinkError] = useState(false);
-  const { action, text } = parseChatAction(message.body, message.senderId, mine);
+  const user = useSession((s) => s.user);
+  const { action, text } = parseChatAction(message.body, message.senderId, mine, user);
   const time = dateTime.format(new Date(message.createdAt));
   const name = message.senderName?.trim() || (mine ? 'Та' : 'Зөвлөх');
   const initials = name.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toLocaleUpperCase();
   return (
-    <View style={[styles.message, mine ? styles.messageSent : styles.messageReceived]}>
+    <View style={[styles.message, mine ? styles.messageSent : styles.messageReceived, action && styles.actionMessage]}>
       {startsGroup && (
         <View style={styles.sender}>
           <Avatar initial={initials} size={26} />
           <Text variant="smallStrong" color="textMuted" numberOfLines={1} style={styles.senderName}>{name}</Text>
         </View>
       )}
-      <View style={[styles.bubble, mine ? styles.bubbleSent : styles.bubbleReceived]}>
+      <View style={action ? styles.action : [styles.bubble, mine ? styles.bubbleSent : styles.bubbleReceived]}>
+        {action && (
+          <>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <Svg width="100%" height="100%">
+                <Defs>
+                  <LinearGradient id={`card-${message.id}`} x1="0%" y1="0%" x2="0%" y2="75%">
+                    <Stop offset="0%" stopColor={palette.blueSoft} />
+                    <Stop offset="100%" stopColor={palette.white} />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill={`url(#card-${message.id})`} />
+              </Svg>
+            </View>
+            <View style={styles.actionHeader}>
+              <Text variant="kicker" color="primary">ДАРААГИЙН АЛХАМ</Text>
+              <View style={styles.actionHeading}>
+                <Icon icon={ArrowRight} size={18} color="primary" />
+                <Text variant="title" style={{ flex: 1 }}>{action.title}</Text>
+              </View>
+            </View>
+          </>
+        )}
         {!!text && <Text color={mine ? 'onPrimary' : 'text'} style={styles.messageText} selectable>
           {text.split(urlPattern).map((part, index) =>
             index % 2 === 0 ? part : (
@@ -49,10 +75,15 @@ function ChatBubble({ message, mine, startsGroup }: { message: StudentChatMessag
           )}
         </Text>}
         {action && (
-          <View style={{ gap: space[2] }}>
-            <Text variant="smallStrong">{action.title}</Text>
-            <Button label={action.label} iconLeft={FileText} variant="secondary" onPress={() => router.push(action.route)} />
-          </View>
+          <>
+            {!text && <Text variant="small" color="textMuted">{action.hint}</Text>}
+            <Button label={action.label} size="md" iconRight={ArrowRight} onPress={() => {
+              // Return to the student's degree even if they browsed another level earlier.
+              if (action.route === '/choose' && user?.group === 'higher') useUniversityUi.getState().reset();
+              if (action.route === '/advisor-form') router.push({ pathname: action.route, params: { key: action.key } });
+              else router.push(action.route);
+            }} />
+          </>
         )}
         {message.attachments.filter((file) => !!file?.id).map((file) => (
           <Button
@@ -285,6 +316,14 @@ const styles = StyleSheet.create({
   messageReceived: { alignSelf: 'flex-start', alignItems: 'flex-start' },
   sender: { flexDirection: 'row', alignItems: 'center', gap: space[2], maxWidth: '100%' },
   senderName: { flexShrink: 1 },
+  actionMessage: { width: '100%', maxWidth: 360 },
+  action: {
+    alignSelf: 'stretch', gap: space[3], padding: space[4], overflow: 'hidden',
+    borderRadius: radius.xl, borderWidth: 1, borderColor: palette.blueRing,
+    borderLeftWidth: space[1], borderLeftColor: colors.primary, backgroundColor: palette.white,
+  },
+  actionHeader: { gap: space[1] },
+  actionHeading: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   bubble: { borderRadius: radius.lgCard, paddingVertical: space[2], paddingHorizontal: space[3] },
   bubbleSent: { backgroundColor: colors.primary, borderBottomRightRadius: radius.xs },
   bubbleReceived: { backgroundColor: palette.white, borderColor: colors.border, borderWidth: 1, borderBottomLeftRadius: radius.xs },

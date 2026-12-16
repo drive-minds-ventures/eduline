@@ -109,7 +109,7 @@ export interface Page<T> { items: T[]; nextCursor?: string | null }
 
 /** What the dashboard knows about one Bitrix24 student in the app. */
 export interface AppLink {
-  student: Pick<AppStudent, 'id' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt'> | null;
+  student: Pick<AppStudent, 'id' | 'group' | 'degree' | 'firstName' | 'lastName' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt'> | null;
   conversation: AppConversation | null;
 }
 

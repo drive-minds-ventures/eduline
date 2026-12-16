@@ -1,0 +1,398 @@
+package crm
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+type formCondition struct {
+	Code  string `json:"code"`
+	Value string `json:"value"`
+}
+
+type formQuestion struct {
+	ShowIf   *formCondition `json:"showIf,omitempty"`
+	Required bool           `json:"required,omitempty"`
+	Code     string         `json:"code"`
+	Label    string         `json:"label"`
+	Type     string         `json:"type"`
+	Format   string         `json:"format"`
+	Options  []string       `json:"options"`
+}
+type advisorForm struct {
+	SuggestedSchools []string            `json:"suggestedSchools,omitempty"`
+	Key              string              `json:"key"`
+	Title            string              `json:"title"`
+	Status           string              `json:"status"`
+	Revision         int                 `json:"revision"`
+	Feedback         string              `json:"feedback"`
+	Answers          map[string][]string `json:"answers"`
+	Fields           []formQuestion      `json:"fields"`
+	CanReview        bool                `json:"canReview"`
+}
+
+func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) ([]advisorForm, error) {
+	rows, err := m.d.DB.Query(ctx, `select f.key,f.title,coalesce(a.status,'new'),coalesce(a.revision,0),coalesce(a.feedback,''),
+ case when $3 and a.status not in ('submitted','approved') then '{}'::jsonb else coalesce(a.answers,'{}') end,
+ (select json_agg(json_build_object('code',code,'label',label,'type',type,'format',format,'options',options) order by position)
+ from app.application_form_fields where form_key=f.key)
+ from app.application_forms f left join app.advisor_forms a on a.form_key=f.key and a.student_id=$1
+ where ($2='' or f.key=$2) and ($3 or a.student_id is not null) order by f.position`, student, key, staff)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []advisorForm{}
+	for rows.Next() {
+		var f advisorForm
+		if err := rows.Scan(&f.Key, &f.Title, &f.Status, &f.Revision, &f.Feedback, &f.Answers, &f.Fields); err != nil {
+			return nil, err
+		}
+		if len(f.Fields) == 0 {
+			continue
+		}
+		setFormRules(&f)
+		if staff {
+			f.CanReview = canReviewForm(ctx, f.Fields)
+			if !f.CanReview {
+				f.Answers = map[string][]string{}
+				f.Feedback = ""
+			}
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// Each imported template has one yes/no branch. Preserve the original option
+// casing in answers ("Yes" on the school application, "yes" elsewhere).
+func setFormRules(f *advisorForm) {
+	const exam = "шалгалт-өгөх-эсэх"
+	var parent string
+	for i := range f.Fields {
+		q := &f.Fields[i]
+		if q.Type == "yesno" {
+			parent = q.Code
+			q.Required = parent == exam
+			continue
+		}
+		if parent == "" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(q.Code, "if-no-"):
+			q.ShowIf = &formCondition{parent, "no"}
+		case strings.HasPrefix(q.Code, "if-yes-"), parent == exam && q.Code == "шалгалтын-хариу-гарах-огноо":
+			q.ShowIf = &formCondition{parent, "yes"}
+		}
+	}
+}
+
+// Both the signed-in person and their active persona must be allowed the whole answer set.
+func canReviewForm(ctx context.Context, fields []formQuestion) bool {
+	a := actualFrom(ctx)
+	actual := SensitiveGroupsFor(Persona{Role: a.Role, Teams: a.Teams})
+	visible := SensitiveGroupsFor(personaFrom(ctx))
+	for _, q := range fields {
+		group := SensitiveGroup(q.Code, q.Label, q.Type)
+		switch q.Format {
+		case "passport", "arc":
+			group = "identity"
+		case "bank_account":
+			group = "financial"
+		}
+		if strings.Contains(strings.ToLower(q.Label), "банк") {
+			group = "financial"
+		}
+		if group != "" && (!slices.Contains(actual, group) || !slices.Contains(visible, group)) {
+			return false
+		}
+	}
+	return true
+}
+
+func cleanAnswers(fields []formQuestion, answers map[string][]string, submit bool) (map[string][]string, error) {
+	out := map[string][]string{}
+	for code, values := range answers {
+		i := slices.IndexFunc(fields, func(f formQuestion) bool { return f.Code == code })
+		if i < 0 {
+			return nil, httpx.BadRequest("Unknown field")
+		}
+		f := fields[i]
+		invalid := httpx.NewError(422, "invalid_answer", f.Label)
+		if len(values) > 1 && f.Type != "multiselect" {
+			return nil, invalid
+		}
+		for _, value := range values {
+			v := strings.TrimSpace(value)
+			if v == "" {
+				continue
+			}
+			if len([]rune(v)) > 1000 || strings.ContainsRune(v, 0) || slices.Contains(out[code], v) {
+				return nil, invalid
+			}
+			switch f.Type {
+			case "select", "multiselect", "yesno":
+				if !slices.Contains(f.Options, v) {
+					return nil, invalid
+				}
+			case "date":
+				if _, err := time.Parse("2006-01-02", v); submit && err != nil {
+					return nil, invalid
+				}
+			case "link":
+				u, err := url.Parse(v)
+				if submit && (err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http")) {
+					return nil, invalid
+				}
+			case "string":
+				if submit {
+					var err error
+					v, err = CheckFieldValue(f.Format, v)
+					if err != nil {
+						return nil, invalid
+					}
+				}
+			default:
+				return nil, invalid
+			}
+			out[code] = append(out[code], v)
+		}
+	}
+	if submit && len(out) == 0 {
+		return nil, httpx.NewError(422, "empty_form", "Хариултаа оруулна уу.")
+	}
+	return out, nil
+}
+
+var staleForm = httpx.NewError(409, "stale_form", "Анкет шинэчлэгдсэн байна. Дахин нээнэ үү.")
+
+// Never put answers or correction notes in the audit log.
+func (m *Module) changeForm(ctx context.Context, actor, student, key, action, sql string, args ...any) error {
+	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		result, err := tx.Exec(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		if result.RowsAffected() != 1 {
+			return staleForm
+		}
+		return audit.Log(ctx, tx, actor, "advisor_form."+action, "advisor_form:"+student+":"+key, nil)
+	})
+}
+
+func (m *Module) studentForm(w http.ResponseWriter, r *http.Request) error {
+	w.Header().Set("Cache-Control", "no-store")
+	ctx := r.Context()
+	sid := auth.MustFrom(ctx).AccountID
+	forms, err := m.formsFor(ctx, sid, chi.URLParam(r, "key"), false)
+	if err != nil {
+		return err
+	}
+	if len(forms) != 1 {
+		return httpx.ErrNotFound
+	}
+	f := forms[0]
+	if r.Method == http.MethodGet {
+		return httpx.OK(w, f)
+	}
+	var in struct {
+		Revision int
+		Submit   bool
+		Answers  map[string][]string
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.Answers == nil {
+		return httpx.BadRequest("Missing answers")
+	}
+	if in.Revision != f.Revision || f.Status == "submitted" || f.Status == "approved" {
+		return staleForm
+	}
+	for _, q := range f.Fields {
+		if c := q.ShowIf; c != nil {
+			v := in.Answers[c.Code]
+			if len(v) != 1 || !strings.EqualFold(strings.TrimSpace(v[0]), c.Value) {
+				delete(in.Answers, q.Code)
+			}
+		}
+	}
+	f.Answers, err = cleanAnswers(f.Fields, in.Answers, in.Submit)
+	if err != nil {
+		return err
+	}
+	if in.Submit {
+		for _, q := range f.Fields {
+			if q.Required && len(f.Answers[q.Code]) == 0 {
+				return httpx.NewError(422, "invalid_answer", q.Label)
+			}
+		}
+	}
+	if in.Submit {
+		f.Feedback = ""
+		f.Status = "submitted"
+	} else if f.Status != "correction" {
+		f.Status = "draft"
+	}
+	err = m.changeForm(ctx, sid, sid, f.Key, f.Status, `update app.advisor_forms set answers=$3,status=$4,feedback=$6,revision=revision+1,updated_at=now()
+ where student_id=$1 and form_key=$2 and revision=$5`, sid, f.Key, f.Answers, f.Status, f.Revision, f.Feedback)
+	if err != nil {
+		return err
+	}
+	f.Revision++
+	return httpx.OK(w, f)
+}
+
+// Suggestions are prompts for staff, never a claim that a particular exam is mandatory.
+// Only match published pages with an active choice and an exact degree requirement set.
+func (m *Module) suggestForms(ctx context.Context, student string, forms []advisorForm) error {
+	rows, err := m.d.DB.Query(ctx, `select s.name,
+ bool_or(r.title ilike '%TOPIK%'),bool_or(r.title ~* 'IELTS|TOEFL')
+ from app.student_school_choices c
+ join app.students st on st.account_id=c.student_id and st.group_id='higher'
+ join app.schools s on s.id=c.school_id and s.published
+ join app.school_pages p on p.id=c.page_id and p.school_id=s.id
+ join app.school_requirements r on r.school_id=s.id and r.degree=st.degree
+ where c.student_id=$1 and c.status in ('approved','pending')
+ and ((st.degree='ba' and p.level='undergrad') or (st.degree='ma' and p.level='grad'))
+ group by s.id,s.name order by min(c.rank)`, student)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name string
+		var topik, english bool
+		if err := rows.Scan(&name, &topik, &english); err != nil {
+			return err
+		}
+		for i := range forms {
+			f := &forms[i]
+			if f.Key == "school_application" || (topik && f.Key == "topik") || (english && f.Key == "ielts_toefl") {
+				f.SuggestedSchools = append(f.SuggestedSchools, name)
+			}
+		}
+	}
+	return rows.Err()
+}
+
+func (m *Module) staffForms(w http.ResponseWriter, r *http.Request) error {
+	w.Header().Set("Cache-Control", "no-store")
+	ctx := r.Context()
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	contact, edit, _, err := m.recordContact(ctx, et, id)
+	if err != nil {
+		return err
+	}
+	a := actualFrom(ctx)
+	if !edit || !canWriteApp(a) || m.chat == nil {
+		return httpx.ErrForbidden
+	}
+	student, err := m.studentByContact(ctx, contact)
+	if err != nil {
+		return err
+	}
+	if student == nil {
+		return errNotInApp
+	}
+	sid := student.ID
+	forms, err := m.formsFor(ctx, sid, "", true)
+	if err != nil {
+		return err
+	}
+	if r.Method == http.MethodGet {
+		if err := m.suggestForms(ctx, sid, forms); err != nil {
+			return err
+		}
+		return httpx.OK(w, forms)
+	}
+	var in struct {
+		StudentID, Key, Action, Feedback string
+		Revision                         int
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if in.StudentID != sid {
+		return staleForm
+	}
+	i := slices.IndexFunc(forms, func(f advisorForm) bool { return f.Key == in.Key })
+	if i < 0 {
+		return httpx.ErrNotFound
+	}
+	f := forms[i]
+	if f.Revision != in.Revision {
+		return staleForm
+	}
+	switch in.Action {
+	case "request":
+		if f.Status != "new" {
+			return staleForm
+		}
+		err = m.changeForm(ctx, a.AccountID, sid, f.Key, in.Action, `insert into app.advisor_forms(student_id,form_key,status,requested_by) values($1,$2,'requested',$3) on conflict do nothing`, sid, f.Key, a.AccountID)
+		if err != nil {
+			return err
+		}
+		f.Revision++
+	case "approve", "correct":
+		if !f.CanReview {
+			return httpx.ErrForbidden
+		}
+		if f.Status != "submitted" {
+			return staleForm
+		}
+		next := "approved"
+		feedback := ""
+		if in.Action == "correct" {
+			next = "correction"
+			feedback = strings.TrimSpace(in.Feedback)
+			if feedback == "" || len([]rune(feedback)) > 500 {
+				return httpx.BadRequest("Correction note required (1–500 characters)")
+			}
+		}
+		err = m.changeForm(ctx, a.AccountID, sid, f.Key, in.Action, `update app.advisor_forms set status=$3,feedback=$4,reviewed_by=$5,revision=revision+1,updated_at=now() where student_id=$1 and form_key=$2 and revision=$6`, sid, f.Key, next, feedback, a.AccountID, f.Revision)
+		if err != nil {
+			return err
+		}
+		f.Revision++
+	case "resend":
+		if f.Status == "new" {
+			return staleForm
+		}
+	default:
+		return httpx.BadRequest("Unknown form action")
+	}
+	// A failed delivery can be retried without changing or discarding the student's answers.
+	conv, err := m.chat.ConversationFor(ctx, sid)
+	if err != nil {
+		return err
+	}
+	body := "https://student.eduline.mn/advisor-form?key=" + url.QueryEscape(f.Key)
+	deliveryID := "form-" + f.Key + "-" + strconv.Itoa(f.Revision)
+	if in.Action == "resend" {
+		deliveryID = uuid.NewString()
+	}
+	_, err = m.chat.Send(ctx, conv, a.AccountID, body, deliveryID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]bool{"sent": true})
+}

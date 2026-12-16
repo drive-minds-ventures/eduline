@@ -3,13 +3,14 @@ import { ArrowLeft, Check, Clock, FileText, Info, Lock, Upload } from 'lucide-re
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { advisorFor, documentList, type DocDef } from '@/features/step3/definitions';
+import { advisorFor, documentList, splitsVisa, type DocDef } from '@/features/step3/definitions';
 import { docStatusLabel } from '@/features/step3/components';
 import { DocumentBoxBody } from '@/features/documents/DocumentBoxBody';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { pickAndAttach, resolveDocState } from '@/features/step3/upload';
 import { goBack } from '@/features/navigation';
 import { useSchoolChoices, useSchoolChoicesOnFocus } from '@/features/schoolChoices/store';
+import { requirementPages } from '@/features/schoolChoices/requirementPages';
 import { ChosenSchoolDocuments } from '@/features/universities/documents';
 import { useSession } from '@/state/session';
 import { seedDocs, useStep3, type DocState } from '@/state/step3';
@@ -22,16 +23,18 @@ import { Button, Card, Icon, IconButton, ProgressBar, Screen, Tag, Text } from '
  */
 export default function DocumentsScreen() {
   const { part } = useLocalSearchParams<{ part?: string }>();
-  const visa = part === 'visa';
   const user = useSession((s) => s.user);
   const completeStep3 = useSession((s) => s.completeStep3);
   const start = useStep3((s) => s.start);
   const started = useStep3((s) => s.started);
   const storeDocs = useStep3((s) => s.docs);
-  const box = useDocumentBox((s) => s.data);
+  const box = useDocumentBox((s) => s.userId === user?.id ? s.data : null);
+  const boxError = useDocumentBox((s) => s.error);
   const sending = useDocumentBox((s) => Object.keys(s.sending).length > 0);
-  useDocumentBoxOnFocus(user);
-  useSchoolChoicesOnFocus(user);
+  const { refresh } = useDocumentBoxOnFocus(user);
+  const { refresh: reloadSchools } = useSchoolChoicesOnFocus(user, true);
+  const loaded = useSchoolChoices((s) => s.userId === user?.id && s.loaded);
+  const failed = useSchoolChoices((s) => s.error);
   const choices = useSchoolChoices((s) => s.choices);
 
   useEffect(() => {
@@ -40,11 +43,16 @@ export default function DocumentsScreen() {
 
   if (!user) return null;
 
-  // What each university the student chose asks for, in their order of preference (declined ones left out); before
-  // the list exists, the programme chosen in step 2.
-  const listed = choices.filter((c) => c.status !== 'declined' && c.pageId).map((c) => c.pageId!);
-  const fallback = user.choice?.kind === 'program' ? [user.choice.universityId] : [];
-  const choicePages = [...new Set(listed.length > 0 ? listed : fallback)];
+  const visa = part === 'visa' || splitsVisa(user);
+  const choicePages = loaded && !failed ? requirementPages(choices) : [];
+  if (user.group === 'academy') {
+    return (
+      <Screen>
+        <Text variant="body">Сургалтын төвийн бүртгэлд бичиг баримт оруулах шаардлагагүй.</Text>
+        <Button label="Буцах" onPress={() => goBack('/chat')} />
+      </Screen>
+    );
+  }
 
   const { title, docs: list } = documentList(user);
   const local = started ? storeDocs : seedDocs(user);
@@ -85,8 +93,13 @@ export default function DocumentsScreen() {
           </View>
         </View>
       }
-      footer={<Button label="Зөвлөхөд илгээх" disabled={uploading} onPress={send} />}>
-      {live ? (
+      footer={<Button label="Зөвлөхөд илгээх" disabled={uploading || (!!user.account && !live)} onPress={send} />}>
+      {user.account && !live ? (
+        <Card style={{ gap: 10 }}>
+          <Text>{boxError ? 'Жагсаалтыг ачаалж чадсангүй.' : box ? 'Одоогоор оруулах бичиг баримт алга.' : 'Ачаалж байна…'}</Text>
+          {boxError && <Button label="Дахин оролдох" onPress={refresh} />}
+        </Card>
+      ) : live ? (
         <DocumentBoxBody />
       ) : (
         <>
@@ -110,9 +123,27 @@ export default function DocumentsScreen() {
         </>
       )}
 
-      {choicePages.map((pageId) => (
-        <ChosenSchoolDocuments key={pageId} pageId={pageId} />
-      ))}
+      {user.group === 'higher' && (
+        <>
+          <Text variant="h3">Сургуулийн шаардлага</Text>
+          {failed ? (
+            <Button label="Сургуулиудыг дахин ачаалах" onPress={reloadSchools} />
+          ) : !loaded ? (
+            <ActivityIndicator />
+          ) : (
+            <>
+              <Text variant="small" color="textMuted">
+                {choicePages.length
+                  ? 'Эдгээр нь лавлах жагсаалт. Файлаа дээрх жагсаалтаар оруулна. Нэмэлт материалыг зөвлөхөөсөө тодруулаарай.'
+                  : 'Сургуулиа сонгосны дараа энд тухайн сургуулийн шаардлага харагдана.'}
+              </Text>
+              <Button label={choicePages.length ? 'Миний сургуулиуд' : 'Сургуулиа сонгох'} size="sm" variant="soft"
+                onPress={() => router.push(choicePages.length ? '/my-schools' : '/choose')} />
+              {choicePages.map((pageId) => <ChosenSchoolDocuments key={pageId} pageId={pageId} />)}
+            </>
+          )}
+        </>
+      )}
 
       <View style={styles.note}>
         <Icon icon={Lock} size={18} color="textMuted" />

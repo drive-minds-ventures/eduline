@@ -116,3 +116,7 @@ export type SchoolChoice = Schemas['SchoolChoice'];
 export type SchoolChoices = Schemas['SchoolChoices'];
 export type UniversityPages = Schemas['UniversityPages'];
 export type UniversityPage = Schemas['UniversityPage'];
+
+export type AdvisorForm = Schemas['AdvisorForm'];
+export type AdvisorReview = Schemas['AdvisorReview'];
+export type AdvisorAnswers = Schemas['AdvisorAnswers'];

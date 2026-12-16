@@ -22,7 +22,7 @@ import { isEmpty, nextStage, bitrixUrl, pipelineOf, type Pipeline, type Portal }
 import { nice } from '../../shared/text';
 import { entryRule, guardsBroken, needMet } from '../../shared/process';
 import { useSkips } from '../university';
-import { AppPanel, useAppAccess, useAppLink } from './AppPanel';
+import { AppPanel, RecordActions, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 
 export interface Rec {
@@ -506,6 +506,10 @@ export function Tabs({ r, me }: { r: Rec; me: Me }) {
   });
   return (
     <div className="record-tabs" ref={box} tabIndex={-1}>
+      {appOn && link?.configured && link.student && link.canWrite && (
+        <RecordActions key={`${r.entityTypeId}/${r.id}/${link.student.id}/${link.student.group}/${link.student.degree}`} profile={link.student} studentId={link.student.id} et={r.entityTypeId} id={r.id}
+          recipient={link.conversation?.studentName || [link.student.firstName, link.student.lastName].filter(Boolean).join(' ') || a.chatStudent} conversationId={link.conversation?.id} />
+      )}
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>{t.details}</button>
         <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>{t.notesHistory} <span className="count">{r.comments.length + r.log.length}</span></button>

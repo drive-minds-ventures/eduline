@@ -1227,6 +1227,192 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/advisor-forms/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** Open one requested form for the signed-in student */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Form */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdvisorForm"];
+                    };
+                };
+                /** @description No request for this student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Save a private draft or submit a requested form for review */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdvisorAnswers"];
+                };
+            };
+            responses: {
+                /** @description Updated form */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdvisorForm"];
+                    };
+                };
+                /** @description Not requested */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Stale revision or locked form */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid answer */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/advisor-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** List form requests and permitted submitted answers for a linked student */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Forms */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdvisorForm"][];
+                    };
+                };
+                /** @description No edit permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Send a form request or review a submission and deliver its chat card */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdvisorReview"];
+                };
+            };
+            responses: {
+                /** @description Sent */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sent: boolean;
+                        };
+                    };
+                };
+                /** @description Insufficient access */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Stale revision or student link */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/school-choices": {
         parameters: {
             query?: never;
@@ -12281,6 +12467,48 @@ export interface components {
             /** @enum {string} */
             mime: "application/pdf" | "image/jpeg" | "image/png" | "image/gif" | "image/webp";
             size: number;
+        };
+        AdvisorReview: {
+            /** Format: uuid */
+            studentId: string;
+            key: string;
+            /** @enum {string} */
+            action: "request" | "resend" | "approve" | "correct";
+            revision: number;
+            feedback?: string;
+        };
+        AdvisorAnswers: {
+            revision: number;
+            submit: boolean;
+            answers: {
+                [key: string]: string[];
+            };
+        };
+        AdvisorForm: {
+            key: string;
+            title: string;
+            /** @enum {string} */
+            status: "new" | "requested" | "draft" | "submitted" | "correction" | "approved";
+            revision: number;
+            feedback: string;
+            suggestedSchools?: string[];
+            canReview: boolean;
+            answers: {
+                [key: string]: string[];
+            };
+            fields: {
+                showIf?: {
+                    code: string;
+                    /** @enum {string} */
+                    value: "yes" | "no";
+                };
+                required?: boolean;
+                code: string;
+                label: string;
+                type: string;
+                format: string;
+                options: string[];
+            }[];
         };
         StudentChatMessage: {
             /** Format: int64 */
