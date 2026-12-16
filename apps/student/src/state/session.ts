@@ -15,6 +15,7 @@ import {
 } from '@/features/account';
 import { stopPush } from '@/features/notifications/notifications';
 import { hasSession, onSignedOut } from '@/lib/auth';
+import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 
 import { useSaved } from './saved';
 import { useStep3 } from './step3';
@@ -135,11 +136,13 @@ export const useSession = create<SessionState>((set, get) => ({
 
   reloadGuardian: async () => {
     if (!get().guardian) return;
+    const reportFailure = criticalFailure('guardian_reload');
     try {
       const account = await loadCurrentAccount();
       if (account?.guardian && get().guardian) set({ guardian: account.guardian });
     } catch (e) {
-      console.warn('[session] guardian reload failed', e);
+      reportFailure(e);
+      console.warn('[session] guardian reload failed');
     }
   },
 

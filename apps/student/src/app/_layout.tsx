@@ -1,11 +1,12 @@
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useSession } from '@/state/session';
+import { observeDiagnosticsConsent, setDiagnosticsArea } from '@/features/diagnostics/reporting';
 import { colors, fontAssets } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -19,6 +20,7 @@ SplashScreen.preventAutoHideAsync();
  */
 export default function RootLayout() {
   const [loaded, error] = useFonts(fontAssets);
+  const segments = useSegments();
   const sessionReady = useSession((s) => s.ready);
   const fontsDone = loaded || !!error;
 
@@ -26,6 +28,8 @@ export default function RootLayout() {
   useEffect(() => {
     useSession.getState().init();
   }, []);
+  useEffect(observeDiagnosticsConsent, []);
+  useEffect(() => setDiagnosticsArea(segments), [segments]);
 
   useEffect(() => {
     if (fontsDone && sessionReady) SplashScreen.hideAsync();

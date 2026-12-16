@@ -12,6 +12,8 @@ import (
 	_ "embed"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -39,6 +41,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
 )
 
 // module is what every package in internal/modules exposes.
@@ -49,6 +52,7 @@ type module interface {
 
 type App struct {
 	Router  http.Handler
+	Metrics http.Handler
 	Chat    *chat.Module
 	Finance *finance.Module // tests swap its Bitrix24 contract feed (SetFeed)
 	Journey *journey.Module // tests hand it Bitrix24 events directly (OnBitrixEvent)
@@ -95,7 +99,19 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	contractsMod.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, httpx.ClientIP, requestLogger, middleware.Recoverer, securityHeaders)
+	var metrics *telemetry.Metrics
+	var metricsHandler http.Handler
+	if d.Config.MetricsAddr != "" {
+		metrics = telemetry.New(d.DB, chatMod.FanoutReady)
+		d.Jobs.ObserveAttempts(metrics.ObserveJob)
+		acc.ObserveClientFailures(metrics.ObserveClientFailure)
+		metricsHandler = metrics.Handler()
+	}
+	r.Use(middleware.RequestID, httpx.ClientIP, requestLogger(metrics), middleware.Recoverer)
+	if d.Config.SentryDSN != "" {
+		r.Use(telemetry.ErrorMiddleware())
+	}
+	r.Use(securityHeaders)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: d.Config.CORSOrigins,
 		AllowedMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -141,7 +157,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	})
 
 	if d.Config.AdminWebDir != "" {
-		mountAdminWeb(r, d.Config.AdminPath, d.Config.AdminWebDir)
+		mountAdminWeb(r, d.Config.AdminPath, d.Config.AdminWebDir, d.Config.AdminSentryDSN)
 	}
 
 	r.Route("/admin/v1", func(r chi.Router) {
@@ -151,7 +167,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		}
 	})
 
-	return &App{Router: r, Chat: chatMod, Finance: fin, Journey: jour}
+	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour}
 }
 
 // accounts has no admin routes of its own (staff read students through modules/staff).
@@ -159,14 +175,40 @@ type accountsAdapter struct{ *accounts.Module }
 
 func (accountsAdapter) AdminRoutes(chi.Router) {}
 
-func requestLogger(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-		next.ServeHTTP(ww, r)
-		slog.Info("http", "method", r.Method, "path", r.URL.Path, "status", ww.Status(),
-			"ms", time.Since(start).Milliseconds(), "req", middleware.GetReqID(r.Context()))
-	})
+func requestLogger(metrics *telemetry.Metrics) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(ww, r)
+			elapsed := time.Since(start)
+			status := ww.Status()
+			// A hijacked WebSocket has no status in chi's wrapper. Its lifetime is not HTTP latency.
+			upgraded := status == http.StatusSwitchingProtocols ||
+				(status == 0 && strings.EqualFold(r.Header.Get("Upgrade"), "websocket"))
+			if status == 0 {
+				status = http.StatusOK
+				if upgraded {
+					status = http.StatusSwitchingProtocols
+				}
+			}
+			route := chi.RouteContext(r.Context()).RoutePattern()
+			if route == "" {
+				route = "unmatched"
+			}
+			method := r.Method
+			switch method {
+			case "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS":
+			default:
+				method = "OTHER"
+			}
+			if metrics != nil && !upgraded {
+				metrics.ObserveHTTP(method, route, strconv.Itoa(status), elapsed)
+			}
+			slog.Info("http", "method", method, "route", route, "status", status,
+				"ms", elapsed.Milliseconds(), "req", middleware.GetReqID(r.Context()))
+		})
+	}
 }
 
 func securityHeaders(next http.Handler) http.Handler {

@@ -22,6 +22,7 @@ export function Switch({ value, onValueChange, accessibilityLabel, disabled }: S
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: value, disabled }}
+      aria-checked={value}
       disabled={disabled}
       onPress={() => onValueChange(!value)}
       hitSlop={8}

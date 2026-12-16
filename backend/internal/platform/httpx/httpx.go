@@ -7,6 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
 )
 
 // Error is the only error shape the API returns: {"error":{"code":"…","message":"…"}}.
@@ -68,8 +72,11 @@ func H(fn HandlerFunc) http.HandlerFunc {
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	var e *Error
 	if !errors.As(err, &e) {
-		slog.ErrorContext(r.Context(), "unhandled error", "err", err, "path", r.URL.Path)
+		slog.ErrorContext(r.Context(), "unhandled error", "request_id", middleware.GetReqID(r.Context()))
 		e = NewError(http.StatusInternalServerError, "internal", "")
+	}
+	if e.Status >= 500 && e.Status != http.StatusNotImplemented && r.URL.Path != "/readyz" && r.Context().Err() == nil {
+		telemetry.CaptureError(r.Context(), "API request failed", "")
 	}
 	_ = JSON(w, e.Status, map[string]any{"error": e}) // the client went away: nothing to do
 }

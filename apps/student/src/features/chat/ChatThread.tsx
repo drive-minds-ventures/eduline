@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { colors, palette, radius, size, space } from '@/theme';
+import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { ApiError } from '@/lib/api';
 import { Avatar, Button, Card, IconButton, IconTile, Screen, Text, TextField } from '@/ui';
 
@@ -111,6 +112,7 @@ export function ChatThread({ accountId }: { accountId: string }) {
       attempt.current = { body, file, id: `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}` };
     }
     const clientMessageId = attempt.current.id;
+    const reportFailure = criticalFailure(file ? 'chat_attachment' : 'chat_send');
     try {
       if (file) {
         const form = new FormData();
@@ -129,6 +131,7 @@ export function ChatThread({ accountId }: { accountId: string }) {
       attempt.current = undefined;
       setDraft((current) => current === draft ? '' : current);
     } catch (error) {
+      reportFailure(error);
       if (file && error instanceof ApiError && [413, 415].includes(error.status)) {
         setFileError(attachmentHint);
       } else if (file && error instanceof ApiError && error.code === 'storage_unavailable') {

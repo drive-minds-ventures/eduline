@@ -16,6 +16,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
 )
 
 // Kinds — one constant per job type, so grep finds producer and consumer.
@@ -32,12 +34,16 @@ const (
 type Handler func(ctx context.Context, payload json.RawMessage) error
 
 type Queue struct {
-	pool     *pgxpool.Pool
-	mu       sync.RWMutex
-	handlers map[string]Handler
+	pool           *pgxpool.Pool
+	mu             sync.RWMutex
+	handlers       map[string]Handler
+	observeAttempt func(kind, outcome string)
 }
 
 func New(pool *pgxpool.Pool) *Queue { return &Queue{pool: pool, handlers: map[string]Handler{}} }
+
+// ObserveAttempts installs the metrics callback before workers start.
+func (q *Queue) ObserveAttempts(observe func(kind, outcome string)) { q.observeAttempt = observe }
 
 // Enqueue adds a job due now. "Now" is the database's clock (the column default), not this process's: the
 // worker compares run_at with Postgres's now(), and the two clocks can disagree by more than the poll interval.
@@ -140,6 +146,7 @@ func (q *Queue) RunOnce(ctx context.Context) (bool, error) {
 	}
 
 	var runErr error
+	observedKind := "unknown"
 	switch {
 	case attempts > maxClaims:
 		runErr = fmt.Errorf("claimed %d times without finishing: the worker keeps dying on it", attempts)
@@ -150,6 +157,7 @@ func (q *Queue) RunOnce(ctx context.Context) (bool, error) {
 		if h == nil {
 			runErr = fmt.Errorf("no handler for job kind %q", kind)
 		} else {
+			observedKind = kind
 			jctx, cancel := context.WithTimeout(ctx, jobTimeout)
 			runErr = safeRun(jctx, h, payload)
 			cancel()
@@ -159,19 +167,31 @@ func (q *Queue) RunOnce(ctx context.Context) (bool, error) {
 	// Record the outcome even when ctx was cancelled (shutdown) mid-run: otherwise the job waits out its lease.
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	outcome := "succeeded"
 	switch {
 	case runErr == nil:
 		_, err = q.pool.Exec(rctx, `update app.jobs set done_at = now() where id = $1`, id)
 	case attempts >= maxAttempts:
+		outcome = "failed"
 		slog.Error("jobs: giving up", "id", id, "kind", kind, "err", runErr)
 		_, err = q.pool.Exec(rctx, `update app.jobs set failed_at = now(), last_error = $2 where id = $1`, id, runErr.Error())
 	default:
+		outcome = "retry_scheduled"
 		backoff := time.Duration(math.Pow(2, float64(attempts))) * time.Second
 		slog.Warn("jobs: retry", "id", id, "kind", kind, "attempt", attempts, "err", runErr)
 		_, err = q.pool.Exec(rctx, `update app.jobs set last_error = $2, run_at = now() + make_interval(secs => $3) where id = $1`,
 			id, runErr.Error(), backoff.Seconds())
 	}
-	return true, err
+	if err != nil {
+		return true, err
+	}
+	if q.observeAttempt != nil {
+		q.observeAttempt(observedKind, outcome)
+	}
+	if outcome == "failed" {
+		telemetry.CaptureError(rctx, "Background job exhausted retries", observedKind)
+	}
+	return true, nil
 }
 
 func safeRun(ctx context.Context, h Handler, p json.RawMessage) (err error) {

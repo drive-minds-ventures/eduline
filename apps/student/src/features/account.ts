@@ -44,6 +44,7 @@ function toUser(p: Profile & { group: Group }): User {
   const step = p.demoJourneyStep ?? 2;
   return {
     id: p.id,
+    diagnosticsEligible: !!p.birthDate && !p.isMinor,
     firstName: p.firstName,
     lastName: p.lastName || undefined,
     email: p.email ?? undefined,

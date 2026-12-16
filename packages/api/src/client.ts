@@ -131,6 +131,12 @@ export function createApiClient(opts: ClientOptions) {
     return (await refresh())?.accessToken ?? null;
   }
 
+  /** Best-effort work can use the current session without reading storage or refreshing credentials. */
+  function getCachedAccessToken(accountId: string): string | null {
+    if (tokens?.accountId !== accountId || !(Date.parse(tokens.accessExpiresAt) > Date.now())) return null;
+    return tokens.accessToken;
+  }
+
   function send(path: string, { body, query, headers, auth: _auth, ...init }: RequestOptions, token: string | null) {
     const qs = query
       ? '?' +
@@ -208,5 +214,5 @@ export function createApiClient(opts: ClientOptions) {
     };
   }
 
-  return { baseUrl, request, login, signup, logout, refresh, getAccessToken, hasSession, setTokens, onSignedOut, chatSocketConnection };
+  return { baseUrl, request, login, signup, logout, refresh, getAccessToken, getCachedAccessToken, hasSession, setTokens, onSignedOut, chatSocketConnection };
 }

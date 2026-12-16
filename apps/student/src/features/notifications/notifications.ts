@@ -7,6 +7,7 @@ import { create } from 'zustand';
 
 import type { Notification, NotificationData, NotificationPage } from '@eduline/api';
 
+import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { api, ApiError } from '@/lib/api';
 import { hasSession } from '@/lib/auth';
 
@@ -186,6 +187,7 @@ async function register(): Promise<void> {
   if (Platform.OS === 'web' || !Device.isDevice) return;
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
+  const reportFailure = criticalFailure('push_registration');
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('default', {
@@ -204,7 +206,8 @@ async function register(): Promise<void> {
     pushToken = token;
     retries = 0;
   } catch (e) {
-    console.warn('[push] register failed', e instanceof Error ? e.message : e);
+    reportFailure(e);
+    console.warn('[push] register failed');
     // A refusal from the API (signed out, bad token) won't fix itself in a minute; network and server errors may.
     const refused = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
     if (refused || ++retries > MAX_RETRIES) return;

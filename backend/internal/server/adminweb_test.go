@@ -23,7 +23,7 @@ func TestAdminWeb(t *testing.T) {
 	r.Route("/admin/v1", func(r chi.Router) {
 		r.Get("/me", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("api")) })
 	}) //nolint:errcheck
-	mountAdminWeb(r, "/admin", dir)
+	mountAdminWeb(r, "/admin", dir, "https://public-key@ingest.example.com/17")
 
 	for path, want := range map[string]string{
 		"/admin/":            "<app>",
@@ -41,6 +41,8 @@ func TestAdminWeb(t *testing.T) {
 	r.ServeHTTP(rec, httptest.NewRequest("GET", "/admin/r/2/101", nil))
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
 		t.Errorf("page CSP: %q", csp)
+	} else if !strings.Contains(csp, "connect-src 'self' https://ingest.example.com") || strings.Contains(csp, "public-key") {
+		t.Errorf("Sentry origin in CSP: %q", csp)
 	}
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest("GET", "/admin/../secret.txt", nil))

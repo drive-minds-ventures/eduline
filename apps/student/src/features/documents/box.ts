@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import type { DocumentBox, DocumentLine } from '@eduline/api';
 
 import type { User } from '@/data/types';
+import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { api, ApiError } from '@/lib/api';
 
 export type { DocumentBox, DocumentLine };
@@ -104,6 +105,7 @@ export async function pickFile(): Promise<DocumentPicker.DocumentPickerAsset | s
  * to storage, then the API checks it arrived. Returns an error message, or null.
  */
 export async function uploadFile(lineId: string, file: DocumentPicker.DocumentPickerAsset): Promise<string | null> {
+  const reportFailure = criticalFailure('document_upload');
   setSending(lineId, file.name);
   try {
     const up = await api<{ id: string; url: string }>('/v1/documents/uploads', {
@@ -117,7 +119,8 @@ export async function uploadFile(lineId: string, file: DocumentPicker.DocumentPi
     await reload();
     return null;
   } catch (e) {
-    console.warn('[documents] upload failed', e instanceof Error ? e.message : e);
+    reportFailure(e);
+    console.warn('[documents] upload failed');
     return 'Илгээж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.';
   } finally {
     setSending(lineId, null);

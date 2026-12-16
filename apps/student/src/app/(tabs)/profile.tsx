@@ -4,6 +4,7 @@ import { View } from "react-native";
 
 import { demoAccounts, demoGuardian } from "@/data/mock/users";
 import { DeleteAccountRow } from "@/features/DeleteAccountRow";
+import { DiagnosticsPreference } from "@/features/diagnostics/DiagnosticsPreference";
 import { useSession } from "@/state/session";
 import { groupThemes } from "@/theme";
 import { Avatar, Card, ListRow, Screen, Tag, Text } from "@/ui";
@@ -36,6 +37,7 @@ export default function ProfileScreen() {
         </View>
       </Card>
 
+      <DiagnosticsPreference />
       <Card padding={0}>
         {user.group !== "academy" && (
           <ListRow

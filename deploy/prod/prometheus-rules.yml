@@ -1,0 +1,39 @@
+groups:
+  - name: eduline
+    rules:
+      - alert: EdulineScrapeDown
+        expr: up{job=~"eduline|host"} == 0
+        for: 2m
+        annotations:
+          summary: "Prometheus cannot scrape {{ $labels.job }}"
+      - alert: EdulineDependencyDown
+        expr: eduline_database_up == 0 or eduline_chat_fanout_up == 0
+        for: 2m
+        annotations:
+          summary: "An API dependency is unavailable on {{ $labels.instance }}"
+      - alert: EdulineHTTPServerErrors
+        expr: |
+          sum(increase(eduline_http_request_duration_seconds_count{status=~"5.."}[5m])) >= 10
+          and
+          sum(rate(eduline_http_request_duration_seconds_count{status=~"5.."}[5m]))
+            / sum(rate(eduline_http_request_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        annotations:
+          summary: "More than 5% of API requests are returning server errors"
+      - alert: EdulineHostDiskLow
+        expr: |
+          node_filesystem_avail_bytes{job="host",mountpoint="/"}
+            / node_filesystem_size_bytes{job="host",mountpoint="/"} < 0.15
+        for: 10m
+        annotations:
+          summary: "The host root filesystem has less than 15% available"
+      - alert: EdulineCriticalClientFailures
+        expr: sum by (operation, platform) (increase(eduline_client_failures_total[10m])) >= 5
+        for: 5m
+        annotations:
+          summary: "Recurring client failures during {{ $labels.operation }} on {{ $labels.platform }}"
+      - alert: EdulineMetricsExportFailed
+        expr: sum(increase(prometheus_remote_storage_samples_failed_total{remote_name="grafana_cloud"}[5m])) > 0
+        for: 2m
+        annotations:
+          summary: "Prometheus dropped samples while sending metrics to Grafana Cloud"

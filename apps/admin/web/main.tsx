@@ -24,7 +24,10 @@ import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen, FirstVisitTour } from './screens/Help';
 import { FinanceScreen } from './screens/Finance';
 import { TrainingScreen } from './screens/Training';
+import { initErrorReporting } from './errorReporting';
 import './styles.css';
+
+initErrorReporting();
 
 const client = new QueryClient({
   defaultOptions: {

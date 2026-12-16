@@ -25,6 +25,8 @@ import (
 	"time"
 
 	"golang.org/x/time/rate"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
 )
 
 var ErrNotConfigured = errors.New("bitrix: BITRIX_WEBHOOK_URL not set")
@@ -238,6 +240,7 @@ func (c *Client) send(ctx context.Context, url, method string, body []byte) (Res
 			return Response{}, err
 		}
 	}
+	telemetry.CaptureError(ctx, "Bitrix24 request exhausted retries", "bitrix")
 	return Response{}, last
 }
 
