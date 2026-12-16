@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -196,11 +197,85 @@ func TestDocumentBox(t *testing.T) {
 	early = listResp{}
 	res = e.Do(t, "GET", "/v1/documents", otok, nil)
 	_ = json.Unmarshal(res.Body.Bytes(), &early)
-	if len(early.Groups) != 1 || early.Groups[0].ID != "app" || len(early.Groups[0].Items) != 5 || early.Outstanding != 5 {
+	// The student's own papers, then the sponsor's.
+	if len(early.Groups) != 2 || early.Groups[0].ID != "app" || len(early.Groups[0].Items) != 3 ||
+		early.Groups[1].ID != "app-sponsor" || len(early.Groups[1].Items) != 2 || early.Outstanding != 5 {
 		t.Fatalf("app list: %s", res.Body)
 	}
 	if res := e.Do(t, "POST", "/v1/documents/uploads", otok, map[string]any{"requirement": "app:passport", "filename": "p.pdf"}); res.Code != http.StatusServiceUnavailable {
 		t.Errorf("app line upload (storage off): %d %s", res.Code, res.Body)
+	}
+
+	// Two universities chosen (one declined, left out): what they ask for, one line per document with the
+	// universities that need it, by where it is gathered; special cases and after-admission papers don't count
+	// as missing.
+	var hanyang, erica, yonsei string
+	for name, id := range map[string]*string{"Hanyang University": &hanyang, "Hanyang University ERICA": &erica, "Yonsei University": &yonsei} {
+		if err := e.Pool.QueryRow(t.Context(), `select id::text from app.schools where name = $1`, name).Scan(id); err != nil {
+			t.Fatalf("seeded school %s: %v", name, err)
+		}
+	}
+	e.Exec(t, `insert into app.student_school_choices (student_id, rank, school_id, status) values
+		($1, 1, $2, 'pending'), ($1, 2, $3, 'approved'), ($1, 3, $4, 'declined')`, other, hanyang, erica, yonsei)
+	type schoolLine struct {
+		ID        string   `json:"id"`
+		Label     string   `json:"label"`
+		NeededFor []string `json:"neededFor"`
+		Optional  bool     `json:"optional"`
+	}
+	var full struct {
+		Outstanding int `json:"outstanding"`
+		Groups      []struct {
+			ID    string       `json:"id"`
+			Later bool         `json:"later"`
+			Items []schoolLine `json:"items"`
+		} `json:"groups"`
+	}
+	res = e.Do(t, "GET", "/v1/documents", otok, nil)
+	_ = json.Unmarshal(res.Body.Bytes(), &full)
+	ids := []string{}
+	counted := 0
+	var parents *schoolLine
+	seen := map[string]bool{}
+	for gi, g := range full.Groups {
+		ids = append(ids, g.ID)
+		for ii, l := range g.Items {
+			if seen[l.ID] {
+				t.Errorf("line %s twice", l.ID)
+			}
+			seen[l.ID] = true
+			for _, n := range l.NeededFor {
+				if n == "Yonsei University" {
+					t.Errorf("declined Yonsei still asks for %s", l.ID)
+				}
+			}
+			if !l.Optional && !g.Later {
+				counted++
+			}
+			if l.ID == "school:mn.гадаад-пасспорт-эцэг-эх-тус-бүрийн" {
+				parents = &full.Groups[gi].Items[ii]
+			}
+		}
+	}
+	if strings.Join(ids[:3], ",") != "app,app-sponsor,school:mn" || !slices.Contains(ids, "school:mn_plus") {
+		t.Fatalf("groups: %v", ids)
+	}
+	for _, g := range full.Groups {
+		if strings.HasPrefix(g.ID, "school:kr") && g.ID != "school:kr_after_interview" && g.ID != "school:kr_after_admission" {
+			t.Errorf("applying from Mongolia, got Korea's group %s", g.ID)
+		}
+		if (g.ID == "school:kr_after_admission") != g.Later {
+			t.Errorf("%s: later = %v", g.ID, g.Later)
+		}
+	}
+	if parents == nil || len(parents.NeededFor) != 2 || parents.NeededFor[0] != "Hanyang University" {
+		t.Fatalf("parents' passports, needed by both Hanyangs: %+v", parents)
+	}
+	if full.Outstanding != counted {
+		t.Fatalf("outstanding = %d, want %d (optional and later lines left out)", full.Outstanding, counted)
+	}
+	if res := e.Do(t, "POST", "/v1/documents/uploads", otok, map[string]any{"requirement": parents.ID, "filename": "p.pdf"}); res.Code != http.StatusServiceUnavailable {
+		t.Errorf("school line upload (storage off): %d %s", res.Code, res.Body)
 	}
 
 	// Once Bitrix24 has a checklist it takes over; app lines with files stay under "Өмнө илгээсэн".

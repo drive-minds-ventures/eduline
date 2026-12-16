@@ -35,23 +35,38 @@ var (
 	}
 )
 
-// appChecklist is the student's list by group; academy has no documents step.
-func appChecklist(group, applyFrom string) *Group {
+// sponsorDocs are the sponsor's papers: the box shows them in their own group, apart from the student's own.
+var sponsorDocs = map[string]bool{"bank": true, "sponsorWork": true}
+
+// appChecklist is the student's list by group, in two groups: the student's own papers and the financial
+// sponsor's. Academy has no documents step. purpose says what the papers are for (the D-4 or D-2 visa, or the
+// application from Korea).
+func appChecklist(group, applyFrom string) []Group {
 	var docs []appDoc
-	var title string
+	var purpose string
 	switch {
 	case group == "language":
-		docs, title = appLanguage, "D-4 визийн бичиг баримт"
+		docs, purpose = appLanguage, "D-4 визэнд"
 	case group == "higher" && applyFrom == "kr":
-		docs, title = appHigherKR, "Өргөдлийн бичиг баримт"
+		docs, purpose = appHigherKR, "Их сургуулийн өргөдөлд"
 	case group == "higher":
-		docs, title = appHigherMN, "D-2 визийн бичиг баримт"
+		docs, purpose = appHigherMN, "D-2 визэнд"
 	default:
 		return nil
 	}
-	g := &Group{ID: appGroupID, Title: title}
+	own := Group{ID: appGroupID, Title: "Хувийн бичиг баримт", Hint: purpose}
+	sponsor := Group{ID: appGroupID + "-sponsor", Title: "Санхүүгийн батлан даагч", Hint: purpose}
 	for _, d := range docs {
-		g.Lines = append(g.Lines, Requirement{ID: appGroupID + ":" + d.id, Label: d.label, Section: title})
+		line := Requirement{ID: appGroupID + ":" + d.id, Label: d.label, Section: purpose}
+		if sponsorDocs[d.id] {
+			sponsor.Lines = append(sponsor.Lines, line)
+		} else {
+			own.Lines = append(own.Lines, line)
+		}
 	}
-	return g
+	out := []Group{own}
+	if len(sponsor.Lines) > 0 {
+		out = append(out, sponsor)
+	}
+	return out
 }

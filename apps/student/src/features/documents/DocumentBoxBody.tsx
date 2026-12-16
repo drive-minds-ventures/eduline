@@ -20,7 +20,10 @@ export function DocumentBoxBody() {
   const error = useDocumentBox((s) => s.error);
   const loading = useDocumentBox((s) => s.loading);
   const lines = data?.groups.flatMap((g) => g.items) ?? [];
-  const done = lines.filter((l) => l.received || l.files.length > 0).length;
+  // Progress counts what is due now: optional lines ("… тохиолдолд") and later groups (after admission) are shown
+  // but not counted, as on the server's badge (outstanding).
+  const due = data?.groups.filter((g) => !g.later).flatMap((g) => g.items.filter((l) => !l.optional)) ?? [];
+  const done = due.filter((l) => l.received || l.files.length > 0).length;
   // The list opens with step 3 ("Мэдээлэл ба бичиг баримт"); before that the box says so instead of asking for
   // visa papers out of nowhere. The server applies the same rule (documents.go).
   const early = (useSession((s) => s.user)?.journeyStep ?? 3) < 3;
@@ -51,24 +54,37 @@ export function DocumentBoxBody() {
 
       {data && lines.length > 0 && (
         <>
-          <Card style={{ gap: 10 }}>
-            <Text variant="bodyBold" color="primary">
-              {lines.length}-аас {done} нь илгээгдсэн
-            </Text>
-            <ProgressBar value={done / lines.length} height={8} />
-          </Card>
+          {due.length > 0 && (
+            <Card style={{ gap: 10 }}>
+              <Text variant="bodyBold" color="primary">
+                {due.length}-аас {done} нь илгээгдсэн
+              </Text>
+              <ProgressBar value={done / due.length} height={8} />
+            </Card>
+          )}
 
           {data.groups.map((g) => (
-            <View key={g.id} style={{ gap: 8 }}>
+            <View key={g.id} style={{ gap: 8, opacity: g.later ? 0.75 : 1 }}>
               <View style={styles.between}>
-                <Text variant="h4">{g.title}</Text>
-                <Text variant="caption" color="textMuted">
-                  {prettyStage(g.stage)}
+                <Text variant="h4" style={{ flex: 1 }}>
+                  {g.title}
                 </Text>
+                {g.later ? (
+                  <Tag label="Дараа нь" tone="neutral" />
+                ) : (
+                  <Text variant="caption" color="textMuted">
+                    {g.hint || prettyStage(g.stage)}
+                  </Text>
+                )}
               </View>
+              {g.later && g.hint ? (
+                <Text variant="caption" color="textMuted" style={{ marginTop: -4 }}>
+                  {g.hint}
+                </Text>
+              ) : null}
               <Card padding={0} style={{ overflow: 'hidden' }}>
                 {g.items.map((l, i) => (
-                  <Line key={l.id} line={l} divider={i < g.items.length - 1} />
+                  <Line key={l.id} line={l} soft={l.optional ? 'Шаардлагатай бол' : g.later ? 'Дараа нь' : undefined} divider={i < g.items.length - 1} />
                 ))}
               </Card>
             </View>
@@ -107,8 +123,12 @@ function Empty({ title, body, action, next }: { title: string; body: string; act
   );
 }
 
-/** One checklist line: Хүлээн авсан (staff ticked) · Шалгаж байна (file sent) · Дутуу + Оруулах. */
-function Line({ line, divider }: { line: DocumentLine; divider: boolean }) {
+/**
+ * One checklist line: Хүлээн авсан (staff ticked) · Шалгаж байна (file sent) · Дутуу + Оруулах. Under the label:
+ * the universities that ask for it and its explanation. soft: an optional or later line says so instead of "Дутуу".
+ */
+function Line({ line, divider, soft }: { line: DocumentLine; divider: boolean; soft?: string }) {
+  const [more, setMore] = useState(false);
   const sending = useDocumentBox((s) => s.sending[line.id]);
   const [err, setErr] = useState<string | null>(null);
   const status = line.received ? 'received' : sending ? 'sending' : line.files.length ? 'reviewing' : 'missing';
@@ -127,11 +147,28 @@ function Line({ line, divider }: { line: DocumentLine; divider: boolean }) {
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="bodyBold">{line.label}</Text>
-          {status === 'missing' && (
-            <Text variant="smallStrong" color={palette.redDeep}>
-              Дутуу
+          {line.neededFor.length > 0 && (
+            <Text variant="small" color="primary" numberOfLines={2}>
+              {line.neededFor.join(' · ')}
             </Text>
           )}
+          {line.detail !== '' && (
+            <Pressable accessibilityRole="button" accessibilityLabel={more ? 'Хураах' : 'Дэлгэрэнгүй'} onPress={() => setMore(!more)} hitSlop={4}>
+              <Text variant="small" color="textMuted" numberOfLines={more ? undefined : 2}>
+                {line.detail}
+              </Text>
+            </Pressable>
+          )}
+          {status === 'missing' &&
+            (soft ? (
+              <Text variant="small" color="textMuted">
+                {soft}
+              </Text>
+            ) : (
+              <Text variant="smallStrong" color={palette.redDeep}>
+                Дутуу
+              </Text>
+            ))}
           {status === 'sending' && (
             <Text variant="small" color="textMuted" numberOfLines={1}>
               {sending} · илгээж байна

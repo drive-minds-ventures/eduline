@@ -542,7 +542,9 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 		what += " · " + program
 	}
 	m.timelineComment(ctx, 2, dealID, fmt.Sprintf("%s: аппын сургуулийн сонголтыг зөвшөөрөв → %d дэх сургууль: %s", a.Name, slot.N, what), "")
-	m.notifyChoice(ctx, c.student.ID, "Сургуулийн сонголт зөвшөөрөгдлөө", what+" — зөвлөх тань зөвшөөрлөө.")
+	// Its documents are in the student's box since they chose it (documents/schools.go): the alert opens the box.
+	m.notifyChoice(ctx, c.student.ID, "Сургуулийн сонголт зөвшөөрөгдлөө",
+		what+" — зөвлөх тань зөвшөөрлөө. Шаардлагатай бичиг баримтаа жагсаалтаас бүрдүүлээрэй.", "/documents")
 	list, err := schoolChoicesOf(ctx, m.d.DB, c.student.ID, false)
 	if err != nil {
 		return err
@@ -582,7 +584,7 @@ func (m *Module) declineSchoolChoice(w http.ResponseWriter, r *http.Request) err
 	if reason != "" {
 		body = choice.School.Name + ": " + reason
 	}
-	m.notifyChoice(ctx, c.student.ID, "Сургуулийн сонголт", body)
+	m.notifyChoice(ctx, c.student.ID, "Сургуулийн сонголт", body, "/my-schools")
 	list, err := schoolChoicesOf(ctx, m.d.DB, c.student.ID, false)
 	if err != nil {
 		return err
@@ -590,12 +592,13 @@ func (m *Module) declineSchoolChoice(w http.ResponseWriter, r *http.Request) err
 	return httpx.OK(w, map[string]any{"ok": true, "choices": list})
 }
 
-// notifyChoice: an alert that opens the student's list. A lost alert never fails the decision.
-func (m *Module) notifyChoice(ctx context.Context, studentID, title, body string) {
+// notifyChoice: an alert that opens route (the student's list of universities, or the document box). A lost alert
+// never fails the decision.
+func (m *Module) notifyChoice(ctx context.Context, studentID, title, body, route string) {
 	if m.notify == nil {
 		return
 	}
-	if err := m.notify.Notify(ctx, studentID, "admin", title, body, map[string]any{"route": "/my-schools"}); err != nil {
+	if err := m.notify.Notify(ctx, studentID, "admin", title, body, map[string]any{"route": route}); err != nil {
 		logWarn(ctx, "crm: school choice alert not sent", err)
 	}
 }

@@ -10,7 +10,7 @@ import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
-import type { SchoolChoice, StudentForm } from '@eduline/api';
+import type { DocumentBox, SchoolChoice, StudentForm } from '@eduline/api';
 import type { AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, Page } from '../../shared/appapi';
 
 export type AccessInfo = AppAccess & { configured: boolean; demo: boolean };
@@ -290,45 +290,83 @@ interface StudentDoc { id: string; requirement: string; label: string; filename:
 
 const kb = (n: number | null) => (n == null ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
-/** The files the student sent from the app's document box. Each "Open" asks the API for a fresh 5-minute link. */
+/** The student's document box as they see it in the app (groups, what each line is for, its status), with the
+ *  files under their lines. Each "Open" asks the API for a fresh 5-minute link. Without the box (Bitrix24 down)
+ *  the files alone. */
 function StudentDocuments({ et, id }: { et: number; id: number }) {
   const a = useAppT();
   const { lang } = useT();
   const toast = useToast();
   const q = useQuery({
     queryKey: ['app', 'docs', et, id], staleTime: 30_000,
-    queryFn: () => api.get<{ inApp: boolean; items: StudentDoc[] }>(`/api/record/${et}/${id}/documents`),
+    queryFn: () => api.get<{ inApp: boolean; items: StudentDoc[]; box?: DocumentBox | null }>(`/api/record/${et}/${id}/documents`),
   });
-  const open = async (d: StudentDoc) => {
+  const open = async (docId: string) => {
     // Open the tab first (a pop-up blocker allows it only straight from the click), then point it at the file.
     const w = window.open('', '_blank');
     try {
-      const { url } = await api.get<{ url: string }>(`/api/record/${et}/${id}/documents/${d.id}/file`);
+      const { url } = await api.get<{ url: string }>(`/api/record/${et}/${id}/documents/${docId}/file`);
       if (w) { w.opener = null; w.location.href = url; } else window.location.assign(url);
     } catch (e) {
       w?.close();
       toast((e as Error).message, 'error');
     }
   };
+  const fileRow = (f: { id: string; filename: string; sizeBytes: number | null; uploadedAt: string | null }, label?: string) => (
+    <li key={f.id}>
+      <FileText size={16} aria-hidden />
+      <span className="doc-name">{label && <b>{label}</b>}<small className="muted">{f.filename}{f.sizeBytes != null ? ` · ${kb(f.sizeBytes)}` : ''}{f.uploadedAt ? ` · ${shortDate(f.uploadedAt, lang)}` : ''}</small></span>
+      <button className="btn btn-sm" onClick={() => void open(f.id)}><ExternalLink size={14} /> {a.openDoc}</button>
+    </li>
+  );
+  if (q.isLoading) return <div className="app-panel-docs"><div className="form-label">{a.docsTitle}</div><Skeleton lines={2} /></div>;
+  if (q.error) return <div className="app-panel-docs"><div className="form-label">{a.docsTitle}</div><AppError error={q.error} onRetry={() => q.refetch()} /></div>;
+  const { items, box } = q.data!;
+  if (!box) {
+    return (
+      <div className="app-panel-docs">
+        <div className="form-label">{a.docsTitle}</div>
+        {!items.length ? <p className="muted small">{a.noDocs}</p> : <ul className="doc-list">{items.map((d) => fileRow(d, d.label))}</ul>}
+        {items.length > 0 && <p className="muted small">{a.docsHint}</p>}
+      </div>
+    );
+  }
+  const onList = new Set(box.groups.flatMap((g) => g.items.flatMap((l) => l.files.map((f) => f.id))));
+  const other = items.filter((d) => !onList.has(d.id));
   return (
     <div className="app-panel-docs">
-      <div className="form-label">{a.docsTitle}</div>
-      {q.isLoading ? <Skeleton lines={2} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : !q.data!.items.length ? (
-        <p className="muted small">{a.noDocs}</p>
-      ) : (
-        <>
+      <div className="form-label">
+        {a.box.title} · {box.outstanding ? <Badge tone="warning">{a.box.missing(box.outstanding)}</Badge> : box.groups.length ? <Badge tone="success">{a.box.allIn}</Badge> : null}
+      </div>
+      {!box.groups.length && !other.length && <p className="muted small">{a.box.none}</p>}
+      {box.groups.map((g) => (
+        <div key={g.id} className={`box-group${g.later ? ' is-later' : ''}`}>
+          <div className="box-group-head"><b>{g.title}</b><small className="muted">{g.later ? a.box.later : g.hint || g.stage}</small></div>
           <ul className="doc-list">
-            {q.data!.items.map((d) => (
-              <li key={d.id}>
-                <FileText size={16} aria-hidden />
-                <span className="doc-name"><b>{d.label}</b><small className="muted">{d.filename}{d.sizeBytes != null ? ` · ${kb(d.sizeBytes)}` : ''}{d.uploadedAt ? ` · ${shortDate(d.uploadedAt, lang)}` : ''}</small></span>
-                <button className="btn btn-sm" onClick={() => void open(d)}><ExternalLink size={14} /> {a.openDoc}</button>
-              </li>
-            ))}
+            {g.items.map((l) => {
+              const status = l.received ? 'received' : l.files.length ? 'reviewing' : l.optional ? 'optional' : g.later ? 'later' : 'due';
+              const tone = status === 'received' ? 'success' : status === 'reviewing' ? 'warning' : status === 'due' ? 'danger' : 'neutral';
+              return (
+                <li key={l.id} className="box-line">
+                  <span className="doc-name">
+                    <b>{l.label}</b>
+                    {l.neededFor.length > 0 && <small className="muted">{l.neededFor.join(' · ')}</small>}
+                  </span>
+                  <Badge tone={tone}>{a.box[status]}</Badge>
+                  {l.files.length > 0 && <ul className="doc-list box-files">{l.files.map((f) => fileRow(f))}</ul>}
+                </li>
+              );
+            })}
           </ul>
-          <p className="muted small">{a.docsHint}</p>
-        </>
+        </div>
+      ))}
+      {other.length > 0 && (
+        <div className="box-group">
+          <div className="box-group-head"><b>{a.box.other}</b></div>
+          <ul className="doc-list">{other.map((d) => fileRow(d, d.label))}</ul>
+        </div>
       )}
+      <p className="muted small">{a.docsHint}</p>
     </div>
   );
 }

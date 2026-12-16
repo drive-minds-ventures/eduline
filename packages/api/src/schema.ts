@@ -4457,6 +4457,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             inApp: boolean;
+                            /** @description The student's document box as the app shows it (GET /v1/documents): groups, what each line is for, what is missing. null when it couldn't be read (Bitrix24 down) */
+                            box?: components["schemas"]["DocumentBox"] | null;
                             items: {
                                 /** Format: uuid */
                                 id: string;
@@ -12317,21 +12319,31 @@ export interface components {
             groups: components["schemas"]["DocumentGroup"][];
         };
         DocumentGroup: {
-            /** @description <entityTypeId>:<itemId> */
+            /** @description '<entityTypeId>:<itemId>' (Bitrix24), 'app' / 'app-sponsor' (the app's own list) or 'school:<section>' (the chosen universities' lists) */
             id: string;
             title: string;
-            /** @description Staff stage name of the item */
+            /** @description Staff stage name of the item; '' for the app's and the universities' groups */
             stage: string;
+            /** @description What the group is for or when it is due, e.g. 'D-2 визэнд', 'Тэнцсэний дараа' */
+            hint: string;
+            /** @description Due after a later step (interview, admission); not counted in outstanding */
+            later: boolean;
             items: components["schemas"]["DocumentLine"][];
         };
         DocumentLine: {
-            /** @description <entityTypeId>:<itemId>:<field code> */
+            /** @description '<entityTypeId>:<itemId>:<field code>', 'app:<docId>' or 'school:<code>' */
             id: string;
             label: string;
             section: string;
             /** @description Staff ticked it in Bitrix24 */
             received: boolean;
             files: components["schemas"]["DocumentFile"][];
+            /** @description The line's explanation and parts, one per line; '' when none */
+            detail: string;
+            /** @description The chosen universities that ask for it (school lines); empty otherwise */
+            neededFor: string[];
+            /** @description Only in some cases; not counted in outstanding */
+            optional: boolean;
         };
         DocumentFile: {
             /** Format: uuid */
