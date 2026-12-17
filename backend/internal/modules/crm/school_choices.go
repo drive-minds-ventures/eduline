@@ -307,7 +307,7 @@ func (m *Module) choicesCard(ctx context.Context, r *http.Request) (*choicesCard
 		return nil, err
 	}
 	if info.dealID != 0 {
-		deal, ref, err := m.loadItem(ctx, 2, info.dealID)
+		deal, ref, err := m.pageItem(ctx, 2, info.dealID)
 		if err == nil && (ref.CategoryID == bitrix.PipelineDegreeMN || ref.CategoryID == bitrix.PipelineDegreeKR) {
 			c.deal, c.dealRef = deal, ref
 		}

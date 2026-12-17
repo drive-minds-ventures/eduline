@@ -1,5 +1,5 @@
-// Package crmsync keeps our own copy of the Bitrix24 CRM (app.crm_records, app.crm_reference). It only reads
-// Bitrix24. Three things keep the copy current, each catching what the one before can miss:
+// Package crmsync keeps our own copy of the Bitrix24 CRM (app.crm_records, app.crm_reference), and answers the
+// dashboard's reads from it (serve.go). Three things keep the copy current, each catching what the one before can miss:
 //
 //   - events: Bitrix24's outbound webhook names a changed record and we read that record again (events.go);
 //   - every 15 minutes: ask for the records updated since the last check;
@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
@@ -54,9 +55,15 @@ var types = crm.MirrorTypes
 type Sync struct {
 	d  *deps.Deps
 	on bool
+
+	mu      sync.Mutex
+	own     map[[2]int64]bool    // records changed in the dashboard and not read again yet (type, id)
+	noScope map[string]time.Time // methods the webhook may not use, until when we don't ask again
 }
 
-func New(d *deps.Deps) *Sync { return &Sync{d: d, on: d.Config.CRMMirror && d.Bitrix.Configured()} }
+func New(d *deps.Deps) *Sync {
+	return &Sync{d: d, on: d.Config.CRMMirror && d.Bitrix.Configured(), own: map[[2]int64]bool{}, noScope: map[string]time.Time{}}
+}
 
 // RegisterJobs starts the schedule: each run books the next one.
 func (s *Sync) RegisterJobs(q *jobs.Queue) {

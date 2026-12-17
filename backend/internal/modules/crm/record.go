@@ -141,7 +141,7 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 	var got struct {
 		Item item `json:"item"`
 	}
-	raw, err := m.d.Bitrix.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"})
+	raw, err := m.copy.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"})
 	if err != nil {
 		return nil, bitrixErr(err)
 	}
@@ -163,7 +163,7 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 		cmds["contact"] = bitrix.Cmd{Method: "crm.contact.get", Params: map[string]any{"id": contactID}}
 	}
 	if parentID != 0 {
-		cmds["parent"] = bitrix.Cmd{Method: "crm.item.get", Params: map[string]any{"entityTypeId": 2, "id": parentID}}
+		cmds["parent"] = bitrix.Cmd{Method: "crm.item.get", Params: map[string]any{"entityTypeId": 2, "id": parentID, "useOriginalUfNames": "Y"}}
 	}
 	childSelect := []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "movedTime"}
 	if et == 2 {
@@ -188,7 +188,7 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 	cmds["comments"] = bitrix.Cmd{Method: "crm.timeline.comment.list", Params: map[string]any{
 		"filter": map[string]any{"ENTITY_ID": id, "ENTITY_TYPE": TimelineType(et)}, "select": []string{"ID", "CREATED", "AUTHOR_ID", "COMMENT"},
 		"order": map[string]string{"CREATED": "DESC"}}}
-	res, err := m.d.Bitrix.Batch(ctx, cmds)
+	res, err := m.copy.Batch(ctx, cmds)
 	if err != nil {
 		return nil, bitrixUnavailable(err)
 	}

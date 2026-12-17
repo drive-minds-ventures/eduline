@@ -36,7 +36,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 		contactCmds["name"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%NAME": q}, "select": []string{"ID"}}}
 		contactCmds["last"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%LAST_NAME": q}, "select": []string{"ID"}}}
 	}
-	found, err := m.d.Bitrix.Batch(ctx, contactCmds)
+	found, err := m.copy.Batch(ctx, contactCmds)
 	if err != nil {
 		return bitrixUnavailable(err)
 	}
@@ -92,7 +92,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 	}
 	rows := []*Row{}
 	if len(cmds) > 0 {
-		res, err := m.d.Bitrix.Batch(ctx, cmds)
+		res, err := m.copy.Batch(ctx, cmds)
 		if err != nil {
 			return bitrixUnavailable(err)
 		}

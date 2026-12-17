@@ -71,15 +71,7 @@ func (s *Sync) pending(ctx context.Context) error {
 			return err
 		}
 		for et := range ids {
-			want := ids[et]
-			if et == contact { // most contact events are about people who only called or wrote
-				ours, err := s.ours(ctx, contact, want)
-				if err != nil {
-					return err
-				}
-				want = slices.Collect(maps.Keys(ours))
-			}
-			if err := s.read(ctx, et, want); err != nil {
+			if err := s.readKnown(ctx, et, ids[et]); err != nil {
 				return fmt.Errorf("pending, type %d: %w", et, err)
 			}
 			// Only if nothing changed it again while we were reading.
@@ -93,6 +85,18 @@ func (s *Sync) pending(ctx context.Context) error {
 			return nil
 		}
 	}
+}
+
+// readKnown is read, without the contacts we don't copy: most contact events are about people who only called or wrote.
+func (s *Sync) readKnown(ctx context.Context, et int, ids []int64) error {
+	if et == contact {
+		ours, err := s.ours(ctx, contact, ids)
+		if err != nil {
+			return err
+		}
+		ids = slices.Collect(maps.Keys(ours))
+	}
+	return s.read(ctx, et, ids)
 }
 
 // comment finds the record a comment event is about (the event has only the comment's id) and marks it.
@@ -122,12 +126,7 @@ func (s *Sync) comment(ctx context.Context, payload json.RawMessage) error {
 		}
 		return err
 	}
-	kind := strings.ToLower(c.EntityType)
-	if kind == "deal" {
-		et = deal
-	} else if n, ok := strings.CutPrefix(kind, "dynamic_"); ok {
-		et, _ = strconv.Atoi(n)
-	}
+	et = timelineEntity(c.EntityType)
 	id, _ = c.EntityID.Int64()
 	if id == 0 || et == contact || !slices.Contains(types, et) {
 		return nil

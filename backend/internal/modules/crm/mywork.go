@@ -184,7 +184,7 @@ func (m *Module) mywork(w http.ResponseWriter, r *http.Request) error {
 	var t struct {
 		Tasks []map[string]any `json:"tasks"`
 	}
-	if err := m.d.Bitrix.Call(ctx, "tasks.task.list", map[string]any{
+	if err := m.copy.Call(ctx, "tasks.task.list", map[string]any{
 		"filter": map[string]any{"RESPONSIBLE_ID": *p.BitrixUserID, "!REAL_STATUS": []int{4, 5}},
 		"select": []string{"ID", "TITLE", "DEADLINE", "STATUS", "UF_CRM_TASK"}, "order": map[string]string{"DEADLINE": "ASC"}}, &t); err == nil {
 		for _, x := range t.Tasks {

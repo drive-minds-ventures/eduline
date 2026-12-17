@@ -147,7 +147,7 @@ func (m *Module) weekWins(ctx context.Context, portal *Portal, p Persona, teams 
 			"filter": map[string]any{"@stageId": stages, ">=movedTime": since.Format(time.RFC3339)}, "order": map[string]string{"movedTime": "DESC"},
 			"useOriginalUfNames": "Y", "select": sel}}
 	}
-	res, err := m.d.Bitrix.Batch(ctx, cmds)
+	res, err := m.copy.Batch(ctx, cmds)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +220,7 @@ func (m *Module) weekWins(ctx context.Context, portal *Portal, p Persona, teams 
 	}
 	extra := bitrix.BatchResult{}
 	if len(more) > 0 {
-		if extra, err = m.d.Bitrix.Batch(ctx, more); err != nil {
+		if extra, err = m.copy.Batch(ctx, more); err != nil {
 			return nil, err
 		}
 	}

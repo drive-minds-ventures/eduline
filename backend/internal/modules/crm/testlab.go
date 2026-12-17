@@ -136,7 +136,7 @@ func (m *Module) createTestRecord(w http.ResponseWriter, r *http.Request) error 
 		contact["PHONE"] = []map[string]string{{"VALUE": in.Phone, "VALUE_TYPE": "MOBILE"}}
 	}
 	var contactID int64
-	if err := m.d.Bitrix.CallAs(ctx, token, "crm.contact.add", map[string]any{"fields": contact}, &contactID); err != nil {
+	if err := m.copy.CallAs(ctx, token, "crm.contact.add", map[string]any{"fields": contact}, &contactID); err != nil {
 		return bitrixErr(err)
 	}
 	title := fmt.Sprintf("%s %s · %s", testPrefix, pipe.Name, stamp)
@@ -147,7 +147,7 @@ func (m *Module) createTestRecord(w http.ResponseWriter, r *http.Request) error 
 	var out struct {
 		Item item `json:"item"`
 	}
-	if err := m.d.Bitrix.CallAs(ctx, token, "crm.item.add", map[string]any{"entityTypeId": 2, "fields": fields, "useOriginalUfNames": "Y"}, &out); err != nil {
+	if err := m.copy.CallAs(ctx, token, "crm.item.add", map[string]any{"entityTypeId": 2, "fields": fields, "useOriginalUfNames": "Y"}, &out); err != nil {
 		return bitrixErr(err)
 	}
 	id := num(out.Item["id"])
@@ -310,14 +310,14 @@ func (m *Module) removeTest(ctx context.Context, x testRecord, removed *int) err
 		}
 		for _, t := range testChildTypes {
 			for _, ch := range decodeItems(res.Results[fmt.Sprintf("c%d", t)], "items") {
-				if err := m.d.Bitrix.Call(ctx, "crm.item.delete", map[string]any{"entityTypeId": t, "id": num(ch["id"])}, nil); err != nil {
+				if err := m.copy.Call(ctx, "crm.item.delete", map[string]any{"entityTypeId": t, "id": num(ch["id"])}, nil); err != nil {
 					return err
 				}
 				*removed++
 			}
 		}
 	}
-	if err := m.d.Bitrix.Call(ctx, "crm.item.delete", map[string]any{"entityTypeId": x.EntityTypeID, "id": x.ItemID}, nil); err != nil &&
+	if err := m.copy.Call(ctx, "crm.item.delete", map[string]any{"entityTypeId": x.EntityTypeID, "id": x.ItemID}, nil); err != nil &&
 		!strings.Contains(strings.ToLower(err.Error()), "not found") {
 		return err
 	}

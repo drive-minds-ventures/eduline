@@ -10,6 +10,15 @@ import (
 
 // listItems reads up to max items of one type (first page, then the rest in batches).
 func (m *Module) listItems(ctx context.Context, et int, filter map[string]any, sel []string, order map[string]string, max int) ([]item, error) {
+	return listItemsFrom(ctx, m.copy, et, filter, sel, order, max)
+}
+
+type lister interface {
+	CallFull(ctx context.Context, method string, params any) (bitrix.Response, error)
+	Batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.BatchResult, error)
+}
+
+func listItemsFrom(ctx context.Context, bx lister, et int, filter map[string]any, sel []string, order map[string]string, max int) ([]item, error) {
 	if max <= 0 {
 		max = 500
 	}
@@ -19,7 +28,7 @@ func (m *Module) listItems(ctx context.Context, et int, filter map[string]any, s
 	params := func(start int) map[string]any {
 		return map[string]any{"entityTypeId": et, "filter": filter, "select": sel, "order": order, "useOriginalUfNames": "Y", "start": start}
 	}
-	first, err := m.d.Bitrix.CallFull(ctx, "crm.item.list", params(0))
+	first, err := bx.CallFull(ctx, "crm.item.list", params(0))
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +43,7 @@ func (m *Module) listItems(ctx context.Context, et int, filter map[string]any, s
 		for start := 50; start < total; start += 50 {
 			cmds[fmt.Sprintf("p%06d", start)] = bitrix.Cmd{Method: "crm.item.list", Params: params(start)}
 		}
-		res, err := m.d.Bitrix.Batch(ctx, cmds)
+		res, err := bx.Batch(ctx, cmds)
 		if err != nil {
 			return nil, err
 		}

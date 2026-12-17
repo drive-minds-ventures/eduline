@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -24,6 +25,21 @@ type Module struct {
 	chat   Chat
 	notify Notifier
 	docs   DocumentBoxes
+	copy   Bitrix
+}
+
+// Bitrix is how pages reach the CRM: bitrix.Client's calls, answered from our own copy where it can be
+// (internal/crmsync). A read that decides a change (loadItem, studentItems) goes to m.d.Bitrix: straight to Bitrix24.
+// Changes go through here as well, so the copy knows about them.
+type Bitrix interface {
+	Call(ctx context.Context, method string, params, out any) error
+	CallFull(ctx context.Context, method string, params any) (bitrix.Response, error)
+	CallAs(ctx context.Context, token, method string, params, out any) error
+	Batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.BatchResult, error)
+	// Copied reports whether all these pipelines (entity type, category) are answered from the copy now.
+	Copied(ctx context.Context, pipes [][2]int) bool
+	// RefreshReference makes the copy read stages, fields, staff and lists again.
+	RefreshReference(ctx context.Context) error
 }
 
 // DocumentBoxes builds a student's document box as the app shows it (documents.Module.Box, through an adapter
@@ -36,8 +52,8 @@ type DocumentBoxes interface {
 // students when their consultant decides on a university they chose) and docs (the student's document box on
 // the card) may be nil: without chat the App tab shows the chat read-only and empty, without notify students
 // aren't told, without docs the card lists the files only.
-func New(d *deps.Deps, chat Chat, notify Notifier, docs DocumentBoxes) *Module {
-	return &Module{d: d, chat: chat, notify: notify, docs: docs, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache()}
+func New(d *deps.Deps, copy Bitrix, chat Chat, notify Notifier, docs DocumentBoxes) *Module {
+	return &Module{d: d, copy: copy, chat: chat, notify: notify, docs: docs, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache()}
 }
 
 // Routes (signed-in students): the document list on a university's page, and the universities the student

@@ -28,7 +28,7 @@ type kid struct {
 
 func (m *Module) studentItems(ctx context.Context, dealID int64) ([]kid, error) {
 	sel := append(slices.Clone(baseSelect), rules.KR.SchoolField, rules.KR.OtherName, rules.KR.OnlineDone)
-	items, err := m.listItems(ctx, spa(), map[string]any{"parentId2": dealID}, sel, nil, 100)
+	items, err := listItemsFrom(ctx, m.d.Bitrix, spa(), map[string]any{"parentId2": dealID}, sel, nil, 100)
 	if err != nil {
 		return nil, bitrixUnavailable(err)
 	}
@@ -246,7 +246,7 @@ func (m *Module) systemUpdate(ctx context.Context, p *Portal, et int, it item, f
 	if fields["stageId"] != nil {
 		action = "stage"
 	}
-	err := m.d.Bitrix.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, nil)
+	err := m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, nil)
 	if err != nil {
 		m.logAction(ctx, "stage", et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error()})
 		return false

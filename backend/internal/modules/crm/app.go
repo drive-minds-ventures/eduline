@@ -92,7 +92,7 @@ type recordInfo struct {
 }
 
 func (m *Module) recordStudentRef(ctx context.Context, et int, id int64) (recordInfo, error) {
-	it, ref, err := m.loadItem(ctx, et, id)
+	it, ref, err := m.pageItem(ctx, et, id)
 	if err != nil {
 		return recordInfo{}, err
 	}
@@ -106,7 +106,7 @@ func (m *Module) recordStudentRef(ctx context.Context, et int, id int64) (record
 		dealID = id
 	}
 	if contactID == 0 && et != 2 && num(it["parentId2"]) != 0 {
-		if deal, _, err := m.loadItem(ctx, 2, num(it["parentId2"])); err == nil {
+		if deal, _, err := m.pageItem(ctx, 2, num(it["parentId2"])); err == nil {
 			contactID = num(deal["contactId"])
 		}
 	}

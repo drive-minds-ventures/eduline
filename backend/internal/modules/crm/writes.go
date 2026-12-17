@@ -52,9 +52,18 @@ type writeResult struct {
 	Via     string // person | webhook
 }
 
-// loadItem reads one record (crm.item.get, original UF names).
+// loadItem reads one record from Bitrix24 itself (crm.item.get, original UF names), for a change that depends on it.
 func (m *Module) loadItem(ctx context.Context, et int, id int64) (item, RecordRef, error) {
-	res, err := m.d.Bitrix.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"})
+	return loadItemFrom(ctx, m.d.Bitrix, et, id)
+}
+
+// pageItem is loadItem for pages that only show the record: from our copy when it can be.
+func (m *Module) pageItem(ctx context.Context, et int, id int64) (item, RecordRef, error) {
+	return loadItemFrom(ctx, m.copy, et, id)
+}
+
+func loadItemFrom(ctx context.Context, bx lister, et int, id int64) (item, RecordRef, error) {
+	res, err := bx.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"})
 	if err != nil {
 		return nil, RecordRef{}, bitrixErr(err)
 	}
@@ -95,7 +104,7 @@ func falsePtr() *bool { f := false; return &f }
 
 // timelineComment adds a comment to a record's Bitrix24 timeline; a missing comment never blocks the change.
 func (m *Module) timelineComment(ctx context.Context, et int, id int64, text, token string) bool {
-	err := m.d.Bitrix.CallAs(ctx, token, "crm.timeline.comment.add", map[string]any{
+	err := m.copy.CallAs(ctx, token, "crm.timeline.comment.add", map[string]any{
 		"fields": map[string]any{"ENTITY_ID": id, "ENTITY_TYPE": TimelineType(et), "COMMENT": text}}, nil)
 	return err == nil
 }
@@ -231,7 +240,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	var out struct {
 		Item item `json:"item"`
 	}
-	err = m.d.Bitrix.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, &out)
+	err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, &out)
 	if err != nil {
 		m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error(), Reason: strings.TrimSpace(o.reason)})
 		return nil, bitrixErr(err)
@@ -367,7 +376,7 @@ func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id in
 		}
 		changes = append(changes, Change{Code: "CONTACT." + k, Label: label, Before: before[k], After: fields[k]})
 	}
-	if err := m.d.Bitrix.CallAs(ctx, token, "crm.contact.update", map[string]any{"id": contactID, "fields": fields}, nil); err != nil {
+	if err := m.copy.CallAs(ctx, token, "crm.contact.update", map[string]any{"id": contactID, "fields": fields}, nil); err != nil {
 		m.logAction(ctx, "update", et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error()})
 		return nil, "", bitrixErr(err)
 	}

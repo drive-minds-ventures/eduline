@@ -492,7 +492,13 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 	}{p, q})
 	sum := sha256.Sum256([]byte(m.lists.versions(types) + "|" + string(keyJSON)))
 	cacheKey := hex.EncodeToString(sum[:16])
-	if v, ok := m.lists.get(cacheKey); ok {
+	// Our copy is fast and newer than a minute-old answer; only lists that ask Bitrix24 are kept.
+	pipes := make([][2]int, len(scopes))
+	for i, s := range scopes {
+		pipes[i] = pipeKey(s.EntityTypeID, s.CategoryID)
+	}
+	keep := !m.copy.Copied(ctx, pipes)
+	if v, ok := m.lists.get(cacheKey); ok && keep {
 		return v.(ListResult), nil
 	}
 
@@ -508,7 +514,7 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 	for i, x := range queries {
 		firstCmds[fmt.Sprintf("q%d", i)] = bitrix.Cmd{Method: "crm.item.list", Params: withStart(x.params, 0)}
 	}
-	first, err := m.d.Bitrix.Batch(ctx, firstCmds)
+	first, err := m.copy.Batch(ctx, firstCmds)
 	if err != nil {
 		return ListResult{}, err
 	}
@@ -521,7 +527,7 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 	}
 	rest := bitrix.BatchResult{}
 	if len(more) > 0 {
-		if rest, err = m.d.Bitrix.Batch(ctx, more); err != nil {
+		if rest, err = m.copy.Batch(ctx, more); err != nil {
 			return ListResult{}, err
 		}
 	}
@@ -583,7 +589,9 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		}
 	}
 	sort.SliceStable(res.Rows, func(a, b int) bool { return str(res.Rows[a].UpdatedTime) > str(res.Rows[b].UpdatedTime) })
-	m.lists.put(cacheKey, res)
+	if keep {
+		m.lists.put(cacheKey, res)
+	}
 	return res, nil
 }
 
@@ -612,7 +620,7 @@ func (m *Module) attachParents(ctx context.Context, portal *Portal, p Persona, r
 		cmds[fmt.Sprintf("p%d", i)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
 			"entityTypeId": 2, "filter": map[string]any{"@id": ids[i:min(i+50, len(ids))]}, "select": sel, "useOriginalUfNames": "Y"}}
 	}
-	res, err := m.d.Bitrix.Batch(ctx, cmds)
+	res, err := m.copy.Batch(ctx, cmds)
 	if err != nil {
 		return err
 	}
@@ -686,7 +694,7 @@ func (m *Module) attachContacts(ctx context.Context, rows []*Row, extra []string
 		cmds[fmt.Sprintf("c%d", i)] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{
 			"filter": map[string]any{"@ID": ids[i:min(i+50, len(ids))]}, "select": sel}}
 	}
-	res, err := m.d.Bitrix.Batch(ctx, cmds)
+	res, err := m.copy.Batch(ctx, cmds)
 	if err != nil {
 		return err
 	}

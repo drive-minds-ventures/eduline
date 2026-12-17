@@ -376,6 +376,9 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 	case "crm.status.list":
 		return ok(p.statuses(jsStrOrEmpty(asMap(q["filter"])["ENTITY_ID"]))), nil
 	case "crm.item.list":
+		if f, ok := q["filter"].(map[string]any); ok && len(f) == 0 { // as the real portal does
+			return nil, fmt.Errorf("Invalid value {} to match with parameter {filter}. Should be value of type array.")
+		}
 		if toInt(q["entityTypeId"]) == 3 { // contacts, as crm.item.list names their fields
 			t := map[int64]record{}
 			for id, c := range p.contacts {

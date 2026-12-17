@@ -30,7 +30,7 @@ func (m *Module) extras(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	p := personaFrom(ctx)
-	res, err := m.d.Bitrix.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"})
+	res, err := m.copy.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"})
 	if err != nil {
 		return bitrixErr(err)
 	}
