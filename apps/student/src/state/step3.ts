@@ -2,7 +2,7 @@ import type { StudentForm, StudentFormSection } from '@eduline/api';
 import { create } from 'zustand';
 
 import type { User } from '@/data/types';
-import { formSections, initialDone, initialValues, type Field, type Values } from '@/features/step3/definitions';
+import { choiceValues, formSections, initialDone, initialValues, type Field, type Values } from '@/features/step3/definitions';
 import { api } from '@/lib/api';
 
 export type DocStatus = 'missing' | 'uploading' | 'reviewing' | 'verified';
@@ -18,7 +18,8 @@ type Step3State = {
   open: number | null;
   docs: Record<string, DocState>;
 
-  start: (user: User) => void;
+  /** Starts the form once. `newChoice`: the student just picked a school or course, whose answers replace the old ones. */
+  start: (user: User, newChoice?: boolean) => void;
   setValue: (key: string, value: string) => void;
   /** Single-choice chips replace, multi-choice chips toggle. */
   pick: (key: string, option: string, multi?: boolean) => void;
@@ -44,6 +45,11 @@ let timers: ReturnType<typeof setInterval>[] = [];
 let owner: User | null = null; // whose form is loaded: the account that started it
 let pending: ReturnType<typeof setTimeout> | null = null;
 let loaded = false; // the server's copy has been read, so a save can't overwrite answers not shown yet
+let loading: Promise<boolean> | null = null;
+const changed = new Set<string>(); // answers given on this phone before the server's copy was read: they win over it
+
+const SAVE_ERROR = 'Мэдээлэл хадгалагдсангүй. Интернэтээ шалгаад дахин оролдоно уу.';
+const firstUnfinished = (done: number[]) => [0, 1, 2, 3].find((i) => !done.includes(i)) ?? null;
 
 const syncs = (user: User | null): user is User => !!user?.account;
 
@@ -75,34 +81,31 @@ export function seedDocs(user: User): Record<string, DocState> {
 export const useStep3 = create<Step3State>((set, get) => ({
   ...empty,
 
-  start: (user) => {
-    if (get().started) return;
-    const done = initialDone(user);
-    const open = [0, 1, 2, 3].find((i) => !done.includes(i)) ?? null;
-    set({ started: true, values: initialValues(user), done, open, docs: seedDocs(user) });
+  start: (user, newChoice = false) => {
+    const s = get();
+    if (s.started && !newChoice) return;
     owner = user;
-    loaded = false;
-    if (!syncs(user)) return;
-    api<StudentForm>('/v1/me/form')
-      .then((form) => {
-        if (owner !== user) return; // signed out or switched meanwhile
-        loaded = true;
-        if (!form.started) {
-          void get().save(); // the first save: the student is on step 3 now
-          return;
-        }
-        const d = [...new Set([...done, ...form.done])];
-        set({ values: merge(user, form.answers), done: d, open: [0, 1, 2, 3].find((i) => !d.includes(i)) ?? null });
-      })
-      .catch((e) => console.warn('[step3] form not loaded', e));
+    const chosen = newChoice ? choiceValues(user) : {};
+    Object.keys(chosen).forEach((k) => changed.add(k));
+    if (s.started) {
+      const done = [...new Set([...s.done, ...initialDone(user)])];
+      set({ values: { ...s.values, ...chosen }, done, open: firstUnfinished(done) });
+      void get().save();
+      return;
+    }
+    const done = initialDone(user);
+    set({ started: true, values: initialValues(user), done, open: firstUnfinished(done), docs: seedDocs(user) });
+    if (syncs(user)) void load(user, set, get);
   },
 
   setValue: (key, value) => {
+    changed.add(key);
     set((s) => ({ values: { ...s.values, [key]: value } }));
     later(get);
   },
 
   pick: (key, option, multi) => {
+    changed.add(key);
     set((s) => {
       if (!multi) return { values: { ...s.values, [key]: option } };
       const list = Array.isArray(s.values[key]) ? (s.values[key] as string[]) : [];
@@ -127,7 +130,8 @@ export const useStep3 = create<Step3State>((set, get) => ({
     if (pending) clearTimeout(pending);
     pending = null;
     const user = owner;
-    if (!syncs(user) || !loaded) return null;
+    if (!syncs(user)) return null;
+    if (!loaded && !(await load(user, set, get))) return SAVE_ERROR;
     const { values, done } = get();
     try {
       await api<StudentForm>('/v1/me/form', {
@@ -137,7 +141,7 @@ export const useStep3 = create<Step3State>((set, get) => ({
       return null;
     } catch (e) {
       console.warn('[step3] form not saved', e);
-      return 'Мэдээлэл хадгалагдсангүй. Интернэтээ шалгаад дахин оролдоно уу.';
+      return SAVE_ERROR;
     }
   },
 
@@ -162,9 +166,44 @@ export const useStep3 = create<Step3State>((set, get) => ({
     pending = null;
     owner = null;
     loaded = false;
+    loading = null;
+    changed.clear();
     set(empty);
   },
 }));
+
+/**
+ * Reads the server's copy under what the student did meanwhile. Resolves to false if it couldn't be read; the next
+ * save tries again. Calls while one is running share it.
+ */
+function load(user: User, set: (s: Partial<Step3State>) => void, get: () => Step3State): Promise<boolean> {
+  if (loading) return loading;
+  const run = api<StudentForm>('/v1/me/form')
+    .then((form) => {
+      if (loading !== run) return false; // signed out or switched meanwhile
+      loaded = true;
+      const s = get();
+      if (form.started) {
+        const mine = Object.fromEntries(Object.entries(s.values).filter(([k]) => changed.has(k)));
+        const done = [...new Set([...s.done, ...form.done])];
+        // Leave the section the student is in open, unless the server has it finished.
+        const open = s.open != null && (!done.includes(s.open) || s.done.includes(s.open)) ? s.open : firstUnfinished(done);
+        set({ values: { ...merge(owner ?? user, form.answers), ...mine }, done, open });
+      }
+      // The first save (the student is on step 3 now), or what they answered while this was loading.
+      if (!form.started || changed.size > 0) void get().save();
+      return true;
+    })
+    .catch((e) => {
+      console.warn('[step3] form not loaded', e);
+      return false;
+    })
+    .finally(() => {
+      if (loading === run) loading = null;
+    });
+  loading = run;
+  return run;
+}
 
 /** Saves 1.5 s after the last keystroke or chip. */
 function later(get: () => Step3State) {

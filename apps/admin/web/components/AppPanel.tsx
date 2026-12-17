@@ -271,7 +271,8 @@ function StudentFormAnswers({ et, id }: { et: number; id: number }) {
       {!f?.started ? <p className="muted small">{a.formNone}</p> : (
         <>
           <p className="muted small">{f.submittedAt ? a.formSent(shortDate(f.submittedAt, lang)) : a.formDraft}</p>
-          {f.sections.filter((s) => s.fields.length).map((s, i) => (
+          {/* done holds indexes into the full list, so sections without questions are skipped here, not filtered out */}
+          {f.sections.map((s, i) => s.fields.length > 0 && (
             <dl key={i} className="form-answers">
               <dt className="form-answers-title">{s.title}{f.done.includes(i) && <Check size={14} aria-hidden />}</dt>
               {s.fields.map((fl) => (

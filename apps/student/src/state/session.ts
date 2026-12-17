@@ -172,8 +172,6 @@ export const useSession = create<SessionState>((set, get) => ({
   choose: (choice) => {
     const user = get().user;
     if (!user) return;
-    // A new choice changes what step 3 asks (eg. the intake), so start the form over.
-    if (user.journeyStep <= 3) useStep3.getState().reset();
     set({
       user: {
         ...user,
@@ -183,8 +181,9 @@ export const useSession = create<SessionState>((set, get) => ({
       },
     });
     // Step 3 starts now: start the form, so it is saved (and the document box opens) before the student opens it.
+    // A new choice changes some of its answers (eg. the intake), until the form has been sent.
     const next = get().user;
-    if (next) useStep3.getState().start(next);
+    if (next) useStep3.getState().start(next, user.journeyStep <= 3);
   },
 
   completeStep3: () => {

@@ -185,6 +185,12 @@ export function formSections(user: User): Section[] {
 export function initialValues(user: User): Values {
   const v: Values = { name: user.firstName, phone: user.phone, birth: user.birthDate ?? '' };
   if (user.group === 'higher' && user.topik.startsWith('TOPIK')) v.topikScore = user.topik.replace(/–\d/, '');
+  return { ...v, ...choiceValues(user) };
+}
+
+/** The answers that come from the step 2 choice; a new choice replaces them. */
+export function choiceValues(user: User): Values {
+  const v: Values = {};
   if (user.choice?.kind === 'school') v.intake = user.choice.intake;
   if (user.choice?.kind === 'course') {
     const { courseId, slotId } = user.choice;

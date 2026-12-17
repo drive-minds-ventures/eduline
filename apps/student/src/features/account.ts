@@ -56,7 +56,8 @@ function toUser(p: Profile & { group: Group }): User {
     // Step 1 (registration) is done once the group is chosen. Later steps come from Bitrix24 (Module 5).
     journeyStep: step,
     stepDates: doneDates(step, monthDay(p.createdAt)),
-    choice: step >= 3 ? demoChoice(p.group) : undefined,
+    // Only test accounts: a real student's own choice isn't saved yet, and another school must not stand in for it.
+    choice: (p.demoJourneyStep ?? 0) >= 3 ? demoChoice(p.group) : undefined,
     unreadMessages: 0,
     unreadNotifications: false,
     account: {
