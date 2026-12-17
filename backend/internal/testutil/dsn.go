@@ -43,6 +43,9 @@ func DSN(t *testing.T) string {
 		base = os.Getenv("DATABASE_URL")
 	}
 	if base == "" {
+		if os.Getenv("CI") == "true" {
+			t.Fatal("CI requires TEST_DATABASE_URL or DATABASE_URL for Postgres integration tests")
+		}
 		t.Skip("TEST_DATABASE_URL and DATABASE_URL not set; skipping Postgres tests")
 	}
 	dsnOnce.Do(func() {
