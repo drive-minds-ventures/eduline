@@ -23,6 +23,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/api"
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/crmsync"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/accounts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/authn"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
@@ -101,6 +102,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif.RegisterJobs(d.Jobs)
 	crmMod.RegisterJobs(d.Jobs)
 	contractsMod.RegisterJobs(d.Jobs)
+	mirror := crmsync.New(d)
+	mirror.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()
 	var metrics *telemetry.Metrics
@@ -142,7 +145,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		w.Write([]byte(docsHTML)) //nolint:errcheck
 	})
 
-	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs, crmMod.OnBitrixEvent))
+	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs, crmMod.OnBitrixEvent, mirror.OnEvent))
 
 	if dev.Enabled() {
 		r.Get("/dev/bitrix", dev.Page) // stage tool for test deals; its API calls need an admin token

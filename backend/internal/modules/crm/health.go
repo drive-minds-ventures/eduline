@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -76,5 +77,44 @@ func (m *Module) health(w http.ResponseWriter, r *http.Request) error {
 	} else {
 		add("last_event", nil, "No events received yet")
 	}
+	ok, detail, err := m.mirrorHealth(ctx)
+	if err != nil {
+		return err
+	}
+	add("mirror", ok, detail)
 	return httpx.OK(w, map[string]any{"checks": checks})
+}
+
+// MirrorTypes are the records copied to our database: deals, every smart process the dashboard shows, and contacts
+// last, because those come in with the others.
+var MirrorTypes = []int{2, spSurgalt, spD4, spD2MN, spD2KR, spSeasons, spClasses, spAlumni, spRefund, 3}
+
+// mirrorHealth: how current our own copy of the CRM is (internal/crmsync).
+func (m *Module) mirrorHealth(ctx context.Context) (ok *bool, detail string, err error) {
+	if !m.d.Config.CRMMirror {
+		return nil, "CRM_MIRROR is off: no copy of Bitrix24 in our database", nil
+	}
+	var records, waiting, imported, differences int
+	var checked *time.Time
+	var failed *string
+	err = m.d.DB.QueryRow(ctx, `select
+		(select count(*) from app.crm_records where deleted_at is null),
+		(select count(*) from app.crm_record_changes where pending),
+		count(full_at), min(checked_at), coalesce(sum(differences), 0), string_agg(error, ' · ')
+		from app.crm_sync_state`).Scan(&records, &waiting, &imported, &checked, &differences, &failed)
+	if err != nil {
+		return nil, "", err
+	}
+	detail = fmt.Sprintf("%d records", records)
+	if imported < len(MirrorTypes) {
+		detail += " so far, the first import is running"
+	} else {
+		detail += fmt.Sprintf(", checked %s UTC, %d waiting, %d differences at the last nightly comparison",
+			checked.UTC().Format("2006-01-02 15:04:05"), waiting, differences)
+		ok = tri(time.Since(*checked) < 2*time.Hour)
+	}
+	if failed != nil {
+		return tri(false), detail + " · " + *failed, nil
+	}
+	return ok, detail, nil
 }

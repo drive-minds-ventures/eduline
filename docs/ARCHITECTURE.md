@@ -51,6 +51,7 @@ backend/
       auth/                    JWT verify, Principal, RequireKind / RequireStaff
       db/  httpx/  jobs/  push/  storage/  deps/
     bitrix/                    client (retries, rate limit, cache), fields allowlist, mapping, webhook
+    crmsync/                   our own copy of the CRM, see "CRM copy"
     modules/                   one package per module (below)
 apps/
   student/                     Expo student app (src/lib/api.ts = API client)
@@ -82,6 +83,33 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 ## Bitrix24 contract
 
 `docs/bitrix-architecture/` is the source for every Bitrix fact the backend uses: field codes and their `crm.item` names (`fields.csv`), list option IDs (`enum-options.csv`), stage IDs and semantics (`stages.csv`), what robots do on each stage (`automation-robots.csv`), and the whole model (`portal-schema.json`). Read `bitrix24-dev-dictionary.md` first. The constants in `internal/bitrix/mapping.go` and the allowlist in `internal/bitrix/fields.go` must match it.
+
+## CRM copy
+
+`internal/crmsync` keeps a copy of Bitrix24's deals, contacts and smart-process items in `app.crm_records` (with each
+record's newest 50 comments), and its stages, fields, staff and lists in `app.crm_reference`. It only reads Bitrix24.
+**Nothing reads the copy yet**: the dashboard and the student app still ask Bitrix24. The plan is to compare the copy
+with Bitrix24 for a few days, then move the pages to it, then make it the master that Bitrix24 is updated from.
+
+**Left out: every Customer Center deal (pipeline 1: calls and chats, 13,917 of the 17,414 deals on 17 Dec 2026), and
+contacts no copied deal or item points to.** A deal that moves from there to another pipeline is copied then, with its
+contact. So the Customer Center's screens, and a search that must find every caller, have to keep asking Bitrix24.
+
+On with `CRM_MIRROR=1`. What keeps it current, each catching what the one before can miss:
+
+| When | What | Job |
+|---|---|---|
+| seconds after a change | the outbound webhook names a record; we read it again (changes within 2 s are read once) | `crm.sync.pending`, `crm.sync.comment` |
+| every 15 minutes | records with a newer `updatedTime` than the last check | `crm.sync` |
+| every night after 20:00 UTC | the id and `updatedTime` of every record, compared with ours; also finds deleted ones | `crm.sync` |
+
+The first import is that nightly comparison against an empty copy. It stops after 70 seconds and goes on in the next
+job, so a restart costs nothing. An older version of a record never replaces a newer one. If more than 10 % (and over
+100) of a type's records vanish at once, nothing is marked deleted and Health shows the error: that is a webhook user
+who lost rights, not a clean-up. `Never` fields (passport, registration number) are not stored.
+
+Admin → Health shows it as `mirror`: records, last check, what is waiting, the last error, and how many records the
+nightly comparison found wrong. That last number should be close to 0 when the webhook works.
 
 ## Rules every module follows
 

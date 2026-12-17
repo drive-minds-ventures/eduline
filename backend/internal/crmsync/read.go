@@ -1,0 +1,372 @@
+package crmsync
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
+)
+
+// listCmd lists ids and update times. Contacts too: crm.contact.list's own DATE_MODIFY filter reads the time zone
+// differently and misses changes.
+func listCmd(et int, filter map[string]any, start int) bitrix.Cmd {
+	return bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": et, "filter": copied(et, filter),
+		"select": []string{"id", "updatedTime"}, "order": map[string]string{"id": "ASC"}, "start": start}}
+}
+
+// copied narrows a filter to the records we copy: no Customer Center deals.
+func copied(et int, filter map[string]any) map[string]any {
+	out := map[string]any{}
+	maps.Copy(out, filter)
+	if et == deal {
+		out["!categoryId"] = bitrix.PipelineCustomerCenter
+	}
+	return out
+}
+
+func addPage(res bitrix.BatchResult, key string, into map[int64]time.Time) error {
+	if msg := res.Errors[key]; msg != "" {
+		return errors.New(msg)
+	}
+	var page struct {
+		Items []struct {
+			ID          int64     `json:"id"`
+			UpdatedTime time.Time `json:"updatedTime"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(res.Results[key], &page); err != nil {
+		return fmt.Errorf("list: %w", err)
+	}
+	for _, x := range page.Items {
+		into[x.ID] = x.UpdatedTime
+	}
+	return nil
+}
+
+// list is the id and update time of every matching record (2,500 per request).
+func (s *Sync) list(ctx context.Context, et int, filter map[string]any) (map[int64]time.Time, error) {
+	out := map[int64]time.Time{}
+	total := 1 // the first answer says how many there are
+	for start := 0; start < total; {
+		cmds := map[string]bitrix.Cmd{}
+		for n := 0; n < 50 && start < total; n++ {
+			cmds[fmt.Sprintf("p%d", start)] = listCmd(et, filter, start)
+			start += pageSize
+		}
+		res, err := s.d.Bitrix.Batch(ctx, cmds)
+		if err != nil {
+			return nil, err
+		}
+		for k := range cmds {
+			if err := addPage(res, k, out); err != nil {
+				return nil, err
+			}
+			total = max(total, res.Totals[k])
+		}
+	}
+	return out, nil
+}
+
+// read copies these records (at most readSize) as they are in Bitrix24 now. One it doesn't return is gone, or is a
+// deal that moved to the Customer Center.
+func (s *Sync) read(ctx context.Context, et int, ids []int64) error {
+	cmds := map[string]bitrix.Cmd{}
+	for part := range slices.Chunk(ids, pageSize) {
+		c := bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": et, "filter": copied(et, map[string]any{"@id": part}),
+			"select": []string{"*", "UF_*"}, "useOriginalUfNames": "Y"}}
+		if et == contact { // the shape the dashboard reads contacts in
+			c = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"@ID": part},
+				"select": []string{"*", "UF_*", "PHONE", "EMAIL", "IM"}}}
+		}
+		cmds[fmt.Sprintf("r%d", part[0])] = c
+	}
+	res, err := s.d.Bitrix.Batch(ctx, cmds)
+	if err != nil {
+		return err
+	}
+	var rows []row
+	missing := slices.Clone(ids)
+	for k := range cmds {
+		if msg := res.Errors[k]; msg != "" {
+			return errors.New(msg)
+		}
+		part, err := decodeRows(et, res.Results[k])
+		if err != nil {
+			return err
+		}
+		rows = append(rows, part...)
+	}
+	for _, r := range rows {
+		missing = slices.DeleteFunc(missing, func(id int64) bool { return id == r.id })
+	}
+	if err := s.readComments(ctx, et, rows); err != nil {
+		return err
+	}
+	// Before the records themselves: if this fails they still count as different, and the next run tries both again.
+	if err := s.readContacts(ctx, et, rows); err != nil {
+		return err
+	}
+	return s.save(ctx, et, rows, missing)
+}
+
+// readContacts copies the contacts these records point to, if we don't have them yet.
+func (s *Sync) readContacts(ctx context.Context, et int, rows []row) error {
+	if et == contact {
+		return nil
+	}
+	var ids []int64
+	for _, r := range rows {
+		if r.contact != 0 {
+			ids = append(ids, r.contact)
+		}
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	ours, err := s.ours(ctx, contact, ids)
+	if err != nil {
+		return err
+	}
+	ids = slices.DeleteFunc(ids, func(id int64) bool { _, ok := ours[id]; return ok })
+	if len(ids) == 0 {
+		return nil
+	}
+	return s.read(ctx, contact, ids)
+}
+
+type row struct {
+	id       int64
+	contact  int64 // 0 = none
+	updated  time.Time
+	fields   []byte
+	comments []byte
+}
+
+func decodeRows(et int, raw json.RawMessage) ([]row, error) {
+	var items []map[string]json.RawMessage
+	idKey, timeKey, entity := "id", "updatedTime", bitrix.EntitySPA
+	var err error
+	if et == contact {
+		idKey, timeKey, entity = "ID", "DATE_MODIFY", bitrix.EntityContact
+		err = json.Unmarshal(raw, &items)
+	} else {
+		if et == deal {
+			entity = bitrix.EntityDeal
+		}
+		var page struct {
+			Items []map[string]json.RawMessage `json:"items"`
+		}
+		err = json.Unmarshal(raw, &page)
+		items = page.Items
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read: %w", err)
+	}
+	out := make([]row, 0, len(items))
+	for _, it := range items {
+		var r row
+		if r.id, err = strconv.ParseInt(strings.Trim(string(it[idKey]), `"`), 10, 64); err != nil {
+			return nil, fmt.Errorf("read: a record without an id")
+		}
+		if err := json.Unmarshal(it[timeKey], &r.updated); err != nil {
+			return nil, fmt.Errorf("read %d: update time: %w", r.id, err)
+		}
+		if raw := it["contactId"]; len(raw) > 0 {
+			if err := json.Unmarshal(raw, &r.contact); err != nil {
+				return nil, fmt.Errorf("read %d: contact: %w", r.id, err)
+			}
+		}
+		// Passport and registration numbers never leave the API, so we don't keep them either.
+		for k := range it {
+			if bitrix.Never(entity, k) {
+				delete(it, k)
+			}
+		}
+		b, err := json.Marshal(it)
+		if err != nil {
+			return nil, err
+		}
+		r.fields, r.comments = withoutNUL(b), []byte("[]")
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// withoutNUL drops escaped NUL characters: Postgres refuses them in jsonb, and one would block its whole batch.
+func withoutNUL(b []byte) []byte {
+	if c := bytes.ReplaceAll(b, []byte(`\u0000`), nil); len(c) != len(b) && json.Valid(c) {
+		return c
+	}
+	return b
+}
+
+// readComments fills in each record's newest comments. The dashboard shows none on contacts.
+// shortcut: a new comment may not change the record's update time, so one whose event was lost shows up only when
+// the record next changes; compare comments at night too if that turns out to matter.
+func (s *Sync) readComments(ctx context.Context, et int, rows []row) error {
+	if et == contact || len(rows) == 0 {
+		return nil
+	}
+	cmds := map[string]bitrix.Cmd{}
+	for _, r := range rows {
+		cmds[fmt.Sprintf("c%d", r.id)] = bitrix.Cmd{Method: "crm.timeline.comment.list", Params: map[string]any{
+			"filter": map[string]any{"ENTITY_ID": r.id, "ENTITY_TYPE": crm.TimelineType(et)},
+			"select": []string{"ID", "CREATED", "AUTHOR_ID", "COMMENT"}, "order": map[string]string{"CREATED": "DESC"}}}
+	}
+	res, err := s.d.Bitrix.Batch(ctx, cmds)
+	if err != nil {
+		return err
+	}
+	for i, r := range rows {
+		k := fmt.Sprintf("c%d", r.id)
+		if msg := res.Errors[k]; msg != "" {
+			return fmt.Errorf("comments of %d: %s", r.id, msg)
+		}
+		if raw := res.Results[k]; len(raw) > 0 && raw[0] == '[' {
+			rows[i].comments = withoutNUL(raw)
+		}
+	}
+	return nil
+}
+
+func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) error {
+	ids, at := make([]int64, len(rows)), make([]time.Time, len(rows))
+	fields, comments := make([]string, len(rows)), make([]string, len(rows))
+	for i, r := range rows {
+		ids[i], at[i], fields[i], comments[i] = r.id, r.updated, string(r.fields), string(r.comments)
+	}
+	if _, err := s.d.DB.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, comments, updated_at)
+		select $1, r.id, r.fields::jsonb, r.comments::jsonb, r.at
+		from unnest($2::bigint[], $3::text[], $4::text[], $5::timestamptz[]) as r (id, fields, comments, at)
+		on conflict (entity_type_id, id) do update set fields = excluded.fields, comments = excluded.comments,
+		  updated_at = excluded.updated_at, deleted_at = null, synced_at = now()
+		where excluded.updated_at >= app.crm_records.updated_at`, et, ids, fields, comments, at); err != nil {
+		return err
+	}
+	_, err := s.d.DB.Exec(ctx, `update app.crm_records set deleted_at = now(), synced_at = now()
+		where entity_type_id = $1 and id = any($2) and deleted_at is null`, et, missing)
+	return err
+}
+
+// reference copies the stages, field definitions, staff and list options. A part that fails keeps its last copy.
+func (s *Sync) reference(ctx context.Context, start time.Time) error {
+	p := crm.Snapshot()
+	cmds := map[string]bitrix.Cmd{}
+	paged := map[string]func(start int) bitrix.Cmd{"users": func(start int) bitrix.Cmd {
+		return bitrix.Cmd{Method: "user.get", Params: map[string]any{"FILTER": map[string]any{"ACTIVE": true, "USER_TYPE": "employee"}, "start": start}}
+	}}
+	for _, pipe := range p.Pipelines {
+		id := crm.StageEntityID(pipe.EntityTypeID, pipe.CategoryID)
+		cmds["stages:"+id] = bitrix.Cmd{Method: "crm.status.list", Params: map[string]any{
+			"filter": map[string]any{"ENTITY_ID": id}, "order": map[string]any{"SORT": "ASC"}}}
+	}
+	for _, et := range types {
+		cmds[fmt.Sprintf("fields:%d", et)] = bitrix.Cmd{Method: "crm.item.fields", Params: map[string]any{"entityTypeId": et, "useOriginalUfNames": "Y"}}
+	}
+	for _, defs := range p.Fields {
+		for _, f := range defs {
+			if id := f.IblockID; id != 0 {
+				paged[fmt.Sprintf("list:%d", id)] = func(start int) bitrix.Cmd {
+					return bitrix.Cmd{Method: "lists.element.get", Params: map[string]any{"IBLOCK_TYPE_ID": "lists", "IBLOCK_ID": id, "start": start}}
+				}
+			}
+		}
+	}
+	for k, page := range paged {
+		cmds[k] = page(0)
+	}
+	first, err := s.batch(ctx, cmds)
+	if err != nil {
+		return err
+	}
+	more := map[string]bitrix.Cmd{}
+	for k, page := range paged {
+		for start := pageSize; start < first.Totals[k]; start += pageSize {
+			more[fmt.Sprintf("%s@%d", k, start)] = page(start)
+		}
+	}
+	rest, err := s.batch(ctx, more)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for k := range cmds {
+		data, err := first.Results[k], error(nil)
+		if msg := first.Errors[k]; strings.Contains(msg, "Iblock not found") {
+			// A field can point at a list that was deleted in Bitrix24. That isn't a sync failure.
+			slog.WarnContext(ctx, "crmsync: list is not in Bitrix24", "key", k)
+			continue
+		} else if msg != "" {
+			err = errors.New(msg)
+		} else if paged[k] != nil {
+			data, err = joinPages(k, first, rest)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", k, err))
+			continue
+		}
+		if _, err := s.d.DB.Exec(ctx, `insert into app.crm_reference (key, data) values ($1, $2)
+			on conflict (key) do update set data = excluded.data, synced_at = now()`, k, withoutNUL(data)); err != nil {
+			return err
+		}
+	}
+	return errors.Join(append(errs, s.setChecked(ctx, 0, start))...)
+}
+
+// batch names each command without ":" or "@", which Bitrix24 may not keep in a key.
+func (s *Sync) batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.BatchResult, error) {
+	plain, names := map[string]bitrix.Cmd{}, map[string]string{}
+	for k, c := range cmds {
+		n := fmt.Sprintf("k%d", len(plain))
+		plain[n], names[n] = c, k
+	}
+	out := bitrix.BatchResult{Results: map[string]json.RawMessage{}, Totals: map[string]int{}, Errors: map[string]string{}}
+	if len(plain) == 0 {
+		return out, nil
+	}
+	res, err := s.d.Bitrix.Batch(ctx, plain)
+	for n, k := range names {
+		if v, ok := res.Results[n]; ok {
+			out.Results[k] = v
+		}
+		if v, ok := res.Errors[n]; ok {
+			out.Errors[k] = v
+		}
+		out.Totals[k] = res.Totals[n]
+	}
+	return out, err
+}
+
+func joinPages(key string, first, rest bitrix.BatchResult) (json.RawMessage, error) {
+	all := []json.RawMessage{}
+	add := func(raw json.RawMessage) error {
+		var page []json.RawMessage
+		if err := json.Unmarshal(raw, &page); err != nil {
+			return err
+		}
+		all = append(all, page...)
+		return nil
+	}
+	if err := add(first.Results[key]); err != nil {
+		return nil, err
+	}
+	for start := pageSize; start < first.Totals[key]; start += pageSize {
+		k := fmt.Sprintf("%s@%d", key, start)
+		if msg := rest.Errors[k]; msg != "" {
+			return nil, errors.New(msg)
+		}
+		if err := add(rest.Results[k]); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(all)
+}

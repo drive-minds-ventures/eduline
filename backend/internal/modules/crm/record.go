@@ -20,7 +20,8 @@ import (
 
 var childTypes = []int{spSurgalt, spD4, spD2MN, spD2KR, spClasses, spAlumni, spRefund}
 
-func timelineType(et int) string {
+// TimelineType is the ENTITY_TYPE of a record's timeline comments.
+func TimelineType(et int) string {
 	switch et {
 	case 2:
 		return "deal"
@@ -185,7 +186,7 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 		cmds["chat"] = bitrix.Cmd{Method: "imopenlines.crm.chat.getLastId", Params: map[string]any{"CRM_ENTITY_TYPE": "DEAL", "CRM_ENTITY": dealID}}
 	}
 	cmds["comments"] = bitrix.Cmd{Method: "crm.timeline.comment.list", Params: map[string]any{
-		"filter": map[string]any{"ENTITY_ID": id, "ENTITY_TYPE": timelineType(et)}, "select": []string{"ID", "CREATED", "AUTHOR_ID", "COMMENT"},
+		"filter": map[string]any{"ENTITY_ID": id, "ENTITY_TYPE": TimelineType(et)}, "select": []string{"ID", "CREATED", "AUTHOR_ID", "COMMENT"},
 		"order": map[string]string{"CREATED": "DESC"}}}
 	res, err := m.d.Bitrix.Batch(ctx, cmds)
 	if err != nil {
