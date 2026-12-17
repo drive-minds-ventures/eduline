@@ -1839,7 +1839,9 @@ export interface paths {
         /** A child's contract and both signatures (guardian, read-only) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path: {
                     studentID: string;
@@ -1893,7 +1895,9 @@ export interface paths {
         /** Co-sign the copy the child signed, with a typed full name and a drawn signature (guardian) */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path: {
                     studentID: string;
@@ -3463,7 +3467,9 @@ export interface paths {
         /** The student's contract (journey step 5) and whether it is signed */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -3508,7 +3514,9 @@ export interface paths {
         /** Sign the contract with a typed full name and a drawn signature */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -8688,7 +8696,9 @@ export interface paths {
         /** The student's signed contract with the signature (any staff) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -8735,7 +8745,9 @@ export interface paths {
         /** Cancel the signature so the student signs again (editor) */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -13471,6 +13483,11 @@ export interface components {
              * @enum {string}
              */
             status: "not_ready" | "ready" | "pending_guardian" | "signed";
+            /**
+             * Format: uuid
+             * @description Training class ID when this contract is for a Module 9 training enrollment
+             */
+            classId?: string | null;
             /** @description Under 18 (for a signed contract: when the student signed): a guardian co-signs in their own app view, after the student */
             guardianRequired: boolean;
             /** @description A guardian's co-signature on the signed copy */
@@ -13496,6 +13513,11 @@ export interface components {
         GuardianContractState: {
             /** @enum {string} */
             status: "waiting_child" | "ready" | "signed";
+            /**
+             * Format: uuid
+             * @description Training class ID when this contract is for a Module 9 training enrollment
+             */
+            classId?: string | null;
             /** @description the child is under 18 */
             guardianRequired: boolean;
             /** @description The copy the child signed (null until then) */
@@ -13515,6 +13537,11 @@ export interface components {
             signerName: string;
             /** @enum {boolean} */
             agreed: true;
+            /**
+             * Format: uuid
+             * @description Optional training class ID when signing a Module 9 training contract
+             */
+            classId?: string;
             signature: {
                 /** @description SVG path data, absolute M and L commands only (max 60 000 chars) */
                 path: string;
@@ -13523,6 +13550,11 @@ export interface components {
             };
         };
         SignedContract: components["schemas"]["Contract"] & {
+            /**
+             * Format: uuid
+             * @description Training class ID when this contract is for a Module 9 training enrollment
+             */
+            classId?: string | null;
             signerName: string;
             /** Format: date-time */
             signedAt: string;
@@ -14605,6 +14637,10 @@ export interface components {
             /** Format: uuid */
             classId: string;
             className: string;
+            /** @enum {string} */
+            classStatus: "open" | "full" | "in_progress" | "completed" | "cancelled";
+            /** Format: date */
+            startsOn: string | null;
             /** Format: uuid */
             courseId: string;
             courseTitle: string;
@@ -14616,6 +14652,12 @@ export interface components {
             scheduleType: components["schemas"]["ScheduleTypeRef"] | null;
             /** @enum {string} */
             enrollmentStatus: "pending" | "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled";
+            /** Format: date-time */
+            paidAt: string | null;
+            /** Format: date-time */
+            contractSignedAt: string | null;
+            /** @enum {string} */
+            contractStatus: "unsigned" | "pending_guardian" | "signed";
             /** @enum {string|null} */
             examResult: "passed" | "failed" | null;
             note: string;
@@ -14687,6 +14729,8 @@ export interface components {
             paidAt: string | null;
             /** Format: date-time */
             contractSignedAt: string | null;
+            /** @enum {string} */
+            contractStatus: "unsigned" | "pending_guardian" | "signed";
             /** Format: date-time */
             enrolledAt: string;
         };

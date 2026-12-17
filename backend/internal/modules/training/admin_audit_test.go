@@ -163,7 +163,11 @@ func TestAdminAuditTrail(t *testing.T) {
 	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+cls.ID+"/enroll", tokFail, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll fail student: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	for _, body := range []map[string]any{{"status": "active"}, {"status": "paused"}, {"status": "active"}} {
+	for _, body := range []map[string]any{
+		{"status": "active", "markPaid": true, "markContracted": true},
+		{"status": "paused"},
+		{"status": "active"},
+	} {
 		if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuPassID, tokAdmin, body); rec.Code != http.StatusOK {
 			t.Fatalf("patch pass student %v: want 200, got %d (%s)", body, rec.Code, rec.Body.String())
 		}

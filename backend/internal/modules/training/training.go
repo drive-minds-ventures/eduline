@@ -287,6 +287,8 @@ type PlacementAssessment struct {
 type EnrolledClass struct {
 	ClassID          string           `json:"classId"`
 	ClassName        string           `json:"className"`
+	ClassStatus      string           `json:"classStatus"`
+	StartsOn         *string          `json:"startsOn"`
 	CourseID         string           `json:"courseId"`
 	CourseTitle      string           `json:"courseTitle"`
 	LevelCode        *string          `json:"levelCode"`
@@ -294,6 +296,9 @@ type EnrolledClass struct {
 	Schedule         map[string]any   `json:"schedule"`
 	ScheduleType     *ScheduleTypeRef `json:"scheduleType"`
 	EnrollmentStatus string           `json:"enrollmentStatus"`
+	PaidAt           *time.Time       `json:"paidAt"`
+	ContractSignedAt *time.Time       `json:"contractSignedAt"`
+	ContractStatus   string           `json:"contractStatus"`
 	ExamResult       *string          `json:"examResult"`
 	Note             string           `json:"note"`
 	EnrolledAt       time.Time        `json:"enrolledAt"`
@@ -372,6 +377,7 @@ type TrainingEnrollmentItem struct {
 	LastCompletedStepID *string    `json:"lastCompletedStepId"`
 	PaidAt              *time.Time `json:"paidAt"`
 	ContractSignedAt    *time.Time `json:"contractSignedAt"`
+	ContractStatus      string     `json:"contractStatus"`
 	EnrolledAt          time.Time  `json:"enrolledAt"`
 }
 

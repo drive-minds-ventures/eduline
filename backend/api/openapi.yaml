@@ -261,6 +261,7 @@ components:
       required: [status, guardianRequired, contract, signature, guardianSignature]
       properties:
         status: { type: string, enum: [not_ready, ready, pending_guardian, signed], description: 'not_ready until the deal reaches stage 4.1 ГЭРЭЭ · ready: sign it · pending_guardian: the student (under 18 when they signed) has signed, a guardian has not co-signed yet · signed: done' }
+        classId: { type: [string, 'null'], format: uuid, description: 'Training class ID when this contract is for a Module 9 training enrollment' }
         guardianRequired: { type: boolean, description: 'Under 18 (for a signed contract: when the student signed): a guardian co-signs in their own app view, after the student' }
         guardianSignature: { oneOf: [{ $ref: '#/components/schemas/GuardianSignature' }, { type: 'null' }], description: "A guardian's co-signature on the signed copy" }
         contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }], description: 'The text to sign, or the signed snapshot' }
@@ -284,6 +285,7 @@ components:
       required: [status, guardianRequired, contract, studentSignature, guardianSignature]
       properties:
         status: { type: string, enum: [waiting_child, ready, signed] }
+        classId: { type: [string, 'null'], format: uuid, description: 'Training class ID when this contract is for a Module 9 training enrollment' }
         guardianRequired: { type: boolean, description: the child is under 18 }
         contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }], description: 'The copy the child signed (null until then)' }
         studentSignature:
@@ -302,6 +304,7 @@ components:
         hash: { type: string }
         signerName: { type: string, minLength: 3, maxLength: 120 }
         agreed: { type: boolean, enum: [true] }
+        classId: { type: string, format: uuid, description: 'Optional training class ID when signing a Module 9 training contract' }
         signature:
           type: object
           required: [path, width, height]
@@ -315,6 +318,7 @@ components:
         - type: object
           required: [signerName, signedAt, signatureSvg, status, guardianRequired]
           properties:
+            classId: { type: [string, 'null'], format: uuid, description: 'Training class ID when this contract is for a Module 9 training enrollment' }
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
             signatureSvg: { type: string, description: 'Standalone SVG of the drawn signature' }
@@ -1245,10 +1249,12 @@ components:
         createdAt: { type: string, format: date-time }
     EnrolledClass:
       type: object
-      required: [classId, className, courseId, courseTitle, levelCode, teacherName, schedule, scheduleType, enrollmentStatus, examResult, note, enrolledAt]
+      required: [classId, className, classStatus, startsOn, courseId, courseTitle, levelCode, teacherName, schedule, scheduleType, enrollmentStatus, paidAt, contractSignedAt, contractStatus, examResult, note, enrolledAt]
       properties:
         classId: { type: string, format: uuid }
         className: { type: string }
+        classStatus: { type: string, enum: [open, full, in_progress, completed, cancelled] }
+        startsOn: { type: [string, 'null'], format: date }
         courseId: { type: string, format: uuid }
         courseTitle: { type: string }
         levelCode: { type: [string, 'null'] }
@@ -1259,6 +1265,9 @@ components:
             - $ref: '#/components/schemas/ScheduleTypeRef'
             - type: 'null'
         enrollmentStatus: { type: string, enum: [pending, active, paused, completed, failed, withdrawn, rejected, cancelled] }
+        paidAt: { type: [string, 'null'], format: date-time }
+        contractSignedAt: { type: [string, 'null'], format: date-time }
+        contractStatus: { type: string, enum: [unsigned, pending_guardian, signed] }
         examResult: { type: [string, 'null'], enum: [passed, failed, null] }
         note: { type: string }
         enrolledAt: { type: string, format: date-time }
@@ -1315,7 +1324,7 @@ components:
         attendanceSummary: { $ref: '#/components/schemas/AttendanceSummary' }
     TrainingEnrollmentItem:
       type: object
-      required: [accountId, fullName, bitrixContactId, status, examResult, lastCompletedStepId, paidAt, contractSignedAt, enrolledAt]
+      required: [accountId, fullName, bitrixContactId, status, examResult, lastCompletedStepId, paidAt, contractSignedAt, contractStatus, enrolledAt]
       properties:
         accountId: { type: string, format: uuid }
         fullName: { type: string }
@@ -1325,6 +1334,7 @@ components:
         lastCompletedStepId: { type: [string, 'null'], format: uuid }
         paidAt: { type: [string, 'null'], format: date-time }
         contractSignedAt: { type: [string, 'null'], format: date-time }
+        contractStatus: { type: string, enum: [unsigned, pending_guardian, signed] }
         enrolledAt: { type: string, format: date-time }
     AttendanceDayItem:
       type: object
@@ -2194,6 +2204,7 @@ paths:
       tags: [guardians, contracts]
       parameters:
         - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Contract state, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
         '403': { description: guardian accounts only }
@@ -2204,6 +2215,7 @@ paths:
       tags: [guardians, contracts]
       parameters:
         - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
       responses:
         '200': { description: Co-signed, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
@@ -2628,6 +2640,8 @@ paths:
     get:
       summary: The student's contract (journey step 5) and whether it is signed
       tags: [contracts]
+      parameters:
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Contract state, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
         '502': { description: Bitrix24 unavailable }
@@ -2635,6 +2649,8 @@ paths:
     post:
       summary: Sign the contract with a typed full name and a drawn signature
       tags: [contracts]
+      parameters:
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
       responses:
         '200': { description: Signed, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
@@ -3915,7 +3931,9 @@ paths:
     get:
       summary: The student's signed contract with the signature (any staff)
       tags: [admin, contracts]
-      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Signed copy, content: { application/json: { schema: { $ref: '#/components/schemas/SignedContract' } } } }
         '404': { description: Not signed }
@@ -3923,7 +3941,9 @@ paths:
     post:
       summary: Cancel the signature so the student signs again (editor)
       tags: [admin, contracts]
-      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       responses: { '204': { description: Voided }, '404': { description: Not signed } }
   /admin/v1/announcements:
     get:
