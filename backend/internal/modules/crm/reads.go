@@ -106,6 +106,9 @@ func (m *Module) getPortal(w http.ResponseWriter, r *http.Request) error {
 
 // POST /admin/v1/crm/admin/refresh-portal
 func (m *Module) refreshPortal(w http.ResponseWriter, r *http.Request) error {
+	if err := m.copy.RefreshReference(r.Context()); err != nil {
+		logWarn(r.Context(), "crm: reference data not refreshed", err)
+	}
 	p := m.portalNow(r.Context(), true)
 	m.cache.drop("users")
 	return httpx.OK(w, map[string]any{"live": p.Live, "warnings": p.Warnings})
@@ -143,7 +146,7 @@ func (m *Module) bitrixUsers(ctx context.Context) ([]User, error) {
 			Email    string  `json:"EMAIL"`
 			Active   *bool   `json:"ACTIVE"`
 		}
-		if err := m.d.Bitrix.Call(ctx, "user.get", map[string]any{
+		if err := m.copy.Call(ctx, "user.get", map[string]any{
 			"FILTER": map[string]any{"ACTIVE": true, "USER_TYPE": "employee"}, "start": start}, &page); err != nil {
 			return nil, err
 		}
@@ -194,7 +197,7 @@ func (m *Module) listOptions(ctx context.Context, iblockID int) ([]Option, error
 			ID   flexInt `json:"ID"`
 			Name string  `json:"NAME"`
 		}
-		if err := m.d.Bitrix.Call(ctx, "lists.element.get", map[string]any{
+		if err := m.copy.Call(ctx, "lists.element.get", map[string]any{
 			"IBLOCK_TYPE_ID": "lists", "IBLOCK_ID": iblockID, "start": start}, &page); err != nil {
 			return nil, err
 		}

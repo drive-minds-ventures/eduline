@@ -71,7 +71,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	dev := devtools.New(d)
 	chatMod := chat.New(d, notif)
 	docs := documents.New(d)
-	crmMod := crm.New(d, chatMod, notif, documentBoxes{docs})
+	mirror := crmsync.New(d)
+	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	fin := finance.New(d, crmMod)
 	contractsMod := contracts.New(d)
 	guard := guardians.New(d, jour)
@@ -102,7 +103,6 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif.RegisterJobs(d.Jobs)
 	crmMod.RegisterJobs(d.Jobs)
 	contractsMod.RegisterJobs(d.Jobs)
-	mirror := crmsync.New(d)
 	mirror.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()

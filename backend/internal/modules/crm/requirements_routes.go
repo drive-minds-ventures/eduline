@@ -322,7 +322,7 @@ func (m *Module) itemRequirements(w http.ResponseWriter, r *http.Request) error 
 		return httpx.BadRequest("Only a university item (Үндсэн анги, SPA 1050) has a document list.")
 	}
 	ctx := r.Context()
-	it, ref, err := m.loadItem(ctx, et, id)
+	it, ref, err := m.pageItem(ctx, et, id)
 	if err != nil {
 		return err
 	}

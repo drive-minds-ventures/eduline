@@ -88,8 +88,20 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 
 `internal/crmsync` keeps a copy of Bitrix24's deals, contacts and smart-process items in `app.crm_records` (with each
 record's newest 50 comments), and its stages, fields, staff and lists in `app.crm_reference`. It only reads Bitrix24.
-**Nothing reads the copy yet**: the dashboard and the student app still ask Bitrix24. The plan is to compare the copy
-with Bitrix24 for a few days, then move the pages to it, then make it the master that Bitrix24 is updated from.
+
+**The dashboard reads the copy** (`crmsync/serve.go`): lists, My Work, the student card, cheer, follow-ups, stages,
+fields, staff and list options. Handlers still ask in Bitrix24's terms (`m.copy.Batch`, `CallFull`…); `Sync` answers
+what the copy can answer and passes the rest on to Bitrix24:
+
+- Customer Center deals, people who only called or wrote (so search too), invoices (type 31), tasks and chats;
+- everything, while the first import runs or when the last check is over an hour old;
+- any filter or order it doesn't know. `serve_test.go` compares every page with the same page read from Bitrix24.
+
+Saves still go to Bitrix24 first, and the checks before a save read Bitrix24 itself (`loadItem`). What was saved is
+read back before the next page is answered, so people see their own change at once. Finance, contracts and the
+student app still read Bitrix24. Next: saves go to our database first and to Bitrix24 in the background.
+
+`CRM_MIRROR=` (empty) and a restart puts every page back on Bitrix24.
 
 **Left out: every Customer Center deal (pipeline 1: calls and chats, 13,917 of the 17,414 deals on 17 Dec 2026), and
 contacts no copied deal or item points to.** A deal that moves from there to another pipeline is copied then, with its

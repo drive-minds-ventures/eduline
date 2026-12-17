@@ -20,8 +20,11 @@ import (
 // listCmd lists ids and update times. Contacts too: crm.contact.list's own DATE_MODIFY filter reads the time zone
 // differently and misses changes.
 func listCmd(et int, filter map[string]any, start int) bitrix.Cmd {
-	return bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": et, "filter": copied(et, filter),
-		"select": []string{"id", "updatedTime"}, "order": map[string]string{"id": "ASC"}, "start": start}}
+	p := map[string]any{"entityTypeId": et, "select": []string{"id", "updatedTime"}, "order": map[string]string{"id": "ASC"}, "start": start}
+	if f := copied(et, filter); len(f) > 0 { // Bitrix24 refuses an empty one
+		p["filter"] = f
+	}
+	return bitrix.Cmd{Method: "crm.item.list", Params: p}
 }
 
 // copied narrows a filter to the records we copy: no Customer Center deals.
@@ -250,6 +253,13 @@ func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) er
 		on conflict (entity_type_id, id) do update set fields = excluded.fields, comments = excluded.comments,
 		  updated_at = excluded.updated_at, deleted_at = null, synced_at = now()
 		where excluded.updated_at >= app.crm_records.updated_at`, et, ids, fields, comments, at); err != nil {
+		return err
+	}
+	if et == contact {
+		// Remember one we never had too: a list of deals that point to it needn't ask Bitrix24 about it every time.
+		_, err := s.d.DB.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, updated_at, deleted_at)
+			select $1, id, '{}', 'epoch', now() from unnest($2::bigint[]) id
+			on conflict (entity_type_id, id) do update set deleted_at = now(), synced_at = now() where app.crm_records.deleted_at is null`, et, missing)
 		return err
 	}
 	_, err := s.d.DB.Exec(ctx, `update app.crm_records set deleted_at = now(), synced_at = now()

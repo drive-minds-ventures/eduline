@@ -1,0 +1,598 @@
+package crmsync
+
+// The dashboard asks for CRM data in Bitrix24's own terms. Sync answers from our copy what the copy can answer and
+// passes everything else on to Bitrix24: Customer Center deals, people who only called or wrote, a copy that isn't
+// current, a filter it doesn't know. So a page is never wrong because of the copy, only slower without it.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+)
+
+const (
+	// Older than this and the sync is in trouble: ask Bitrix24. (Records are checked every 15 minutes, reference
+	// data every hour.)
+	recordsCurrent   = time.Hour
+	referenceCurrent = 3 * time.Hour
+
+	noScope = "insufficient_scope" // Bitrix24's error when the webhook may not use a method
+)
+
+// fresh says which types (0 = reference data) our copy can answer for now.
+func (s *Sync) fresh(ctx context.Context) map[int]bool {
+	if !s.on {
+		return nil
+	}
+	states, err := s.states(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "crmsync: state not read, asking Bitrix24", "err", err)
+		return nil
+	}
+	out := map[int]bool{}
+	for et, st := range states {
+		if et == 0 {
+			out[et] = time.Since(st.checked) < referenceCurrent
+		} else {
+			out[et] = !st.full.IsZero() && time.Since(st.checked) < recordsCurrent
+		}
+	}
+	return out
+}
+
+// Copied reports whether all these pipelines (entity type, category) are answered from our copy now.
+func (s *Sync) Copied(ctx context.Context, pipes [][2]int) bool {
+	fresh := s.fresh(ctx)
+	return !slices.ContainsFunc(pipes, func(p [2]int) bool {
+		return !fresh[p[0]] || (p[0] == deal && p[1] == bitrix.PipelineCustomerCenter)
+	})
+}
+
+// RefreshReference reads the stages, fields, staff and lists again now.
+func (s *Sync) RefreshReference(ctx context.Context) error {
+	if !s.on {
+		return nil
+	}
+	return s.record(ctx, 0, s.reference(ctx, time.Now()))
+}
+
+// Batch is bitrix.Client.Batch, answered from our copy where it can be.
+func (s *Sync) Batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.BatchResult, error) {
+	if !s.on {
+		return s.d.Bitrix.Batch(ctx, cmds)
+	}
+	s.readOwnWrites(ctx)
+	fresh := s.fresh(ctx)
+	out := bitrix.BatchResult{Results: map[string]json.RawMessage{}, Totals: map[string]int{}, Errors: map[string]string{}}
+	live := map[string]bitrix.Cmd{}
+	lists := map[string]*listQuery{} // the pages of one list are one query
+	for k, c := range cmds {
+		if s.refused(c.Method) {
+			out.Errors[k] = noScope
+			continue
+		}
+		if q := parseList(c, fresh); q != nil {
+			id := q.key()
+			if lists[id] == nil {
+				lists[id] = q
+				q.pages = map[string]int{}
+			}
+			lists[id].pages[k] = q.start
+			continue
+		}
+		raw, ok, err := s.one(ctx, c, fresh)
+		if err != nil {
+			return out, err
+		}
+		if ok {
+			out.Results[k] = raw
+		} else {
+			live[k] = c
+		}
+	}
+	for _, q := range lists {
+		ok, err := s.list50(ctx, q, &out)
+		if err != nil {
+			return out, err
+		}
+		if !ok {
+			for k := range q.pages {
+				live[k] = cmds[k]
+			}
+		}
+	}
+	if len(live) == 0 {
+		return out, nil
+	}
+	res, err := s.d.Bitrix.Batch(ctx, live)
+	maps.Copy(out.Results, res.Results)
+	maps.Copy(out.Totals, res.Totals)
+	maps.Copy(out.Errors, res.Errors)
+	for k, msg := range res.Errors {
+		if msg == noScope {
+			s.refuse(live[k].Method)
+		}
+	}
+	return out, err
+}
+
+// CallFull is bitrix.Client.CallFull, answered from our copy where it can be.
+func (s *Sync) CallFull(ctx context.Context, method string, params any) (bitrix.Response, error) {
+	if !s.on {
+		return s.d.Bitrix.CallFull(ctx, method, params)
+	}
+	s.readOwnWrites(ctx)
+	fresh := s.fresh(ctx)
+	c := bitrix.Cmd{Method: method, Params: params}
+	if q := parseList(c, fresh); q != nil {
+		q.pages = map[string]int{"": q.start}
+		out := bitrix.BatchResult{Results: map[string]json.RawMessage{}, Totals: map[string]int{}}
+		ok, err := s.list50(ctx, q, &out)
+		if err != nil {
+			return bitrix.Response{}, err
+		}
+		if ok {
+			total := out.Totals[""]
+			return bitrix.Response{Result: out.Results[""], Total: &total}, nil
+		}
+	} else if raw, ok, err := s.one(ctx, c, fresh); err != nil || ok {
+		return bitrix.Response{Result: raw}, err
+	}
+	return s.d.Bitrix.CallFull(ctx, method, params)
+}
+
+// Call is bitrix.Client.Call: reads from our copy where it can, and a change is read back (see CallAs).
+func (s *Sync) Call(ctx context.Context, method string, params, out any) error {
+	if !s.on {
+		return s.d.Bitrix.Call(ctx, method, params, out)
+	}
+	if s.refused(method) {
+		return &bitrix.APIError{Method: method, Code: noScope}
+	}
+	if _, _, changes := changed(method, params, nil); changes {
+		return s.CallAs(ctx, "", method, params, out)
+	}
+	res, err := s.CallFull(ctx, method, params)
+	if err != nil {
+		var api *bitrix.APIError
+		if errors.As(err, &api) && api.Code == noScope {
+			s.refuse(method)
+		}
+		return err
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(res.Result, out)
+}
+
+func (s *Sync) refused(method string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Now().Before(s.noScope[method])
+}
+
+// refuse: the webhook may not use this method. Asking on every page costs a request each time and never works.
+func (s *Sync) refuse(method string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noScope[method] = time.Now().Add(time.Hour)
+}
+
+/* ───────────── changes made in the dashboard ───────────── */
+
+// CallAs changes Bitrix24 as a person, like bitrix.Client.CallAs. The record is read again before the next page is
+// answered, so people see what they just saved without waiting for Bitrix24's event.
+func (s *Sync) CallAs(ctx context.Context, token, method string, params, out any) error {
+	if !s.on {
+		return s.d.Bitrix.CallAs(ctx, token, method, params, out)
+	}
+	var raw json.RawMessage
+	if err := s.d.Bitrix.CallAs(ctx, token, method, params, &raw); err != nil {
+		return err
+	}
+	if et, id, ok := changed(method, params, raw); ok && id != 0 && slices.Contains(types, et) {
+		s.mu.Lock()
+		s.own[[2]int64{int64(et), id}] = true
+		s.mu.Unlock()
+		if err := s.mark(context.WithoutCancel(ctx), et, id, method); err != nil { // in case no page follows
+			slog.WarnContext(ctx, "crmsync: change not marked", "et", et, "id", id, "err", err)
+		}
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// changed names the record a call changes; result is Bitrix24's answer, which has a new item's id.
+func changed(method string, params any, result json.RawMessage) (et int, id int64, ok bool) {
+	p := plain(params)
+	switch method {
+	case "crm.item.update", "crm.item.delete":
+		return int(toInt(p["entityTypeId"])), toInt(p["id"]), true
+	case "crm.item.add":
+		var r struct {
+			Item struct {
+				ID int64 `json:"id"`
+			} `json:"item"`
+		}
+		_ = json.Unmarshal(result, &r)
+		return int(toInt(p["entityTypeId"])), r.Item.ID, true
+	case "crm.contact.update":
+		return contact, toInt(p["id"]), true
+	case "crm.timeline.comment.add":
+		f, _ := p["fields"].(map[string]any)
+		return timelineEntity(fmt.Sprint(f["ENTITY_TYPE"])), toInt(f["ENTITY_ID"]), true
+	}
+	return 0, 0, false
+}
+
+// readOwnWrites reads the records changed here since the last page. If that fails the pending job still does it.
+func (s *Sync) readOwnWrites(ctx context.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock() // a page asked for meanwhile waits: it may be the one that has to show the change
+	if len(s.own) == 0 {
+		return
+	}
+	ids := map[int][]int64{}
+	for k := range s.own {
+		ids[int(k[0])] = append(ids[int(k[0])], k[1])
+	}
+	clear(s.own)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	for et, part := range ids {
+		if err := s.readKnown(ctx, et, part); err != nil {
+			slog.WarnContext(ctx, "crmsync: own change not read yet", "et", et, "err", err)
+		}
+	}
+}
+
+/* ───────────── one record, its comments, reference data ───────────── */
+
+func (s *Sync) one(ctx context.Context, c bitrix.Cmd, fresh map[int]bool) (raw json.RawMessage, ok bool, err error) {
+	p := plain(c.Params)
+	filter, _ := p["filter"].(map[string]any)
+	record := func(col string, et int, id int64) (json.RawMessage, bool, error) {
+		if !fresh[et] || id == 0 {
+			return nil, false, nil
+		}
+		var b []byte
+		err := s.d.DB.QueryRow(ctx, `select `+col+` from app.crm_records where entity_type_id = $1 and id = $2 and deleted_at is null`, et, id).Scan(&b)
+		if db.IsNoRows(err) {
+			return nil, false, nil // new, gone, or one we don't copy: Bitrix24 knows
+		}
+		return b, err == nil, err
+	}
+	reference := func(key string) (json.RawMessage, bool, error) {
+		if !fresh[0] {
+			return nil, false, nil
+		}
+		var b []byte
+		err := s.d.DB.QueryRow(ctx, `select data from app.crm_reference where key = $1`, key).Scan(&b)
+		if db.IsNoRows(err) {
+			return nil, false, nil
+		}
+		return b, err == nil, err
+	}
+	switch c.Method {
+	case "crm.item.get":
+		if p["useOriginalUfNames"] != "Y" {
+			return nil, false, nil
+		}
+		return record(`jsonb_build_object('item', fields)`, int(toInt(p["entityTypeId"])), toInt(p["id"]))
+	case "crm.contact.get":
+		return record(`fields`, contact, toInt(p["id"]))
+	case "crm.timeline.comment.list":
+		et := timelineEntity(fmt.Sprint(filter["ENTITY_TYPE"]))
+		if et == contact {
+			return nil, false, nil // not copied
+		}
+		return record(`comments`, et, toInt(filter["ENTITY_ID"]))
+	case "crm.status.list":
+		return reference("stages:" + fmt.Sprint(filter["ENTITY_ID"]))
+	case "crm.item.fields":
+		return reference(fmt.Sprintf("fields:%d", toInt(p["entityTypeId"])))
+	case "user.get":
+		f, _ := p["FILTER"].(map[string]any)
+		if len(f) != 2 || f["ACTIVE"] != true || f["USER_TYPE"] != "employee" {
+			return nil, false, nil
+		}
+		raw, ok, err = reference("users")
+	case "lists.element.get":
+		raw, ok, err = reference(fmt.Sprintf("list:%d", toInt(p["IBLOCK_ID"])))
+	default:
+		return nil, false, nil
+	}
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	var all []json.RawMessage
+	if err := json.Unmarshal(raw, &all); err != nil {
+		return nil, false, err
+	}
+	start := min(int(toInt(p["start"])), len(all))
+	raw, err = json.Marshal(all[start:min(start+pageSize, len(all))])
+	return raw, err == nil, err
+}
+
+// timelineEntity is crm.TimelineType read backwards.
+func timelineEntity(kind string) int {
+	switch kind = strings.ToLower(kind); kind {
+	case "deal":
+		return deal
+	case "contact":
+		return contact
+	}
+	n, _ := strconv.Atoi(strings.TrimPrefix(kind, "dynamic_"))
+	return n
+}
+
+/* ───────────── lists ───────────── */
+
+type listQuery struct {
+	et     int
+	filter map[string]any
+	sel    []string
+	order  string // SQL
+	start  int
+	ids    []int64        // records asked for by id that must all be in our copy, or Bitrix24 is asked
+	pages  map[string]int // command → its start
+}
+
+func (q *listQuery) key() string {
+	b, _ := json.Marshal([]any{q.et, q.filter, q.sel, q.order})
+	return string(b)
+}
+
+var (
+	reFilter = regexp.MustCompile(`^(!@|>=|<=|[@!%<>])?([A-Za-z][A-Za-z0-9_]*)$`)
+	// Time fields, which are compared as times. Everything else is compared as text.
+	timeFields = map[string]string{"updatedTime": "updated_at", "createdTime": "nullif(fields->>'createdTime', '')::timestamptz", "movedTime": "nullif(fields->>'movedTime', '')::timestamptz"}
+)
+
+// parseList reads a list command, or returns nil if our copy can't answer it.
+func parseList(c bitrix.Cmd, fresh map[int]bool) *listQuery {
+	p := plain(c.Params)
+	q := &listQuery{start: int(toInt(p["start"]))}
+	q.filter, _ = p["filter"].(map[string]any)
+	sel, _ := p["select"].([]any)
+	for _, x := range sel {
+		q.sel = append(q.sel, fmt.Sprint(x))
+	}
+	slices.Sort(q.sel)
+	switch c.Method {
+	case "crm.contact.list":
+		q.et = contact
+		if q.ids = idList(q.filter["@ID"]); len(q.filter) != 1 || q.ids == nil {
+			return nil // a search has to find the people we don't copy too
+		}
+		q.filter = map[string]any{"@id": q.filter["@ID"]}
+	case "crm.item.list":
+		q.et = int(toInt(p["entityTypeId"]))
+		if p["useOriginalUfNames"] != "Y" || q.et == contact {
+			return nil
+		}
+		if q.et == deal && !outsideCustomerCenter(q.filter) {
+			if q.ids = idList(q.filter["@id"]); q.ids == nil {
+				return nil
+			}
+		}
+	default:
+		return nil
+	}
+	if !fresh[q.et] {
+		return nil
+	}
+	order, _ := p["order"].(map[string]any)
+	switch len(order) {
+	case 0:
+		q.order = "id asc"
+	case 1:
+		for f, dir := range order {
+			col := timeFields[f]
+			if f == "id" {
+				col = "id"
+			}
+			d := strings.ToLower(fmt.Sprint(dir))
+			if col == "" || (d != "asc" && d != "desc") {
+				return nil
+			}
+			q.order = col + map[string]string{"asc": " asc nulls first", "desc": " desc nulls last"}[d] // as MySQL sorts them
+		}
+	default:
+		return nil
+	}
+	if _, _, ok := where(q, 2); !ok {
+		return nil
+	}
+	return q
+}
+
+// outsideCustomerCenter: the filter can't match a Customer Center deal, which our copy doesn't have.
+func outsideCustomerCenter(filter map[string]any) bool {
+	cc := strconv.Itoa(bitrix.PipelineCustomerCenter)
+	for _, k := range []string{"categoryId", "@categoryId", "stageId", "@stageId"} {
+		vals, ok := texts(filter[k])
+		if ok && len(vals) > 0 && !slices.ContainsFunc(vals, func(v string) bool { return v == cc || strings.HasPrefix(v, "C"+cc+":") }) {
+			return true
+		}
+	}
+	return false
+}
+
+// where turns the filter into SQL, with its arguments numbered from $from. ok is false for anything it doesn't know.
+func where(q *listQuery, from int) (sql string, args []any, ok bool) {
+	parts := []string{}
+	for _, k := range slices.Sorted(maps.Keys(q.filter)) {
+		m := reFilter.FindStringSubmatch(k)
+		vals, plainValues := texts(q.filter[k])
+		if m == nil || !plainValues {
+			return "", nil, false
+		}
+		op, field := m[1], m[2]
+		n := from + len(args)
+		if col := timeFields[field]; col != "" {
+			if len(vals) != 1 || !slices.Contains([]string{">", ">=", "<", "<="}, op) {
+				return "", nil, false
+			}
+			at, err := time.Parse(time.RFC3339, vals[0])
+			if err != nil {
+				return "", nil, false
+			}
+			parts, args = append(parts, fmt.Sprintf("%s %s $%d", col, op, n)), append(args, at)
+			continue
+		}
+		col := "fields->>'" + field + "'" // reFilter allows only letters, digits and _
+		if field == "id" {
+			col = "id::text"
+			if ids := idList(q.filter[k]); (op == "@" || op == "") && ids != nil {
+				parts, args = append(parts, fmt.Sprintf("id = any($%d::bigint[])", n)), append(args, ids)
+				continue
+			}
+		}
+		// shortcut: a field with several values is compared as one text, so it never matches; nothing filters on one today.
+		switch op {
+		case "", "@":
+			parts, args = append(parts, fmt.Sprintf("%s = any($%d::text[])", col, n)), append(args, vals)
+		case "!", "!@":
+			parts, args = append(parts, fmt.Sprintf("not coalesce(%s, '') = any($%d::text[])", col, n)), append(args, vals)
+		case "%":
+			if len(vals) != 1 {
+				return "", nil, false
+			}
+			parts, args = append(parts, fmt.Sprintf("%s ilike $%d", col, n)), append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(vals[0])+"%")
+		default:
+			return "", nil, false
+		}
+	}
+	if len(parts) == 0 {
+		return "true", nil, true
+	}
+	return strings.Join(parts, " and "), args, true
+}
+
+// list50 answers every page of q with one query. ok is false when a record asked for by id isn't in our copy.
+func (s *Sync) list50(ctx context.Context, q *listQuery, out *bitrix.BatchResult) (ok bool, err error) {
+	if q.ids != nil {
+		// A contact we saw deleted counts as known. A deal doesn't: it may have moved to the Customer Center.
+		var known int
+		if err := s.d.DB.QueryRow(ctx, `select count(*) from app.crm_records where entity_type_id = $1 and id = any($2) and (deleted_at is null or $1 = 3)`,
+			q.et, q.ids).Scan(&known); err != nil || known < len(q.ids) {
+			return false, err
+		}
+	}
+	first, last := -1, 0
+	for _, start := range q.pages {
+		if first < 0 || start < first {
+			first = start
+		}
+		last = max(last, start+pageSize)
+	}
+	cond, args, _ := where(q, 5)
+	// The custom fields nobody asked for stay behind: a deal has 139 of them.
+	rows, err := s.d.DB.Query(ctx, `select m.total, (select jsonb_object_agg(e.key, e.value) from jsonb_each(r.fields) e where not starts_with(e.key, 'UF_') or e.key = any($2) or 'UF_*' = any($2))
+		from (select id, row_number() over (order by `+q.order+`, id) as n, count(*) over () as total
+			from app.crm_records where entity_type_id = $1 and deleted_at is null and `+cond+`) m
+		join app.crm_records r on r.entity_type_id = $1 and r.id = m.id
+		where m.n > $3 and m.n <= $4 order by m.n`, append([]any{q.et, q.sel, first, last}, args...)...)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	total, items := 0, []json.RawMessage{}
+	for rows.Next() {
+		var b []byte
+		if err := rows.Scan(&total, &b); err != nil {
+			return false, err
+		}
+		items = append(items, b)
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	for k, start := range q.pages {
+		lo := min(start-first, len(items))
+		var page any = items[lo:min(lo+pageSize, len(items))]
+		if q.et != contact {
+			page = map[string]any{"items": page}
+		}
+		if out.Results[k], err = json.Marshal(page); err != nil {
+			return false, err
+		}
+		out.Totals[k] = total
+	}
+	return true, nil
+}
+
+/* ───────────── params ───────────── */
+
+// plain is params as Bitrix24 would read them.
+func plain(params any) map[string]any {
+	b, err := json.Marshal(params)
+	if err != nil {
+		return nil
+	}
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.UseNumber()
+	var out map[string]any
+	_ = dec.Decode(&out)
+	return out
+}
+
+func toInt(v any) int64 {
+	n, _ := strconv.ParseInt(fmt.Sprint(v), 10, 64)
+	return n
+}
+
+// texts: a filter value (one or a list) as text. ok is false for anything but text and numbers.
+func texts(v any) (out []string, ok bool) {
+	list, isList := v.([]any)
+	if !isList {
+		list = []any{v}
+	}
+	for _, x := range list {
+		switch x := x.(type) {
+		case string:
+			if x == "" {
+				return nil, false // Bitrix24 reads an empty value as "not filled in"
+			}
+			out = append(out, x)
+		case json.Number:
+			out = append(out, x.String())
+		default:
+			return nil, false
+		}
+	}
+	return out, true
+}
+
+// idList is v as distinct ids, or nil if it isn't a list of them.
+func idList(v any) []int64 {
+	vals, ok := texts(v)
+	if !ok || len(vals) == 0 {
+		return nil
+	}
+	out := make([]int64, 0, len(vals))
+	for _, x := range vals {
+		n, err := strconv.ParseInt(x, 10, 64)
+		if err != nil {
+			return nil
+		}
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}

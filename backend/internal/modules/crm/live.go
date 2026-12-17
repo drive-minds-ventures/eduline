@@ -98,7 +98,7 @@ func (m *Module) loadPortal(ctx context.Context) *LivePortal {
 	for _, et := range types {
 		cmds[fmt.Sprintf("f_%d", et)] = bitrix.Cmd{Method: "crm.item.fields", Params: map[string]any{"entityTypeId": et, "useOriginalUfNames": "Y"}}
 	}
-	res, err := m.d.Bitrix.Batch(ctx, cmds)
+	res, err := m.copy.Batch(ctx, cmds)
 	if err != nil {
 		out.Warnings = append(out.Warnings, "Live refresh failed, using the export snapshot: "+err.Error())
 		return out
