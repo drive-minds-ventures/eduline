@@ -1,0 +1,318 @@
+#!/usr/bin/env bash
+# eduline-verify: start, check, drive and stop a private Eduline instance for verification.
+# It never touches the developer's own stack (Docker API :8080, Expo :8081, dashboard :8082) or the live Bitrix24
+# portal: the API runs from this checkout on :8090 against its own database and the made-up demo portal.
+# Usage: see `eduline-verify help`.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
+BASE="${EDULINE_VERIFY_DIR:-$HOME/.cache/eduline-verify}"
+API_PORT="${EDULINE_VERIFY_API_PORT:-8090}"
+WEB_PORT="${EDULINE_VERIFY_WEB_PORT:-8083}"
+ADMIN_PORT="${EDULINE_VERIFY_ADMIN_PORT:-8084}"
+API="http://localhost:$API_PORT"
+PASSWORD="demo1234"
+
+die() { echo "eduline-verify: $*" >&2; exit 1; }
+say() { echo "eduline-verify: $*" >&2; }
+
+run_id() {
+  if [[ -n "${EDULINE_VERIFY_RUN:-}" ]]; then echo "$EDULINE_VERIFY_RUN"; return; fi
+  [[ -f "$BASE/current" ]] || die "no run is up. Start one with: eduline-verify up"
+  cat "$BASE/current"
+}
+state_dir() { echo "$BASE/$(run_id)/state"; }
+evidence_dir() { echo "$BASE/$(run_id)/evidence"; }
+get() { local f; f="$(state_dir)/$1"; [[ -f "$f" ]] && cat "$f" || true; }
+
+port_pid() { lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1 || true; }
+pgid_of() { ps -o pgid= -p "$1" 2>/dev/null | tr -d ' ' || true; }
+# True when whatever listens on the port belongs to the process group we started.
+owned() { local pid; pid="$(port_pid "$1")"; [[ -n "$pid" && -n "$2" && "$(pgid_of "$pid")" == "$2" ]]; }
+
+db_container() {
+  local id; id="$(docker compose -f "$REPO/compose.yaml" ps -q db 2>/dev/null || true)"
+  [[ -n "$id" ]] && docker inspect -f '{{.Name}}' "$id" | sed 's#^/##'
+}
+psql_admin() { docker exec -i "$(db_container)" psql -U eduline -d eduline -v ON_ERROR_STOP=1 -qAt "$@"; }
+
+# Start a command in its own process group (so `down` kills it and its children), detached from this shell's
+# output and hangups, logging to a file. Writes the process group id to <pidfile>.
+spawn() { # spawn <logfile> <pidfile> <dir> <cmd...>
+  local log="$1" pidf="$2" dir="$3"; shift 3
+  (cd "$dir" && exec perl -e '$SIG{HUP}="IGNORE"; setpgrp(0,0); exec @ARGV or die "exec: $!"' "$@") </dev/null >"$log" 2>&1 &
+  echo $! >"$pidf"
+}
+
+# The code the instance runs: tracked changes and new files, leaving out .claude/ (this skill) and screenshots/.
+tree_hash() {
+  { git -C "$REPO" diff HEAD -- . ':!.claude' ':!screenshots'
+    git -C "$REPO" status --porcelain -- . ':!.claude' ':!screenshots'; } | shasum | cut -c1-12
+}
+
+wait_http() { # wait_http <url> <seconds> <what>
+  local i
+  for ((i = 0; i < $2; i++)); do
+    if curl -fsS -o /dev/null --max-time 5 "$1" 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+cmd_up() {
+  local want_web=1 want_admin=0
+  for a in "$@"; do
+    case "$a" in
+      --admin) want_admin=1 ;;
+      --no-web) want_web=0 ;;
+      *) die "unknown option $a" ;;
+    esac
+  done
+  if [[ -f "$BASE/current" ]] && [[ -d "$BASE/$(cat "$BASE/current")/state" ]]; then
+    die "run $(cat "$BASE/current") is still up. Run 'eduline-verify down' first (or doctor to check it)."
+  fi
+  for p in "$API_PORT" $( ((want_web)) && echo "$WEB_PORT") $( ((want_admin)) && echo "$ADMIN_PORT"); do
+    [[ -z "$(port_pid "$p")" ]] || die "port $p is in use by pid $(port_pid "$p"), which this run did not start. Refusing to share it."
+  done
+  docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop."
+
+  local id; id="$(date +%Y%m%d-%H%M%S)"
+  local sd="$BASE/$id/state" ev="$BASE/$id/evidence"
+  mkdir -p "$sd" "$ev/logs"
+  echo "$id" >"$BASE/current"
+  say "run $id (state $sd, evidence $ev)"
+
+  # Postgres: reuse the repo's db container; start it only if it is down, and remember that we did.
+  if [[ -z "$(db_container)" ]] || [[ "$(docker inspect -f '{{.State.Running}}' "$(db_container)")" != true ]]; then
+    say "starting the repo's Postgres container (docker compose up -d db)"
+    docker compose -f "$REPO/compose.yaml" up -d --wait db >/dev/null
+    echo 1 >"$sd/started_db"
+  fi
+  local db="eduline_verify_${id//-/_}"
+  psql_admin -c "CREATE DATABASE $db" >/dev/null
+  echo "$db" >"$sd/db"
+
+  # The API, built from this checkout as it is now (uncommitted changes included).
+  say "building the API from $(git -C "$REPO" rev-parse --short HEAD)"
+  (cd "$REPO/backend" && go build -o "$sd/eduline" ./cmd/eduline)
+  git -C "$REPO" rev-parse HEAD >"$sd/build_head"
+  tree_hash >"$sd/build_tree"
+
+  # S3: the Docker stack's SeaweedFS on :9000 when it runs, in a bucket of its own. Without it uploads answer 503.
+  local s3=()
+  if curl -fsS -o /dev/null --max-time 3 http://localhost:9000/status 2>/dev/null; then
+    s3=(S3_ENDPOINT=localhost:9000 S3_PUBLIC_ENDPOINT=localhost:9000 S3_REGION=us-east-1 S3_BUCKET=eduline-verify
+      S3_ACCESS_KEY=eduline S3_SECRET_KEY=eduline-local-only S3_USE_SSL=false)
+    echo on >"$sd/s3"
+  else
+    say "no S3 on :9000: document uploads will answer 503 (start it with: docker compose up -d s3)"
+    echo off >"$sd/s3"
+  fi
+
+  # Never read backend/.env: it holds the live Bitrix24 webhook. Everything is set here.
+  local env=(APP_ENV=dev ADDR=":$API_PORT" PUBLIC_URL="$API"
+    DATABASE_URL="postgres://eduline:eduline@localhost:5432/$db?sslmode=disable"
+    AUTH_JWT_SECRET="$(openssl rand -hex 32)" AUTH_JWT_ISSUER=eduline AUTH_JWT_AUDIENCE=eduline-app
+    MIGRATE_ON_START=true SEED_DEMO=true BITRIX_DEMO=1 BITRIX_WEBHOOK_URL= BITRIX_APP_TOKEN= BITRIX_WRITE_ENABLED=false
+    STAFF_PASSWORD_LOGIN=true DEV_TOOLS_ENABLED=true MAIL_DRIVER=log PUSH_DRIVER=log WORKER_INLINE=true
+    CORS_ORIGINS="http://localhost:$WEB_PORT,http://localhost:$ADMIN_PORT" ADMIN_PATH=/admin ADMIN_WEB_DIR=
+    ${s3[@]+"${s3[@]}"})
+  spawn "$ev/logs/api.log" "$sd/api_pgid" "$REPO/backend" env -i PATH="$PATH" HOME="$HOME" "${env[@]}" "$sd/eduline" serve
+  say "API starting on $API (migrate + demo seed first)"
+  wait_http "$API/readyz" 120 api || { tail -20 "$ev/logs/api.log" >&2; die "API did not become ready; see $ev/logs/api.log"; }
+  token test.higher@example.com >/dev/null || die "API is up but the demo login failed; see $ev/logs/api.log"
+
+  if ((want_web)); then
+    spawn "$ev/logs/web.log" "$sd/web_pgid" "$REPO/apps/student" env EXPO_PUBLIC_API_URL="$API" CI=1 BROWSER=none \
+      EXPO_NO_TELEMETRY=1 npx expo start --web --port "$WEB_PORT"
+    say "Expo web starting on http://localhost:$WEB_PORT"
+    wait_http "http://localhost:$WEB_PORT" 120 web || die "Expo web did not answer; see $ev/logs/web.log"
+    # Build the bundle now, so the first page load in the browser is not a 30 s wait.
+    local bundle
+    bundle="$(curl -fsS "http://localhost:$WEB_PORT" | grep -o 'src="[^"]*\.bundle[^"]*"' | head -1 | sed 's/^src="//; s/"$//')"
+    if [[ -n "$bundle" ]]; then
+      curl -fsS -o /dev/null --max-time 300 "http://localhost:$WEB_PORT$bundle" || die "the web bundle failed to build; see $ev/logs/web.log"
+    fi
+  fi
+  if ((want_admin)); then
+    spawn "$ev/logs/admin.log" "$sd/admin_pgid" "$REPO/apps/admin" env API_URL="$API" npx vite --port "$ADMIN_PORT" --strictPort
+    say "dashboard starting on http://localhost:$ADMIN_PORT/admin/"
+    wait_http "http://localhost:$ADMIN_PORT/admin/" 60 admin || die "dashboard dev server did not answer; see $ev/logs/admin.log"
+  fi
+  say "ready"
+  cmd_doctor
+}
+
+cmd_doctor() {
+  local sd ok=1 id; id="$(run_id)"; sd="$(state_dir)"
+  [[ -d "$sd" ]] || die "run $id has no state (already down?)"
+  echo "run:       $id"
+  echo "evidence:  $(evidence_dir)"
+  echo "database:  $(get db)  (S3 $(get s3))"
+  local head tree
+  head="$(git -C "$REPO" rev-parse HEAD)"
+  tree="$(tree_hash)"
+  if [[ "$head" == "$(get build_head)" && "$tree" == "$(get build_tree)" ]]; then
+    echo "build:     current ($(git -C "$REPO" rev-parse --short HEAD))"
+  else
+    echo "build:     STALE: the checkout changed since 'up'. Run down + up to test the new code."; ok=0
+  fi
+  if owned "$API_PORT" "$(get api_pgid)" && curl -fsS -o /dev/null --max-time 5 "$API/readyz"; then
+    echo "api:       ok $API (ours, database ready)"
+  else
+    echo "api:       DOWN or not ours on :$API_PORT"; ok=0
+  fi
+  if [[ "$ok" == 1 ]]; then
+    if curl -fsS --max-time 10 -H "Authorization: Bearer $(token test.higher@example.com)" "$API/v1/me" >/dev/null; then
+      echo "auth:      ok (test.higher@example.com signs in, /v1/me answers)"
+    else
+      echo "auth:      FAILED"; ok=0
+    fi
+  fi
+  if [[ -n "$(get web_pgid)" ]]; then
+    if owned "$WEB_PORT" "$(get web_pgid)" && curl -fsS -o /dev/null --max-time 5 "http://localhost:$WEB_PORT"; then
+      echo "web:       ok http://localhost:$WEB_PORT (student app, API $API)"
+    else
+      echo "web:       DOWN or not ours on :$WEB_PORT"; ok=0
+    fi
+  fi
+  if [[ -n "$(get admin_pgid)" ]]; then
+    if owned "$ADMIN_PORT" "$(get admin_pgid)" && curl -fsS -o /dev/null --max-time 5 "http://localhost:$ADMIN_PORT/admin/"; then
+      echo "admin:     ok http://localhost:$ADMIN_PORT/admin/ (dashboard@example.com / $PASSWORD)"
+    else
+      echo "admin:     DOWN or not ours on :$ADMIN_PORT"; ok=0
+    fi
+  fi
+  [[ "$ok" == 1 ]] || { echo "doctor:    NOT OK"; return 1; }
+  echo "doctor:    ok"
+}
+
+token() { # token <email>: a student or guardian access token
+  local body
+  body="$(curl -fsS --max-time 10 -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$1\",\"password\":\"$PASSWORD\"}" "$API/v1/auth/login")" || return 1
+  printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])'
+}
+
+# api <METHOD> <path> [json-body] [--as email] [--save name]: call the API, print the body, and with --save write
+# the request, status and body to evidence/<name>.http.txt.
+cmd_api() {
+  local method="$1" path="$2"; shift 2
+  local body="" as="test.higher@example.com" save=""
+  while (($#)); do
+    case "$1" in
+      --as) as="$2"; shift 2 ;;
+      --save) save="$2"; shift 2 ;;
+      *) body="$1"; shift ;;
+    esac
+  done
+  local auth=() t
+  if [[ "$as" != none ]]; then t="$(token "$as")" || die "sign-in as $as failed"; auth=(-H "Authorization: Bearer $t"); fi
+  local args=(-sS --max-time 30 -X "$method" ${auth[@]+"${auth[@]}"} -w '\n%{http_code}')
+  [[ -n "$body" ]] && args+=(-H 'Content-Type: application/json' --data "$body")
+  local out code
+  out="$(curl "${args[@]}" "$API$path")"
+  code="${out##*$'\n'}"; out="${out%$'\n'*}"
+  printf '%s\n' "$out"
+  echo "HTTP $code" >&2
+  if [[ -n "$save" ]]; then
+    { echo "$method $path  (as $as)"; [[ -n "$body" ]] && echo "$body"; echo "HTTP $code"; echo; printf '%s\n' "$out"; } \
+      >"$(evidence_dir)/$save.http.txt"
+    say "saved $(evidence_dir)/$save.http.txt"
+  fi
+}
+
+# upload <requirement> <file> [--as email] [--save name]: the app's three-step upload for one document line
+# (start, PUT to storage, complete), then the line as GET /v1/documents shows it.
+cmd_upload() {
+  local req="$1" file="$2"; shift 2
+  local as="test.higher@example.com" save=""
+  while (($#)); do
+    case "$1" in
+      --as) as="$2"; shift 2 ;;
+      --save) save="$2"; shift 2 ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  [[ -f "$file" ]] || die "no file $file"
+  local name ct size t start id url put done box
+  name="$(basename "$file")"
+  case "${name##*.}" in pdf) ct=application/pdf ;; jpg | jpeg) ct=image/jpeg ;; png) ct=image/png ;; *) ct=application/octet-stream ;; esac
+  size="$(wc -c <"$file" | tr -d ' ')"
+  t="$(token "$as")" || die "sign-in as $as failed"
+  start="$(curl -sS --max-time 30 -H "Authorization: Bearer $t" -H 'Content-Type: application/json' \
+    --data "{\"requirement\":\"$req\",\"filename\":\"$name\",\"contentType\":\"$ct\",\"sizeBytes\":$size}" \
+    "$API/v1/documents/uploads")"
+  id="$(printf '%s' "$start" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
+  [[ -n "$id" ]] || die "start upload failed: $start"
+  url="$(printf '%s' "$start" | python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])')"
+  put="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 -X PUT -H "Content-Type: $ct" --data-binary @"$file" "$url")"
+  [[ "$put" == 200 ]] || die "PUT to storage answered $put"
+  done="$(curl -sS --max-time 30 -X POST -H "Authorization: Bearer $t" -w ' HTTP %{http_code}' "$API/v1/documents/$id/complete")"
+  box="$(curl -sS --max-time 30 -H "Authorization: Bearer $t" "$API/v1/documents" | python3 -c '
+import json, sys
+req = sys.argv[1]
+b = json.load(sys.stdin)
+line = [i for g in b["groups"] for i in g["items"] if i["id"] == req]
+print(json.dumps({"outstanding": b["outstanding"], "line": line[0] if line else None}, ensure_ascii=False, indent=1))' "$req")"
+  local report
+  report="$(printf 'upload %s as %s (%s, %s bytes)\nstart: %s\nPUT: %s\ncomplete: %s\nGET /v1/documents ->\n%s\n' \
+    "$req" "$as" "$name" "$size" "$start" "$put" "$done" "$box")"
+  printf '%s\n' "$report"
+  if [[ -n "$save" ]]; then printf '%s\n' "$report" >"$(evidence_dir)/$save.http.txt"; say "saved $(evidence_dir)/$save.http.txt"; fi
+}
+
+cmd_down() {
+  local id sd; id="$(run_id)"; sd="$(state_dir)"
+  [[ -d "$sd" ]] || { say "run $id is already down"; rm -f "$BASE/current"; return; }
+  local name pg
+  for name in admin web api; do
+    pg="$(get "${name}_pgid")"
+    [[ -n "$pg" ]] || continue
+    kill -TERM -- "-$pg" 2>/dev/null || true
+  done
+  sleep 2
+  for name in admin web api; do
+    pg="$(get "${name}_pgid")"
+    [[ -n "$pg" ]] && kill -KILL -- "-$pg" 2>/dev/null || true
+  done
+  local db; db="$(get db)"
+  if [[ -n "$db" && -n "$(db_container)" ]]; then
+    psql_admin -c "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null && say "dropped database $db"
+  fi
+  if [[ "$(get started_db)" == 1 ]]; then
+    if docker compose -f "$REPO/compose.yaml" ps --status running -q backend 2>/dev/null | grep -q .; then
+      say "leaving Postgres up: the Docker backend uses it now"
+    else
+      docker compose -f "$REPO/compose.yaml" stop db >/dev/null && say "stopped the Postgres container this run started"
+    fi
+  fi
+  rm -rf "$sd"
+  rm -f "$BASE/current"
+  say "run $id is down. Evidence kept in $BASE/$id/evidence"
+}
+
+case "${1:-help}" in
+  up) shift; cmd_up "$@" ;;
+  doctor) cmd_doctor ;;
+  down) cmd_down ;;
+  token) token "${2:?email}" ;;
+  api) shift; cmd_api "$@" ;;
+  upload) shift; cmd_upload "$@" ;;
+  psql) shift; docker exec -i "$(db_container)" psql -U eduline -d "$(get db)" "$@" ;;
+  logs) tail -n "${3:-80}" "$(evidence_dir)/logs/${2:?api|web|admin}.log" ;;
+  evidence) echo "$(evidence_dir)" ;;
+  help | *)
+    cat <<EOF
+eduline-verify up [--admin] [--no-web]   start API :$API_PORT (+ student web :$WEB_PORT, + dashboard :$ADMIN_PORT)
+eduline-verify doctor                    is this instance ours, current and usable?
+eduline-verify api METHOD PATH [JSON] [--as EMAIL|none] [--save NAME]
+eduline-verify upload REQUIREMENT FILE [--as EMAIL] [--save NAME]   start, PUT, complete, read back
+eduline-verify token EMAIL               access token for a seeded account (password $PASSWORD)
+eduline-verify psql [-c SQL]             psql on this run's database
+eduline-verify logs api|web|admin [N]    tail a log
+eduline-verify evidence                  print this run's evidence folder
+eduline-verify down                      stop what this run started, drop its database; keep the evidence
+EOF
+    ;;
+esac

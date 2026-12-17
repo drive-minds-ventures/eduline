@@ -1,0 +1,40 @@
+# Contract signing
+
+At journey step 5 (`Гэрээ ба төлбөр`) the student reads the contract at `/contract` and signs it on
+`/contract/sign` by typing their name and drawing a signature. A student under 18 then waits for a parent, who
+co-signs in their own app. Once everyone has signed, a job builds the signed PDF copy, which both can open.
+
+## Sub-features
+
+- `contract-ready` a step-5 student gets `status:"ready"` with the contract's `version` and `hash`.
+- `contract-sign` signing gives `signed`, or `pending_guardian` for a student under 18.
+- `contract-guardian` the parent co-signs, and the student then sees `signed`. A second co-sign → 409.
+- `contract-copy` the finalize job stores the signed copy (`…-signed-1.pdf` for the student alone, `…-signed-2.pdf` with the parent).
+- `contract-screen` `/contract` shows `БАТАЛГААЖСАН`, the parent's `ЭЦЭГ ЭХ` co-signature, and `Гарын үсэгтэй хувийг нээх`.
+
+## How to get to it (user POV)
+
+- Student: the journey's step 5, or `/contract`. There: the checkbox `Гэрээний нөхцөлтэй бүрэн танилцсан бөгөөд зөвшөөрч байна.`, then `Гарын үсэг зурах` (`Эхлээд гэрээгээ нээж уншина уу` until a Bitrix24 PDF has been opened). `/contract/sign` has the `Овог нэр` field, a signature pad with `Арилгах`, and `Гэрээ байгуулах`.
+- Parent: the guardian app, `/guardian/contract/<studentId>`.
+
+## Driving it with eduline-verify and Chrome
+
+Preconditions:
+
+- Baseline. `test.minor@example.com` (under 18, step 5, child of `test.guardian@example.com`) hasn't signed: `GET /v1/contract` gives `ready`.
+
+- **Ready.** `$V api GET /v1/contract --as test.minor@example.com --save contract-before` → `status:"ready"`, `guardianRequired:true`, `contract.version` (e.g. `draft-2026-12`) and `contract.hash`.
+- **Student signs.** `$V api POST /v1/contract/sign '{"version":"<version>","hash":"<hash>","signerName":"test Сарнай","agreed":true,"signature":{"path":"M10 20 L40 30 L80 25","width":300,"height":120}}' --as test.minor@example.com --save contract-sign` → `status:"pending_guardian"`.
+- **Parent sees it.** Get the student id from `$V api GET /v1/me --as test.minor@example.com` (`id`). Then `$V api GET /v1/guardian/children/<id>/contract --as test.guardian@example.com` → `status:"ready"`, `guardianRequired:true`.
+- **Parent co-signs.** `$V api POST /v1/guardian/children/<id>/contract/sign '<same body, signerName "test Ээж">' --as test.guardian@example.com --save contract-guardian-sign` → `status:"signed"`. Repeat → HTTP 409.
+- **Student sees signed.** `$V api GET /v1/contract --as test.minor@example.com --save contract-after` → `status:"signed"`.
+- **Signed copy.** After a few seconds, `$V psql -tAc "select signed_pdf_key from app.student_contracts where student_id='<id>'"` → `contracts/<id>/<contract>-signed-2.pdf`.
+- **Screen.** Sign in as `test.minor@example.com` and open `/contract`. It shows `БАТАЛГААЖСАН`, `<date>-нд гарын үсэг зурсан`, `test Сарнай`, `ЭЦЭГ ЭХ`, `<date>-нд хамт баталгаажуулсан`, `test Ээж`, and `Гарын үсэгтэй хувийг нээх`. Save `contract-signed.jpg`.
+- **Proof.** The four `.http.txt` files, the `psql` line, and the screenshot.
+
+## Gotchas
+
+- The signature pad can't be drawn on through the Chrome tools. Sign through the API with the same body the app sends (`signature.path` is SVG moves and lines starting with `M`, width and height 50–2000). Report the drawing itself as not driven.
+- Without Bitrix24 (the demo portal has no contract PDF for these accounts), the contract is the app's draft (`draft-…`). Its text has the date in it, so a `version`/`hash` read on another day → 409 `contract_changed`. Read it again before signing.
+- Signing is once per contract: after a test run, `test.minor` stays signed until a fresh `up` (or staff void it, `POST /admin/v1/students/<id>/contract/void`).
+- Without S3 the finalize job builds nothing (`signed_pdf_key` stays empty). That's the setup, not a failure.
