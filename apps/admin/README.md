@@ -115,7 +115,7 @@ The demo portal's people are in `demo/fake.ts`: one or two consultants and a man
 | `BITRIX_WRITE_ENABLED` | Off by default in Docker: robots fire on writes. Must be on where staff really work. |
 | `BITRIX_CLIENT_ID`, `BITRIX_CLIENT_SECRET`, `CRM_TOKEN_KEY` | **Sign in with Bitrix24**: a Bitrix24 local application (server-side, API only, scopes crm, user, task, lists) whose handler path is `$PUBLIC_URL/v1/auth/staff/bitrix/callback`. Changes then carry the real person's name in Bitrix24; sign-ins are refreshed every night. |
 | `BITRIX_APP_TOKEN` | The outbound webhook's application token. Handler `$PUBLIC_URL/webhooks/bitrix`; events: added/updated/deleted for deals, contacts, smart-process items and timeline comments. Without it, lists still refresh every minute. |
-| `CRM_MIRROR` | `1` copies the CRM into our database and keeps it current ([CRM copy](../../docs/ARCHITECTURE.md#crm-copy)). The screens then read the copy instead of Bitrix24, except the Customer Center; Health shows it as `mirror`. |
+| `CRM_MIRROR` | `1` copies the CRM into our database and keeps it current ([CRM copy](../../docs/ARCHITECTURE.md#crm-copy)). The screens then read the copy instead of Bitrix24, except the Customer Center, which search leaves out too; Health shows it as `mirror`. |
 | `STAFF_PASSWORD_LOGIN` | E-mail and password sign-in for staff, outside production only. |
 | `ADMIN_WEB_DIR` | Where the built dashboard is; the API's Docker image sets it. Empty: the API doesn't serve the dashboard. |
 

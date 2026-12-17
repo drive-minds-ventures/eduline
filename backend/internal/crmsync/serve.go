@@ -301,6 +301,11 @@ func (s *Sync) one(ctx context.Context, c bitrix.Cmd, fresh map[int]bool) (raw j
 			return nil, false, nil // not copied
 		}
 		return record(`comments`, et, toInt(filter["ENTITY_ID"]))
+	case "crm.duplicate.findbycomm":
+		if p["entity_type"] != "CONTACT" || !fresh[contact] {
+			return nil, false, nil
+		}
+		return s.findByComm(ctx, fmt.Sprint(p["type"]), p["values"])
 	case "crm.status.list":
 		return reference("stages:" + fmt.Sprint(filter["ENTITY_ID"]))
 	case "crm.item.fields":
@@ -325,6 +330,26 @@ func (s *Sync) one(ctx context.Context, c bitrix.Cmd, fresh map[int]bool) (raw j
 	}
 	start := min(int(toInt(p["start"])), len(all))
 	raw, err = json.Marshal(all[start:min(start+pageSize, len(all))])
+	return raw, err == nil, err
+}
+
+// findByComm finds people by phone or e-mail among those we copy. Phones match by their digits, as in Bitrix24.
+func (s *Sync) findByComm(ctx context.Context, kind string, values any) (json.RawMessage, bool, error) {
+	vals, ok := texts(values)
+	norm := map[string]string{"PHONE": `regexp_replace(x->>'VALUE', '\D', '', 'g')`, "EMAIL": `lower(x->>'VALUE')`}[kind]
+	if !ok || norm == "" {
+		return nil, false, nil
+	}
+	for i, v := range vals {
+		vals[i] = strings.ToLower(strings.TrimPrefix(v, "+"))
+	}
+	var ids []int64
+	err := s.d.DB.QueryRow(ctx, `select array(select id from app.crm_records where entity_type_id = 3 and deleted_at is null and exists (
+		select 1 from jsonb_path_query(fields, ('$.' || $1::text || '[*]')::jsonpath) x where `+norm+` = any($2)) order by id)`, kind, vals).Scan(&ids)
+	if err != nil {
+		return nil, false, err
+	}
+	raw, err := json.Marshal(map[string]any{"CONTACT": ids})
 	return raw, err == nil, err
 }
 
@@ -376,10 +401,12 @@ func parseList(c bitrix.Cmd, fresh map[int]bool) *listQuery {
 	switch c.Method {
 	case "crm.contact.list":
 		q.et = contact
-		if q.ids = idList(q.filter["@ID"]); len(q.filter) != 1 || q.ids == nil {
-			return nil // a search has to find the people we don't copy too
-		}
-		q.filter = map[string]any{"@id": q.filter["@ID"]}
+		if v, byID := q.filter["@ID"]; byID && len(q.filter) == 1 {
+			if q.ids = idList(v); q.ids == nil {
+				return nil
+			}
+			q.filter = map[string]any{"@id": v}
+		} // else a search by name, which is only for the people we copy
 	case "crm.item.list":
 		q.et = int(toInt(p["entityTypeId"]))
 		if p["useOriginalUfNames"] != "Y" || q.et == contact {
@@ -424,6 +451,9 @@ func parseList(c bitrix.Cmd, fresh map[int]bool) *listQuery {
 // outsideCustomerCenter: the filter can't match a Customer Center deal, which our copy doesn't have.
 func outsideCustomerCenter(filter map[string]any) bool {
 	cc := strconv.Itoa(bitrix.PipelineCustomerCenter)
+	if not, ok := texts(filter["!categoryId"]); ok && slices.Contains(not, cc) {
+		return true
+	}
 	for _, k := range []string{"categoryId", "@categoryId", "stageId", "@stageId"} {
 		vals, ok := texts(filter[k])
 		if ok && len(vals) > 0 && !slices.ContainsFunc(vals, func(v string) bool { return v == cc || strings.HasPrefix(v, "C"+cc+":") }) {
