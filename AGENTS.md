@@ -32,8 +32,16 @@ Rules that follow from it:
 - Every Bitrix record leaving the Go API for the student app goes through `bitrix.Filter` (the allowlist in `backend/internal/bitrix/fields.go`). Add a field there only after checking it in `fields.csv` and its App use in `BITRIX24_FIELDS.md`. The dashboard's routes (`/admin/v1/crm`, `backend/internal/modules/crm`) instead hide fields per person: sensitive groups by team and role, the same rules as `apps/admin/shared/perms.ts` (generated with `npm run export-rules` in `apps/admin`; `rules_test.go` checks Go and TypeScript agree). `Never` fields stay out for everyone.
 - Never move a stage from the student app. Set a field and let staff or a robot move it. (Staff move stages in the dashboard, which checks the Bitrix24 triggers first: `apps/admin/shared/process.ts`.)
 - Test records in the live portal are named `test <your name>`; tell the team their IDs so staff can delete them.
-- The export zip behind these files holds real secrets. Never commit it; the files here have them masked as `***`.
-- When the portal changes, regenerate the folder from a fresh configuration export and update the "Built" date at the top of the dictionary.
+- `docs/bitrix-exports/` is the raw, unzipped configuration export behind these files. It is gitignored because it
+  holds live webhook keys and tokens, so it may be missing on your machine (ask the team for it). Never commit it,
+  and never paste its URLs or keys into code, docs, logs or PRs; the files in `bitrix-architecture` have them masked
+  as `***`. It is portal configuration only: no students, deals or contacts.
+- Start with `bitrix-architecture`. Open the raw export only for what the CSVs leave out, mainly a robot's full
+  condition (operator and value) or text: `BIZPROC_MAIN/*.json` (robots; find the file by its `ID`, which is
+  `template_id` in `automation-robots.csv`, not by its file name) and `BIZPROC_CRM_TRIGGER/*.json` (triggers).
+- When the portal changes, replace `docs/bitrix-exports/` with a fresh export, run
+  `python3 -I docs/bitrix-architecture/tools/refresh_from_export.py docs/bitrix-exports`, and update the "Built" date
+  at the top of the dictionary.
 
 ## Running it
 
