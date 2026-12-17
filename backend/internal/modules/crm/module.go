@@ -6,6 +6,7 @@ package crm
 // the change log) in Postgres. The JSON shapes are the Worker's, so the web app moves over unchanged.
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -22,13 +23,21 @@ type Module struct {
 	lists  *listCache
 	chat   Chat
 	notify Notifier
+	docs   DocumentBoxes
 }
 
-// New builds the module. chat (the app chat, so consultants answer from the student card) and notify (alerts to
-// students when their consultant decides on a university they chose) may be nil: without chat the App tab shows
-// the chat read-only and empty, without notify students aren't told.
-func New(d *deps.Deps, chat Chat, notify Notifier) *Module {
-	return &Module{d: d, chat: chat, notify: notify, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache()}
+// DocumentBoxes builds a student's document box as the app shows it (documents.Module.Box, through an adapter
+// in server.go: documents imports this package for the portal snapshot). The box is passed on as JSON.
+type DocumentBoxes interface {
+	Box(ctx context.Context, studentID string) (any, error)
+}
+
+// New builds the module. chat (the app chat, so consultants answer from the student card), notify (alerts to
+// students when their consultant decides on a university they chose) and docs (the student's document box on
+// the card) may be nil: without chat the App tab shows the chat read-only and empty, without notify students
+// aren't told, without docs the card lists the files only.
+func New(d *deps.Deps, chat Chat, notify Notifier, docs DocumentBoxes) *Module {
+	return &Module{d: d, chat: chat, notify: notify, docs: docs, portal: &portalCache{}, cache: newTTLCache(), lists: newListCache()}
 }
 
 // Routes (signed-in students): the document list on a university's page, and the universities the student

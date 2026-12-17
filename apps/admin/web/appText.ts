@@ -83,6 +83,7 @@ const mn = {
     } as Record<string, string>,
   },
   formTitle: 'Аппын мэдээлэл (3-р алхам)', formNone: 'Сурагч мэдээллийн хэсгээ бөглөж эхлээгүй байна.', formSent: (d: string) => `Зөвлөхөд илгээсэн · ${d}`, formDraft: 'Бөглөж байна, илгээгээгүй', formEmpty: '—',
+  box: { title: 'Бичиг баримт', missing: (n: number) => `${n} дутуу`, allIn: 'Бүгд ирсэн', received: 'Хүлээн авсан', reviewing: 'Шалгах', due: 'Дутуу', optional: 'Шаардлагатай бол', later: 'Дараа нь', other: 'Жагсаалтад байхгүй файл', none: 'Одоогоор жагсаалт алга (3-р алхмаас эхэлнэ).' },
   docsTitle: 'Илгээсэн бичиг баримт', noDocs: 'Сурагч аппаас бичиг баримт илгээгээгүй байна.', openDoc: 'Нээх', docsHint: 'Холбоос 5 минут ажиллана. Нээх бүрт бүртгэгдэнэ.',
   inApp: 'Аппад бүртгэлтэй', chatTitle: 'Аппын чат', noMessages: 'Одоогоор чат алга. Доор бичиж эхлүүлээрэй.', readOnlyChat: 'Та энэ сурагчид бичих эрхгүй.', unreadMsgs: (n: number) => `${n} уншаагүй мессеж`,
   // Desktop alerts for new student messages (useChatAlerts.ts)
@@ -213,6 +214,7 @@ const en: AppDict = {
     },
   },
   formTitle: 'App form (step 3)', formNone: 'The student hasn’t started the form yet.', formSent: (d: string) => `Sent to the consultant · ${d}`, formDraft: 'In progress, not sent yet', formEmpty: '—',
+  box: { title: 'Documents', missing: (n: number) => `${n} missing`, allIn: 'All in', received: 'Received', reviewing: 'To check', due: 'Missing', optional: 'If it applies', later: 'Later', other: 'Files not on the list', none: 'No list yet (it starts at step 3).' },
   docsTitle: 'Documents sent', noDocs: 'The student hasn’t sent any documents from the app.', openDoc: 'Open', docsHint: 'Each link works for 5 minutes. Every opening is logged.',
   inApp: 'Uses the app', chatTitle: 'App chat', noMessages: 'No messages yet. Write below to start.', readOnlyChat: 'You can’t write to this student.', unreadMsgs: (n: number) => `${n} unread message${n === 1 ? '' : 's'}`,
   alerts: {
@@ -284,6 +286,7 @@ const ko: AppDict = {
   chatAttachmentError: '10MB 이하 PDF 또는 이미지를 선택하세요.',
   chatKeyboardHint: 'Enter 전송 · Shift + Enter 줄바꿈',
   formTitle: '앱 정보 (3단계)', formNone: '학생이 아직 정보를 작성하지 않았어요.', formSent: (d: string) => `상담사에게 보냄 · ${d}`, formDraft: '작성 중, 아직 보내지 않음', formEmpty: '—',
+  box: { title: '서류', missing: (n: number) => `${n}개 부족`, allIn: '모두 제출', received: '접수됨', reviewing: '확인 필요', due: '부족', optional: '해당 시', later: '나중에', other: '목록에 없는 파일', none: '아직 목록이 없어요 (3단계부터).' },
   docsTitle: '보낸 서류', noDocs: '학생이 앱에서 보낸 서류가 없어요.', openDoc: '열기', docsHint: '링크는 5분 동안 유효하며, 열 때마다 기록됩니다.',
   newAnnouncement: '알림 보내기', everyone: '전체', cardTab: '앱', notInApp: '앱 미가입', inApp: '앱 사용 중', chatTitle: '앱 채팅',
   reply: '답장 쓰기…', you: '직원', unreadMsgs: (n: number) => `읽지 않은 메시지 ${n}개`,

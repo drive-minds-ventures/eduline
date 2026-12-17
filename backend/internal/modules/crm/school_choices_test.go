@@ -145,12 +145,14 @@ func TestSchoolChoices(t *testing.T) {
 	if r := decode[errOut](t, e.do(t, "POST", path+"/school-choices/"+inha.ID+"/decline", admin, nil), 409); r.Error.Code != "already_approved" {
 		t.Fatalf("decline approved: %+v", r)
 	}
-	var alerts int
-	if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.notifications where account_id = $1 and data->>'route' = '/my-schools'`, sid).Scan(&alerts); err != nil {
+	// Approvals open the document box (the university's documents are on it), the decline the list.
+	var approved, declined int
+	if err := e.Pool.QueryRow(t.Context(), `select count(*) filter (where data->>'route' = '/documents'),
+		count(*) filter (where data->>'route' = '/my-schools') from app.notifications where account_id = $1`, sid).Scan(&approved, &declined); err != nil {
 		t.Fatal(err)
 	}
-	if alerts != 3 {
-		t.Fatalf("alerts: %d", alerts)
+	if approved != 2 || declined != 1 {
+		t.Fatalf("alerts: %d to the box, %d to the list", approved, declined)
 	}
 
 	// Choosing a programme of a university already in the list changes that entry: the declined Yonsei gets a

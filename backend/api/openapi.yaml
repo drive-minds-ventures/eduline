@@ -110,21 +110,26 @@ components:
         groups: { type: array, items: { $ref: '#/components/schemas/DocumentGroup' } }
     DocumentGroup:
       type: object
-      required: [id, title, stage, items]
+      required: [id, title, stage, hint, later, items]
       properties:
-        id: { type: string, description: '<entityTypeId>:<itemId>' }
+        id: { type: string, description: "'<entityTypeId>:<itemId>' (Bitrix24), 'app' / 'app-sponsor' (the app's own list) or 'school:<section>' (the chosen universities' lists)" }
         title: { type: string }
-        stage: { type: string, description: Staff stage name of the item }
+        stage: { type: string, description: "Staff stage name of the item; '' for the app's and the universities' groups" }
+        hint: { type: string, description: "What the group is for or when it is due, e.g. 'D-2 визэнд', 'Тэнцсэний дараа'" }
+        later: { type: boolean, description: "Due after a later step (interview, admission); not counted in outstanding" }
         items: { type: array, items: { $ref: '#/components/schemas/DocumentLine' } }
     DocumentLine:
       type: object
-      required: [id, label, section, received, files]
+      required: [id, label, section, received, files, detail, neededFor, optional]
       properties:
-        id: { type: string, description: '<entityTypeId>:<itemId>:<field code>' }
+        id: { type: string, description: "'<entityTypeId>:<itemId>:<field code>', 'app:<docId>' or 'school:<code>'" }
         label: { type: string }
         section: { type: string }
         received: { type: boolean, description: Staff ticked it in Bitrix24 }
         files: { type: array, items: { $ref: '#/components/schemas/DocumentFile' } }
+        detail: { type: string, description: "The line's explanation and parts, one per line; '' when none" }
+        neededFor: { type: array, items: { type: string }, description: 'The chosen universities that ask for it (school lines); empty otherwise' }
+        optional: { type: boolean, description: Only in some cases; not counted in outstanding }
     DocumentFile:
       type: object
       required: [id, filename, sizeBytes, uploadedAt]
@@ -2760,6 +2765,11 @@ paths:
                 required: [inApp, items]
                 properties:
                   inApp: { type: boolean }
+                  box:
+                    description: "The student's document box as the app shows it (GET /v1/documents): groups, what each line is for, what is missing. null when it couldn't be read (Bitrix24 down)"
+                    oneOf:
+                      - { $ref: '#/components/schemas/DocumentBox' }
+                      - { type: 'null' }
                   items:
                     type: array
                     items:

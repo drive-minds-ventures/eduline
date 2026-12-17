@@ -116,16 +116,26 @@ type bxItem struct {
 
 // Requirement is one checklist line on one item.
 type Requirement struct {
-	ID       string // "<et>:<itemId>:<code>"
+	ID       string // "<et>:<itemId>:<code>", "app:<docId>" or "school:<code>"
 	Label    string
 	Section  string
 	Received bool // ticked by staff in Bitrix24
+	// Detail: the line's explanation (a university list's title can carry one after its first line).
+	Detail string
+	// NeededFor: the chosen universities that ask for it (school lines only).
+	NeededFor []string
+	// Optional: only in some cases ("… тохиолдолд"); not counted as missing.
+	Optional bool
 }
 
 type Group struct {
-	ID    string // "<et>:<itemId>"
+	ID    string // "<et>:<itemId>", "app", "app-sponsor" or "school:<section>"
 	Title string
 	Stage string
+	// Hint: one line on what the group is for or when it is due ("D-2 визэнд", "Тэнцсэний дараа").
+	Hint string
+	// Later: due after a later step (interview, admission); shown, not counted as missing.
+	Later bool
 	Lines []Requirement
 }
 
