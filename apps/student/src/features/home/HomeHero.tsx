@@ -1,3 +1,4 @@
+import type { TrainingMe } from '@eduline/api';
 import { router } from 'expo-router';
 import { Bell, Package } from 'lucide-react-native';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
@@ -7,6 +8,7 @@ import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box'
 import { getHomeCopy, greeting } from '@/features/group';
 import { currentStep, openStep } from '@/features/journey';
 import { useNotifications } from '@/features/notifications/notifications';
+import { deriveTrainingJourney } from '@/features/training/journey';
 import { mascots, palette, radius } from '@/theme';
 import { Avatar, IconButton, Logo, NextStepCard, Tag, Text } from '@/ui';
 
@@ -40,9 +42,18 @@ export function HomeHeader({ user }: { user: User }) {
 }
 
 /** Navy hero: group tag, greeting, mascot and the "next step" card. */
-export function HomeHero({ user }: { user: User }) {
+export function HomeHero({
+  user,
+  trainingMe,
+  trainingPending = false,
+}: {
+  user: User;
+  trainingMe?: TrainingMe | null;
+  trainingPending?: boolean;
+}) {
   const copy = getHomeCopy(user);
   const next = currentStep(user);
+  const academyNext = user.group === 'academy' && trainingMe ? deriveTrainingJourney(trainingMe, user).nextStep : null;
   return (
     <View style={styles.hero}>
       <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" accessibilityIgnoresInvertColors />
@@ -55,7 +66,11 @@ export function HomeHero({ user }: { user: User }) {
           {copy.heroSubtitle}
         </Text>
       </View>
-      {user.journeyStep === 2 ? (
+      {user.group === 'academy' ? (
+        !trainingPending && academyNext ? (
+          <NextStepCard step={academyNext.n} title={academyNext.title} icon={academyNext.icon} onPress={academyNext.onPress} />
+        ) : null
+      ) : user.journeyStep === 2 ? (
         <NextStepCard step={2} title={copy.nextStepTitle} icon={copy.nextStepIcon} onPress={() => router.navigate('/choose')} />
       ) : (
         <NextStepCard step={next.n} title={next.title} icon={next.icon} onPress={() => openStep(user, next.n)} />

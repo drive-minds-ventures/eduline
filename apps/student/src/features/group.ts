@@ -49,7 +49,7 @@ const homeCopy: Record<Group, HomeCopy> = {
   academy: {
     heroTag: 'Сургалтын төв · УБ',
     heroSubtitle: 'Eduline сургалтын төвийн хөтөлбөрүүдийг бэлдлээ.',
-    nextStepTitle: 'Хөтөлбөрөө сонгох',
+    nextStepTitle: 'Түвшин тогтоох шалгалт',
     nextStepIcon: BookOpen,
     quickActions: [
       { label: 'Хөтөлбөр', icon: BookOpen, ...blue, href: '/choose', soonTitle: 'Сургалтын төвийн хөтөлбөрүүд' },

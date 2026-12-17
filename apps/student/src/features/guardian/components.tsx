@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useUniversityDataVersion } from '@/data/universityData';
+import { ApplicationStatusView } from '@/features/application/ApplicationStatusCard';
+import { prettyStage } from '@/features/application/status';
 import { formatDate } from '@/features/contract/contract';
 import { type AttendanceStatusFilter, useTrainingAttendance } from '@/features/training/api';
 import {
@@ -15,6 +17,7 @@ import {
   EnrolledClassCard,
   SessionCard,
 } from '@/features/training/components';
+import { deriveTrainingJourney } from '@/features/training/journey';
 import { hasTrainingRecords, trainingSummaryLine } from '@/features/training/logic';
 import { useReloadOnFocus } from '@/lib/useGet';
 import { groupThemes, mascots, palette, radius, screen } from '@/theme';
@@ -34,7 +37,7 @@ import {
   type TagTone,
 } from '@/ui';
 
-import { relationLabel, useChildTraining } from './api';
+import { relationLabel, useChildStatus, useChildTraining } from './api';
 import { useChildContract, type GuardianContractState } from './contract';
 
 import { childAsUser, childTimeline, isGroup } from './journey';
@@ -84,35 +87,50 @@ export function ChildCard({ child, summary, step, onPress }: { child: GuardianCh
   );
 }
 
-/** Home: the child with one line on active training class/attendance, or app step. */
+/** Home: the child with one line on active training class/attendance, Bitrix24 stage, or app step. */
 export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; tick: number; onPress: () => void }) {
   const isAcademy = child.group === 'academy';
+  const status = useChildStatus(isAcademy ? undefined : child.studentId);
   const training = useChildTraining(child.studentId);
+  useReloadOn(tick, status.reload);
   useReloadOn(tick, training.reload);
   const user = childAsUser(child);
-  const step = user ? `${Math.min(user.journeyStep, 5)}/5 алхам · ${groupThemes[user.group].steps[Math.min(user.journeyStep, 5) - 1]}` : undefined;
+  const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
+  const currentStep = tj ? tj.currentStep : !isAcademy && user ? Math.min(user.journeyStep, 5) : undefined;
+  const step =
+    user && currentStep !== undefined
+      ? `${currentStep}/5 алхам · ${groupThemes[user.group].steps[currentStep - 1]}`
+      : undefined;
 
   let summary: string | undefined;
   if (training.data && (isAcademy || hasTrainingRecords(training.data))) {
     summary = trainingSummaryLine(training.data);
-  } else if (training.loading) {
+  } else if (status.loading || training.loading) {
     summary = 'Ачаалж байна…';
+  } else if (!status.error && status.data?.linked && !status.data.deal.waitingForConsultant) {
+    summary = prettyStage(status.data.deal.stage.name);
   } else {
     summary = step;
   }
 
-  return <ChildCard child={child} summary={summary} step={user ? Math.min(user.journeyStep, 5) : undefined} onPress={onPress} />;
+  return <ChildCard child={child} summary={summary} step={currentStep} onPress={onPress} />;
 }
 
 /** Read-only Korean language training section for a linked child: classes, sessions, progress, and attendance. */
-export function ChildTrainingView({ child, tick }: { child: GuardianChild; tick: number }) {
+export function ChildTrainingView({
+  child,
+  tick,
+  training,
+}: {
+  child: GuardianChild;
+  tick: number;
+  training: ReturnType<typeof useChildTraining>;
+}) {
   const [attFilter, setAttFilter] = useState<AttendanceStatusFilter>('');
-  const training = useChildTraining(child.studentId);
   const showTraining = child.group === 'academy' || hasTrainingRecords(training.data);
   const attPath = showTraining ? `/v1/guardian/children/${encodeURIComponent(child.studentId)}/training/attendance` : null;
   const attendance = useTrainingAttendance(attFilter, attPath);
 
-  useReloadOn(tick, training.reload);
   useReloadOn(tick, attendance.refresh);
 
   if (training.loading && !training.data) {
@@ -141,7 +159,17 @@ export function ChildTrainingView({ child, tick }: { child: GuardianChild; tick:
       <View style={styles.section}>
         <SectionHeader title="Сургалтын ангиуд" />
         {data.enrollments.length > 0 ? (
-          data.enrollments.map((en) => <EnrolledClassCard key={en.classId} item={en} />)
+          data.enrollments.map((en) => (
+            <EnrolledClassCard
+              key={en.classId}
+              item={en}
+              onOpenContract={
+                en.contractStatus === 'pending_guardian'
+                  ? (classId) => router.push({ pathname: '/guardian/contract/[id]', params: { id: child.studentId, classId } })
+                  : undefined
+              }
+            />
+          ))
         ) : (
           <Card variant="dashed">
             <Text variant="caption" color="textMuted">
@@ -228,14 +256,20 @@ export function ChildTrainingView({ child, tick }: { child: GuardianChild; tick:
  */
 export function ChildProgress({ child, tick }: { child: GuardianChild; tick: number }) {
   useUniversityDataVersion(); // the timeline names the chosen programme
+  const isAcademy = child.group === 'academy';
+  const status = useChildStatus(isAcademy ? undefined : child.studentId);
+  const training = useChildTraining(child.studentId);
+  useReloadOn(tick, status.reload);
+  useReloadOn(tick, training.reload);
   const user = childAsUser(child);
-  const done = user ? Math.min(user.journeyStep - 1, 5) : 0;
+  const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
+  const done = tj ? tj.doneCount : !isAcademy && user ? Math.min(user.journeyStep - 1, 5) : null;
 
   return (
     <View style={{ gap: 12 }}>
       <ChildCard child={child} />
 
-      {user && (
+      {user && done !== null && (
         <View style={styles.hero}>
           <ProgressRing value={done} total={5} />
           <View style={{ flex: 1, gap: 4, maxWidth: 160, zIndex: 1 }}>
@@ -252,14 +286,17 @@ export function ChildProgress({ child, tick }: { child: GuardianChild; tick: num
 
       <ChildContractCard child={child} tick={tick} />
 
-      <ChildTrainingView child={child} tick={tick} />
+      <ChildTrainingView child={child} tick={tick} training={training} />
 
-      {user && (
+      {/* shortcut: academy journey is driven by modules/training while Bitrix C3 sync is deferred */}
+      {!isAcademy && <ApplicationStatusView data={status.data} error={!!status.error} loading={status.loading} forGuardian />}
+
+      {user && (!isAcademy || tj) && (
         <View style={{ gap: 10 }}>
           <Text variant="kicker" color="textMuted">
             Алхмууд
           </Text>
-          <JourneyTimeline steps={childTimeline(user)} />
+          <JourneyTimeline steps={tj ? tj.steps : childTimeline(user)} />
         </View>
       )}
     </View>
@@ -285,11 +322,17 @@ function ChildContractCard({ child, tick }: { child: GuardianChild; tick: number
   // Follow-up to PR 68: a child of 18 or over signs alone, so "ready" isn't a request for the parent's signature.
   const childOnly = data.status === 'ready' && !data.guardianRequired;
   const tag = childOnly ? childSignedTag : contractTag[data.status];
-  const open = () => router.push({ pathname: '/guardian/contract/[id]', params: { id: child.studentId } });
+  const open = () =>
+    router.push({
+      pathname: '/guardian/contract/[id]',
+      params: data.classId ? { id: child.studentId, classId: data.classId } : { id: child.studentId },
+    });
   const childSigned = `${childName(child)} ${data.studentSignature ? formatDate(data.studentSignature.signedAt) + '-нд ' : ''}гарын үсэг зурсан.`;
   const body =
     data.status === 'waiting_child'
-      ? 'Зөвлөх гэрээг бэлтгэсний дараа хүүхэд тань эхэлж гарын үсэг зурна. Дараа нь та энд хамт баталгаажуулна.'
+      ? child.group === 'academy'
+        ? 'Хүүхэд тань ангиа сонгоод гэрээнд гарын үсэг зурсны дараа та энд хамт баталгаажуулна.'
+        : 'Зөвлөх гэрээг бэлтгэсний дараа хүүхэд тань эхэлж гарын үсэг зурна. Дараа нь та энд хамт баталгаажуулна.'
       : childOnly
         ? `${childSigned} 18 нас хүрсэн тул таны гарын үсэг шаардлагагүй.`
         : data.status === 'ready'
@@ -364,7 +407,12 @@ export function ActionBanner({ items }: { items: PendingSignature[] }) {
         <Card
           key={p.studentId}
           style={styles.action}
-          onPress={() => router.push({ pathname: '/guardian/contract/[id]', params: { id: p.studentId } })}
+          onPress={() =>
+            router.push({
+              pathname: '/guardian/contract/[id]',
+              params: p.classId ? { id: p.studentId, classId: p.classId } : { id: p.studentId },
+            })
+          }
           accessibilityLabel={`${p.name}-ийн гэрээнд таны гарын үсэг хэрэгтэй`}>
           <IconTile icon={FileSignature} size={44} radius={22} bg={palette.white} fg={palette.amberText} iconSize={22} />
           <View style={{ flex: 1, gap: 2 }}>
