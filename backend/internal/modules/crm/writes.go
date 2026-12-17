@@ -96,7 +96,7 @@ func falsePtr() *bool { f := false; return &f }
 // timelineComment adds a comment to a record's Bitrix24 timeline; a missing comment never blocks the change.
 func (m *Module) timelineComment(ctx context.Context, et int, id int64, text, token string) bool {
 	err := m.d.Bitrix.CallAs(ctx, token, "crm.timeline.comment.add", map[string]any{
-		"fields": map[string]any{"ENTITY_ID": id, "ENTITY_TYPE": timelineType(et), "COMMENT": text}}, nil)
+		"fields": map[string]any{"ENTITY_ID": id, "ENTITY_TYPE": TimelineType(et), "COMMENT": text}}, nil)
 	return err == nil
 }
 

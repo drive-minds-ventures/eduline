@@ -64,7 +64,8 @@ func (m *Module) portalNow(ctx context.Context, force bool) *LivePortal {
 	return v
 }
 
-func stageEntityID(et, cat int) string {
+// StageEntityID is the status list (crm.status.list ENTITY_ID) that holds a pipeline's stages.
+func StageEntityID(et, cat int) string {
 	if et == 2 {
 		if cat == 0 {
 			return "DEAL_STAGE"
@@ -83,7 +84,7 @@ func (m *Module) loadPortal(ctx context.Context) *LivePortal {
 	}
 	cmds := map[string]bitrix.Cmd{}
 	for _, pipe := range p.Pipelines {
-		cmds[fmt.Sprintf("s_%d_%d", pipe.EntityTypeID, pipe.CategoryID)] = bitrix.Cmd{Method: "crm.status.list", Params: map[string]any{"filter": map[string]any{"ENTITY_ID": stageEntityID(pipe.EntityTypeID, pipe.CategoryID)}, "order": map[string]any{"SORT": "ASC"}}}
+		cmds[fmt.Sprintf("s_%d_%d", pipe.EntityTypeID, pipe.CategoryID)] = bitrix.Cmd{Method: "crm.status.list", Params: map[string]any{"filter": map[string]any{"ENTITY_ID": StageEntityID(pipe.EntityTypeID, pipe.CategoryID)}, "order": map[string]any{"SORT": "ASC"}}}
 	}
 	typeSet := map[int]bool{2: true, 3: true}
 	for _, pipe := range p.Pipelines {

@@ -123,6 +123,9 @@ func newAt(now func() time.Time) *Portal {
 	}
 	for _, c := range s.Contacts {
 		shiftDates(c, shift)
+		if c["DATE_MODIFY"] == nil {
+			c["DATE_MODIFY"] = now().UTC().Format(jsISO)
+		}
 		p.contacts[toInt(c["ID"])] = c
 	}
 	for _, c := range s.Comments {
@@ -276,6 +279,10 @@ func match(it record, filter map[string]any) bool {
 			if jsStr(v) == jsStr(want) {
 				return false
 			}
+		case ">":
+			if !(jsStr(v) > jsStr(want)) {
+				return false
+			}
 		case ">=":
 			if !(jsStr(v) >= jsStr(want)) {
 				return false
@@ -369,6 +376,13 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 	case "crm.status.list":
 		return ok(p.statuses(jsStrOrEmpty(asMap(q["filter"])["ENTITY_ID"]))), nil
 	case "crm.item.list":
+		if toInt(q["entityTypeId"]) == 3 { // contacts, as crm.item.list names their fields
+			t := map[int64]record{}
+			for id, c := range p.contacts {
+				t[id] = record{"id": id, "updatedTime": c["DATE_MODIFY"]}
+			}
+			return listOf(t, q), nil
+		}
 		return p.itemList(q), nil
 	case "crm.item.get":
 		it := p.table(int(toInt(q["entityTypeId"])))[toInt(q["id"])]
@@ -452,6 +466,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		for k, v := range asMap(q["fields"]) {
 			c[k] = v
 		}
+		c["DATE_MODIFY"] = p.nowISO()
 		return ok(true), nil
 	case "crm.contact.delete":
 		delete(p.contacts, toInt(q["id"]))
@@ -462,6 +477,13 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		f := asMap(q["fields"])
 		p.comments = append(p.comments, comment{EntityType: jsStr(f["ENTITY_TYPE"]), ID: toInt(f["ENTITY_ID"]), Text: jsStrOrEmpty(f["COMMENT"]), At: p.nowISO()})
 		return ok(len(p.comments)), nil
+	case "crm.timeline.comment.get":
+		i := toInt(q["id"]) - 1
+		if i < 0 || i >= int64(len(p.comments)) {
+			return nil, fmt.Errorf("Not found")
+		}
+		c := p.comments[i]
+		return ok(map[string]any{"ID": jsStr(q["id"]), "ENTITY_ID": c.ID, "ENTITY_TYPE": c.EntityType, "CREATED": c.At, "COMMENT": c.Text}), nil
 	case "crm.timeline.comment.list":
 		f := asMap(q["filter"])
 		out := []map[string]any{}
@@ -537,7 +559,10 @@ func (p *Portal) statuses(entityID string) []map[string]any {
 }
 
 func (p *Portal) itemList(q map[string]any) response {
-	t := p.table(int(toInt(q["entityTypeId"])))
+	return listOf(p.table(int(toInt(q["entityTypeId"]))), q)
+}
+
+func listOf(t map[int64]record, q map[string]any) response {
 	all := []record{}
 	for _, id := range sortedIDs(t) { // Map order in fake.ts is insertion order: ids ascend
 		if it := t[id]; match(it, asMap(q["filter"])) {
@@ -650,7 +675,7 @@ func (p *Portal) list(iblock int) []string {
 
 func (p *Portal) addContact(fields map[string]any) int64 {
 	p.seq++
-	c := record{"ID": strconv.FormatInt(p.seq, 10)}
+	c := record{"ID": strconv.FormatInt(p.seq, 10), "DATE_MODIFY": p.nowISO()}
 	for k, v := range fields {
 		c[k] = v
 	}

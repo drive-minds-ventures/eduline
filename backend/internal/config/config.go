@@ -33,6 +33,9 @@ type Config struct {
 	// BitrixDemo answers every Bitrix24 call from a made-up portal (internal/bitrix/demo) instead of the real one.
 	// Refused in prod: the student app shares this API.
 	BitrixDemo bool
+	// CRMMirror keeps a copy of the CRM (without the Customer Center) in our database (internal/crmsync). Off by default: the copy is every
+	// real student, so a developer's computer with the live webhook shouldn't make one.
+	CRMMirror bool
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -88,6 +91,7 @@ func Load() (Config, error) {
 		BitrixCacheTTL:      getDuration("BITRIX_CACHE_TTL", 60*time.Second),
 		BitrixWriteEnable:   get("BITRIX_WRITE_ENABLED", "false") == "true",
 		BitrixDemo:          get("BITRIX_DEMO", "") == "1",
+		CRMMirror:           get("CRM_MIRROR", "") == "1",
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
