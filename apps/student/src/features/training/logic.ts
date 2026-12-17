@@ -20,7 +20,7 @@ export function mapTrainingErrorCode(code: string): string {
     case 'level_not_eligible':
       return 'Та одоогоор зөвхөн өөрийн зөвшөөрөгдсөн түвшний ангид бүртгүүлэх боломжтой.';
     case 'active_enrollment_exists':
-      return 'Танд идэвхтэй эсвэл хүлээгдэж буй ангийн бүртгэл аль хэдийн байна.';
+      return 'Танд идэвхтэй, хүлээгдэж буй эсвэл түр зогссон ангийн бүртгэл аль хэдийн байна.';
     case 'assessment_already_open':
       return 'Танд хүлээгдэж буй түвшин тогтоох шалгалтын хүсэлт аль хэдийн байна.';
     case 'already_enrolled':
@@ -98,6 +98,14 @@ export function trainingSummaryLine(t: TrainingMe): string {
   const rate = att.total > 0 ? Math.round(((att.present + att.late) / att.total) * 100) : null;
   if (active) {
     return `${active.levelCode ?? active.courseTitle} · ${active.className}${rate !== null ? ` · Ирц ${rate}%` : ''}`;
+  }
+  const pending = t.enrollments.find((e) => e.enrollmentStatus === 'pending');
+  if (pending) {
+    return `${pending.levelCode ?? pending.courseTitle} · ${pending.className} · Бүртгэл хүлээгдэж байна`;
+  }
+  const paused = t.enrollments.find((e) => e.enrollmentStatus === 'paused');
+  if (paused) {
+    return `${paused.levelCode ?? paused.courseTitle} · ${paused.className} · Түр зогссон`;
   }
   if (t.eligibility.source === 'exam_passed' && !t.eligibility.eligibleCourseId) {
     return 'Бүх түвшин амжилттай дууссан';

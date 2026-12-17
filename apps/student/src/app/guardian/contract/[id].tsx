@@ -19,9 +19,9 @@ import { Button, Checkbox, InfoBanner, Screen, ScreenHeader, Text } from '@/ui';
  * copy the child signed and, for a child under 18, co-signs it on /guardian/contract/sign.
  */
 export default function GuardianContractScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, classId } = useLocalSearchParams<{ id: string; classId?: string }>();
   const child = useSession((s) => s.guardian?.children.find((c) => c.studentId === id));
-  const { data, error, loading, refreshing, reload } = useChildContract(id);
+  const { data, error, loading, refreshing, reload } = useChildContract(id, classId);
   const [agreed, setAgreed] = useState(false);
   const [opened, setOpened] = useState(false);
   useReloadOnFocus(reload);
@@ -50,6 +50,7 @@ export default function GuardianContractScreen() {
   }
 
   const { contract, studentSignature, guardianSignature } = data;
+  const resolvedClassId = classId ?? data.classId ?? undefined;
   const canSign = data.status === 'ready' && data.guardianRequired;
 
   return (
@@ -70,7 +71,17 @@ export default function GuardianContractScreen() {
               label={contract?.documentUrl && !opened ? 'Эхлээд гэрээгээ нээж уншина уу' : 'Гарын үсэг зурах'}
               iconLeft={FileSignature}
               disabled={!agreed || (!!contract?.documentUrl && !opened)}
-              onPress={() => router.push({ pathname: '/guardian/contract/sign', params: { id, version: contract?.version ?? '', hash: contract?.hash ?? '' } })}
+              onPress={() =>
+                router.push({
+                  pathname: '/guardian/contract/sign',
+                  params: {
+                    id,
+                    version: contract?.version ?? '',
+                    hash: contract?.hash ?? '',
+                    ...(resolvedClassId ? { classId: resolvedClassId } : {}),
+                  },
+                })
+              }
             />
           </View>
         ) : undefined

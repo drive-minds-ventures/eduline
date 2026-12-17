@@ -81,7 +81,7 @@ export function TrainingDashboardView({
   if (!data) return null;
 
   const hasOpenEnrollment = data.enrollments.some(
-    (en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending',
+    (en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending' || en.enrollmentStatus === 'paused',
   );
   const registerCtaLabel = !data.eligibility.eligibleCourseId
     ? 'Түвшин тогтоох шалгалт ба хөтөлбөр'
@@ -167,6 +167,7 @@ export function TrainingDashboardView({
               key={en.classId}
               item={en}
               cancelling={cancellingId === en.classId}
+              onOpenContract={(classId) => router.push({ pathname: '/contract', params: { classId } })}
               onCancel={(id) => void handleCancelEnrollment(id)}
             />
           ))

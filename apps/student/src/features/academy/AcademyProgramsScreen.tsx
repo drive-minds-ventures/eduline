@@ -37,7 +37,9 @@ export function AcademyProgramsScreen() {
   // and enrolling/cancelling never jumps away while the user is reading the confirmation banner.
   if (selectedTab === null && (data || error)) {
     const hasOpen = Boolean(
-      data?.enrollments.some((en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending'),
+      data?.enrollments.some(
+        (en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending' || en.enrollmentStatus === 'paused',
+      ),
     );
     setSelectedTab(hasOpen ? 'mine' : 'catalog');
   }
