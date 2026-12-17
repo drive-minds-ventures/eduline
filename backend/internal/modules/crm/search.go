@@ -17,7 +17,8 @@ import (
 var nonDigits = regexp.MustCompile(`\D`)
 var onlyDigits = regexp.MustCompile(`^\d+$`)
 
-// GET /admin/v1/crm/search?q=: phone, e-mail or name across everything this persona may read (top 40).
+// GET /admin/v1/crm/search?q=: phone, e-mail or name across everything this persona may read (top 40), without the
+// Customer Center: our copy doesn't have it. Only the Customer Center's own people search there too, in Bitrix24.
 func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if len([]rune(q)) < 2 {
@@ -25,6 +26,11 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	p := personaFrom(ctx)
+	var bx lister = m.copy
+	ccTeam := slices.Contains(p.Teams, "cc")
+	if ccTeam {
+		bx = m.d.Bitrix
+	}
 	digits := nonDigits.ReplaceAllString(q, "")
 	contactCmds := map[string]bitrix.Cmd{}
 	switch {
@@ -36,7 +42,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 		contactCmds["name"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%NAME": q}, "select": []string{"ID"}}}
 		contactCmds["last"] = bitrix.Cmd{Method: "crm.contact.list", Params: map[string]any{"filter": map[string]any{"%LAST_NAME": q}, "select": []string{"ID"}}}
 	}
-	found, err := m.copy.Batch(ctx, contactCmds)
+	found, err := bx.Batch(ctx, contactCmds)
 	if err != nil {
 		return bitrixUnavailable(err)
 	}
@@ -83,16 +89,23 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 	for _, t := range types {
 		// Plus the fields a team's scope filters on, for CanRead below.
 		tsel := append(slices.Clone(sel), whereFields[t]...)
+		filter := func(k string, v any) map[string]any {
+			f := map[string]any{k: v}
+			if t == 2 && !ccTeam {
+				f["!categoryId"] = bitrix.PipelineCustomerCenter
+			}
+			return f
+		}
 		if !onlyDigits.MatchString(q) && !strings.Contains(q, "@") {
-			cmds[fmt.Sprintf("t%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": map[string]any{"%title": q}, "select": tsel, "useOriginalUfNames": "Y"}}
+			cmds[fmt.Sprintf("t%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": filter("%title", q), "select": tsel, "useOriginalUfNames": "Y"}}
 		}
 		if len(contactIDs) > 0 {
-			cmds[fmt.Sprintf("c%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": map[string]any{"@contactId": contactIDs}, "select": tsel, "useOriginalUfNames": "Y"}}
+			cmds[fmt.Sprintf("c%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": t, "filter": filter("@contactId", contactIDs), "select": tsel, "useOriginalUfNames": "Y"}}
 		}
 	}
 	rows := []*Row{}
 	if len(cmds) > 0 {
-		res, err := m.copy.Batch(ctx, cmds)
+		res, err := bx.Batch(ctx, cmds)
 		if err != nil {
 			return bitrixUnavailable(err)
 		}

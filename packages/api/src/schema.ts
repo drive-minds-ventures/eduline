@@ -5566,7 +5566,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Phone, e-mail or name across everything the persona may read (top 40) */
+        /** Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team */
         get: {
             parameters: {
                 query: {

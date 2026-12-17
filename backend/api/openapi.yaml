@@ -3062,7 +3062,7 @@ paths:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
   /admin/v1/crm/search:
     get:
-      summary: Phone, e-mail or name across everything the persona may read (top 40)
+      summary: Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team
       tags: [admin, crm]
       parameters: [{ name: q, in: query, required: true, schema: { type: string, minLength: 2 } }]
       responses:

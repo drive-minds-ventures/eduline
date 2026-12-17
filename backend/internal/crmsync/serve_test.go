@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -158,7 +159,26 @@ func TestPagesFromTheCopyAreTheSame(t *testing.T) {
 	}
 	same("admin", "/cheer", admin, false)
 	same("admin", "/flow/kr/followups", admin, false)
-	same("admin", "/search?q=bat", admin, false)
+	// Search, in each way people type: a name, an e-mail, and a phone with and without its country code.
+	found := 0
+	for _, q := range get[[]string](t, p.env, `select array(select v from (
+		select fields->>'NAME' || '|' || (fields->'PHONE'->0->>'VALUE') || '|' || coalesce(fields->'EMAIL'->0->>'VALUE', '') as v
+		from app.crm_records where entity_type_id = 3 and deleted_at is null and fields->'PHONE'->0->>'VALUE' <> '' order by md5(id::text) limit 8) x)`) {
+		f := strings.Split(q, "|")
+		for _, text := range append(f[1:], strings.TrimPrefix(strings.ReplaceAll(f[1], " ", ""), "+976")) {
+			if text != "" {
+				found += strings.Count(same("admin", "/search?q="+url.QueryEscape(text), admin, true), `"key"`)
+			}
+		}
+		body := p.Do(t, "GET", "/admin/v1/crm/search?q="+url.QueryEscape(f[0]), admin, nil).Body.String()
+		if !strings.Contains(body, f[0]) || p.portal.requests() != 0 {
+			t.Errorf("searching the name %q found nobody or asked Bitrix24: %.200s", f[0], body)
+		}
+	}
+	if found == 0 {
+		t.Error("no search found anyone")
+	}
+	same("cc", "/search?q=bat", p.staff(t, "staff", 1, "cc"), false)
 	for et, n := range map[int]int{2: 12, 1038: 3, 1042: 3, 1046: 3, 1050: 6, 1062: 2} {
 		ids := get[[]int64](t, p.env, `select array(select id from app.crm_records where entity_type_id = $1 and deleted_at is null order by md5(id::text) limit $2)`, et, n)
 		for _, id := range ids {

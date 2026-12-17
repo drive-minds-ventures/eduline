@@ -89,11 +89,11 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 `internal/crmsync` keeps a copy of Bitrix24's deals, contacts and smart-process items in `app.crm_records` (with each
 record's newest 50 comments), and its stages, fields, staff and lists in `app.crm_reference`. It only reads Bitrix24.
 
-**The dashboard reads the copy** (`crmsync/serve.go`): lists, My Work, the student card, cheer, follow-ups, stages,
-fields, staff and list options. Handlers still ask in Bitrix24's terms (`m.copy.Batch`, `CallFull`…); `Sync` answers
+**The dashboard reads the copy** (`crmsync/serve.go`): lists, My Work, the student card, search, cheer, follow-ups,
+stages, fields, staff and list options. Handlers still ask in Bitrix24's terms (`m.copy.Batch`, `CallFull`…); `Sync` answers
 what the copy can answer and passes the rest on to Bitrix24:
 
-- Customer Center deals, people who only called or wrote (so search too), invoices (type 31), tasks and chats;
+- Customer Center deals, people who only called or wrote, invoices (type 31), tasks and chats;
 - everything, while the first import runs or when the last check is over an hour old;
 - any filter or order it doesn't know. `serve_test.go` compares every page with the same page read from Bitrix24.
 
@@ -105,7 +105,8 @@ student app still read Bitrix24. Next: saves go to our database first and to Bit
 
 **Left out: every Customer Center deal (pipeline 1: calls and chats, 13,917 of the 17,414 deals on 17 Dec 2026), and
 contacts no copied deal or item points to.** A deal that moves from there to another pipeline is copied then, with its
-contact. So the Customer Center's screens, and a search that must find every caller, have to keep asking Bitrix24.
+contact. So the Customer Center's screens keep asking Bitrix24. Search finds only people we copy, except for the Customer
+Center's own team, whose search asks Bitrix24.
 
 On with `CRM_MIRROR=1`. What keeps it current, each catching what the one before can miss:
 
