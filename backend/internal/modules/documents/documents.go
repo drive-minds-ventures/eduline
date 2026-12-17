@@ -57,77 +57,96 @@ func (m *Module) AdminRoutes(chi.Router) {}
 
 /* ───────────── list ───────────── */
 
-type fileOut struct {
+type BoxFile struct {
 	ID         string     `json:"id"`
 	Filename   string     `json:"filename"`
 	SizeBytes  *int64     `json:"sizeBytes"`
 	UploadedAt *time.Time `json:"uploadedAt"`
 }
 
-type lineOut struct {
-	ID       string    `json:"id"`
-	Label    string    `json:"label"`
-	Section  string    `json:"section"`
-	Received bool      `json:"received"`
-	Files    []fileOut `json:"files"`
+type BoxLine struct {
+	ID        string    `json:"id"`
+	Label     string    `json:"label"`
+	Section   string    `json:"section"`
+	Received  bool      `json:"received"`
+	Files     []BoxFile `json:"files"`
+	Detail    string    `json:"detail"`
+	NeededFor []string  `json:"neededFor"`
+	Optional  bool      `json:"optional"`
 }
 
-type groupOut struct {
+type BoxGroup struct {
 	ID    string    `json:"id"`
 	Title string    `json:"title"`
 	Stage string    `json:"stage"`
-	Items []lineOut `json:"items"`
+	Hint  string    `json:"hint"`
+	Later bool      `json:"later"`
+	Items []BoxLine `json:"items"`
 }
 
-type listOut struct {
+type Box struct {
 	Linked bool       `json:"linked"`
-	Groups []groupOut `json:"groups"`
-	// Lines with neither a staff tick nor an uploaded file: the badge on the box icon.
+	Groups []BoxGroup `json:"groups"`
+	// Lines with neither a staff tick nor an uploaded file, leaving out optional lines and later groups: the badge
+	// on the box icon.
 	Outstanding int `json:"outstanding"`
 }
 
 func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
-	p := auth.MustFrom(r.Context())
-	files, err := m.files(r.Context(), p.AccountID)
+	out, err := m.Box(r.Context(), auth.MustFrom(r.Context()).AccountID)
 	if err != nil {
 		return err
 	}
-	groups, linked, err := m.checklist(r.Context(), p.AccountID, files)
+	return httpx.OK(w, out)
+}
+
+// Box is a student's document box as the app shows it: GET /v1/documents, and the dashboard's student card
+// (crm/app.go), so staff see the same groups, lines and files as the student.
+func (m *Module) Box(ctx context.Context, studentID string) (Box, error) {
+	files, err := m.files(ctx, studentID)
 	if err != nil {
-		return err
+		return Box{}, err
 	}
-	out := listOut{Linked: linked, Groups: []groupOut{}}
+	groups, linked, err := m.checklist(ctx, studentID, files)
+	if err != nil {
+		return Box{}, err
+	}
+	out := Box{Linked: linked, Groups: []BoxGroup{}}
 	for _, g := range groups {
-		og := groupOut{ID: g.ID, Title: g.Title, Stage: g.Stage, Items: []lineOut{}}
+		og := BoxGroup{ID: g.ID, Title: g.Title, Stage: g.Stage, Hint: g.Hint, Later: g.Later, Items: []BoxLine{}}
 		for _, l := range g.Lines {
-			ol := lineOut{ID: l.ID, Label: l.Label, Section: l.Section, Received: l.Received, Files: files[l.ID]}
+			ol := BoxLine{ID: l.ID, Label: l.Label, Section: l.Section, Received: l.Received, Files: files[l.ID],
+				Detail: l.Detail, NeededFor: l.NeededFor, Optional: l.Optional}
 			if ol.Files == nil {
-				ol.Files = []fileOut{}
+				ol.Files = []BoxFile{}
 			}
-			if !ol.Received && len(ol.Files) == 0 {
+			if ol.NeededFor == nil {
+				ol.NeededFor = []string{}
+			}
+			if !ol.Received && len(ol.Files) == 0 && !l.Optional && !g.Later {
 				out.Outstanding++
 			}
 			og.Items = append(og.Items, ol)
 		}
 		out.Groups = append(out.Groups, og)
 	}
-	return httpx.OK(w, out)
+	return out, nil
 }
 
 // checklist is the student's list: the Bitrix24 checklist of their open items, or the app's own step 3/4
 // list while Bitrix24 has none yet (applist.go). When the Bitrix24 list has taken over, app lines the student
 // already sent files for stay visible (files: line id → uploads; nil hides them).
 // linked=false: no deal yet (or Bitrix24 isn't set up here).
-func (m *Module) checklist(ctx context.Context, studentID string, files map[string][]fileOut) ([]Group, bool, error) {
-	var group, applyFrom *string
+func (m *Module) checklist(ctx context.Context, studentID string, files map[string][]BoxFile) ([]Group, bool, error) {
+	var group, applyFrom, degree *string
 	var dealID, contactID *int64
 	var onStep3 bool
-	err := m.d.DB.QueryRow(ctx, `select group_id, apply_from, bitrix_deal_id, bitrix_contact_id,
+	err := m.d.DB.QueryRow(ctx, `select group_id, apply_from, degree, bitrix_deal_id, bitrix_contact_id,
 		  coalesce(demo_journey_step >= 3, false)
 		  or exists (select 1 from app.student_forms f where f.student_id = s.account_id)
 		  or exists (select 1 from app.student_school_choices c where c.student_id = s.account_id)
 		from app.students s where account_id = $1`, studentID).
-		Scan(&group, &applyFrom, &dealID, &contactID, &onStep3)
+		Scan(&group, &applyFrom, &degree, &dealID, &contactID, &onStep3)
 	if err != nil && !db.IsNoRows(err) {
 		return nil, false, err
 	}
@@ -141,45 +160,43 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 		}
 		groups = loadIndex().checklist(items)
 	}
-	// The app's own list belongs to step 3 ("Мэдээлэл ба бичиг баримт"): before the student has chosen a school
-	// or opened the form, it would ask for visa papers out of nowhere. Files already sent still show.
-	app := appChecklist(deref(group), deref(applyFrom))
-	if app != nil && !onStep3 {
-		app = sentOnly(app, files)
+	// Before Bitrix24 has a checklist (until the contract), the box is the app's own list (the student's papers
+	// and the sponsor's) and what the chosen universities ask for (schools.go). It belongs to step 3 ("Мэдээлэл
+	// ба бичиг баримт"): before the student has chosen a school or opened the form it would ask for visa papers
+	// out of nowhere, so only files already sent show. Once Bitrix24's lists take over, lines with files stay
+	// visible under "Өмнө илгээсэн".
+	early := appChecklist(deref(group), deref(applyFrom))
+	if deref(group) == "higher" {
+		schools, err := m.schoolGroups(ctx, studentID, deref(applyFrom), deref(degree))
+		if err != nil {
+			return nil, linked, err
+		}
+		early = append(early, schools...)
 	}
-	switch {
-	case app == nil:
-	case len(groups) == 0:
-		groups = append(groups, *app)
-	default:
-		kept := app.Lines[:0]
-		for _, l := range app.Lines {
-			if len(files[l.ID]) > 0 {
-				kept = append(kept, l)
+	if !onStep3 || len(groups) > 0 {
+		if sent := sentLines(early, files); len(sent) > 0 {
+			title := "Өмнө илгээсэн"
+			if len(groups) == 0 {
+				title = "Илгээсэн бичиг баримт"
 			}
+			groups = append(groups, Group{ID: appGroupID, Title: title, Lines: sent})
 		}
-		if len(kept) > 0 {
-			app.Lines, app.Title = kept, "Өмнө илгээсэн"
-			groups = append(groups, *app)
-		}
+		return groups, linked, nil
 	}
-	return groups, linked, nil
+	return append(groups, early...), linked, nil
 }
 
-// sentOnly keeps the lines the student already sent files for; nil when there are none.
-func sentOnly(g *Group, files map[string][]fileOut) *Group {
-	kept := []Requirement{}
-	for _, l := range g.Lines {
-		if len(files[l.ID]) > 0 {
-			kept = append(kept, l)
+// sentLines: the lines of gs the student already sent files for.
+func sentLines(gs []Group, files map[string][]BoxFile) []Requirement {
+	var out []Requirement
+	for _, g := range gs {
+		for _, l := range g.Lines {
+			if len(files[l.ID]) > 0 {
+				out = append(out, l)
+			}
 		}
 	}
-	if len(kept) == 0 {
-		return nil
-	}
-	out := *g
-	out.Lines = kept
-	return &out
+	return out
 }
 
 func deref(s *string) string {
@@ -218,15 +235,15 @@ func (m *Module) bitrixItems(ctx context.Context, contactID int64) ([]bxItem, er
 	return out, nil
 }
 
-func (m *Module) files(ctx context.Context, studentID string) (map[string][]fileOut, error) {
+func (m *Module) files(ctx context.Context, studentID string) (map[string][]BoxFile, error) {
 	rows, err := m.d.DB.Query(ctx, `select id, requirement, filename, size_bytes, uploaded_at from app.student_documents
 		where student_id = $1 and status = 'uploaded' and deleted_at is null order by uploaded_at`, studentID)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]fileOut{}
+	out := map[string][]BoxFile{}
 	for rows.Next() {
-		var f fileOut
+		var f BoxFile
 		var req string
 		if err := rows.Scan(&f.ID, &req, &f.Filename, &f.SizeBytes, &f.UploadedAt); err != nil {
 			return nil, err

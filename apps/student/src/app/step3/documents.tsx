@@ -127,9 +127,12 @@ export default function DocumentsScreen() {
         </>
       )}
 
-      {choicePages.map((pageId) => (
-        <ChosenSchoolDocuments key={pageId} pageId={pageId} />
-      ))}
+      {/* The live box already lists what the chosen universities ask for (one line per document, with the
+          universities that need it); demo profiles have no box, so they keep each university's list for reference. */}
+      {!live &&
+        choicePages.map((pageId) => (
+          <ChosenSchoolDocuments key={pageId} pageId={pageId} />
+        ))}
 
       <View style={styles.note}>
         <Icon icon={Lock} size={18} color="textMuted" />

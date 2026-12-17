@@ -6,6 +6,7 @@ package crm
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"slices"
 	"time"
@@ -207,7 +208,16 @@ func (m *Module) documents(w http.ResponseWriter, r *http.Request) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"inApp": true, "items": items})
+	// The box as the student sees it (groups, what each line is for, what is missing). Without it (Bitrix24 down,
+	// say) the card still lists the files.
+	var box any
+	if m.docs != nil {
+		if box, err = m.docs.Box(ctx, s.ID); err != nil {
+			slog.WarnContext(ctx, "crm: student document box", "student", s.ID, "err", err)
+			box = nil
+		}
+	}
+	return httpx.OK(w, map[string]any{"inApp": true, "items": items, "box": box})
 }
 
 // GET /admin/v1/crm/record/{et}/{id}/form → {inApp, form}: the step 3 form the student filled in the app

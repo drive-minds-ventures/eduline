@@ -9,6 +9,7 @@
 package server
 
 import (
+	"context"
 	_ "embed"
 	"log/slog"
 	"net/http"
@@ -64,7 +65,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
 	chatMod := chat.New(d, notif)
-	crmMod := crm.New(d, chatMod, notif)
+	docs := documents.New(d)
+	crmMod := crm.New(d, chatMod, notif, documentBoxes{docs})
 	fin := finance.New(d, crmMod)
 	contractsMod := contracts.New(d)
 	guard := guardians.New(d, jour)
@@ -80,7 +82,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		notif,
 		chatMod,
 		training.New(d, guard),
-		documents.New(d),
+		docs,
 		forms.New(d),
 		contractsMod,
 		staff.New(d),
@@ -184,3 +186,10 @@ func securityHeaders(next http.Handler) http.Handler {
 const docsHTML = `<!doctype html><html><head><meta charset="utf-8"><title>Eduline API</title></head>
 <body><script id="api-reference" data-url="/openapi.yaml"></script>
 <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script></body></html>`
+
+// documentBoxes gives the dashboard (crm) the student's document box; documents imports crm, so crm can't name it.
+type documentBoxes struct{ m *documents.Module }
+
+func (b documentBoxes) Box(ctx context.Context, studentID string) (any, error) {
+	return b.m.Box(ctx, studentID)
+}

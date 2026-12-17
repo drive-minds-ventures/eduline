@@ -75,6 +75,16 @@ func TestAppTabAndDocuments(t *testing.T) {
 	if !d.InApp || len(d.Items) != 1 || d.Items[0].Label != "Паспорт" || d.Items[0].ID != docID {
 		t.Fatalf("documents: %+v", d)
 	}
+	// With the files, the box as the student sees it, so staff see what is missing and what each line is for.
+	withBox := decode[struct {
+		Box *struct {
+			Groups      []map[string]any `json:"groups"`
+			Outstanding *int             `json:"outstanding"`
+		} `json:"box"`
+	}](t, e.do(t, "GET", docs, cons, nil), 200)
+	if withBox.Box == nil || withBox.Box.Groups == nil || withBox.Box.Outstanding == nil {
+		t.Fatalf("documents: no box: %+v", withBox)
+	}
 	// The test API has no S3: the link can't be made, but only after every check passed.
 	if r := decode[errOut](t, e.do(t, "GET", docs+"/"+docID+"/file", cons, nil), 503); r.Error.Code != "storage_unavailable" {
 		t.Fatalf("file: %+v", r)
