@@ -82,6 +82,7 @@ const mn = {
       writes_off: 'Энэ сервер Bitrix24-т бичихгүй тохиргоотой.',
     } as Record<string, string>,
   },
+  formTitle: 'Аппын мэдээлэл (3-р алхам)', formNone: 'Сурагч мэдээллийн хэсгээ бөглөж эхлээгүй байна.', formSent: (d: string) => `Зөвлөхөд илгээсэн · ${d}`, formDraft: 'Бөглөж байна, илгээгээгүй', formEmpty: '—',
   docsTitle: 'Илгээсэн бичиг баримт', noDocs: 'Сурагч аппаас бичиг баримт илгээгээгүй байна.', openDoc: 'Нээх', docsHint: 'Холбоос 5 минут ажиллана. Нээх бүрт бүртгэгдэнэ.',
   inApp: 'Аппад бүртгэлтэй', chatTitle: 'Аппын чат', noMessages: 'Одоогоор чат алга. Доор бичиж эхлүүлээрэй.', readOnlyChat: 'Та энэ сурагчид бичих эрхгүй.', unreadMsgs: (n: number) => `${n} уншаагүй мессеж`,
   // Desktop alerts for new student messages (useChatAlerts.ts)
@@ -211,6 +212,7 @@ const en: AppDict = {
       writes_off: 'This server doesn’t write to Bitrix24.',
     },
   },
+  formTitle: 'App form (step 3)', formNone: 'The student hasn’t started the form yet.', formSent: (d: string) => `Sent to the consultant · ${d}`, formDraft: 'In progress, not sent yet', formEmpty: '—',
   docsTitle: 'Documents sent', noDocs: 'The student hasn’t sent any documents from the app.', openDoc: 'Open', docsHint: 'Each link works for 5 minutes. Every opening is logged.',
   inApp: 'Uses the app', chatTitle: 'App chat', noMessages: 'No messages yet. Write below to start.', readOnlyChat: 'You can’t write to this student.', unreadMsgs: (n: number) => `${n} unread message${n === 1 ? '' : 's'}`,
   alerts: {
@@ -281,6 +283,7 @@ const ko: AppDict = {
   chatRemoveFile: '첨부 삭제',
   chatAttachmentError: '10MB 이하 PDF 또는 이미지를 선택하세요.',
   chatKeyboardHint: 'Enter 전송 · Shift + Enter 줄바꿈',
+  formTitle: '앱 정보 (3단계)', formNone: '학생이 아직 정보를 작성하지 않았어요.', formSent: (d: string) => `상담사에게 보냄 · ${d}`, formDraft: '작성 중, 아직 보내지 않음', formEmpty: '—',
   docsTitle: '보낸 서류', noDocs: '학생이 앱에서 보낸 서류가 없어요.', openDoc: '열기', docsHint: '링크는 5분 동안 유효하며, 열 때마다 기록됩니다.',
   newAnnouncement: '알림 보내기', everyone: '전체', cardTab: '앱', notInApp: '앱 미가입', inApp: '앱 사용 중', chatTitle: '앱 채팅',
   reply: '답장 쓰기…', you: '직원', unreadMsgs: (n: number) => `읽지 않은 메시지 ${n}개`,

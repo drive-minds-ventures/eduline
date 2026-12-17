@@ -121,8 +121,13 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 func (m *Module) checklist(ctx context.Context, studentID string, files map[string][]fileOut) ([]Group, bool, error) {
 	var group, applyFrom *string
 	var dealID, contactID *int64
-	err := m.d.DB.QueryRow(ctx, `select group_id, apply_from, bitrix_deal_id, bitrix_contact_id from app.students where account_id = $1`, studentID).
-		Scan(&group, &applyFrom, &dealID, &contactID)
+	var onStep3 bool
+	err := m.d.DB.QueryRow(ctx, `select group_id, apply_from, bitrix_deal_id, bitrix_contact_id,
+		  coalesce(demo_journey_step >= 3, false)
+		  or exists (select 1 from app.student_forms f where f.student_id = s.account_id)
+		  or exists (select 1 from app.student_school_choices c where c.student_id = s.account_id)
+		from app.students s where account_id = $1`, studentID).
+		Scan(&group, &applyFrom, &dealID, &contactID, &onStep3)
 	if err != nil && !db.IsNoRows(err) {
 		return nil, false, err
 	}
@@ -136,7 +141,12 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 		}
 		groups = loadIndex().checklist(items)
 	}
+	// The app's own list belongs to step 3 ("Мэдээлэл ба бичиг баримт"): before the student has chosen a school
+	// or opened the form, it would ask for visa papers out of nowhere. Files already sent still show.
 	app := appChecklist(deref(group), deref(applyFrom))
+	if app != nil && !onStep3 {
+		app = sentOnly(app, files)
+	}
 	switch {
 	case app == nil:
 	case len(groups) == 0:
@@ -154,6 +164,22 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 		}
 	}
 	return groups, linked, nil
+}
+
+// sentOnly keeps the lines the student already sent files for; nil when there are none.
+func sentOnly(g *Group, files map[string][]fileOut) *Group {
+	kept := []Requirement{}
+	for _, l := range g.Lines {
+		if len(files[l.ID]) > 0 {
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	out := *g
+	out.Lines = kept
+	return &out
 }
 
 func deref(s *string) string {

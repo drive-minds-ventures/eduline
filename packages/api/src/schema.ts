@@ -768,6 +768,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The student's step 3 form as saved (started false before the first save) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Form */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentForm"];
+                    };
+                };
+            };
+        };
+        /**
+         * Save the step 3 form; the first save starts step 3 (and opens the document box)
+         * @description Replaces the answers, the questions as shown and the finished sections. submit "info" marks the form sent to the consultant (step 3 done), "visa" higher-ed's step 4 part; sending again keeps the first time.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        answers: components["schemas"]["StudentForm"]["answers"];
+                        sections: components["schemas"]["StudentFormSection"][];
+                        done: number[];
+                        /** @enum {string} */
+                        submit?: "info" | "visa";
+                    };
+                };
+            };
+            responses: {
+                /** @description The saved form */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentForm"];
+                    };
+                };
+                /** @description bad_request: an answer that isn't a string or list of strings, or too long */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no_profile: sign-up not finished */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/bitrix-link": {
         parameters: {
             query?: never;
@@ -4450,6 +4533,55 @@ export interface paths {
                                 /** Format: date-time */
                                 uploadedAt: string | null;
                             }[];
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The step 3 form the record's student filled in the app, with each answer's question. inApp false: no app account is linked */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Form */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            inApp: boolean;
+                            form: components["schemas"]["StudentForm"] | null;
                         };
                     };
                 };
@@ -12523,6 +12655,47 @@ export interface components {
             isMinor: boolean;
             /** @description Test accounts from seed-demo start at this journey step; null for real students */
             demoJourneyStep?: number | null;
+            /**
+             * Format: date-time
+             * @description When the student opened the step 3 form (GET /v1/me/form): they are on step 3
+             */
+            formStartedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description When they sent it to the consultant: step 3 is done
+             */
+            formSubmittedAt?: string | null;
+        };
+        StudentFormSection: {
+            title: string;
+            fields: {
+                key: string;
+                label: string;
+            }[];
+        };
+        /** @description The step 3 form ("Мэдээлэл"). The questions are the app's; sections is how the app showed them, so staff see each answer with its label. */
+        StudentForm: {
+            /** @description false until the first save */
+            started: boolean;
+            /** @description question key → a string (text, one chip) or a list of strings (several chips) */
+            answers: {
+                [key: string]: string | string[];
+            };
+            sections: components["schemas"]["StudentFormSection"][];
+            /** @description the sections the student finished */
+            done: number[];
+            /**
+             * Format: date-time
+             * @description sent to the consultant (step 3 done)
+             */
+            submittedAt: string | null;
+            /**
+             * Format: date-time
+             * @description higher-ed's step 4 part (sponsor, visa documents) sent
+             */
+            visaSubmittedAt: string | null;
+            /** Format: date-time */
+            updatedAt: string | null;
         };
         ApplicationStatus: {
             /** @constant */

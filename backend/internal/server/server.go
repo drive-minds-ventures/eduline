@@ -31,6 +31,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/devtools"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/documents"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/finance"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/forms"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/groups"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/guardians"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/journey"
@@ -84,6 +85,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		chatMod,
 		training.New(d, guard),
 		documents.New(d),
+		forms.New(d),
 		contractsMod,
 		staff.New(d),
 		crmMod, // the staff dashboard's Bitrix24 side, under /admin/v1/crm

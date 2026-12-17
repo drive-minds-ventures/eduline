@@ -83,9 +83,35 @@ func TestAppTabAndDocuments(t *testing.T) {
 		t.Fatalf("unknown file: %d", r.Code)
 	}
 
-	// Another consultant's student: no card, no documents.
+	// The step 3 form: none yet, then what the student saved, with each question's label.
+	form := fmt.Sprintf("/admin/v1/crm/record/2/%d/form", deal.ID)
+	type formResp struct {
+		InApp bool `json:"inApp"`
+		Form  struct {
+			Started  bool           `json:"started"`
+			Answers  map[string]any `json:"answers"`
+			Sections []struct {
+				Title  string `json:"title"`
+				Fields []struct {
+					Key, Label string
+				} `json:"fields"`
+			} `json:"sections"`
+		} `json:"form"`
+	}
+	if f := decode[formResp](t, e.do(t, "GET", form, cons, nil), 200); !f.InApp || f.Form.Started {
+		t.Fatalf("form before the student opened it: %+v", f)
+	}
+	e.Exec(t, `insert into app.student_forms (student_id, answers, sections, done) values ($1, '{"gpa":"3.4"}',
+		'[{"title":"Боловсрол","fields":[{"key":"gpa","label":"Голч дүн"}]}]', '{1}')`, sid)
+	if f := decode[formResp](t, e.do(t, "GET", form, cons, nil), 200); !f.Form.Started || f.Form.Answers["gpa"] != "3.4" ||
+		len(f.Form.Sections) != 1 || f.Form.Sections[0].Fields[0].Label != "Голч дүн" {
+		t.Fatalf("form: %+v", f)
+	}
+
+	// Another consultant's student: no card, no documents, no form.
 	for _, p := range []string{
 		fmt.Sprintf("/admin/v1/crm/app/record/2/%d", other.ID),
+		fmt.Sprintf("/admin/v1/crm/record/2/%d/form", other.ID),
 		fmt.Sprintf("/admin/v1/crm/record/2/%d/documents", other.ID),
 		fmt.Sprintf("/admin/v1/crm/record/2/%d/documents/%s/file", other.ID, docID),
 	} {

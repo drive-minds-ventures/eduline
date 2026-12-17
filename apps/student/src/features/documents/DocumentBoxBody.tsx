@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { prettyStage } from '@/features/application/status';
+import { useSession } from '@/state/session';
 import { palette, radius } from '@/theme';
 import { Button, Card, Icon, ProgressBar, Tag, Text } from '@/ui';
 
@@ -20,13 +21,23 @@ export function DocumentBoxBody() {
   const loading = useDocumentBox((s) => s.loading);
   const lines = data?.groups.flatMap((g) => g.items) ?? [];
   const done = lines.filter((l) => l.received || l.files.length > 0).length;
+  // The list opens with step 3 ("Мэдээлэл ба бичиг баримт"); before that the box says so instead of asking for
+  // visa papers out of nowhere. The server applies the same rule (documents.go).
+  const early = (useSession((s) => s.user)?.journeyStep ?? 3) < 3;
 
   return (
     <>
       {!data && loading && <ActivityIndicator color={palette.navy} style={{ marginTop: 40 }} />}
       {!data && error && <Empty title="Жагсаалт одоохондоо гарсангүй" body="Интернэт холболтоо шалгаад доош татаж шинэчилнэ үү." />}
 
-      {data && lines.length === 0 && (
+      {data && lines.length === 0 && early && (
+        <Empty
+          title="3-р алхамд нээгдэнэ"
+          body="Сургуулиа сонгоод мэдээллээ бөглөж эхэлмэгц бүрдүүлэх бичиг баримтын жагсаалт энд гарна."
+          next
+        />
+      )}
+      {data && lines.length === 0 && !early && (
         <Empty
           title="Одоогоор бүрдүүлэх материал алга"
           body={
@@ -76,7 +87,7 @@ export function DocumentBoxBody() {
   );
 }
 
-function Empty({ title, body, action }: { title: string; body: string; action?: boolean }) {
+function Empty({ title, body, action, next }: { title: string; body: string; action?: boolean; next?: boolean }) {
   return (
     <Card style={{ gap: 12, alignItems: 'center', paddingVertical: 28 }}>
       <View style={[styles.docIcon, { backgroundColor: palette.blueSoft, width: 56, height: 56 }]}>
@@ -91,6 +102,7 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
       {action && (
         <Button label="Зөвлөхтэй холбогдох" iconLeft={MessageSquare} variant="secondary" onPress={() => router.navigate('/chat')} />
       )}
+      {next && <Button label="Миний аялал" variant="secondary" onPress={() => router.navigate('/journey')} />}
     </Card>
   );
 }

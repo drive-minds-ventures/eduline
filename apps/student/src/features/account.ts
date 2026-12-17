@@ -40,8 +40,9 @@ export function doneDates(step: number, first: string) {
 }
 
 function toUser(p: Profile & { group: Group }): User {
-  // Test accounts from seed-demo start at a given step (Profile.demoJourneyStep); everyone else at step 2.
-  const step = p.demoJourneyStep ?? 2;
+  // Test accounts from seed-demo start at a given step (Profile.demoJourneyStep). Everyone else: step 2, or 3 once
+  // they've opened the step 3 form, or 4 once they've sent it (saved on the server, modules/forms).
+  const step = p.demoJourneyStep ?? (p.formSubmittedAt ? 4 : p.formStartedAt ? 3 : 2);
   return {
     id: p.id,
     diagnosticsEligible: !!p.birthDate && !p.isMinor,
@@ -56,7 +57,8 @@ function toUser(p: Profile & { group: Group }): User {
     // Step 1 (registration) is done once the group is chosen. Later steps come from Bitrix24 (Module 5).
     journeyStep: step,
     stepDates: doneDates(step, monthDay(p.createdAt)),
-    choice: step >= 3 ? demoChoice(p.group) : undefined,
+    // Only test accounts: a real student's own choice isn't saved yet, and another school must not stand in for it.
+    choice: (p.demoJourneyStep ?? 0) >= 3 ? demoChoice(p.group) : undefined,
     unreadMessages: 0,
     unreadNotifications: false,
     account: {

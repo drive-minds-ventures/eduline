@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Check } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
@@ -36,6 +36,8 @@ export default function Step3FormScreen() {
   const store = useStep3();
   const { started, start, openSection, complete } = store;
   useDocumentBoxOnFocus(user); // the upload tiles show what the document box has
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
 
   const shown = user ? partSections(user, part) : [];
   const doneNow = started ? store.done : user ? initialDone(user) : [];
@@ -71,8 +73,13 @@ export default function Step3FormScreen() {
   };
 
   const toDocuments = () => router.push({ pathname: '/step3/documents', params: { part } });
-  const finish = () => {
+  const finish = async () => {
     if (withDocuments) return toDocuments();
+    setSending(true);
+    setSendError(null);
+    const err = await store.save('info');
+    setSending(false);
+    if (err) return setSendError(err);
     completeStep3();
     router.replace('/step3/submitted');
   };
@@ -130,7 +137,16 @@ export default function Step3FormScreen() {
           </View>
         </View>
       }
-      footer={<Button label={label} onPress={onContinue} />}>
+      footer={
+        <View style={{ gap: 8 }}>
+          {sendError && (
+            <Text variant="caption" color="danger" style={{ textAlign: 'center' }}>
+              {sendError}
+            </Text>
+          )}
+          <Button label={label} loading={sending} onPress={onContinue} />
+        </View>
+      }>
       <View style={[styles.intro, { backgroundColor: theme.soft }]}>
         <Mascot group={user.group} height={56} />
         <Text variant="caption" color={theme.softText} style={{ flex: 1, lineHeight: 19 }}>
