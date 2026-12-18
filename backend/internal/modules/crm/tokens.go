@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
@@ -20,6 +21,11 @@ import (
 // KindTokenKeepAlive refreshes tokens nobody used for 3 weeks, so they don't expire while someone is on
 // holiday (Bitrix24 refresh tokens last about 4 weeks). It runs daily and schedules its next run.
 const KindTokenKeepAlive = "crm.tokens.keepalive" //nolint:gosec // G101: a job kind, not a credential
+
+// UserToken is userToken for the job that sends saved changes (internal/crmsync).
+func UserToken(ctx context.Context, d *deps.Deps, accountID string) string {
+	return (&Module{d: d}).userToken(ctx, accountID)
+}
 
 // userToken is a valid access token for this person, refreshed if needed; "" when they haven't connected
 // Bitrix24 (or sign-in with Bitrix24 isn't set up).

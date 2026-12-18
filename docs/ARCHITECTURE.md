@@ -99,7 +99,30 @@ what the copy can answer and passes the rest on to Bitrix24:
 
 Saves still go to Bitrix24 first, and the checks before a save read Bitrix24 itself (`loadItem`). What was saved is
 read back before the next page is answered, so people see their own change at once. Finance, contracts and the
-student app still read Bitrix24. Next: saves go to our database first and to Bitrix24 in the background.
+student app still read Bitrix24.
+
+**Saving here first** (`CRM_SAVE_FIRST`, off by default; `crmsync/save.go`, `send.go`). A field edit, note or stage move
+from a card or list is saved in the copy and in `app.crm_unsent` in one transaction, so people see it at once. A job sends
+it within about a second.
+
+| `CRM_SAVE_FIRST` | Saved here first |
+|---|---|
+| empty | nothing: a save waits for Bitrix24 |
+| `test` | changes to `[ТЕСТ]` students |
+| `fields` | also everyone's field edits and notes |
+| `all` | also stage moves |
+
+- Only the changed fields are sent, so a Bitrix24 change to another field stays. While ours waits, the sync puts it on top
+  of what it reads: for the same field, ours wins.
+- One record's changes go in the order they were made. Bitrix24 down or busy: tried again until it works, at most 5
+  minutes apart.
+- Refused: the copy goes back to Bitrix24's value, the log gets a failed row, and the card and a banner show the change
+  with "send again" and "drop" (`crm/unsent.go`). The banner shows people their own, and admins everyone's.
+- After a try without an answer, Bitrix24 is asked before a note or a stage is sent again, so nothing is posted twice and
+  no robot e-mails twice. If the record is at a third stage by then, the move counts as refused and a person decides.
+- Still waiting for Bitrix24: the contract amount, `Never` fields, choosing a school, and every `/flow` action (fee,
+  later, cancel, swap…). Those send the student's waiting changes first (`Settle`), because they read Bitrix24 itself.
+- Emptying `CRM_SAVE_FIRST` stops new ones; what already waits is still sent. Health shows both as `unsent`.
 
 `CRM_MIRROR=` (empty) and a restart puts every page back on Bitrix24.
 

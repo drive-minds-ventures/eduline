@@ -24,6 +24,7 @@ import { entryRule, guardsBroken, needMet } from '../../shared/process';
 import { useSkips } from '../university';
 import { AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
+import { UnsentNotice, type UnsentChange } from './Unsent';
 
 export interface Rec {
   entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; assignedById: number | null;
@@ -35,6 +36,7 @@ export interface Rec {
   chat: { url: string } | null;
   required: Record<string, string[]>; card: { title: string; fields: string[] }[];
   canEdit: boolean; isTest: boolean;
+  unsent?: UnsentChange[];
   comments: { id: number; at: string; authorId: number | null; text: string }[];
   log: { id: number; at: string; actor_name: string; view_as: string | null; action: string; changes: { code: string; label: string; before: unknown; after: unknown }[]; via: string; ok: number; error: string | null }[];
 }
@@ -105,7 +107,9 @@ export function RecordDrawer({ me }: { me: Me }) {
 }
 
 function useRecord(et: number, id: number) {
-  return useQuery({ queryKey: ['record', et, id], queryFn: () => api.get<Rec>(`/api/record/${et}/${id}`) });
+  return useQuery({ queryKey: ['record', et, id], queryFn: () => api.get<Rec>(`/api/record/${et}/${id}`),
+    // Until Bitrix24 has every change: its answer, and what its robots did next
+    refetchInterval: (s) => (s.state.data?.unsent?.some((c) => c.status === 'waiting') ? 3_000 : false) });
 }
 
 export function useRefresh(r: { entityTypeId: number; id: number }) {
@@ -159,6 +163,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
     <InfoCtx.Provider value={{ open: infoOpen, setOpen: setInfoOpen, tick }}>
     <div className={`record record-${variant}`}>
       <RecordHead r={r} me={me} variant={variant} onClose={onClose} onName={reveal} />
+      <UnsentNotice list={r.unsent} />
       {variant === 'page' ? (
         <div className="record-grid">
           <div className="record-main">{main}</div>

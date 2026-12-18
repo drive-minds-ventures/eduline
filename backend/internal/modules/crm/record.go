@@ -78,6 +78,7 @@ type Record struct {
 	UpdatedTime  any                 `json:"updatedTime"`
 	MovedTime    any                 `json:"movedTime"`
 	Comments     []comment           `json:"comments"`
+	Unsent       []UnsentChange      `json:"unsent"` // saved here, not in Bitrix24 yet or refused by it
 	TypeTitle    string              `json:"typeTitle"`
 	Values       map[string]any      `json:"values"`
 	Hidden       []string            `json:"hidden"`
@@ -312,6 +313,9 @@ func (m *Module) record(w http.ResponseWriter, r *http.Request) error {
 	portal := m.portalNow(r.Context(), false).Portal
 	rec, err := m.getRecord(r.Context(), portal, personaFrom(r.Context()), et, id)
 	if err != nil {
+		return err
+	}
+	if err := m.addUnsent(r.Context(), portal, personaFrom(r.Context()), rec); err != nil {
 		return err
 	}
 	if rec.Log, err = m.readLog(r.Context(), audit.Filter{Target: RecordTarget(et, id), Limit: 50}); err != nil {

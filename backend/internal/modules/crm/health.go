@@ -82,6 +82,10 @@ func (m *Module) health(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	add("mirror", ok, detail)
+	if ok, detail, err = m.unsentHealth(ctx); err != nil {
+		return err
+	}
+	add("unsent", ok, detail)
 	return httpx.OK(w, map[string]any{"checks": checks})
 }
 

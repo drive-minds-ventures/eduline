@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 )
@@ -247,12 +249,19 @@ func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) er
 	for i, r := range rows {
 		ids[i], at[i], fields[i], comments[i] = r.id, r.updated, string(r.fields), string(r.comments)
 	}
-	if _, err := s.d.DB.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, comments, updated_at)
+	// Together with what waits to be sent, so a page never shows the value from before someone's save.
+	err := pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, comments, updated_at)
 		select $1, r.id, r.fields::jsonb, r.comments::jsonb, r.at
 		from unnest($2::bigint[], $3::text[], $4::text[], $5::timestamptz[]) as r (id, fields, comments, at)
 		on conflict (entity_type_id, id) do update set fields = excluded.fields, comments = excluded.comments,
 		  updated_at = excluded.updated_at, deleted_at = null, synced_at = now()
 		where excluded.updated_at >= app.crm_records.updated_at`, et, ids, fields, comments, at); err != nil {
+			return err
+		}
+		return overlay(ctx, tx, et, ids)
+	})
+	if err != nil {
 		return err
 	}
 	if et == contact {
@@ -262,7 +271,7 @@ func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) er
 			on conflict (entity_type_id, id) do update set deleted_at = now(), synced_at = now() where app.crm_records.deleted_at is null`, et, missing)
 		return err
 	}
-	_, err := s.d.DB.Exec(ctx, `update app.crm_records set deleted_at = now(), synced_at = now()
+	_, err = s.d.DB.Exec(ctx, `update app.crm_records set deleted_at = now(), synced_at = now()
 		where entity_type_id = $1 and id = any($2) and deleted_at is null`, et, missing)
 	return err
 }
