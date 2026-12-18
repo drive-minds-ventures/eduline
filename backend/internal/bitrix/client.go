@@ -216,6 +216,12 @@ func (c *Client) doFull(ctx context.Context, method string, params any) (Respons
 	return c.send(ctx, c.base+method+".json", method, []byte(mustJSON(withAllSystemFields(method, params))))
 }
 
+type onceKey struct{}
+
+// Once makes calls with this context try a single time. For a caller that checks whether a change arrived before it
+// sends it again: a retry in here couldn't.
+func Once(ctx context.Context) context.Context { return context.WithValue(ctx, onceKey{}, true) }
+
 // send posts with retries (network errors, 5xx, rate limits) under the shared limiter.
 func (c *Client) send(ctx context.Context, url, method string, body []byte) (_ Response, err error) {
 	ctx, span := telemetry.StartDependency(ctx, "Bitrix24 REST")
@@ -239,6 +245,9 @@ func (c *Client) send(ctx context.Context, url, method string, body []byte) (_ R
 		last = err
 		var apiErr *APIError
 		if errors.As(err, &apiErr) && !apiErr.retryable() {
+			return Response{}, err
+		}
+		if ctx.Value(onceKey{}) != nil {
 			return Response{}, err
 		}
 	}

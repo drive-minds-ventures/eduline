@@ -4374,6 +4374,144 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/unsent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The saved changes Bitrix24 refused: the person's own, and everyone's for an admin. A record's card has its own in unsent, with the ones still waiting */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Refused changes, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            refused: components["schemas"]["CrmUnsentChange"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/unsent/{changeID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Give up a refused change; Bitrix24's value stays. The person who made it, an admin, or anyone who may change the record */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    changeID: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dropped */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such refused change */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/unsent/{changeID}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a refused change to Bitrix24 again (who may is the same as for dropping it) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    changeID: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Waiting to be sent */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such refused change */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/record/{et}/{id}": {
         parameters: {
             query?: never;
@@ -12572,6 +12710,24 @@ export interface components {
             refreshExpiresAt: string;
             /** Format: uuid */
             accountId: string;
+        };
+        CrmUnsentChange: {
+            id: number;
+            entityTypeId: number;
+            itemId: number;
+            title: string;
+            /** @enum {string} */
+            status: "waiting" | "refused";
+            /** @description why Bitrix24 refused it, or the last failed try */
+            error: string;
+            /** Format: date-time */
+            at: string;
+            by: string;
+            changes: {
+                [key: string]: unknown;
+            }[];
+            /** @description the note, when the change is one */
+            comment: string;
         };
         CrmWrite: {
             ok: boolean;

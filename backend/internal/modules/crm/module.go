@@ -10,6 +10,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -40,6 +41,12 @@ type Bitrix interface {
 	Copied(ctx context.Context, pipes [][2]int) bool
 	// RefreshReference makes the copy read stages, fields, staff and lists again.
 	RefreshReference(ctx context.Context) error
+	// SavesFirst reports whether a change to this record is saved in our database first (CRM_SAVE_FIRST); Save does it,
+	// Resend sends a refused one again, and Settle sends what waits before an action that reads Bitrix24 itself.
+	SavesFirst(ctx context.Context, et int, id int64, stage bool) bool
+	Save(ctx context.Context, changes []Unsent, log func(pgx.Tx) error) (saved bool, err error)
+	Resend(ctx context.Context, changeID int64) error
+	Settle(ctx context.Context, et int, id int64) error
 }
 
 // DocumentBoxes builds a student's document box as the app shows it (documents.Module.Box, through an adapter
@@ -125,6 +132,9 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Patch("/views/{id}", httpx.H(m.patchView))
 		r.With(write).Delete("/views/{id}", httpx.H(m.deleteView))
 		r.Get("/log", httpx.H(m.log))
+		r.Get("/unsent", httpx.H(m.refusedChanges))
+		r.With(write).Post("/unsent/{changeID}/retry", httpx.H(m.retryUnsent))
+		r.With(write).Delete("/unsent/{changeID}", httpx.H(m.dropUnsent))
 
 		// Dashboard admins only (the person's own role, not who they are viewing as).
 		r.Route("/admin", func(r chi.Router) {

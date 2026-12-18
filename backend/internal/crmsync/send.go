@@ -1,0 +1,267 @@
+package crmsync
+
+// Giving the changes saved here (save.go) to Bitrix24:
+//
+//   - one record's changes go one at a time, in the order they were made;
+//   - Bitrix24 down, slow or busy: tried again for as long as it takes, at most 5 minutes apart;
+//   - a stage change starts robots that e-mail students. If an earlier try may have arrived, Bitrix24 is asked where
+//     the record is before the stage is sent again.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+)
+
+const (
+	// KindSend sends the changes that wait.
+	KindSend = "crm.sync.send"
+
+	// One run starts no new change after sendBudget, and one change takes at most sendTimeout: together less than the
+	// job queue's two minutes.
+	sendBudget  = 45 * time.Second
+	sendTimeout = 60 * time.Second
+)
+
+// sendSoon makes the send job run after wait, or leaves it if it runs sooner. (A running one doesn't count: it may
+// have looked already.)
+func sendSoon(ctx context.Context, q execer, wait time.Duration) error {
+	tag, err := q.Exec(ctx, `update app.jobs set run_at = least(run_at, now() + make_interval(secs => $2))
+		where kind = $1 and attempts = 0 and done_at is null and failed_at is null`, KindSend, wait.Seconds())
+	if err != nil || tag.RowsAffected() > 0 {
+		return err
+	}
+	_, err = q.Exec(ctx, `insert into app.jobs (kind, payload, run_at) values ($1, '{}', now() + make_interval(secs => $2))`, KindSend, wait.Seconds())
+	return err
+}
+
+// resumeSending books the job when changes were left waiting by a stop or a crash.
+func (s *Sync) resumeSending(ctx context.Context) error {
+	var waiting bool
+	if err := s.d.DB.QueryRow(ctx, `select exists (select 1 from app.crm_unsent where status = 'waiting')`).Scan(&waiting); err != nil || !waiting {
+		return err
+	}
+	return sendSoon(ctx, s.d.DB, 0)
+}
+
+// sendDue is the job: every change that is due, then it books the next run.
+func (s *Sync) sendDue(ctx context.Context, _ json.RawMessage) error {
+	for start := time.Now(); time.Since(start) < sendBudget; {
+		u, err := s.claim(ctx, 0, 0, 0)
+		if err != nil {
+			return err
+		}
+		if u == nil {
+			break
+		}
+		if err := s.send(ctx, u); err != nil {
+			slog.WarnContext(ctx, "crmsync: change not sent yet", "et", u.et, "id", u.item, "attempt", u.attempts, "err", err)
+			break // the others would likely fail the same way; they are due at the next run
+		}
+	}
+	ctx = context.WithoutCancel(ctx)
+	var wait *float64
+	if err := s.d.DB.QueryRow(ctx, `select extract(epoch from min(greatest(next_try, coalesce(claimed_until, next_try))) - now())::float8
+		from app.crm_unsent where status = 'waiting'`).Scan(&wait); err != nil || wait == nil {
+		return err
+	}
+	return sendSoon(ctx, s.d.DB, max(time.Second, time.Duration(*wait*float64(time.Second))))
+}
+
+type unsent struct {
+	id, item  int64
+	et        int
+	fields    map[string]any
+	comment   string
+	before    string // stage
+	account   string
+	via       string
+	action    string
+	log       crm.LogData
+	attempts  int // this one included
+	createdAt time.Time
+}
+
+// claim takes the oldest change that is due, unless an older one of the same record still waits. With et: the oldest
+// of that record or student, due or not.
+func (s *Sync) claim(ctx context.Context, et int, id, student int64) (*unsent, error) {
+	var u unsent
+	var log, fields []byte
+	err := s.d.DB.QueryRow(ctx, `update app.crm_unsent set claimed_until = now() + interval '3 minutes', attempts = attempts + 1 where id = (
+			select u.id from app.crm_unsent u where u.status = 'waiting' and coalesce(u.claimed_until, '-infinity') < now()
+				and case when $1::int = 0 then u.next_try <= now() else (u.entity_type_id = $1 and u.item_id = $2) or u.contact_id = $3 end
+				and not exists (select 1 from app.crm_unsent o where o.entity_type_id = u.entity_type_id and o.item_id = u.item_id
+					and o.status = 'waiting' and o.id < u.id)
+			order by u.next_try, u.id limit 1 for update skip locked)
+		returning id, entity_type_id, item_id, fields, comment, coalesce(stage_before, ''), coalesce(account_id::text, ''), via, action, log, attempts, created_at`,
+		et, id, student).Scan(&u.id, &u.et, &u.item, &fields, &u.comment, &u.before, &u.account, &u.via, &u.action, &log, &u.attempts, &u.createdAt)
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(log, &u.log); err != nil {
+		return nil, err
+	}
+	u.fields = plain(json.RawMessage(fields))
+	return &u, nil
+}
+
+// send gives one claimed change to Bitrix24. An error means it is tried again later; a refusal is not an error.
+func (s *Sync) send(ctx context.Context, u *unsent) error {
+	sendCtx, cancel := context.WithTimeout(bitrix.Once(ctx), sendTimeout)
+	commentID, movedOn, err := s.deliver(sendCtx, u)
+	cancel()
+	// What happened is written down even when time ran out or the server stops.
+	ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if reason := refusal(err); reason != "" {
+		return s.keepRefused(ctx, u, u.fields, reason)
+	}
+	if err != nil {
+		wait := min(5*time.Minute, time.Second<<min(u.attempts, 10))
+		_, dbErr := s.d.DB.Exec(ctx, `update app.crm_unsent set claimed_until = null, next_try = now() + make_interval(secs => $2), error = $3 where id = $1`,
+			u.id, wait.Seconds(), err.Error())
+		return errors.Join(err, dbErr)
+	}
+	if movedOn != "" { // the other fields are in Bitrix24 now
+		return s.keepRefused(ctx, u, map[string]any{"stageId": u.fields["stageId"]}, movedOn)
+	}
+	err = pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `delete from app.crm_unsent where id = $1`, u.id); err != nil || commentID == 0 {
+			return err
+		}
+		// So the card doesn't lose the comment until the record is read again.
+		_, err := tx.Exec(ctx, `update app.crm_records set comments = jsonb_build_array(jsonb_build_object('ID', $3::text, 'CREATED', $4::text, 'COMMENT', $5::text,
+				'AUTHOR_ID', (select bitrix_user_id::text from app.staff_members where $6::text = 'person' and account_id::text = $7::text))) || comments
+			where entity_type_id = $1 and id = $2`, u.et, u.item, fmt.Sprint(commentID), u.createdAt.UTC().Format(time.RFC3339), u.comment, u.via, u.account)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.readAgain(ctx, u)
+	return nil
+}
+
+// readAgain asks for what robots did to the record, or for what Bitrix24 has instead of a refused change.
+func (s *Sync) readAgain(ctx context.Context, u *unsent) {
+	if !s.on {
+		return
+	}
+	if err := s.mark(ctx, u.et, u.item, "sent"); err != nil {
+		slog.WarnContext(ctx, "crmsync: sent change not marked", "et", u.et, "id", u.item, "err", err)
+	}
+}
+
+// deliver makes the call. movedOn says why the stage wasn't changed when the record is no longer where it was.
+func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn string, err error) {
+	if !s.d.Bitrix.WriteEnabled() {
+		return 0, "", errors.New("changes to Bitrix24 are switched off")
+	}
+	token := ""
+	if u.via == "person" {
+		token = crm.UserToken(ctx, s.d, u.account)
+	}
+	retry := u.attempts > 1 // an earlier try may have arrived although we saw no answer
+	if u.comment != "" {
+		if retry {
+			if id, err := s.findComment(ctx, u); id != 0 || err != nil {
+				return id, "", err
+			}
+		}
+		err = s.d.Bitrix.CallAs(ctx, token, "crm.timeline.comment.add", map[string]any{
+			"fields": map[string]any{"ENTITY_ID": u.item, "ENTITY_TYPE": crm.TimelineType(u.et), "COMMENT": u.comment}}, &commentID)
+		return commentID, "", err
+	}
+	fields := maps.Clone(u.fields)
+	if to, moves := fields["stageId"]; moves && retry {
+		var got struct {
+			Item struct {
+				StageID string `json:"stageId"`
+			} `json:"item"`
+		}
+		if err := s.d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": u.et, "id": u.item}, &got); err != nil {
+			return 0, "", err
+		}
+		if now := got.Item.StageID; now != u.before {
+			delete(fields, "stageId")
+			if now != to {
+				movedOn = "The record is already at another stage in Bitrix24 (" + now + "). Check where it should be."
+			}
+		}
+	}
+	if len(fields) == 0 {
+		return 0, movedOn, nil
+	}
+	if u.et == contact {
+		return 0, movedOn, s.d.Bitrix.CallAs(ctx, token, "crm.contact.update", map[string]any{"id": u.item, "fields": fields}, nil)
+	}
+	return 0, movedOn, s.d.Bitrix.CallAs(ctx, token, "crm.item.update",
+		map[string]any{"entityTypeId": u.et, "id": u.item, "fields": fields, "useOriginalUfNames": "Y"}, nil)
+}
+
+// findComment is the id of this comment if an earlier try did arrive.
+func (s *Sync) findComment(ctx context.Context, u *unsent) (int64, error) {
+	var list []map[string]any
+	if err := s.d.Bitrix.Call(ctx, "crm.timeline.comment.list", map[string]any{
+		"filter": map[string]any{"ENTITY_ID": u.item, "ENTITY_TYPE": crm.TimelineType(u.et)},
+		"select": []string{"ID", "CREATED", "COMMENT"}, "order": map[string]string{"CREATED": "DESC"}}, &list); err != nil {
+		return 0, err
+	}
+	for _, c := range list {
+		at, err := time.Parse(time.RFC3339, fmt.Sprint(c["CREATED"]))
+		if err == nil && c["COMMENT"] == u.comment && at.After(u.createdAt.Add(-time.Minute)) { // a minute: the two clocks
+			return toInt(c["ID"]), nil
+		}
+	}
+	return 0, nil
+}
+
+// refusal is Bitrix24's reason when it won't take a change however often it is sent, or "".
+func refusal(err error) string {
+	var api *bitrix.APIError
+	if !errors.As(err, &api) || api.Status >= 500 || api.Status == http.StatusTooManyRequests || api.Status == http.StatusUnauthorized ||
+		api.Code == "" || // not Bitrix24's own answer: a proxy or a maintenance page
+		slices.Contains([]string{"QUERY_LIMIT_EXCEEDED", "OPERATION_TIME_LIMIT", "OVERLOAD_LIMIT", "PAYMENT_REQUIRED",
+			"expired_token", "invalid_token", "NO_AUTH_FOUND", "INVALID_CREDENTIALS"}, api.Code) {
+		return ""
+	}
+	if api.Description != "" {
+		return api.Description
+	}
+	return api.Code
+}
+
+// keepRefused keeps the refused fields for the person to decide about, and logs it.
+func (s *Sync) keepRefused(ctx context.Context, u *unsent, fields map[string]any, reason string) error {
+	err := pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `update app.crm_unsent set status = 'refused', error = $2, claimed_until = null, fields = $3 where id = $1`,
+			u.id, reason, fields); err != nil {
+			return err
+		}
+		no := false
+		u.log.OK, u.log.Error = &no, reason
+		return audit.Log(ctx, tx, u.account, u.action, crm.RecordTarget(u.et, u.item), u.log)
+	})
+	if err != nil {
+		return err
+	}
+	slog.WarnContext(ctx, "crmsync: Bitrix24 refused a change", "et", u.et, "id", u.item, "err", reason)
+	s.readAgain(ctx, u)
+	return nil
+}

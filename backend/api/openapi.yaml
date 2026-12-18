@@ -280,6 +280,20 @@ components:
         refreshToken: { type: string }
         refreshExpiresAt: { type: string, format: date-time }
         accountId: { type: string, format: uuid }
+    CrmUnsentChange:
+      type: object
+      required: [id, entityTypeId, itemId, title, status, error, at, by, changes, comment]
+      properties:
+        id: { type: integer }
+        entityTypeId: { type: integer }
+        itemId: { type: integer }
+        title: { type: string }
+        status: { type: string, enum: [waiting, refused] }
+        error: { type: string, description: "why Bitrix24 refused it, or the last failed try" }
+        at: { type: string, format: date-time }
+        by: { type: string }
+        changes: { type: array, items: { type: object, additionalProperties: true } }
+        comment: { type: string, description: "the note, when the change is one" }
     CrmWrite:
       type: object
       required: [ok, changes, via]
@@ -2725,6 +2739,38 @@ paths:
                   rows: { type: array, items: { $ref: '#/components/schemas/CrmRow' } }
                   truncated: { type: boolean, description: "a pipeline had more than 1,000" }
         '502': { description: bitrix_unavailable }
+  /admin/v1/crm/unsent:
+    get:
+      summary: "The saved changes Bitrix24 refused: the person's own, and everyone's for an admin. A record's card has its own in unsent, with the ones still waiting"
+      tags: [admin, crm]
+      responses:
+        '200':
+          description: Refused changes, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [refused]
+                properties:
+                  refused: { type: array, items: { $ref: '#/components/schemas/CrmUnsentChange' } }
+  /admin/v1/crm/unsent/{changeID}:
+    delete:
+      summary: "Give up a refused change; Bitrix24's value stays. The person who made it, an admin, or anyone who may change the record"
+      tags: [admin, crm]
+      parameters: [{ name: changeID, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Dropped }
+        '403': { description: forbidden }
+        '404': { description: no such refused change }
+  /admin/v1/crm/unsent/{changeID}/retry:
+    post:
+      summary: Send a refused change to Bitrix24 again (who may is the same as for dropping it)
+      tags: [admin, crm]
+      parameters: [{ name: changeID, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Waiting to be sent }
+        '403': { description: forbidden }
+        '404': { description: no such refused change }
   /admin/v1/crm/record/{et}/{id}:
     get:
       summary: One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log
