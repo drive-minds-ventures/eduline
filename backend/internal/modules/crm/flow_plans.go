@@ -594,7 +594,7 @@ func (m *Module) choose(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	it, ref, err := m.loadItem(ctx, spa(), id)
+	it, ref, err := m.itemToChange(ctx, spa(), id, false)
 	if err != nil {
 		return err
 	}

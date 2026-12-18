@@ -17,6 +17,7 @@ import { api } from '../api';
 import { bitrixSignInHref, signOut } from '../backend';
 import { homeFor, stageInfo, usePortal, type Me, type Row } from '../lib';
 import { RecordDrawer, useOpenRecord } from './RecordView';
+import { UnsentBar } from './Unsent';
 import { TEAMS, type Team } from '../../shared/teams';
 import { hasJourney } from '../../shared/flows';
 import { useFinMe, useInbox } from '../finance';
@@ -70,6 +71,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const finMenu = !!finMe && (finMe.branches.length > 0 || finMe.canRequestBudget || !!finInbox?.myOpen);
   // On a phone the menu slides in from the left; it closes when you go somewhere
   const [navOpen, setNavOpen] = useState(false);
+  const openRecord = useOpenRecord();
   const loc = useLocation();
   useEffect(() => { setNavOpen(false); }, [loc.pathname]);
   useEffect(() => {
@@ -154,6 +156,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
               <button className="btn btn-sm" onClick={alerts.dismiss}>{a.alerts.later}</button>
             </div>
           )}
+          <UnsentBar open={openRecord} />
           <main className="main">{children}</main>
         </div>
       </div>

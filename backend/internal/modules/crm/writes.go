@@ -19,7 +19,9 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -42,6 +44,7 @@ var (
 )
 
 type writeOpts struct {
+	saveFirst   bool   // a plain edit or move: saved in our database first where CRM_SAVE_FIRST says so
 	allowUnpaid bool   // the "continue unpaid" flow may move a Seoul deal on before the fee (finance holds it out until paid)
 	reason      string // why the person changes a locked field (the Seoul contract amount); logged and put on the timeline
 }
@@ -147,7 +150,8 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		return nil, errWritesOff
 	}
 	a, persona := actualFrom(ctx), personaFrom(ctx)
-	it, ref, err := m.loadItem(ctx, et, id)
+	first := o.saveFirst && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
+	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return nil, err
 	}
@@ -237,6 +241,23 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	if stageID != "" {
 		action = "stage"
 	}
+	if first {
+		data := LogData{Title: str(it["title"]), Changes: changes, Via: via}
+		change := Unsent{EntityTypeID: et, ItemID: id, ContactID: num(it["contactId"]), Fields: fields, AccountID: a.AccountID, Via: via, Action: action, Log: data}
+		list := []Unsent{change}
+		if via == "webhook" && stageID != "" {
+			change.Fields, change.Comment = nil, viaDashboard(a.Name, changes)
+			list = append(list, change)
+		}
+		saved, err := m.copy.Save(ctx, list, func(tx pgx.Tx) error { return m.logTx(ctx, tx, action, et, id, data) })
+		if err != nil {
+			return nil, err
+		}
+		if saved {
+			m.Bump(et)
+			return &writeResult{Item: merged(it, fields), Changes: changes, Via: via}, nil
+		}
+	}
 	var out struct {
 		Item item `json:"item"`
 	}
@@ -256,17 +277,45 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			a.Name, fmtValue(it["opportunity"]), fmtValue(input["OPPORTUNITY"]), reason), token)
 	}
 	if via == "webhook" && stageID != "" {
-		parts := make([]string, len(changes))
-		for i, c := range changes {
-			parts[i] = c.Label + " → " + fmtValue(c.After)
-		}
-		m.timelineComment(ctx, et, id, a.Name+" via dashboard: "+strings.Join(parts, "; "), "")
+		m.timelineComment(ctx, et, id, viaDashboard(a.Name, changes), "")
 	}
 	m.Bump(et)
 	if out.Item == nil {
 		out.Item = merged(it, fields)
 	}
 	return &writeResult{Item: out.Item, Changes: changes, Via: via}, nil
+}
+
+// viaDashboard is the timeline comment for a change made through the webhook: Bitrix24 can't show who made it.
+func viaDashboard(name string, changes []Change) string {
+	parts := make([]string, len(changes))
+	for i, c := range changes {
+		parts[i] = c.Label + " → " + fmtValue(c.After)
+	}
+	return name + " via dashboard: " + strings.Join(parts, "; ")
+}
+
+// mayWait: these fields can be saved here before Bitrix24 has them. Money waits for Bitrix24's answer, and Never
+// fields aren't kept in our database.
+func mayWait(et int, input map[string]any) bool {
+	for code := range input {
+		if code == "OPPORTUNITY" || bitrix.Never(bitrixEntity(et), code) {
+			return false
+		}
+	}
+	return true
+}
+
+// itemToChange is the record a change starts from: our copy when the change is saved there first, else Bitrix24
+// itself, once it has every earlier change.
+func (m *Module) itemToChange(ctx context.Context, et int, id int64, first bool) (item, RecordRef, error) {
+	if first {
+		return m.pageItem(ctx, et, id)
+	}
+	if err := m.copy.Settle(ctx, et, id); err != nil {
+		return nil, RecordRef{}, err
+	}
+	return m.loadItem(ctx, et, id)
 }
 
 func merged(it item, fields map[string]any) item {
@@ -307,7 +356,8 @@ func (m *Module) addNote(ctx context.Context, et int, id int64, text string) (st
 		return "", errWritesOff
 	}
 	a, persona := actualFrom(ctx), personaFrom(ctx)
-	it, ref, err := m.loadItem(ctx, et, id)
+	first := m.copy.SavesFirst(ctx, et, id, false)
+	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return "", err
 	}
@@ -323,8 +373,15 @@ func (m *Module) addNote(ctx context.Context, et int, id int64, text string) (st
 	if token == "" {
 		body = a.Name + " (dashboard): " + clean
 	}
-	ok := m.timelineComment(ctx, et, id, body, token)
 	d := LogData{Title: str(it["title"]), Changes: []Change{{Code: "NOTE", Label: "Тэмдэглэл", After: clean}}, Via: via}
+	if first {
+		saved, err := m.copy.Save(ctx, []Unsent{{EntityTypeID: et, ItemID: id, ContactID: num(it["contactId"]), Comment: body,
+			AccountID: a.AccountID, Via: via, Action: "note", Log: d}}, func(tx pgx.Tx) error { return m.logTx(ctx, tx, "note", et, id, d) })
+		if err != nil || saved {
+			return via, err
+		}
+	}
+	ok := m.timelineComment(ctx, et, id, body, token)
 	if !ok {
 		d.OK, d.Error = falsePtr(), "Bitrix24 did not accept the comment"
 	}
@@ -341,7 +398,8 @@ func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id in
 		return nil, "", errWritesOff
 	}
 	a, persona := actualFrom(ctx), personaFrom(ctx)
-	it, ref, err := m.loadItem(ctx, et, id)
+	first := mayWait(3, input) && m.copy.SavesFirst(ctx, et, id, false)
+	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return nil, "", err
 	}
@@ -364,7 +422,11 @@ func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id in
 		return nil, "", httpx.NewError(http.StatusBadRequest, "bad_fields", "This field can't be changed here: "+k)
 	}
 	var before map[string]any
-	if err := m.d.Bitrix.Call(ctx, "crm.contact.get", map[string]any{"id": contactID}, &before); err != nil {
+	read := m.d.Bitrix.Call
+	if first {
+		read = m.copy.Call
+	}
+	if err := read(ctx, "crm.contact.get", map[string]any{"id": contactID}, &before); err != nil {
 		return nil, "", bitrixErr(err)
 	}
 	token, via := m.via(ctx, a)
@@ -375,6 +437,18 @@ func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id in
 			label = d.Label
 		}
 		changes = append(changes, Change{Code: "CONTACT." + k, Label: label, Before: before[k], After: fields[k]})
+	}
+	if first {
+		d := LogData{Title: str(it["title"]), Changes: changes, Via: via}
+		saved, err := m.copy.Save(ctx, []Unsent{{EntityTypeID: 3, ItemID: contactID, ContactID: contactID, Fields: fields,
+			AccountID: a.AccountID, Via: via, Action: "update", Log: d}}, func(tx pgx.Tx) error { return m.logTx(ctx, tx, "update", et, id, d) })
+		if err != nil {
+			return nil, "", err
+		}
+		if saved {
+			m.Bump(et)
+			return changes, via, nil
+		}
 	}
 	if err := m.copy.CallAs(ctx, token, "crm.contact.update", map[string]any{"id": contactID, "fields": fields}, nil); err != nil {
 		m.logAction(ctx, "update", et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error()})
@@ -415,7 +489,7 @@ func (m *Module) patchRecord(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeLoose(r, &in); err != nil {
 		return err
 	}
-	res, err := m.writeRecord(r.Context(), m.portalNow(r.Context(), false).Portal, et, id, in.Fields, "", writeOpts{reason: in.Reason})
+	res, err := m.writeRecord(r.Context(), m.portalNow(r.Context(), false).Portal, et, id, in.Fields, "", writeOpts{reason: in.Reason, saveFirst: true})
 	if err != nil {
 		return err
 	}
@@ -460,12 +534,14 @@ func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	portal := m.portalNow(ctx, false).Portal
-	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{reason: in.Reason})
+	// Choosing a school moves the other offers in Bitrix24 right after, so that one waits for Bitrix24.
+	chosen := et == rules.KR.SPA["ET"] && in.StageID == rules.KR.Item["CHOSEN"]
+	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{reason: in.Reason, saveFirst: !chosen})
 	if err != nil {
 		return err
 	}
 	// A Seoul student picked this school: their other offers become "Сонгоогүй".
-	if et == rules.KR.SPA["ET"] && in.StageID == rules.KR.Item["CHOSEN"] {
+	if chosen {
 		m.afterChosen(ctx, portal, res.Item)
 	}
 	return httpx.OK(w, writeOut{OK: true, Changes: res.Changes, Via: res.Via})

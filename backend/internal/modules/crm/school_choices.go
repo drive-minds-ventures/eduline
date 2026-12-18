@@ -453,7 +453,7 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 	}
 	dealID := c.info.dealID
 	defer lockDeal(dealID)()
-	deal, _, err := m.loadItem(ctx, 2, dealID) // again, now that no other approval runs on it
+	deal, _, err := m.itemToChange(ctx, 2, dealID, false) // again, now that no other approval runs on it
 	if err != nil {
 		return err
 	}

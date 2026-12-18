@@ -89,11 +89,15 @@ func (s *Sync) RegisterJobs(q *jobs.Queue) {
 	})
 	handle(KindPending, func(ctx context.Context, _ json.RawMessage) error { return s.pending(ctx) })
 	handle(KindComment, s.comment)
+	q.Handle(KindSend, s.sendDue) // also when the copy was switched off since: what people saved still goes out
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.resumeSending(ctx); err != nil {
+		slog.Error("crmsync: unsent changes not scheduled", "err", err)
+	}
 	if !s.on {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
 	if err := s.schedule(ctx, KindRun, 0); err != nil {
 		slog.Error("crmsync: not scheduled", "err", err)
 	}

@@ -16,6 +16,9 @@ import (
 /* ───────────── the fee ───────────── */
 
 func (m *Module) krDeal(ctx context.Context, id int64) (item, RecordRef, error) {
+	if err := m.copy.Settle(ctx, 2, id); err != nil {
+		return nil, RecordRef{}, err
+	}
 	it, ref, err := m.loadItem(ctx, 2, id)
 	if err != nil {
 		return nil, ref, err

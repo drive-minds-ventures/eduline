@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -36,6 +37,10 @@ type Config struct {
 	// CRMMirror keeps a copy of the CRM (without the Customer Center) in our database (internal/crmsync). Off by default: the copy is every
 	// real student, so a developer's computer with the live webhook shouldn't make one.
 	CRMMirror bool
+	// CRMSaveFirst: which dashboard changes are saved in our copy first and sent to Bitrix24 in the background
+	// (internal/crmsync/save.go). "" = none; test = [ТЕСТ] students; fields = also everyone's fields and notes;
+	// all = also stage moves. Needs CRMMirror.
+	CRMSaveFirst string
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -92,6 +97,7 @@ func Load() (Config, error) {
 		BitrixWriteEnable:   get("BITRIX_WRITE_ENABLED", "false") == "true",
 		BitrixDemo:          get("BITRIX_DEMO", "") == "1",
 		CRMMirror:           get("CRM_MIRROR", "") == "1",
+		CRMSaveFirst:        os.Getenv("CRM_SAVE_FIRST"),
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
@@ -129,6 +135,12 @@ func Load() (Config, error) {
 	c.StaffPasswordLogin = !c.IsProd() && get("STAFF_PASSWORD_LOGIN", "true") == "true"
 	if c.BitrixDemo && c.IsProd() {
 		return c, fmt.Errorf("BITRIX_DEMO=1 is not allowed in prod: the student app would see made-up students")
+	}
+	if !slices.Contains([]string{"", "test", "fields", "all"}, c.CRMSaveFirst) {
+		return c, fmt.Errorf("CRM_SAVE_FIRST must be empty, test, fields or all")
+	}
+	if c.CRMSaveFirst != "" && !c.CRMMirror {
+		return c, fmt.Errorf("CRM_SAVE_FIRST needs CRM_MIRROR=1: changes are saved in our copy")
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
