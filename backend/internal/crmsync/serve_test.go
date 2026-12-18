@@ -195,6 +195,80 @@ func TestPagesFromTheCopyAreTheSame(t *testing.T) {
 	same("admin", fmt.Sprintf("/record/2/%d", list.Items[0].ID), admin, false)
 }
 
+// The director's overview loads lists for each consultant team. None of them may wait for Bitrix24.
+func TestOverviewIsAnsweredFromTheCopy(t *testing.T) {
+	p := openPair(t)
+	tok := p.staff(t, "admin", 1)
+	// Between the demo portal's signed deals, so the filter keeps some and drops some.
+	since := get[string](t, p.env, `select to_char(percentile_disc(0.5) within group (order by (fields->>'movedTime')::timestamptz + interval '1 hour') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
+		from app.crm_records where entity_type_id = 2 and fields->>'stageId' like '%:WON'`)
+	rows, signed, recent := 0, 0, 0
+	for _, team := range []string{"d2mn", "d2kr", "d4mn", "surgalt"} {
+		cat := slices.IndexFunc(crm.TeamByID(team).Scopes, func(s crm.Scope) bool { return s.EntityTypeID == 2 })
+		won := fmt.Sprintf("C%d:WON", crm.TeamByID(team).Scopes[cat].CategoryID)
+		for _, q := range []string{"&columns=UF_CRM_1788404690", "&stage=" + won, "&contactColumns=BIRTHDATE",
+			"&stage=" + won + "&movedSince=" + since} {
+			path := "/admin/v1/crm/records?team=" + team + q
+			want := p.live.Do(t, "GET", path, tok, nil)
+			p.portal.requests()
+			got := p.Do(t, "GET", path, tok, nil)
+			if n := p.portal.requests(); n != 0 {
+				t.Errorf("%s asked Bitrix24 %d times", path, n)
+			}
+			if got.Code != 200 || sorted(t, want.Body.Bytes()) != sorted(t, got.Body.Bytes()) {
+				t.Errorf("%s differs (%d)\nBitrix24: %.600s\ncopy:     %.600s", path, got.Code, want.Body, got.Body)
+			}
+			n := strings.Count(got.Body.String(), `"key"`)
+			rows += n
+			if strings.Contains(q, "movedSince") {
+				recent += n
+			} else if strings.Contains(q, "stage=") {
+				signed += n
+			}
+		}
+	}
+	if rows == 0 || recent == 0 || recent >= signed {
+		t.Fatalf("%d rows; movedSince kept %d of %d signed deals, want some but not all", rows, recent, signed)
+	}
+}
+
+// Records asked for by id are read together, but each command gets its own, and one our copy can't answer doesn't
+// send the others to Bitrix24.
+func TestLookupsByIDShareOneQuery(t *testing.T) {
+	p := openPair(t)
+	ids := get[[]int64](t, p.env, `select array(select id from app.crm_records where entity_type_id = 2 and deleted_at is null order by id limit 4)`)
+	byID := func(ids ...int64) bitrix.Cmd {
+		return bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": 2, "filter": map[string]any{"@id": ids},
+			"select": []string{"id", "title"}, "useOriginalUfNames": "Y"}}
+	}
+	res, err := p.sync.Batch(context.Background(), map[string]bitrix.Cmd{
+		"a": byID(ids[1], ids[0]), "b": byID(ids[2]), "unknown": byID(ids[3], 99999999)})
+	if err != nil || len(res.Errors) != 0 {
+		t.Fatalf("errors %v, err %v", res.Errors, err)
+	}
+	if n := p.portal.requests(); n != 1 {
+		t.Errorf("asked Bitrix24 %d times, want once (for the unknown deal)", n)
+	}
+	for k, want := range map[string][]int64{"a": ids[:2], "b": ids[2:3], "unknown": ids[3:4]} {
+		var page struct {
+			Items []map[string]any `json:"items"`
+		}
+		if err := json.Unmarshal(res.Results[k], &page); err != nil {
+			t.Fatal(err)
+		}
+		var got []int64
+		for _, x := range page.Items {
+			got = append(got, int64(x["id"].(float64)))
+			if k != "unknown" && len(x) != 2 {
+				t.Errorf("%s: want only id and title, got %v", k, x)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: deals %v, want %v", k, got, want)
+		}
+	}
+}
+
 func TestOwnChangeShowsAtOnce(t *testing.T) {
 	p := openPair(t)
 	p.Deps.Config.BitrixDemo = true

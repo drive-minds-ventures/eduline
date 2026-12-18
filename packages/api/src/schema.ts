@@ -4335,6 +4335,8 @@ export interface paths {
                     parentColumns?: string;
                     /** @description LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes */
                     contactColumns?: string;
+                    /** @description only records that reached their stage since then */
+                    movedSince?: string;
                 };
                 header?: never;
                 path?: never;

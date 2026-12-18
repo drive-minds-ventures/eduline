@@ -252,6 +252,7 @@ type ListQuery struct {
 	CategoryIDs     []int    `json:"categoryIds,omitempty"`
 	ParentColumns   []string `json:"parentColumns,omitempty"`
 	ContactColumns  []string `json:"contactColumns,omitempty"`
+	MovedSince      string   `json:"movedSince,omitempty"` // RFC 3339: only records that reached their stage since then
 }
 
 func splitList(s string, max int) []string {
@@ -286,6 +287,9 @@ func listQueryFrom(q url.Values) ListQuery {
 	}
 	if a := optInt(q.Get("assignedTo")); a != nil {
 		lq.AssignedTo = int64(*a)
+	}
+	if t, err := time.Parse(time.RFC3339, q.Get("movedSince")); err == nil {
+		lq.MovedSince = t.UTC().Format(time.RFC3339)
 	}
 	for _, c := range splitList(q.Get("categoryIds"), 0) {
 		if n, err := strconv.Atoi(c); err == nil {
@@ -457,6 +461,9 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		if q.Text != "" {
 			filter["%title"] = q.Text
 		}
+		if q.MovedSince != "" {
+			filter[">=movedTime"] = q.MovedSince
+		}
 		// A team that sees only some types of record (the Seoul accountant: Seoul service-fee refunds).
 		if s.Where != nil && s.Where.In != nil {
 			filter["@"+s.Where.Field] = s.Where.In
@@ -510,9 +517,17 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		out["start"] = start
 		return out
 	}
+	// Bitrix24 says how many pages there are with the first one. Our copy answers them all with one query.
+	firstPages := 50
+	if !keep {
+		firstPages = maxPerPipe
+	}
+	pageKey := func(i, start int) string { return fmt.Sprintf("q%d_%d", i, start) }
 	firstCmds := map[string]bitrix.Cmd{}
 	for i, x := range queries {
-		firstCmds[fmt.Sprintf("q%d", i)] = bitrix.Cmd{Method: "crm.item.list", Params: withStart(x.params, 0)}
+		for start := 0; start < firstPages; start += 50 {
+			firstCmds[pageKey(i, start)] = bitrix.Cmd{Method: "crm.item.list", Params: withStart(x.params, start)}
+		}
 	}
 	first, err := m.copy.Batch(ctx, firstCmds)
 	if err != nil {
@@ -520,9 +535,9 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 	}
 	more := map[string]bitrix.Cmd{}
 	for i, x := range queries {
-		total := min(first.Totals[fmt.Sprintf("q%d", i)], maxPerPipe)
-		for start := 50; start < total; start += 50 {
-			more[fmt.Sprintf("q%d_%d", i, start)] = bitrix.Cmd{Method: "crm.item.list", Params: withStart(x.params, start)}
+		total := min(first.Totals[pageKey(i, 0)], maxPerPipe)
+		for start := firstPages; start < total; start += 50 {
+			more[pageKey(i, start)] = bitrix.Cmd{Method: "crm.item.list", Params: withStart(x.params, start)}
 		}
 	}
 	rest := bitrix.BatchResult{}
@@ -534,13 +549,16 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 	res := ListResult{Rows: []*Row{}}
 	seen := map[string]bool{}
 	for i, x := range queries {
-		k := fmt.Sprintf("q%d", i)
-		if first.Totals[k] > maxPerPipe {
+		if first.Totals[pageKey(i, 0)] > maxPerPipe {
 			res.Truncated = true
 		}
-		items := decodeItems(first.Results[k], "items")
-		for start := 50; start < maxPerPipe; start += 50 {
-			items = append(items, decodeItems(rest.Results[fmt.Sprintf("%s_%d", k, start)], "items")...)
+		var items []item
+		for start := 0; start < maxPerPipe; start += 50 {
+			from := rest
+			if start < firstPages {
+				from = first
+			}
+			items = append(items, decodeItems(from.Results[pageKey(i, start)], "items")...)
 		}
 		et := x.scope.EntityTypeID
 		for _, it := range items {
