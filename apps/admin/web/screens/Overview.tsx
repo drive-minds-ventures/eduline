@@ -5,7 +5,6 @@ import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { useUX } from '../uxText';
 import { usePortal, daysSince, money, type Me, type Row } from '../lib';
-import { teamRowsQuery } from '../university';
 import { Card, PageHeader, Skeleton, Badge, ErrorBox } from '../components/ui';
 import { countStudents, studentKey } from '../components/WorkList';
 import { useCal } from '../calendarText';
@@ -15,7 +14,8 @@ import { TEAMS, type Team } from '../../shared/teams';
 import { pipelineOf, type Portal } from '../../shared/portal';
 import { STALE_DAYS } from '../nextStep';
 
-const WEEK = 7 * 864e5;
+const DAY = 864e5;
+const WEEK = 7 * DAY;
 
 /** The "contract signed" stage of each deal pipeline the team works in (the pipeline's success stage). */
 function wonStages(team: Team, portal?: Portal) {
@@ -32,25 +32,27 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
   const nav = useNavigate();
   const portal = usePortal().data;
   const teams = TEAMS.filter((t) => t.workspace === 'consultant' && me.teams.some((x) => x.id === t.id));
-  const active = useQueries({
-    queries: teams.map((t) => ({ queryKey: ['records', teamRowsQuery(t.id)], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${teamRowsQuery(t.id)}`) })),
-  });
-  const won = useQueries({
-    queries: teams.flatMap((t) => wonStages(t, portal).map((stage) => ({
-      queryKey: ['records', qs({ team: t.id, stage })], enabled: !!portal,
-      queryFn: async () => ({ team: t.id, rows: (await api.get<{ rows: Row[] }>(`/api/records?${qs({ team: t.id, stage })}`)).rows }),
-    }))),
-  });
-  // Interviews, payments and document deadlines in the next 3 days, and overdue ones
-  const soon = useTeamDates(teams, { ahead: 3 });
   const since = Date.now() - WEEK;
-  const lines = teams.map((t, i) => {
-    const rows = active[i].data?.rows || [];
+  // Whole days, so the query stays the same while the page is open; the rows are cut to the exact week below.
+  const movedSince = new Date(Math.floor(since / DAY) * DAY).toISOString();
+  const wonOf = teams.flatMap((t) => wonStages(t, portal).map((stage) => ({ team: t.id, stage })));
+  const won = useQueries({
+    queries: wonOf.map(({ team, stage }) => ({
+      queryKey: ['records', qs({ team, stage, movedSince })], enabled: !!portal,
+      queryFn: async () => ({ team, rows: (await api.get<{ rows: Row[] }>(`/api/records?${qs({ team, stage, movedSince })}`)).rows }),
+    })),
+  });
+  // Interviews, payments and document deadlines in the next 3 days, and overdue ones. These lists hold every open
+  // record of each team, so the counts come from them too.
+  const soon = useTeamDates(teams, { ahead: 3 });
+  const lines = teams.map((t) => {
+    const rows = soon.rowsOf(t.id);
     const signed = won.flatMap((q) => (q.data?.team === t.id ? q.data.rows : [])).filter((r) => Date.parse(r.movedTime || '') >= since);
     return {
       team: t,
-      loading: active[i].isLoading,
-      error: active[i].error,
+      // Each team's numbers show as soon as its own lists are in: one slow list doesn't hold back the others.
+      wonLoading: !portal || won.some((q, n) => wonOf[n].team === t.id && q.isLoading),
+      loading: soon.loadingTeam(t.id),
       active: countStudents(rows),
       contracts: countStudents(signed),
       fees: signed.reduce((sum, r) => sum + (Number(r.opportunity) || 0), 0),
@@ -59,8 +61,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
       steps: countBySteps(rows, studentKey),
     };
   });
-  const wonLoading = won.some((q) => q.isLoading);
-  const err = lines.find((l) => l.error)?.error;
+  const err = soon.error || won.find((q) => q.error)?.error;
   const open = (id: string) => { setTeam(id); nav('/team'); };
   const openStudents = (id: string) => { setTeam(id); nav('/students'); };
 
@@ -85,10 +86,10 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
               <tr key={l.team.id} onClick={() => open(l.team.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(l.team.id); }}>
                 <td><b>{l.team.name[lang]}</b></td>
                 <td className="num">{l.loading ? '…' : l.active}</td>
-                <td className="num">{wonLoading ? '…' : l.contracts}</td>
-                <td className="num tnum">{wonLoading ? '…' : l.fees ? money(l.fees) : '—'}</td>
+                <td className="num">{l.wonLoading ? '…' : l.contracts}</td>
+                <td className="num tnum">{l.wonLoading ? '…' : l.fees ? money(l.fees) : '—'}</td>
                 <td className="num">{l.loading ? '…' : l.late ? <Badge tone="warning">{l.late}</Badge> : <span className="muted">0</span>}</td>
-                <td className="num">{soon.loading ? '…' : l.soon ? <Badge tone="danger">{l.soon}</Badge> : <span className="muted">0</span>}</td>
+                <td className="num">{l.loading ? '…' : l.soon ? <Badge tone="danger">{l.soon}</Badge> : <span className="muted">0</span>}</td>
               </tr>
             ))}
           </tbody>

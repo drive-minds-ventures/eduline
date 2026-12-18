@@ -77,12 +77,21 @@ func (s *Sync) Batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.Ba
 	out := bitrix.BatchResult{Results: map[string]json.RawMessage{}, Totals: map[string]int{}, Errors: map[string]string{}}
 	live := map[string]bitrix.Cmd{}
 	lists := map[string]*listQuery{} // the pages of one list are one query
+	lookups := map[string]*lookup{}  // and so are the records asked for by id, 50 a command
 	for k, c := range cmds {
 		if s.refused(c.Method) {
 			out.Errors[k] = noScope
 			continue
 		}
 		if q := parseList(c, fresh); q != nil {
+			if ids := q.onlyIDs(); ids != nil {
+				id := q.lookupKey()
+				if lookups[id] == nil {
+					lookups[id] = &lookup{et: q.et, sel: q.sel, all: q.ids != nil, cmds: map[string][]int64{}}
+				}
+				lookups[id].cmds[k] = ids
+				continue
+			}
 			id := q.key()
 			if lists[id] == nil {
 				lists[id] = q
@@ -99,6 +108,15 @@ func (s *Sync) Batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.Ba
 			out.Results[k] = raw
 		} else {
 			live[k] = c
+		}
+	}
+	for _, l := range lookups {
+		unknown, err := s.lookup(ctx, l, &out)
+		if err != nil {
+			return out, err
+		}
+		for _, k := range unknown {
+			live[k] = cmds[k]
 		}
 	}
 	for _, q := range lists {
@@ -382,6 +400,96 @@ func (q *listQuery) key() string {
 	return string(b)
 }
 
+// onlyIDs: the ids when q asks for one page of records by id and nothing else, or nil.
+func (q *listQuery) onlyIDs() []int64 {
+	if len(q.filter) != 1 || q.start != 0 || q.order != "id asc" {
+		return nil
+	}
+	ids := idList(q.filter["@id"])
+	if len(ids) > pageSize {
+		return nil
+	}
+	return ids
+}
+
+func (q *listQuery) lookupKey() string {
+	b, _ := json.Marshal([]any{q.et, q.sel, q.ids != nil})
+	return string(b)
+}
+
+// lookup is records asked for by id, in any number of commands.
+type lookup struct {
+	et   int
+	sel  []string
+	all  bool               // every id must be in our copy, or Bitrix24 is asked (listQuery.ids)
+	cmds map[string][]int64 // command → its ids
+}
+
+// lookup answers the commands with one query. unknown are the ones Bitrix24 has to answer.
+func (s *Sync) lookup(ctx context.Context, l *lookup, out *bitrix.BatchResult) (unknown []string, err error) {
+	var ids []int64
+	for _, part := range l.cmds {
+		ids = append(ids, part...)
+	}
+	rows, err := s.d.DB.Query(ctx, `select r.id, r.deleted_at is not null, case when r.deleted_at is null then `+selected+` end
+		from app.crm_records r where r.entity_type_id = $1 and r.id = any($3)`, l.et, l.sel, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	found := map[int64]json.RawMessage{} // nil = deleted
+	for rows.Next() {
+		var id int64
+		var deleted bool
+		var b []byte
+		if err := rows.Scan(&id, &deleted, &b); err != nil {
+			return nil, err
+		}
+		// A contact we saw deleted counts as known. A deal doesn't: it may have moved to the Customer Center.
+		if !deleted || l.et == contact {
+			found[id] = b
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for k, part := range l.cmds {
+		items, known := []json.RawMessage{}, true
+		for _, id := range part { // sorted, as Bitrix24 answers them
+			b, ok := found[id]
+			known = known && ok
+			if b != nil {
+				items = append(items, b)
+			}
+		}
+		if l.all && !known {
+			unknown = append(unknown, k)
+			continue
+		}
+		if err := putPage(out, k, l.et, items, len(items)); err != nil {
+			return nil, err
+		}
+	}
+	return unknown, nil
+}
+
+// selected is the SQL for the fields of record r that $2 (a command's select) asks for. No select, or "*", means all
+// but the custom fields ("UF_*" adds those): a deal has 139 of them, and a list needs a handful.
+const selected = `(select jsonb_object_agg(e.key, e.value) from jsonb_each(r.fields) e
+	where e.key = any($2) or (starts_with(e.key, 'UF_') and 'UF_*' = any($2))
+		or (not starts_with(e.key, 'UF_') and (coalesce(cardinality($2::text[]), 0) = 0 or '*' = any($2))))`
+
+// putPage is one list command's answer.
+func putPage(out *bitrix.BatchResult, k string, et int, items []json.RawMessage, total int) (err error) {
+	var page any = items
+	if et != contact {
+		page = map[string]any{"items": items}
+	}
+	out.Results[k], err = json.Marshal(page)
+	out.Totals[k] = total
+	return err
+}
+
 var (
 	reFilter = regexp.MustCompile(`^(!@|>=|<=|[@!%<>])?([A-Za-z][A-Za-z0-9_]*)$`)
 	// Time fields, which are compared as times. Everything else is compared as text.
@@ -532,8 +640,7 @@ func (s *Sync) list50(ctx context.Context, q *listQuery, out *bitrix.BatchResult
 		last = max(last, start+pageSize)
 	}
 	cond, args, _ := where(q, 5)
-	// The custom fields nobody asked for stay behind: a deal has 139 of them.
-	rows, err := s.d.DB.Query(ctx, `select m.total, (select jsonb_object_agg(e.key, e.value) from jsonb_each(r.fields) e where not starts_with(e.key, 'UF_') or e.key = any($2) or 'UF_*' = any($2))
+	rows, err := s.d.DB.Query(ctx, `select m.total, `+selected+`
 		from (select id, row_number() over (order by `+q.order+`, id) as n, count(*) over () as total
 			from app.crm_records where entity_type_id = $1 and deleted_at is null and `+cond+`) m
 		join app.crm_records r on r.entity_type_id = $1 and r.id = m.id
@@ -555,14 +662,9 @@ func (s *Sync) list50(ctx context.Context, q *listQuery, out *bitrix.BatchResult
 	}
 	for k, start := range q.pages {
 		lo := min(start-first, len(items))
-		var page any = items[lo:min(lo+pageSize, len(items))]
-		if q.et != contact {
-			page = map[string]any{"items": page}
-		}
-		if out.Results[k], err = json.Marshal(page); err != nil {
+		if err := putPage(out, k, q.et, items[lo:min(lo+pageSize, len(items))], total); err != nil {
 			return false, err
 		}
-		out.Totals[k] = total
 	}
 	return true, nil
 }

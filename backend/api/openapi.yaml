@@ -2712,6 +2712,7 @@ paths:
         - { name: assignedTo, in: query, schema: { type: integer } }
         - { name: parentColumns, in: query, description: the parent deal's UF_ codes, schema: { type: string } }
         - { name: contactColumns, in: query, description: "LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes", schema: { type: string } }
+        - { name: movedSince, in: query, description: only records that reached their stage since then, schema: { type: string, format: date-time } }
       responses:
         '200':
           description: Rows

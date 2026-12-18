@@ -50,8 +50,11 @@ export function useTeamDates(teams: Team[], opts: { ahead?: number; past?: numbe
     items: sorted as CalItem[],
     fields,
     loading: !portal || queries.some((q) => q.isLoading),
+    loadingTeam: (id: string) => !portal || queries.some((q, i) => teams[i].id === id && q.isLoading),
     error: queries.find((q) => q.error)?.error,
     refetch: () => queries.forEach((q) => q.refetch()),
+    /** Every open record of the team, with or without a date. */
+    rowsOf: (id: string) => queries[teams.findIndex((t) => t.id === id)]?.data?.rows || [],
     perTeam: (id: string) => sorted.filter((x) => x.team.id === id) as CalItem[],
   };
 }
