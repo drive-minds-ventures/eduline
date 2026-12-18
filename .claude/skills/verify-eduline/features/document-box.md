@@ -2,7 +2,7 @@
 
 The document box (kicker `Бичиг баримт`, title `Бүрдүүлэх материал`, route `/documents`) lists the documents a
 step-3 student still has to give, in groups. The app's own lists are `Хувийн бичиг баримт` and
-`Санхүүгийн батлан даагч` (hint `D-2 визэнд`). The chosen universities' lists follow: `Монголоос бүрдүүлэх`,
+`Санхүүгийн батлан даагч`, both with the hint `D-2 визэнд` for a student applying from Mongolia. The chosen universities' lists follow: `Монголоос бүрдүүлэх`,
 `Тусгай тохиолдолд` (optional lines), `Ярилцлагын дараа` and `Тэнцсэний дараа` (later groups). Each university line
 names the schools that need it. A counter `<due>-аас <sent> нь илгээгдсэн` counts the lines that are due, which leaves
 out optional lines and later groups. A line moves from `Дутуу` to `Шалгаж байна` once a file is sent, and to
@@ -44,17 +44,17 @@ Preconditions:
   `outstanding` is 10 minus the files sent. Reload `/documents`: `10-аас <sent> нь илгээгдсэн`, school lines show `Ajou University`, optional lines `Шаардлагатай бол`, and the later group `Дараа нь`. Afterwards, restore with `PUT /v1/school-choices '{"choices":[]}'`.
 - **Take back.** `$V api DELETE /v1/documents/<file id from the upload> --as test.university-mn.3@example.com` → 204. Run it again → 404. `GET /v1/documents` → the line has no file and `outstanding:5`.
 - **Limits.** Start an upload with `$V api POST /v1/documents/uploads '<body>' --as test.university-mn.3@example.com`:
-  - `{"requirement":"app:passport","filename":"x.exe"}` → 400
+  - `{"requirement":"app:passport","filename":"x.exe"}` → 400 `bad_request`
   - `{"requirement":"app:passport","filename":"a.pdf","sizeBytes":10485761}` → 413 `too_large`
   - `{"requirement":"app:photo","filename":"a.pdf"}` → 422 `unknown_requirement`
-- **Before step 3.** `$V api GET /v1/documents --as test.higher@example.com` → `{"linked":true,"groups":[],"outstanding":0}`. Its `/documents` page shows `3-р алхамд нээгдэнэ` with `Миний аялал`.
+- **Before step 3.** `$V api GET /v1/documents --as test.higher@example.com` → `{"linked":true,"groups":[],"outstanding":0}`. On screen, sign in with the card `Үндсэн анги · Солонгосоос` on the `2-р алхам` tab (`test.university-kr.2`) and open `/documents`: it shows `3-р алхамд нээгдэнэ` and the button `Миний аялал`.
 - **Proof.** The screenshots and the saved `.http.txt` files.
 
 ## Gotchas
 
-- `box-before-step3`: the API answer is proven, but the `3-р алхамд нээгдэнэ` screen comes from the source. Any `PUT /v1/me/form` (the step-3 recipe) opens the box for that account, so drive this one before the step-3 recipe or after a fresh `up`.
+- `box-before-step3`: any `PUT /v1/me/form` (the step-3 recipe) opens the box for that account, so read `test.higher@` before the step-3 recipe or after a fresh `up`. The screen depends on the journey step, so prove it with a step-2 account.
 - `Оруулах` opens the browser's file picker (expo-document-picker makes a hidden `<input type=file>` on click), which the Chrome tools can't fill. Upload with `$V upload`, which calls the same routes in the same order, then prove the screen by reloading. Report the picker click itself as not driven.
 - `box-accepted` can't be driven in demo mode. App lines (`app:*`) and university lines (`school:*`) are never received: only Bitrix24 checklist lines can be ticked, and the seeded step-3 accounts have none. Report it as not verified unless a linked student has an open checklist item.
 - `S3 off` makes every upload answer 503. That's the setup, not the feature.
 - The box reloads on focus only if its data is more than 15 s old. After an API change, reload the page.
-- `test.university-kr.3@example.com` starts with a chosen university (Sungshin), so its box isn't the bare 5-line list.
+- `test.university-kr.3@example.com` (applying from Korea) gets a different app list: `app` (`app:passport`, `app:diploma`, `app:topik`, `app:langSchool`) and `app-sponsor` (`app:bank`), hint `Их сургуулийн өргөдөлд`, `outstanding:5`. No seeded account has a school choice on the server; the Sungshin the app shows comes from the app itself.
