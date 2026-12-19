@@ -37,8 +37,29 @@ Each feature file has an H1, one paragraph on what the user sees, then exactly t
 
 ## Features
 
-- [Student sign-in](./student-sign-in.md): the test-profile picker, the e-mail form, and the API login.
-- [Document box](./document-box.md): the app's and the chosen universities' document lists, uploading, taking back, and the limits.
-- [Step 3 form](./step3-form.md): the step-3 form, saved as the student types, sent to the consultant.
-- [Staff dashboard](./staff-dashboard.md): staff e-mail sign-in, the overview, the student list from the demo portal, and search.
-- [Contract signing](./contract.md): the student signs, a parent co-signs for an under-18 student, and the signed copy is built.
+Recipes live in a folder per user: `student/` (the student app, guardian screens included when a student flow
+needs them), `guardian/` (the parent's own app) and `staff/` (the dashboard). Name a recipe after what the user does,
+not after its route. A row without a link has no recipe yet: report it as not verified, and add the recipe when you
+first drive it.
+
+| User | Feature | Journey step | Entry points | Recipe |
+|---|---|---|---|---|
+| Student | Sign-in (cards, form, parent card, API) | any | `/welcome`, `/login` | [student/sign-in.md](./student/sign-in.md) |
+| Student | Sign-up, e-mail code, consent | before 1 | `/sign-up`, `/verify`, `/consent` | — |
+| Student | Choose a group (onboarding) | 1 | `/choose-group` | — |
+| Student | Journey and home | all | `/`, `/journey` | — |
+| Student | Choosing schools | 2 | `/choose`, `/my-schools`, `/universities/<id>` | — |
+| Student | Application form | 3–4 | `/step3/form`, `?part=visa`, `/step3/submitted` | [student/application-form.md](./student/application-form.md) |
+| Student | Document box | 3–4 | `/documents`, `/step3/documents` | [student/document-box.md](./student/document-box.md) |
+| Student + parent | Contract signing | 5 | `/contract`, `/guardian/contract/<id>` | [student/contract.md](./student/contract.md) |
+| Student | Meetings (booking) | any | `/meetings` | — |
+| Student | Chat with the consultant | any | `/chat` | — |
+| Student | Training (register, attendance) | academy | `/training` | — |
+| Student | News and notifications | any | `/news`, `/notifications` | — |
+| Guardian | Guardian app (children, progress) | — | `/guardian` | — |
+| Staff | Sign-in, overview, students, search | — | `/admin/`, `/admin/students`, `/admin/search` | [staff/dashboard.md](./staff/dashboard.md) |
+| Staff | Calendar and meeting hours | — | `/admin/calendar` | — |
+| Staff | Training classes and attendance | — | `/admin/training/…` | — |
+| Staff | Mobile-app posts and push | — | `/admin/app/…` | — |
+| Staff | Record page and CRM writes | — | `/admin/r/<type>/<id>` | — |
+| Staff | Finance | — | `/admin/finance/…` | — |

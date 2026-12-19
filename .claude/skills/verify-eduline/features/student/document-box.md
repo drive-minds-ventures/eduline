@@ -33,7 +33,7 @@ Preconditions:
 - A small PDF: `printf '%%PDF-1.4\n' > /tmp/passport.pdf`.
 
 - **API list.** `$V api GET /v1/documents --as test.university-mn.3@example.com --save box-before` → `linked:false`, `outstanding:5`. Groups `app` (`app:passport`, `app:diploma`, `app:topik`) and `app-sponsor` (`app:bank`, `app:sponsorWork`). Every line has `files:[]`.
-- **Screen list.** Sign in as that account (see [Student sign-in](./student-sign-in.md)). On home, click `Бичиг баримт, 5 дутуу`. `/documents` shows `5-аас 0 нь илгээгдсэн`, both groups, and every line `Дутуу` with `Оруулах`. Save `document-box-before.jpg`.
+- **Screen list.** Sign in as that account (see [Student sign-in](./sign-in.md)). On home, click `Бичиг баримт, 5 дутуу`. `/documents` shows `5-аас 0 нь илгээгдсэн`, both groups, and every line `Дутуу` with `Оруулах`. Save `document-box-before.jpg`.
 - **Upload.** `$V upload app:passport /tmp/passport.pdf --as test.university-mn.3@example.com --save box-upload` → start 200, PUT 200, complete `{"id":…,"status":"uploaded"}`, then the line has one file and `outstanding:4`.
 - **Screen after.** Reload `/documents`. It shows `5-аас 1 нь илгээгдсэн`, and under `Гадаад паспорт`: `Шалгаж байна`, `passport.pdf · 1KB` and `+ Өөр файл нэмэх`. Save `document-box-after.jpg`.
 - **Universities.** `$V api PUT /v1/school-choices '{"choices":[{"pageId":"u-ajou-university"}]}' --as test.university-mn.3@example.com`, then `GET /v1/documents --save box-schools`. Three groups are added:
@@ -52,7 +52,7 @@ Preconditions:
 
 ## Gotchas
 
-- `box-before-step3`: any `PUT /v1/me/form` (the step-3 recipe) opens the box for that account, so read `test.higher@` before the step-3 recipe or after a fresh `up`. The screen depends on the journey step, so prove it with a step-2 account.
+- `box-before-step3`: any `PUT /v1/me/form` (the application-form recipe) opens the box for that account, so read `test.higher@` before the step-3 recipe or after a fresh `up`. The screen depends on the journey step, so prove it with a step-2 account.
 - `Оруулах` opens the browser's file picker (expo-document-picker makes a hidden `<input type=file>` on click), which the Chrome tools can't fill. Upload with `$V upload`, which calls the same routes in the same order, then prove the screen by reloading. Report the picker click itself as not driven.
 - `box-accepted` can't be driven in demo mode. App lines (`app:*`) and university lines (`school:*`) are never received: only Bitrix24 checklist lines can be ticked, and the seeded step-3 accounts have none. Report it as not verified unless a linked student has an open checklist item.
 - `S3 off` makes every upload answer 503. That's the setup, not the feature.
