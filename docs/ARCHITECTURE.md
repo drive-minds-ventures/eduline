@@ -168,15 +168,18 @@ first, so emptying the switch gives it its job back.
   413 need a "BY_APP is empty" condition on their fee, text and document steps, and their e-mails and the
   eduline-forms webhook must use `UF_CRM_CONTRACT_PDF_URL`; until that is done in Bitrix24, leave it empty. The student
   app's contract shows this PDF when it is newer than the Bitrix24 one.
-- Student e-mails on D2 deals (`CRM_EMAILS`: empty, `test`, `all`; `crm/emails.go`). A dashboard move of a C7 or C9
-  deal to a stage where a robot e-mails the student (2. ЗӨВЛӨГӨӨ, 3. БҮРТГЭХ БОЛОМЖТОЙ, 4.1, БАТАЛГААЖСАН) queues
-  the robot's e-mail (`crm.email` job) and sends the move with `UF_CRM_EMAIL_BY_APP` = the stage. The texts are the
-  robots' own (`crm/data/emails`, copied from the live portal 19 Dec), with the robots' conditions; the robots'
-  pauses are kept (413's reminder 3 days, 557 28 days, 603 about 14 days), then the deal must still be at that stage. The job fills the placeholders from the deal, sends through `MAIL_DRIVER`
-  to the contact's first e-mail with Reply-To the deal's Хариуцсан зөвлөх (else the responsible person), keeps a row
-  in `app.crm_emails` and notes it on the deal's timeline. C7's 4.1 e-mail is only ours when we made the contract.
-  Each robot e-mail step needs the condition "`UF_CRM_EMAIL_BY_APP` is not this stage" first. E-mail 727 (contract
-  link) stays with eduline-forms.
+- Student e-mails (`CRM_EMAILS`: empty, `test`, `all`; `crm/emails.go`). A dashboard move of a deal (C3, C5, C7, C9)
+  or a 1042/1046/1050 item to a stage where a robot e-mails the student queues the robot's e-mail (`crm.email` job)
+  and sends the move with the record's `…EMAIL_BY_APP` field (`UF_CRM_EMAIL_BY_APP`, `UF_CRM_9_/11_/13_EMAIL_BY_APP`)
+  = the stage. `crm/data/emails` holds the 63 robot e-mail steps (`robots.json`: stage, subject, conditions, pauses;
+  one HTML body each), read from the live portal 19 Dec and checked by hash. An e-mail without a pause is decided on
+  the record as the move leaves it; a paused one (413's reminder 3 days, 557 28 days, 603 about 14) when due, if the
+  record is still at that stage and the conditions hold. The job fills the placeholders as the robots print them
+  (amounts 770000.00, dates 11/20/2026, lists by name; date-times as staff typed them, not the robots' UTC+3), sends
+  through `MAIL_DRIVER` to the contact's first e-mail with Reply-To the deal's Хариуцсан зөвлөх (else the responsible
+  person), keeps a row in `app.crm_emails` and notes it on the record's timeline. C7's 4.1 e-mail is only ours when we
+  made the contract. Left with the robots: course (1038) e-mails, C3/C5 contract e-mails, e-mails with a file
+  attached, and 727 (eduline-forms). Each robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
 
 `CRM_MIRROR=` (empty) and a restart puts every page back on Bitrix24.
 

@@ -156,7 +156,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	// So does a move to the contract stage when we make the contract (CRM_CONTRACTS).
 	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
 	// And a move whose student e-mails we send (CRM_EMAILS): they go out once Bitrix24 has the move.
-	emailMove := m.d.Config.CRMEmails != "" && et == 2 && emailStage(stageID)
+	emailMove := m.d.Config.CRMEmails != "" && emailStage(et, stageID)
 	first := o.saveFirst && !wonMove && !contractMove && !emailMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
 	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
@@ -287,7 +287,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	}
 	sendsEmails := emailMove && m.emailsTakenOver(et, it, stageID, madeContract)
 	if sendsEmails {
-		fields[fEmailByApp] = stageID
+		fields[emailByApp[et]] = stageID
 	}
 	var out struct {
 		Item item `json:"item"`
@@ -316,7 +316,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	}
 	m.Bump(et)
 	if sendsEmails {
-		m.queueDealEmails(ctx, it, merged(it, fields), stageID)
+		m.queueEmails(ctx, et, merged(it, fields), stageID)
 	}
 	if out.Item == nil {
 		out.Item = merged(it, fields)

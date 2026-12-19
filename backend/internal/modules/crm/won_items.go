@@ -3,6 +3,7 @@ package crm
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -160,11 +161,16 @@ func (m *Module) makeWonItems(ctx context.Context, p *Portal, deal item, stageID
 // printable is how a Bitrix24 robot writes a field as text ({=Document:X_PRINTABLE}, {=Document:X > printable}): a
 // list option's name instead of its id.
 func (m *Module) printable(ctx context.Context, p *Portal, code string, v any) string {
+	return m.printableIn(ctx, p, 2, code, v)
+}
+
+// printableIn is printable for a field of any entity type.
+func (m *Module) printableIn(ctx context.Context, p *Portal, et int, code string, v any) string {
 	if bxEmpty(v) {
 		return ""
 	}
 	id := jsString(first(v))
-	d := p.Fields["2"][code]
+	d := p.Fields[strconv.Itoa(et)][code]
 	if d == nil {
 		return id
 	}

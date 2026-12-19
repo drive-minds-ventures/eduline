@@ -9,7 +9,10 @@ import (
 	"html"
 	"log/slog"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,137 +21,198 @@ import (
 )
 
 // Step 5 of the sync plan, student e-mails (plan: https://claude.ai/artifact/K9K9YjVZ9qkThsTnm6tgXv). Bitrix24's
-// robots e-mail a D2 student when their deal reaches certain stages. With CRM_EMAILS on, a dashboard move to such a
-// stage sends that e-mail from our app (MAIL_DRIVER, Resend in production) and sets UF_CRM_EMAIL_BY_APP to the
-// stage, so the robot's e-mail step, given the condition "UF_CRM_EMAIL_BY_APP is not this stage" in Bitrix24, skips
-// it. A move made in Bitrix24 itself leaves the field as it was, so the robot still sends.
+// robots e-mail a student when their deal or item reaches certain stages. With CRM_EMAILS on, a dashboard move to
+// such a stage sends that e-mail from our app (MAIL_DRIVER, Resend in production) and sets the record's
+// "…EMAIL_BY_APP" field to the stage, so the robot's e-mail step, given the condition "EMAIL_BY_APP is not this
+// stage" in Bitrix24, skips it. A move made in Bitrix24 itself leaves the field as it was, so the robot still sends.
 //
-// The texts in data/emails are the robots' own, copied from the live portal on 19 Dec 2026 and checked byte for byte
-// (SHA-256) against it. Their {=Document:…} placeholders are filled from the deal as the robot would.
+// data/emails holds the robots' e-mail steps: robots.json (stage, subject, conditions, pauses) and one HTML body per
+// step, read from the live portal on 19 Dec 2026 and checked byte for byte (SHA-256) against it. Their {=Document:…}
+// placeholders are filled from the record as the robot prints them (checked against e-mails the robots sent).
 //
-// Not here: e-mail 727 (the contract link), which the eduline-forms worker starts once it has written the
-// confirmation link; it stays there.
+// Left with the robots for now: the course (1038) invoices, which are timed from the course start date; the C3/C5
+// contract e-mails, which link documents a robot makes in the same run; the e-mails with a file attached (tuition
+// invoice, flight ticket, admission letter); and e-mail 727 (the D2 contract link), which eduline-forms starts.
 
-//go:embed data/emails/*.html
+//go:embed data/emails/*.html data/emails/robots.json
 var emailFiles embed.FS
 
 // KindCRMEmail sends one student e-mail. Payload: emailJob.
 const KindCRMEmail = "crm.email"
 
-// fEmailByApp: the stage at which our app took over the robots' e-mail (Cyberio adds it to the portal).
-const fEmailByApp = "UF_CRM_EMAIL_BY_APP"
-
-// Deal fields the e-mail conditions read.
-const (
-	fConsultant   = "UF_CRM_1785660288"    // Хариуцсан зөвлөх (employee)
-	fFeePaidDate  = "UF_CRM_1789181770267" // Бүртгэлийн хураамж төлсөн өдөр (C9)
-	fConfirmed    = "UF_CRM_1795160621745" // Гэрээ баталгаажсан эсэх (C9; 2757 Тийм, 2759 Цуцалсан)
-	fConfirmLink  = "UF_CRM_1795160647816" // Гэрээ баталгаажуулах холбоос (eduline-forms writes it)
-	fAutoWonRan   = "UF_CRM_AUTO_WON_RAN"  // robots 355/415 set it to the stage once they ran
-	confirmedYes  = "2757"
-	confirmReDays = 3 // robot 413 waits 3 days before its reminder
-)
-
-// dealEmail is one robot e-mail step.
-type dealEmail struct {
-	Key     string // data/emails/<key>.html; the robot template and step, e.g. deal-355-0
-	Stage   string
-	Subject string // as the robot has it, spaces included
-	// Due: when a delayed e-mail goes out, from the moment of the move (the robot's pauses before it). nil = now.
-	Due func(moved time.Time) time.Time
-	// When: whether the robot would send it on this move. before is the deal before the move, after with it.
-	When func(before, after item) bool
-	// Still: checked again when a delayed e-mail is due, on the deal as it is then.
-	Still func(deal item) bool
+// emailByApp: per entity type, the field that holds the stage where our app took over the robots' e-mail.
+// Cyberio adds them to the portal (deal: UF_CRM_EMAIL_BY_APP, 19 Dec).
+var emailByApp = map[int]string{
+	2:    "UF_CRM_EMAIL_BY_APP",
+	1042: "UF_CRM_9_EMAIL_BY_APP",
+	1046: "UF_CRM_11_EMAIL_BY_APP",
+	1050: "UF_CRM_13_EMAIL_BY_APP",
 }
 
-func after(d time.Duration) func(time.Time) time.Time {
-	return func(t time.Time) time.Time { return t.Add(d) }
+// fConsultant: the deal's Хариуцсан зөвлөх (employee); replies to a deal e-mail go there.
+const fConsultant = "UF_CRM_1785660288"
+
+// robotEmail is one robot e-mail step (data/emails/robots.json).
+type robotEmail struct {
+	Key          string `json:"key"` // data/emails/<key>.html: <deal|entity type>-<robot template>-<step>
+	EntityTypeID int    `json:"entityTypeId"`
+	Stage        string `json:"stage"`
+	Subject      string `json:"subject"` // as the robot has it, spaces included
+	// When: the robot's conditions. Every block holds (one per nested condition); a block holds when one of its
+	// groups does, and a group when all its conditions do (Bitrix24's AND/OR joiners).
+	When [][][]emailCond `json:"when"`
+	// Pauses: the robot's pauses before the e-mail, in order.
+	Pauses []emailPause `json:"pauses"`
 }
 
-// setTime is Bitrix24's settime(date, hour, minute, offset): that day at hour:minute in UTC+offsetHours.
-func setTime(t time.Time, hour, minute, offsetHours int) time.Time {
-	z := time.FixedZone("", offsetHours*3600)
-	l := t.In(z)
-	return time.Date(l.Year(), l.Month(), l.Day(), hour, minute, 0, 0, z)
+type emailCond struct {
+	Field string `json:"field"`
+	Op    string `json:"op"` // =, !=, >, <=, empty, !empty
+	Value string `json:"value"`
 }
 
-func positive(v any) bool { return num(v) > 0 || floatOf(v) > 0 }
+// emailPause: wait After ("14d", "5m"); with Hour, then set the time of day to Hour:Minute at UTC+Offset seconds
+// (Bitrix24's settime(dateadd(Now, After), Hour, Minute, Offset)).
+type emailPause struct {
+	After  string `json:"after"`
+	Hour   *int   `json:"hour,omitempty"`
+	Minute int    `json:"minute,omitempty"`
+	Offset int    `json:"offset,omitempty"`
+}
 
-func floatOf(v any) float64 {
-	var f float64
-	if s := jsString(v); s != "" {
-		_, _ = fmt.Sscanf(s, "%g", &f)
+var robotEmails = sync.OnceValue(func() []robotEmail {
+	raw, err := emailFiles.ReadFile("data/emails/robots.json")
+	if err != nil {
+		panic(err)
 	}
-	return f
-}
+	var f struct {
+		Emails []robotEmail `json:"emails"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		panic(err)
+	}
+	return f.Emails
+})
 
-func notRan(stage string) func(before, _ item) bool {
-	return func(before, _ item) bool { return jsString(before[fAutoWonRan]) != stage }
-}
-
-// dealEmails: the live portal's active e-mail steps on D2 deals, 19 Dec 2026 (robot template.step).
-var dealEmails = []dealEmail{
-	// 347: C7 2. ЗӨВЛӨГӨӨ, when the consultant is set.
-	{Key: "deal-347-0", Stage: "C7:PREPARATION", Subject: "Таны зөвлөх томилогдлоо  -   Эдүлайн ХХК",
-		When: func(_, a item) bool { return !bxEmpty(a[fConsultant]) }},
-	// 557 / 603: 3. БҮРТГЭХ БОЛОМЖТОЙ, a nudge to students who stay there. 557 pauses 14 days twice; 603 pauses 7
-	// days, then until 12:00 (UTC+6) 7 days later. Bitrix24 drops a waiting robot when the deal leaves the stage, so
-	// both check the stage again. 603 not once the contract is confirmed.
-	{Key: "deal-557-0", Stage: "C7:UC_5TDJ46", Subject: "Таны төлөвлөгөө аль шатандаа явж байгаа вэ? -  ЭДҮЛАЙН ХХК",
-		Due:   after(28 * 24 * time.Hour),
-		When:  func(_, _ item) bool { return true },
-		Still: func(d item) bool { return str(d["stageId"]) == "C7:UC_5TDJ46" }},
-	{Key: "deal-603-0", Stage: "C9:UC_2V8BP4", Subject: "Таны төлөвлөгөө аль шатандаа явж байгаа вэ? -  ЭДҮЛАЙН ХХК",
-		Due:  func(t time.Time) time.Time { return setTime(t.Add(14*24*time.Hour), 12, 0, 6) },
-		When: func(_, _ item) bool { return true },
-		Still: func(d item) bool {
-			return str(d["stageId"]) == "C9:UC_2V8BP4" && jsString(first(d[fConfirmed])) != confirmedYes
-		}},
-	// 349: C7 4.1, the contract. Only when our app made the contract on this move (see emailsTakenOver).
-	{Key: "deal-349-0", Stage: "C7:PREPAYMENT_INVOICE", Subject: "📩 Эдүлайн - D-2 визээр суралцах гэрээ баталгаажуулах тухай ",
-		When: func(_, _ item) bool { return true }},
-	// 413.2: C9 4.1, 3 days later, if the student still hasn't confirmed the contract.
-	{Key: "deal-413-2", Stage: "C9:EXECUTING", Subject: "Эдүлайн Сөүл салбар - Гэрээгээ баталгаажуулна уу",
-		Due:  after(confirmReDays*24*time.Hour + 10*time.Minute), // two 5-minute pauses, then 3 days
-		When: func(_, _ item) bool { return true },
-		Still: func(d item) bool {
-			return str(d["stageId"]) == "C9:EXECUTING" && bxEmpty(d[fConfirmed]) && !bxEmpty(d[fConfirmLink])
-		}},
-	// 355: C7 БАТАЛГААЖСАН, once (UF_CRM_AUTO_WON_RAN), paid or free.
-	{Key: "deal-355-0", Stage: "C7:WON", Subject: "Эдүлайн - Бүртгэлийн төлбөр баталгаажлаа",
-		When: func(b, a item) bool { return notRan("C7:WON")(b, a) && positive(a["opportunity"]) }},
-	{Key: "deal-355-1", Stage: "C7:WON", Subject: "Эдүлайн - Бүртгэл баталгаажлаа",
-		When: func(b, a item) bool { return notRan("C7:WON")(b, a) && !positive(a["opportunity"]) }},
-	// 415: C9 БАТАЛГААЖСАН, once: paid, fee still owed, or free.
-	{Key: "deal-415-0", Stage: "C9:WON", Subject: "Эдүлайн - Зуучлалын төлбөр баталгаажлаа",
-		When: func(b, a item) bool {
-			return notRan("C9:WON")(b, a) && positive(a["opportunity"]) && !bxEmpty(a[fFeePaidDate])
-		}},
-	{Key: "deal-415-1", Stage: "C9:WON", Subject: "Эдүлайн - Бүртгэл баталгаажлаа, төлбөр хүлээгдэж байна",
-		When: func(b, a item) bool {
-			return notRan("C9:WON")(b, a) && positive(a["opportunity"]) && bxEmpty(a[fFeePaidDate])
-		}},
-	{Key: "deal-415-2", Stage: "C9:WON", Subject: "Эдүлайн - Бүртгэл баталгаажлаа",
-		When: func(b, a item) bool { return notRan("C9:WON")(b, a) && !positive(a["opportunity"]) }},
-}
-
-func dealEmailByKey(key string) *dealEmail {
-	for i := range dealEmails {
-		if dealEmails[i].Key == key {
-			return &dealEmails[i]
+func robotEmailByKey(key string) *robotEmail {
+	for _, e := range robotEmails() {
+		if e.Key == key {
+			return &e
 		}
 	}
 	return nil
 }
 
+// due: when the e-mail goes out for a move at t.
+func (e robotEmail) due(t time.Time) time.Time {
+	for _, p := range e.Pauses {
+		t = t.Add(pauseLength(p.After))
+		if p.Hour != nil {
+			z := time.FixedZone("", p.Offset)
+			l := t.In(z)
+			t = time.Date(l.Year(), l.Month(), l.Day(), *p.Hour, p.Minute, 0, 0, z)
+		}
+	}
+	return t
+}
+
+func pauseLength(s string) time.Duration {
+	if s == "" {
+		return 0
+	}
+	n, _ := strconv.Atoi(s[:len(s)-1])
+	switch s[len(s)-1] {
+	case 'd':
+		return time.Duration(n) * 24 * time.Hour
+	case 'h':
+		return time.Duration(n) * time.Hour
+	case 'm':
+		return time.Duration(n) * time.Minute
+	}
+	return 0
+}
+
+// holds: the robot would send it for this record.
+func (e robotEmail) holds(it item) bool {
+	for _, block := range e.When {
+		ok := len(block) == 0
+		for _, group := range block {
+			all := true
+			for _, c := range group {
+				all = all && c.holds(it)
+			}
+			ok = ok || all
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func (c emailCond) holds(it item) bool {
+	v := it[c.Field]
+	if c.Field == "OPPORTUNITY" {
+		v = it["opportunity"]
+	}
+	switch c.Op {
+	case "empty":
+		return bxEmpty(v)
+	case "!empty":
+		return !bxEmpty(v)
+	case "=":
+		return valueIs(v, c.Value)
+	case "!=":
+		return !valueIs(v, c.Value)
+	case ">", "<", ">=", "<=":
+		a, b := floatOf(v), floatOf(c.Value)
+		return map[string]bool{">": a > b, "<": a < b, ">=": a >= b, "<=": a <= b}[c.Op]
+	}
+	return false
+}
+
+// valueIs: the field (any of its values, for a list) equals want; numbers compare as numbers ("0" = "0.00").
+func valueIs(v any, want string) bool {
+	vals := []any{v}
+	if l, ok := v.([]any); ok {
+		vals = l
+	}
+	for _, x := range vals {
+		s := jsString(x)
+		if s == want {
+			return true
+		}
+		a, err1 := strconv.ParseFloat(s, 64)
+		b, err2 := strconv.ParseFloat(want, 64)
+		if err1 == nil && err2 == nil && a == b {
+			return true
+		}
+	}
+	return want == "" && bxEmpty(v)
+}
+
+func floatOf(v any) float64 {
+	f, _ := strconv.ParseFloat(strings.TrimSpace(jsString(v)), 64)
+	return f
+}
+
+// emailStage: a robot e-mails the student at this stage.
+func emailStage(et int, stageID string) bool {
+	for _, e := range robotEmails() {
+		if e.EntityTypeID == et && e.Stage == stageID {
+			return true
+		}
+	}
+	return false
+}
+
 // emailsTakenOver: this move is one where our app sends the stage's e-mails, not the robot. madeContract: the move
 // made the contract here (CRM_CONTRACTS); the 4.1 C7 e-mail links to it, so without it the robot keeps the e-mail.
 func (m *Module) emailsTakenOver(et int, it item, stageID string, madeContract bool) bool {
-	if et != 2 || stageID == "" || str(it["stageId"]) == stageID || (stageID == "C7:PREPAYMENT_INVOICE" && !madeContract) {
+	if emailByApp[et] == "" || stageID == "" || str(it["stageId"]) == stageID || !emailStage(et, stageID) {
 		return false
 	}
-	if !emailStage(stageID) {
+	if et == 2 && stageID == "C7:PREPAYMENT_INVOICE" && !madeContract {
 		return false
 	}
 	switch m.d.Config.CRMEmails {
@@ -160,42 +224,34 @@ func (m *Module) emailsTakenOver(et int, it item, stageID string, madeContract b
 	return false
 }
 
-// emailStage: a robot e-mails the student at this stage.
-func emailStage(stageID string) bool {
-	for _, e := range dealEmails {
-		if e.Stage == stageID {
-			return true
-		}
-	}
-	return false
-}
-
 // emailJob is one queued e-mail.
 type emailJob struct {
 	MoveID string `json:"moveId"`
 	Key    string `json:"key"`
-	DealID int64  `json:"dealId"`
-	By     string `json:"by,omitempty"` // who moved the deal, for the log
+	ET     int    `json:"entityTypeId"`
+	// DealID is the record's id (named when only deals had e-mails).
+	DealID int64 `json:"dealId"`
 }
 
-// queueDealEmails queues the e-mails the robots would send on this move. A failure is logged on the deal's timeline:
-// the robot no longer sends it, so staff must know.
-func (m *Module) queueDealEmails(ctx context.Context, before, after item, stageID string) {
-	moveID, id := uuid.NewString(), num(after["id"])
-	for _, e := range dealEmails {
-		if e.Stage != stageID || !e.When(before, after) {
+// queueEmails queues the e-mails the robots would send on this move. An e-mail without a pause is decided now, on the
+// record as the move leaves it (before the robots set their own "ran" flags); a paused one when it is due. A failure
+// is noted on the record's timeline: the robot no longer sends it, so staff must know.
+func (m *Module) queueEmails(ctx context.Context, et int, after item, stageID string) {
+	moveID, id, now := uuid.NewString(), num(after["id"]), time.Now()
+	for _, e := range robotEmails() {
+		if e.EntityTypeID != et || e.Stage != stageID {
 			continue
 		}
-		job := emailJob{MoveID: moveID, Key: e.Key, DealID: id, By: actualFrom(ctx).Name}
+		job := emailJob{MoveID: moveID, Key: e.Key, ET: et, DealID: id}
 		var err error
-		if e.Due != nil {
-			err = m.d.Jobs.EnqueueAt(ctx, KindCRMEmail, job, e.Due(time.Now()))
-		} else {
+		if len(e.Pauses) > 0 {
+			err = m.d.Jobs.EnqueueAt(ctx, KindCRMEmail, job, e.due(now))
+		} else if e.holds(after) {
 			err = m.d.Jobs.Enqueue(ctx, KindCRMEmail, job)
 		}
 		if err != nil {
 			logWarn(ctx, "crm: e-mail not queued", err)
-			m.timelineComment(ctx, 2, id, "Eduline: имэйл илгээж чадсангүй (дараалалд орсонгүй): "+strings.TrimSpace(e.Subject), "")
+			m.timelineComment(ctx, et, id, "Eduline: имэйл илгээж чадсангүй (дараалалд орсонгүй): "+strings.TrimSpace(e.Subject), "")
 		}
 	}
 }
@@ -207,7 +263,10 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	if err := json.Unmarshal(payload, &j); err != nil {
 		return fmt.Errorf("crm e-mail: bad payload: %w", err)
 	}
-	e := dealEmailByKey(j.Key)
+	if j.ET == 0 {
+		j.ET = 2
+	}
+	e := robotEmailByKey(j.Key)
 	if e == nil {
 		return fmt.Errorf("crm e-mail: unknown e-mail %q", j.Key)
 	}
@@ -218,41 +277,39 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	if done {
 		return nil
 	}
-	res, err := m.copy.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": j.DealID, "useOriginalUfNames": "Y"})
+	res, err := m.copy.CallFull(ctx, "crm.item.get", map[string]any{"entityTypeId": j.ET, "id": j.DealID, "useOriginalUfNames": "Y"})
 	if err != nil {
 		return err
 	}
-	deal := decodeItem(res.Result, "item")
-	if deal == nil {
-		return m.recordEmail(ctx, j, e, "", "skipped")
-	}
-	if e.Still != nil && !e.Still(deal) {
+	rec := decodeItem(res.Result, "item")
+	// A paused robot is dropped when the record leaves the stage, and checks its conditions when it wakes.
+	if rec == nil || (len(e.Pauses) > 0 && (str(rec["stageId"]) != e.Stage || !e.holds(rec))) {
 		return m.recordEmail(ctx, j, e, "", "skipped")
 	}
 	var contact map[string]any
-	if cid := num(deal["contactId"]); cid > 0 {
+	if cid := num(rec["contactId"]); cid > 0 {
 		if err := m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": cid}, &contact); err != nil {
 			return err
 		}
 	}
 	to := firstEmail(contact)
 	if to == "" {
-		m.timelineComment(ctx, 2, j.DealID, "Eduline: имэйл илгээгээгүй, харилцагчид имэйл хаяг алга: "+strings.TrimSpace(e.Subject), "")
+		m.timelineComment(ctx, j.ET, j.DealID, "Eduline: имэйл илгээгээгүй, харилцагчид имэйл хаяг алга: "+strings.TrimSpace(e.Subject), "")
 		return m.recordEmail(ctx, j, e, "", "no_address")
 	}
 	body, err := emailFiles.ReadFile("data/emails/" + e.Key + ".html")
 	if err != nil {
 		return err
 	}
-	assigned := m.staffUser(ctx, num(deal["assignedById"]))
+	assigned := m.staffUser(ctx, num(rec["assignedById"]))
 	replyTo := assigned.Email
-	if c := num(first(deal[fConsultant])); c > 0 {
+	if c := num(first(rec[fConsultant])); j.ET == 2 && c > 0 {
 		if u := m.staffUser(ctx, c); u.Email != "" {
 			replyTo = u.Email
 		}
 	}
 	portal := m.portalNow(ctx, false).Portal
-	htmlBody := m.fillEmail(ctx, portal, string(body), deal, contact, assigned)
+	htmlBody := m.fillEmail(ctx, portal, j.ET, string(body), rec, contact, assigned)
 	err = m.d.Mail.Send(ctx, mail.Message{
 		To: to, Subject: e.Subject, HTML: htmlBody, Text: htmlToText(htmlBody), ReplyTo: replyTo,
 		IdempotencyKey: "crm-email/" + j.MoveID + "/" + j.Key,
@@ -260,8 +317,8 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	var me *mail.Error
 	if errors.As(err, &me) && !me.Retry() {
 		// Resend refused it (a bad address, the domain not set up): trying again won't help.
-		slog.WarnContext(ctx, "crm: e-mail refused", "deal", j.DealID, "key", j.Key, "err", err)
-		m.timelineComment(ctx, 2, j.DealID, "Eduline: имэйл илгээж чадсангүй ("+me.Message+"): "+strings.TrimSpace(e.Subject), "")
+		slog.WarnContext(ctx, "crm: e-mail refused", "et", j.ET, "id", j.DealID, "key", j.Key, "err", err)
+		m.timelineComment(ctx, j.ET, j.DealID, "Eduline: имэйл илгээж чадсангүй ("+me.Message+"): "+strings.TrimSpace(e.Subject), "")
 		return m.recordEmail(ctx, j, e, to, "refused")
 	}
 	if err != nil {
@@ -270,18 +327,18 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	if err := m.recordEmail(ctx, j, e, to, "sent"); err != nil {
 		return err
 	}
-	m.timelineComment(ctx, 2, j.DealID, fmt.Sprintf("Eduline: имэйл илгээлээ → %s: %s", to, strings.TrimSpace(e.Subject)), "")
+	m.timelineComment(ctx, j.ET, j.DealID, fmt.Sprintf("Eduline: имэйл илгээлээ → %s: %s", to, strings.TrimSpace(e.Subject)), "")
 	return nil
 }
 
-func (m *Module) recordEmail(ctx context.Context, j emailJob, e *dealEmail, to, status string) error {
+func (m *Module) recordEmail(ctx context.Context, j emailJob, e *robotEmail, to, status string) error {
 	_, err := m.d.DB.Exec(ctx, `insert into app.crm_emails (move_id, email_key, deal_id, stage_id, to_addr, subject, status)
 		values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing`, j.MoveID, j.Key, j.DealID, e.Stage, to, e.Subject, status)
 	return err
 }
 
 // staffPerson is a Bitrix24 user as an e-mail needs them.
-type staffPerson struct{ Name, Email string }
+type staffPerson struct{ First, Name, Email string }
 
 func (m *Module) staffUser(ctx context.Context, id int64) staffPerson {
 	if id <= 0 {
@@ -295,8 +352,9 @@ func (m *Module) staffUser(ctx context.Context, id int64) staffPerson {
 	if err := m.copy.Call(ctx, "user.get", map[string]any{"ID": id}, &users); err != nil || len(users) == 0 {
 		return staffPerson{}
 	}
-	// Bitrix24 prints a user as "Name Last name".
-	return staffPerson{Name: strings.TrimSpace(users[0].Name + " " + users[0].LastName), Email: strings.TrimSpace(users[0].Email)}
+	// Bitrix24 prints a user as "Name Last name" (seen in the robots' e-mails).
+	u := users[0]
+	return staffPerson{First: strings.TrimSpace(u.Name), Name: strings.TrimSpace(u.Name + " " + u.LastName), Email: strings.TrimSpace(u.Email)}
 }
 
 // firstEmail: the robots' EmailSelectRule "first", the contact's first e-mail address.
@@ -312,48 +370,105 @@ func firstEmail(contact map[string]any) string {
 	return ""
 }
 
-var placeholder = regexp.MustCompile(`\{=Document:([A-Za-z0-9_.]+)( > printable)?\}`)
+var (
+	placeholder = regexp.MustCompile(`\{=Document:([A-Za-z0-9_.]+)( > (?:printable|server|friendly))?\}`)
+	// {{Field label > printable}}: a field named by its label.
+	labelPlaceholder = regexp.MustCompile(`\{\{([^{}]+?)(?: (?:&gt;|>) printable)?\}\}`)
+)
 
-// fillEmail fills a robot e-mail's {=Document:…} placeholders from the deal, as Bitrix24 prints them: list fields
-// by option name (" > printable", "_PRINTABLE"), dates as 19.12.2026. Values are HTML-escaped.
-func (m *Module) fillEmail(ctx context.Context, p *Portal, body string, deal item, contact map[string]any, assigned staffPerson) string {
-	return placeholder.ReplaceAllStringFunc(body, func(s string) string {
-		g := placeholder.FindStringSubmatch(s)
-		code, printable := g[1], g[2] != ""
+// Date-times: Bitrix24's robots print them in the portal server's time (UTC+3), 5 hours before what staff typed
+// (an interview at 09:00 went out as 04:00). REST gives the time staff typed, with the server's offset beside it
+// (2026-09-29T09:00:00+03:00 for that interview), so we print its digits as they are: the time staff typed.
+// fillEmail fills a robot e-mail's placeholders from the record as Bitrix24 prints them: amounts as 770000.00, dates
+// as 11/20/2026, list fields by option name, people by name. Values are HTML-escaped.
+func (m *Module) fillEmail(ctx context.Context, p *Portal, et int, body string, rec item, contact map[string]any, assigned staffPerson) string {
+	defs := p.Fields[strconv.Itoa(et)]
+	field := func(code string) string {
+		v := rec[code]
+		d := defs[code]
+		if d == nil {
+			return printDate(listString(v))
+		}
+		switch d.Type {
+		case "employee":
+			return m.staffUser(ctx, num(first(v))).Name
+		case "date":
+			return printDate(listString(v))
+		case "datetime":
+			return printDateTime(listString(v))
+		case "enumeration", "iblock_element", "iblock_section", "crm_status":
+			return m.printableIn(ctx, p, et, code, v)
+		}
+		return listString(v)
+	}
+	body = placeholder.ReplaceAllStringFunc(body, func(s string) string {
+		code := placeholder.FindStringSubmatch(s)[1]
 		var v string
 		switch {
 		case code == "ID":
-			v = jsString(deal["id"])
+			v = jsString(rec["id"])
+		case code == "TITLE":
+			v = str(rec["title"])
 		case code == "OPPORTUNITY":
-			v = fmtMoney(floatOf(deal["opportunity"]))
+			v = strconv.FormatFloat(floatOf(rec["opportunity"]), 'f', 2, 64)
 		case code == "ASSIGNED_BY_PRINTABLE":
 			v = assigned.Name
+		case code == "ASSIGNED_BY.NAME":
+			v = assigned.First
 		case strings.HasPrefix(code, "CONTACT."):
 			v = jsString(contact[strings.TrimPrefix(code, "CONTACT.")])
 		case strings.HasSuffix(code, "_PRINTABLE"):
 			c := strings.TrimSuffix(code, "_PRINTABLE")
-			v = m.printable(ctx, p, c, deal[c])
-		case printable:
-			v = m.printable(ctx, p, code, deal[code])
+			v = m.printableIn(ctx, p, et, c, rec[c])
 		default:
-			v = printDate(jsString(deal[code]))
+			v = field(code)
 		}
 		return html.EscapeString(v)
 	})
+	return labelPlaceholder.ReplaceAllStringFunc(body, func(s string) string {
+		label := strings.TrimSpace(labelPlaceholder.FindStringSubmatch(s)[1])
+		for code, d := range defs {
+			if d.Label == label {
+				return html.EscapeString(field(code))
+			}
+		}
+		return "" // no such field on this record (robot 439 names a deal field on a 1050 item)
+	})
+}
+
+func listString(v any) string {
+	if l, ok := v.([]any); ok {
+		parts := make([]string, 0, len(l))
+		for _, x := range l {
+			parts = append(parts, jsString(x))
+		}
+		return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), ", ")
+	}
+	return jsString(v)
 }
 
 var isoDate = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})(T|$)`)
 
-// printDate prints an ISO date as Bitrix24 does (19.12.2026); anything else as it is.
+// printDate prints an ISO date as Bitrix24 does (11/20/2026); anything else as it is.
 func printDate(s string) string {
 	if g := isoDate.FindStringSubmatch(s); g != nil {
-		return g[3] + "." + g[2] + "." + g[1]
+		return g[2] + "/" + g[3] + "/" + g[1]
 	}
 	return s
 }
 
+var isoDateTime = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}:\d{2})`)
+
+// printDateTime prints a date-time as 10/16/2026 15:00:00, the time staff typed.
+func printDateTime(s string) string {
+	if g := isoDateTime.FindStringSubmatch(s); g != nil {
+		return g[2] + "/" + g[3] + "/" + g[1] + " " + g[4]
+	}
+	return printDate(s)
+}
+
 var (
-	breaks   = regexp.MustCompile(`(?i)<br\s*/?>|</p>|</li>`)
+	breaks   = regexp.MustCompile(`(?i)<br\s*/?>|</p>|</li>|</tr>|</h\d>`)
 	tags     = regexp.MustCompile(`<[^>]+>`)
 	blankRun = regexp.MustCompile(`\n\s*\n\s*\n+`)
 )

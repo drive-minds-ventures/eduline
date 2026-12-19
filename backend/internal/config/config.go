@@ -49,9 +49,9 @@ type Config struct {
 	// the contract on it instead of Bitrix24's robots 349 and 413 (crm/contract_fee.go). "" = off; test = [ТЕСТ]
 	// students; all = everyone. Needs the robots' "made by app" condition in Bitrix24 before it goes past test.
 	CRMContracts string
-	// CRMEmails: when a dashboard move takes a D2 deal (C7, C9) to a stage where Bitrix24's robots e-mail the
-	// student, our app sends that e-mail instead (crm/emails.go), through MAIL_DRIVER. "" = off; test = [ТЕСТ]
-	// students; all = everyone. Needs each robot step's "UF_CRM_EMAIL_BY_APP" condition in Bitrix24 first.
+	// CRMEmails: when a dashboard move takes a deal or a 1042/1046/1050 item to a stage where Bitrix24's robots
+	// e-mail the student, our app sends that e-mail instead (crm/emails.go), through MAIL_DRIVER. "" = off; test =
+	// [ТЕСТ] students; all = everyone. Needs each robot step's "…EMAIL_BY_APP" condition in Bitrix24 first.
 	CRMEmails string
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →

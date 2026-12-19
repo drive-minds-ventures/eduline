@@ -127,3 +127,49 @@ func TestDealEmailsOff(t *testing.T) {
 		t.Fatalf("flag set while off: %v", c.Values["UF_CRM_EMAIL_BY_APP"])
 	}
 }
+
+// An e-mail on a school item (1046 "1.5.1 ТЭНЦСЭН" is not in the demo; "АМЖИЛТГҮЙ" sends robot 387's): moved from
+// the dashboard, sent from our app with the item's own skip field.
+func TestItemEmailsSentHere(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMEmails = "all" })}
+	box := &mailBox{}
+	e.Deps.Mail = box
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	var list struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.list", map[string]any{"entityTypeId": 1046, "filter": map[string]any{"categoryId": 25}}, &list); err != nil {
+		t.Fatal(err)
+	}
+	var id, contact int64
+	for _, it := range list.Items {
+		if c, _ := it["contactId"].(float64); c > 0 && it["stageId"] != "DT1046_25:FAIL" {
+			id, contact = int64(it["id"].(float64)), int64(c)
+			break
+		}
+	}
+	if id == 0 {
+		t.Skip("no 1046 item with a contact in the demo portal")
+	}
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.contact.update", map[string]any{"id": contact, "fields": map[string]any{"EMAIL": []any{map[string]any{"VALUE": "item.mail@example.com", "VALUE_TYPE": "WORK"}}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.Exec(t, `delete from app.jobs where kind = 'crm.email'`)
+	res := e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/1046/%d/stage", id), admin, map[string]any{"stageId": "DT1046_25:FAIL"})
+	if res.Code == 422 {
+		t.Skipf("demo item needs fields first: %s", res.Body)
+	}
+	decode[map[string]any](t, res, 200)
+	e.runJobs(t)
+	got := box.to("item.mail@example.com")
+	if len(got) != 1 || got[0].Subject != "СУРГУУЛИЙН ХАРИУ ГАРЛАА" || strings.Contains(got[0].HTML, "{=") {
+		t.Fatalf("1046 e-mail: %+v", got)
+	}
+	var item map[string]any
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.get", map[string]any{"entityTypeId": 1046, "id": id, "useOriginalUfNames": "Y"}, &item); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ := item["item"].(map[string]any); it["UF_CRM_11_EMAIL_BY_APP"] != "DT1046_25:FAIL" {
+		t.Fatalf("skip field: %v", it["UF_CRM_11_EMAIL_BY_APP"])
+	}
+}
