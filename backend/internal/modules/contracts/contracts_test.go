@@ -6,12 +6,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/contracts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
@@ -126,14 +128,23 @@ func TestContractFollowsDealStage(t *testing.T) {
 	// The deal's generated documents, as crm.documentgenerator.document.get returns them.
 	var docs []map[string]any
 	pdf := "%PDF-1.4 first version"
+	var docCalls atomic.Int64 // requests for the deal's documents
+	var down atomic.Bool      // Bitrix24's documents can't be reached (the deal is read from our copy in production)
 	fb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			ID any `json:"id"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if strings.Contains(r.URL.Path, "documentgenerator") {
+			docCalls.Add(1)
+			if down.Load() {
+				http.Error(w, `{"error":"unavailable"}`, http.StatusServiceUnavailable)
+				return
+			}
+		}
 		switch {
-		case strings.HasSuffix(r.URL.Path, "/crm.deal.get.json"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"ID": "530", "CONTACT_ID": "7301", "STAGE_ID": stage, "CATEGORY_ID": "9"}})
+		case strings.HasSuffix(r.URL.Path, "/crm.item.get.json"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": map[string]any{"id": 530, "contactId": 7301, "stageId": stage, "categoryId": 9}}})
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.list.json"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"documents": docs}})
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.get.json"):
@@ -156,6 +167,9 @@ func TestContractFollowsDealStage(t *testing.T) {
 		c.BitrixWebhookURL = fb.URL + "/rest/1/secret/"
 		c.BitrixCacheTTL = 0
 	})
+	mem := storage.NewMemory()
+	e.Deps.Storage = mem
+	e.Exec(t, `delete from app.contract_bitrix_documents where deal_id = 530`) // the test database outlives a run
 	doc := func(id, template, public, pdfURL string) map[string]any {
 		return map[string]any{"id": id, "templateId": template, "title": "Сөүл салбарын гэрээ " + id, "updateTime": "t1",
 			"publicUrl": public, "pdfUrlMachine": pdfURL}
@@ -219,11 +233,22 @@ func TestContractFollowsDealStage(t *testing.T) {
 	first := s.Contract.Hash
 	link := s.Contract.DocumentURL
 
-	// The link opens the PDF without a token (the in-app browser can't send one); a tampered one opens nothing.
-	if res := e.Do(t, "GET", link, "", nil); res.Code != http.StatusOK || res.Body.String() != pdf ||
-		res.Header().Get("Content-Type") != "application/pdf" {
-		t.Fatalf("document link: want the PDF, got %d %q", res.Code, res.Header().Get("Content-Type"))
+	// The link opens the PDF without a token (the in-app browser can't send one), from our storage; a tampered
+	// one opens nothing.
+	if _, got := open(t, e, mem, link); string(got) != pdf {
+		t.Fatalf("document link: want the PDF, got %q", got)
 	}
+	// The PDF is ours now: opening the contract again doesn't ask Bitrix24, and still works while it is down.
+	docCalls.Store(0)
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Contract == nil || s.Contract.Hash != first || docCalls.Load() != 0 {
+		t.Fatalf("stored contract: want it without asking Bitrix24, asked %d times, got %+v", docCalls.Load(), s.Contract)
+	}
+	e.Exec(t, `update app.contract_bitrix_documents set checked_at = now() - interval '1 hour' where deal_id = 530`)
+	down.Store(true)
+	if _, got := open(t, e, mem, link); string(got) != pdf || docCalls.Load() == 0 {
+		t.Fatalf("document link while Bitrix24 is down: want the stored PDF after asking, got %q", got)
+	}
+	down.Store(false)
 	if res := e.Do(t, "GET", link[:len(link)-2]+"xx", "", nil); res.Code != http.StatusNotFound {
 		t.Fatalf("tampered link: want 404, got %d", res.Code)
 	}

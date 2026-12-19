@@ -46,12 +46,17 @@ func (s bxStatus) stage() Stage {
 
 // DealStages lists a deal pipeline's stages in order (cached read).
 func (c *Client) DealStages(ctx context.Context, category int) ([]Stage, error) {
+	return DealStagesFrom(ctx, c, category)
+}
+
+// DealStagesFrom is DealStages read through r: the client, or our copy of the CRM (crmsync.Sync).
+func DealStagesFrom(ctx context.Context, r Reader, category int) ([]Stage, error) {
 	entity := "DEAL_STAGE"
 	if category != 0 {
 		entity = fmt.Sprintf("DEAL_STAGE_%d", category)
 	}
 	var list []bxStatus
-	if err := c.Read(ctx, "crm.status.list", map[string]any{
+	if err := r.Read(ctx, "crm.status.list", map[string]any{
 		"order": map[string]string{"SORT": "ASC"}, "filter": map[string]string{"ENTITY_ID": entity},
 	}, &list); err != nil {
 		return nil, err

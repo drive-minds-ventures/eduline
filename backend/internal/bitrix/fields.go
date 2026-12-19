@@ -53,6 +53,9 @@ var allowlist = map[Entity]map[string]Use{
 		"UF_CRM_1782214436": UseCollect, // last graduation year
 		"UF_CRM_1785636985": UseCollect, // GPA
 		FieldDealConsultant: UseShow,
+		// The same fields as crm.item.get (and our copy) names them.
+		"id": UseShow, "categoryId": UseShow, "stageId": UseShow, "updatedTime": UseShow,
+		"assignedById": UseStaff, "opportunity": UseStaff, "comments": UseStaff,
 	},
 	EntitySPA: {
 		"id": UseShow, "stageId": UseShow, "categoryId": UseShow, "updatedTime": UseShow, "parentId1056": UseShow,

@@ -3354,16 +3354,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description The PDF */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/pdf": string;
-                    };
-                };
-                /** @description The copy kept in storage: the PDF the student signed, or the signed copy with signature and audit pages */
+                /** @description Our copy in storage (a five-minute link): the contract Bitrix24 generated (kept the first time it is read), the PDF the student signed, or the signed copy with signature and audit pages */
                 302: {
                     headers: {
                         [name: string]: unknown;
@@ -3384,8 +3375,15 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description Bitrix24 unavailable */
+                /** @description Bitrix24 unavailable, and the contract is not in our storage yet */
                 502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description storage_unavailable: the contract could not be kept in storage */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };

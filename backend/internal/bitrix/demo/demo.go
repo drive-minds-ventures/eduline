@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-pdf/fpdf"
+
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 )
 
@@ -322,6 +324,11 @@ func (p *Portal) RoundTrip(req *http.Request) (*http.Response, error) {
 		dec.UseNumber()
 		_ = dec.Decode(&params)
 	}
+	if method == contractPDF {
+		pdf := p.contractPDF(req.URL.Query().Get("id"))
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/pdf"}},
+			Body: io.NopCloser(bytes.NewReader(pdf)), ContentLength: int64(len(pdf)), Request: req}, nil
+	}
 	p.mu.Lock()
 	out, err := p.dispatch(method, params)
 	p.mu.Unlock()
@@ -387,6 +394,46 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			return listOf(t, q), nil
 		}
 		return p.itemList(q), nil
+	case "crm.documentgenerator.document.list":
+		var docs []map[string]any
+		if d := p.contract(toInt(asMap(q["filter"])["entityId"])); d != nil {
+			docs = append(docs, d)
+		}
+		return ok(map[string]any{"documents": docs}), nil
+	case "crm.documentgenerator.document.get":
+		d := p.contract(toInt(q["id"]) - contractIDs)
+		if d == nil {
+			return nil, fmt.Errorf("Document not found")
+		}
+		return ok(map[string]any{"document": d}), nil
+	case "crm.deal.list": // the app's sign-up link (accounts/bitrixlink.go) looks for the contact's open deal
+		f := asMap(q["filter"])
+		var out []map[string]string
+		ids := sortedIDs(p.table(2))
+		slices.Reverse(ids) // ID DESC, the only order the link asks for
+		for _, id := range ids {
+			d := p.table(2)[id]
+			if (f["CONTACT_ID"] != nil && jsStr(f["CONTACT_ID"]) != jsStr(d["contactId"])) ||
+				(f["CATEGORY_ID"] != nil && jsStr(f["CATEGORY_ID"]) != jsStr(d["categoryId"])) ||
+				(f["CLOSED"] != nil && jsStr(f["CLOSED"]) != map[bool]string{true: "N", false: "Y"}[p.open(d)]) {
+				continue
+			}
+			out = append(out, map[string]string{"ID": strconv.FormatInt(id, 10)})
+		}
+		return response{"result": out, "total": len(out)}, nil
+	case "crm.deal.add": // the deal the sign-up link makes, as crm.item.add would
+		fields := map[string]any{}
+		for k, name := range map[string]string{"TITLE": "title", "CATEGORY_ID": "categoryId", "CONTACT_ID": "contactId",
+			"COMMENTS": "comments", "SOURCE_DESCRIPTION": "sourceDescription"} {
+			if v, ok := asMap(q["fields"])[k]; ok {
+				fields[name] = v
+			}
+		}
+		res, err := p.dispatch("crm.item.add", map[string]any{"entityTypeId": 2, "fields": fields})
+		if err != nil {
+			return nil, err
+		}
+		return ok(res["result"].(map[string]any)["item"].(record)["id"]), nil
 	case "crm.item.get":
 		it := p.table(int(toInt(q["entityTypeId"])))[toInt(q["id"])]
 		if it == nil {
@@ -852,4 +899,50 @@ func toFloat(v any) float64 {
 // NewClient is a Bitrix24 client on a fresh demo portal. Writes are on: they only change the demo.
 func NewClient(cacheTTL time.Duration) *bitrix.Client {
 	return bitrix.New(bitrix.Options{WebhookURL: WebhookURL, RatePerSec: 1000, CacheTTL: cacheTTL, WriteEnabled: true, Transport: New()})
+}
+
+// The contract Bitrix24's robot generates at stage 4.1: one document per deal at the contract stage or past it, as
+// crm.documentgenerator.document.get describes it. Its PDF is served at contractPDF (a made-up method).
+const (
+	contractIDs = 500_000 // document id = this + the deal's id
+	contractPDF = "demo.contract.pdf"
+)
+
+var contractTemplate = map[string]string{"5": "55", "7": "61", "9": "53"}
+
+var contractStage = regexp.MustCompile(`^C(5:(PREPARATION|PREPAYMENT_INVOICE|WON)|7:(PREPAYMENT_INVOICE|EXECUTING|WON)|9:(EXECUTING|PREPAYMENT_INVOICE|WON))$`)
+
+func (p *Portal) contract(dealID int64) map[string]any {
+	d := p.table(2)[dealID]
+	if d == nil || !contractStage.MatchString(jsStr(d["stageId"])) {
+		return nil
+	}
+	id := strconv.FormatInt(contractIDs+dealID, 10)
+	return map[string]any{"id": id, "templateId": contractTemplate[jsStr(d["categoryId"])], "title": "Гэрээ " + jsStr(d["title"]),
+		"updateTime": "2026-01-01T00:00:00+08:00", "publicUrl": "", "pdfUrlMachine": WebhookURL + contractPDF + "?id=" + id}
+}
+
+// contractPDF is a one-page PDF naming the document.
+func (p *Portal) contractPDF(id string) []byte {
+	f := fpdf.New("P", "mm", "A4", "")
+	f.AddPage()
+	f.SetFont("Helvetica", "", 14)
+	f.Cell(60, 10, "Demo contract "+id)
+	var b bytes.Buffer
+	_ = f.Output(&b)
+	return b.Bytes()
+}
+
+// open: the deal is at a working stage (not won or lost), as Bitrix24's CLOSED = N.
+func (p *Portal) open(d record) bool {
+	for _, pipe := range p.pipelines {
+		if pipe.EntityTypeID == 2 && jsStr(pipe.CategoryID) == jsStr(d["categoryId"]) {
+			for _, st := range pipe.Stages {
+				if st.ID == jsStr(d["stageId"]) {
+					return st.Semantics == "process"
+				}
+			}
+		}
+	}
+	return true
 }

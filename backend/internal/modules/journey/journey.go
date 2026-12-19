@@ -30,9 +30,12 @@ type Notifier interface {
 type Module struct {
 	d      *deps.Deps
 	notify Notifier
+	crm    bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
 }
 
-func New(d *deps.Deps, n Notifier) *Module { return &Module{d: d, notify: n} }
+func New(d *deps.Deps, n Notifier, crm bitrix.Reader) *Module {
+	return &Module{d: d, notify: n, crm: crm}
+}
 
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/journey", httpx.NotImplemented("Bel")) // 5 steps for the student's group + current step from stage_maps
@@ -77,19 +80,19 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 		return nil, err
 	}
 
-	var deal map[string]any
-	if err := m.d.Bitrix.Read(ctx, "crm.deal.get", map[string]any{"id": *dealID}, &deal); err != nil {
+	deal, err := bitrix.ReadDeal(ctx, m.crm, *dealID)
+	if err != nil {
 		return nil, err
 	}
 	// Defense in depth: the deal must still belong to this student's contact.
-	if fmt.Sprint(deal["CONTACT_ID"]) != strconv.FormatInt(*contactID, 10) {
+	if fmt.Sprint(deal["contactId"]) != strconv.FormatInt(*contactID, 10) {
 		return map[string]any{"linked": false}, nil
 	}
-	category, _ := strconv.Atoi(fmt.Sprint(deal["CATEGORY_ID"]))
-	stageID := fmt.Sprint(deal["STAGE_ID"])
-	m.rememberStage(ctx, *dealID, stageID, bxTime(deal["MOVED_TIME"]))
+	category, _ := strconv.Atoi(fmt.Sprint(deal["categoryId"]))
+	stageID := fmt.Sprint(deal["stageId"])
+	m.rememberStage(ctx, *dealID, stageID, bxTime(deal["movedTime"]))
 
-	all, err := m.d.Bitrix.DealStages(ctx, category)
+	all, err := bitrix.DealStagesFrom(ctx, m.crm, category)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +126,7 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 			"pipeline":             map[string]any{"id": category, "name": pipelineName},
 			"stage":                map[string]any{"id": current.ID, "name": current.Name, "semantics": current.Semantics, "color": current.Color, "index": index, "total": len(path)},
 			"stages":               path,
-			"updatedAt":            dealOut["DATE_MODIFY"],
+			"updatedAt":            dealOut["updatedTime"],
 			"consultant":           consultant,
 			"waitingForConsultant": waiting,
 		},
@@ -135,7 +138,7 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 func (m *Module) consultant(ctx context.Context, deal map[string]any) map[string]any {
 	id := strings.TrimSpace(fmt.Sprint(deal[bitrix.FieldDealConsultant]))
 	if id == "" || id == "<nil>" || id == "0" {
-		id = strings.TrimSpace(fmt.Sprint(deal["ASSIGNED_BY_ID"]))
+		id = strings.TrimSpace(fmt.Sprint(deal["assignedById"]))
 	}
 	if id == "" || id == "<nil>" || id == "0" || id == m.d.Bitrix.WebhookUserID() {
 		return nil
@@ -146,7 +149,7 @@ func (m *Module) consultant(ctx context.Context, deal map[string]any) map[string
 		Position string `json:"WORK_POSITION"`
 		Photo    string `json:"PERSONAL_PHOTO"`
 	}
-	if err := m.d.Bitrix.Read(ctx, "user.get", map[string]any{"ID": id}, &users); err != nil || len(users) == 0 {
+	if err := m.crm.Read(ctx, "user.get", map[string]any{"ID": id}, &users); err != nil || len(users) == 0 {
 		return nil // webhook may lack the `user` scope
 	}
 	u := users[0]
@@ -162,7 +165,7 @@ func (m *Module) adminStages(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return httpx.BadRequest("categoryID")
 	}
-	s, err := m.d.Bitrix.DealStages(r.Context(), cat)
+	s, err := bitrix.DealStagesFrom(r.Context(), m.crm, cat)
 	if err != nil {
 		return err
 	}
