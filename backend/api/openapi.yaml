@@ -843,6 +843,31 @@ components:
             title: { type: [string, 'null'] }
             stageId: { type: string }
             values: { type: object, additionalProperties: true }
+    PriceRow:
+      type: object
+      required: [id, program, programName, schoolIds, schoolName, feeType, feeTypeName, productId, price, discount, updatedBy, updatedAt]
+      properties:
+        id: { type: integer }
+        program: { type: string, description: "A program option id, or * for any" }
+        programName: { type: string }
+        schoolIds: { type: array, items: { type: integer }, description: "The school's option in each of the 5 school lists (Korea)" }
+        schoolName: { type: string }
+        feeType: { type: [integer, 'null'], description: "Mongolia: the fee type option" }
+        feeTypeName: { type: string }
+        productId: { type: integer }
+        price: { type: number }
+        discount: { type: number, description: "% off" }
+        updatedBy: { type: [string, 'null'] }
+        updatedAt: { type: string, format: date-time }
+    PriceTable:
+      type: object
+      required: [categoryId, currency, rows, schools, programs]
+      properties:
+        categoryId: { type: integer }
+        currency: { type: string }
+        rows: { type: array, items: { $ref: '#/components/schemas/PriceRow' } }
+        schools: { type: [array, 'null'], items: { $ref: '#/components/schemas/CrmOption' } }
+        programs: { type: [array, 'null'], items: { $ref: '#/components/schemas/CrmOption' } }
     CrmView:
       type: object
       required: [id, owner_email, team, name, config, shared, audience, fromTeam, mine, canEdit]
@@ -3679,6 +3704,37 @@ paths:
       responses:
         '200': { description: Filled, content: { application/json: { schema: { type: object, required: [stageId, values, skipped], properties: { stageId: { type: [string, 'null'] }, values: { type: object, additionalProperties: true }, skipped: { type: array, items: { type: string } } } } } } }
         '400': { description: not_test }
+  /admin/v1/crm/prices:
+    get:
+      summary: "The D2 registration fee table of one pipeline, with the schools and programs for a new row (dashboard admin)"
+      tags: [admin, crm]
+      parameters: [{ name: categoryId, in: query, description: "7 (Mongolia) or 9 (Korea, the default)", schema: { type: integer, enum: [7, 9] } }]
+      responses:
+        '200': { description: Prices, content: { application/json: { schema: { $ref: '#/components/schemas/PriceTable' } } } }
+    post:
+      summary: "Add a Korea school's price for a program, or for any program (dashboard admin)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [categoryId, schoolId, price], properties: { categoryId: { type: integer, enum: [9] }, schoolId: { type: string, description: "An option of the first school list" }, program: { type: string, description: "A program option id, or * for any" }, price: { type: number, minimum: 0 } } } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
+        '400': { description: bad_request }
+        '409': { description: price_exists }
+  /admin/v1/crm/prices/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    patch:
+      summary: "Change a row's price and/or discount (dashboard admin)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { price: { type: number, minimum: 0 }, discount: { type: number, minimum: 0, maximum: 100 } } } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
+        '404': { description: not_found }
+    delete:
+      summary: "Remove a Korea row: the school then adds no fee (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Removed, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
+        '400': { description: "Mongolia's rows can't be removed" }
+        '404': { description: not_found }
   /admin/v1/crm/views:
     get:
       summary: Saved sheet views. Mine in this team (all of mine with no team), the team's shared views, and views other teams shared with it

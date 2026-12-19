@@ -152,6 +152,12 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Get("/health", httpx.H(m.health))
 		})
 
+		// Settings → Prices: the D2 registration fee at 4.1 (prices.go), dashboard admins only.
+		r.With(requireActualAdmin).Get("/prices", httpx.H(m.prices))
+		r.With(requireActualAdmin, write).Post("/prices", httpx.H(m.addPrice))
+		r.With(requireActualAdmin, write).Patch("/prices/{id}", httpx.H(m.patchPrice))
+		r.With(requireActualAdmin, write).Delete("/prices/{id}", httpx.H(m.deletePrice))
+
 		// Admin → Test students (the person's own role, as above).
 		r.Route("/test", func(r chi.Router) {
 			r.Use(requireActualAdmin)

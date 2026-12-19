@@ -7811,6 +7811,187 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The D2 registration fee table of one pipeline, with the schools and programs for a new row (dashboard admin) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 7 (Mongolia) or 9 (Korea, the default) */
+                    categoryId?: 7 | 9;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Prices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PriceTable"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a Korea school's price for a program, or for any program (dashboard admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {integer} */
+                        categoryId: 9;
+                        /** @description An option of the first school list */
+                        schoolId: string;
+                        /** @description A program option id, or * for any */
+                        program?: string;
+                        price: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: number;
+                        };
+                    };
+                };
+                /** @description bad_request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description price_exists */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/prices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a Korea row: the school then adds no fee (dashboard admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: number;
+                        };
+                    };
+                };
+                /** @description Mongolia's rows can't be removed */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change a row's price and/or discount (dashboard admin) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        price?: number;
+                        discount?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: number;
+                        };
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/v1/crm/views": {
         parameters: {
             query?: never;
@@ -13935,6 +14116,32 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
+        };
+        PriceRow: {
+            id: number;
+            /** @description A program option id, or * for any */
+            program: string;
+            programName: string;
+            /** @description The school's option in each of the 5 school lists (Korea) */
+            schoolIds: number[];
+            schoolName: string;
+            /** @description Mongolia: the fee type option */
+            feeType: number | null;
+            feeTypeName: string;
+            productId: number;
+            price: number;
+            /** @description % off */
+            discount: number;
+            updatedBy: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        PriceTable: {
+            categoryId: number;
+            currency: string;
+            rows: components["schemas"]["PriceRow"][];
+            schools: components["schemas"]["CrmOption"][] | null;
+            programs: components["schemas"]["CrmOption"][] | null;
         };
         CrmView: {
             id: number;
