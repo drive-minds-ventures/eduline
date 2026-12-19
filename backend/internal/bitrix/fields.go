@@ -56,9 +56,31 @@ var allowlist = map[Entity]map[string]Use{
 		// The same fields as crm.item.get (and our copy) names them.
 		"id": UseShow, "categoryId": UseShow, "stageId": UseShow, "updatedTime": UseShow,
 		"assignedById": UseStaff, "opportunity": UseStaff, "comments": UseStaff,
+		"UF_CRM_1791265298": UseShow, // Хичээл эхлэх өдөр (a key date)
 	},
 	EntitySPA: {
 		"id": UseShow, "stageId": UseShow, "categoryId": UseShow, "updatedTime": UseShow, "parentId1056": UseShow,
+		// The student's key dates (GET /v1/key-dates; apps/admin/shared/dates.ts). D4 Хэлний бэлтгэл (1042):
+		"UF_CRM_9_1789392201838": UseShow, // Материал бүрдүүлэлтийн хугацаа
+		"UF_CRM_9_1789392220019": UseShow, // Онлайн бүртгэлийн хугацаа
+		"UF_CRM_9_1788164093316": UseShow, // Ярилцлагын шатны хуваарь
+		"UF_CRM_9_1789392244584": UseShow, // Ярилцлага авах өдөр
+		"UF_CRM_9_1789396642927": UseShow, // Сургалтын төлбөр төлөх хугацаа
+		"UF_CRM_9_1789396658065": UseShow, // Дотуур байрны төлбөр төлөх хугацаа
+		"UF_CRM_9_DORM_DEADLINE": UseShow, // Дотуур байрны төлбөр төлөх хугацаа (robot)
+		"UF_CRM_9_1789396770522": UseShow, // LEVEL TEST авах өдөр
+		"UF_CRM_9_LEVEL_TEST_AT": UseShow, // Түвшин тогтоох шалгалтын өдөр
+		"UF_CRM_9_1789396677148": UseShow, // Тосох үйлчилгээнд хамрагдах эсэхийг шийдэх хугацаа
+		"UF_CRM_9_1788082672":    UseShow, // Нислэгийн өдөр цаг
+		"UF_CRM_9_1789396743932": UseShow, // Хилээр нэвтрэх өдөр
+		"UF_CRM_9_1789396708088": UseShow, // Дотуур байранд орох өдөр
+		"UF_CRM_9_1789396756712": UseShow, // Хичээл эхлэх өдөр
+		// D2 Үндсэн анги mn (1046)
+		"UF_CRM_11_1786948853":   UseShow, // Шуудан сургууль дээр очсон байх хугацаа
+		"UF_CRM_11_INTERVIEW_AT": UseShow, // Ярилцлагын огноо, цаг
+		// Сургалт (1038), Сургалтын анги (1062)
+		"UF_CRM_7_1788609383":  UseShow, // Хичээл эхлэх хугацаа
+		"UF_CRM_17_1791222477": UseShow, // Анги: хичээл эхлэх өдөр
 	},
 }
 

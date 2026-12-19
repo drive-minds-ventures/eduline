@@ -6,7 +6,7 @@
 //   data/portal.json            the export snapshot (shared/portal.generated.json)
 //   testdata/rule-cases.json    persona + record → expected answer, computed here; Go's tests must agree
 //
-// After changing shared/teams.ts, perms.ts, sensitive.ts, fieldmeta.ts, portal.ts or portal.generated.json:
+// After changing shared/teams.ts, dates.ts, perms.ts, sensitive.ts, fieldmeta.ts, portal.ts or portal.generated.json:
 //   npm run export-rules        (then port any logic change to backend/internal/modules/crm and run go test)
 import { describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -23,6 +23,7 @@ import { requiredAt, nextStage, SIDE_STAGES } from '../shared/portal';
 import { entryRule, FORMS_OWNED } from '../shared/process';
 import { SNAPSHOT } from '../shared/snapshot';
 import { SCHOOL_ONLY, MAIN_SCHOOL_FIELD, skipsFor, schoolText } from '../shared/schoolOnly';
+import { DATE_FIELDS } from '../shared/dates';
 
 const CRM = fileURLToPath(new URL('../../../backend/internal/modules/crm/', import.meta.url));
 const UPDATE = import.meta.env.MODE === 'update';
@@ -54,6 +55,8 @@ function rules() {
       schoolField: SCHOOL_FIELD, otherName: OTHER_NAME, recontactDate: F.RECONTACT_DATE, recontactReason: F.RECONTACT_REASON,
       feeDate: F.FEE_DATE, slots: DEAL_SLOTS, onlineDone: ONLINE_DONE, mnDropped: MN_DROPPED, mnDone: MN_DONE,
     },
+    // The student's key dates (GET /v1/key-dates) read the same date fields as the dashboard's Хуваарь
+    dates: DATE_FIELDS,
     admissions: ADMISSIONS_FIELDS.map((x) => ({ key: x.key, type: x.type, label: x.label.mn, ...(x.sensitive ? { sensitive: x.sensitive } : {}), ...(x.perItem ? { perItem: true } : {}) })),
   };
 }

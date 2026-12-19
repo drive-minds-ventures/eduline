@@ -112,6 +112,17 @@ var rules struct {
 		MNDone          string            `json:"mnDone"`
 	} `json:"kr"`
 	Admissions []admissionsField `json:"admissions"`
+	Dates      []dateField       `json:"dates"`
+}
+
+// dateField is a Bitrix24 date in a student's journey (apps/admin/shared/dates.ts DATE_FIELDS).
+type dateField struct {
+	ET        int      `json:"et"`
+	Code      string   `json:"code"`
+	Kind      string   `json:"kind"`               // interview | payment | documents | travel | class | expiry
+	Deadline  bool     `json:"deadline,omitempty"` // stays on the list for a while after it passes, as late
+	OpenAt    []string `json:"openAt,omitempty"`   // only while the record is in one of these stages ("DT1042_21:*" = any)
+	ValidDays int      `json:"validDays,omitempty"`
 }
 
 // dealSlot is one of the Seoul deal's five school choices (krflow.ts DEAL_SLOTS).

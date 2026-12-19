@@ -120,6 +120,7 @@ export type UniversityPages = Schemas['UniversityPages'];
 export type UniversityPage = Schemas['UniversityPage'];
 
 export type Meeting = Schemas['Meeting'];
+export type KeyDate = Schemas['KeyDate'];
 export type CalendarEvent = Schemas['CalendarEvent'];
 export type CalendarEventInput = Schemas['CalendarEventInput'];
 export type StaffHours = Schemas['StaffHours'];
