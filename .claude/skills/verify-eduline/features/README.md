@@ -18,7 +18,7 @@ matching feature file as the recipe. Commands assume `V=.claude/skills/verify-ed
 - To switch student accounts, run `localStorage.clear(); sessionStorage.clear()` through `javascript_tool`, then open `/login`.
 - Names are Mongolian and literal: keep them exactly as written here. Kickers and labels in capitals (`ДАРААГИЙН АЛХАМ`, `БАТАЛГААЖСАН`) are capitals only through CSS: `innerText` shows them in capitals, `find` and `read_page` in mixed case.
 - A Chrome extension can add its own widget to the page (for example a `Bug report` panel with `Home` and `Manage`). Its text shows up in `innerText` and `find`; it isn't part of the app.
-- Run API calls through `$V api` / `$V upload`, so they sign in the same way the app does.
+- Run API calls through `$V api` / `$V upload`, so they sign in the same way the app does. `--staff <email>` calls `/admin/v1` with the dashboard's cookie session.
 
 ## Proof and skip reporting
 
@@ -52,13 +52,13 @@ first drive it.
 | Student | Application form | 3–4 | `/step3/form`, `?part=visa`, `/step3/submitted` | [student/application-form.md](./student/application-form.md) |
 | Student | Document box | 3–4 | `/documents`, `/step3/documents` | [student/document-box.md](./student/document-box.md) |
 | Student + parent | Contract signing | 5 | `/contract`, `/guardian/contract/<id>` | [student/contract.md](./student/contract.md) |
-| Student | Meetings (booking) | any | `/meetings` | — |
+| Student | Meetings (booking) | any | `/meetings` | [student/meetings.md](./student/meetings.md) |
 | Student | Chat with the consultant | any | `/chat` | — |
 | Student | Training (register, attendance) | academy | `/training` | — |
 | Student | News and notifications | any | `/news`, `/notifications` | — |
 | Guardian | Guardian app (children, progress) | — | `/guardian` | — |
 | Staff | Sign-in, overview, students, search | — | `/admin/`, `/admin/students`, `/admin/search` | [staff/dashboard.md](./staff/dashboard.md) |
-| Staff | Calendar and meeting hours | — | `/admin/calendar` | — |
+| Staff | Calendar, busy times, hours | — | `/admin/calendar` | [student/meetings.md](./student/meetings.md) (hours by API only) |
 | Staff | Training classes and attendance | — | `/admin/training/…` | — |
 | Staff | Mobile-app posts and push | — | `/admin/app/…` | — |
 | Staff | Record page and CRM writes | — | `/admin/r/<type>/<id>` | — |

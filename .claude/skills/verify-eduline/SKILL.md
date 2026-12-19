@@ -77,6 +77,7 @@ quick way to read a screen's text. After signing in you can navigate straight to
 $V api GET /v1/documents --as test.university-mn.3@example.com --save box   # prints body, status on stderr
 $V api PUT /v1/me/form '{"...": "..."}' --as test.university-mn.3@example.com
 $V api GET /v1/groups --as none                                               # no token
+$V api GET /admin/v1/calendar/events --staff dashboard@example.com            # dashboard cookie session
 $V upload app:passport ./passport.pdf --as test.university-mn.3@example.com --save upload
 $V token test.higher@example.com                                              # raw access token for curl
 ```

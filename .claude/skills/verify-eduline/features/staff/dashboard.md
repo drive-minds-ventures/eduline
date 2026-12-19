@@ -34,7 +34,7 @@ Preconditions:
 
 - `И-мэйл, нууц үгээр нэвтрэх` is a caption. The form is already showing, so there is nothing to choose.
 - The lead line still says `Bitrix24 бүртгэлээрээ нэвтэрнэ үү.` with no Bitrix24 button. That's expected locally.
-- Staff sessions are cookies, not bearer tokens, so `$V api --as` (student tokens) can't call `/admin/v1`. Drive the dashboard in the browser.
+- Staff sessions are cookies, not bearer tokens: call `/admin/v1` with `$V api … --staff dashboard@example.com`, not `--as`.
 - The Vite server on :8084 proxies `/admin/v1` and `/v1` to `:8090`, so the browser stays on one origin and needs no CORS setup. If the page shows `Bitrix24-тэй холбогдож чадсангүй`, check `$V logs api` and `$V logs admin`.
 - The dashboard reads students and search through the CRM copy (`backend/internal/crmsync`) only when `CRM_MIRROR=1`. `eduline-verify` doesn't set it, so these screens read the demo portal directly and there is nothing to sync or wait for. A proof here says nothing about the copy.
 - Staff sign-in shares the `/v1/auth/*` rate limit with students: a burst of 20, then one every 3 s.

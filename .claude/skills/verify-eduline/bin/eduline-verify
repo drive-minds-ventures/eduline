@@ -194,20 +194,31 @@ token() { # token <email>: a student or guardian access token
   printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])'
 }
 
-# api <METHOD> <path> [json-body] [--as email] [--save name]: call the API, print the body, and with --save write
-# the request, status and body to evidence/<name>.http.txt.
+staff_jar() { # staff_jar <email>: sign in as staff the way the dashboard does; prints the cookie jar's path
+  local jar; jar="$(state_dir)/staff-$1.jar"
+  curl -fsS --max-time 10 -c "$jar" -o /dev/null -H 'Content-Type: application/json' \
+    -d "{\"email\":\"$1\",\"password\":\"$PASSWORD\"}" "$API/v1/auth/staff/login" || return 1
+  echo "$jar"
+}
+
+# api <METHOD> <path> [json-body] [--as email | --staff email] [--save name]: call the API, print the body, and with
+# --save write the request, status and body to evidence/<name>.http.txt. --staff uses the dashboard's cookie session.
 cmd_api() {
   local method="$1" path="$2"; shift 2
   local body="" as="test.higher@example.com" save=""
   while (($#)); do
     case "$1" in
       --as) as="$2"; shift 2 ;;
+      --staff) as="staff:$2"; shift 2 ;;
       --save) save="$2"; shift 2 ;;
       *) body="$1"; shift ;;
     esac
   done
   local auth=() t
-  if [[ "$as" != none ]]; then t="$(token "$as")" || die "sign-in as $as failed"; auth=(-H "Authorization: Bearer $t"); fi
+  if [[ "$as" == staff:* ]]; then
+    t="$(staff_jar "${as#staff:}")" || die "staff sign-in as ${as#staff:} failed"
+    auth=(-b "$t" -H 'X-Requested-With: eduline-admin') # the header every cookie-signed write needs
+  elif [[ "$as" != none ]]; then t="$(token "$as")" || die "sign-in as $as failed"; auth=(-H "Authorization: Bearer $t"); fi
   local args=(-sS --max-time 30 -X "$method" ${auth[@]+"${auth[@]}"} -w '\n%{http_code}')
   [[ -n "$body" ]] && args+=(-H 'Content-Type: application/json' --data "$body")
   local out code
@@ -306,7 +317,7 @@ case "${1:-help}" in
     cat <<EOF
 eduline-verify up [--admin] [--no-web]   start API :$API_PORT (+ student web :$WEB_PORT, + dashboard :$ADMIN_PORT)
 eduline-verify doctor                    is this instance ours, current and usable?
-eduline-verify api METHOD PATH [JSON] [--as EMAIL|none] [--save NAME]
+eduline-verify api METHOD PATH [JSON] [--as EMAIL|none | --staff EMAIL] [--save NAME]
 eduline-verify upload REQUIREMENT FILE [--as EMAIL] [--save NAME]   start, PUT, complete, read back
 eduline-verify token EMAIL               access token for a seeded account (password $PASSWORD)
 eduline-verify psql [-c SQL]             psql on this run's database
