@@ -151,7 +151,7 @@ it within about a second.
 **Robots moving here** (step 5 of the sync plan). Each Bitrix24 robot we take over stays switched on in Bitrix24 at
 first, so emptying the switch gives it its job back.
 
-- School items on БАТАЛГААЖСАН (`CRM_WON_ITEMS`: empty, `test` = `[ТЕСТ]` students, `all`; `crm/won_items.go`). A
+- School items on БАТАЛГААЖСАН (`CRM_WON_ITEMS`: empty, `test` = students whose contact e-mail ends in `@example.com`, `all`; `crm/won_items.go`). A
   dashboard move of a D2 deal to `C7:WON` or `C9:WON` first makes the school items robots 355 and 415 would (one
   1046 item per chosen school for C7; a "1. МОНГОЛ" and a "2. СОЛОНГОС" 1050 item for C9), with the robots' own field
   mapping, then sends the move with `UF_CRM_AUTO_SLOTn_ITEMS = Y`. The robots skip any slot whose flag is set and still
@@ -168,6 +168,21 @@ first, so emptying the switch gives it its job back.
   413 need a "BY_APP is empty" condition on their fee, text and document steps, and their e-mails and the
   eduline-forms webhook must use `UF_CRM_CONTRACT_PDF_URL`; until that is done in Bitrix24, leave it empty. The student
   app's contract shows this PDF when it is newer than the Bitrix24 one.
+- Student e-mails (`CRM_EMAILS`: empty, `test`, `all`; `crm/emails.go`). A dashboard move of a deal (C3, C5, C7, C9)
+  or a 1042/1046/1050 item to a stage where a robot e-mails the student queues the robot's e-mail (`crm.email` job)
+  and sends the move with the record's `…EMAIL_BY_APP` field (`UF_CRM_EMAIL_BY_APP`, `UF_CRM_9_/11_/13_EMAIL_BY_APP`)
+  = the stage. `crm/data/emails` holds the 63 robot e-mail steps (`robots.json`: stage, subject, conditions, pauses;
+  one HTML body each), read from the live portal 19 Dec and checked by hash. An e-mail without a pause is decided on
+  the record as the move leaves it; a paused one (413's reminder 3 days, 557 28 days, 603 about 14) when due, if the
+  record is still at that stage and the conditions hold. The job fills the placeholders as the robots print them
+  (amounts 770000.00, dates 11/20/2026, lists by name; date-times as staff typed them, not the robots' UTC+3), sends
+  through `MAIL_DRIVER` to the contact's first e-mail with Reply-To the deal's Хариуцсан зөвлөх (else the responsible
+  person), keeps a row in `app.crm_emails` and notes it on the record's timeline. C7's 4.1 e-mail is only ours when we
+  made the contract. Left with the robots: course (1038) e-mails, C3/C5 contract e-mails, e-mails with a file
+  attached, and 727 (eduline-forms). Each robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
+- `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS` and `CRM_EMAILS` means a student whose contact has an e-mail ending in
+  `@example.com` (`isTestStudent`, read live from Bitrix24). Mail to `@example.com`/`.org`/`.net` never goes to Resend
+  (it would bounce): `mail.Undeliverable` sends it to the log. `CRM_SAVE_FIRST=test` still means `[ТЕСТ]` titles.
 
 `CRM_MIRROR=` (empty) and a restart puts every page back on Bitrix24.
 

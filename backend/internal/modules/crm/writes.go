@@ -144,6 +144,30 @@ func sortedKeys[V any](m map[string]V) []string {
 
 func isTestTitle(title any) bool { return strings.HasPrefix(str(title), "[ТЕСТ]") }
 
+// testDomain: the e-mail domain of test students (Cyberio, 19 Dec). It is reserved (RFC 2606): nothing is ever
+// delivered there.
+const testDomain = "@example.com"
+
+// isTestStudent: the record's contact has an e-mail address at example.com. The CRM_* switches' "test" mode acts
+// only on these students.
+func (m *Module) isTestStudent(ctx context.Context, it item) bool {
+	id := num(it["contactId"])
+	if id <= 0 {
+		return false
+	}
+	var contact map[string]any
+	if err := m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &contact); err != nil {
+		return false
+	}
+	list, _ := contact["EMAIL"].([]any)
+	for _, x := range list {
+		if e, _ := x.(map[string]any); e != nil && strings.HasSuffix(strings.ToLower(strings.TrimSpace(str(e["VALUE"]))), testDomain) {
+			return true
+		}
+	}
+	return false
+}
+
 // writeRecord changes fields and, with stageID, moves the record.
 func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int64, input map[string]any, stageID string, o writeOpts) (*writeResult, error) {
 	if !m.d.Bitrix.WriteEnabled() {
@@ -155,7 +179,9 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	wonMove := m.d.Config.CRMWonItems != "" && wonItemsStage(et, stageID)
 	// So does a move to the contract stage when we make the contract (CRM_CONTRACTS).
 	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
-	first := o.saveFirst && !wonMove && !contractMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
+	// And a move whose student e-mails we send (CRM_EMAILS): they go out once Bitrix24 has the move.
+	emailMove := m.d.Config.CRMEmails != "" && emailStage(et, stageID)
+	first := o.saveFirst && !wonMove && !contractMove && !emailMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
 	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return nil, err
@@ -263,13 +289,14 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			return &writeResult{Item: merged(it, fields), Changes: changes, Via: via}, nil
 		}
 	}
-	if contractMove && m.makesContract(et, it, stageID) {
+	madeContract := contractMove && m.makesContract(ctx, et, it, stageID)
+	if madeContract {
 		if err := m.makeContract(ctx, portal, merged(it, fields), token, fields); err != nil {
 			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "contract: " + err.Error()})
 			return nil, bitrixErr(err)
 		}
 	}
-	if wonMove && m.makesWonItems(et, it, stageID) {
+	if wonMove && m.makesWonItems(ctx, et, it, stageID) {
 		flags, err := m.makeWonItems(ctx, portal, merged(it, fields), stageID, token)
 		if err != nil {
 			// The deal stays where it was. The flags of the items already made still go to Bitrix24, so moving it
@@ -281,6 +308,10 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		for k, v := range flags {
 			fields[k] = v
 		}
+	}
+	sendsEmails := emailMove && m.emailsTakenOver(ctx, et, it, stageID, madeContract)
+	if sendsEmails {
+		fields[emailByApp[et]] = stageID
 	}
 	var out struct {
 		Item item `json:"item"`
@@ -308,6 +339,9 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		m.timelineComment(ctx, et, id, viaDashboard(a.Name, changes), "")
 	}
 	m.Bump(et)
+	if sendsEmails {
+		m.queueEmails(ctx, et, merged(it, fields), stageID)
+	}
 	if out.Item == nil {
 		out.Item = merged(it, fields)
 	}

@@ -3,6 +3,7 @@ package crm
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -50,7 +51,7 @@ func wonItemsStage(et int, stageID string) bool {
 }
 
 // makesWonItems: this move is one where we make the school items, not the robot.
-func (m *Module) makesWonItems(et int, it item, stageID string) bool {
+func (m *Module) makesWonItems(ctx context.Context, et int, it item, stageID string) bool {
 	if !wonItemsStage(et, stageID) || str(it["stageId"]) == stageID {
 		return false
 	}
@@ -58,7 +59,7 @@ func (m *Module) makesWonItems(et int, it item, stageID string) bool {
 	case "all":
 		return true
 	case "test":
-		return isTestTitle(it["title"])
+		return m.isTestStudent(ctx, it)
 	}
 	return false
 }
@@ -160,11 +161,16 @@ func (m *Module) makeWonItems(ctx context.Context, p *Portal, deal item, stageID
 // printable is how a Bitrix24 robot writes a field as text ({=Document:X_PRINTABLE}, {=Document:X > printable}): a
 // list option's name instead of its id.
 func (m *Module) printable(ctx context.Context, p *Portal, code string, v any) string {
+	return m.printableIn(ctx, p, 2, code, v)
+}
+
+// printableIn is printable for a field of any entity type.
+func (m *Module) printableIn(ctx context.Context, p *Portal, et int, code string, v any) string {
 	if bxEmpty(v) {
 		return ""
 	}
 	id := jsString(first(v))
-	d := p.Fields["2"][code]
+	d := p.Fields[strconv.Itoa(et)][code]
 	if d == nil {
 		return id
 	}

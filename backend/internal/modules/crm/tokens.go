@@ -87,8 +87,9 @@ func (m *Module) disconnect(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, map[string]bool{"ok": true})
 }
 
-// RegisterJobs: the daily token keep-alive. The first run is scheduled when none is pending.
+// RegisterJobs: the student e-mails (emails.go) and the daily token keep-alive. The first run is scheduled when none is pending.
 func (m *Module) RegisterJobs(q *jobs.Queue) {
+	q.Handle(KindCRMEmail, m.sendDealEmail)
 	q.Handle(KindTokenKeepAlive, func(ctx context.Context, _ json.RawMessage) error {
 		n, err := m.keepAlive(ctx)
 		if err != nil {

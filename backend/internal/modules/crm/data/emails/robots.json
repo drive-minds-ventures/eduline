@@ -1,0 +1,925 @@
+{
+ "source": "Bitrix24 robot e-mail steps, read from the live portal 19 Dec 2026 (bodies checked by SHA-256 against it)",
+ "emails": [
+  {
+   "key": "deal-255-0",
+   "entityTypeId": 2,
+   "stage": "C3:WON",
+   "subject": "ТАНЫ СУУДАЛ АМЖИЛТТАЙ БАТАЛГААЖЛАА ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_AUTO_WON_RAN",
+       "op": "!=",
+       "value": "C3:WON"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "deal-347-0",
+   "entityTypeId": 2,
+   "stage": "C7:PREPARATION",
+   "subject": "Таны зөвлөх томилогдлоо  -   Эдүлайн ХХК",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_1785660288",
+       "op": "!empty",
+       "value": ""
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "deal-349-0",
+   "entityTypeId": 2,
+   "stage": "C7:PREPAYMENT_INVOICE",
+   "subject": "📩 Эдүлайн - D-2 визээр суралцах гэрээ баталгаажуулах тухай ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "deal-355-0",
+   "entityTypeId": 2,
+   "stage": "C7:WON",
+   "subject": "Эдүлайн - Бүртгэлийн төлбөр баталгаажлаа",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_AUTO_WON_RAN",
+       "op": "!=",
+       "value": "C7:WON"
+      },
+      {
+       "field": "OPPORTUNITY",
+       "op": ">",
+       "value": "0"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "deal-355-1",
+   "entityTypeId": 2,
+   "stage": "C7:WON",
+   "subject": "Эдүлайн - Бүртгэл баталгаажлаа",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_AUTO_WON_RAN",
+       "op": "!=",
+       "value": "C7:WON"
+      },
+      {
+       "field": "OPPORTUNITY",
+       "op": "<=",
+       "value": "0"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-361-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:NEW",
+   "subject": "ГЭРЭЭ АМЖИЛТТАЙ БАТАЛГААЖЛАА",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-363-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:PREPARATION",
+   "subject": "Сургуулийн хариу хүлээгдэж байна",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1790853128642",
+       "op": "=",
+       "value": "2125"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-365-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:CLIENT",
+   "subject": "Сургуулийн ярилцлагын бэлтгэл мэдээлэл",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-367-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_0CK6X6",
+   "subject": "ДОТУУР БАЙРНЫ ЖУРАМ ИЛГЭЭЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1787546916",
+       "op": "=",
+       "value": "1671"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-371-1",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_SA20MK",
+   "subject": "💳 СУРГАЛТЫН ТӨЛБӨРИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "=",
+       "value": "1721"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-375-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:SUCCESS",
+   "subject": "🏠 ДОТУУР БАЙРНЫ ТӨЛБӨР БАТАЛГААЖЛАА",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_DORM_RECEIPT",
+       "op": "!empty",
+       "value": ""
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1046-381-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:PREPARATION",
+   "subject": "📋 Онлайн бүртгэлийн мэдээллээ бөглөх тухай - ЭДҮЛАЙН ХХК",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1046-383-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:CLIENT",
+   "subject": "Ярилцлагын шатны мэдээлэл - Эдүлайн ХХК",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1046-387-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:FAIL",
+   "subject": "СУРГУУЛИЙН ХАРИУ ГАРЛАА",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "deal-413-2",
+   "entityTypeId": 2,
+   "stage": "C9:EXECUTING",
+   "subject": "Эдүлайн Сөүл салбар - Гэрээгээ баталгаажуулна уу",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_1795160621745",
+       "op": "empty",
+       "value": ""
+      },
+      {
+       "field": "UF_CRM_1795160647816",
+       "op": "!empty",
+       "value": ""
+      }
+     ]
+    ]
+   ],
+   "pauses": [
+    {
+     "after": "5m"
+    },
+    {
+     "after": "5m"
+    },
+    {
+     "after": "3d"
+    }
+   ]
+  },
+  {
+   "key": "deal-415-0",
+   "entityTypeId": 2,
+   "stage": "C9:WON",
+   "subject": "Эдүлайн - Зуучлалын төлбөр баталгаажлаа",
+   "when": [
+    [
+     [
+      {
+       "field": "OPPORTUNITY",
+       "op": ">",
+       "value": "0"
+      },
+      {
+       "field": "UF_CRM_1789181770267",
+       "op": "!empty",
+       "value": ""
+      },
+      {
+       "field": "UF_CRM_AUTO_WON_RAN",
+       "op": "!=",
+       "value": "C9:WON"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "deal-415-1",
+   "entityTypeId": 2,
+   "stage": "C9:WON",
+   "subject": "Эдүлайн - Бүртгэл баталгаажлаа, төлбөр хүлээгдэж байна",
+   "when": [
+    [
+     [
+      {
+       "field": "OPPORTUNITY",
+       "op": ">",
+       "value": "0"
+      },
+      {
+       "field": "UF_CRM_1789181770267",
+       "op": "empty",
+       "value": ""
+      },
+      {
+       "field": "UF_CRM_AUTO_WON_RAN",
+       "op": "!=",
+       "value": "C9:WON"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "deal-415-2",
+   "entityTypeId": 2,
+   "stage": "C9:WON",
+   "subject": "Эдүлайн - Бүртгэл баталгаажлаа",
+   "when": [
+    [
+     [
+      {
+       "field": "OPPORTUNITY",
+       "op": "=",
+       "value": "0"
+      },
+      {
+       "field": "UF_CRM_AUTO_WON_RAN",
+       "op": "!=",
+       "value": "C9:WON"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1050-419-0",
+   "entityTypeId": 1050,
+   "stage": "DT1050_27:NEW",
+   "subject": "✅ БҮРДҮҮЛЭХ МАТЕРИАЛЫН ЖАГСААЛТ ИРЛЭЭ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1050-423-0",
+   "entityTypeId": 1050,
+   "stage": "DT1050_27:CLIENT",
+   "subject": "ЯРИЛЦЛАГЫН ШАТНЫ МЭДЭЭЛЭЛ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1050-439-0",
+   "entityTypeId": 1050,
+   "stage": "DT1050_27:FAIL",
+   "subject": "СУРГУУЛИЙН ХАРИУ ГАРЛАА",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1046-447-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:UC_EP0QW9",
+   "subject": "СУРГУУЛИЙН ЭЛСЭЛТИЙН ШАТ АМЖИЛТТАЙ ДУУСЛАА",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1046-449-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:UC_N5RWDO",
+   "subject": "📩 Сургалтын төлбөр, дотуур байр, хичээл сонголтын тухай - ЭДҮЛАЙН ХХК",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1046-465-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:NEW",
+   "subject": "ВИЗ МЭДҮҮЛЭХ МАТЕРИАЛ БҮРДҮҮЛЭЛТИЙН ШАТ ЭХЭЛЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_11_1792015721520",
+       "op": "=",
+       "value": "2591"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1046-465-1",
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:NEW",
+   "subject": "ВИЗ МЭДҮҮЛЭХ МАТЕРИАЛ БҮРДҮҮЛЭЛТИЙН ШАТ ЭХЭЛЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_11_1792015721520",
+       "op": "=",
+       "value": "2595"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1046-465-2",
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:NEW",
+   "subject": "ВИЗ МЭДҮҮЛЭХ МАТЕРИАЛ БҮРДҮҮЛЭЛТИЙН ШАТ ЭХЭЛЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_11_1792015721520",
+       "op": "=",
+       "value": "2593"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1046-469-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:UC_N7DNTQ",
+   "subject": "🇰🇷 ТАНЫ ВИЗНИЙ ХҮСЭЛТИЙН ЯВЦЫГ ШАЛГАХ МЭДЭЭЛЭЛ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1046-471-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:UC_1U747V",
+   "subject": "ОНГОЦНЫ ТИЙЗ ХУДАЛДАН АВАХ ТУХАЙ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_11_1792016967010",
+       "op": "=",
+       "value": "2601"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1046-473-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:SUCCESS",
+   "subject": "🎓 Баяр хүргэе! Таны элсэлтийн бүх үе шат амжилттай дууслаа ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1046-475-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_31:FAIL",
+   "subject": "🇰🇷 БНСУ-ын визний хүсэлтийн шийдвэрийн тухай мэдэгдэл",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-477-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:NEW",
+   "subject": "🏠 ҮЛ ХӨДЛӨХ ХӨРӨНГИЙН БАРЬЦААТ БАТАЛГААНЫ ГЭРЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1789662424167",
+       "op": "=",
+       "value": "1989"
+      },
+      {
+       "field": "UF_CRM_9_PROPERTY_MAIL_SENT",
+       "op": "!=",
+       "value": "Y"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-477-1",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:NEW",
+   "subject": "ВИЗ МЭДҮҮЛЭХ МАТЕРИАЛ БҮРДҮҮЛЭЛТИЙН ШАТ ЭХЭЛЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1789662424167",
+       "op": "=",
+       "value": "1987"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-477-2",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:NEW",
+   "subject": "ВИЗ МЭДҮҮЛЭХ МАТЕРИАЛ БҮРДҮҮЛЭЛТИЙН ШАТ ЭХЭЛЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1789662424167",
+       "op": "=",
+       "value": "1985"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-477-3",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:NEW",
+   "subject": "ВИЗ МЭДҮҮЛЭХ МАТЕРИАЛ БҮРДҮҮЛЭЛТИЙН ШАТ ЭХЭЛЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1789662424167",
+       "op": "=",
+       "value": "1989"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-479-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:PREPARATION",
+   "subject": "💳 ЗУУЧЛАЛЫН ТӨЛБӨРИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-483-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:UC_DKSYXZ",
+   "subject": "🛂 ТАНЫ ВИЗ МЭДҮҮЛЭГ ХИЙГДЛЭЭ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-485-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:SUCCESS",
+   "subject": "🎉 ВИЗ ГАРЛАА   -   ЭДҮЛАЙН ХХК",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-485-1",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:SUCCESS",
+   "subject": "ОНГОЦНЫ ТИЙЗ, ТОСОХ ҮЙЛЧИЛГЭЭ - ЗАХИАЛГА",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_TICKET_MAIL_SENT",
+       "op": "!=",
+       "value": "Y"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-487-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:FAIL",
+   "subject": "🇰🇷 БНСУ-ын визний хүсэлтийн шийдвэрийн тухай мэдэгдэл",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1046-489-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:UC_D3WEKG",
+   "subject": "📦 Материалыг шууданд илгээсэн",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-493-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_T9JOE9",
+   "subject": "Сургуулийн хариу хүлээгдэж байна",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "deal-495-0",
+   "entityTypeId": 2,
+   "stage": "C5:UC_8O3XVR",
+   "subject": "Таны зөвлөх томилогдлоо  -  Эдүлайн ХХК",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-497-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_NNSZ2P",
+   "subject": "ЭДҮЛАЙН - СУРГУУЛИЙН ХАРИУ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-511-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_21:UC_PPYECO",
+   "subject": "ОНГОЦНЫ ТИЙЗ, ТОСОХ ҮЙЛЧИЛГЭЭ - ЗАХИАЛГА",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_TICKET_MAIL_SENT",
+       "op": "!=",
+       "value": "Y"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "deal-557-0",
+   "entityTypeId": 2,
+   "stage": "C7:UC_5TDJ46",
+   "subject": "Таны төлөвлөгөө аль шатандаа явж байгаа вэ? -  ЭДҮЛАЙН ХХК",
+   "when": [],
+   "pauses": [
+    {
+     "after": "14d"
+    },
+    {
+     "after": "14d"
+    }
+   ]
+  },
+  {
+   "key": "1046-589-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:UC_67QD00",
+   "subject": "🎓 Онлайн бүртгэлийн хураамж төлөх заавар",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-591-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_4C7R12",
+   "subject": "ТА СУРГУУЛЬДАА ТЭНЦЛЭЭ - БАЯР ХҮРГЭЕ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "=",
+       "value": "1719"
+      }
+     ],
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "=",
+       "value": "1721"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-591-1",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_4C7R12",
+   "subject": "ТА СУРГУУЛЬДАА ТЭНЦЛЭЭ - БАЯР ХҮРГЭЕ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "=",
+       "value": "1723"
+      }
+     ],
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "=",
+       "value": "1725"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-591-2",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_4C7R12",
+   "subject": "ТА СУРГУУЛЬДАА ТЭНЦЛЭЭ - БАЯР ХҮРГЭЕ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "empty",
+       "value": ""
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-591-3",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_4C7R12",
+   "subject": "ТА СУРГУУЛЬДАА ТЭНЦЛЭЭ - БАЯР ХҮРГЭЕ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1789662424167",
+       "op": "!=",
+       "value": "1989"
+      },
+      {
+       "field": "UF_CRM_9_PROPERTY_MAIL_SENT",
+       "op": "!=",
+       "value": "Y"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-593-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_RSS1BZ",
+   "subject": "МАТЕРИАЛ БҮРДҮҮЛЭЛТИЙН ШАТ ЭХЭЛЛЭЭ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1050-601-0",
+   "entityTypeId": 1050,
+   "stage": "DT1050_27:UC_LCDFHV",
+   "subject": "📋 Онлайн бүртгэлийн мэдээллээ бөглөх тухай - ЭДҮЛАЙН ХХК",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "deal-603-0",
+   "entityTypeId": 2,
+   "stage": "C9:UC_2V8BP4",
+   "subject": "Таны төлөвлөгөө аль шатандаа явж байгаа вэ? -  ЭДҮЛАЙН ХХК",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_1795160621745",
+       "op": "!=",
+       "value": "2757"
+      }
+     ]
+    ]
+   ],
+   "pauses": [
+    {
+     "after": "7d"
+    },
+    {
+     "after": "7d",
+     "hour": 12,
+     "minute": 0,
+     "offset": 21600
+    }
+   ]
+  },
+  {
+   "key": "1050-613-0",
+   "entityTypeId": 1050,
+   "stage": "DT1050_35:NEW",
+   "subject": "📩 Сургалтын төлбөр болон дотуур байрны бүртгэлийн тухай - ЭДҮЛАЙН ХХК",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1050-617-0",
+   "entityTypeId": 1050,
+   "stage": "DT1050_35:CLIENT",
+   "subject": "ВИЗНИЙ АНГИЛАЛ СОЛИХ ТУХАЙ МЭДЭЭЛЭЛ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1050-623-0",
+   "entityTypeId": 1050,
+   "stage": "DT1050_27:UC_ME3XE2",
+   "subject": "СУРГУУЛИЙН ХАРИУ ГАРЛАА",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1042-645-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_JJ0W19",
+   "subject": "✅ СУРГАЛТЫН ТӨЛБӨР БАТАЛГААЖЛАА - ДАРААГИЙН ШАТ: ҮЛ ХӨДЛӨХИЙН ГЭРЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1789662424167",
+       "op": "!=",
+       "value": "1989"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-649-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_41:UC_605N4R",
+   "subject": "🧳 МАРГААШ НИСЭХ ӨДӨР - АВЧ ЯВАХ БИЧИГ БАРИМТ, ХИЛ НЭВТРЭХ ЗӨВЛӨГӨӨ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788082718",
+       "op": "=",
+       "value": "1737"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-649-1",
+   "entityTypeId": 1042,
+   "stage": "DT1042_41:UC_605N4R",
+   "subject": "🧳 МАРГААШ НИСЭХ ӨДӨР - АВЧ ЯВАХ БИЧИГ БАРИМТ, ХИЛ НЭВТРЭХ ЗӨВЛӨГӨӨ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788082718",
+       "op": "!=",
+       "value": "1737"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1046-665-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:UC_DGBEVJ",
+   "subject": "✅ БҮРДҮҮЛЭХ МАТЕРИАЛЫН ЖАГСААЛТ ИРЛЭЭ",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1050-671-0",
+   "entityTypeId": 1050,
+   "stage": "DT1050_27:UC_658QFR",
+   "subject": "СУРГУУЛИЙН ЭЛСЭЛТИЙН ШАТ АМЖИЛТТАЙ ДУУСЛАА",
+   "when": [],
+   "pauses": []
+  },
+  {
+   "key": "1046-675-1",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:UC_1NFBPZ",
+   "subject": "ТА СУРГУУЛЬДАА ТЭНЦЛЭЭ - БАЯР ХҮРГЭЕ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_11_1785406270",
+       "op": "=",
+       "value": "537"
+      },
+      {
+       "field": "UF_CRM_11_1788612375",
+       "op": "=",
+       "value": "719"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "1042-705-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_47:SUCCESS",
+   "subject": "📱 ТАНЫ СОЛОНГОС ДУГААР ХОЛБОГДЛОО",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_KR_NUMBER",
+       "op": "!empty",
+       "value": ""
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  }
+ ]
+}

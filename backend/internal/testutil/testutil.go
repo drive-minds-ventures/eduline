@@ -94,7 +94,7 @@ func Open(t *testing.T, opts ...Option) *Env {
 		Jobs:    jobs.New(pool),
 		Storage: store,
 		Push:    push.New("log", ""),
-		Mail:    mail.New("log", "test@eduline.mn"),
+		Mail:    mail.Log("test@eduline.mn"),
 	}
 	app := server.New(d, v)
 	return &Env{App: app, Deps: d, Pool: pool, Verifier: v, Router: app.Router}

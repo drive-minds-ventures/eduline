@@ -198,6 +198,10 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		slog.Warn("BITRIX_DEMO=1: every Bitrix24 call is answered by the made-up demo portal")
 		bx = demo.NewClient(cfg.BitrixCacheTTL)
 	}
+	mailer, err := mail.New(mail.Options{Driver: cfg.MailDriver, From: cfg.MailFrom, ResendAPIKey: cfg.ResendAPIKey})
+	if err != nil {
+		return nil, err
+	}
 	return &deps.Deps{
 		Config:      cfg,
 		DB:          pool,
@@ -206,7 +210,7 @@ func buildDeps(ctx context.Context, cfg config.Config) (*deps.Deps, error) {
 		Jobs:        jobs.New(pool),
 		Storage:     store,
 		Push:        push.New(cfg.PushDriver, cfg.ExpoPushToken),
-		Mail:        mail.New(cfg.MailDriver, cfg.MailFrom),
+		Mail:        mailer,
 	}, nil
 }
 

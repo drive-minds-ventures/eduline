@@ -497,7 +497,8 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		}
 		return ok(map[string]any{"item": it}), nil
 	case "crm.item.productrow.set":
-		// Deals only: the rows replace the deal's, and the amount follows them as on the portal.
+		// Deals only: the rows replace the deal's, and the amount follows them as on the portal. A row's price is the
+		// price after its discount; a percentage discount of 100% needs discountSum, as on the portal.
 		if jsStr(q["ownerType"]) != "D" {
 			return nil, fmt.Errorf("ownerType must be D")
 		}
@@ -509,7 +510,10 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		total := 0.0
 		for _, r := range rows {
 			row := asMap(r)
-			total += toFloat(row["price"]) * toFloat(row["quantity"]) * (1 - toFloat(row["discountRate"])/100)
+			if toInt(row["discountTypeId"]) == 2 && toFloat(row["discountRate"]) == 100 && row["discountSum"] == nil {
+				return nil, fmt.Errorf("CRM_PRODUCTROW_NORMALIZATION_DISCOUNT_SUM_REQUIRED")
+			}
+			total += toFloat(row["price"]) * toFloat(row["quantity"])
 		}
 		it["productRows"], it["opportunity"] = rows, math.Round(total*100)/100
 		return ok(map[string]any{"productRows": rows}), nil
