@@ -107,7 +107,7 @@ func TestMethodsThroughTheClient(t *testing.T) {
 	}
 	var cats []int64
 	for _, it := range p.items[1050] {
-		if toInt(it["parentId2"]) == id {
+		if toInt(it["contactId"]) == toInt(deal["contactId"]) {
 			cats = append(cats, toInt(it["categoryId"]))
 			if it["UF_CRM_13_1786430297"] != "3701" { // list 39's "Gachon University" is list 37's first
 				t.Fatalf("item school: %v", it["UF_CRM_13_1786430297"])
@@ -187,7 +187,7 @@ func TestWonRobotsMakeTheFirstStep(t *testing.T) {
 		count := func() int {
 			n := 0
 			for _, it := range p.items[tc.et] {
-				if toInt(it["parentId2"]) == id && it["stageId"] == tc.stage {
+				if toInt(it["contactId"]) == toInt(deal["contactId"]) && it["stageId"] == tc.stage {
 					n++
 				}
 			}

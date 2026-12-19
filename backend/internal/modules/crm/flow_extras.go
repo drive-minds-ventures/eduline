@@ -251,7 +251,7 @@ func (m *Module) copyAdmissions(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		// Only the same student's items.
-		if num(t["parentId2"]) != num(it["parentId2"]) || !CanEdit(persona, tref) {
+		if c := num(t["contactId"]); c == 0 || c != num(it["contactId"]) || !ofDeal(t, num(it["parentId2"])) || !CanEdit(persona, tref) {
 			continue
 		}
 		cur, err := m.readExtras(ctx, spa(), target)

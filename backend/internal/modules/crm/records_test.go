@@ -32,9 +32,9 @@ var fakeDeals = []map[string]any{
 	{"id": 103, "title": "[ТЕСТ] Claude C", "stageId": "C1:NEW", "categoryId": 1, "assignedById": 20, "contactId": 501, "updatedTime": hoursAgo(26), bankAccount: "123"},
 }
 
-// One Seoul university item of deal 104, rejected: 104 needs a decision.
+// One Seoul university item of deal 104 (found by its contact; robots leave parentId2 empty), rejected: 104 needs a decision.
 var fakeSeoulItems = []map[string]any{
-	{"id": 301, "title": "Gachon", "stageId": "DT1050_27:FAIL", "categoryId": 27, "assignedById": 30, "parentId2": 104},
+	{"id": 301, "title": "Gachon", "stageId": "DT1050_27:FAIL", "categoryId": 27, "assignedById": 30, "contactId": 502},
 }
 
 // Refunds at the accountants' stage: a Seoul service fee (2913), a D2 mediation fee (2915) and one with no type.
@@ -66,7 +66,9 @@ func matches(d map[string]any, q url.Values) bool {
 			if d["stageId"] != vs[0] {
 				return false
 			}
-		case "categoryId", "assignedById", "parentId2":
+		case "parentId2", "@parentId2":
+			return false // the live portal refuses it: "field 'PARENT_ID_2' is not allowed in filter"
+		case "categoryId", "assignedById", "contactId":
 			if val(name) != vs[0] {
 				return false
 			}
@@ -74,7 +76,7 @@ func matches(d map[string]any, q url.Values) bool {
 			if !strings.Contains(d["title"].(string), vs[0]) {
 				return false
 			}
-		case "@stageId", "@contactId", "@id", "@parentId2":
+		case "@stageId", "@contactId", "@id", "@categoryId":
 			field := strings.TrimPrefix(name, "@")
 			var all []string
 			for k2, v2 := range q {

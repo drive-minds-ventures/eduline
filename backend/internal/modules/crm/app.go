@@ -101,12 +101,12 @@ func (m *Module) recordStudentRef(ctx context.Context, et int, id int64) (record
 		return recordInfo{}, errCantOpen
 	}
 	contactID := num(it["contactId"])
-	dealID := num(it["parentId2"])
-	if et == 2 {
-		dealID = id
+	dealID, err := m.itemDealID(ctx, et, it)
+	if err != nil {
+		logWarn(ctx, "crm: the item's deal", err)
 	}
-	if contactID == 0 && et != 2 && num(it["parentId2"]) != 0 {
-		if deal, _, err := m.pageItem(ctx, 2, num(it["parentId2"])); err == nil {
+	if contactID == 0 && dealID != 0 && et != 2 {
+		if deal, _, err := m.pageItem(ctx, 2, dealID); err == nil {
 			contactID = num(deal["contactId"])
 		}
 	}

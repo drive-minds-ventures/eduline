@@ -8,6 +8,7 @@ package crm
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -47,6 +48,10 @@ type Bitrix interface {
 	Save(ctx context.Context, changes []Unsent, log func(pgx.Tx) error) (saved bool, err error)
 	Resend(ctx context.Context, changeID int64) error
 	Settle(ctx context.Context, et int, id int64) error
+	// Pull reads a student from Bitrix24 into the copy now (the card's "Refresh from Bitrix24"); SyncedAt says when
+	// the copy last read this record (nil: not in the copy).
+	Pull(ctx context.Context, et int, id int64) error
+	SyncedAt(ctx context.Context, et int, id int64) *time.Time
 }
 
 // DocumentBoxes builds a student's document box as the app shows it (documents.Module.Box, through an adapter
@@ -85,6 +90,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/list-options/{iblockID}", httpx.H(m.listOptionsRoute))
 		r.Get("/records", httpx.H(m.records))
 		r.Get("/record/{et}/{id}", httpx.H(m.record))
+		r.With(write).Post("/record/{et}/{id}/pull", httpx.H(m.pullRecord))
 		r.With(write).Patch("/record/{et}/{id}", httpx.H(m.patchRecord))
 		r.With(write).Patch("/record/{et}/{id}/contact", httpx.H(m.patchContact))
 		r.With(write).Post("/record/{et}/{id}/stage", httpx.H(m.moveStage))

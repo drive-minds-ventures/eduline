@@ -199,7 +199,8 @@ func (m *Module) weekWins(ctx context.Context, portal *Portal, p Persona, teams 
 	}
 
 	// First names, and the parent deal's school for items that don't carry their own.
-	var contactIDs, parentIDs []int64
+	// Robots leave parentId2 empty, so the deal is mostly found by contact (student_link.go).
+	var contactIDs, parentIDs, byContact []int64
 	for _, x := range picked {
 		if id := num(x.item["contactId"]); id != 0 && !slices.Contains(contactIDs, id) {
 			contactIDs = append(contactIDs, id)
@@ -207,6 +208,8 @@ func (m *Module) weekWins(ctx context.Context, portal *Portal, p Persona, teams 
 		if _, _, own := schoolValue(x.item, x.et); x.et != 2 && !own {
 			if id := num(x.item["parentId2"]); id != 0 && !slices.Contains(parentIDs, id) {
 				parentIDs = append(parentIDs, id)
+			} else if c := num(x.item["contactId"]); id == 0 && c != 0 && !slices.Contains(byContact, c) {
+				byContact = append(byContact, c)
 			}
 		}
 	}
@@ -217,6 +220,11 @@ func (m *Module) weekWins(ctx context.Context, portal *Portal, p Persona, teams 
 	if len(parentIDs) > 0 {
 		more["parents"] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": 2, "filter": map[string]any{"@id": parentIDs},
 			"select": append([]string{"id"}, schoolCodes(2)...), "useOriginalUfNames": "Y"}}
+	}
+	if len(byContact) > 0 {
+		more["contactDeals"] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": 2,
+			"filter": map[string]any{"@contactId": byContact, "@categoryId": studentPipelines}, "order": map[string]string{"id": "DESC"},
+			"select": append([]string{"id", "contactId"}, schoolCodes(2)...), "useOriginalUfNames": "Y"}}
 	}
 	extra := bitrix.BatchResult{}
 	if len(more) > 0 {
@@ -232,13 +240,22 @@ func (m *Module) weekWins(ctx context.Context, portal *Portal, p Persona, teams 
 	for _, d := range decodeItems(extra.Results["parents"], "items") {
 		parents[num(d["id"])] = d
 	}
+	contactDeal := map[int64]item{} // the contact's newest deal
+	for _, d := range decodeItems(extra.Results["contactDeals"], "items") {
+		if c := num(d["contactId"]); contactDeal[c] == nil {
+			contactDeal[c] = d
+		}
+	}
 	schoolName := m.schoolResolver(ctx, portal)
 	out := []win{}
 	for _, x := range picked {
 		var school *string
 		if code, v, ok := schoolValue(x.item, x.et); ok {
 			school = schoolName(x.et, code, v, x.item)
-		} else if par := parents[num(x.item["parentId2"])]; par != nil {
+		} else if par := parents[num(x.item["parentId2"])]; par != nil || (x.et != 2 && contactDeal[num(x.item["contactId"])] != nil) {
+			if par == nil {
+				par = contactDeal[num(x.item["contactId"])]
+			}
 			if code, v, ok := schoolValue(par, 2); ok {
 				school = schoolName(2, code, v, par)
 			}

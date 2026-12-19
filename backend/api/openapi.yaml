@@ -2776,7 +2776,7 @@ paths:
         '404': { description: no such refused change }
   /admin/v1/crm/record/{et}/{id}:
     get:
-      summary: One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log
+      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself)"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -2798,6 +2798,18 @@ paths:
         '403': { description: "forbidden (not this persona's to change), fee_confirm (only accounting confirms the fee) or fee_locked (only accounting or a manager changes the Seoul contract amount)" }
         '422': { description: "missing_fields, with missing", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '503': { description: writes_off (BITRIX_WRITE_ENABLED is off) }
+  /admin/v1/crm/record/{et}/{id}/pull:
+    post:
+      summary: "Read this student from Bitrix24 into our copy now (the record, its contact, the contact's deals and items), then answer as GET /admin/v1/crm/record/{et}/{id}. Nothing is written to Bitrix24"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200': { description: Record, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+        '403': { description: forbidden (not this persona's to open) }
+        '404': { description: no such record }
+        '502': { description: Bitrix24 could not be reached }
   /admin/v1/crm/record/{et}/{id}/documents:
     get:
       summary: "The files the record's student sent from the app's document box, newest first. inApp false: no app account is linked to the student"

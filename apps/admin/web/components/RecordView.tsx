@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock,
+  Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { useT } from '../i18n';
@@ -36,6 +36,8 @@ export interface Rec {
   chat: { url: string } | null;
   required: Record<string, string[]>; card: { title: string; fields: string[] }[];
   canEdit: boolean; isTest: boolean;
+  /** When our copy last read the record from Bitrix24; null when the card came from Bitrix24 itself. */
+  syncedAt?: string | null;
   unsent?: UnsentChange[];
   comments: { id: number; at: string; authorId: number | null; text: string }[];
   log: { id: number; at: string; actor_name: string; view_as: string | null; action: string; changes: { code: string; label: string; before: unknown; after: unknown }[]; via: string; ok: number; error: string | null }[];
@@ -239,11 +241,39 @@ function RecordHead({ r, me, variant, onClose, onName }: { r: Rec; me: Me; varia
         ) : null}
       </div>
       <div className="record-head-actions">
+        {r.syncedAt && me.actual.appRole !== 'viewer' && <SyncButton r={r} />}
         <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>
         {variant === 'drawer' && <Link className="icon-btn" to={recordPath(r)} title={t.openFull} aria-label={t.openFull}><Maximize2 size={18} /></Link>}
         {onClose && <button className="icon-btn" onClick={onClose} title={t.close} aria-label={t.close}><X size={20} /></button>}
       </div>
     </header>
+  );
+}
+
+/** "Synced 3 min ago ⟳": when our copy last read this student from Bitrix24, and a click reads them again now (the
+ *  record, the contact and the student's other deals and items). Changes made in Bitrix24 itself otherwise show
+ *  within seconds, or within 15 minutes if Bitrix24's notice was lost. */
+function SyncButton({ r }: { r: Rec }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const pull = useMutation({
+    mutationFn: () => api.post<Rec>(`/api/record/${r.entityTypeId}/${r.id}/pull`, {}),
+    onSuccess: (rec) => {
+      qc.setQueryData(['record', r.entityTypeId, r.id], rec);
+      qc.invalidateQueries({ queryKey: ['record'] });
+      qc.invalidateQueries({ queryKey: ['records'] });
+      qc.invalidateQueries({ queryKey: ['mywork'] });
+      toast(t.syncDone);
+    },
+    onError: () => toast(t.syncFailed, 'error'),
+  });
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(r.syncedAt!).getTime()) / 60_000));
+  const ago = t.syncedAgo(minutes);
+  return (
+    <button className="sync-btn" onClick={() => pull.mutate()} disabled={pull.isPending} title={t.syncNow} aria-label={`${ago}. ${t.syncNow}`}>
+      <span>{ago}</span><RefreshCw size={15} className={pull.isPending ? 'spin' : undefined} />
+    </button>
   );
 }
 
