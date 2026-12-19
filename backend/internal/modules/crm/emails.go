@@ -54,11 +54,23 @@ type dealEmail struct {
 	Key     string // data/emails/<key>.html; the robot template and step, e.g. deal-355-0
 	Stage   string
 	Subject string // as the robot has it, spaces included
-	Delay   time.Duration
+	// Due: when a delayed e-mail goes out, from the moment of the move (the robot's pauses before it). nil = now.
+	Due func(moved time.Time) time.Time
 	// When: whether the robot would send it on this move. before is the deal before the move, after with it.
 	When func(before, after item) bool
 	// Still: checked again when a delayed e-mail is due, on the deal as it is then.
 	Still func(deal item) bool
+}
+
+func after(d time.Duration) func(time.Time) time.Time {
+	return func(t time.Time) time.Time { return t.Add(d) }
+}
+
+// setTime is Bitrix24's settime(date, hour, minute, offset): that day at hour:minute in UTC+offsetHours.
+func setTime(t time.Time, hour, minute, offsetHours int) time.Time {
+	z := time.FixedZone("", offsetHours*3600)
+	l := t.In(z)
+	return time.Date(l.Year(), l.Month(), l.Day(), hour, minute, 0, 0, z)
 }
 
 func positive(v any) bool { return num(v) > 0 || floatOf(v) > 0 }
@@ -80,14 +92,16 @@ var dealEmails = []dealEmail{
 	// 347: C7 2. ЗӨВЛӨГӨӨ, when the consultant is set.
 	{Key: "deal-347-0", Stage: "C7:PREPARATION", Subject: "Таны зөвлөх томилогдлоо  -   Эдүлайн ХХК",
 		When: func(_, a item) bool { return !bxEmpty(a[fConsultant]) }},
-	// 557 / 603: 3. БҮРТГЭХ БОЛОМЖТОЙ. 603 not once the contract is confirmed.
-	// (557 sends at once.)
+	// 557 / 603: 3. БҮРТГЭХ БОЛОМЖТОЙ, a nudge to students who stay there. 557 pauses 14 days twice; 603 pauses 7
+	// days, then until 12:00 (UTC+6) 7 days later. Bitrix24 drops a waiting robot when the deal leaves the stage, so
+	// both check the stage again. 603 not once the contract is confirmed.
 	{Key: "deal-557-0", Stage: "C7:UC_5TDJ46", Subject: "Таны төлөвлөгөө аль шатандаа явж байгаа вэ? -  ЭДҮЛАЙН ХХК",
-		When: func(_, _ item) bool { return true }},
-	// 603 waits 7 days (Cyberio, 19 Dec), and Bitrix24 drops a waiting robot when the deal leaves the stage.
-	{Key: "deal-603-0", Stage: "C9:UC_2V8BP4", Subject: "Таны төлөвлөгөө аль шатандаа явж байгаа вэ? -  ЭДҮЛАЙН ХХК",
-		Delay: 7 * 24 * time.Hour,
+		Due:   after(28 * 24 * time.Hour),
 		When:  func(_, _ item) bool { return true },
+		Still: func(d item) bool { return str(d["stageId"]) == "C7:UC_5TDJ46" }},
+	{Key: "deal-603-0", Stage: "C9:UC_2V8BP4", Subject: "Таны төлөвлөгөө аль шатандаа явж байгаа вэ? -  ЭДҮЛАЙН ХХК",
+		Due:  func(t time.Time) time.Time { return setTime(t.Add(14*24*time.Hour), 12, 0, 6) },
+		When: func(_, _ item) bool { return true },
 		Still: func(d item) bool {
 			return str(d["stageId"]) == "C9:UC_2V8BP4" && jsString(first(d[fConfirmed])) != confirmedYes
 		}},
@@ -96,8 +110,8 @@ var dealEmails = []dealEmail{
 		When: func(_, _ item) bool { return true }},
 	// 413.2: C9 4.1, 3 days later, if the student still hasn't confirmed the contract.
 	{Key: "deal-413-2", Stage: "C9:EXECUTING", Subject: "Эдүлайн Сөүл салбар - Гэрээгээ баталгаажуулна уу",
-		Delay: confirmReDays * 24 * time.Hour,
-		When:  func(_, _ item) bool { return true },
+		Due:  after(confirmReDays*24*time.Hour + 10*time.Minute), // two 5-minute pauses, then 3 days
+		When: func(_, _ item) bool { return true },
 		Still: func(d item) bool {
 			return str(d["stageId"]) == "C9:EXECUTING" && bxEmpty(d[fConfirmed]) && !bxEmpty(d[fConfirmLink])
 		}},
@@ -174,8 +188,8 @@ func (m *Module) queueDealEmails(ctx context.Context, before, after item, stageI
 		}
 		job := emailJob{MoveID: moveID, Key: e.Key, DealID: id, By: actualFrom(ctx).Name}
 		var err error
-		if e.Delay > 0 {
-			err = m.d.Jobs.EnqueueAt(ctx, KindCRMEmail, job, time.Now().Add(e.Delay))
+		if e.Due != nil {
+			err = m.d.Jobs.EnqueueAt(ctx, KindCRMEmail, job, e.Due(time.Now()))
 		} else {
 			err = m.d.Jobs.Enqueue(ctx, KindCRMEmail, job)
 		}
