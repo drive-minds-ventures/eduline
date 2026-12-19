@@ -135,7 +135,7 @@ func (m *Module) planWonItems(ctx context.Context, p *Portal, deal item, stageID
 func (m *Module) makeWonItems(ctx context.Context, p *Portal, deal item, stageID, token string) (map[string]any, error) {
 	var contact map[string]any
 	if id := num(deal["contactId"]); id > 0 {
-		if err := m.d.Bitrix.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &contact); err != nil {
+		if err := m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &contact); err != nil {
 			return nil, err
 		}
 	}

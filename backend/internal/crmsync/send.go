@@ -189,6 +189,16 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 		return commentID, "", err
 	}
 	fields := maps.Clone(u.fields)
+	if rows, ok := fields[crm.FieldProductRows]; ok {
+		// A deal's product rows (only deals have them here: our contract fee) replace what it has, so sending them twice is harmless. Bitrix24
+		// works out the amount from them: the amount kept with them is only for our copy until it reads the deal again.
+		delete(fields, crm.FieldProductRows)
+		delete(fields, "opportunity")
+		if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.productrow.set",
+			map[string]any{"ownerType": "D", "ownerId": u.item, "productRows": rows}, nil); err != nil {
+			return 0, "", err
+		}
+	}
 	if to, moves := fields["stageId"]; moves && retry {
 		var got struct {
 			Item struct {

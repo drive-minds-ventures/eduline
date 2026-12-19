@@ -181,7 +181,11 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
 	// And a move whose student e-mails we send (CRM_EMAILS): they go out once Bitrix24 has the move.
 	emailMove := m.d.Config.CRMEmails != "" && emailStage(et, stageID)
-	first := o.saveFirst && !wonMove && !contractMove && !emailMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
+	// Our database first: a plain change where CRM_SAVE_FIRST says so, and a move whose contract or e-mails we make
+	// whenever the copy holds the record. Bitrix24 hears of it afterwards (crmsync/send.go); it never blocks the move.
+	ours := contractMove || emailMove
+	first := o.saveFirst && !wonMove && mayWait(et, input) &&
+		((ours && m.copy.Holds(ctx, et)) || (!ours && m.copy.SavesFirst(ctx, et, id, stageID != "")))
 	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return nil, err
@@ -272,10 +276,33 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	if stageID != "" {
 		action = "stage"
 	}
+	madeContract := contractMove && m.makesContract(ctx, et, it, stageID)
+	var fee *contractFee
+	if madeContract {
+		// The contract PDF and the fee are ours: made here, from our prices and template, before anything is sent.
+		f, err := m.prepareContract(ctx, portal, merged(it, fields), fields)
+		if err != nil {
+			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "contract: " + err.Error()})
+			return nil, err
+		}
+		fee = &f
+	}
+	sendsEmails := emailMove && m.emailsTakenOver(ctx, et, it, stageID, madeContract)
+	if sendsEmails {
+		fields[emailByApp[et]] = stageID
+	}
 	if first {
 		data := LogData{Title: str(it["title"]), Changes: changes, Via: via}
 		change := Unsent{EntityTypeID: et, ItemID: id, ContactID: num(it["contactId"]), Fields: fields, AccountID: a.AccountID, Via: via, Action: action, Log: data}
-		list := []Unsent{change}
+		var list []Unsent
+		if fee != nil {
+			// The fee's product rows go to Bitrix24 before the move, so whatever the move starts there sees the amount.
+			rows := change
+			rows.Fields = map[string]any{FieldProductRows: fee.productRows(), "opportunity": fee.total()}
+			rows.Log = LogData{Title: data.Title, Changes: []Change{{Code: "OPPORTUNITY", Label: "Гэрээний дүн", Before: it["opportunity"], After: fee.total()}}, Via: via}
+			list = append(list, rows)
+		}
+		list = append(list, change)
 		if via == "webhook" && stageID != "" {
 			change.Fields, change.Comment = nil, viaDashboard(a.Name, changes)
 			list = append(list, change)
@@ -286,15 +313,18 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		if saved {
 			m.Bump(et)
+			if sendsEmails {
+				m.queueEmails(ctx, et, merged(it, fields), stageID)
+			}
 			return &writeResult{Item: merged(it, fields), Changes: changes, Via: via}, nil
 		}
 	}
-	madeContract := contractMove && m.makesContract(ctx, et, it, stageID)
-	if madeContract {
-		if err := m.makeContract(ctx, portal, merged(it, fields), token, fields); err != nil {
+	if fee != nil {
+		if err := m.putContractFee(ctx, token, id, *fee); err != nil {
 			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "contract: " + err.Error()})
 			return nil, bitrixErr(err)
 		}
+		m.Bump(2)
 	}
 	if wonMove && m.makesWonItems(ctx, et, it, stageID) {
 		flags, err := m.makeWonItems(ctx, portal, merged(it, fields), stageID, token)
@@ -308,10 +338,6 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		for k, v := range flags {
 			fields[k] = v
 		}
-	}
-	sendsEmails := emailMove && m.emailsTakenOver(ctx, et, it, stageID, madeContract)
-	if sendsEmails {
-		fields[emailByApp[et]] = stageID
 	}
 	var out struct {
 		Item item `json:"item"`

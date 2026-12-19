@@ -56,6 +56,10 @@ func (s *Sync) SavesFirst(ctx context.Context, et int, id int64, stage bool) boo
 	return test || mode == "all" || (mode == "fields" && !stage)
 }
 
+// Holds reports whether changes to this entity type can be saved in our copy first, whatever CRM_SAVE_FIRST says: the
+// moves our app does in place of Bitrix24's robots use it.
+func (s *Sync) Holds(ctx context.Context, et int) bool { return s.fresh(ctx)[et] }
+
 // Save keeps changes to one record and shows them in our copy; a job sends them. log writes the audit row in the same
 // transaction. saved is false, and nothing happened, when the record isn't in our copy.
 func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) error) (saved bool, err error) {

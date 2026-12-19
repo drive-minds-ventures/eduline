@@ -162,12 +162,17 @@ first, so emptying the switch gives it its job back.
   dashboard move of a D2 deal to `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
   `app.contract_prices` (seeded from robots 349 and 413 on 19 Dec; for C9 the first paid school costs its price and
   every later paid school half, the deal's discount % applies to all), the KR fee type and the contract's school text.
-  It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text it reads from the portal, into a PDF in our storage
+  It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text is copied once into `app.contract_templates` (a job at
+  start), into a PDF in our storage
   (`app.contract_app_documents`), and sends the move with `UF_CRM_CONTRACT_BY_APP = Y` and
   `UF_CRM_CONTRACT_PDF_URL` = our public link (`GET /v1/contract/file/{token}`, a redirect to the file). Robots 349 and
   413 need a "BY_APP is empty" condition on their fee, text and document steps, and their e-mails and the
   eduline-forms webhook must use `UF_CRM_CONTRACT_PDF_URL`; until that is done in Bitrix24, leave it empty. The student
   app's contract shows this PDF when it is newer than the Bitrix24 one.
+- Our database first: a move whose contract or e-mails we make is saved in the copy at once whenever the copy holds
+  the record, whatever `CRM_SAVE_FIRST` says. Bitrix24 is told afterwards through `app.crm_unsent`: first the fee's
+  product rows (`productRows`, sent with `crm.item.productrow.set`), then the move with its skip flags and the PDF link
+  in one update. Bitrix24 being down or refusing never blocks the move; a refusal shows on the card's unsent list.
 - Student e-mails (`CRM_EMAILS`: empty, `test`, `all`; `crm/emails.go`). A dashboard move of a deal (C3, C5, C7, C9)
   or a 1042/1046/1050 item to a stage where a robot e-mails the student queues the robot's e-mail (`crm.email` job)
   and sends the move with the record's `…EMAIL_BY_APP` field (`UF_CRM_EMAIL_BY_APP`, `UF_CRM_9_/11_/13_EMAIL_BY_APP`)

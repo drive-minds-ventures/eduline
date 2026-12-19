@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,10 +15,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 )
 
 // The contract our app makes at 4.1 (CRM_CONTRACTS): the text of the pipeline's Bitrix24 template, filled in and set
@@ -36,26 +37,41 @@ const (
 // contractFilePath is the public path of an app-made contract (contracts module, PublicRoutes).
 const contractFilePath = "/v1/contract/file/"
 
-type tplCache struct {
-	mu   sync.Mutex
-	byID map[string]tplEntry
-}
+// KindContractTemplates copies the contract templates from Bitrix24 into app.contract_templates, once. Payload: {}.
+const KindContractTemplates = "crm.contract.templates"
 
-type tplEntry struct {
-	at    time.Time
-	paras []contractdoc.Para
-}
-
-var templates = &tplCache{byID: map[string]tplEntry{}}
-
-// templateText is the template's paragraphs, read from Bitrix24 at most every 10 minutes.
+// templateText is the template's paragraphs from our database. Only a template we don't have yet is read from
+// Bitrix24, once (the job below does it at start, so a move doesn't have to).
 func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Para, error) {
-	templates.mu.Lock()
-	e, ok := templates.byID[id]
-	templates.mu.Unlock()
-	if ok && time.Since(e.at) < 10*time.Minute {
-		return e.paras, nil
+	var paras []contractdoc.Para
+	err := m.d.DB.QueryRow(ctx, `select paras from app.contract_templates where template_id = $1`, id).Scan(&paras)
+	if err == nil {
+		return paras, nil
 	}
+	if !db.IsNoRows(err) {
+		return nil, err
+	}
+	if paras, err = m.bitrixTemplate(ctx, id); err != nil {
+		return nil, fmt.Errorf("contract template %s isn't in our database yet and Bitrix24 didn't give it: %w", id, err)
+	}
+	if _, err := m.d.DB.Exec(ctx, `insert into app.contract_templates (template_id, paras) values ($1, $2) on conflict do nothing`, id, paras); err != nil {
+		return nil, err
+	}
+	return paras, nil
+}
+
+// loadTemplates is the KindContractTemplates job: every pipeline's template we don't have yet.
+func (m *Module) loadTemplates(ctx context.Context, _ json.RawMessage) error {
+	for _, id := range contractTemplate {
+		if _, err := m.templateText(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bitrixTemplate reads a document-generator template from Bitrix24 and parses it.
+func (m *Module) bitrixTemplate(ctx context.Context, id string) ([]contractdoc.Para, error) {
 	var got struct {
 		Template struct {
 			DownloadMachine string `json:"downloadMachine"`
@@ -68,14 +84,7 @@ func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Par
 	if err != nil {
 		return nil, err
 	}
-	paras, err := contractdoc.Parse(docx)
-	if err != nil {
-		return nil, err
-	}
-	templates.mu.Lock()
-	templates.byID[id] = tplEntry{at: time.Now(), paras: paras}
-	templates.mu.Unlock()
-	return paras, nil
+	return contractdoc.Parse(docx)
 }
 
 var errOffPortal = errors.New("contract template: link off the portal")
@@ -138,13 +147,13 @@ func (m *Module) contractValues(ctx context.Context, p *Portal, deal item, fee c
 	}
 	if id := num(deal["contactId"]); id > 0 {
 		var c map[string]any
-		if m.d.Bitrix.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &c) == nil {
+		if m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &c) == nil {
 			addParty(v, "Contact", c)
 		}
 	}
 	if id := num(deal["companyId"]); id > 0 {
 		var c map[string]any
-		if m.d.Bitrix.Call(ctx, "crm.company.get", map[string]any{"id": id}, &c) == nil {
+		if m.copy.Call(ctx, "crm.company.get", map[string]any{"id": id}, &c) == nil {
 			addParty(v, "Company", c)
 		}
 	}
