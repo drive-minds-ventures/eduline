@@ -155,7 +155,9 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	wonMove := m.d.Config.CRMWonItems != "" && wonItemsStage(et, stageID)
 	// So does a move to the contract stage when we make the contract (CRM_CONTRACTS).
 	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
-	first := o.saveFirst && !wonMove && !contractMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
+	// And a move whose student e-mails we send (CRM_EMAILS): they go out once Bitrix24 has the move.
+	emailMove := m.d.Config.CRMEmails != "" && et == 2 && emailStage(stageID)
+	first := o.saveFirst && !wonMove && !contractMove && !emailMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
 	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return nil, err
@@ -263,7 +265,8 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			return &writeResult{Item: merged(it, fields), Changes: changes, Via: via}, nil
 		}
 	}
-	if contractMove && m.makesContract(et, it, stageID) {
+	madeContract := contractMove && m.makesContract(et, it, stageID)
+	if madeContract {
 		if err := m.makeContract(ctx, portal, merged(it, fields), token, fields); err != nil {
 			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "contract: " + err.Error()})
 			return nil, bitrixErr(err)
@@ -281,6 +284,10 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		for k, v := range flags {
 			fields[k] = v
 		}
+	}
+	sendsEmails := emailMove && m.emailsTakenOver(et, it, stageID, madeContract)
+	if sendsEmails {
+		fields[fEmailByApp] = stageID
 	}
 	var out struct {
 		Item item `json:"item"`
@@ -308,6 +315,9 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		m.timelineComment(ctx, et, id, viaDashboard(a.Name, changes), "")
 	}
 	m.Bump(et)
+	if sendsEmails {
+		m.queueDealEmails(ctx, it, merged(it, fields), stageID)
+	}
 	if out.Item == nil {
 		out.Item = merged(it, fields)
 	}
