@@ -117,7 +117,7 @@ func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) 
 func overlay(ctx context.Context, q execer, et int, ids []int64) error {
 	_, err := q.Exec(ctx, `update app.crm_records r set fields = r.fields || w.fields from (
 			select u.item_id, jsonb_object_agg(e.key, e.value order by u.id) as fields
-			from app.crm_unsent u, jsonb_each(u.fields || case when u.fields ? 'stageId'
+			from app.crm_unsent u, jsonb_each(u.fields - array['productRows', 'newItem'] || case when u.fields ? 'stageId'
 				then jsonb_build_object('movedTime', to_char(u.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) else '{}' end) e
 			where u.entity_type_id = $1 and u.item_id = any($2) and u.status = 'waiting' group by u.item_id) w
 		where r.entity_type_id = $1 and r.id = w.item_id`, et, ids)

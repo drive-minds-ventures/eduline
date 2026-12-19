@@ -199,6 +199,9 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 			return 0, "", err
 		}
 	}
+	if v, ok := fields[crm.FieldNewItem]; ok {
+		return 0, "", s.makeItem(ctx, token, u, v, retry)
+	}
 	if to, moves := fields["stageId"]; moves && retry {
 		var got struct {
 			Item struct {
@@ -223,6 +226,50 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 	}
 	return 0, movedOn, s.d.Bitrix.CallAs(ctx, token, "crm.item.update",
 		map[string]any{"entityTypeId": u.et, "id": u.item, "fields": fields, "useOriginalUfNames": "Y"}, nil)
+}
+
+// makeItem makes a new record kept with another's change (a deal's school item, crm.FieldNewItem). On a retry it first
+// looks for one an earlier try made: same type, pipeline, contact and title, made since the change was saved.
+func (s *Sync) makeItem(ctx context.Context, token string, u *unsent, v any, retry bool) error {
+	spec, _ := v.(map[string]any)
+	fields, _ := spec["fields"].(map[string]any)
+	et := int(toInt(spec["entityTypeId"]))
+	if et == 0 || fields == nil {
+		return &bitrix.APIError{Method: "crm.item.add", Code: "BAD_CHANGE", Description: "The new item to make is incomplete."}
+	}
+	if retry {
+		var found struct {
+			Items []struct {
+				ID        int64  `json:"id"`
+				CreatedAt string `json:"createdTime"`
+			} `json:"items"`
+		}
+		err := s.d.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": et, "select": []string{"id", "createdTime"},
+			"filter": map[string]any{"categoryId": fields["categoryId"], "contactId": fields["contactId"], "title": fields["title"]}}, &found)
+		if err != nil {
+			return err
+		}
+		for _, it := range found.Items {
+			if at, err := time.Parse(time.RFC3339, it.CreatedAt); err == nil && at.After(u.createdAt.Add(-time.Minute)) {
+				return s.mark(ctx, et, it.ID, "sent")
+			}
+		}
+	}
+	var out struct {
+		Item struct {
+			ID int64 `json:"id"`
+		} `json:"item"`
+	}
+	if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.add", map[string]any{"entityTypeId": et, "fields": fields, "useOriginalUfNames": "Y"}, &out); err != nil {
+		return err
+	}
+	if out.Item.ID > 0 {
+		// Into our copy at the next run, like any record a change touched.
+		if err := s.mark(ctx, et, out.Item.ID, "sent"); err != nil {
+			slog.WarnContext(ctx, "crmsync: new item not marked", "et", et, "id", out.Item.ID, "err", err)
+		}
+	}
+	return nil
 }
 
 // findComment is the id of this comment if an earlier try did arrive.

@@ -158,6 +158,32 @@ func (m *Module) makeWonItems(ctx context.Context, p *Portal, deal item, stageID
 	return flags, nil
 }
 
+// FieldNewItem carries a school item to make in a change saved here first, on the deal's queue: crmsync makes it with
+// crm.item.add before the move after it. Value: {"entityTypeId": et, "fields": {...}}.
+const FieldNewItem = "newItem"
+
+// wonItemChanges are the deal's school items as changes to send before the move (template: the move's change), and
+// the slot flags the move carries.
+func (m *Module) wonItemChanges(ctx context.Context, p *Portal, deal item, stageID string, template Unsent) ([]Unsent, map[string]any, error) {
+	var contact map[string]any
+	if id := num(deal["contactId"]); id > 0 {
+		if err := m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &contact); err != nil {
+			return nil, nil, err
+		}
+	}
+	var out []Unsent
+	flags := map[string]any{}
+	for _, w := range m.planWonItems(ctx, p, deal, stageID, contact) {
+		c := template
+		c.Fields = map[string]any{FieldNewItem: map[string]any{"entityTypeId": w.et, "fields": w.fields}}
+		c.Action = "won.item"
+		c.Log = LogData{Title: str(w.fields["title"]), Changes: []Change{{Code: "NEW_ITEM", Label: "Сургуулийн карт", After: w.fields["title"]}}, Via: template.Via}
+		out = append(out, c)
+		flags[wonSlotFlag(w.slot)] = "Y"
+	}
+	return out, flags, nil
+}
+
 // printable is how a Bitrix24 robot writes a field as text ({=Document:X_PRINTABLE}, {=Document:X > printable}): a
 // list option's name instead of its id.
 func (m *Module) printable(ctx context.Context, p *Portal, code string, v any) string {

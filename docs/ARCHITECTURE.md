@@ -155,8 +155,8 @@ first, so emptying the switch gives it its job back.
   dashboard move of a D2 deal to `C7:WON` or `C9:WON` first makes the school items robots 355 and 415 would (one
   1046 item per chosen school for C7; a "1. МОНГОЛ" and a "2. СОЛОНГОС" 1050 item for C9), with the robots' own field
   mapping, then sends the move with `UF_CRM_AUTO_SLOTn_ITEMS = Y`. The robots skip any slot whose flag is set and still
-  send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move always goes to Bitrix24 at once, not through
-  `CRM_SAVE_FIRST`. A deal Bitrix24 itself moves to WON (a robot, or someone on the portal) still gets its items from
+  send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move is saved here first (below). A deal Bitrix24 itself moves to WON (a robot, or
+  someone on the portal) still gets its items from
   the robot.
 - Fee and contract at 4.1 (`CRM_CONTRACTS`: empty, `test`, `all`; `crm/contract_fee.go`, `crm/contract_doc.go`). A
   dashboard move of a D2 deal to `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
@@ -169,10 +169,11 @@ first, so emptying the switch gives it its job back.
   413 need a "BY_APP is empty" condition on their fee, text and document steps, and their e-mails and the
   eduline-forms webhook must use `UF_CRM_CONTRACT_PDF_URL`; until that is done in Bitrix24, leave it empty. The student
   app's contract shows this PDF when it is newer than the Bitrix24 one.
-- Our database first: a move whose contract or e-mails we make is saved in the copy at once whenever the copy holds
-  the record, whatever `CRM_SAVE_FIRST` says. Bitrix24 is told afterwards through `app.crm_unsent`: first the fee's
-  product rows (`productRows`, sent with `crm.item.productrow.set`), then the move with its skip flags and the PDF link
-  in one update. Bitrix24 being down or refusing never blocks the move; a refusal shows on the card's unsent list.
+- Our database first: a move whose contract, school items or e-mails we make is saved in the copy at once whenever
+  the copy holds the record, whatever `CRM_SAVE_FIRST` says. Bitrix24 is told afterwards through `app.crm_unsent`: first
+  the fee's product rows (`productRows`, sent with `crm.item.productrow.set`) and the school items (`newItem`, made with
+  `crm.item.add`; a retry looks for one an earlier try made), then the move with its skip flags and the PDF link in one
+  update. Bitrix24 being down or refusing never blocks the move; a refusal shows on the card's unsent list.
 - Student e-mails (`CRM_EMAILS`: empty, `test`, `all`; `crm/emails.go`). A dashboard move of a deal (C3, C5, C7, C9)
   or a 1042/1046/1050 item to a stage where a robot e-mails the student queues the robot's e-mail (`crm.email` job)
   and sends the move with the record's `…EMAIL_BY_APP` field (`UF_CRM_EMAIL_BY_APP`, `UF_CRM_9_/11_/13_EMAIL_BY_APP`)

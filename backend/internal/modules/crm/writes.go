@@ -174,8 +174,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		return nil, errWritesOff
 	}
 	a, persona := actualFrom(ctx), personaFrom(ctx)
-	// A move that makes school items (CRM_WON_ITEMS) goes to Bitrix24 at once: the items and flags must be there
-	// before its robots run.
+	// A move that makes school items (CRM_WON_ITEMS).
 	wonMove := m.d.Config.CRMWonItems != "" && wonItemsStage(et, stageID)
 	// So does a move to the contract stage when we make the contract (CRM_CONTRACTS).
 	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
@@ -183,8 +182,8 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	emailMove := m.d.Config.CRMEmails != "" && emailStage(et, stageID)
 	// Our database first: a plain change where CRM_SAVE_FIRST says so, and a move whose contract or e-mails we make
 	// whenever the copy holds the record. Bitrix24 hears of it afterwards (crmsync/send.go); it never blocks the move.
-	ours := contractMove || emailMove
-	first := o.saveFirst && !wonMove && mayWait(et, input) &&
+	ours := contractMove || emailMove || wonMove
+	first := o.saveFirst && mayWait(et, input) &&
 		((ours && m.copy.Holds(ctx, et)) || (!ours && m.copy.SavesFirst(ctx, et, id, stageID != "")))
 	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
@@ -277,6 +276,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		action = "stage"
 	}
 	madeContract := contractMove && m.makesContract(ctx, et, it, stageID)
+	makesItems := wonMove && m.makesWonItems(ctx, et, it, stageID)
 	var fee *contractFee
 	if madeContract {
 		// The contract PDF and the fee are ours: made here, from our prices and template, before anything is sent.
@@ -302,6 +302,19 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			rows.Log = LogData{Title: data.Title, Changes: []Change{{Code: "OPPORTUNITY", Label: "Гэрээний дүн", Before: it["opportunity"], After: fee.total()}}, Via: via}
 			list = append(list, rows)
 		}
+		if makesItems {
+			// The school items are made in Bitrix24 before the move, which carries their slots' "made" flags so the
+			// robots skip them. They need Bitrix24's ids, so they wait for it like the move does.
+			items, slots, err := m.wonItemChanges(ctx, portal, merged(it, fields), stageID, change)
+			if err != nil {
+				return nil, err
+			}
+			list = append(list, items...)
+			change.Fields = clone(fields)
+			for k, v := range slots {
+				change.Fields[k] = v
+			}
+		}
 		list = append(list, change)
 		if via == "webhook" && stageID != "" {
 			change.Fields, change.Comment = nil, viaDashboard(a.Name, changes)
@@ -326,7 +339,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		m.Bump(2)
 	}
-	if wonMove && m.makesWonItems(ctx, et, it, stageID) {
+	if makesItems {
 		flags, err := m.makeWonItems(ctx, portal, merged(it, fields), stageID, token)
 		if err != nil {
 			// The deal stays where it was. The flags of the items already made still go to Bitrix24, so moving it

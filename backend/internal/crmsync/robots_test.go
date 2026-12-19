@@ -79,3 +79,57 @@ func (s saver) json(t *testing.T, method, path string, body, out any) {
 		}
 	}
 }
+
+// A move whose school items our app makes (CRM_WON_ITEMS) is saved here at once too. The items are made in Bitrix24
+// once it answers, before the move and its "item made" flags, and only once even when an answer was lost.
+func TestWonMoveDoesNotWaitForBitrix(t *testing.T) {
+	s := openSaver(t, "", func(c *config.Config) { c.CRMWonItems = "test" })
+	made := struct {
+		ID int64 `json:"id"`
+	}{}
+	s.json(t, "POST", "/admin/v1/crm/test/records", map[string]any{"categoryId": 7, "email": "won.first@example.com", "phone": "99112233"}, &made)
+	t.Cleanup(func() { s.Exec(t, `delete from app.crm_test_records where item_id = $1`, made.ID) })
+	var fill struct {
+		Values map[string]any `json:"values"`
+	}
+	s.json(t, "POST", fmt.Sprintf("/admin/v1/crm/test/fill/2/%d", made.ID), map[string]any{"stageId": "C7:WON"}, &fill)
+	// Two schools, as TestWonItemsMadeHere in crm.
+	fill.Values["UF_CRM_1785406192"], fill.Values["UF_CRM_1785639619"] = "3701", "3902"
+	fill.Values["UF_CRM_1789722943"], fill.Values["UF_CRM_1795355741"] = "Computer science", "Duolingo 120"
+	s.json(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), map[string]any{"fields": fill.Values}, nil)
+	s.run(t)
+	s.id = made.ID
+	contact := get[int64](t, s.env, `select (fields->>'contactId')::bigint from app.crm_records where entity_type_id = 2 and id = $1`, s.id)
+	items := func() int {
+		var out struct {
+			Items []map[string]any `json:"items"`
+		}
+		if err := s.Deps.Bitrix.Call(t.Context(), "crm.item.list", map[string]any{"entityTypeId": 1046, "filter": map[string]any{"contactId": contact}}, &out); err != nil {
+			t.Fatal(err)
+		}
+		return len(out.Items)
+	}
+
+	// The fee is confirmed by someone else than the student's own consultant (the test lab made s.tok's user that).
+	other := pair{env: s.env}.staff(t, "admin", 99)
+	s.bx.set("down")
+	if w := s.Do(t, "POST", s.path()+"/stage", other, map[string]any{"stageId": "C7:WON"}); w.Code != 200 {
+		t.Fatalf("move with Bitrix24 down: %d %s", w.Code, w.Body)
+	}
+	if c := s.card(t); c.StageID != "C7:WON" || len(c.Unsent) != 3 {
+		t.Fatalf("right after the move: stage %s, %d unsent (want 2 items and the move)", c.StageID, len(c.Unsent))
+	}
+	// The first item arrives but its answer is lost: the next try finds it instead of making it again.
+	s.bx.set("lost")
+	s.work(t)
+	s.bx.set("")
+	s.due(t)
+	s.work(t)
+	if n := items(); n != 2 || s.waiting(t) != 0 {
+		t.Fatalf("%d school items in Bitrix24, %d changes waiting; want 2 and 0", n, s.waiting(t))
+	}
+	it := s.inBitrix(t)
+	if it["stageId"] != "C7:WON" || it["UF_CRM_AUTO_SLOT1_ITEMS"] != "Y" || it["UF_CRM_AUTO_SLOT2_ITEMS"] != "Y" {
+		t.Fatalf("in Bitrix24: %v %v %v", it["stageId"], it["UF_CRM_AUTO_SLOT1_ITEMS"], it["UF_CRM_AUTO_SLOT2_ITEMS"])
+	}
+}
