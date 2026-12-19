@@ -81,10 +81,16 @@ var dealEmails = []dealEmail{
 	{Key: "deal-347-0", Stage: "C7:PREPARATION", Subject: "Таны зөвлөх томилогдлоо  -   Эдүлайн ХХК",
 		When: func(_, a item) bool { return !bxEmpty(a[fConsultant]) }},
 	// 557 / 603: 3. БҮРТГЭХ БОЛОМЖТОЙ. 603 not once the contract is confirmed.
+	// (557 sends at once.)
 	{Key: "deal-557-0", Stage: "C7:UC_5TDJ46", Subject: "Таны төлөвлөгөө аль шатандаа явж байгаа вэ? -  ЭДҮЛАЙН ХХК",
 		When: func(_, _ item) bool { return true }},
+	// 603 waits 7 days (Cyberio, 19 Dec), and Bitrix24 drops a waiting robot when the deal leaves the stage.
 	{Key: "deal-603-0", Stage: "C9:UC_2V8BP4", Subject: "Таны төлөвлөгөө аль шатандаа явж байгаа вэ? -  ЭДҮЛАЙН ХХК",
-		When: func(_, a item) bool { return jsString(first(a[fConfirmed])) != confirmedYes }},
+		Delay: 7 * 24 * time.Hour,
+		When:  func(_, _ item) bool { return true },
+		Still: func(d item) bool {
+			return str(d["stageId"]) == "C9:UC_2V8BP4" && jsString(first(d[fConfirmed])) != confirmedYes
+		}},
 	// 349: C7 4.1, the contract. Only when our app made the contract on this move (see emailsTakenOver).
 	{Key: "deal-349-0", Stage: "C7:PREPAYMENT_INVOICE", Subject: "📩 Эдүлайн - D-2 визээр суралцах гэрээ баталгаажуулах тухай ",
 		When: func(_, _ item) bool { return true }},

@@ -172,7 +172,7 @@ first, so emptying the switch gives it its job back.
   deal to a stage where a robot e-mails the student (2. ЗӨВЛӨГӨӨ, 3. БҮРТГЭХ БОЛОМЖТОЙ, 4.1, БАТАЛГААЖСАН) queues
   the robot's e-mail (`crm.email` job) and sends the move with `UF_CRM_EMAIL_BY_APP` = the stage. The texts are the
   robots' own (`crm/data/emails`, copied from the live portal 19 Dec), with the robots' conditions; robot 413's
-  reminder waits 3 days and checks again. The job fills the placeholders from the deal, sends through `MAIL_DRIVER`
+  reminder waits 3 days and 603 waits 7, then checks the deal is still at that stage. The job fills the placeholders from the deal, sends through `MAIL_DRIVER`
   to the contact's first e-mail with Reply-To the deal's Хариуцсан зөвлөх (else the responsible person), keeps a row
   in `app.crm_emails` and notes it on the deal's timeline. C7's 4.1 e-mail is only ours when we made the contract.
   Each robot e-mail step needs the condition "`UF_CRM_EMAIL_BY_APP` is not this stage" first. E-mail 727 (contract
