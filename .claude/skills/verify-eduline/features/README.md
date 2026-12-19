@@ -54,12 +54,12 @@ first drive it.
 | Student + parent | Contract signing | 5 | `/contract`, `/guardian/contract/<id>` | [student/contract.md](./student/contract.md) |
 | Student | Meetings (booking) | any | `/meetings` | [student/meetings.md](./student/meetings.md) |
 | Student | Chat with the consultant | any | `/chat` | — |
-| Student | Training (register, attendance) | academy | `/training` | — |
+| Student | Training (placement, enroll, attendance) | academy | `/choose`, `/training/attendance` | [student/training.md](./student/training.md) |
 | Student | News and notifications | any | `/news`, `/notifications` | — |
 | Guardian | Guardian app (children, progress) | — | `/guardian` | — |
 | Staff | Sign-in, overview, students, search | — | `/admin/`, `/admin/students`, `/admin/search` | [staff/dashboard.md](./staff/dashboard.md) |
 | Staff | Calendar, busy times, hours | — | `/admin/calendar` | [student/meetings.md](./student/meetings.md) (hours by API only) |
-| Staff | Training classes and attendance | — | `/admin/training/…` | — |
+| Staff | Training classes and attendance | — | `/admin/training/classes` | [student/training.md](./student/training.md) (placement tab by API only) |
 | Staff | Mobile-app posts and push | — | `/admin/app/…` | — |
 | Staff | Record page and CRM writes | — | `/admin/r/<type>/<id>` | — |
 | Staff | Finance | — | `/admin/finance/…` | — |
