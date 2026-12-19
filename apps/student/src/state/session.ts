@@ -88,7 +88,7 @@ let initStarted = false;
 
 /**
  * Session. Every account, demo profiles included, is an Eduline API account (backend/ modules/authn);
- * the tokens persist in AsyncStorage (src/lib/auth.ts), so the student stays signed in after a restart.
+ * the tokens persist (secure storage on native, src/lib/auth.ts), so the student stays signed in after a restart.
  * Journey progress (choose / completeStep3) is still local until it is read from Bitrix24.
  */
 export const useSession = create<SessionState>((set, get) => ({

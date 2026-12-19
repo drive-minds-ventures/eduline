@@ -72,7 +72,8 @@ func H(fn HandlerFunc) http.HandlerFunc {
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	var e *Error
 	if !errors.As(err, &e) {
-		slog.ErrorContext(r.Context(), "unhandled error", "request_id", middleware.GetReqID(r.Context()))
+		// Our own log gets the error; Sentry (below) only a fixed description, to keep personal data out of it.
+		slog.ErrorContext(r.Context(), "unhandled error", "request_id", middleware.GetReqID(r.Context()), "err", err)
 		e = NewError(http.StatusInternalServerError, "internal", "")
 	}
 	if e.Status >= 500 && e.Status != http.StatusNotImplemented && r.URL.Path != "/readyz" && r.Context().Err() == nil {

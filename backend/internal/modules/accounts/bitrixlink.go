@@ -2,7 +2,7 @@ package accounts
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -133,18 +133,20 @@ func (m *Module) link(ctx context.Context, bx *bitrix.Client, in linkInput) (Lin
 
 func findContact(ctx context.Context, bx *bitrix.Client, typ string, values []string) (int64, error) {
 	// Bitrix returns [] when nothing matches and {"CONTACT":[ids]} otherwise.
-	var raw any
+	var raw json.RawMessage
 	if err := bx.Call(ctx, "crm.duplicate.findbycomm", map[string]any{"entity_type": "CONTACT", "type": typ, "values": values}, &raw); err != nil {
 		return 0, err
 	}
-	obj, ok := raw.(map[string]any)
-	if !ok {
+	if strings.HasPrefix(strings.TrimSpace(string(raw)), "[") {
 		return 0, nil
 	}
-	ids, _ := obj["CONTACT"].([]any)
+	var obj struct{ CONTACT []json64 }
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return 0, err
+	}
 	var best int64
-	for _, v := range ids {
-		id, _ := strconv.ParseInt(fmt.Sprint(v), 10, 64)
+	for _, v := range obj.CONTACT {
+		id := int64(v)
 		// Several matches: oldest (lowest id); staff confirm the link.
 		if id > 0 && (best == 0 || id < best) {
 			best = id
