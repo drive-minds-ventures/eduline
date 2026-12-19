@@ -31,6 +31,7 @@ func (e env) itemForEmail(t *testing.T, et, category int, addr string, fields ma
 	if id == 0 {
 		t.Fatalf("no %d item with a contact in category %d", et, category)
 	}
+	e.Exec(t, `delete from app.crm_files where entity_type_id = $1 and item_id = $2`, et, id) // the test database is shared
 	if err := e.Deps.Bitrix.Call(t.Context(), "crm.contact.update", map[string]any{"id": contact, "fields": map[string]any{"EMAIL": []any{map[string]any{"VALUE": addr, "VALUE_TYPE": "WORK"}}}}, nil); err != nil {
 		t.Fatal(err)
 	}

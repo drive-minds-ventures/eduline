@@ -124,7 +124,8 @@ func toItemFields(p *Portal, persona Persona, et int, input map[string]any) (fie
 			continue
 		}
 		d := defs[code]
-		if d == nil || (d.Readonly != nil && *d.Readonly) || hidden[code] || d.Type == "file" {
+		_, _, upload := appFileOf(v)
+		if d == nil || (d.Readonly != nil && *d.Readonly) || hidden[code] || (d.Type == "file") != upload {
 			bad = append(bad, code)
 			continue
 		}
@@ -266,6 +267,11 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		} else if l, ok := systemLabels[code]; ok {
 			label = l
 		}
+		if _, name, ok := appFileOf(input[code]); ok {
+			// A file: its name, never Bitrix24's links (they hold a token).
+			changes = append(changes, Change{Code: code, Label: label, After: name})
+			continue
+		}
 		changes = append(changes, Change{Code: code, Label: label, Before: fieldValue(it, code), After: input[code]})
 	}
 	if stageID != "" {
@@ -366,7 +372,13 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	var out struct {
 		Item item `json:"item"`
 	}
-	err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, &out)
+	send, err := ResolveAppFiles(ctx, m.d, et, id, fields)
+	if err == nil {
+		err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": send, "useOriginalUfNames": "Y"}, &out)
+	}
+	if err == nil {
+		NoteFilesSent(ctx, m.d, et, id, fields, out.Item)
+	}
 	if err != nil {
 		if wonMove {
 			// The items are made: their flags must reach the deal even though the move didn't.

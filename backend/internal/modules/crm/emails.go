@@ -345,9 +345,10 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	return nil
 }
 
-// emailAttachments reads the files the robot attaches from the record's file fields. The links come from a fresh
-// read of Bitrix24 (they expire); an empty field sends the e-mail without it, as the robot does, and says so on the
-// timeline. A failed read or download is returned, so the job tries again.
+// emailAttachments reads the files the robot attaches from the record's file fields: a file uploaded on the dashboard
+// from here, any other from Bitrix24 (a fresh read for its link: they expire). An empty field sends the e-mail
+// without it, as the robot does, and says so on the timeline. A failed read or download is returned, so the job
+// tries again.
 func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail) ([]mail.Attachment, error) {
 	if len(e.Attach) == 0 {
 		return nil, nil
@@ -358,21 +359,40 @@ func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail
 	if err := m.d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": j.ET, "id": j.DealID, "useOriginalUfNames": "Y"}, &got); err != nil {
 		return nil, err
 	}
+	ours, err := recordFiles(ctx, m.d.DB, j.ET, j.DealID)
+	if err != nil {
+		return nil, err
+	}
 	var out []mail.Attachment
 	total := 0
 	for _, code := range e.Attach {
 		v := got.Item[code]
-		list, ok := v.([]any)
-		if !ok {
+		list, multiple := v.([]any)
+		if !multiple {
 			list = []any{v}
 		}
-		for i, x := range list {
-			f, _ := x.(map[string]any)
-			link := str(f["urlMachine"])
-			if link == "" {
+		links := map[string]string{}
+		for _, x := range list {
+			if f, _ := x.(map[string]any); f != nil {
+				links["bx:"+jsString(f["id"])] = str(f["urlMachine"])
+			}
+		}
+		for i, fv := range fileViews(multiple, v, ours[code]) {
+			var b []byte
+			var name string
+			var err error
+			if id, ok := strings.CutPrefix(fv.ID, "app:"); ok {
+				for _, f := range ours[code] {
+					if f.ID == id {
+						name = f.Name
+						b, err = m.d.Storage.Get(ctx, f.Key, maxCRMFile)
+					}
+				}
+			} else if link := links[fv.ID]; link != "" {
+				b, name, err = m.portalFile(ctx, link)
+			} else {
 				continue
 			}
-			b, name, err := m.portalFile(ctx, link)
 			if errors.Is(err, errTooBig) || (err == nil && total+len(b) > 28<<20) {
 				m.timelineComment(ctx, j.ET, j.DealID, "Eduline: файл хэт том тул имэйлд хавсаргаагүй: "+strings.TrimSpace(e.Subject), "")
 				continue

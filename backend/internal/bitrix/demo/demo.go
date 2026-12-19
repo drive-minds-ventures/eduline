@@ -491,7 +491,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		}
 		it := p.add(et, f)
 		for k, v := range f {
-			it[k] = p.fileValue(et, toInt(it["id"]), k, v)
+			it[k] = p.fileValue(et, it, k, v)
 		}
 		return ok(map[string]any{"item": it}), nil
 	case "crm.item.update":
@@ -507,7 +507,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			it["movedTime"] = now
 		}
 		for k, v := range fields {
-			it[k] = p.fileValue(et, toInt(it["id"]), k, v)
+			it[k] = p.fileValue(et, it, k, v)
 		}
 		it["updatedTime"] = now
 		if jsStr(it["stageId"]) != jsStr(prev) {
@@ -1048,13 +1048,25 @@ type demoFile struct {
 }
 
 // fileValue: a value written to a file field, ["name", "base64"] or {"fileData": [...]} (a list of them when the
-// field is multiple), is kept and shown as the portal shows a file: {id, url, urlMachine}. Anything else is as is.
-func (p *Portal) fileValue(et int, id int64, code string, v any) any {
+// field is multiple, where {"id": n} keeps a file it has), is kept and shown as the portal shows a file:
+// {id, url, urlMachine}. Anything else is as is.
+func (p *Portal) fileValue(et int, it record, code string, v any) any {
 	d, found := p.fields[strconv.Itoa(et)][code]
 	if !found || d.Type != "file" {
 		return v
 	}
+	id := toInt(it["id"])
+	had, _ := it[code].([]any)
 	one := func(x any) any {
+		if m := asMap(x); m != nil && m["fileData"] == nil && m["id"] != nil && m["url"] == nil {
+			// {"id": n}: keep that file (a multiple field's update lists the files it keeps).
+			for _, h := range had {
+				if toInt(asMap(h)["id"]) == toInt(m["id"]) {
+					return h
+				}
+			}
+			return x
+		}
 		if m := asMap(x); m != nil && m["fileData"] != nil {
 			x = m["fileData"]
 		}

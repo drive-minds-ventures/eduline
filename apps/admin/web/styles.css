@@ -2296,3 +2296,8 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .cal-hours-changed { justify-self: end; font-size: 12px; font-weight: 600; color: #8a3a06; background: #fdf1e1; border-radius: 999px; padding: 2px 8px; }
 .cal-hours-note { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-50); color: var(--brand); font-weight: 560; }
 .cal-hours-row label { display: flex; align-items: center; gap: 6px; }
+
+/* A record's file field: its files as chips that open them, and the upload button */
+.file-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.file-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; text-decoration: none; color: inherit; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-chip:hover { border-color: var(--brand); }

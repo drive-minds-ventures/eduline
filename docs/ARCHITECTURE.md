@@ -194,7 +194,13 @@ first, so emptying the switch gives it its job back.
   made the contract. The e-mails with a file attached (1042 371 invoice, 531 flight ticket,
   1046 675 admission letter; `attach` in `robots.json`) attach the record's file, read from Bitrix24 when the e-mail
   goes out (a fresh `crm.item.get` for the link, then `portalFile`; a missing file sends it without, as the robot
-  does, and notes it). Left with the robots: course (1038) e-mails, the C3 contract e-mail and 727 (eduline-forms). Each robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
+  does, and notes it). Files uploaded on the dashboard card (`crm/files.go`, `POST record/{et}/{id}/file/{field}`) are
+  kept here (`app.crm_files`, object storage), saved to the field as `{"appFile", "name"}` (first in our copy where the
+  record saves first) and sent to Bitrix24 as the file itself (`ResolveAppFiles`; a multiple field keeps its other
+  files); Bitrix24's answer gives each its id there (`NoteFilesSent`), so the card and the e-mails read our files from
+  here. The card shows file fields as `CrmFile` lists and opens them through the API: Bitrix24's file links hold a
+  token and never reach the browser. Left with the robots: course (1038) e-mails, the C3 contract e-mail and 727
+  (eduline-forms). Each robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
 - `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS` and `CRM_EMAILS` means a student whose contact has an e-mail ending in
   `@example.com` (`isTestStudent`, read live from Bitrix24). Mail to `@example.com`/`.org`/`.net` never goes to Resend
   (it would bounce): `mail.Undeliverable` sends it to the log. `CRM_SAVE_FIRST=test` still means `[ТЕСТ]` titles.
