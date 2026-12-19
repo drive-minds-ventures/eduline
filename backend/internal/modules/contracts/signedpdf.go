@@ -8,7 +8,6 @@ package contracts
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -20,13 +19,12 @@ import (
 	"github.com/go-pdf/fpdf"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 )
 
-//go:embed fonts/DejaVuSans.ttf
-var fontRegular []byte
-
-//go:embed fonts/DejaVuSans-Bold.ttf
-var fontBold []byte
+// The fonts are contractdoc's: the contracts our app makes use the same ones.
+var fontRegular, fontBold = contractdoc.FontRegular, contractdoc.FontBold
 
 // Times on the pages are Mongolian time, which has no daylight saving.
 var ulaanbaatar = time.FixedZone("UTC+8", 8*3600)
