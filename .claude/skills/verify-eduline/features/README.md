@@ -16,7 +16,8 @@ matching feature file as the recipe. Commands assume `V=.claude/skills/verify-ed
 - In the browser, find elements by accessible name (Claude in Chrome `find` / `read_page`), not by coordinates. Run `find` again after the page changes: old references go stale.
 - The first visit to a route shows `Bundling... <route file>` for up to about 15 s. Wait and read again.
 - To switch student accounts, run `localStorage.clear(); sessionStorage.clear()` through `javascript_tool`, then open `/login`.
-- Names are Mongolian and literal: keep them exactly as written here.
+- Names are Mongolian and literal: keep them exactly as written here. Kickers and labels in capitals (`ДАРААГИЙН АЛХАМ`, `БАТАЛГААЖСАН`) are capitals only through CSS: `innerText` shows them in capitals, `find` and `read_page` in mixed case.
+- A Chrome extension can add its own widget to the page (for example a `Bug report` panel with `Home` and `Manage`). Its text shows up in `innerText` and `find`; it isn't part of the app.
 - Run API calls through `$V api` / `$V upload`, so they sign in the same way the app does.
 
 ## Proof and skip reporting
@@ -39,5 +40,5 @@ Each feature file has an H1, one paragraph on what the user sees, then exactly t
 - [Student sign-in](./student-sign-in.md): the test-profile picker, the e-mail form, and the API login.
 - [Document box](./document-box.md): the app's and the chosen universities' document lists, uploading, taking back, and the limits.
 - [Step 3 form](./step3-form.md): the step-3 form, saved as the student types, sent to the consultant.
-- [Staff dashboard sign-in](./staff-dashboard.md): staff e-mail sign-in, the overview, and the student list from the demo portal.
+- [Staff dashboard](./staff-dashboard.md): staff e-mail sign-in, the overview, the student list from the demo portal, and search.
 - [Contract signing](./contract.md): the student signs, a parent co-signs for an under-18 student, and the signed copy is built.

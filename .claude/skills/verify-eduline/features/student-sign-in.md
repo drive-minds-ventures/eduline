@@ -6,7 +6,7 @@ lands on the home tab (`/`), which greets them with `Сайн уу, <name>!`. A 
 ## Sub-features
 
 - `signin-demo` signs in with a test-profile card.
-- `signin-guardian` signs in with the parent card `Эцэг эхийн демо профайлаар нэвтрэх` and lands on `/guardian`.
+- `signin-guardian` signs in with the parent card (accessible name `Эцэг эхийн демо профайлаар нэвтрэх`, visible text `Эцэг эх`) as `test.guardian@example.com` and lands on `/guardian`.
 - `signin-form` signs in with the e-mail and password form.
 - `signin-wrong` shows `Имэйл эсвэл нууц үг буруу байна.` for a wrong password.
 - `signin-api` signs in through `POST /v1/auth/login`.
@@ -28,12 +28,12 @@ Preconditions:
 - **Demo sign-in.** Click `Үндсэн анги · Солонгосоос, 3-р алхам: тест профайлаар нэвтрэх`. The URL becomes `/` and the text contains `Сайн уу, test Билгүүн!` and `ДАРААГИЙН АЛХАМ · 3/5`.
 - **Wrong password.** Signed out: fill `Имэйл` = `test.university-mn.3@example.com` and `Нууц үг` = `wrong`, then press Enter. The URL stays `/login` and the text contains `Имэйл эсвэл нууц үг буруу байна.`
 - **Form sign-in.** Replace `Нууц үг` with `demo1234` (triple-click the field, then type) and press Enter. The URL becomes `/`.
-- **API.** `$V api POST /v1/auth/login '{"email":"test.higher@example.com","password":"demo1234"}' --as none --save signin` → HTTP 200 with `accessToken`, `refreshToken`, `accountId`. With `"password":"wrong"` → HTTP 401, `invalid_credentials`.
+- **Parent card.** Signed out, on `/login`, click `Эцэг эхийн демо профайлаар нэвтрэх` (below the step cards; scroll to it). The URL becomes `/guardian` and the text contains `Ээж · Эцэг эхийн хэсэг`, `Сайн байна уу` and `ТАНЫ ХҮҮХДҮҮД` with `test Тэмүүлэн` and `test Сарнай Бат`.
+- **API.** `$V api POST /v1/auth/login '{"email":"test.higher@example.com","password":"demo1234"}' --as none --save signin` → HTTP 200 with `accessToken`, `refreshToken`, `accountId`. With `"password":"wrong"` → HTTP 401 `{"error":{"code":"invalid_credentials"}}`.
 - **Proof.** The URL and screen text after each step, plus `signin.http.txt`.
 
 ## Gotchas
 
-- `signin-guardian` was found in the source but hasn't been driven live yet. Confirm it the first time and fix this file.
 - `/v1/auth/*` is rate limited per client IP: a burst of 20 requests, then one every 3 s. 429 `rate_limited` shows `Хэт олон оролдлого хийлээ…`. The browser and `$V api` (which signs in on every call) share the bucket, because both call from localhost.
 - The cards change e-mail with the step tab, so always pick the tab first.
 - An element reference from an earlier `find` can point at nothing after the page changes. Run `find` again before each click.
