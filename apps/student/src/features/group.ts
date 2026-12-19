@@ -79,7 +79,6 @@ const homeCopy: Record<Group, HomeCopy> = {
       { label: 'Их сургууль', icon: GraduationCap, ...blue, href: '/choose', soonTitle: 'Их сургуулиуд' },
       { label: 'Мэргэжлийн тест', icon: ClipboardList, ...green, soonTitle: 'Мэргэжлийн тест' },
       { label: 'Тэтгэлэг', icon: Award, ...egg, soonTitle: 'Тэтгэлэг' },
-      { label: 'D-2 виз', icon: FileText, ...purple, soonTitle: 'D-2 визийн мэдээлэл' },
     ],
   },
 };
@@ -91,17 +90,10 @@ export function getHomeCopy(user: User): HomeCopy {
   if (user.group !== 'higher') return copy;
 
   const from = user.applyFrom === 'kr' ? 'Солонгосоос' : 'Монголоос';
-  const quickActions =
-    user.applyFrom === 'kr' // applying from Korea hides visa info
-      ? copy.quickActions.map((a) =>
-          a.label === 'D-2 виз' ? { label: 'Зөвлөхөөс асуух', icon: MessageSquare, ...purple, soonTitle: 'Зөвлөхтэй чат' } : a,
-        )
-      : copy.quickActions;
   return {
     ...copy,
     heroTag: `Үндсэн анги · ${from}`,
     heroSubtitle: `${degreeLabel[user.degree]}т элсэх их сургуулиа шаардлага, тэтгэлгээр нь сонгоорой.`,
-    quickActions,
   };
 }
 

@@ -14,8 +14,6 @@ export type Field =
   | { kind: 'text'; key: string; label: string; placeholder?: string; keyboard?: 'default' | 'numeric' | 'phone-pad'; optional?: boolean }
   | { kind: 'chips'; key: string; label: string; options: string[]; multi?: boolean }
   | { kind: 'row'; fields: Field[] }
-  /** Dashed upload tile, attaches a file to document `docId` (shared with M28). */
-  | { kind: 'upload'; docId: string; title: string }
   /** Link card to the documents screen (M28). */
   | { kind: 'documents'; title: string; subtitle: string };
 
@@ -54,14 +52,14 @@ const str = (v: Values, k: string) => {
 };
 const join = (...parts: string[]) => parts.filter(Boolean).join(' · ');
 
-const sponsor = (subtitle: string, docTitle = 'Банкны хуулга оруулах'): Section => ({
+// Files are sent in one place, the documents list (M28 / the document box), not from the form.
+const sponsor = (subtitle: string): Section => ({
   title: 'Санхүүгийн батлан даагч',
   subtitle,
   fields: [
     { kind: 'chips', key: 'sponsorRelation', label: 'Таны хэн болох вэ?', options: ['Аав', 'Ээж', 'Ах, эгч', 'Бусад'] },
     { kind: 'text', key: 'sponsorName', label: 'Овог нэр', placeholder: 'Батлан даагчийн овог нэр' },
     { kind: 'text', key: 'sponsorWork', label: 'Ажлын газар, албан тушаал', placeholder: 'Жишээ нь: Хаан банк, менежер' },
-    { kind: 'upload', docId: 'bank', title: docTitle },
   ],
   summary: (v) => join(str(v, 'sponsorRelation'), str(v, 'sponsorName')),
 });
@@ -115,14 +113,13 @@ export function formSections(user: User): Section[] {
   if (user.group === 'language') {
     return [
       {
-        title: 'Хувийн мэдээлэл, паспорт',
-        subtitle: 'Нэр, төрсөн огноо, паспорт',
+        title: 'Хувийн мэдээлэл',
+        subtitle: 'Нэр, төрсөн огноо',
         fields: [
           { kind: 'text', key: 'name', label: 'Нэр', placeholder: 'Паспорт дээрх нэр' },
           { kind: 'text', key: 'birth', label: 'Төрсөн огноо', placeholder: '2005.09.03', keyboard: 'numeric' },
-          { kind: 'upload', docId: 'passport', title: 'Паспортын зураг оруулах' },
         ],
-        summary: (v) => join(str(v, 'name'), 'паспорт оруулсан'),
+        summary: (v) => join(str(v, 'name'), str(v, 'birth')),
       },
       {
         title: 'Сургууль, улирал',
@@ -167,7 +164,6 @@ export function formSections(user: User): Section[] {
           { kind: 'text', key: 'topikScore', label: 'Хэлний оноо', placeholder: 'TOPIK 3' },
           { kind: 'text', key: 'ielts', label: 'IELTS', placeholder: '6.0', keyboard: 'numeric', optional: true },
         ] },
-        { kind: 'upload', docId: 'topik', title: 'TOPIK гэрчилгээ оруулах' },
       ],
       summary: (v) => join(str(v, 'highSchool'), str(v, 'gpa') && `голч ${str(v, 'gpa')}`, str(v, 'topikScore')),
     },

@@ -134,11 +134,6 @@ export async function pickAndUpload(line: DocumentLine): Promise<string | null> 
   return uploadFile(line.id, file);
 }
 
-/** The box line for one of the app's own step 3/4 documents ("app:passport"), if the box has it. */
-export function useAppLine(docId: string): DocumentLine | undefined {
-  return useDocumentBox((s) => s.data?.groups.flatMap((g) => g.items).find((l) => l.id === `app:${docId}`));
-}
-
 export async function openFile(fileId: string) {
   try {
     const { url } = await api<{ url: string }>(`/v1/documents/${fileId}/file`);

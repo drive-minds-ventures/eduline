@@ -1,4 +1,4 @@
-import { fmtSize, pickFile, uploadFile, useAppLine, type DocumentLine } from '@/features/documents/box';
+import { fmtSize, pickFile, uploadFile, type DocumentLine } from '@/features/documents/box';
 import { useSession } from '@/state/session';
 import { useStep3, type DocState } from '@/state/step3';
 
@@ -39,11 +39,4 @@ export function resolveDocState(local: DocState | undefined, line: DocumentLine 
   if (line.received) return { status: 'verified', fileName: last?.filename, size: fmtSize(last?.sizeBytes) };
   if (last) return { status: 'reviewing', fileName: last.filename, size: fmtSize(last.sizeBytes) };
   return local?.status === 'reviewing' ? undefined : local;
-}
-
-export function useDocState(docId: string): DocState | undefined {
-  return resolveDocState(
-    useStep3((s) => s.docs[docId]),
-    useAppLine(docId),
-  );
 }

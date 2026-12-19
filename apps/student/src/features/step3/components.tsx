@@ -1,13 +1,11 @@
-import { Check, ChevronDown, FileUp, FolderOpen, ChevronRight } from 'lucide-react-native';
-import { useState } from 'react';
+import { Check, ChevronDown, FolderOpen, ChevronRight } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useStep3, type DocState } from '@/state/step3';
 import { palette, radius } from '@/theme';
-import { Card, Chip, Icon, NumberBadge, ProgressBar, Text, TextField } from '@/ui';
+import { Card, Chip, Icon, NumberBadge, Text, TextField } from '@/ui';
 
 import type { Field, Section, Values } from './definitions';
-import { pickAndAttach, useDocState } from './upload';
 
 /* ───────────── Form section card (M25–M27) ───────────── */
 
@@ -115,8 +113,6 @@ function FieldView({ field: f, values, onDocuments }: { field: Field; values: Va
         </View>
       );
     }
-    case 'upload':
-      return <UploadTile docId={f.docId} title={f.title} />;
     case 'documents':
       return (
         <Pressable accessibilityRole="button" onPress={onDocuments} style={styles.upload}>
@@ -135,48 +131,13 @@ function FieldView({ field: f, values, onDocuments }: { field: Field; values: Va
   }
 }
 
-/* ───────────── Upload tile (dashed) ───────────── */
+/* ───────────── Document status labels (M28) ───────────── */
 
 export const docStatusLabel: Record<Exclude<DocState['status'], 'uploading'>, string> = {
   missing: 'Дутуу',
   reviewing: 'Шалгаж байна',
   verified: 'Шалгагдсан',
 };
-
-export function UploadTile({ docId, title }: { docId: string; title: string }) {
-  const doc = useDocState(docId);
-  const [err, setErr] = useState<string | null>(null);
-  const attached = doc && doc.status !== 'missing';
-  const subtitle = err
-    ? err
-    : !attached
-      ? 'PDF, JPG · 10MB хүртэл'
-      : doc.status === 'uploading'
-        ? `${doc.fileName} · илгээж байна${doc.progress != null ? ` ${doc.progress}%` : '…'}`
-        : `${doc.fileName}${doc.size ? ` · ${doc.size}` : ''} · ${docStatusLabel[doc.status]}`;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      disabled={doc?.status === 'uploading'}
-      onPress={async () => {
-        setErr(null);
-        setErr((await pickAndAttach(docId)) ?? null);
-      }}
-      style={[styles.upload, attached && styles.uploadDone]}>
-      <Icon icon={attached ? Check : FileUp} size={22} color={attached ? palette.greenText : palette.navy} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text variant="bodyBold" color="primary">
-          {attached ? title.replace(' оруулах', '') : title}
-        </Text>
-        <Text variant="small" color={err ? palette.redDeep : attached ? 'success' : 'textMuted'}>
-          {subtitle}
-        </Text>
-        {doc?.status === 'uploading' && doc.progress != null && <ProgressBar value={(doc.progress ?? 0) / 100} height={4} color={palette.navy} />}
-      </View>
-    </Pressable>
-  );
-}
 
 const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -194,5 +155,4 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
     borderColor: palette.blueMuted,
   },
-  uploadDone: { borderStyle: 'solid', borderColor: palette.forest, backgroundColor: palette.greenWash },
 });
