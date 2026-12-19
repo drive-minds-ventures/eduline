@@ -402,6 +402,12 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .record-page .record-title h1 { font-size: 26px; line-height: 34px; }
 .record-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .record-head-actions { display: flex; gap: 2px; }
+.sync-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--text-3); font-size: 12px; cursor: pointer; white-space: nowrap;
+}
+.sync-btn:hover { background: var(--surface-3); color: var(--text); }
+.sync-btn:disabled { cursor: default; }
 .contact-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .contact-pill { display: inline-flex; align-items: center; gap: 2px; padding: 0 4px 0 10px; height: 30px; border-radius: 99px; background: var(--surface); border: 1px solid var(--border); }
 .contact-pill a { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 520; font-size: 13px; text-decoration: none; }

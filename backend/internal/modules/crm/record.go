@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -90,8 +91,10 @@ type Record struct {
 	Required     map[string][]string `json:"required"`
 	Card         any                 `json:"card"`
 	CanEdit      bool                `json:"canEdit"`
-	IsTest       bool                `json:"isTest"`
-	Log          []logRow            `json:"log"`
+	// SyncedAt: when our copy last read this record from Bitrix24; nil when the card came from Bitrix24 itself.
+	SyncedAt *time.Time `json:"syncedAt"`
+	IsTest   bool       `json:"isTest"`
+	Log      []logRow   `json:"log"`
 }
 
 type comment struct {
@@ -331,7 +334,31 @@ func (m *Module) record(w http.ResponseWriter, r *http.Request) error {
 	if rec.Log, err = m.readLog(r.Context(), audit.Filter{Target: RecordTarget(et, id), Limit: 50}); err != nil {
 		return err
 	}
+	if m.copy.Copied(r.Context(), [][2]int{{et, rec.CategoryID}}) {
+		rec.SyncedAt = m.copy.SyncedAt(r.Context(), et, id)
+	}
 	return httpx.OK(w, rec)
+}
+
+// POST /admin/v1/crm/record/{et}/{id}/pull → the card: read this student from Bitrix24 into our copy now (the
+// record, its contact and the contact's other deals and items), then answer as GET does. Changes made in Bitrix24
+// itself otherwise show within seconds (its events) or 15 minutes (the regular check).
+func (m *Module) pullRecord(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	_, ref, err := m.pageItem(r.Context(), et, id)
+	if err != nil {
+		return err
+	}
+	if !CanRead(personaFrom(r.Context()), ref) {
+		return errCantOpen
+	}
+	if err := m.copy.Pull(r.Context(), et, id); err != nil {
+		return bitrixUnavailable(err)
+	}
+	return m.record(w, r)
 }
 
 type chatLink struct {

@@ -4517,7 +4517,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log */
+        /** One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself) */
         get: {
             parameters: {
                 query?: never;
@@ -4629,6 +4629,68 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read this student from Bitrix24 into our copy now (the record, its contact, the contact's deals and items), then answer as GET /admin/v1/crm/record/{et}/{id}. Nothing is written to Bitrix24 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Record */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+                /** @description forbidden (not this persona's to open) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such record */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bitrix24 could not be reached */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/v1/crm/record/{et}/{id}/documents": {
