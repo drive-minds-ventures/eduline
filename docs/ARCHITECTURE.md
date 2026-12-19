@@ -125,13 +125,14 @@ before the student signs. If it can't be reached, the stored copy is served.
 `crmsync/student_test.go` runs the student pages on the demo portal, which also generates contracts at stage 4.1,
 both ways and checks they answer the same without asking Bitrix24.
 
-**Saving here first** (`CRM_SAVE_FIRST`, off by default; `crmsync/save.go`, `send.go`). A field edit, note or stage move
-from a card or list is saved in the copy and in `app.crm_unsent` in one transaction, so people see it at once. A job sends
+**Saving here first** (`CRM_SAVE_FIRST`, `all` by default when `CRM_MIRROR=1`, `off` to switch it off; `crmsync/save.go`,
+`send.go`). A field edit, note or stage move from a card or list is saved in the copy and in `app.crm_unsent` in one transaction, so people see it at once. A job sends
 it within about a second.
 
 | `CRM_SAVE_FIRST` | Saved here first |
 |---|---|
-| empty | nothing: a save waits for Bitrix24 |
+| `off` | nothing: a save waits for Bitrix24 |
+| empty | `all` with `CRM_MIRROR=1`, else `off` |
 | `test` | changes to `[ТЕСТ]` students |
 | `fields` | also everyone's field edits and notes |
 | `all` | also stage moves |
@@ -142,11 +143,12 @@ it within about a second.
   minutes apart.
 - Refused: the copy goes back to Bitrix24's value, the log gets a failed row, and the card and a banner show the change
   with "send again" and "drop" (`crm/unsent.go`). The banner shows people their own, and admins everyone's.
+- The contract amount is saved here first too. Its reason is in the log and goes to the deal's timeline as a note.
 - After a try without an answer, Bitrix24 is asked before a note or a stage is sent again, so nothing is posted twice and
   no robot e-mails twice. If the record is at a third stage by then, the move counts as refused and a person decides.
-- Still waiting for Bitrix24: the contract amount, `Never` fields, choosing a school, and every `/flow` action (fee,
+- Still waiting for Bitrix24: `Never` fields, choosing a school, and every `/flow` action (fee,
   later, cancel, swap…). Those send the student's waiting changes first (`Settle`), because they read Bitrix24 itself.
-- Emptying `CRM_SAVE_FIRST` stops new ones; what already waits is still sent. Health shows both as `unsent`.
+- `CRM_SAVE_FIRST=off` stops new ones; what already waits is still sent. Health shows both as `unsent`.
 
 **Robots moving here** (step 5 of the sync plan). Each Bitrix24 robot we take over stays switched on in Bitrix24 at
 first, so emptying the switch gives it its job back.

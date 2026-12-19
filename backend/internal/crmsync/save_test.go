@@ -407,11 +407,15 @@ func TestModes(t *testing.T) {
 	if it := f.inBitrix(t); it["comments"] != "waits" || it["stageId"] == "C7:NEW" || f.waiting(t) != 0 {
 		t.Fatalf("the earlier change must go first: %v %v, %d waiting", it["comments"], it["stageId"], f.waiting(t))
 	}
-	// Money always waits for Bitrix24's answer.
+	// Money is saved here first like any other field.
 	f.bx.arrived()
 	f.edit(t, "OPPORTUNITY", "1234")
-	if f.waiting(t) != 0 || f.bx.arrived() != 1 {
-		t.Fatal("the amount was saved here first")
+	if f.waiting(t) != 1 || f.bx.arrived() != 0 {
+		t.Fatal("the amount waited for Bitrix24")
+	}
+	f.work(t)
+	if got := fmt.Sprint(f.inBitrix(t)["opportunity"]); got != "1234" || f.waiting(t) != 0 {
+		t.Fatalf("the amount in Bitrix24: %s, %d waiting", got, f.waiting(t))
 	}
 }
 

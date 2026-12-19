@@ -293,6 +293,9 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	}
 	if first {
 		data := LogData{Title: str(it["title"]), Changes: changes, Via: via}
+		if feeChange {
+			data.Reason = strings.TrimSpace(o.reason)
+		}
 		change := Unsent{EntityTypeID: et, ItemID: id, ContactID: num(it["contactId"]), Fields: fields, AccountID: a.AccountID, Via: via, Action: action, Log: data}
 		var list []Unsent
 		if fee != nil {
@@ -316,6 +319,13 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			}
 		}
 		list = append(list, change)
+		if feeChange {
+			// Everyone who opens the deal in Bitrix24 sees that the amount was set by hand, by whom and why.
+			note := change
+			note.Fields, note.Comment = nil, fmt.Sprintf("%s via dashboard: contract amount %s → %s. Reason: %s",
+				a.Name, fmtValue(it["opportunity"]), fmtValue(input["OPPORTUNITY"]), data.Reason)
+			list = append(list, note)
+		}
 		if via == "webhook" && stageID != "" {
 			change.Fields, change.Comment = nil, viaDashboard(a.Name, changes)
 			list = append(list, change)
@@ -396,11 +406,11 @@ func viaDashboard(name string, changes []Change) string {
 	return name + " via dashboard: " + strings.Join(parts, "; ")
 }
 
-// mayWait: these fields can be saved here before Bitrix24 has them. Money waits for Bitrix24's answer, and Never
-// fields aren't kept in our database.
+// mayWait: these fields can be saved here before Bitrix24 has them. Never fields aren't kept in our database, so they
+// still wait for Bitrix24.
 func mayWait(et int, input map[string]any) bool {
 	for code := range input {
-		if code == "OPPORTUNITY" || bitrix.Never(bitrixEntity(et), code) {
+		if bitrix.Never(bitrixEntity(et), code) {
 			return false
 		}
 	}
