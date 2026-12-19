@@ -113,6 +113,23 @@ func TestContractMadeHere(t *testing.T) {
 			t.Fatalf("fee: %s, want 0", got)
 		}
 	})
+	t.Run("Language course", func(t *testing.T) {
+		// Robot 261: "Үндсэн" 330,000₮ less the deal's 10%, template 55, and the "fee added" flag for robot 263.
+		deal := e.contractDeal(t, admin, 5, "C5:PREPARATION", map[string]any{"UF_CRM_1787840057199": "1683", "UF_CRM_1795152770637": "10", "UF_CRM_1785660288": "1"})
+		c := e.checkContract(t, admin, deal, "C5:PREPARATION")
+		if got := fmt.Sprint(c.Values["OPPORTUNITY"]); got != "297000" {
+			t.Fatalf("fee: %s, want 297000", got)
+		}
+		var got struct {
+			Item map[string]any `json:"item"`
+		}
+		if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.get", map[string]any{"entityTypeId": 2, "id": deal, "useOriginalUfNames": "Y"}, &got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Item["UF_CRM_1795349329275"] != "Y" {
+			t.Fatalf("fee added flag: %v", got.Item["UF_CRM_1795349329275"])
+		}
+	})
 }
 
 // Settings → Prices: dashboard admins read and change the fee table; everyone else is refused; each change is logged.

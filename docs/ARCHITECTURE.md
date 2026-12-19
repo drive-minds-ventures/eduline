@@ -160,7 +160,8 @@ first, so emptying the switch gives it its job back.
   send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move is saved here first (below). A deal Bitrix24 itself
   moves to WON (a robot, or someone on the portal) still gets its items from the robot.
 - Fee and contract at 4.1 (`CRM_CONTRACTS`: empty, `test`, `all`; `crm/contract_fee.go`, `crm/contract_doc.go`). A
-  dashboard move of a D2 deal to `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
+  dashboard move of a deal to `C5:PREPARATION` (robot 261, template 55, fee by type plus the deal's discount and the
+  "fee added" flag robot 263 checks), `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
   `app.contract_prices` (seeded from robots 349 and 413 on 19 Dec; for C9 the first paid school costs its price and
   every later paid school half, the deal's discount % applies to all), the KR fee type and the contract's school text.
   It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text is copied once into `app.contract_templates` (a job at

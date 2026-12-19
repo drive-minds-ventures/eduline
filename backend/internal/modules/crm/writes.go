@@ -177,7 +177,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	// A move that makes school items (CRM_WON_ITEMS).
 	wonMove := m.d.Config.CRMWonItems != "" && wonItemsStage(et, stageID)
 	// So does a move to the contract stage when we make the contract (CRM_CONTRACTS).
-	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
+	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C5:PREPARATION", "C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
 	// And a move whose student e-mails we send (CRM_EMAILS): they go out once Bitrix24 has the move.
 	emailMove := m.d.Config.CRMEmails != "" && emailStage(et, stageID)
 	// Our database first: a plain change where CRM_SAVE_FIRST says so, and a move whose contract or e-mails we make

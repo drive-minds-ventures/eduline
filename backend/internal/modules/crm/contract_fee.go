@@ -14,7 +14,7 @@ import (
 // The fee comes from app.contract_prices (migration 00042), which portal admins keep.
 
 // contractStages: the deal stage at which the contract is made (4.1 ГЭРЭЭ).
-var contractStages = map[int]string{7: "C7:PREPAYMENT_INVOICE", 9: "C9:EXECUTING"}
+var contractStages = map[int]string{5: "C5:PREPARATION", 7: "C7:PREPAYMENT_INVOICE", 9: "C9:EXECUTING"}
 
 // Deal fields the contract step reads and writes.
 const (
@@ -23,6 +23,8 @@ const (
 	fFeeTypeKR    = "UF_CRM_1795152318460" // Бүртгэлийн хураамжийн төрөл KR (C9)
 	fDiscount     = "UF_CRM_1795152770637" // Хөнгөлөлт % (Урамшуулал)
 	fContractText = "UF_CRM_1795359989"    // Гэрээний сургуулиуд
+	fFeeTypeD4    = "UF_CRM_1787840057199" // Бүртгэлийн хураамжийн төрөл (C5, ХЭЛНИЙ БЭЛТГЭЛ)
+	fFeeAddedD4   = "UF_CRM_1795349329275" // Хураамж нэмэгдсэн (C5): robot 263 at 4.2 sends the deal back without it
 )
 
 // The KR fee type robot 413 sets from the amount and the discount.
@@ -108,26 +110,40 @@ func (m *Module) planContractFee(ctx context.Context, p *Portal, deal item) (con
 		return contractFee{}, err
 	}
 	fee := feeFor(cat, deal, rules)
-	fee.Fields[fContractText] = m.contractSchools(ctx, p, deal)
+	if cat != 5 { // the language course's contract names no school
+		fee.Fields[fContractText] = m.contractSchools(ctx, p, deal)
+	}
 	return fee, nil
 }
 
-// feeFor is robots 349 and 413's fee, from the price table.
-//   - C7: one row for the deal's fee type.
+// feeTypeField is the deal field whose option picks a fee-type price row.
+var feeTypeField = map[int]string{5: fFeeTypeD4, 7: fFeeTypeMN}
+
+// feeFor is robots 261, 349 and 413's fee, from the price table.
+//   - C5, C7: one row for the deal's fee type. C5's paid row takes the deal's discount %, and the deal gets robot
+//     261's "fee added" flag.
 //   - C9: one row per chosen school (slot order) that has a price for the deal's program. The first paid school costs
 //     its price, every later paid school half. The deal's discount % applies to every row. The KR fee type follows
 //     from the result.
 func feeFor(cat int, deal item, rules []priceRule) contractFee {
 	fee := contractFee{Fields: map[string]any{}}
 	switch cat {
-	case 7:
+	case 5, 7:
 		fee.Currency = "MNT"
-		t := jsString(first(deal[fFeeTypeMN]))
+		t := jsString(first(deal[feeTypeField[cat]]))
 		for _, r := range rules {
 			if r.FeeType != nil && strconv.Itoa(int(*r.FeeType)) == t {
-				fee.Rows = append(fee.Rows, feeRow{ProductID: r.ProductID, Price: r.Price, Discount: r.Discount})
+				row := feeRow{ProductID: r.ProductID, Price: r.Price, Discount: r.Discount}
+				// Robot 261 takes the deal's own discount % (Урамшуулал) for the paid fee.
+				if d, _ := strconv.ParseFloat(jsString(deal[fDiscount]), 64); cat == 5 && r.Price > 0 && d > 0 {
+					row.Discount = d
+				}
+				fee.Rows = append(fee.Rows, row)
 				break
 			}
+		}
+		if cat == 5 {
+			fee.Fields[fFeeAddedD4] = "Y"
 		}
 	case 9:
 		fee.Currency = "KRW"

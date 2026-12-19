@@ -24,8 +24,8 @@ import (
 // The contract our app makes at 4.1 (CRM_CONTRACTS): the text of the pipeline's Bitrix24 template, filled in and set
 // as a PDF (contractdoc), kept in storage, with a public link on the deal for the robots' e-mails and eduline-forms.
 
-// contractTemplate: the Bitrix24 template each pipeline's robot generates (349: 61, 413: 53).
-var contractTemplate = map[int]string{7: "61", 9: "53"}
+// contractTemplate: the Bitrix24 template each pipeline's robot generates (261: 55, 349: 61, 413: 53).
+var contractTemplate = map[int]string{5: "55", 7: "61", 9: "53"}
 
 // Deal fields Cyberio adds for this (plan doc, "Bitrix24 handoff"). The robots skip their fee and document steps
 // while the first is set, and their e-mails and eduline-forms link to the second.
