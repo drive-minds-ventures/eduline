@@ -177,4 +177,20 @@ func TestCourseWonItemsMadeHere(t *testing.T) {
 	if got := box.to("course.won@example.com"); len(got) != 1 || !strings.Contains(got[0].Subject, "СУУДАЛ") {
 		t.Fatalf("robot 255's e-mail, sent here: %+v", got)
 	}
+
+	// 4-B: the robot's branch copies no student or title; here it gets them like every level.
+	b4 := won(3, map[string]any{"UF_CRM_1781515601": "705", "UF_CRM_1791257294968": "K-405"})
+	items = e.schoolItems(t, admin, 1038, b4)
+	if len(items) != 1 || items[0].CategoryID != 51 || items[0].StageID != "DT1038_51:CLIENT" || !strings.HasSuffix(items[0].Title, " - K-405") {
+		t.Fatalf("4-B item: %+v", items)
+	}
+	var got struct {
+		Item map[string]any `json:"item"`
+	}
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.get", map[string]any{"entityTypeId": 1038, "id": items[0].ID}, &got); err != nil {
+		t.Fatal(err)
+	}
+	if c := fmt.Sprint(got.Item["contactId"]); c == "" || c == "0" || c == "<nil>" {
+		t.Fatalf("4-B item has no student: %v", got.Item)
+	}
 }

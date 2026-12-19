@@ -160,7 +160,8 @@ first, so emptying the switch gives it its job back.
   send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move is saved here first (below). A deal Bitrix24 itself
   moves to WON (a robot, or someone on the portal) still gets its items from the robot.
 - Course items on БАТАЛГААЖСАН (`CRM_WON_ITEMS`; `crm/won_items_courses.go`): `C5:WON` makes robot 265's 1042 item,
-  `C3:WON` robot 255's 1038 item for the deal's "Тохирсон түвшин" (only when its e-mail is ours too). The move sets
+  `C3:WON` robot 255's 1038 item for the deal's "Тохирсон түвшин" (only when its e-mail is ours too). Every level's item gets the student, title, consultant and
+  course fields, also the levels whose robot branch copies fewer (Cyberio, 19 Dec). The move sets
   `UF_CRM_AUTO_WON_RAN` to the stage, which those robots already check, so Bitrix24 needs no change. Robot 255's seat
   count on the course (1062) stays with the robot.
 - Fee and contract at 4.1 (`CRM_CONTRACTS`: empty, `test`, `all`; `crm/contract_fee.go`, `crm/contract_doc.go`). A
