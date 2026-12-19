@@ -234,6 +234,20 @@ func stageAccounts(ctx context.Context, d *deps.Deps, passwordHash string) error
 				id, p.first, fmt.Sprintf("Алхам%d", step), p.group, p.applyFrom, step); err != nil {
 				return err
 			}
+			// From step 3 the universities are chosen: the guide's first two bachelor pages, first programme each; the
+			// first is the app's demoChoice (apps/student/src/data/mock/users.ts). Only into an empty list, so the
+			// account's own changes stay.
+			if p.group == "higher" && step >= 3 {
+				if _, err := d.DB.Exec(ctx, `insert into app.student_school_choices (student_id, rank, school_id, page_id, program_index, program_name)
+					select $1, row_number() over (order by position, id), school_id, id, 0, name
+					from (select p.position, p.id, p.school_id, p.detail->'programs'->0->>'name' as name
+						from app.school_pages p join app.schools s on s.id = p.school_id
+						where s.published and p.level = 'undergrad'
+						order by p.position, p.id limit 2) first2
+					where not exists (select 1 from app.student_school_choices where student_id = $1)`, id); err != nil {
+					return err
+				}
+			}
 			fmt.Printf("%-36s step %d (%s/%s)\n", email, step, p.group, p.applyFrom)
 		}
 	}

@@ -29,4 +29,15 @@ func TestSeedsRunTwiceAndSignIn(t *testing.T) {
 			t.Fatalf("login %s: %d %s", email, rec.Code, rec.Body.String())
 		}
 	}
+	// Higher-education step accounts have chosen a university from step 3 on, once (the seed ran twice).
+	for email, want := range map[string]int{"test.university-mn.2@example.com": 0, "test.university-mn.3@example.com": 2, "test.university-kr.5@example.com": 2} {
+		var n int
+		if err := env.Deps.DB.QueryRow(ctx, `select count(*) from app.student_school_choices c
+			join app.accounts a on a.id = c.student_id where a.email = $1`, email).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != want {
+			t.Errorf("%s: %d school choices, want %d", email, n, want)
+		}
+	}
 }
