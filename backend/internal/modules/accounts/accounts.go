@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -59,11 +61,56 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 		if err := json.Unmarshal(p, &in); err != nil {
 			return err
 		}
-		// Deleting the conversation cascades to messages and queues their attachment cleanup.
-		// The remaining account-data purge is tracked separately from chat.
-		_, err := m.d.DB.Exec(ctx, `delete from app.conversations c using app.accounts a
-			where c.student_id = a.id and a.id = $1 and a.deleted_at <= now() - interval '30 days'`, in.AccountID)
+		return m.Purge(ctx, in.AccountID)
+	})
+}
+
+// Purge erases a deleted account's personal data once its 30-day grace period is over; before that it does nothing.
+// Safe to run twice. Kept: signed contracts (a legal record), training attendance and grades, consents, payments and
+// the audit log; these keep the account id but lose the name, e-mail and phone behind it.
+func (m *Module) Purge(ctx context.Context, accountID string) error {
+	var due bool
+	if err := m.d.DB.QueryRow(ctx, `select exists (select 1 from app.accounts where id = $1 and deleted_at <= now() - interval '30 days')`,
+		accountID).Scan(&due); err != nil || !due {
 		return err
+	}
+	// Files first: if a delete fails the rows are still there, so the retry finds the keys again.
+	rows, err := m.d.DB.Query(ctx, `select object_key from app.student_documents where student_id = $1`, accountID)
+	if err != nil {
+		return err
+	}
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if err := m.d.Storage.Delete(ctx, k); err != nil {
+			return err
+		}
+	}
+	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		for _, q := range []string{
+			// The conversation cascades to its messages and queues their attachment cleanup.
+			`delete from app.conversations where student_id = $1`,
+			`delete from app.student_documents where student_id = $1`,
+			`delete from app.student_forms where student_id = $1`,
+			`delete from app.student_school_choices where student_id = $1`,
+			`delete from app.guardian_links where student_id = $1 or guardian_id = $1`,
+			`delete from app.devices where account_id = $1`,
+			`delete from app.notifications where account_id = $1`,
+			`delete from app.credentials where account_id = $1`,
+			`delete from app.refresh_tokens where account_id = $1`,
+			`delete from app.auth_codes where account_id = $1`,
+			// bitrix_contact_id is unique: cleared, so the person can sign up and link again.
+			`update app.students set first_name = '', last_name = '', birth_date = null,
+				bitrix_contact_id = null, bitrix_deal_id = null, bitrix_error = null where account_id = $1`,
+			`update app.accounts set email = null, phone = null, phone_verified_at = null where id = $1`,
+		} {
+			if _, err := tx.Exec(ctx, q, accountID); err != nil {
+				return err
+			}
+		}
+		return audit.Log(ctx, tx, "", "account.purge", accountID, map[string]int{"files": len(keys)})
 	})
 }
 
