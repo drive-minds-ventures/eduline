@@ -159,6 +159,10 @@ first, so emptying the switch gives it its job back.
   mapping, then sends the move with `UF_CRM_AUTO_SLOTn_ITEMS = Y`. The robots skip any slot whose flag is set and still
   send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move is saved here first (below). A deal Bitrix24 itself
   moves to WON (a robot, or someone on the portal) still gets its items from the robot.
+- Course items on БАТАЛГААЖСАН (`CRM_WON_ITEMS`; `crm/won_items_courses.go`): `C5:WON` makes robot 265's 1042 item,
+  `C3:WON` robot 255's 1038 item for the deal's "Тохирсон түвшин" (only when its e-mail is ours too). The move sets
+  `UF_CRM_AUTO_WON_RAN` to the stage, which those robots already check, so Bitrix24 needs no change. Robot 255's seat
+  count on the course (1062) stays with the robot.
 - Fee and contract at 4.1 (`CRM_CONTRACTS`: empty, `test`, `all`; `crm/contract_fee.go`, `crm/contract_doc.go`). A
   dashboard move of a deal to `C5:PREPARATION` (robot 261, template 55, fee by type plus the deal's discount and the
   "fee added" flag robot 263 checks), `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from

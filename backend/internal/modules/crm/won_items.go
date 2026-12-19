@@ -45,14 +45,18 @@ const noSecondSchool = "987"
 
 func wonSlotFlag(n int) string { return fmt.Sprintf("UF_CRM_AUTO_SLOT%d_ITEMS", n+1) }
 
-// wonItemsStage: the stage moves that make school items (the D2 pipelines' БАТАЛГААЖСАН).
+// wonItemsStage: the stage moves that make school or course items (БАТАЛГААЖСАН of D2, C3 and C5).
 func wonItemsStage(et int, stageID string) bool {
-	return et == 2 && (stageID == "C7:WON" || stageID == "C9:WON")
+	return et == 2 && (stageID == "C7:WON" || stageID == "C9:WON" || courseWon(stageID))
 }
 
 // makesWonItems: this move is one where we make the school items, not the robot.
 func (m *Module) makesWonItems(ctx context.Context, et int, it item, stageID string) bool {
 	if !wonItemsStage(et, stageID) || str(it["stageId"]) == stageID {
+		return false
+	}
+	// Our "robot ran" flag also stops robot 255's e-mail, so C3's items are ours only when its e-mail is too.
+	if stageID == "C3:WON" && !m.emailsTakenOver(ctx, et, it, stageID, false) {
 		return false
 	}
 	switch m.d.Config.CRMWonItems {
@@ -73,6 +77,9 @@ type wonItem struct {
 
 // planWonItems lists the items robot 355 (C7) or 415 (C9) would make for this deal now, in the robot's order.
 func (m *Module) planWonItems(ctx context.Context, p *Portal, deal item, stageID string, contact map[string]any) []wonItem {
+	if courseWon(stageID) {
+		return courseWonItems(deal, stageID, contact)
+	}
 	get := func(code string) any { return deal[code] }
 	printable := func(code string) string { return m.printable(ctx, p, code, deal[code]) }
 	common := map[string]any{
@@ -150,10 +157,15 @@ func (m *Module) makeWonItems(ctx context.Context, p *Portal, deal item, stageID
 			// the robot making the first one twice.
 			return flags, err
 		}
-		flags[wonSlotFlag(w.slot)] = "Y"
+		if w.slot >= 0 {
+			flags[wonSlotFlag(w.slot)] = "Y"
+		}
 		m.logAction(ctx, "won.item", w.et, num(out.Item["id"]), LogData{Title: str(w.fields["title"]),
 			Changes: []Change{{Code: "DEAL", Label: "Deal", After: num(deal["id"])}}})
 		m.Bump(w.et)
+	}
+	if courseWon(stageID) {
+		flags[fWonRan] = stageID
 	}
 	return flags, nil
 }
@@ -179,7 +191,12 @@ func (m *Module) wonItemChanges(ctx context.Context, p *Portal, deal item, stage
 		c.Action = "won.item"
 		c.Log = LogData{Title: str(w.fields["title"]), Changes: []Change{{Code: "NEW_ITEM", Label: "Сургуулийн карт", After: w.fields["title"]}}, Via: template.Via}
 		out = append(out, c)
-		flags[wonSlotFlag(w.slot)] = "Y"
+		if w.slot >= 0 {
+			flags[wonSlotFlag(w.slot)] = "Y"
+		}
+	}
+	if courseWon(stageID) {
+		flags[fWonRan] = stageID // robots 255 and 265 skip their items and e-mail
 	}
 	return out, flags, nil
 }
@@ -265,6 +282,9 @@ func (m *Module) sendWonFlags(ctx context.Context, token string, et int, id int6
 		if v, ok := fields[wonSlotFlag(n)]; ok {
 			flags[wonSlotFlag(n)] = v
 		}
+	}
+	if v, ok := fields[fWonRan]; ok { // a course item was made
+		flags[fWonRan] = v
 	}
 	if len(flags) == 0 {
 		return

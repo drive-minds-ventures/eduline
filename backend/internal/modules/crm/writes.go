@@ -349,6 +349,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		m.Bump(2)
 	}
+	emailView := merged(it, fields) // before the robots' "ran" flag, which robot 255's e-mail condition reads
 	if makesItems {
 		flags, err := m.makeWonItems(ctx, portal, merged(it, fields), stageID, token)
 		if err != nil {
@@ -389,7 +390,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	}
 	m.Bump(et)
 	if sendsEmails {
-		m.queueEmails(ctx, et, merged(it, fields), stageID)
+		m.queueEmails(ctx, et, emailView, stageID)
 	}
 	if out.Item == nil {
 		out.Item = merged(it, fields)
