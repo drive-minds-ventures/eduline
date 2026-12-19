@@ -72,10 +72,11 @@ var ConsultStage = map[int]string{
 	PipelineDegreeKR: "C9:PREPARATION",
 }
 
-// ContractStage is the degree pipelines' "4.1 Гэрээ байгуулах" stage: robots 349 (C7) and 413 (C9) price the
-// contract and write it from the deal's five school slots there, so the app's school choices are written to the
-// slots only before it (crm/school_choices.go).
+// ContractStage is each pipeline's "4.1 Гэрээ" stage, where the contract is generated. In the degree pipelines
+// robots 349 (C7) and 413 (C9) price the contract and write it from the deal's five school slots there, so the
+// app's school choices are written to the slots only before it (crm/school_choices.go). Academy (C3) has none.
 var ContractStage = map[int]string{
+	PipelineLanguage: "C5:PREPARATION", // 4.1. ГЭРЭЭНИЙ ШАТ
 	PipelineDegreeMN: "C7:PREPAYMENT_INVOICE",
 	PipelineDegreeKR: "C9:EXECUTING",
 }

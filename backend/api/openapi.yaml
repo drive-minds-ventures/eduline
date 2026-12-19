@@ -413,7 +413,7 @@ components:
             linked: { type: boolean, const: true }
             deal:
               type: object
-              required: [id, pipeline, stage, stages, updatedAt, consultant, waitingForConsultant]
+              required: [id, pipeline, stage, stages, updatedAt, consultant, waitingForConsultant, contractOpen]
               properties:
                 id: { type: integer }
                 pipeline: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
@@ -429,6 +429,9 @@ components:
                     total: { type: integer }
                 stages: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
                 updatedAt: { type: string }
+                contractOpen:
+                  type: boolean
+                  description: The deal is at its pipeline's contract stage (4.1) or past it, won included, also when it skipped 4.1; never in a failure stage. The app unlocks the contract step (journey step 5).
                 waitingForConsultant:
                   type: boolean
                   description: Still before the pipeline's consultation stage (new registration, nobody assigned). The app shows "contact a consultant" instead of the stage, and consultant is null.

@@ -129,6 +129,7 @@ func (m *Module) Status(ctx context.Context, studentID string) (map[string]any, 
 			"updatedAt":            dealOut["updatedTime"],
 			"consultant":           consultant,
 			"waitingForConsultant": waiting,
+			"contractOpen":         bitrix.ContractOpen(category, all, current.ID),
 		},
 	}, nil
 }

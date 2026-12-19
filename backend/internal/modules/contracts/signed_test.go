@@ -183,6 +183,8 @@ func TestSignedCopyOfBitrixPDF(t *testing.T) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/crm.item.get.json"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": map[string]any{"id": 531, "contactId": 7302, "stageId": "C9:EXECUTING", "categoryId": 9}}})
+		case strings.HasSuffix(r.URL.Path, "/crm.status.list.json"):
+			c9Stages(w)
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.list.json"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"documents": []any{d}}})
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.get.json"):

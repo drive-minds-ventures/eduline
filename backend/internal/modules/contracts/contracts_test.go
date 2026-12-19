@@ -45,6 +45,16 @@ func decode(t *testing.T, res *httptest.ResponseRecorder) state {
 	return s
 }
 
+// c9Stages answers crm.status.list for DEAL_STAGE_9 as the portal does (docs/bitrix-architecture/stages.csv).
+func c9Stages(w http.ResponseWriter) {
+	var list []map[string]any
+	for _, s := range [][2]string{{"NEW", ""}, {"UC_GUHVWY", ""}, {"PREPARATION", ""}, {"UC_2V8BP4", ""}, {"EXECUTING", ""},
+		{"PREPAYMENT_INVOICE", ""}, {"WON", "S"}, {"LOSE", "F"}, {"UC_3PNRTD", "F"}} {
+		list = append(list, map[string]any{"STATUS_ID": "C9:" + s[0], "NAME": s[0], "EXTRA": map[string]any{"SEMANTICS": s[1]}})
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"result": list})
+}
+
 func signBody(version, hash string) map[string]any {
 	return map[string]any{
 		"version": version, "hash": hash, "signerName": "  Бат   Болд ", "agreed": true,
@@ -145,6 +155,8 @@ func TestContractFollowsDealStage(t *testing.T) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/crm.item.get.json"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": map[string]any{"id": 530, "contactId": 7301, "stageId": stage, "categoryId": 9}}})
+		case strings.HasSuffix(r.URL.Path, "/crm.status.list.json"):
+			c9Stages(w)
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.list.json"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"documents": docs}})
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.get.json"):

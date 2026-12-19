@@ -64,6 +64,8 @@ type SessionState = {
   choose: (choice: Choice) => void;
   /** Step 3 sent to the advisor (M28 / M25 CTA) → journey moves to step 4. */
   completeStep3: () => void;
+  /** Bitrix24 says the deal is at the contract stage or past it (ApplicationStatus.deal.contractOpen): step 5. */
+  reachContract: () => void;
   signOut: () => void;
   /** Deletes the account on the API, then clears this phone. Rejects if the API refuses. */
   deleteAccount: () => Promise<void>;
@@ -199,6 +201,14 @@ export const useSession = create<SessionState>((set, get) => ({
         stepDates: { ...user.stepDates, 3: user.stepDates[3] ?? today() },
       },
     });
+  },
+
+  reachContract: () => {
+    const user = get().user;
+    if (!user || user.journeyStep >= 5) return;
+    const stepDates = { ...user.stepDates };
+    for (let n = 1; n < 5; n++) stepDates[n] ??= today();
+    set({ user: { ...user, journeyStep: 5, stepDates } });
   },
 
   signOut: () => {

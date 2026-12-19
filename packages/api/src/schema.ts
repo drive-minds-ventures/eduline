@@ -12892,6 +12892,8 @@ export interface components {
                     name: string;
                 }[];
                 updatedAt: string;
+                /** @description The deal is at its pipeline's contract stage (4.1) or past it, won included, also when it skipped 4.1; never in a failure stage. The app unlocks the contract step (journey step 5). */
+                contractOpen: boolean;
                 /** @description Still before the pipeline's consultation stage (new registration, nobody assigned). The app shows "contact a consultant" instead of the stage, and consultant is null. */
                 waitingForConsultant: boolean;
                 consultant: null | {
