@@ -2,6 +2,7 @@ package crmsync
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -101,4 +102,26 @@ func (s *Sync) SyncedAt(ctx context.Context, et int, id int64) *time.Time {
 		return nil
 	}
 	return &at
+}
+
+// CopiedDeal is a deal from our copy, as crm.item.get names its fields, when the copy of deals is current and holds
+// it (not a Customer Center deal). For the chat's "who owns this student" check.
+func (s *Sync) CopiedDeal(ctx context.Context, id int64) (map[string]any, bool) {
+	if !s.fresh(ctx)[deal] {
+		return nil, false
+	}
+	s.readOwnWrites(ctx)
+	var raw []byte
+	err := s.d.DB.QueryRow(ctx, `select fields from app.crm_records where entity_type_id = 2 and id = $1 and deleted_at is null`, id).Scan(&raw)
+	if err != nil {
+		if !db.IsNoRows(err) {
+			slog.WarnContext(ctx, "crmsync: copied deal", "id", id, "err", err)
+		}
+		return nil, false
+	}
+	var out map[string]any
+	if json.Unmarshal(raw, &out) != nil {
+		return nil, false
+	}
+	return out, true
 }

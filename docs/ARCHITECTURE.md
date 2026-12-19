@@ -86,25 +86,36 @@ Each package exposes `Routes(r)` (mounted under `/v1`, signed in) and `AdminRout
 
 ## CRM copy
 
-`internal/crmsync` keeps a copy of Bitrix24's deals, contacts and smart-process items in `app.crm_records` (with each
+`internal/crmsync` keeps a copy of Bitrix24's deals, contacts, smart-process items and smart invoices in `app.crm_records` (with each
 record's newest 50 comments), and its stages, fields, staff and lists in `app.crm_reference`. It only reads Bitrix24.
 
 **The dashboard reads the copy** (`crmsync/serve.go`): lists, My Work, the student card, search, cheer, follow-ups,
 stages, fields, staff and list options. Handlers still ask in Bitrix24's terms (`m.copy.Batch`, `CallFull`…); `Sync` answers
 what the copy can answer and passes the rest on to Bitrix24:
 
-- Customer Center deals, people who only called or wrote, invoices (type 31), tasks and chats;
+- Customer Center deals, people who only called or wrote, tasks and chats;
 - everything, while the first import runs or when the last check is over an hour old;
 - any filter or order it doesn't know. `serve_test.go` compares every page with the same page read from Bitrix24.
 
 Saves still go to Bitrix24 first, and the checks before a save read Bitrix24 itself (`loadItem`). What was saved is
-read back before the next page is answered, so people see their own change at once. Finance still reads Bitrix24.
+read back before the next page is answered, so people see their own change at once. Finance's signed-contracts feed
+(`crm/finance_feed.go`) and the accountants' smart invoices (type 31) read the copy too.
 
 **The student app reads the copy too**: application status (and a guardian's view of it), the document box, and the
 deal behind the contract. Those modules take a `bitrix.Reader` in `New(...)`, which is the `Sync`; it answers
 `Read` and `Batch` from the copy, with the same fallback to Bitrix24. They read deals with `crm.item.get`
-(`bitrix.ReadDeal`), the form the copy keeps. Writes, sign-up linking, signing a contract (the deal's stage is
-checked in Bitrix24 itself) and chat's check of who owns a deal still go to Bitrix24.
+(`bitrix.ReadDeal`), the form the copy keeps. Chat's check of who owns a deal, and a consultant's list of their
+students, read the copy when it is current (`chat.CRM`: `Sync.CopiedDeal`, `Copied`); a Customer Center deal, or a
+copy that is off or stale, is asked of Bitrix24 itself, uncached. Writes, sign-up linking (it must find people who only
+called or wrote) and signing a contract (the deal's stage and its document are checked in Bitrix24 itself) still go to
+Bitrix24.
+
+**Refresh from Bitrix24.** The student card shows when the copy last read it (`syncedAt`) and a button that reads the
+student again now: the record, its contact, and the contact's deals and items (`POST /admin/v1/crm/record/{et}/{id}/pull`,
+`crmsync/pull.go`). A second click within 10 seconds reads nothing again.
+
+**A student's deal and items share the contact.** Robots leave `parentId2` empty on new smart-process items and
+Bitrix24 refuses it in a filter, so the dashboard finds them by `contactId` (`crm/student_link.go`).
 
 **Contract PDFs are ours.** The contract Bitrix24 generates for a deal is downloaded once and kept in storage
 (`app.contract_bitrix_documents`, `contracts/bitrixdoc.go`). The app is sent to that copy. Bitrix24 is asked again
