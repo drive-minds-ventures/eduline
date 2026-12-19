@@ -95,6 +95,7 @@ func sorted(t *testing.T, body []byte) string {
 	fix = func(v any) any {
 		switch x := v.(type) {
 		case map[string]any:
+			delete(x, "syncedAt") // the card says where it came from: null from Bitrix24, a time from our copy
 			for k := range x {
 				x[k] = fix(x[k])
 			}
