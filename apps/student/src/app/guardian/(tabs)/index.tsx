@@ -49,7 +49,7 @@ export default function GuardianHomeScreen() {
           Сайн байна уу
         </Text>
         <Text variant="body" color="onPrimaryMuted">
-          Хүүхдийнхээ бүртгэлийн явц, Eduline-ийн мэдээ, зарлалыг эндээс харна.
+          Хүүхдийнхээ явц, Eduline-ийн мэдээ, зарлалыг эндээс харна.
         </Text>
       </View>
 

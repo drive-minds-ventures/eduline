@@ -1,7 +1,6 @@
 import { CircleHelp } from 'lucide-react-native';
 import { Image, StyleSheet, View } from 'react-native';
 
-import { ApplicationStatusCard } from '@/features/application/ApplicationStatusCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { getHomeCopy } from '@/features/group';
 import { openSoon } from '@/features/home/navigation';
@@ -47,8 +46,6 @@ export default function JourneyScreen() {
         </View>
         <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" />
       </View>
-
-      <ApplicationStatusCard user={user} />
 
       <JourneyTimeline steps={timelineSteps(user, formDone)} />
     </Screen>

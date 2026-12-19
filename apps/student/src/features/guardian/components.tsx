@@ -5,8 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useUniversityDataVersion } from '@/data/universityData';
-import { ApplicationStatusView } from '@/features/application/ApplicationStatusCard';
-import { prettyStage } from '@/features/application/status';
 import { formatDate } from '@/features/contract/contract';
 import { type AttendanceStatusFilter, useTrainingAttendance } from '@/features/training/api';
 import {
@@ -36,7 +34,7 @@ import {
   type TagTone,
 } from '@/ui';
 
-import { relationLabel, useChildStatus, useChildTraining } from './api';
+import { relationLabel, useChildTraining } from './api';
 import { useChildContract, type GuardianContractState } from './contract';
 
 import { childAsUser, childTimeline, isGroup } from './journey';
@@ -86,12 +84,10 @@ export function ChildCard({ child, summary, step, onPress }: { child: GuardianCh
   );
 }
 
-/** Home: the child with one line on active training class/attendance, Bitrix24 stage, or app step. */
+/** Home: the child with one line on active training class/attendance, or app step. */
 export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; tick: number; onPress: () => void }) {
   const isAcademy = child.group === 'academy';
-  const status = useChildStatus(child.studentId);
   const training = useChildTraining(child.studentId);
-  useReloadOn(tick, status.reload);
   useReloadOn(tick, training.reload);
   const user = childAsUser(child);
   const step = user ? `${Math.min(user.journeyStep, 5)}/5 алхам · ${groupThemes[user.group].steps[Math.min(user.journeyStep, 5) - 1]}` : undefined;
@@ -99,10 +95,8 @@ export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; t
   let summary: string | undefined;
   if (training.data && (isAcademy || hasTrainingRecords(training.data))) {
     summary = trainingSummaryLine(training.data);
-  } else if (status.loading || training.loading) {
+  } else if (training.loading) {
     summary = 'Ачаалж байна…';
-  } else if (!status.error && status.data?.linked && !status.data.deal.waitingForConsultant) {
-    summary = prettyStage(status.data.deal.stage.name);
   } else {
     summary = step;
   }
@@ -230,12 +224,10 @@ export function ChildTrainingView({ child, tick }: { child: GuardianChild; tick:
 
 /**
  * Явц tab, one child: the same picture the child has on Үйл явц (M24) — steps done, the contract,
- * read-only training/attendance, the live Bitrix24 stage and consultant, and the five steps.
+ * read-only training/attendance, and the five steps.
  */
 export function ChildProgress({ child, tick }: { child: GuardianChild; tick: number }) {
   useUniversityDataVersion(); // the timeline names the chosen programme
-  const status = useChildStatus(child.studentId);
-  useReloadOn(tick, status.reload);
   const user = childAsUser(child);
   const done = user ? Math.min(user.journeyStep - 1, 5) : 0;
 
@@ -261,8 +253,6 @@ export function ChildProgress({ child, tick }: { child: GuardianChild; tick: num
       <ChildContractCard child={child} tick={tick} />
 
       <ChildTrainingView child={child} tick={tick} />
-
-      <ApplicationStatusView data={status.data} error={!!status.error} loading={status.loading} forGuardian />
 
       {user && (
         <View style={{ gap: 10 }}>

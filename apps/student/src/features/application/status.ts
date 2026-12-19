@@ -82,11 +82,3 @@ export function prettyStage(name: string) {
   const cased = text.charAt(0).toLocaleUpperCase('mn') + text.slice(1);
   return cased.replace(/eduline/gi, 'Eduline').replace(/\s*-\s*/g, ' - ').replace(/\s+/g, ' ');
 }
-
-/** "11.23 22:22" in the phone's time zone. */
-export function fmtUpdated(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-}

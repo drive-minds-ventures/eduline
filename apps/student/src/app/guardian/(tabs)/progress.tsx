@@ -6,7 +6,7 @@ import { useSession } from '@/state/session';
 import { Screen, Text } from '@/ui';
 
 /**
- * Явц: one child's journey, live application status and contract, read-only. With more than one child, a
+ * Явц: one child's journey, contract, read-only. With more than one child, a
  * picker on top chooses whose (Home's child cards open it on that child: ?child=<id>).
  */
 export default function GuardianProgressScreen() {
@@ -36,9 +36,9 @@ export default function GuardianProgressScreen() {
 
   return (
     <Screen inTabs onRefresh={refresh} refreshing={refreshing}>
-      <Text variant="h1">Бүртгэлийн явц</Text>
+      <Text variant="h1">Явц</Text>
       <Text variant="body" color="textMuted">
-        Хүүхдийн тань бүртгэл Eduline дээр хаана явж байгааг харуулна. Шатыг Eduline-ийн зөвлөх шинэчилнэ.
+        Хүүхдийн тань алхмууд, гэрээ, сургалтын явц.
       </Text>
       {children.length > 1 && current && (
         <ChildPicker items={children} selected={current.studentId} onSelect={setSelected} />

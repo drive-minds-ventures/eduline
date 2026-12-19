@@ -90,7 +90,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		chatMod,
 		training.New(d, guard),
 		docs,
-		forms.New(d),
+		forms.New(d, documentBoxes{docs}),
 		contractsMod,
 		staff.New(d),
 		calendar.New(d, notif),
@@ -241,4 +241,10 @@ type documentBoxes struct{ m *documents.Module }
 
 func (b documentBoxes) Box(ctx context.Context, studentID string) (any, error) {
 	return b.m.Box(ctx, studentID)
+}
+
+// Outstanding: the required documents the student hasn't sent yet, for forms' submit check.
+func (b documentBoxes) Outstanding(ctx context.Context, studentID string) (int, error) {
+	box, err := b.m.Box(ctx, studentID)
+	return box.Outstanding, err
 }

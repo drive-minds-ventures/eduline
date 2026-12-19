@@ -32,14 +32,23 @@ const (
 	maxSection  = 3 // done holds section indexes 0..maxSection
 )
 
-type Module struct{ d *deps.Deps }
+type Module struct {
+	d    *deps.Deps
+	docs documentBox
+}
+
+// documentBox is what put needs from the documents module (which crm, and so forms, can't import): how many
+// required documents the student hasn't sent yet.
+type documentBox interface {
+	Outstanding(ctx context.Context, studentID string) (int, error)
+}
 
 // rowQuerier is what Load needs: a pool or a transaction.
 type rowQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func New(d *deps.Deps) *Module { return &Module{d: d} }
+func New(d *deps.Deps, docs documentBox) *Module { return &Module{d: d, docs: docs} }
 
 func (m *Module) Routes(r chi.Router) {
 	r.Group(func(r chi.Router) {
@@ -198,13 +207,28 @@ func (m *Module) put(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(); err != nil {
 		return err
 	}
-	var exists bool
-	if err := m.d.DB.QueryRow(r.Context(), `select exists (select 1 from app.students where account_id = $1)`, p.AccountID).
-		Scan(&exists); err != nil {
+	var group string
+	var test bool
+	err := m.d.DB.QueryRow(r.Context(), `select coalesce(s.group_id, ''),
+		  s.demo_journey_step is not null or coalesce(lower(a.email) like '%@example.com', false)
+		from app.students s join app.accounts a on a.id = s.account_id where s.account_id = $1`, p.AccountID).
+		Scan(&group, &test)
+	if db.IsNoRows(err) {
+		return httpx.NewError(http.StatusConflict, "no_profile", "finish sign-up first (PUT /v1/me/profile)")
+	}
+	if err != nil {
 		return err
 	}
-	if !exists {
-		return httpx.NewError(http.StatusConflict, "no_profile", "finish sign-up first (PUT /v1/me/profile)")
+	// The part sent from the documents screen (higher-ed: step 4's "visa"; language: step 3) waits for every
+	// required document. Test accounts (seed-demo, @example.com) may send without them.
+	if !test && (in.Submit == "visa" || in.Submit == "info" && group == "language") {
+		missing, err := m.docs.Outstanding(r.Context(), p.AccountID)
+		if err != nil {
+			return err
+		}
+		if missing > 0 {
+			return httpx.NewError(http.StatusConflict, "documents_missing", "upload every required document first")
+		}
 	}
 	answers, _ := json.Marshal(in.Answers)
 	sections, _ := json.Marshal(in.Sections)
@@ -212,7 +236,7 @@ func (m *Module) put(w http.ResponseWriter, r *http.Request) error {
 	for _, d := range in.Done {
 		done = append(done, int16(d)) //nolint:gosec // validated 0..3
 	}
-	_, err := m.d.DB.Exec(r.Context(), `
+	_, err = m.d.DB.Exec(r.Context(), `
 		insert into app.student_forms (student_id, answers, sections, done, submitted_at, visa_submitted_at)
 		values ($1, $2, $3, $4, case when $5 = 'info' then now() end, case when $5 = 'visa' then now() end)
 		on conflict (student_id) do update set answers = excluded.answers, sections = excluded.sections,
