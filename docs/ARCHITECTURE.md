@@ -98,8 +98,21 @@ what the copy can answer and passes the rest on to Bitrix24:
 - any filter or order it doesn't know. `serve_test.go` compares every page with the same page read from Bitrix24.
 
 Saves still go to Bitrix24 first, and the checks before a save read Bitrix24 itself (`loadItem`). What was saved is
-read back before the next page is answered, so people see their own change at once. Finance, contracts and the
-student app still read Bitrix24.
+read back before the next page is answered, so people see their own change at once. Finance still reads Bitrix24.
+
+**The student app reads the copy too**: application status (and a guardian's view of it), the document box, and the
+deal behind the contract. Those modules take a `bitrix.Reader` in `New(...)`, which is the `Sync`; it answers
+`Read` and `Batch` from the copy, with the same fallback to Bitrix24. They read deals with `crm.item.get`
+(`bitrix.ReadDeal`), the form the copy keeps. Writes, sign-up linking, signing a contract (the deal's stage is
+checked in Bitrix24 itself) and chat's check of who owns a deal still go to Bitrix24.
+
+**Contract PDFs are ours.** The contract Bitrix24 generates for a deal is downloaded once and kept in storage
+(`app.contract_bitrix_documents`, `contracts/bitrixdoc.go`). The app is sent to that copy. Bitrix24 is asked again
+only to see whether staff generated a newer one: at most every 10 minutes while the contract is viewed, and always
+before the student signs. If it can't be reached, the stored copy is served.
+
+`crmsync/student_test.go` runs the student pages on the demo portal, which also generates contracts at stage 4.1,
+both ways and checks they answer the same without asking Bitrix24.
 
 **Saving here first** (`CRM_SAVE_FIRST`, off by default; `crmsync/save.go`, `send.go`). A field edit, note or stage move
 from a card or list is saved in the copy and in `app.crm_unsent` in one transaction, so people see it at once. A job sends

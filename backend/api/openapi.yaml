@@ -413,7 +413,7 @@ components:
             linked: { type: boolean, const: true }
             deal:
               type: object
-              required: [id, pipeline, stage, stages, updatedAt, consultant, waitingForConsultant]
+              required: [id, pipeline, stage, stages, updatedAt, consultant, waitingForConsultant, contractOpen]
               properties:
                 id: { type: integer }
                 pipeline: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
@@ -429,6 +429,9 @@ components:
                     total: { type: integer }
                 stages: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
                 updatedAt: { type: string }
+                contractOpen:
+                  type: boolean
+                  description: The deal is at its pipeline's contract stage (4.1) or past it, won included, also when it skipped 4.1; never in a failure stage. The app unlocks the contract step (journey step 5).
                 waitingForConsultant:
                   type: boolean
                   description: Still before the pipeline's consultation stage (new registration, nobody assigned). The app shows "contact a consultant" instead of the stage, and consultant is null.
@@ -2502,11 +2505,11 @@ paths:
       parameters:
         - { name: token, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: The PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
-        '302': { description: 'The copy kept in storage: the PDF the student signed, or the signed copy with signature and audit pages' }
+        '302': { description: 'Our copy in storage (a five-minute link): the contract Bitrix24 generated (kept the first time it is read), the PDF the student signed, or the signed copy with signature and audit pages' }
         '404': { description: "Unknown, tampered or expired link, or a signed copy that is voided or not built yet" }
         '410': { description: 'contract_changed: staff regenerated the contract; open it again from the app' }
-        '502': { description: Bitrix24 unavailable }
+        '502': { description: 'Bitrix24 unavailable, and the contract is not in our storage yet' }
+        '503': { description: 'storage_unavailable: the contract could not be kept in storage' }
   /v1/uploads:
     post:
       summary: Presigned upload URL under the caller's own folder

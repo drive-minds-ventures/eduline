@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"sync"
@@ -109,8 +110,38 @@ func (c *Client) WebhookUserID() string {
 	return ""
 }
 
+// Transport is the client's network (the demo portal's, in demo mode), for downloads from the portal; nil = the
+// real network.
+func (c *Client) Transport() http.RoundTripper { return c.http.Transport }
+
 // WriteEnabled guards anything that creates/updates records in the live CRM (robots fire on writes).
 func (c *Client) WriteEnabled() bool { return c.Configured() && c.writeEnabled }
+
+// Reader reads the CRM: the Client itself, or our copy of it (crmsync.Sync), which answers what it can and asks
+// Bitrix24 for the rest. Student-facing modules read through it; writes and access checks use the Client.
+type Reader interface {
+	Read(ctx context.Context, method string, params, out any) error
+	Batch(ctx context.Context, cmds map[string]Cmd) (BatchResult, error)
+}
+
+var _ Reader = (*Client)(nil)
+
+// ReadDeal reads a deal as crm.item.get names it (stageId, contactId, …; custom fields by their UF_CRM_ codes),
+// the form our copy keeps.
+func ReadDeal(ctx context.Context, r Reader, id int64) (map[string]any, error) {
+	var res struct {
+		Item map[string]any `json:"item"`
+	}
+	err := r.Read(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": id, "useOriginalUfNames": "Y"}, &res)
+	for k, v := range res.Item {
+		// ids come as JSON numbers here (crm.deal.get sent strings): keep them whole, so fmt.Sprint gives 1234567
+		// and not 1.234567e+06.
+		if f, ok := v.(float64); ok && f == math.Trunc(f) && math.Abs(f) < 1<<53 {
+			res.Item[k] = int64(f)
+		}
+	}
+	return res.Item, err
+}
 
 // Call runs a method and decodes `result` into out. No caching.
 func (c *Client) Call(ctx context.Context, method string, params, out any) error {

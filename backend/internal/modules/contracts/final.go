@@ -117,8 +117,8 @@ func (m *Module) finalize(ctx context.Context, contractID string) error {
 	return err
 }
 
-// originalPDF is the PDF the student signed: the copy kept in storage, else (if keeping it failed) the one Bitrix24
-// has, as long as it is still the same PDF; that one is kept now.
+// originalPDF is the PDF the student signed: the copy kept in storage, else (if keeping it failed) the deal's
+// contract as we have it now, as long as it is still the same PDF; that one is kept now.
 func (m *Module) originalPDF(ctx context.Context, studentID, contractID, hash string, pdfKey *string) ([]byte, error) {
 	if pdfKey != nil && *pdfKey != "" {
 		pdf, err := m.d.Storage.Get(ctx, *pdfKey, maxPDF)
@@ -142,5 +142,8 @@ func (m *Module) originalPDF(ctx context.Context, studentID, contractID, hash st
 		return nil, errNoOriginal
 	}
 	m.keepPDF(ctx, studentID, contractID, doc)
+	if doc.PDF == nil { // our stored copy: not downloaded this time
+		return m.d.Storage.Get(ctx, doc.Key, maxPDF)
+	}
 	return doc.PDF, nil
 }

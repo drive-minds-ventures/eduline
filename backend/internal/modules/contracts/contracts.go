@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -31,21 +32,13 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
-// contractStages: the deal stages where the contract is out (4.1 ГЭРЭЭ) or already behind (4.2 fee, WON).
-// From docs/bitrix-architecture/stages.csv. C3 (academy courses) has no contract stage yet.
-var contractStages = map[string]bool{
-	"C5:PREPARATION": true, "C5:PREPAYMENT_INVOICE": true, "C5:WON": true, // ХЭЛНИЙ БЭЛТГЭЛ (D-4)
-	"C7:PREPAYMENT_INVOICE": true, "C7:EXECUTING": true, "C7:WON": true, // ҮНДСЭН АНГИ (mn)
-	"C9:EXECUTING": true, "C9:PREPAYMENT_INVOICE": true, "C9:WON": true, // ҮНДСЭН АНГИ (kr)
-}
-
 type Module struct {
-	d    *deps.Deps
-	now  func() time.Time
-	docs docCache // Bitrix24 contract PDFs, bitrixdoc.go
+	d   *deps.Deps
+	crm bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
+	now func() time.Time
 }
 
-func New(d *deps.Deps) *Module { return &Module{d: d, now: time.Now} }
+func New(d *deps.Deps, crm bitrix.Reader) *Module { return &Module{d: d, crm: crm, now: time.Now} }
 
 func (m *Module) Routes(r chi.Router) {
 	r.Group(func(r chi.Router) {
@@ -146,16 +139,29 @@ func (m *Module) offer(ctx context.Context, s student, fresh bool) (*contractOut
 	if s.dealID == nil || s.contactID == nil {
 		return nil, nil, nil
 	}
-	var deal map[string]any
-	if err := m.d.Bitrix.Read(ctx, "crm.deal.get", map[string]any{"id": *s.dealID}, &deal); err != nil {
+	crm := m.crm
+	if fresh {
+		crm = m.d.Bitrix // signing checks the deal as it is in Bitrix24 now, not as our copy last saw it
+	}
+	deal, err := bitrix.ReadDeal(ctx, crm, *s.dealID)
+	if err != nil {
 		return nil, nil, err
 	}
-	if fmt.Sprint(deal["CONTACT_ID"]) != strconv.FormatInt(*s.contactID, 10) || !contractStages[fmt.Sprint(deal["STAGE_ID"])] {
+	if fmt.Sprint(deal["contactId"]) != strconv.FormatInt(*s.contactID, 10) {
+		return nil, nil, nil
+	}
+	// Open at the contract stage or past it (bitrix.ContractOpen): staff sometimes move a deal past 4.1.
+	category, _ := strconv.Atoi(fmt.Sprint(deal["categoryId"]))
+	stages, err := bitrix.DealStagesFrom(ctx, crm, category)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !bitrix.ContractOpen(category, stages, fmt.Sprint(deal["stageId"])) {
 		return nil, nil, nil
 	}
 	// At the contract stage, the contract is the one Bitrix24 generated; until the robot has made it there is
 	// nothing to sign. The student opens it through our own short-lived link (doclink.go).
-	doc, err := m.document(ctx, *s.dealID, fmt.Sprint(deal["CATEGORY_ID"]), fresh)
+	doc, err := m.document(ctx, *s.dealID, strconv.Itoa(category), fresh)
 	if err != nil {
 		return nil, nil, err
 	}

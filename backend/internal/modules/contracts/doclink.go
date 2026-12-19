@@ -84,7 +84,8 @@ func (m *Module) PublicRoutes(r chi.Router) {
 }
 
 // GET /v1/contract/document/{token}: the PDF the token names. The signed copy kept in storage if the student
-// signed it, otherwise the one Bitrix24 has now, as long as it is still the same PDF; 410 once it changed.
+// signed it, otherwise the deal's contract as we keep it (bitrixdoc.go), as long as it is still the same PDF; 410
+// once it changed.
 func (m *Module) serveDocument(w http.ResponseWriter, r *http.Request) error {
 	c, ok := m.readDocLink(chi.URLParam(r, "token"))
 	if !ok {
@@ -127,9 +128,13 @@ func (m *Module) serveDocument(w http.ResponseWriter, r *http.Request) error {
 	if doc == nil || doc.Hash != c.Hash {
 		return httpx.NewError(http.StatusGone, "contract_changed", "This contract was replaced. Open it again from the app.")
 	}
-	w.Header().Set("Content-Type", "application/pdf")
-	w.Header().Set("Content-Disposition", `inline; filename="eduline-contract.pdf"`)
-	w.Header().Set("Cache-Control", "private, no-store")
-	_, err = w.Write(doc.PDF)
-	return err
+	if doc.Key == "" { // keeping it in storage failed just now
+		return httpx.NewError(http.StatusServiceUnavailable, "storage_unavailable", "")
+	}
+	url, err := m.d.Storage.PresignGet(ctx, doc.Key, 5*time.Minute)
+	if err != nil {
+		return err
+	}
+	http.Redirect(w, r, url, http.StatusFound)
+	return nil
 }

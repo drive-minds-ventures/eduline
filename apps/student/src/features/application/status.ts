@@ -6,6 +6,7 @@ import type { ApplicationStatus } from '@eduline/api';
 
 import type { User } from '@/data/types';
 import { api } from '@/lib/api';
+import { useSession } from '@/state/session';
 
 /** GET /v1/application-status (live Bitrix24 deal, read-only; backend modules/journey). Type generated from openapi.yaml. */
 export type { ApplicationStatus };
@@ -51,6 +52,8 @@ export const useApplicationStatus = create<State>((set, get) => ({
       set({ loading: false, error: true, fetchedAt: Date.now() });
     } else {
       set({ loading: false, error: false, data, fetchedAt: Date.now() });
+      // Staff may move a deal past 4.1 without stopping there: the contract step opens all the same.
+      if (data.linked && data.deal.contractOpen) useSession.getState().reachContract();
     }
   },
 }));

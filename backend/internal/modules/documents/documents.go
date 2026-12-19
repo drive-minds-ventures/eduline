@@ -31,13 +31,14 @@ const MaxSize = 10 << 20
 var allowedExt = map[string]bool{".pdf": true, ".jpg": true, ".jpeg": true, ".png": true, ".heic": true, ".webp": true}
 
 type Module struct {
-	d *deps.Deps
+	d   *deps.Deps
+	crm bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
 	// items reads the student's smart-process items, found by their contact. A field so tests can replace it.
 	items func(ctx context.Context, contactID int64) ([]bxItem, error)
 }
 
-func New(d *deps.Deps) *Module {
-	m := &Module{d: d}
+func New(d *deps.Deps, crm bitrix.Reader) *Module {
+	m := &Module{d: d, crm: crm}
 	m.items = m.bitrixItems
 	return m
 }
@@ -206,7 +207,8 @@ func deref(s *string) string {
 	return *s
 }
 
-// bitrixItems: one uncached batch (staff tick lines while the student watches), one list per smart process.
+// bitrixItems: one batch, one list per smart process, from our copy of the CRM (kept current by Bitrix24's events,
+// so a line staff tick shows within seconds) or, when the copy can't answer, from Bitrix24 uncached.
 // The items are found by the student's contact: deals and smart-process items share the contact and are not
 // linked by parentId2 (docs/bitrix-architecture/bitrix24-dev-dictionary.md §3), and 1042 refuses that filter.
 // Only items in a working stage count (checklist.go), so an old deal's closed items stay out. A smart process
@@ -220,7 +222,7 @@ func (m *Module) bitrixItems(ctx context.Context, contactID int64) ([]bxItem, er
 		cmds[fmt.Sprint(et)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
 			"entityTypeId": et, "filter": map[string]any{"contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
 	}
-	res, err := m.d.Bitrix.Batch(ctx, cmds)
+	res, err := m.crm.Batch(ctx, cmds)
 	if err != nil {
 		return nil, err
 	}

@@ -64,17 +64,17 @@ type App struct {
 // New builds every module, registers their job handlers on d.Jobs, and returns the router.
 func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif := notifications.New(d)
-	jour := journey.New(d, notif)
+	mirror := crmsync.New(d) // student-facing reads go through our copy of the CRM too
+	jour := journey.New(d, notif, mirror)
 	acc := accounts.New(d)
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
 	chatMod := chat.New(d, notif)
-	docs := documents.New(d)
-	mirror := crmsync.New(d)
+	docs := documents.New(d, mirror)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	fin := finance.New(d, crmMod)
-	contractsMod := contracts.New(d)
+	contractsMod := contracts.New(d, mirror)
 	guard := guardians.New(d, jour)
 
 	mods := []module{

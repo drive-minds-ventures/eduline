@@ -195,6 +195,36 @@ func (s *Sync) Call(ctx context.Context, method string, params, out any) error {
 	return json.Unmarshal(res.Result, out)
 }
 
+// Read is bitrix.Client.Read (a cached read), answered from our copy where it can be.
+func (s *Sync) Read(ctx context.Context, method string, params, out any) error {
+	if !s.on || s.refused(method) {
+		return s.d.Bitrix.Read(ctx, method, params, out)
+	}
+	s.readOwnWrites(ctx)
+	raw, ok, err := s.one(ctx, bitrix.Cmd{Method: method, Params: params}, s.fresh(ctx))
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return s.d.Bitrix.Read(ctx, method, params, out)
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// user is user.get for one person, from the staff we copy (active employees); anyone else is Bitrix24's to answer.
+func (s *Sync) user(ctx context.Context, id string, fresh map[int]bool) (json.RawMessage, bool, error) {
+	if !fresh[0] {
+		return nil, false, nil
+	}
+	var b []byte
+	err := s.d.DB.QueryRow(ctx, `select coalesce(jsonb_agg(u), '[]') from app.crm_reference r, jsonb_array_elements(r.data) u
+		where r.key = 'users' and u->>'ID' = $1`, id).Scan(&b)
+	if err != nil || string(b) == "[]" {
+		return nil, false, err
+	}
+	return b, true, nil
+}
+
 func (s *Sync) refused(method string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -329,6 +359,9 @@ func (s *Sync) one(ctx context.Context, c bitrix.Cmd, fresh map[int]bool) (raw j
 	case "crm.item.fields":
 		return reference(fmt.Sprintf("fields:%d", toInt(p["entityTypeId"])))
 	case "user.get":
+		if id, one := p["ID"]; one && len(p) == 1 {
+			return s.user(ctx, fmt.Sprint(id), fresh)
+		}
 		f, _ := p["FILTER"].(map[string]any)
 		if len(f) != 2 || f["ACTIVE"] != true || f["USER_TYPE"] != "employee" {
 			return nil, false, nil

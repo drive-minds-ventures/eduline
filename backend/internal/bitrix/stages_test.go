@@ -53,3 +53,19 @@ func TestWebhookUserID(t *testing.T) {
 		}
 	}
 }
+
+// The contract opens at 4.1 and every stage after it, won included, also when the deal skipped 4.1; never before
+// it, in a failure stage, or in a pipeline without a contract stage.
+func TestContractOpen(t *testing.T) {
+	for stage, want := range map[string]bool{
+		"C7:NEW": false, "C7:UC_5TDJ46": false, "C7:PREPAYMENT_INVOICE": true, "C7:EXECUTING": true, "C7:WON": true,
+		"C7:LOSE": false, "C7:UNKNOWN": false,
+	} {
+		if got := ContractOpen(PipelineDegreeMN, c7, stage); got != want {
+			t.Errorf("%s: want %v, got %v", stage, want, got)
+		}
+	}
+	if ContractOpen(PipelineCourse, []Stage{{ID: "C3:WON", Semantics: "success"}}, "C3:WON") {
+		t.Error("academy has no contract stage")
+	}
+}

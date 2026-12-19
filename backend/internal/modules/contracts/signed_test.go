@@ -181,8 +181,10 @@ func TestSignedCopyOfBitrixPDF(t *testing.T) {
 	fb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		d := map[string]any{"id": "91", "templateId": "53", "title": "Сөүл салбарын гэрээ 91", "updateTime": "t1", "publicUrl": "", "pdfUrlMachine": pdfURL}
 		switch {
-		case strings.HasSuffix(r.URL.Path, "/crm.deal.get.json"):
-			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"ID": "531", "CONTACT_ID": "7302", "STAGE_ID": "C9:EXECUTING", "CATEGORY_ID": "9"}})
+		case strings.HasSuffix(r.URL.Path, "/crm.item.get.json"):
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"item": map[string]any{"id": 531, "contactId": 7302, "stageId": "C9:EXECUTING", "categoryId": 9}}})
+		case strings.HasSuffix(r.URL.Path, "/crm.status.list.json"):
+			c9Stages(w)
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.list.json"):
 			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{"documents": []any{d}}})
 		case strings.HasSuffix(r.URL.Path, "/crm.documentgenerator.document.get.json"):
@@ -201,6 +203,7 @@ func TestSignedCopyOfBitrixPDF(t *testing.T) {
 	})
 	mem := storage.NewMemory()
 	e.Deps.Storage = mem
+	e.Exec(t, `delete from app.contract_bitrix_documents where deal_id = 531`) // the test database outlives a run
 
 	student, _ := e.SeedStudent(t, "test", "signed-copy")
 	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 7302`)

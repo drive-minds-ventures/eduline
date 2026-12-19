@@ -46,12 +46,17 @@ func (s bxStatus) stage() Stage {
 
 // DealStages lists a deal pipeline's stages in order (cached read).
 func (c *Client) DealStages(ctx context.Context, category int) ([]Stage, error) {
+	return DealStagesFrom(ctx, c, category)
+}
+
+// DealStagesFrom is DealStages read through r: the client, or our copy of the CRM (crmsync.Sync).
+func DealStagesFrom(ctx context.Context, r Reader, category int) ([]Stage, error) {
 	entity := "DEAL_STAGE"
 	if category != 0 {
 		entity = fmt.Sprintf("DEAL_STAGE_%d", category)
 	}
 	var list []bxStatus
-	if err := c.Read(ctx, "crm.status.list", map[string]any{
+	if err := r.Read(ctx, "crm.status.list", map[string]any{
 		"order": map[string]string{"SORT": "ASC"}, "filter": map[string]string{"ENTITY_ID": entity},
 	}, &list); err != nil {
 		return nil, err
@@ -61,6 +66,26 @@ func (c *Client) DealStages(ctx context.Context, category int) ([]Stage, error) 
 		out[i] = s.stage()
 	}
 	return out, nil
+}
+
+// ContractOpen: the deal is at its pipeline's ContractStage or past it (in the pipeline's stage order, won
+// included), so the student's contract step is open. Staff sometimes move a deal past 4.1 without stopping there;
+// that counts too. A failure stage never does.
+func ContractOpen(category int, stages []Stage, stageID string) bool {
+	contract, ok := ContractStage[category]
+	if !ok {
+		return false
+	}
+	at := -1
+	for i, s := range stages {
+		if s.ID == contract {
+			at = i
+		}
+		if s.ID == stageID {
+			return at >= 0 && s.Semantics != "failure"
+		}
+	}
+	return false
 }
 
 // BeforeConsultation: the deal is still on the road before its pipeline's ConsultStage (new registration,
