@@ -145,7 +145,6 @@ function SchoolCard({ school: s, user }: { school: LanguageSchool; user: User })
           ) : (
             <View />
           )}
-          <SaveButton kind="school" id={s.id} />
         </View>
         <View style={styles.cardBody}>
           <View style={{ gap: 2 }}>
@@ -166,6 +165,9 @@ function SchoolCard({ school: s, user }: { school: LanguageSchool; user: User })
           </View>
         </View>
       </Pressable>
+      <View style={styles.save}>
+        <SaveButton kind="school" id={s.id} />
+      </View>
       <View style={styles.actions}>
         <Button label="Дэлгэрэнгүй" variant="outline" size="md" flex onPress={() => goToSchool(s.id)} />
         {chosen ? (
@@ -192,6 +194,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cityBadgeOn: { backgroundColor: palette.navy, borderColor: palette.navy },
+  // Outside the card's Pressable: on web a button inside a button is invalid HTML. Same corner as cardTop's padding.
+  save: { position: 'absolute', top: 12, right: 12 },
   cardTop: { height: 84, padding: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   whiteTag: { backgroundColor: palette.white, borderRadius: radius.pill, height: 24, paddingHorizontal: 10, justifyContent: 'center' },
   cardBody: { padding: 14, paddingBottom: 4, gap: 10 },
