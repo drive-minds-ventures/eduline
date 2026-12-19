@@ -28,7 +28,7 @@ func TestResendSends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = s.Send(context.Background(), mail.Message{To: "student@example.com", Subject: "Сайн байна уу", HTML: "<p>Hi</p>",
+	err = s.Send(context.Background(), mail.Message{To: "student@eduline.mn", Subject: "Сайн байна уу", HTML: "<p>Hi</p>",
 		Text: "Hi", ReplyTo: "consultant@example.com", IdempotencyKey: "crm-email:2:7:C7:WON"})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestResendSends(t *testing.T) {
 		got["text"] != "Hi" || got["reply_to"] != "consultant@example.com" {
 		t.Fatalf("body: %v", got)
 	}
-	if to, _ := got["to"].([]any); len(to) != 1 || to[0] != "student@example.com" {
+	if to, _ := got["to"].([]any); len(to) != 1 || to[0] != "student@eduline.mn" {
 		t.Fatalf("to: %v", got["to"])
 	}
 }
@@ -54,11 +54,11 @@ func TestResendRefusals(t *testing.T) {
 	defer srv.Close()
 	s, _ := mail.New(mail.Options{Driver: "resend", From: "a@example.com", ResendAPIKey: "re_test", ResendURL: srv.URL})
 	var e *mail.Error
-	if err := s.Send(context.Background(), mail.Message{To: "b@example.com", Subject: "x", Text: "x"}); !errors.As(err, &e) || !e.Retry() || e.Name != "rate_limit_exceeded" {
+	if err := s.Send(context.Background(), mail.Message{To: "b@eduline.mn", Subject: "x", Text: "x"}); !errors.As(err, &e) || !e.Retry() || e.Name != "rate_limit_exceeded" {
 		t.Fatalf("429: %v", err)
 	}
 	status = http.StatusUnprocessableEntity
-	if err := s.Send(context.Background(), mail.Message{To: "b@example.com", Subject: "x", Text: "x"}); !errors.As(err, &e) || e.Retry() {
+	if err := s.Send(context.Background(), mail.Message{To: "b@eduline.mn", Subject: "x", Text: "x"}); !errors.As(err, &e) || e.Retry() {
 		t.Fatalf("422: %v", err)
 	}
 	if err := s.Send(context.Background(), mail.Message{Subject: "x"}); err == nil {
@@ -74,5 +74,30 @@ func TestNewChecksOptions(t *testing.T) {
 	}
 	if _, err := mail.New(mail.Options{}); err != nil {
 		t.Fatalf("log driver: %v", err)
+	}
+}
+
+// Test students have @example.com addresses: Resend would bounce them, so they go to the log.
+func TestResendSkipsExampleAddresses(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_, _ = w.Write([]byte(`{"id":"x"}`))
+	}))
+	defer srv.Close()
+	s, _ := mail.New(mail.Options{Driver: "resend", From: "a@eduline.mn", ResendAPIKey: "re_test", ResendURL: srv.URL})
+	for _, to := range []string{"test.student@example.com", "Someone@EXAMPLE.org", "x@example.net"} {
+		if !mail.Undeliverable(to) {
+			t.Fatalf("%s should be undeliverable", to)
+		}
+		if err := s.Send(context.Background(), mail.Message{To: to, Subject: "s", Text: "t"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("Resend called %d times", calls)
+	}
+	if mail.Undeliverable("student@eduline.mn") || mail.Undeliverable("a@example.com.mn") {
+		t.Fatal("real address marked undeliverable")
 	}
 }

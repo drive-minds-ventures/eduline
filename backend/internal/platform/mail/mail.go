@@ -76,6 +76,17 @@ func (l logSender) Send(ctx context.Context, m Message) error {
 	return nil
 }
 
+// Undeliverable: an address in a domain reserved for examples (RFC 2606), such as test students' name@example.com.
+func Undeliverable(to string) bool {
+	to = strings.ToLower(strings.TrimSpace(to))
+	for _, d := range []string{"@example.com", "@example.org", "@example.net"} {
+		if strings.HasSuffix(to, d) {
+			return true
+		}
+	}
+	return false
+}
+
 type resend struct {
 	key, from, base string
 	http            *http.Client
@@ -96,6 +107,11 @@ func (e *Error) Retry() bool { return e.Status == http.StatusTooManyRequests || 
 func (r resend) Send(ctx context.Context, m Message) error {
 	if strings.TrimSpace(m.To) == "" {
 		return errors.New("mail: no recipient")
+	}
+	if Undeliverable(m.To) {
+		// Test students' addresses (example.com) can never be delivered: sending would only count as a bounce
+		// against our domain at Resend. The message goes to the log instead.
+		return logSender{}.Send(ctx, m)
 	}
 	body := map[string]any{"from": r.from, "to": []string{m.To}, "subject": m.Subject}
 	if m.HTML != "" {

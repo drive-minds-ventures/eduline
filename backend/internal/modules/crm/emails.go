@@ -208,7 +208,7 @@ func emailStage(et int, stageID string) bool {
 
 // emailsTakenOver: this move is one where our app sends the stage's e-mails, not the robot. madeContract: the move
 // made the contract here (CRM_CONTRACTS); the 4.1 C7 e-mail links to it, so without it the robot keeps the e-mail.
-func (m *Module) emailsTakenOver(et int, it item, stageID string, madeContract bool) bool {
+func (m *Module) emailsTakenOver(ctx context.Context, et int, it item, stageID string, madeContract bool) bool {
 	if emailByApp[et] == "" || stageID == "" || str(it["stageId"]) == stageID || !emailStage(et, stageID) {
 		return false
 	}
@@ -219,7 +219,7 @@ func (m *Module) emailsTakenOver(et int, it item, stageID string, madeContract b
 	case "all":
 		return true
 	case "test":
-		return isTestTitle(it["title"])
+		return m.isTestStudent(ctx, it)
 	}
 	return false
 }

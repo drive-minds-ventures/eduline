@@ -21,9 +21,15 @@ type itemOut struct {
 // wonDeal makes a [ТЕСТ] deal in the pipeline with two schools chosen and returns its id.
 func (e env) wonDeal(t *testing.T, admin string, cat int) int64 {
 	t.Helper()
+	return e.wonDealFor(t, admin, cat, "won.items@example.com")
+}
+
+// wonDealFor: a test deal ready for WON whose contact has this e-mail.
+func (e env) wonDealFor(t *testing.T, admin string, cat int, email string) int64 {
+	t.Helper()
 	made := decode[struct {
 		ID int64 `json:"id"`
-	}](t, e.do(t, "POST", "/admin/v1/crm/test/records", admin, map[string]any{"categoryId": cat, "email": "won.items@example.com", "phone": "99112233"}), 200)
+	}](t, e.do(t, "POST", "/admin/v1/crm/test/records", admin, map[string]any{"categoryId": cat, "email": email, "phone": "99112233"}), 200)
 	// The test database is shared: TestTestStudents expects no one else's test records.
 	t.Cleanup(func() { e.Exec(t, `delete from app.crm_test_records where item_id = $1`, made.ID) })
 	stage := fmt.Sprintf("C%d:WON", cat)

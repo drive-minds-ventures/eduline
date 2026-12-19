@@ -41,7 +41,7 @@ func contractStage(et int, it item, stageID string) bool {
 }
 
 // makesContract: this move is one where the dashboard makes the contract, not the robot.
-func (m *Module) makesContract(et int, it item, stageID string) bool {
+func (m *Module) makesContract(ctx context.Context, et int, it item, stageID string) bool {
 	if !contractStage(et, it, stageID) || str(it["stageId"]) == stageID {
 		return false
 	}
@@ -49,7 +49,7 @@ func (m *Module) makesContract(et int, it item, stageID string) bool {
 	case "all":
 		return true
 	case "test":
-		return isTestTitle(it["title"])
+		return m.isTestStudent(ctx, it)
 	}
 	return false
 }

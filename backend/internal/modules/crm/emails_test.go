@@ -111,7 +111,25 @@ func TestDealEmailsSentHere(t *testing.T) {
 	}
 }
 
-// Off, or a student who isn't [ТЕСТ] with CRM_EMAILS=test: the robot keeps its e-mail.
+// CRM_EMAILS=test picks students by an @example.com contact e-mail: a [ТЕСТ] deal with a real address keeps the robot's
+// e-mail.
+func TestDealEmailsTestNeedsExampleAddress(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMEmails = "test" })}
+	box := &mailBox{}
+	e.Deps.Mail = box
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	mn := e.wonDealFor(t, admin, 7, "real.student@eduline.mn")
+	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", mn), admin, map[string]any{"stageId": "C7:WON"}), 200)
+	e.runJobs(t)
+	if n := len(box.to("real.student@eduline.mn")); n != 0 {
+		t.Fatalf("sent %d to a student who isn't a test student", n)
+	}
+	if c := e.card(t, admin, 2, mn); c.Values["UF_CRM_EMAIL_BY_APP"] != nil && c.Values["UF_CRM_EMAIL_BY_APP"] != "" {
+		t.Fatalf("flag set: %v", c.Values["UF_CRM_EMAIL_BY_APP"])
+	}
+}
+
+// Off: the robot keeps its e-mail.
 func TestDealEmailsOff(t *testing.T) {
 	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo())}
 	box := &mailBox{}

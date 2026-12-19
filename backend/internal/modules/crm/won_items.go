@@ -51,7 +51,7 @@ func wonItemsStage(et int, stageID string) bool {
 }
 
 // makesWonItems: this move is one where we make the school items, not the robot.
-func (m *Module) makesWonItems(et int, it item, stageID string) bool {
+func (m *Module) makesWonItems(ctx context.Context, et int, it item, stageID string) bool {
 	if !wonItemsStage(et, stageID) || str(it["stageId"]) == stageID {
 		return false
 	}
@@ -59,7 +59,7 @@ func (m *Module) makesWonItems(et int, it item, stageID string) bool {
 	case "all":
 		return true
 	case "test":
-		return isTestTitle(it["title"])
+		return m.isTestStudent(ctx, it)
 	}
 	return false
 }
