@@ -203,9 +203,14 @@ function HoursForm({ week, onClose }: { week: string; onClose: () => void }) {
   const [days, setDays] = useState<{ date: string; on: boolean; from: string; to: string }[] | null>(null);
   const rows = days ?? current.data?.days.map((d) => ({ date: d.date, on: d.endMin > 0, from: hhmm(d.endMin ? d.startMin : 540), to: hhmm(d.endMin || 1020) }));
   const isDefault = (d: NonNullable<typeof rows>[number]) => isWeekend(d.date) ? !d.on : d.on && d.from === '09:00' && d.to === '17:00';
+  const [place, setPlace] = useState<string | null>(null);
+  const location = place ?? current.data?.meetingLocation ?? '';
   const valid = !!rows && rows.every((d) => !d.on || toMin(d.to) > toMin(d.from));
   const save = useMutation({
-    mutationFn: () => api.put(HOURS, { days: rows!.map((d): StaffDay => d.on ? { date: d.date, startMin: toMin(d.from), endMin: toMin(d.to) } : { date: d.date, startMin: 0, endMin: 0 }) }),
+    mutationFn: () => api.put(HOURS, {
+      days: rows!.map((d): StaffDay => d.on ? { date: d.date, startMin: toMin(d.from), endMin: toMin(d.to) } : { date: d.date, startMin: 0, endMin: 0 }),
+      meetingLocation: location,
+    }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['calendar-hours'] }); onClose(); },
   });
   const set = (i: number, p: Partial<NonNullable<typeof rows>[number]>) => setDays(rows!.map((d, j) => (j === i ? { ...d, ...p } : d)));
@@ -233,6 +238,7 @@ function HoursForm({ week, onClose }: { week: string; onClose: () => void }) {
           );
         })}
         <p className="muted">{c.hoursDefault}</p>
+        <label className="form-row"><span className="form-label">{c.meetingLocation}</span><input value={location} maxLength={200} placeholder={c.meetingLocationHint} onChange={(e) => setPlace(e.target.value)} /></label>
         {!!save.error && <ErrorBox error={save.error} />}
       </div>
     </Modal>

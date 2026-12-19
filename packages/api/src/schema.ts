@@ -4380,6 +4380,8 @@ export interface paths {
                 content: {
                     "application/json": {
                         days: components["schemas"]["StaffDay"][];
+                        /** @description When sent: new bookings and my upcoming meetings without a place take it */
+                        meetingLocation?: string;
                     };
                 };
             };
@@ -4391,7 +4393,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description bad date or window */
+                /** @description bad date, window or meetingLocation */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -13008,6 +13010,8 @@ export interface components {
             /** @example Asia/Ulaanbaatar */
             timeZone: string;
             days: components["schemas"]["StaffDay"][];
+            /** @description Where I meet students (an office or a fixed meeting link); every booking takes it */
+            meetingLocation: string;
         };
         Notification: {
             /** Format: int64 */

@@ -68,10 +68,11 @@ components:
         changed: { type: boolean, description: 'Read only: the consultant changed this date from the default' }
     StaffHours:
       type: object
-      required: [timeZone, days]
+      required: [timeZone, days, meetingLocation]
       properties:
         timeZone: { type: string, example: Asia/Ulaanbaatar }
         days: { type: array, items: { $ref: '#/components/schemas/StaffDay' } }
+        meetingLocation: { type: string, description: 'Where I meet students (an office or a fixed meeting link); every booking takes it' }
     Notification:
       type: object
       required: [id, source, title, body, data, read, createdAt]
@@ -2796,10 +2797,12 @@ paths:
             schema:
               type: object
               required: [days]
-              properties: { days: { type: array, minItems: 1, maxItems: 42, items: { $ref: '#/components/schemas/StaffDay' } } }
+              properties:
+                days: { type: array, minItems: 1, maxItems: 42, items: { $ref: '#/components/schemas/StaffDay' } }
+                meetingLocation: { type: string, maxLength: 200, description: 'When sent: new bookings and my upcoming meetings without a place take it' }
       responses:
         '204': { description: Saved }
-        '400': { description: "bad date or window" }
+        '400': { description: "bad date, window or meetingLocation" }
   /admin/v1/staff:
     get:
       summary: Everyone on the staff list, active first (admin)

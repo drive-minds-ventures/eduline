@@ -306,8 +306,8 @@ func (m *Module) book(w http.ResponseWriter, r *http.Request) error {
 	}
 	var x meeting
 	err = tx.QueryRow(ctx, `
-		insert into app.calendar_events (staff_id, kind, note, starts_at, ends_at, student_id, created_by)
-		values ($1, 'meeting', $2, $3, $4, $5, $5) returning id::text, starts_at, ends_at, location, note`,
+		insert into app.calendar_events (staff_id, kind, note, starts_at, ends_at, student_id, created_by, location)
+		values ($1, 'meeting', $2, $3, $4, $5, $5, (select meeting_location from app.staff_members where account_id = $1)) returning id::text, starts_at, ends_at, location, note`,
 		c.ID, in.Note, in.StartsAt, in.StartsAt.Add(slotLen), me).Scan(&x.ID, &x.StartsAt, &x.EndsAt, &x.Location, &x.Note)
 	if isPGCode(err, "23P01") {
 		return httpx.NewError(http.StatusConflict, "slot_taken", "that time is not free")
@@ -557,8 +557,9 @@ func (m *Module) tellStudent(ctx context.Context, tx pgx.Tx, staff, action strin
 const maxHoursDays = 42 // what one request may read or change: a month view and a little
 
 type hoursOut struct {
-	TimeZone string `json:"timeZone"`
-	Days     []day  `json:"days"`
+	TimeZone        string `json:"timeZone"`
+	Days            []day  `json:"days"`
+	MeetingLocation string `json:"meetingLocation"`
 }
 
 // getHours is my hours for ?from=YYYY-MM-DD and the ?days after it (default 7).
@@ -573,20 +574,33 @@ func (m *Module) getHours(w http.ResponseWriter, r *http.Request) error {
 			return httpx.BadRequest("days must be 1-42")
 		}
 	}
-	days, err := m.readDays(r.Context(), auth.MustFrom(r.Context()).AccountID, from, n)
+	me := auth.MustFrom(r.Context()).AccountID
+	days, err := m.readDays(r.Context(), me, from, n)
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, hoursOut{TimeZone: zone.String(), Days: days})
+	out := hoursOut{TimeZone: zone.String(), Days: days}
+	if err := m.d.DB.QueryRow(r.Context(), `select meeting_location from app.staff_members where account_id = $1`, me).Scan(&out.MeetingLocation); err != nil && !db.IsNoRows(err) {
+		return err
+	}
+	return httpx.OK(w, out)
 }
 
 // putHours changes my hours on the dates given, and only those: a date set back to defaultDay loses its row.
+// meetingLocation, when sent, is where I meet: new bookings take it, and so do my upcoming meetings that have none.
 func (m *Module) putHours(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Days []day `json:"days"`
+		Days            []day   `json:"days"`
+		MeetingLocation *string `json:"meetingLocation"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
+	}
+	if in.MeetingLocation != nil {
+		*in.MeetingLocation = strings.TrimSpace(*in.MeetingLocation)
+		if utf8.RuneCountInString(*in.MeetingLocation) > 200 {
+			return httpx.BadRequest("meetingLocation is at most 200 characters")
+		}
 	}
 	if len(in.Days) == 0 || len(in.Days) > maxHoursDays {
 		return httpx.BadRequest("days needs 1-42 dates")
@@ -617,6 +631,17 @@ func (m *Module) putHours(w http.ResponseWriter, r *http.Request) error {
 				me, d.Date, d.StartMin, d.EndMin)
 		}
 		if err != nil {
+			return err
+		}
+	}
+	if in.MeetingLocation != nil {
+		if _, err := tx.Exec(ctx, `update app.staff_members set meeting_location = $2 where account_id = $1`, me, *in.MeetingLocation); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+			update app.calendar_events set location = $2
+			where staff_id = $1 and kind = 'meeting' and status = 'active' and location = '' and starts_at > now()`,
+			me, *in.MeetingLocation); err != nil {
 			return err
 		}
 	}
