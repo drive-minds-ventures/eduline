@@ -94,6 +94,24 @@ func TestContractMadeHere(t *testing.T) {
 		if got := fmt.Sprint(c.Values["OPPORTUNITY"]); got != "385000" {
 			t.Fatalf("fee: %s, want 385000 (770000 at 50%%)", got)
 		}
+		var rows struct {
+			ProductRows []map[string]any `json:"productRows"`
+		}
+		if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.productrow.list", map[string]any{"filter": map[string]any{"=ownerType": "D", "=ownerId": deal}}, &rows); err != nil || len(rows.ProductRows) != 1 {
+			t.Fatalf("rows %v %v", rows, err)
+		}
+		// As the robots' rows: the price the student pays, the list price and the discount as a rate and a sum.
+		if r := rows.ProductRows[0]; fmt.Sprint(r["price"], r["priceNetto"], r["discountRate"], r["discountSum"]) != "385000 770000 50 385000" {
+			t.Fatalf("row %v", r)
+		}
+	})
+	t.Run("Mongolia free", func(t *testing.T) {
+		// "1 сургууль - 0₮": 100% off, which Bitrix24 only takes with the discount sum.
+		deal := e.contractDeal(t, admin, 7, "C7:PREPAYMENT_INVOICE", map[string]any{"UF_CRM_1789377157591": "1837"})
+		c := e.checkContract(t, admin, deal, "C7:PREPAYMENT_INVOICE")
+		if got := fmt.Sprint(c.Values["OPPORTUNITY"]); got != "0" {
+			t.Fatalf("fee: %s, want 0", got)
+		}
 	})
 }
 

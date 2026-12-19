@@ -202,11 +202,15 @@ func (m *Module) contractSchools(ctx context.Context, p *Portal, deal item) stri
 }
 
 // putContractFee replaces the deal's product rows with the fee's (robots: "Хуучин бүтээгдэхүүний мөрийг устгах",
-// then one "Add product row" each). Bitrix24 works out the deal's amount from them.
+// then one "Add product row" each). Bitrix24 works out the deal's amount from them. A row's price is what the student
+// pays, after the discount, with the list price as priceNetto and the discount as both a rate and a sum, as the
+// robots' rows have them (e.g. 385000 / 770000 / 50% / 385000). Bitrix24 refuses a 100% discount without the sum.
 func (m *Module) putContractFee(ctx context.Context, token string, dealID int64, fee contractFee) error {
 	rows := make([]map[string]any, len(fee.Rows))
 	for i, r := range fee.Rows {
-		rows[i] = map[string]any{"productId": r.ProductID, "price": r.Price, "quantity": 1, "discountTypeId": 2, "discountRate": r.Discount}
+		pays := r.amount()
+		rows[i] = map[string]any{"productId": r.ProductID, "price": pays, "priceExclusive": pays, "priceNetto": r.Price,
+			"quantity": 1, "discountTypeId": 2, "discountRate": r.Discount, "discountSum": math.Round((r.Price-pays)*100) / 100}
 	}
 	return m.copy.CallAs(ctx, token, "crm.item.productrow.set", map[string]any{"ownerType": "D", "ownerId": dealID, "productRows": rows}, nil)
 }
