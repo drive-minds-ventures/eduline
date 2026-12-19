@@ -150,7 +150,10 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		return nil, errWritesOff
 	}
 	a, persona := actualFrom(ctx), personaFrom(ctx)
-	first := o.saveFirst && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
+	// A move that makes school items (CRM_WON_ITEMS) goes to Bitrix24 at once: the items and flags must be there
+	// before its robots run.
+	wonMove := m.d.Config.CRMWonItems != "" && wonItemsStage(et, stageID)
+	first := o.saveFirst && !wonMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
 	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return nil, err
@@ -258,11 +261,28 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			return &writeResult{Item: merged(it, fields), Changes: changes, Via: via}, nil
 		}
 	}
+	if wonMove && m.makesWonItems(et, it, stageID) {
+		flags, err := m.makeWonItems(ctx, portal, merged(it, fields), stageID, token)
+		if err != nil {
+			// The deal stays where it was. The flags of the items already made still go to Bitrix24, so moving it
+			// again (or the robot) doesn't make them twice.
+			m.sendWonFlags(ctx, token, et, id, flags)
+			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "school items: " + err.Error()})
+			return nil, bitrixErr(err)
+		}
+		for k, v := range flags {
+			fields[k] = v
+		}
+	}
 	var out struct {
 		Item item `json:"item"`
 	}
 	err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, &out)
 	if err != nil {
+		if wonMove {
+			// The items are made: their flags must reach the deal even though the move didn't.
+			m.sendWonFlags(ctx, token, et, id, fields)
+		}
 		m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error(), Reason: strings.TrimSpace(o.reason)})
 		return nil, bitrixErr(err)
 	}

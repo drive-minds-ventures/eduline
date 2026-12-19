@@ -54,6 +54,7 @@ services:
       BITRIX_RATE_PER_SEC: ${BITRIX_RATE_PER_SEC:-2}
       CRM_MIRROR: ${CRM_MIRROR:-}
       CRM_SAVE_FIRST: ${CRM_SAVE_FIRST:-}
+      CRM_WON_ITEMS: ${CRM_WON_ITEMS:-}
       # Object storage (S3-compatible). S3_ENDPOINT is host[:port], no https://.
       S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT in .env (host[:port] of the object storage)}
       S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
