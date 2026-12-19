@@ -324,6 +324,31 @@ There is one item per school, programme and intake. It is the source of every de
 - **1062** (class): class code, type, level, days, time, branch, teacher, start date, monthly fee, seats. Read-only catalogue. Only list classes with `ufCrm17_1791223185` (Сайт дээр харуулах) = Тийм.
 - **1068** (alumni): branch, university, major, visa date, intake. Show to the student themselves only.
 
+### Key dates (student app, 19 Dec 2026)
+
+Every date field the dashboard's Хуваарь shows staff (`apps/admin/shared/dates.ts`) is **Show**: the student sees their
+own on the home screen through `GET /v1/key-dates`, only while the record is at the stages the date belongs to.
+
+| Entity | Field | Label | App use |
+|---|---|---|---|
+| 1042 | `UF_CRM_9_1789392201838` | Материал бүрдүүлэлтийн хугацаа | Show |
+| 1042 | `UF_CRM_9_1789392220019` | Онлайн бүртгэлийн хугацаа | Show |
+| 1042 | `UF_CRM_9_1788164093316` | Ярилцлагын шатны хуваарь | Show |
+| 1042 | `UF_CRM_9_1789392244584` | Ярилцлага авах өдөр | Show |
+| 1042 | `UF_CRM_9_1789396642927` | Сургалтын төлбөр төлөх хугацаа | Show |
+| 1042 | `UF_CRM_9_1789396658065`, `UF_CRM_9_DORM_DEADLINE` | Дотуур байрны төлбөр төлөх хугацаа | Show |
+| 1042 | `UF_CRM_9_1789396770522`, `UF_CRM_9_LEVEL_TEST_AT` | LEVEL TEST / Түвшин тогтоох шалгалтын өдөр | Show |
+| 1042 | `UF_CRM_9_1789396677148` | Тосох үйлчилгээнд хамрагдах эсэхийг шийдэх хугацаа | Show |
+| 1042 | `UF_CRM_9_1788082672` | Нислэгийн өдөр цаг | Show |
+| 1042 | `UF_CRM_9_1789396743932` | Хилээр нэвтрэх өдөр | Show |
+| 1042 | `UF_CRM_9_1789396708088` | Дотуур байранд орох өдөр | Show |
+| 1042 | `UF_CRM_9_1789396756712` | Хичээл эхлэх өдөр | Show |
+| 1046 | `UF_CRM_11_1786948853` | Шуудан сургууль дээр очсон байх хугацаа | Show |
+| 1046 | `UF_CRM_11_INTERVIEW_AT` | Ярилцлагын огноо, цаг | Show |
+| Deal | `UF_CRM_1791265298` | Хичээл эхлэх өдөр | Show |
+| 1038 | `UF_CRM_7_1788609383` | Хичээл эхлэх хугацаа | Show |
+| 1062 | `UF_CRM_17_1791222477` | Анги: хичээл эхлэх өдөр | Show |
+
 ## School lists
 
 School, intake and programme fields store a list element ID. Load each list once with `lists.element.get` (`IBLOCK_TYPE_ID=lists`), cache it, and show the `NAME`. Each school slot has its own copy of the school list with different IDs. To compare schools across slots, compare names (or the 1056 UNIVERSITY ID), never IDs.

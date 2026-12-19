@@ -925,6 +925,218 @@
     "mnDropped": "DT1050_33:FAIL",
     "mnDone": "DT1050_33:SUCCESS"
   },
+  "dates": [
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789392201838",
+      "kind": "documents",
+      "deadline": true,
+      "openAt": [
+        "DT1042_19:NEW",
+        "DT1042_19:UC_RSS1BZ"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789392220019",
+      "kind": "documents",
+      "deadline": true,
+      "openAt": [
+        "DT1042_19:NEW",
+        "DT1042_19:UC_RSS1BZ",
+        "DT1042_19:PREPARATION"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1788164093316",
+      "kind": "interview",
+      "openAt": [
+        "DT1042_19:NEW",
+        "DT1042_19:UC_RSS1BZ",
+        "DT1042_19:PREPARATION",
+        "DT1042_19:CLIENT"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789392244584",
+      "kind": "interview",
+      "openAt": [
+        "DT1042_19:NEW",
+        "DT1042_19:UC_RSS1BZ",
+        "DT1042_19:PREPARATION",
+        "DT1042_19:CLIENT"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789396642927",
+      "kind": "payment",
+      "deadline": true,
+      "openAt": [
+        "DT1042_19:NEW",
+        "DT1042_19:UC_RSS1BZ",
+        "DT1042_19:PREPARATION",
+        "DT1042_19:CLIENT",
+        "DT1042_19:UC_T9JOE9",
+        "DT1042_19:UC_4C7R12",
+        "DT1042_19:UC_SA20MK"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789396658065",
+      "kind": "payment",
+      "deadline": true,
+      "openAt": [
+        "DT1042_19:NEW",
+        "DT1042_19:UC_RSS1BZ",
+        "DT1042_19:PREPARATION",
+        "DT1042_19:CLIENT",
+        "DT1042_19:UC_T9JOE9",
+        "DT1042_19:UC_4C7R12",
+        "DT1042_19:UC_SA20MK",
+        "DT1042_19:UC_JJ0W19",
+        "DT1042_19:UC_IVPHZN",
+        "DT1042_19:UC_0CK6X6",
+        "DT1042_19:UC_0NQF10",
+        "DT1042_19:UC_C8L9ZE"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_DORM_DEADLINE",
+      "kind": "payment",
+      "deadline": true,
+      "openAt": [
+        "DT1042_19:NEW",
+        "DT1042_19:UC_RSS1BZ",
+        "DT1042_19:PREPARATION",
+        "DT1042_19:CLIENT",
+        "DT1042_19:UC_T9JOE9",
+        "DT1042_19:UC_4C7R12",
+        "DT1042_19:UC_SA20MK",
+        "DT1042_19:UC_JJ0W19",
+        "DT1042_19:UC_IVPHZN",
+        "DT1042_19:UC_0CK6X6",
+        "DT1042_19:UC_0NQF10",
+        "DT1042_19:UC_C8L9ZE"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789396770522",
+      "kind": "class",
+      "openAt": [
+        "DT1042_19:*",
+        "DT1042_21:*",
+        "DT1042_41:*"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_LEVEL_TEST_AT",
+      "kind": "class",
+      "openAt": [
+        "DT1042_19:*",
+        "DT1042_21:*",
+        "DT1042_41:*"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789396677148",
+      "kind": "travel",
+      "deadline": true,
+      "openAt": [
+        "DT1042_19:*",
+        "DT1042_21:*",
+        "DT1042_41:*"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1788082672",
+      "kind": "travel",
+      "openAt": [
+        "DT1042_19:*",
+        "DT1042_21:*",
+        "DT1042_41:*"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789396743932",
+      "kind": "travel",
+      "openAt": [
+        "DT1042_19:*",
+        "DT1042_21:*",
+        "DT1042_41:*"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789396708088",
+      "kind": "travel",
+      "openAt": [
+        "DT1042_19:*",
+        "DT1042_21:*",
+        "DT1042_41:*"
+      ]
+    },
+    {
+      "et": 1042,
+      "code": "UF_CRM_9_1789396756712",
+      "kind": "class",
+      "openAt": [
+        "DT1042_19:*",
+        "DT1042_21:*",
+        "DT1042_41:*"
+      ]
+    },
+    {
+      "et": 1046,
+      "code": "UF_CRM_11_1786948853",
+      "kind": "documents",
+      "deadline": true,
+      "openAt": [
+        "DT1046_25:NEW",
+        "DT1046_25:UC_DGBEVJ",
+        "DT1046_25:PREPARATION",
+        "DT1046_25:UC_67QD00",
+        "DT1046_25:UC_D3WEKG"
+      ]
+    },
+    {
+      "et": 1046,
+      "code": "UF_CRM_11_INTERVIEW_AT",
+      "kind": "interview",
+      "openAt": [
+        "DT1046_25:NEW",
+        "DT1046_25:UC_DGBEVJ",
+        "DT1046_25:PREPARATION",
+        "DT1046_25:UC_67QD00",
+        "DT1046_25:UC_D3WEKG",
+        "DT1046_25:CLIENT"
+      ]
+    },
+    {
+      "et": 2,
+      "code": "UF_CRM_1791265298",
+      "kind": "class"
+    },
+    {
+      "et": 1038,
+      "code": "UF_CRM_7_1788609383",
+      "kind": "class"
+    },
+    {
+      "et": 1062,
+      "code": "UF_CRM_17_1791222477",
+      "kind": "class"
+    }
+  ],
   "admissions": [
     {
       "key": "lastNameLatin",

@@ -1310,6 +1310,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/key-dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The student's key dates from Bitrix24 (interviews, payment and document deadlines, flights, class starts)
+         * @description Upcoming dates on the student's deal and their smart-process items, soonest first, plus deadlines up to 14 days late. A date shows only while its record is at the stages it belongs to, and never from a record in a failure stage. Empty when the student isn't linked to Bitrix24.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Dates */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            dates: components["schemas"]["KeyDate"][];
+                        };
+                    };
+                };
+                /** @description not a student */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bitrix24 unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/school-choices": {
         parameters: {
             query?: never;
@@ -13003,6 +13058,26 @@ export interface components {
             endMin: number;
             /** @description Read only: the consultant changed this date from the default */
             changed?: boolean;
+        };
+        KeyDate: {
+            /** @enum {string} */
+            kind: "interview" | "payment" | "documents" | "travel" | "class" | "expiry";
+            /** @description The Bitrix24 field name, in Mongolian */
+            label: string;
+            /**
+             * Format: date
+             * @description As written in Bitrix24 (Mongolian time)
+             */
+            date: string;
+            /**
+             * @description HH:MM when the field has a time of day
+             * @example 10:30
+             */
+            time: string | null;
+            /** @description Days from today in Mongolia; negative = late */
+            days: number;
+            /** @description Something to do by this date (pay, send), not an appointment */
+            deadline: boolean;
         };
         StaffHours: {
             /** @example Asia/Ulaanbaatar */

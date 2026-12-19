@@ -2,6 +2,7 @@ import { ApplicationStatusCard } from '@/features/application/ApplicationStatusC
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, LanguageSections } from '@/features/home/sections';
 import { HomeHeader, HomeHero } from '@/features/home/HomeHero';
+import { KeyDatesCard } from '@/features/keyDates/KeyDatesCard';
 import { MeetingCard } from '@/features/meetings/MeetingCard';
 import { useSession } from '@/state/session';
 import { Screen } from '@/ui';
@@ -19,6 +20,7 @@ export default function HomeScreen() {
       <HomeHeader user={user} />
       <HomeHero user={user} />
       <ApplicationStatusCard user={user} />
+      <KeyDatesCard user={user} />
       <MeetingCard user={user} />
       <JourneyCard user={user} />
       <HomeQuickActions user={user} />

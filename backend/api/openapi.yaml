@@ -66,6 +66,16 @@ components:
         startMin: { type: integer, minimum: 0, maximum: 1440, description: Minutes after midnight }
         endMin: { type: integer, minimum: 0, maximum: 1440 }
         changed: { type: boolean, description: 'Read only: the consultant changed this date from the default' }
+    KeyDate:
+      type: object
+      required: [kind, label, date, time, days, deadline]
+      properties:
+        kind: { type: string, enum: [interview, payment, documents, travel, class, expiry] }
+        label: { type: string, description: 'The Bitrix24 field name, in Mongolian' }
+        date: { type: string, format: date, description: As written in Bitrix24 (Mongolian time) }
+        time: { type: [string, 'null'], example: '10:30', description: HH:MM when the field has a time of day }
+        days: { type: integer, description: 'Days from today in Mongolia; negative = late' }
+        deadline: { type: boolean, description: 'Something to do by this date (pay, send), not an appointment' }
     StaffHours:
       type: object
       required: [timeZone, days]
@@ -2027,6 +2037,20 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDocuments' } } }
         '400': { description: "neither page nor name and degree, or a bad degree" }
         '404': { description: "not_found: no such page; no_list: no list for this university and programme yet" }
+  /v1/key-dates:
+    get:
+      summary: The student's key dates from Bitrix24 (interviews, payment and document deadlines, flights, class starts)
+      description: >-
+        Upcoming dates on the student's deal and their smart-process items, soonest first, plus deadlines up to 14
+        days late. A date shows only while its record is at the stages it belongs to, and never from a record in a
+        failure stage. Empty when the student isn't linked to Bitrix24.
+      tags: [journey]
+      responses:
+        '200':
+          description: Dates
+          content: { application/json: { schema: { type: object, required: [dates], properties: { dates: { type: array, items: { $ref: '#/components/schemas/KeyDate' } } } } } }
+        '403': { description: not a student }
+        '502': { description: Bitrix24 unavailable }
   /v1/school-choices:
     get:
       summary: The universities the student chose, in their order of preference, with the consultant's decision on each

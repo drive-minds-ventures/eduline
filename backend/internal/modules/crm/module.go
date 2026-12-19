@@ -76,6 +76,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
 		r.Get("/school-choices", httpx.H(m.studentSchoolChoices))
 		r.Put("/school-choices", httpx.H(m.putStudentSchoolChoices))
+		r.Get("/key-dates", httpx.H(m.studentKeyDates))
 	})
 }
 
