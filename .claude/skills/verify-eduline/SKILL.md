@@ -66,7 +66,8 @@ Signing is once per account: after the contract recipe, `test.minor@` stays sign
 **Student app in Chrome** (Claude in Chrome tools): open `http://localhost:8083/login`. The first visit to each route
 can show a blank page or `Bundling... <route file>` for up to about 15 s: wait, then read the page. Sign in with the test-profile picker: pick the
 tab named `<N>-р алхам` in the tablist `Аяллын алхам`, then the button
-`<profile label>, <N>-р алхам: тест профайлаар нэвтрэх` (labels: `Сургалтын төв`, `Хэлний бэлтгэл`,
+`<profile label>, <N>-р алхам: тест профайлаар нэвтрэх` (the tab `Гэрээний дараа` is the accounts past the contract,
+`test.<slug>.6@example.com`: fixed school applications from `GET /v1/applications`, no Bitrix24) (labels: `Сургалтын төв`, `Хэлний бэлтгэл`,
 `Үндсэн анги · Монголоос`, `Үндсэн анги · Солонгосоос`). Or fill `Имэйл` and `Нууц үг` and press `Нэвтрэх`.
 Find elements by their accessible names (`find`, `read_page`). `document.body.innerText` via `javascript_tool` is a
 quick way to read a screen's text. After signing in you can navigate straight to a route, such as `/documents`.

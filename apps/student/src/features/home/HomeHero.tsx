@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
-import { Bell, Package } from 'lucide-react-native';
+import { Bell, GraduationCap, Package } from 'lucide-react-native';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 
 import type { User } from '@/data/types';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { getHomeCopy, greeting } from '@/features/group';
+import type { ApplicationTrack } from '@/features/applications/applications';
 import { currentStep, openStep } from '@/features/journey';
 import { useNotifications } from '@/features/notifications/notifications';
 import { mascots, palette, radius } from '@/theme';
@@ -40,9 +41,12 @@ export function HomeHeader({ user }: { user: User }) {
 }
 
 /** Navy hero: group tag, greeting, mascot and the "next step" card. */
-export function HomeHero({ user }: { user: User }) {
+export function HomeHero({ user, tracks = [] }: { user: User; tracks?: ApplicationTrack[] }) {
   const copy = getHomeCopy(user);
   const next = currentStep(user);
+  // After the contract: the current milestone of the first track (Journey shows them all).
+  const after = tracks[0];
+  const milestone = after && !after.finished ? after.milestones[Math.max(after.current, 0)] : null;
   return (
     <View style={styles.hero}>
       <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" accessibilityIgnoresInvertColors />
@@ -55,7 +59,17 @@ export function HomeHero({ user }: { user: User }) {
           {copy.heroSubtitle}
         </Text>
       </View>
-      {user.journeyStep === 2 ? (
+      {after ? (
+        milestone && (
+          <NextStepCard
+            step={Math.max(after.current, 0) + 1}
+            total={after.milestones.length}
+            title={milestone.title}
+            icon={GraduationCap}
+            onPress={() => router.navigate('/journey')}
+          />
+        )
+      ) : user.journeyStep === 2 ? (
         <NextStepCard step={2} title={copy.nextStepTitle} icon={copy.nextStepIcon} onPress={() => router.navigate('/choose')} />
       ) : (
         <NextStepCard step={next.n} title={next.title} icon={next.icon} onPress={() => openStep(user, next.n)} />

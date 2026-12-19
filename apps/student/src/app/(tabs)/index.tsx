@@ -1,4 +1,5 @@
 import { useApplicationStatusOnFocus } from '@/features/application/status';
+import { YourTurnCard, useApplications } from '@/features/applications/applications';
 import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, LanguageSections } from '@/features/home/sections';
 import { HomeHeader, HomeHero } from '@/features/home/HomeHero';
 import { KeyDatesCard } from '@/features/keyDates/KeyDatesCard';
@@ -10,14 +11,19 @@ import { Screen } from '@/ui';
 export default function HomeScreen() {
   const user = useSession((s) => s.user);
   const { refresh, refreshing } = useApplicationStatusOnFocus(user);
+  const after = useApplications(user);
   if (!user) return null;
 
   const GroupSections = { academy: AcademySections, language: LanguageSections, higher: HigherSections }[user.group];
 
   return (
-    <Screen inTabs onRefresh={refresh} refreshing={refreshing}>
+    <Screen
+      inTabs
+      onRefresh={refresh ? () => (refresh(), after.reload()) : undefined}
+      refreshing={refreshing || after.refreshing}>
       <HomeHeader user={user} />
-      <HomeHero user={user} />
+      <HomeHero user={user} tracks={after.tracks} />
+      <YourTurnCard tracks={after.tracks} />
       <KeyDatesCard user={user} />
       <MeetingCard user={user} />
       <JourneyCard user={user} />

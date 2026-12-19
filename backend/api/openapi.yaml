@@ -66,6 +66,33 @@ components:
         startMin: { type: integer, minimum: 0, maximum: 1440, description: Minutes after midnight }
         endMin: { type: integer, minimum: 0, maximum: 1440 }
         changed: { type: boolean, description: 'Read only: the consultant changed this date from the default' }
+    ApplicationTrack:
+      type: object
+      required: [process, title, milestones, current, finished, applications]
+      properties:
+        process: { type: integer, description: 'The smart process (1038, 1042, 1046, 1050)' }
+        title: { type: string, example: Их сургууль }
+        milestones:
+          type: array
+          items: { type: object, required: [key, title], properties: { key: { type: string, example: visa }, title: { type: string, example: Виз } } }
+        current: { type: integer, description: The furthest milestone an application still on its way has reached (index into milestones) }
+        finished: { type: boolean, description: The last milestone is done }
+        applications: { type: array, items: { $ref: '#/components/schemas/Application' }, description: 'One per university (Сургалт: one); still on its way first' }
+    Application:
+      type: object
+      required: [key, school, milestone, step, stepIndex, stepTotal, waitingOn, action, outcome, items, movedAt]
+      properties:
+        key: { type: string, example: '1050:123', description: 'entityTypeId:id of the item shown' }
+        school: { type: [string, 'null'], example: Ёнсэй }
+        milestone: { type: integer }
+        step: { type: string, example: Сургуулийн хариу хүлээж байна }
+        stepIndex: { type: integer, description: 'Position among the milestone''s steps; -1 once the milestone ended' }
+        stepTotal: { type: integer }
+        waitingOn: { type: [string, 'null'], enum: [you, us, them, null], description: 'you = the student has something to do' }
+        action: { type: [string, 'null'], enum: [documents, pay, null] }
+        outcome: { type: [string, 'null'], enum: [accepted, chosen, done, not_chosen, rejected, stopped, null] }
+        items: { type: array, items: { type: string }, description: 'entityTypeId:id of every item of this university: the document box group ids' }
+        movedAt: { type: [string, 'null'] }
     KeyDate:
       type: object
       required: [kind, label, date, time, days, deadline]
@@ -2075,6 +2102,20 @@ paths:
         '200':
           description: Dates
           content: { application/json: { schema: { type: object, required: [dates], properties: { dates: { type: array, items: { $ref: '#/components/schemas/KeyDate' } } } } } }
+        '403': { description: not a student }
+        '502': { description: Bitrix24 unavailable }
+  /v1/applications:
+    get:
+      summary: The student's journey after the contract (smart-process items on their contact)
+      description: >-
+        One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль, Сургалт): its milestones (one per
+        pipeline) and, per university, where the application stands in plain words. Staff stage names never come
+        out. linked is false (and tracks empty) when the student isn't linked to Bitrix24.
+      tags: [journey]
+      responses:
+        '200':
+          description: Tracks
+          content: { application/json: { schema: { type: object, required: [linked, tracks], properties: { linked: { type: boolean }, tracks: { type: array, items: { $ref: '#/components/schemas/ApplicationTrack' } } } } } }
         '403': { description: not a student }
         '502': { description: Bitrix24 unavailable }
   /v1/school-choices:
@@ -4869,13 +4910,6 @@ paths:
   /v1/journey:
     get:
       summary: "Not built yet: the 5 steps of the student's group and the current one, from stage_maps"
-      tags: [journey]
-      x-owner: Bel
-      responses:
-        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
-  /v1/applications:
-    get:
-      summary: "Not built yet: per-school applications (smart-process items under the deal)"
       tags: [journey]
       x-owner: Bel
       responses:
