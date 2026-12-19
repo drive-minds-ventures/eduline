@@ -6,6 +6,7 @@ import FullCalendar, { type DateSelectInfo, type DayHeaderInfo, type EventChange
 import breezyTheme from '@fullcalendar/react/themes/breezy';
 import dayGrid from '@fullcalendar/react/daygrid';
 import timeGrid from '@fullcalendar/react/timegrid';
+import list from '@fullcalendar/react/list';
 import interaction from '@fullcalendar/react/interaction';
 import '@fullcalendar/react/skeleton.css';
 import '@fullcalendar/react/themes/breezy/theme.css';
@@ -31,7 +32,7 @@ const EN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MN_DAYS = ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'];
 const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
 
-export default function CalendarGrid({ items, view, timeZone, readOnly }: { items: CalItem[]; view: 'month' | 'week' | 'days3'; timeZone: string; readOnly: boolean }) {
+export default function CalendarGrid({ items, view, timeZone, readOnly }: { items: CalItem[]; view: 'list' | 'month' | 'week' | 'days3'; timeZone: string; readOnly: boolean }) {
   const c = useCal();
   const { lang } = useT();
   const portal = usePortal().data;
@@ -63,9 +64,12 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
   const mine = events.data?.events;
   const all: EventInput[] = useMemo(() => [
     ...items.map((x) => ({
-      id: `crm:${x.key}`, title: `${x.time ? `${x.time} ` : ''}${nameOf(x.row)} · ${fieldLabel(portal, x.field)}`,
-      // Deadlines sit in the all-day row, so the hours stay clear for meetings; the time goes in the title
-      start: x.date, allDay: true, editable: false,
+      // On the grids deadlines sit in the all-day row, so the hours stay clear for meetings, and the time goes in the
+      // title; the list shows the time in its own column
+      ...(view === 'list' && x.time
+        ? { start: `${x.date}T${x.time}`, allDay: false, title: `${nameOf(x.row)} · ${fieldLabel(portal, x.field)}` }
+        : { start: x.date, allDay: true, title: `${x.time ? `${x.time} ` : ''}${nameOf(x.row)} · ${fieldLabel(portal, x.field)}` }),
+      id: `crm:${x.key}`, editable: false,
       color: CRM_COLOR[x.field.kind], extendedProps: { row: x.row },
     })),
     // Grey outside the hours, date by date (a day off is grey all day); the server gives students the same slots
@@ -78,7 +82,7 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
       title: e.kind === 'meeting' ? c.meetingWith(e.student?.name || '') : e.title || c.kindsMine[e.kind],
       editable: !readOnly, extendedProps: { mine: e },
     })),
-  ], [items, mine, portal, c, readOnly, hours.data]);
+  ], [items, mine, portal, c, readOnly, hours.data, view]);
 
   const move = ({ event, revert }: EventChangeInfo) => {
     if (!event.extendedProps.mine) return revert();
@@ -91,10 +95,12 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
       {(events.error || hours.error) && <ErrorBox error={events.error || hours.error} onRetry={() => { events.refetch(); hours.refetch(); }} />}
       <FullCalendar
         key={view}
-        plugins={[breezyTheme, dayGrid, timeGrid, interaction]}
+        plugins={[breezyTheme, dayGrid, timeGrid, list, interaction]}
         scopeClass="cal-fc"
-        initialView={view === 'month' ? 'dayGridMonth' : view === 'days3' ? 'timeGrid3' : 'timeGridWeek'}
-        views={{ timeGrid3: { type: 'timeGrid', duration: { days: 3 } } }}
+        initialView={{ list: 'list14', month: 'dayGridMonth', week: 'timeGridWeek', days3: 'timeGrid3' }[view]}
+        // The list starts today, two weeks at a time; ‹ shows the two weeks before (overdue deadlines)
+        views={{ timeGrid3: { type: 'timeGrid', duration: { days: 3 } }, list14: { type: 'list', duration: { days: 14 }, dateAlignment: 'day' } }}
+        noEventsText={c.empty}
         timeZone={timeZone}
         locale={lang === 'ko' ? 'ko' : 'en-gb'}
         // FullCalendar has no Mongolian locale (a bare one crashes it): name the weekdays ourselves
