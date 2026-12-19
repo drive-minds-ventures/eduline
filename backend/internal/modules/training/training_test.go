@@ -60,7 +60,7 @@ func openTestEnv(t *testing.T) *testEnv {
 		Jobs:    jobs.New(pool),
 		Storage: store,
 		Push:    push.New("log", ""),
-		Mail:    mail.New("log", "test@eduline.mn"),
+		Mail:    mail.Log("test@eduline.mn"),
 	}
 	app := server.New(d, v)
 	return &testEnv{pool: pool, verifier: v, router: app.Router}

@@ -49,7 +49,7 @@ func open(t *testing.T, opts ...func(*deps.Deps)) *env {
 		Config: config.Config{Env: "test", CORSOrigins: []string{"*"}, StaffPasswordLogin: true,
 			PublicURL: "https://api.test", AdminPath: "/admin"},
 		DB: pool, Bitrix: bitrix.New(bitrix.Options{}), Jobs: jobs.New(pool), Storage: store,
-		Push: push.New("log", ""), Mail: mail.New("log", "test@eduline.mn"),
+		Push: push.New("log", ""), Mail: mail.Log("test@eduline.mn"),
 	}
 	for _, o := range opts {
 		o(d)

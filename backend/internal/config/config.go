@@ -78,8 +78,9 @@ type Config struct {
 	ExpoPushToken   string
 	SentryDSN       string
 	AdminSentryDSN  string
-	MailDriver      string // "log" until an e-mail provider is chosen
-	MailFrom        string
+	MailDriver      string // "log" (nothing delivered) or "resend"
+	MailFrom        string // "Eduline <info@mail.eduline.mn>"
+	ResendAPIKey    string // RESEND_API_KEY, for MAIL_DRIVER=resend
 	CORSOrigins     []string
 	WorkerInline    bool // run the job worker inside the API process (dev, small deploys)
 	MigrateOnStart  bool // `serve` applies migrations first (Docker dev; run `migrate` as a release step in prod)
@@ -98,6 +99,7 @@ func Load() (Config, error) {
 		JWTAudience:         get("AUTH_JWT_AUDIENCE", "eduline-app"),
 		MailDriver:          get("MAIL_DRIVER", "log"),
 		MailFrom:            get("MAIL_FROM", "no-reply@eduline.mn"),
+		ResendAPIKey:        os.Getenv("RESEND_API_KEY"),
 		BitrixWebhookURL:    os.Getenv("BITRIX_WEBHOOK_URL"),
 		BitrixAppToken:      os.Getenv("BITRIX_APP_TOKEN"),
 		BitrixRatePerSec:    getFloat("BITRIX_RATE_PER_SEC", 2),
