@@ -143,7 +143,7 @@ func feeFor(cat int, deal item, rules []priceRule) contractFee {
 			}
 		}
 		if cat == 5 {
-			fee.Fields[fFeeAddedD4] = "Y"
+			fee.Fields[fFeeAddedD4] = 1 // a yes/no field: Bitrix24 takes 1 (Cyberio, 19 Dec)
 		}
 	case 9:
 		fee.Currency = "KRW"

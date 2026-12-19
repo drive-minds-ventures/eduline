@@ -126,7 +126,7 @@ func TestContractMadeHere(t *testing.T) {
 		if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.get", map[string]any{"entityTypeId": 2, "id": deal, "useOriginalUfNames": "Y"}, &got); err != nil {
 			t.Fatal(err)
 		}
-		if got.Item["UF_CRM_1795349329275"] != "Y" {
+		if fmt.Sprint(got.Item["UF_CRM_1795349329275"]) != "1" {
 			t.Fatalf("fee added flag: %v", got.Item["UF_CRM_1795349329275"])
 		}
 	})

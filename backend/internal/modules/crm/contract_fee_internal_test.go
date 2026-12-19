@@ -83,7 +83,7 @@ func TestLanguageCourseFee(t *testing.T) {
 		want          float64
 	}{{"1683", "", 330000}, {"1683", "10", 297000}, {"1685", "10", 0}, {"1687", "", 0}} {
 		fee := feeFor(5, item{fFeeTypeD4: c.typ, fDiscount: c.discount}, rules)
-		if len(fee.Rows) != 1 || fee.Rows[0].amount() != c.want || fee.Rows[0].ProductID != 7 || fee.Currency != "MNT" || fee.Fields[fFeeAddedD4] != "Y" {
+		if len(fee.Rows) != 1 || fee.Rows[0].amount() != c.want || fee.Rows[0].ProductID != 7 || fee.Currency != "MNT" || fee.Fields[fFeeAddedD4] != 1 {
 			t.Fatalf("fee type %s, discount %q: %+v", c.typ, c.discount, fee)
 		}
 	}
