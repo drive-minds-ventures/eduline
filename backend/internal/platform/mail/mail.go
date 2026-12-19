@@ -6,6 +6,7 @@ package mail
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,14 @@ type Message struct {
 	// IdempotencyKey makes a repeat send of the same message (a job run twice) a no-op for 24 hours. Up to 256
 	// characters, e.g. "crm-email:2:1234:C7:WON:paid".
 	IdempotencyKey string
+	// Attachments: files sent with the message (Resend: 40 MB per e-mail in all, after Base64).
+	Attachments []Attachment
+}
+
+// Attachment is one file sent with a message.
+type Attachment struct {
+	Filename string
+	Content  []byte
 }
 
 type Sender interface {
@@ -72,8 +81,16 @@ type logSender struct{ from string }
 
 func (l logSender) Send(ctx context.Context, m Message) error {
 	slog.InfoContext(ctx, "mail (log driver — not delivered)", "to", m.To, "subject", m.Subject, "text", m.Text,
-		"html_bytes", len(m.HTML), "reply_to", m.ReplyTo)
+		"html_bytes", len(m.HTML), "reply_to", m.ReplyTo, "attachments", attachmentNames(m.Attachments))
 	return nil
+}
+
+func attachmentNames(a []Attachment) []string {
+	out := make([]string, 0, len(a))
+	for _, f := range a {
+		out = append(out, fmt.Sprintf("%s (%d bytes)", f.Filename, len(f.Content)))
+	}
+	return out
 }
 
 // Undeliverable: an address in a domain reserved for examples (RFC 2606), such as test students' name@example.com.
@@ -122,6 +139,13 @@ func (r resend) Send(ctx context.Context, m Message) error {
 	}
 	if m.ReplyTo != "" {
 		body["reply_to"] = m.ReplyTo
+	}
+	if len(m.Attachments) > 0 {
+		files := make([]map[string]string, 0, len(m.Attachments))
+		for _, f := range m.Attachments {
+			files = append(files, map[string]string{"filename": f.Filename, "content": base64.StdEncoding.EncodeToString(f.Content)})
+		}
+		body["attachments"] = files
 	}
 	b, err := json.Marshal(body)
 	if err != nil {

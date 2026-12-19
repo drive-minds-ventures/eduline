@@ -30,9 +30,12 @@ import (
 // step, read from the live portal on 19 Dec 2026 and checked byte for byte (SHA-256) against it. Their {=Document:…}
 // placeholders are filled from the record as the robot prints them (checked against e-mails the robots sent).
 //
-// Left with the robots for now: the course (1038) invoices, which are timed from the course start date; the C3/C5
-// contract e-mails, which link documents a robot makes in the same run; the e-mails with a file attached (tuition
-// invoice, flight ticket, admission letter); and e-mail 727 (the D2 contract link), which eduline-forms starts.
+// The e-mails with a file attached (tuition invoice, flight ticket, admission letter) attach the record's file, read
+// from Bitrix24 when the e-mail goes out (the files are uploaded there).
+//
+// Left with the robots for now: the course (1038) invoices, which are timed from the course start date; the C3
+// contract e-mail, which links a document a robot makes in the same run; and e-mail 727 (the D2 contract link),
+// which eduline-forms starts.
 
 //go:embed data/emails/*.html data/emails/robots.json
 var emailFiles embed.FS
@@ -63,6 +66,9 @@ type robotEmail struct {
 	When [][][]emailCond `json:"when"`
 	// Pauses: the robot's pauses before the e-mail, in order.
 	Pauses []emailPause `json:"pauses"`
+	// Attach: the record's file fields the robot attaches (the tuition invoice, the flight ticket, the admission
+	// letter).
+	Attach []string `json:"attach,omitempty"`
 }
 
 type emailCond struct {
@@ -310,10 +316,17 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 		}
 	}
 	portal := m.portalNow(ctx, false).Portal
+	if j.ET == 1046 {
+		rec["UF_CRM_11_SCHOOL_NAME"] = m.schoolNameForEmail(ctx, portal, rec)
+	}
 	htmlBody := m.fillEmail(ctx, portal, j.ET, string(body), rec, contact, assigned)
+	files, err := m.emailAttachments(ctx, j, e)
+	if err != nil {
+		return err
+	}
 	err = m.d.Mail.Send(ctx, mail.Message{
 		To: to, Subject: e.Subject, HTML: htmlBody, Text: htmlToText(htmlBody), ReplyTo: replyTo,
-		IdempotencyKey: "crm-email/" + j.MoveID + "/" + j.Key,
+		IdempotencyKey: "crm-email/" + j.MoveID + "/" + j.Key, Attachments: files,
 	})
 	var me *mail.Error
 	if errors.As(err, &me) && !me.Retry() {
@@ -330,6 +343,71 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	}
 	m.timelineComment(ctx, j.ET, j.DealID, fmt.Sprintf("Eduline: имэйл илгээлээ → %s: %s", to, strings.TrimSpace(e.Subject)), "")
 	return nil
+}
+
+// emailAttachments reads the files the robot attaches from the record's file fields. The links come from a fresh
+// read of Bitrix24 (they expire); an empty field sends the e-mail without it, as the robot does, and says so on the
+// timeline. A failed read or download is returned, so the job tries again.
+func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail) ([]mail.Attachment, error) {
+	if len(e.Attach) == 0 {
+		return nil, nil
+	}
+	var got struct {
+		Item item `json:"item"`
+	}
+	if err := m.d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": j.ET, "id": j.DealID, "useOriginalUfNames": "Y"}, &got); err != nil {
+		return nil, err
+	}
+	var out []mail.Attachment
+	total := 0
+	for _, code := range e.Attach {
+		v := got.Item[code]
+		list, ok := v.([]any)
+		if !ok {
+			list = []any{v}
+		}
+		for i, x := range list {
+			f, _ := x.(map[string]any)
+			link := str(f["urlMachine"])
+			if link == "" {
+				continue
+			}
+			b, name, err := m.portalFile(ctx, link)
+			if errors.Is(err, errTooBig) || (err == nil && total+len(b) > 28<<20) {
+				m.timelineComment(ctx, j.ET, j.DealID, "Eduline: файл хэт том тул имэйлд хавсаргаагүй: "+strings.TrimSpace(e.Subject), "")
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("crm e-mail: file %s: %w", code, err)
+			}
+			if name == "" {
+				name = fmt.Sprintf("%s-%d", code, i+1)
+			}
+			total += len(b)
+			out = append(out, mail.Attachment{Filename: name, Content: b})
+		}
+	}
+	if len(out) == 0 {
+		m.timelineComment(ctx, j.ET, j.DealID, "Eduline: хавсаргах файл алга, имэйлийг файлгүй илгээв: "+strings.TrimSpace(e.Subject), "")
+	}
+	return out, nil
+}
+
+// schoolNameForEmail is robot 675's "Сургуулийн нэр (имэйлд)": each chosen school by name, or "Бусад сургуулийн нэр"
+// where the choice is "other" (the option ids the robot names), joined without a space as the robot's formula does.
+func (m *Module) schoolNameForEmail(ctx context.Context, p *Portal, rec item) string {
+	var b strings.Builder
+	for _, s := range []struct{ code, other string }{
+		{"UF_CRM_11_1785406270", "217"}, {"UF_CRM_11_1785641792", "1441"}, {"UF_CRM_11_1785641824", "335"},
+		{"UF_CRM_11_1785641852", "393"}, {"UF_CRM_11_1785641877", "451"},
+	} {
+		if valueIs(rec[s.code], s.other) {
+			b.WriteString(listString(rec["UF_CRM_11_1795444574"]))
+		} else if !bxEmpty(rec[s.code]) {
+			b.WriteString(m.printableIn(ctx, p, 1046, s.code, rec[s.code]))
+		}
+	}
+	return b.String()
 }
 
 func (m *Module) recordEmail(ctx context.Context, j emailJob, e *robotEmail, to, status string) error {
