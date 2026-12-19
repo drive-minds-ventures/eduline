@@ -96,3 +96,82 @@ func TestContractMadeHere(t *testing.T) {
 		}
 	})
 }
+
+// Settings → Prices: dashboard admins read and change the fee table; everyone else is refused; each change is logged.
+func TestPrices(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo())}
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	_, _, consultant := e.staff(t, auth.RoleConsultant, "staff")
+	type table struct {
+		Currency string `json:"currency"`
+		Rows     []struct {
+			ID        int64   `json:"id"`
+			Program   string  `json:"program"`
+			SchoolIDs []int32 `json:"schoolIds"`
+			Price     float64 `json:"price"`
+			Discount  float64 `json:"discount"`
+		} `json:"rows"`
+		Schools []struct {
+			ID string `json:"id"`
+		} `json:"schools"`
+		Programs []struct {
+			ID string `json:"id"`
+		} `json:"programs"`
+	}
+	if r := e.do(t, "GET", "/admin/v1/crm/prices", consultant, nil); r.Code != 403 {
+		t.Fatalf("a consultant read the prices: %d", r.Code)
+	}
+	kr := decode[table](t, e.do(t, "GET", "/admin/v1/crm/prices?categoryId=9", admin, nil), 200)
+	if kr.Currency != "KRW" || len(kr.Rows) < 84 || len(kr.Schools) == 0 {
+		t.Fatalf("Korea table: %s, %d rows, %d schools", kr.Currency, len(kr.Rows), len(kr.Schools))
+	}
+	mn := decode[table](t, e.do(t, "GET", "/admin/v1/crm/prices?categoryId=7", admin, nil), 200)
+	if mn.Currency != "MNT" || len(mn.Rows) != 5 {
+		t.Fatalf("Mongolia table: %s, %d rows", mn.Currency, len(mn.Rows))
+	}
+
+	// Change a Mongolia row and put it back.
+	row := mn.Rows[0]
+	t.Cleanup(func() {
+		e.Exec(t, `update app.contract_prices set price = $2, discount = $3 where id = $1`, row.ID, row.Price, row.Discount)
+	})
+	decode[map[string]any](t, e.do(t, "PATCH", fmt.Sprintf("/admin/v1/crm/prices/%d", row.ID), admin, map[string]any{"price": 800000, "discount": 25}), 200)
+	var price, discount float64
+	if err := e.Pool.QueryRow(t.Context(), `select price::float8, discount::float8 from app.contract_prices where id = $1`, row.ID).Scan(&price, &discount); err != nil || price != 800000 || discount != 25 {
+		t.Fatalf("after the change: %v %v %v", price, discount, err)
+	}
+	var logged int
+	if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.audit_log where action = 'price.update' and target = $1`,
+		fmt.Sprintf("contract_price:%d", row.ID)).Scan(&logged); err != nil || logged == 0 {
+		t.Fatalf("change not logged: %d %v", logged, err)
+	}
+	if r := e.do(t, "PATCH", fmt.Sprintf("/admin/v1/crm/prices/%d", row.ID), admin, map[string]any{"discount": 120}); r.Code != 400 {
+		t.Fatalf("a 120%% discount answered %d", r.Code)
+	}
+	if r := e.do(t, "DELETE", fmt.Sprintf("/admin/v1/crm/prices/%d", row.ID), admin, nil); r.Code != 400 {
+		t.Fatalf("removing a Mongolia row answered %d", r.Code)
+	}
+
+	// Add a Korea school for one program, refuse it twice, then remove it.
+	if len(kr.Programs) == 0 {
+		t.Fatal("no programs")
+	}
+	school, program := kr.Schools[0].ID, kr.Programs[len(kr.Programs)-1].ID
+	e.Exec(t, `delete from app.contract_prices where category_id = 9 and program = $1 and updated_by is not null`, program)
+	added := decode[struct {
+		ID int64 `json:"id"`
+	}](t, e.do(t, "POST", "/admin/v1/crm/prices", admin, map[string]any{"categoryId": 9, "schoolId": school, "program": program, "price": 100000}), 201)
+	t.Cleanup(func() { e.Exec(t, `delete from app.contract_prices where id = $1`, added.ID) })
+	var product int
+	var ids []int32
+	if err := e.Pool.QueryRow(t.Context(), `select product_id, school_ids from app.contract_prices where id = $1`, added.ID).Scan(&product, &ids); err != nil || product != 977 || len(ids) == 0 {
+		t.Fatalf("added row: product %d, schools %v, %v", product, ids, err)
+	}
+	if r := e.do(t, "POST", "/admin/v1/crm/prices", admin, map[string]any{"categoryId": 9, "schoolId": school, "program": program, "price": 300000}); r.Code != 409 {
+		t.Fatalf("the same school and program twice answered %d", r.Code)
+	}
+	decode[map[string]any](t, e.do(t, "DELETE", fmt.Sprintf("/admin/v1/crm/prices/%d", added.ID), admin, nil), 200)
+	if r := e.do(t, "DELETE", fmt.Sprintf("/admin/v1/crm/prices/%d", added.ID), admin, nil); r.Code != 404 {
+		t.Fatalf("removing twice answered %d", r.Code)
+	}
+}

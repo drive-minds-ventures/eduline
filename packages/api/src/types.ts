@@ -124,3 +124,5 @@ export type CalendarEvent = Schemas['CalendarEvent'];
 export type CalendarEventInput = Schemas['CalendarEventInput'];
 export type StaffHours = Schemas['StaffHours'];
 export type StaffDay = Schemas['StaffDay'];
+export type PriceRow = Schemas['PriceRow'];
+export type PriceTable = Schemas['PriceTable'];
