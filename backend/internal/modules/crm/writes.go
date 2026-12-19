@@ -174,14 +174,17 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		return nil, errWritesOff
 	}
 	a, persona := actualFrom(ctx), personaFrom(ctx)
-	// A move that makes school items (CRM_WON_ITEMS) goes to Bitrix24 at once: the items and flags must be there
-	// before its robots run.
+	// A move that makes school items (CRM_WON_ITEMS).
 	wonMove := m.d.Config.CRMWonItems != "" && wonItemsStage(et, stageID)
 	// So does a move to the contract stage when we make the contract (CRM_CONTRACTS).
-	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
+	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C5:PREPARATION", "C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
 	// And a move whose student e-mails we send (CRM_EMAILS): they go out once Bitrix24 has the move.
 	emailMove := m.d.Config.CRMEmails != "" && emailStage(et, stageID)
-	first := o.saveFirst && !wonMove && !contractMove && !emailMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
+	// Our database first: a plain change where CRM_SAVE_FIRST says so, and a move whose contract or e-mails we make
+	// whenever the copy holds the record. Bitrix24 hears of it afterwards (crmsync/send.go); it never blocks the move.
+	ours := contractMove || emailMove || wonMove
+	first := o.saveFirst && mayWait(et, input) &&
+		((ours && m.copy.Holds(ctx, et)) || (!ours && m.copy.SavesFirst(ctx, et, id, stageID != "")))
 	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return nil, err
@@ -272,10 +275,57 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	if stageID != "" {
 		action = "stage"
 	}
+	madeContract := contractMove && m.makesContract(ctx, et, it, stageID)
+	makesItems := wonMove && m.makesWonItems(ctx, et, it, stageID)
+	var fee *contractFee
+	if madeContract {
+		// The contract PDF and the fee are ours: made here, from our prices and template, before anything is sent.
+		f, err := m.prepareContract(ctx, portal, merged(it, fields), fields)
+		if err != nil {
+			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "contract: " + err.Error()})
+			return nil, err
+		}
+		fee = &f
+	}
+	sendsEmails := emailMove && m.emailsTakenOver(ctx, et, it, stageID, madeContract)
+	if sendsEmails {
+		fields[emailByApp[et]] = stageID
+	}
 	if first {
 		data := LogData{Title: str(it["title"]), Changes: changes, Via: via}
+		if feeChange {
+			data.Reason = strings.TrimSpace(o.reason)
+		}
 		change := Unsent{EntityTypeID: et, ItemID: id, ContactID: num(it["contactId"]), Fields: fields, AccountID: a.AccountID, Via: via, Action: action, Log: data}
-		list := []Unsent{change}
+		var list []Unsent
+		if fee != nil {
+			// The fee's product rows go to Bitrix24 before the move, so whatever the move starts there sees the amount.
+			rows := change
+			rows.Fields = map[string]any{FieldProductRows: fee.productRows(), "opportunity": fee.total()}
+			rows.Log = LogData{Title: data.Title, Changes: []Change{{Code: "OPPORTUNITY", Label: "Гэрээний дүн", Before: it["opportunity"], After: fee.total()}}, Via: via}
+			list = append(list, rows)
+		}
+		if makesItems {
+			// The school items are made in Bitrix24 before the move, which carries their slots' "made" flags so the
+			// robots skip them. They need Bitrix24's ids, so they wait for it like the move does.
+			items, slots, err := m.wonItemChanges(ctx, portal, merged(it, fields), stageID, change)
+			if err != nil {
+				return nil, err
+			}
+			list = append(list, items...)
+			change.Fields = clone(fields)
+			for k, v := range slots {
+				change.Fields[k] = v
+			}
+		}
+		list = append(list, change)
+		if feeChange {
+			// Everyone who opens the deal in Bitrix24 sees that the amount was set by hand, by whom and why.
+			note := change
+			note.Fields, note.Comment = nil, fmt.Sprintf("%s via dashboard: contract amount %s → %s. Reason: %s",
+				a.Name, fmtValue(it["opportunity"]), fmtValue(input["OPPORTUNITY"]), data.Reason)
+			list = append(list, note)
+		}
 		if via == "webhook" && stageID != "" {
 			change.Fields, change.Comment = nil, viaDashboard(a.Name, changes)
 			list = append(list, change)
@@ -286,17 +336,21 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		if saved {
 			m.Bump(et)
+			if sendsEmails {
+				m.queueEmails(ctx, et, merged(it, fields), stageID)
+			}
 			return &writeResult{Item: merged(it, fields), Changes: changes, Via: via}, nil
 		}
 	}
-	madeContract := contractMove && m.makesContract(ctx, et, it, stageID)
-	if madeContract {
-		if err := m.makeContract(ctx, portal, merged(it, fields), token, fields); err != nil {
+	if fee != nil {
+		if err := m.putContractFee(ctx, token, id, *fee); err != nil {
 			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "contract: " + err.Error()})
 			return nil, bitrixErr(err)
 		}
+		m.Bump(2)
 	}
-	if wonMove && m.makesWonItems(ctx, et, it, stageID) {
+	emailView := merged(it, fields) // before the robots' "ran" flag, which robot 255's e-mail condition reads
+	if makesItems {
 		flags, err := m.makeWonItems(ctx, portal, merged(it, fields), stageID, token)
 		if err != nil {
 			// The deal stays where it was. The flags of the items already made still go to Bitrix24, so moving it
@@ -308,10 +362,6 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		for k, v := range flags {
 			fields[k] = v
 		}
-	}
-	sendsEmails := emailMove && m.emailsTakenOver(ctx, et, it, stageID, madeContract)
-	if sendsEmails {
-		fields[emailByApp[et]] = stageID
 	}
 	var out struct {
 		Item item `json:"item"`
@@ -340,7 +390,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	}
 	m.Bump(et)
 	if sendsEmails {
-		m.queueEmails(ctx, et, merged(it, fields), stageID)
+		m.queueEmails(ctx, et, emailView, stageID)
 	}
 	if out.Item == nil {
 		out.Item = merged(it, fields)
@@ -357,11 +407,11 @@ func viaDashboard(name string, changes []Change) string {
 	return name + " via dashboard: " + strings.Join(parts, "; ")
 }
 
-// mayWait: these fields can be saved here before Bitrix24 has them. Money waits for Bitrix24's answer, and Never
-// fields aren't kept in our database.
+// mayWait: these fields can be saved here before Bitrix24 has them. Never fields aren't kept in our database, so they
+// still wait for Bitrix24.
 func mayWait(et int, input map[string]any) bool {
 	for code := range input {
-		if code == "OPPORTUNITY" || bitrix.Never(bitrixEntity(et), code) {
+		if bitrix.Never(bitrixEntity(et), code) {
 			return false
 		}
 	}

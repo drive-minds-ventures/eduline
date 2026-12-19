@@ -38,8 +38,8 @@ type Config struct {
 	// real student, so a developer's computer with the live webhook shouldn't make one.
 	CRMMirror bool
 	// CRMSaveFirst: which dashboard changes are saved in our copy first and sent to Bitrix24 in the background
-	// (internal/crmsync/save.go). "" = none; test = [ТЕСТ] students; fields = also everyone's fields and notes;
-	// all = also stage moves. Needs CRMMirror.
+	// (internal/crmsync/save.go). Empty = all when CRMMirror is on; off = none; test = [ТЕСТ] students; fields =
+	// also everyone's fields and notes; all = also stage moves. Needs CRMMirror.
 	CRMSaveFirst string
 	// CRMWonItems: when a dashboard move confirms a D2 deal (C7:WON, C9:WON), we create the school items Bitrix24's
 	// robots 355 and 415 would, and set their "item created" flags so the robots skip that step and only send their
@@ -153,8 +153,15 @@ func Load() (Config, error) {
 	if c.BitrixDemo && c.IsProd() {
 		return c, fmt.Errorf("BITRIX_DEMO=1 is not allowed in prod: the student app would see made-up students")
 	}
+	// Our database is where changes are made: with the copy on, everything is saved here first unless told otherwise.
+	switch {
+	case c.CRMSaveFirst == "off":
+		c.CRMSaveFirst = ""
+	case c.CRMSaveFirst == "" && c.CRMMirror:
+		c.CRMSaveFirst = "all"
+	}
 	if !slices.Contains([]string{"", "test", "fields", "all"}, c.CRMSaveFirst) {
-		return c, fmt.Errorf("CRM_SAVE_FIRST must be empty, test, fields or all")
+		return c, fmt.Errorf("CRM_SAVE_FIRST must be empty, off, test, fields or all")
 	}
 	if !slices.Contains([]string{"", "test", "all"}, c.CRMWonItems) {
 		return c, fmt.Errorf("CRM_WON_ITEMS must be empty, test or all")

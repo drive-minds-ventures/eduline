@@ -125,13 +125,14 @@ before the student signs. If it can't be reached, the stored copy is served.
 `crmsync/student_test.go` runs the student pages on the demo portal, which also generates contracts at stage 4.1,
 both ways and checks they answer the same without asking Bitrix24.
 
-**Saving here first** (`CRM_SAVE_FIRST`, off by default; `crmsync/save.go`, `send.go`). A field edit, note or stage move
-from a card or list is saved in the copy and in `app.crm_unsent` in one transaction, so people see it at once. A job sends
+**Saving here first** (`CRM_SAVE_FIRST`, `all` by default when `CRM_MIRROR=1`, `off` to switch it off; `crmsync/save.go`,
+`send.go`). A field edit, note or stage move from a card or list is saved in the copy and in `app.crm_unsent` in one transaction, so people see it at once. A job sends
 it within about a second.
 
 | `CRM_SAVE_FIRST` | Saved here first |
 |---|---|
-| empty | nothing: a save waits for Bitrix24 |
+| `off` | nothing: a save waits for Bitrix24 |
+| empty | `all` with `CRM_MIRROR=1`, else `off` |
 | `test` | changes to `[ТЕСТ]` students |
 | `fields` | also everyone's field edits and notes |
 | `all` | also stage moves |
@@ -142,11 +143,12 @@ it within about a second.
   minutes apart.
 - Refused: the copy goes back to Bitrix24's value, the log gets a failed row, and the card and a banner show the change
   with "send again" and "drop" (`crm/unsent.go`). The banner shows people their own, and admins everyone's.
+- The contract amount is saved here first too. Its reason is in the log and goes to the deal's timeline as a note.
 - After a try without an answer, Bitrix24 is asked before a note or a stage is sent again, so nothing is posted twice and
   no robot e-mails twice. If the record is at a third stage by then, the move counts as refused and a person decides.
-- Still waiting for Bitrix24: the contract amount, `Never` fields, choosing a school, and every `/flow` action (fee,
+- Still waiting for Bitrix24: `Never` fields, choosing a school, and every `/flow` action (fee,
   later, cancel, swap…). Those send the student's waiting changes first (`Settle`), because they read Bitrix24 itself.
-- Emptying `CRM_SAVE_FIRST` stops new ones; what already waits is still sent. Health shows both as `unsent`.
+- `CRM_SAVE_FIRST=off` stops new ones; what already waits is still sent. Health shows both as `unsent`.
 
 **Robots moving here** (step 5 of the sync plan). Each Bitrix24 robot we take over stays switched on in Bitrix24 at
 first, so emptying the switch gives it its job back.
@@ -155,19 +157,30 @@ first, so emptying the switch gives it its job back.
   dashboard move of a D2 deal to `C7:WON` or `C9:WON` first makes the school items robots 355 and 415 would (one
   1046 item per chosen school for C7; a "1. МОНГОЛ" and a "2. СОЛОНГОС" 1050 item for C9), with the robots' own field
   mapping, then sends the move with `UF_CRM_AUTO_SLOTn_ITEMS = Y`. The robots skip any slot whose flag is set and still
-  send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move always goes to Bitrix24 at once, not through
-  `CRM_SAVE_FIRST`. A deal Bitrix24 itself moves to WON (a robot, or someone on the portal) still gets its items from
-  the robot.
+  send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move is saved here first (below). A deal Bitrix24 itself
+  moves to WON (a robot, or someone on the portal) still gets its items from the robot.
+- Course items on БАТАЛГААЖСАН (`CRM_WON_ITEMS`; `crm/won_items_courses.go`): `C5:WON` makes robot 265's 1042 item,
+  `C3:WON` robot 255's 1038 item for the deal's "Тохирсон түвшин" (only when its e-mail is ours too). Every level's item gets the student, title, consultant and
+  course fields, also the levels whose robot branch copies fewer (Cyberio, 19 Dec). The move sets
+  `UF_CRM_AUTO_WON_RAN` to the stage, which those robots already check, so Bitrix24 needs no change. Robot 255's seat
+  count on the course (1062) stays with the robot.
 - Fee and contract at 4.1 (`CRM_CONTRACTS`: empty, `test`, `all`; `crm/contract_fee.go`, `crm/contract_doc.go`). A
-  dashboard move of a D2 deal to `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
+  dashboard move of a deal to `C5:PREPARATION` (robot 261, template 55, fee by type plus the deal's discount and the
+  "fee added" flag robot 263 checks), `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
   `app.contract_prices` (seeded from robots 349 and 413 on 19 Dec; for C9 the first paid school costs its price and
   every later paid school half, the deal's discount % applies to all), the KR fee type and the contract's school text.
-  It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text it reads from the portal, into a PDF in our storage
+  It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text is copied once into `app.contract_templates` (a job at
+  start), into a PDF in our storage
   (`app.contract_app_documents`), and sends the move with `UF_CRM_CONTRACT_BY_APP = Y` and
   `UF_CRM_CONTRACT_PDF_URL` = our public link (`GET /v1/contract/file/{token}`, a redirect to the file). Robots 349 and
   413 need a "BY_APP is empty" condition on their fee, text and document steps, and their e-mails and the
   eduline-forms webhook must use `UF_CRM_CONTRACT_PDF_URL`; until that is done in Bitrix24, leave it empty. The student
   app's contract shows this PDF when it is newer than the Bitrix24 one.
+- Our database first: a move whose contract, school items or e-mails we make is saved in the copy at once whenever
+  the copy holds the record, whatever `CRM_SAVE_FIRST` says. Bitrix24 is told afterwards through `app.crm_unsent`: first
+  the fee's product rows (`productRows`, sent with `crm.item.productrow.set`) and the school items (`newItem`, made with
+  `crm.item.add`; a retry looks for one an earlier try made), then the move with its skip flags and the PDF link in one
+  update. Bitrix24 being down or refusing never blocks the move; a refusal shows on the card's unsent list.
 - Student e-mails (`CRM_EMAILS`: empty, `test`, `all`; `crm/emails.go`). A dashboard move of a deal (C3, C5, C7, C9)
   or a 1042/1046/1050 item to a stage where a robot e-mails the student queues the robot's e-mail (`crm.email` job)
   and sends the move with the record's `…EMAIL_BY_APP` field (`UF_CRM_EMAIL_BY_APP`, `UF_CRM_9_/11_/13_EMAIL_BY_APP`)
