@@ -153,7 +153,9 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	// A move that makes school items (CRM_WON_ITEMS) goes to Bitrix24 at once: the items and flags must be there
 	// before its robots run.
 	wonMove := m.d.Config.CRMWonItems != "" && wonItemsStage(et, stageID)
-	first := o.saveFirst && !wonMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
+	// So does a move to the contract stage when we make the contract (CRM_CONTRACTS).
+	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
+	first := o.saveFirst && !wonMove && !contractMove && mayWait(et, input) && m.copy.SavesFirst(ctx, et, id, stageID != "")
 	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return nil, err
@@ -259,6 +261,12 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		if saved {
 			m.Bump(et)
 			return &writeResult{Item: merged(it, fields), Changes: changes, Via: via}, nil
+		}
+	}
+	if contractMove && m.makesContract(et, it, stageID) {
+		if err := m.makeContract(ctx, portal, merged(it, fields), token, fields); err != nil {
+			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "contract: " + err.Error()})
+			return nil, bitrixErr(err)
 		}
 	}
 	if wonMove && m.makesWonItems(et, it, stageID) {

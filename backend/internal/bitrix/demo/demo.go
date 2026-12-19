@@ -7,12 +7,14 @@
 package demo
 
 import (
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -324,6 +326,11 @@ func (p *Portal) RoundTrip(req *http.Request) (*http.Response, error) {
 		dec.UseNumber()
 		_ = dec.Decode(&params)
 	}
+	if method == templateDocx {
+		docx := templateFile(req.URL.Query().Get("id"))
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}},
+			Body: io.NopCloser(bytes.NewReader(docx)), ContentLength: int64(len(docx)), Request: req}, nil
+	}
 	if method == contractPDF {
 		pdf := p.contractPDF(req.URL.Query().Get("id"))
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/pdf"}},
@@ -405,6 +412,13 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			docs = append(docs, d)
 		}
 		return ok(map[string]any{"documents": docs}), nil
+	case "crm.documentgenerator.template.get":
+		id := jsStr(q["id"])
+		if !slices.Contains([]string{"53", "55", "61"}, id) {
+			return nil, fmt.Errorf("Template not found")
+		}
+		return ok(map[string]any{"template": map[string]any{"id": id, "name": "Demo contract " + id, "active": "Y",
+			"updateTime": "2026-12-19T00:00:00+08:00", "downloadMachine": WebhookURL + templateDocx + "?id=" + id}}), nil
 	case "crm.documentgenerator.document.get":
 		d := p.contract(toInt(q["id"]) - contractIDs)
 		if d == nil {
@@ -482,6 +496,31 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			p.robots(et, it)
 		}
 		return ok(map[string]any{"item": it}), nil
+	case "crm.item.productrow.set":
+		// Deals only: the rows replace the deal's, and the amount follows them as on the portal.
+		if jsStr(q["ownerType"]) != "D" {
+			return nil, fmt.Errorf("ownerType must be D")
+		}
+		it := p.table(2)[toInt(q["ownerId"])]
+		if it == nil {
+			return nil, fmt.Errorf("Not found")
+		}
+		rows, _ := q["productRows"].([]any)
+		total := 0.0
+		for _, r := range rows {
+			row := asMap(r)
+			total += toFloat(row["price"]) * toFloat(row["quantity"]) * (1 - toFloat(row["discountRate"])/100)
+		}
+		it["productRows"], it["opportunity"] = rows, math.Round(total*100)/100
+		return ok(map[string]any{"productRows": rows}), nil
+	case "crm.item.productrow.list":
+		f := asMap(q["filter"])
+		it := p.table(2)[toInt(f["=ownerId"])]
+		if it == nil {
+			return ok(map[string]any{"productRows": []any{}}), nil
+		}
+		rows, _ := it["productRows"].([]any)
+		return ok(map[string]any{"productRows": rows}), nil
 	case "crm.item.delete":
 		delete(p.table(int(toInt(q["entityTypeId"]))), toInt(q["id"]))
 		return ok([]any{}), nil
@@ -919,7 +958,8 @@ var contractStage = regexp.MustCompile(`^C(5:(PREPARATION|PREPAYMENT_INVOICE|WON
 
 func (p *Portal) contract(dealID int64) map[string]any {
 	d := p.table(2)[dealID]
-	if d == nil || !contractStage.MatchString(jsStr(d["stageId"])) {
+	// The robot skips the document once our app made the contract (the condition Cyberio adds to robots 349/413).
+	if d == nil || !contractStage.MatchString(jsStr(d["stageId"])) || jsStr(d["UF_CRM_CONTRACT_BY_APP"]) == "Y" {
 		return nil
 	}
 	id := strconv.FormatInt(contractIDs+dealID, 10)
@@ -950,4 +990,28 @@ func (p *Portal) open(d record) bool {
 		}
 	}
 	return true
+}
+
+// templateDocx (a made-up method) serves a document template: a few paragraphs with the placeholders the real
+// templates 53 and 61 use.
+const templateDocx = "demo.template.docx"
+
+func templateFile(id string) []byte {
+	paras := []string{
+		`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>Демо гэрээ ` + id + `</w:t></w:r></w:p>`,
+		`<w:p><w:r><w:t>{DateCreate}   № {DateCreate~Y} / {Id}</w:t></w:r></w:p>`,
+		`<w:p><w:r><w:t>Овог: {Contact</w:t></w:r><w:r><w:t>LastName}</w:t></w:r></w:p>`,
+		`<w:p><w:r><w:t>Нэр: {ContactName}, утас: {ContactPhone}, и-мэйл: {ContactEmail}</w:t></w:r></w:p>`,
+		`<w:p><w:r><w:t>Сургууль: {UfCrm1795359989}. Хөтөлбөр: {UfCrm1785657202}.</w:t></w:r></w:p>`,
+		`<w:p><w:r><w:t>Төлбөр: {TotalRaw}. Хураамжийн төрөл: {UfCrm1789377157591}.</w:t></w:r></w:p>`,
+		`<w:p><w:r><w:t>Зөвлөх: {AssignedName}</w:t></w:r></w:p>`,
+	}
+	doc := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` +
+		strings.Join(paras, "") + `</w:body></w:document>`
+	var b bytes.Buffer
+	z := zip.NewWriter(&b)
+	w, _ := z.Create("word/document.xml")
+	_, _ = w.Write([]byte(doc))
+	_ = z.Close()
+	return b.Bytes()
 }

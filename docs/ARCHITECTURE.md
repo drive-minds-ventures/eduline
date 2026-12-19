@@ -158,6 +158,16 @@ first, so emptying the switch gives it its job back.
   send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move always goes to Bitrix24 at once, not through
   `CRM_SAVE_FIRST`. A deal Bitrix24 itself moves to WON (a robot, or someone on the portal) still gets its items from
   the robot.
+- Fee and contract at 4.1 (`CRM_CONTRACTS`: empty, `test`, `all`; `crm/contract_fee.go`, `crm/contract_doc.go`). A
+  dashboard move of a D2 deal to `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
+  `app.contract_prices` (seeded from robots 349 and 413 on 19 Dec; for C9 the first paid school costs its price and
+  every later paid school half, the deal's discount % applies to all), the KR fee type and the contract's school text.
+  It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text it reads from the portal, into a PDF in our storage
+  (`app.contract_app_documents`), and sends the move with `UF_CRM_CONTRACT_BY_APP = Y` and
+  `UF_CRM_CONTRACT_PDF_URL` = our public link (`GET /v1/contract/file/{token}`, a redirect to the file). Robots 349 and
+  413 need a "BY_APP is empty" condition on their fee, text and document steps, and their e-mails and the
+  eduline-forms webhook must use `UF_CRM_CONTRACT_PDF_URL`; until that is done in Bitrix24, leave it empty. The student
+  app's contract shows this PDF when it is newer than the Bitrix24 one.
 
 `CRM_MIRROR=` (empty) and a restart puts every page back on Bitrix24.
 

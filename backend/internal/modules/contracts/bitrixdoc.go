@@ -53,6 +53,28 @@ type storedDoc struct {
 	bitrixDoc
 	updated string // Bitrix24's updateTime when it was stored
 	checked time.Time
+	stored  time.Time
+}
+
+// appDoc is a contract our app made from the template's text.
+type appDoc struct {
+	bitrixDoc
+	made time.Time
+}
+
+func (m *Module) appDocument(ctx context.Context, dealID int64, templates []string) (*appDoc, error) {
+	var d appDoc
+	var id int64
+	var token string
+	err := m.d.DB.QueryRow(ctx, `select id, title, token, pdf_key, pdf_sha256, made_at from app.contract_app_documents
+		where deal_id = $1 and template_id = any($2) order by id desc limit 1`, dealID, templates).
+		Scan(&id, &d.Title, &token, &d.Key, &d.Hash, &d.made)
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	d.ID = "app-" + strconv.FormatInt(id, 10)
+	d.URL = m.d.Config.PublicURL + "/v1/contract/file/" + token
+	return &d, err
 }
 
 type docMeta struct {
@@ -76,6 +98,12 @@ func (m *Module) document(ctx context.Context, dealID int64, category string, fr
 	if err != nil {
 		return nil, err
 	}
+	// A contract our app made (crm/contract_doc.go, CRM_CONTRACTS) counts unless Bitrix24 made one after it.
+	if app, err := m.appDocument(ctx, dealID, templates); err != nil {
+		return nil, err
+	} else if app != nil && (stored == nil || !app.made.Before(stored.stored)) {
+		return &app.bitrixDoc, nil
+	}
 	if !fresh && stored != nil && m.now().Sub(stored.checked) < docRecheck {
 		return &stored.bitrixDoc, nil
 	}
@@ -90,9 +118,9 @@ func (m *Module) document(ctx context.Context, dealID int64, category string, fr
 func (m *Module) storedDocument(ctx context.Context, dealID int64, templates []string) (*storedDoc, error) {
 	var d storedDoc
 	var id int64
-	err := m.d.DB.QueryRow(ctx, `select id, title, coalesce(public_url, ''), bitrix_updated, pdf_key, pdf_sha256, checked_at
+	err := m.d.DB.QueryRow(ctx, `select id, title, coalesce(public_url, ''), bitrix_updated, pdf_key, pdf_sha256, checked_at, stored_at
 		from app.contract_bitrix_documents where deal_id = $1 and template_id = any($2) order by id desc limit 1`, dealID, templates).
-		Scan(&id, &d.Title, &d.URL, &d.updated, &d.Key, &d.Hash, &d.checked)
+		Scan(&id, &d.Title, &d.URL, &d.updated, &d.Key, &d.Hash, &d.checked, &d.stored)
 	if db.IsNoRows(err) {
 		return nil, nil
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
@@ -81,6 +82,31 @@ func (m *Module) readDocLink(token string) (docClaims, bool) {
 // PublicRoutes: the link is the credential, so this sits outside the token middleware.
 func (m *Module) PublicRoutes(r chi.Router) {
 	r.Get("/contract/document/{token}", httpx.H(m.serveDocument))
+	r.Get("/contract/file/{token}", httpx.H(m.serveAppFile))
+}
+
+// GET /v1/contract/file/{token}: a contract our app made (crm/contract_doc.go). The token is the random secret the
+// deal's UF_CRM_CONTRACT_PDF_URL carries, for the robots' e-mails and eduline-forms, as Bitrix24's public document
+// link did. It names that one PDF, which never changes; a newer contract gets a new link.
+func (m *Module) serveAppFile(w http.ResponseWriter, r *http.Request) error {
+	token := chi.URLParam(r, "token")
+	if len(token) < 30 || len(token) > 64 {
+		return httpx.ErrNotFound
+	}
+	var key string
+	err := m.d.DB.QueryRow(r.Context(), `select pdf_key from app.contract_app_documents where token = $1`, token).Scan(&key)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	url, err := m.d.Storage.PresignGet(r.Context(), key, 5*time.Minute)
+	if err != nil {
+		return err
+	}
+	http.Redirect(w, r, url, http.StatusFound)
+	return nil
 }
 
 // GET /v1/contract/document/{token}: the PDF the token names. The signed copy kept in storage if the student
