@@ -1,4 +1,3 @@
-import { ApplicationStatusCard } from '@/features/application/ApplicationStatusCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, LanguageSections } from '@/features/home/sections';
 import { HomeHeader, HomeHero } from '@/features/home/HomeHero';
@@ -19,7 +18,6 @@ export default function HomeScreen() {
     <Screen inTabs onRefresh={refresh} refreshing={refreshing}>
       <HomeHeader user={user} />
       <HomeHero user={user} />
-      <ApplicationStatusCard user={user} />
       <KeyDatesCard user={user} />
       <MeetingCard user={user} />
       <JourneyCard user={user} />
