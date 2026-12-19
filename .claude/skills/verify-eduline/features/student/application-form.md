@@ -1,4 +1,4 @@
-# Step 3 form
+# Application form (steps 3 and 4)
 
 At journey step 3 the student fills in an application form made of section cards, one open at a time. Answers save
 to the server by themselves 1.5 s after typing. The progress shows `<done>/<total> хэсэг бөглөсөн`, and section 1

@@ -128,8 +128,11 @@ func linkDemoStudents(ctx context.Context, d *deps.Deps) error {
 			}
 		}
 		if _, err := d.DB.Exec(ctx, `
-			with c as (insert into app.conversations (student_id) values ($1)
-			           on conflict (student_id) do update set student_id = excluded.student_id returning id)
+			with c as (insert into app.conversations (student_id, consultant_id)
+			           -- dashboard@ is their consultant, so they can book meetings (calendar) without the CRM copy
+			           values ($1, (select id from app.accounts where lower(email) = 'dashboard@example.com' and deleted_at is null))
+			           on conflict (student_id) do update
+			           set consultant_id = coalesce(app.conversations.consultant_id, excluded.consultant_id) returning id)
 			insert into app.messages (conversation_id, sender_id, body)
 			select c.id, $1, $2 from c where not exists (select 1 from app.messages m where m.conversation_id = c.id)`,
 			id, u.hello); err != nil {
