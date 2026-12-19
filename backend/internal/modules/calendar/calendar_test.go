@@ -98,6 +98,34 @@ func TestBookingFlow(t *testing.T) {
 	if rec := env.Do(t, "POST", "/v1/meetings", bobTok, map[string]any{"startsAt": at}); rec.Code != http.StatusCreated {
 		t.Errorf("bob books the freed time: got %d %s", rec.Code, rec.Body)
 	}
+
+	// The consultant's place fills bob's meeting booked without one, and alice's next booking takes it
+	link := "https://meet.google.com/abc-defg-hij"
+	if rec := env.Do(t, "PUT", "/admin/v1/calendar/hours", staffTok, map[string]any{"days": every[:1], "meetingLocation": " " + link + " "}); rec.Code != http.StatusNoContent {
+		t.Fatalf("put meeting location: %d %s", rec.Code, rec.Body)
+	}
+	where := func(tok string) string {
+		var got struct{ Meetings []struct{ Location string } }
+		rec := env.Do(t, "GET", "/v1/meetings", tok, nil)
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got.Meetings) != 1 {
+			t.Fatalf("meetings: %d %s", rec.Code, rec.Body)
+		}
+		return got.Meetings[0].Location
+	}
+	if got := where(bobTok); got != link {
+		t.Errorf("bob's earlier meeting: location %q, want %q", got, link)
+	}
+	if rec := env.Do(t, "POST", "/v1/meetings", aliceTok, map[string]any{"startsAt": slots.Slots[1]}); rec.Code != http.StatusCreated {
+		t.Fatalf("alice books again: %d %s", rec.Code, rec.Body)
+	}
+	if got := where(aliceTok); got != link {
+		t.Errorf("alice's new meeting: location %q, want %q", got, link)
+	}
+	var hours struct{ MeetingLocation string }
+	rec = env.Do(t, "GET", "/admin/v1/calendar/hours?from="+today.Format(time.DateOnly), staffTok, nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &hours); err != nil || hours.MeetingLocation != link {
+		t.Errorf("hours: %s", rec.Body)
+	}
 }
 
 // Taking one Thursday off changes that date only: the next Thursday keeps the default 09:00–17:00.

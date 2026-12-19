@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { Clock, Globe, MapPin, MessageCircle } from 'lucide-react-native';
+import { Clock, Globe, MapPin, MessageCircle, Video } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { byDay, hhmm, partsOf, span, WEEKDAYS, WEEKDAYS_SHORT, useMyMeetings, zoneLabel, type Meeting, type Slots } from '@/features/meetings/meetings';
 import { goBack } from '@/features/navigation';
@@ -218,6 +218,9 @@ function Booked({ meeting, busy, onCancel }: { meeting: Meeting; busy: boolean; 
             <MapPin size={16} color={palette.slate} />
             <Text variant="caption" color="textMuted" style={{ flex: 1 }}>{meeting.location || 'Байршлыг зөвлөх тань мэдэгдэнэ'}</Text>
           </View>
+          {meeting.location.startsWith('https://') && (
+            <Button label="Уулзалтад нэгдэх" size="md" iconLeft={Video} onPress={() => Linking.openURL(meeting.location)} />
+          )}
           {!!meeting.note && (
             <View style={styles.noteBox}>
               <Text variant="caption" color="textMuted">{meeting.note}</Text>
