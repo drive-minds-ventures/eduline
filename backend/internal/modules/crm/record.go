@@ -159,24 +159,31 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 	contactHidden := HiddenFor(portal, p, 3)
 
 	cmds := map[string]bitrix.Cmd{}
-	contactID, parentID := num(it["contactId"]), num(it["parentId2"])
+	contactID := num(it["contactId"])
+	var parentID int64
+	if et != 2 {
+		if parentID, err = m.itemDealID(ctx, et, it); err != nil {
+			logWarn(ctx, "crm: the item's deal", err)
+		}
+	}
 	if contactID != 0 {
 		cmds["contact"] = bitrix.Cmd{Method: "crm.contact.get", Params: map[string]any{"id": contactID}}
 	}
 	if parentID != 0 {
 		cmds["parent"] = bitrix.Cmd{Method: "crm.item.get", Params: map[string]any{"entityTypeId": 2, "id": parentID, "useOriginalUfNames": "Y"}}
 	}
-	childSelect := []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "movedTime"}
-	if et == 2 {
+	// The student's smart-process items share the deal's contact (student_link.go).
+	childSelect := []string{"id", "title", "stageId", "categoryId", "assignedById", "updatedTime", "movedTime", "parentId2"}
+	if et == 2 && contactID != 0 {
 		for _, t := range childTypes {
 			cmds[fmt.Sprintf("ch%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
-				"entityTypeId": t, "filter": map[string]any{"parentId2": id}, "select": append(slices.Clone(childSelect), whereFields[t]...), "useOriginalUfNames": "Y"}}
+				"entityTypeId": t, "filter": map[string]any{"contactId": contactID}, "select": append(slices.Clone(childSelect), whereFields[t]...), "useOriginalUfNames": "Y"}}
 		}
 	}
 	// The same student's other items in this smart process (1. Сургууль, 2. Виз…), for the journey strip.
-	if et != 2 && parentID != 0 {
+	if et != 2 && contactID != 0 {
 		cmds["siblings"] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
-			"entityTypeId": et, "filter": map[string]any{"parentId2": parentID}, "select": append(slices.Clone(childSelect), whereFields[et]...), "useOriginalUfNames": "Y"}}
+			"entityTypeId": et, "filter": map[string]any{"contactId": contactID}, "select": append(slices.Clone(childSelect), whereFields[et]...), "useOriginalUfNames": "Y"}}
 	}
 	// The open-channel chat with the student lives on the deal.
 	dealID := parentID
@@ -202,6 +209,9 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 	if et == 2 {
 		for _, t := range childTypes {
 			for _, ch := range decodeItems(res.Results[fmt.Sprintf("ch%d", t)], "items") {
+				if !ofDeal(ch, id) {
+					continue
+				}
 				r := refOf(t, ch)
 				if CanRead(p, r) {
 					rec.Children = append(rec.Children, child{EntityTypeID: t, ID: num(ch["id"]), Title: ch["title"], StageID: r.StageID,
@@ -212,7 +222,7 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 		}
 	}
 	for _, x := range decodeItems(res.Results["siblings"], "items") {
-		if num(x["id"]) == id {
+		if num(x["id"]) == id || !ofDeal(x, parentID) {
 			continue
 		}
 		r := refOf(et, x)

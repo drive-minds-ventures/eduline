@@ -40,8 +40,12 @@ func (s *Sync) SavesFirst(ctx context.Context, et int, id int64, stage bool) boo
 	}
 	s.readOwnWrites(ctx) // a save that went to Bitrix24 a moment ago: the change starts from it
 	var test bool
+	// A test student's smart-process items carry its contact (robots leave parentId2 empty), so a test deal with the
+	// same contact makes them test items too. The test lab makes a new contact for each test student.
 	err := s.d.DB.QueryRow(ctx, `select starts_with(coalesce(r.fields->>'title', ''), '[ТЕСТ]') or exists (select 1 from app.crm_records p
-			where p.entity_type_id = 2 and p.id = nullif(r.fields->>'parentId2', '')::bigint and starts_with(coalesce(p.fields->>'title', ''), '[ТЕСТ]'))
+			where p.entity_type_id = 2 and p.deleted_at is null and starts_with(coalesce(p.fields->>'title', ''), '[ТЕСТ]')
+			and (p.id = nullif(r.fields->>'parentId2', '')::bigint
+				or (r.entity_type_id <> 2 and coalesce(r.fields->>'contactId', '') not in ('', '0') and p.fields->>'contactId' = r.fields->>'contactId')))
 		from app.crm_records r where r.entity_type_id = $1 and r.id = $2 and r.deleted_at is null`, et, id).Scan(&test)
 	if err != nil {
 		if !db.IsNoRows(err) {

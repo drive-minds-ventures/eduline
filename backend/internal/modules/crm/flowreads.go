@@ -225,24 +225,25 @@ func (m *Module) krFollowups(w http.ResponseWriter, r *http.Request) error {
 	// Needs a decision: confirmed deals whose Seoul applications all ended with no school chosen.
 	it := rules.KR.Item
 	spa, krPipe := rules.KR.SPA["ET"], rules.KR.SPA["KR"]
-	ended, err := m.listItems(ctx, spa, map[string]any{"categoryId": krPipe, "@stageId": []string{it["REJECTED"], it["NOT_CHOSEN"]}}, []string{"id", "parentId2"}, nil, 2000)
+	// The student's items and deal share the contact (student_link.go).
+	ended, err := m.listItems(ctx, spa, map[string]any{"categoryId": krPipe, "@stageId": []string{it["REJECTED"], it["NOT_CHOSEN"]}}, []string{"id", "contactId"}, nil, 2000)
 	if err != nil {
 		return bitrixUnavailable(err)
 	}
-	var dealIDs []int64
+	var contactIDs []int64
 	for _, x := range ended {
-		if id := num(x["parentId2"]); id != 0 && !slices.Contains(dealIDs, id) {
-			dealIDs = append(dealIDs, id)
+		if id := num(x["contactId"]); id != 0 && !slices.Contains(contactIDs, id) {
+			contactIDs = append(contactIDs, id)
 		}
 	}
 	decisions := []*followRow{}
-	for i := 0; i < len(dealIDs); i += 50 {
-		part := dealIDs[i:min(i+50, len(dealIDs))]
-		ds, err := m.listItems(ctx, 2, with(map[string]any{"@id": part, "stageId": rules.KR.Deal["WON"]}), baseSelect, nil, 50)
+	for i := 0; i < len(contactIDs); i += 50 {
+		part := contactIDs[i:min(i+50, len(contactIDs))]
+		ds, err := m.listItems(ctx, 2, with(map[string]any{"@contactId": part, "stageId": rules.KR.Deal["WON"]}), baseSelect, nil, 500)
 		if err != nil {
 			return bitrixUnavailable(err)
 		}
-		ks, err := m.listItems(ctx, spa, map[string]any{"categoryId": krPipe, "@parentId2": part}, []string{"id", "parentId2", "categoryId", "stageId"}, nil, 500)
+		ks, err := m.listItems(ctx, spa, map[string]any{"categoryId": krPipe, "@contactId": part}, []string{"id", "contactId", "parentId2", "categoryId", "stageId"}, nil, 2000)
 		if err != nil {
 			return bitrixUnavailable(err)
 		}
@@ -252,7 +253,7 @@ func (m *Module) krFollowups(w http.ResponseWriter, r *http.Request) error {
 			}
 			var mine []krItem
 			for _, k := range ks {
-				if num(k["parentId2"]) == num(d["id"]) {
+				if num(k["contactId"]) == num(d["contactId"]) && ofDeal(k, num(d["id"])) {
 					mine = append(mine, krItem{CategoryID: int(num(k["categoryId"])), StageID: str(k["stageId"])})
 				}
 			}

@@ -377,6 +377,19 @@ func TestModes(t *testing.T) {
 		t.Fatalf("in Bitrix24: %v, want %s", got, to)
 	}
 
+	// A test student's school item: robots leave parentId2 empty, so it is a test item through its contact.
+	contact := get[int64](t, s.env, `select (fields->>'contactId')::bigint from app.crm_records where entity_type_id = 2 and id = $1`, s.id)
+	s.Exec(t, `insert into app.crm_records (entity_type_id, id, fields, updated_at) values
+		(1050, 990001, jsonb_build_object('title', 'school', 'contactId', $1::bigint, 'categoryId', 27), now()),
+		(1050, 990002, jsonb_build_object('title', 'school', 'contactId', 0, 'categoryId', 27), now())`, contact)
+	ctx := context.Background()
+	if !s.sync.SavesFirst(ctx, 1050, 990001, true) {
+		t.Fatal("test mode: a test student's item, found by contact, must be saved here first")
+	}
+	if s.sync.SavesFirst(ctx, 1050, 990002, true) {
+		t.Fatal("test mode: an item with no contact is not a test student's")
+	}
+
 	f := openSaver(t, "fields")
 	f.bx.set("down")
 	f.edit(t, "COMMENTS", "waits")

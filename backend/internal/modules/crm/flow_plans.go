@@ -26,9 +26,10 @@ type kid struct {
 	Values     item
 }
 
-func (m *Module) studentItems(ctx context.Context, dealID int64) ([]kid, error) {
+// studentItems: the deal's Seoul and Mongolia school items, found by the deal's contact (student_link.go).
+func (m *Module) studentItems(ctx context.Context, deal item) ([]kid, error) {
 	sel := append(slices.Clone(baseSelect), rules.KR.SchoolField, rules.KR.OtherName, rules.KR.OnlineDone)
-	items, err := listItemsFrom(ctx, m.d.Bitrix, spa(), map[string]any{"parentId2": dealID}, sel, nil, 100)
+	items, err := m.contactItems(ctx, m.d.Bitrix, spa(), num(deal["contactId"]), num(deal["id"]), nil, sel, 100)
 	if err != nil {
 		return nil, bitrixUnavailable(err)
 	}
@@ -358,7 +359,7 @@ func (m *Module) cancelContract(w http.ResponseWriter, r *http.Request) error {
 		date = in.Date
 	}
 	portal := m.portalNow(ctx, false).Portal
-	kids, err := m.studentItems(ctx, id)
+	kids, err := m.studentItems(ctx, deal)
 	if err != nil {
 		return err
 	}
@@ -423,7 +424,7 @@ func (m *Module) swapSchools(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusBadRequest, "reason_needed", "Write why the schools change.")
 	}
 	portal := m.portalNow(ctx, false).Portal
-	kids, err := m.studentItems(ctx, id)
+	kids, err := m.studentItems(ctx, deal)
 	if err != nil {
 		return err
 	}
@@ -507,7 +508,7 @@ func (m *Module) reapply(w http.ResponseWriter, r *http.Request) error {
 	}
 	reason := textIn(in.Reason, 1000)
 	portal := m.portalNow(ctx, false).Portal
-	kids, err := m.studentItems(ctx, id)
+	kids, err := m.studentItems(ctx, deal)
 	if err != nil {
 		return err
 	}
@@ -544,7 +545,7 @@ func (m *Module) reapply(w http.ResponseWriter, r *http.Request) error {
 // POST /admin/v1/crm/flow/deal/{id}/decline-offers  {reason}: the student was accepted but goes to none of these
 // schools. Every offer → Сонгоогүй; once nothing is still going, the student shows in "Needs a decision".
 func (m *Module) declineOffers(w http.ResponseWriter, r *http.Request) error {
-	id, _, err := m.editableDeal(r)
+	id, deal, err := m.editableDeal(r)
 	if err != nil {
 		return err
 	}
@@ -558,7 +559,7 @@ func (m *Module) declineOffers(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusBadRequest, "reason_needed", "Write why the student turns the offers down.")
 	}
 	portal := m.portalNow(ctx, false).Portal
-	kids, err := m.studentItems(ctx, id)
+	kids, err := m.studentItems(ctx, deal)
 	if err != nil {
 		return err
 	}
@@ -579,7 +580,7 @@ func (m *Module) declineOffers(w http.ResponseWriter, r *http.Request) error {
 	}
 	res := m.moveKids(ctx, portal, offers, func(kid) string { return itemStage("NOT_CHOSEN") }, "санал болгосон сургуулиудаас татгалзсан — "+reason)
 	m.timelineComment(ctx, 2, id, actualFrom(ctx).Name+": тэнцсэн сургуулиудад явахгүй. "+reason, "")
-	kids, err = m.studentItems(ctx, id)
+	kids, err = m.studentItems(ctx, deal)
 	if err != nil {
 		return err
 	}
@@ -613,10 +614,15 @@ func (m *Module) choose(w http.ResponseWriter, r *http.Request) error {
 
 // afterChosen: the student picked this Seoul school, so their other offers become "Сонгоогүй".
 func (m *Module) afterChosen(ctx context.Context, p *Portal, it item) []int64 {
-	if int(num(it["categoryId"])) != rules.KR.SPA["KR"] || num(it["parentId2"]) == 0 {
+	if int(num(it["categoryId"])) != rules.KR.SPA["KR"] || num(it["contactId"]) == 0 {
 		return []int64{}
 	}
-	kids, err := m.studentItems(ctx, num(it["parentId2"]))
+	dealID, err := m.itemDealID(ctx, spa(), it)
+	if err != nil {
+		logWarn(ctx, "crm: other offers not closed", err)
+		return []int64{}
+	}
+	kids, err := m.studentItems(ctx, item{"id": dealID, "contactId": it["contactId"]})
 	if err != nil {
 		logWarn(ctx, "crm: other offers not closed", err)
 		return []int64{}

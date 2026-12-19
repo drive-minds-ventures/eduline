@@ -74,10 +74,10 @@ func (m *Module) testRecords(w http.ResponseWriter, r *http.Request) error {
 	cmds := map[string]bitrix.Cmd{}
 	for _, x := range recs {
 		cmds[fmt.Sprintf("d%d", x.ItemID)] = bitrix.Cmd{Method: "crm.item.get", Params: map[string]any{"entityTypeId": x.EntityTypeID, "id": x.ItemID}}
-		if x.EntityTypeID == 2 {
+		if x.EntityTypeID == 2 && x.ContactID != nil && *x.ContactID > 0 {
 			for _, t := range testChildTypes {
 				cmds[fmt.Sprintf("c%d_%d", x.ItemID, t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
-					"entityTypeId": t, "filter": map[string]any{"parentId2": x.ItemID}, "select": []string{"id", "title", "stageId", "categoryId"}}}
+					"entityTypeId": t, "filter": map[string]any{"contactId": *x.ContactID}, "select": []string{"id", "title", "stageId", "categoryId", "parentId2"}}}
 			}
 		}
 	}
@@ -96,6 +96,9 @@ func (m *Module) testRecords(w http.ResponseWriter, r *http.Request) error {
 			}
 			for _, t := range testChildTypes {
 				for _, ch := range decodeItems(res.Results[fmt.Sprintf("c%d_%d", x.ItemID, t)], "items") {
+					if !ofDeal(ch, x.ItemID) {
+						continue
+					}
 					x.Children = append(x.Children, testChild{EntityTypeID: t, ID: num(ch["id"]), Title: ch["title"], StageID: str(ch["stageId"])})
 				}
 			}
@@ -213,13 +216,15 @@ func (m *Module) fillTestRecord(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, map[string]any{"stageId": target, "values": values, "skipped": skipped})
 }
 
+// parentIsTest: the item belongs to a test student: its deal or its contact is one the test lab made.
 func (m *Module) parentIsTest(ctx context.Context, it item) bool {
-	parent := num(it["parentId2"])
-	if parent == 0 {
+	parent, contact := num(it["parentId2"]), num(it["contactId"])
+	if parent == 0 && contact == 0 {
 		return false
 	}
 	var ok bool
-	_ = m.d.DB.QueryRow(ctx, `select exists (select 1 from app.crm_test_records where item_id = $1 and removed_at is null)`, parent).Scan(&ok)
+	_ = m.d.DB.QueryRow(ctx, `select exists (select 1 from app.crm_test_records where removed_at is null
+		and ((entity_type_id = 2 and item_id = $1) or contact_id = $2))`, parent, contact).Scan(&ok)
 	return ok
 }
 
@@ -298,11 +303,12 @@ func (m *Module) removeTestRecords(w http.ResponseWriter, r *http.Request) error
 }
 
 func (m *Module) removeTest(ctx context.Context, x testRecord, removed *int) error {
-	if x.EntityTypeID == 2 {
+	if x.EntityTypeID == 2 && x.ContactID != nil && *x.ContactID > 0 {
+		// Robots' items for the test student share its contact, which the test lab made for it alone.
 		cmds := map[string]bitrix.Cmd{}
 		for _, t := range testChildTypes {
 			cmds[fmt.Sprintf("c%d", t)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{
-				"entityTypeId": t, "filter": map[string]any{"parentId2": x.ItemID}, "select": []string{"id"}}}
+				"entityTypeId": t, "filter": map[string]any{"contactId": *x.ContactID}, "select": []string{"id", "parentId2"}}}
 		}
 		res, err := m.d.Bitrix.Batch(ctx, cmds)
 		if err != nil {
@@ -310,6 +316,9 @@ func (m *Module) removeTest(ctx context.Context, x testRecord, removed *int) err
 		}
 		for _, t := range testChildTypes {
 			for _, ch := range decodeItems(res.Results[fmt.Sprintf("c%d", t)], "items") {
+				if num(ch["id"]) == 0 || !ofDeal(ch, x.ItemID) {
+					continue
+				}
 				if err := m.copy.Call(ctx, "crm.item.delete", map[string]any{"entityTypeId": t, "id": num(ch["id"])}, nil); err != nil {
 					return err
 				}

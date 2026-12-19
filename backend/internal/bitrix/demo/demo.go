@@ -386,6 +386,11 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		if f, ok := q["filter"].(map[string]any); ok && len(f) == 0 { // as the real portal does
 			return nil, fmt.Errorf("Invalid value {} to match with parameter {filter}. Should be value of type array.")
 		}
+		for k := range asMap(q["filter"]) { // as the real portal does: deals and their items are joined by contact
+			if reFilterKey.FindStringSubmatch(k)[2] == "parentId2" {
+				return nil, fmt.Errorf("field 'PARENT_ID_2' is not allowed in filter")
+			}
+		}
 		if toInt(q["entityTypeId"]) == 3 { // contacts, as crm.item.list names their fields
 			t := map[int64]record{}
 			for id, c := range p.contacts {
@@ -807,7 +812,7 @@ func (p *Portal) robots(et int, it record) {
 			}
 			now := p.nowISO()
 			p.add(1050, map[string]any{
-				"title": name + " — " + label, "categoryId": cat, "stageId": fmt.Sprintf("DT1050_%d:NEW", cat), "parentId2": it["id"],
+				"title": name + " — " + label, "categoryId": cat, "stageId": fmt.Sprintf("DT1050_%d:NEW", cat),
 				"contactId": it["contactId"], "assignedById": it["assignedById"], "UF_CRM_13_1786430297": p.sameSchool(it[school], 37),
 				"UF_CRM_13_1788612651": it["UF_CRM_1785657202"], "UF_CRM_13_1789723148": majorV, "UF_CRM_13_1795444548": otherV,
 				"createdTime": now, "updatedTime": now, "movedTime": now,
@@ -823,7 +828,7 @@ func (p *Portal) wonRobots(it record) {
 	now := p.nowISO()
 	name, _, _ := strings.Cut(jsStrOrEmpty(it["title"]), " — ")
 	mk := func(et, cat int, stage, label string, extra map[string]any) {
-		f := map[string]any{"title": name + " — " + label, "categoryId": cat, "stageId": stage, "parentId2": it["id"],
+		f := map[string]any{"title": name + " — " + label, "categoryId": cat, "stageId": stage,
 			"contactId": it["contactId"], "assignedById": it["assignedById"], "createdTime": now, "updatedTime": now, "movedTime": now}
 		for k, v := range extra {
 			f[k] = v

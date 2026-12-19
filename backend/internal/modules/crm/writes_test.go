@@ -39,6 +39,12 @@ type cardOut struct {
 		StageID      string `json:"stageId"`
 		CategoryID   int    `json:"categoryId"`
 	} `json:"children"`
+	Parent *struct {
+		ID int64 `json:"id"`
+	} `json:"parent"`
+	Siblings []struct {
+		ID int64 `json:"id"`
+	} `json:"siblings"`
 	Log []any `json:"log"`
 }
 
@@ -418,6 +424,15 @@ func TestSeoulChooseAndDecline(t *testing.T) {
 		t.Fatalf("robot made %d Seoul items: %+v", len(mine), card.Children)
 	}
 	mine = mine[:2]
+	// The robot left parentId2 empty, as on the live portal: the item still finds its deal and its sibling by contact.
+	item := e.card(t, admin, 1050, mine[0].ID)
+	if item.Parent == nil || item.Parent.ID != deal.ID || !slices.ContainsFunc(item.Siblings, func(s struct {
+		ID int64 `json:"id"`
+	}) bool {
+		return s.ID == mine[1].ID
+	}) {
+		t.Fatalf("item card: parent %+v, siblings %+v", item.Parent, item.Siblings)
+	}
 	// Both schools accept; the student picks the first and the other offer closes by itself.
 	for _, it := range mine {
 		rec := e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/1050/%d/stage", it.ID), admin, map[string]any{"stageId": "DT1050_27:UC_ME3XE2"})
