@@ -41,6 +41,10 @@ type Config struct {
 	// (internal/crmsync/save.go). "" = none; test = [ТЕСТ] students; fields = also everyone's fields and notes;
 	// all = also stage moves. Needs CRMMirror.
 	CRMSaveFirst string
+	// CRMWonItems: when a dashboard move confirms a D2 deal (C7:WON, C9:WON), we create the school items Bitrix24's
+	// robots 355 and 415 would, and set their "item created" flags so the robots skip that step and only send their
+	// e-mails (crm/won_items.go). "" = off (the robots do it); test = [ТЕСТ] students; all = everyone.
+	CRMWonItems string
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -98,6 +102,7 @@ func Load() (Config, error) {
 		BitrixDemo:          get("BITRIX_DEMO", "") == "1",
 		CRMMirror:           get("CRM_MIRROR", "") == "1",
 		CRMSaveFirst:        os.Getenv("CRM_SAVE_FIRST"),
+		CRMWonItems:         os.Getenv("CRM_WON_ITEMS"),
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
@@ -138,6 +143,9 @@ func Load() (Config, error) {
 	}
 	if !slices.Contains([]string{"", "test", "fields", "all"}, c.CRMSaveFirst) {
 		return c, fmt.Errorf("CRM_SAVE_FIRST must be empty, test, fields or all")
+	}
+	if !slices.Contains([]string{"", "test", "all"}, c.CRMWonItems) {
+		return c, fmt.Errorf("CRM_WON_ITEMS must be empty, test or all")
 	}
 	if c.CRMSaveFirst != "" && !c.CRMMirror {
 		return c, fmt.Errorf("CRM_SAVE_FIRST needs CRM_MIRROR=1: changes are saved in our copy")
