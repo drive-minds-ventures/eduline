@@ -2,7 +2,7 @@
 // interviews, payment and document deadlines, flights, dorm move-in, first classes, expiring documents.
 // Simple view: one list in plain groups (overdue, today, tomorrow, this week, later) and a row of kind buttons.
 // Advanced view adds the range (up to 60 days), a team filter and who owns each student.
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueries } from '@tanstack/react-query';
 import { ChevronRight, CalendarClock } from 'lucide-react';
@@ -19,6 +19,8 @@ import type { Portal } from '../../shared/portal';
 import { TEAMS, type Team } from '../../shared/teams';
 
 const PER_GROUP = 8;
+// FullCalendar loads only when someone opens the grid
+const CalendarGrid = lazy(() => import('./CalendarGrid'));
 
 export type CalItem = DateItem<Row> & { team: Team };
 
@@ -116,11 +118,12 @@ export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
   const teams = useMemo(() => (director || !team
     ? TEAMS.filter((t) => t.workspace === 'consultant' && me.teams.some((x) => x.id === t.id))
     : [team]), [director, team, me.teams]);
+  const [view, setView] = useState<'list' | 'month' | 'week' | 'days3'>('week');
   const [range, setRange] = useState('14');
   const [kind, setKind] = useState<DateKind | ''>('');
   const [teamId, setTeamId] = useState('');
   const [more, setMore] = useState<Set<string>>(new Set());
-  const ahead = advanced ? Number(range) : 14;
+  const ahead = view !== 'list' ? 60 : advanced ? Number(range) : 14;
   const d = useTeamDates(teams, { ahead });
   const hasExpiry = d.fields.some((f) => f.kind === 'expiry');
 
@@ -132,7 +135,10 @@ export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
   return (
     <div className="page home-focus">
       <PageHeader title={c.title} subtitle={c.sub} help={c.tip}
-        actions={advanced && <Segmented size="sm" value={range} onChange={setRange} options={c.ranges} />} />
+        actions={<>
+          {advanced && view === 'list' && <Segmented size="sm" value={range} onChange={setRange} options={c.ranges} />}
+          <Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
+        </>} />
       <div className="students-tools">
         <div className="card-chips" role="group" aria-label={c.title}>
           <button className={`chip ${kind === '' ? 'chip-on' : ''}`} aria-pressed={kind === ''} onClick={() => setKind('')}>{c.all}<span className="chip-n">{[...counts.values()].reduce((a, b) => a + b, 0)}</span></button>
@@ -153,7 +159,11 @@ export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
         )}
       </div>
       {d.error && <ErrorBox error={d.error} onRetry={d.refetch} />}
-      {d.loading ? <Card flush><Skeleton lines={6} height={56} /></Card> : !groups.length ? (
+      {view !== 'list' ? (
+        <Suspense fallback={<Card flush><Skeleton lines={6} height={56} /></Card>}>
+          <CalendarGrid items={shown} view={view} timeZone={timeZoneFor(team?.id)} readOnly={me.actual.appRole === 'viewer'} />
+        </Suspense>
+      ) : d.loading ? <Card flush><Skeleton lines={6} height={56} /></Card> : !groups.length ? (
         <Card><EmptyState icon={<CalendarClock size={22} />} title={c.empty}>{c.emptyHint}</EmptyState></Card>
       ) : groups.map((g) => {
         // A few per group at first, so a busy week stays readable; the rest one click away

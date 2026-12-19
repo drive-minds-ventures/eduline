@@ -17,6 +17,12 @@ interface CalText {
   colSoon: string; soonHint: string;
   journeyTitle: string; journeySub: string; steps: Record<Step, string>; stepHints: Record<Step, string>;
   expirySetupTitle: string; expirySetup: string;
+  /** The month and week grid: my meetings, busy times and notes beside the Bitrix24 dates */
+  views: { list: string; month: string; week: string; days3: string }; todayBtn: string; allDay: string;
+  hours: string; hoursTitle: (range: string) => string; hoursHint: string; hoursDefault: string; changed: string; resetWeek: string; weekdays: string[]; closed: string;
+  addTitle: string; editTitle: string; kindsMine: { meeting: string; busy: string; note: string };
+  fTitle: string; fNote: string; fLocation: string; fStudentNote: string; save: string; cancel: string; remove: string;
+  meetingWith: (name: string) => string; removeMeetingHint: string; readOnly: string;
 }
 
 const mn: CalText = {
@@ -43,6 +49,12 @@ const mn: CalText = {
   },
   expirySetupTitle: 'Паспорт, дансны хуулгын хугацаа',
   expirySetup: 'Bitrix24-д «Паспортын хүчинтэй хугацаа» (харилцагч дээр) эсвэл «Дансны хуулгын огноо» гэсэн огнооны талбар нэмбэл энд автоматаар гарч, дуусахаас 7 ба 3 хоногийн өмнө анхааруулна.',
+  views: { list: 'Жагсаалт', month: 'Сар', week: '7 хоног', days3: '3 хоног' }, todayBtn: 'Өнөөдөр', allDay: 'Өдөржин',
+  hours: 'Ажлын цаг', hoursTitle: (r) => `Ажлын цаг: ${r}`, hoursHint: 'Өөрчлөлт зөвхөн энэ 7 хоногт хамаарна. Сурагчид энэ цагт 30 минутын уулзалт апп-аас захиална.', hoursDefault: 'Бусад 7 хоногт Даваа–Баасан 09:00–17:00 (Монголын цаг) хэвээр.', changed: 'Өөрчилсөн', resetWeek: 'Үндсэн цаг руу буцаах',
+  weekdays: ['Ням', 'Даваа', 'Мягмар', 'Лхагва', 'Пүрэв', 'Баасан', 'Бямба'], closed: 'Амарна',
+  addTitle: 'Хуанлид нэмэх', editTitle: 'Засах', kindsMine: { meeting: 'Уулзалт', busy: 'Завгүй', note: 'Тэмдэглэл' },
+  fTitle: 'Гарчиг', fNote: 'Тайлбар', fLocation: 'Хаана (өрөө эсвэл видео холбоос)', fStudentNote: 'Сурагчийн бичсэн', save: 'Хадгалах', cancel: 'Болих', remove: 'Цуцлах',
+  meetingWith: (n) => `Уулзалт: ${n}`, removeMeetingHint: 'Цуцлах эсвэл цагийг өөрчлөхөд сурагчид мэдэгдэл очно.', readOnly: 'Та зөвхөн харах эрхтэй.',
 };
 
 const en: CalText = {
@@ -69,6 +81,12 @@ const en: CalText = {
   },
   expirySetupTitle: 'Passport and bank statement dates',
   expirySetup: 'Add a date field called “Паспортын хүчинтэй хугацаа” (on the contact) or “Дансны хуулгын огноо” in Bitrix24, and it shows here by itself, with a warning 7 and 3 days before it runs out.',
+  views: { list: 'List', month: 'Month', week: 'Week', days3: '3 days' }, todayBtn: 'Today', allDay: 'All day',
+  hours: 'Working hours', hoursTitle: (r) => `Working hours: ${r}`, hoursHint: 'Changes apply to this week only. Students book 30-minute meetings in the app inside these hours.', hoursDefault: 'Other weeks stay Monday–Friday 09:00–17:00 (Mongolian time).', changed: 'Changed', resetWeek: 'Back to default hours',
+  weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], closed: 'Off',
+  addTitle: 'Add to calendar', editTitle: 'Edit', kindsMine: { meeting: 'Meeting', busy: 'Busy', note: 'Note' },
+  fTitle: 'Title', fNote: 'Note', fLocation: 'Where (room or video link)', fStudentNote: 'From the student', save: 'Save', cancel: 'Cancel', remove: 'Cancel event',
+  meetingWith: (n) => `Meeting: ${n}`, removeMeetingHint: 'The student is notified when you cancel or move it.', readOnly: 'You can only view.',
 };
 
 const ko: CalText = {
@@ -95,6 +113,12 @@ const ko: CalText = {
   },
   expirySetupTitle: '여권·잔고증명서 유효기간',
   expirySetup: 'Bitrix24에 “Паспортын хүчинтэй хугацаа”(연락처) 또는 “Дансны хуулгын огноо” 날짜 필드를 추가하면 여기에 자동으로 표시되고 만료 7일, 3일 전에 경고합니다.',
+  views: { list: '목록', month: '월', week: '주', days3: '3일' }, todayBtn: '오늘', allDay: '종일',
+  hours: '근무 시간', hoursTitle: (r) => `근무 시간: ${r}`, hoursHint: '변경은 이번 주에만 적용됩니다. 학생은 이 시간 안에서 앱으로 30분 상담을 예약합니다.', hoursDefault: '다른 주는 월–금 09:00–17:00(몽골 시간) 그대로입니다.', changed: '변경됨', resetWeek: '기본 시간으로',
+  weekdays: ['일', '월', '화', '수', '목', '금', '토'], closed: '휴무',
+  addTitle: '일정 추가', editTitle: '수정', kindsMine: { meeting: '상담', busy: '바쁨', note: '메모' },
+  fTitle: '제목', fNote: '메모', fLocation: '장소 (방 또는 화상 링크)', fStudentNote: '학생 메모', save: '저장', cancel: '닫기', remove: '일정 취소',
+  meetingWith: (n) => `상담: ${n}`, removeMeetingHint: '취소하거나 옮기면 학생에게 알림이 갑니다.', readOnly: '보기 전용입니다.',
 };
 
 const ALL = { mn, en, ko };

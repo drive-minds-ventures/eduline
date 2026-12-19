@@ -118,3 +118,9 @@ export type SchoolChoice = Schemas['SchoolChoice'];
 export type SchoolChoices = Schemas['SchoolChoices'];
 export type UniversityPages = Schemas['UniversityPages'];
 export type UniversityPage = Schemas['UniversityPage'];
+
+export type Meeting = Schemas['Meeting'];
+export type CalendarEvent = Schemas['CalendarEvent'];
+export type CalendarEventInput = Schemas['CalendarEventInput'];
+export type StaffHours = Schemas['StaffHours'];
+export type StaffDay = Schemas['StaffDay'];
