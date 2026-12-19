@@ -155,9 +155,8 @@ first, so emptying the switch gives it its job back.
   dashboard move of a D2 deal to `C7:WON` or `C9:WON` first makes the school items robots 355 and 415 would (one
   1046 item per chosen school for C7; a "1. МОНГОЛ" and a "2. СОЛОНГОС" 1050 item for C9), with the robots' own field
   mapping, then sends the move with `UF_CRM_AUTO_SLOTn_ITEMS = Y`. The robots skip any slot whose flag is set and still
-  send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move is saved here first (below). A deal Bitrix24 itself moves to WON (a robot, or
-  someone on the portal) still gets its items from
-  the robot.
+  send their e-mails and set `UF_CRM_AUTO_WON_RAN`. Such a move is saved here first (below). A deal Bitrix24 itself
+  moves to WON (a robot, or someone on the portal) still gets its items from the robot.
 - Fee and contract at 4.1 (`CRM_CONTRACTS`: empty, `test`, `all`; `crm/contract_fee.go`, `crm/contract_doc.go`). A
   dashboard move of a D2 deal to `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
   `app.contract_prices` (seeded from robots 349 and 413 on 19 Dec; for C9 the first paid school costs its price and
