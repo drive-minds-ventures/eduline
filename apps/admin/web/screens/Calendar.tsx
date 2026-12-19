@@ -5,20 +5,19 @@
 import { lazy, Suspense, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueries } from '@tanstack/react-query';
-import { ChevronRight, CalendarClock } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { useCal } from '../calendarText';
 import { usePortal, useUsers, fieldDef, stageInfo, type Me, type Row } from '../lib';
-import { Callout, Card, EmptyState, ErrorBox, PageHeader, Segmented, Skeleton, useMode, plainStage } from '../components/ui';
+import { Callout, Card, ErrorBox, PageHeader, Segmented, Skeleton, useMode, plainStage } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
-import { BUCKETS, DATE_KINDS, bucketOf, collectDates, dateColumns, dateFields, isUrgent, todayIn, type DateField, type DateItem, type DateKind } from '../../shared/dates';
+import { DATE_KINDS, collectDates, dateColumns, dateFields, isUrgent, todayIn, type DateField, type DateItem, type DateKind } from '../../shared/dates';
 import { timeZoneFor } from '../../shared/milestones';
 import { nice } from '../../shared/text';
 import type { Portal } from '../../shared/portal';
 import { TEAMS, type Team } from '../../shared/teams';
 
-const PER_GROUP = 8;
 // FullCalendar loads only when someone opens the grid
 const CalendarGrid = lazy(() => import('./CalendarGrid'));
 
@@ -119,24 +118,19 @@ export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
     ? TEAMS.filter((t) => t.workspace === 'consultant' && me.teams.some((x) => x.id === t.id))
     : [team]), [director, team, me.teams]);
   const [view, setView] = useState<'list' | 'month' | 'week' | 'days3'>('week');
-  const [range, setRange] = useState('14');
   const [kind, setKind] = useState<DateKind | ''>('');
   const [teamId, setTeamId] = useState('');
-  const [more, setMore] = useState<Set<string>>(new Set());
-  const ahead = view !== 'list' ? 60 : advanced ? Number(range) : 14;
-  const d = useTeamDates(teams, { ahead });
+  const d = useTeamDates(teams, { ahead: 60 });
   const hasExpiry = d.fields.some((f) => f.kind === 'expiry');
 
   const shown = d.items.filter((x) => (!kind || x.field.kind === kind) && (!teamId || x.team.id === teamId));
   const counts = new Map<DateKind, number>();
   for (const x of d.items) if (!teamId || x.team.id === teamId) counts.set(x.field.kind, (counts.get(x.field.kind) || 0) + 1);
-  const groups = BUCKETS.map((b) => ({ b, list: shown.filter((x) => bucketOf(x.days) === b) })).filter((g) => g.list.length);
 
   return (
     <div className="page home-focus">
       <PageHeader title={c.title} subtitle={c.sub} help={c.tip}
         actions={<>
-          {advanced && view === 'list' && <Segmented size="sm" value={range} onChange={setRange} options={c.ranges} />}
           <Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
         </>} />
       <div className="students-tools">
@@ -159,26 +153,11 @@ export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
         )}
       </div>
       {d.error && <ErrorBox error={d.error} onRetry={d.refetch} />}
-      {view !== 'list' ? (
+      {d.loading && !d.items.length ? <Card flush><Skeleton lines={6} height={56} /></Card> : (
         <Suspense fallback={<Card flush><Skeleton lines={6} height={56} /></Card>}>
           <CalendarGrid items={shown} view={view} timeZone={timeZoneFor(team?.id)} readOnly={me.actual.appRole === 'viewer'} />
         </Suspense>
-      ) : d.loading ? <Card flush><Skeleton lines={6} height={56} /></Card> : !groups.length ? (
-        <Card><EmptyState icon={<CalendarClock size={22} />} title={c.empty}>{c.emptyHint}</EmptyState></Card>
-      ) : groups.map((g) => {
-        // A few per group at first, so a busy week stays readable; the rest one click away
-        const all = more.has(g.b);
-        const list = all ? g.list.slice(0, 300) : g.list.slice(0, PER_GROUP);
-        return (
-          <section key={g.b} className="cal-group">
-            <h2 className={`cal-group-title ${g.b === 'late' ? 'cal-group-late' : ''}`}>{c.buckets[g.b]} <span className="chip-n">{g.list.length}</span></h2>
-            <ul className="today-list">{list.map((x) => <DateRow key={x.key} x={x} showTeam={teams.length > 1 && !teamId} showOwner={advanced} />)}</ul>
-            {g.list.length > list.length && (
-              <button type="button" className="btn btn-ghost btn-sm cal-more" onClick={() => setMore(new Set([...more, g.b]))}>{c.showMore(g.list.length - list.length)}</button>
-            )}
-          </section>
-        );
-      })}
+      )}
       {advanced && !hasExpiry && <Callout tone="info" title={c.expirySetupTitle}>{c.expirySetup}</Callout>}
     </div>
   );
