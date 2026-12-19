@@ -20,6 +20,58 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    Meeting:
+      type: object
+      required: [id, startsAt, endsAt, location, note, consultant]
+      properties:
+        id: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        location: { type: string, description: Where or how (an office or a video link); set by the consultant }
+        note: { type: string, description: What the student wants to talk about }
+        consultant: { type: string, description: The consultant's name }
+    CalendarEvent:
+      type: object
+      required: [id, kind, title, note, location, startsAt, endsAt, allDay, student]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [meeting, busy, note], description: 'meeting: booked by a student; busy: blocks booking; note: a reminder that blocks nothing' }
+        title: { type: string }
+        note: { type: string }
+        location: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        allDay: { type: boolean }
+        student:
+          type: [object, 'null']
+          required: [id, name]
+          properties: { id: { type: string, format: uuid }, name: { type: string } }
+    CalendarEventInput:
+      type: object
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [busy, note], description: On create only }
+        title: { type: string, maxLength: 200 }
+        note: { type: string, maxLength: 2000 }
+        location: { type: string, maxLength: 200 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        allDay: { type: boolean }
+    StaffDay:
+      type: object
+      description: One date's working hours in Asia/Ulaanbaatar. startMin = endMin = 0 is a day off. Unchanged dates are Mon–Fri 09:00–17:00.
+      required: [date, startMin, endMin]
+      properties:
+        date: { type: string, format: date }
+        startMin: { type: integer, minimum: 0, maximum: 1440, description: Minutes after midnight }
+        endMin: { type: integer, minimum: 0, maximum: 1440 }
+        changed: { type: boolean, description: 'Read only: the consultant changed this date from the default' }
+    StaffHours:
+      type: object
+      required: [timeZone, days]
+      properties:
+        timeZone: { type: string, example: Asia/Ulaanbaatar }
+        days: { type: array, items: { $ref: '#/components/schemas/StaffDay' } }
     Notification:
       type: object
       required: [id, source, title, body, data, read, createdAt]
@@ -2132,6 +2184,48 @@ paths:
         '200': { description: Attendance history, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingAttendanceHistory' } } } }
         '403': { description: guardian accounts only }
         '404': { description: not one of the caller's active children }
+  /v1/meetings:
+    get:
+      summary: My upcoming meetings with my consultant (student)
+      tags: [calendar]
+      responses:
+        '200':
+          description: Meetings, soonest first
+          content: { application/json: { schema: { type: object, required: [meetings], properties: { meetings: { type: array, items: { $ref: '#/components/schemas/Meeting' } } } } } }
+    post:
+      summary: Book a meeting with my consultant at one of the free slots (student). One upcoming meeting at a time.
+      tags: [calendar]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [startsAt], properties: { startsAt: { type: string, format: date-time }, note: { type: string, maxLength: 500 } } }
+      responses:
+        '201': { description: Booked, content: { application/json: { schema: { $ref: '#/components/schemas/Meeting' } } } }
+        '400': { description: bad body }
+        '409': { description: "no_consultant, meeting_exists (cancel it first) or slot_taken" }
+  /v1/meetings/slots:
+    get:
+      summary: My consultant and their free times for the next two weeks (student)
+      tags: [calendar]
+      responses:
+        '200':
+          description: Free slot starts, soonest first; consultant is null until one is assigned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [consultant, slotMinutes, slots]
+                properties:
+                  consultant: { type: [object, 'null'], required: [id, name], properties: { id: { type: string, format: uuid }, name: { type: string } } }
+                  slotMinutes: { type: integer }
+                  slots: { type: array, items: { type: string, format: date-time } }
+  /v1/meetings/{id}:
+    delete:
+      summary: Cancel one of my upcoming meetings (student)
+      tags: [calendar]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '204': { description: cancelled }, '404': { description: "not mine, not upcoming or already cancelled" } }
   /v1/devices:
     put:
       summary: Register an Expo push token for the caller
@@ -2636,6 +2730,66 @@ paths:
       responses:
         '200': { description: Staff, content: { application/json: { schema: { $ref: '#/components/schemas/StaffMe' } } } }
         '403': { description: not staff }
+  /admin/v1/calendar/events:
+    get:
+      summary: My calendar events (meetings, busy times, notes) in a range
+      tags: [calendar]
+      parameters:
+        - { name: from, in: query, description: RFC 3339; default a week ago, schema: { type: string, format: date-time } }
+        - { name: to, in: query, description: RFC 3339; default 60 days ahead; at most 120 days after from, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Events by start
+          content: { application/json: { schema: { type: object, required: [events], properties: { events: { type: array, items: { $ref: '#/components/schemas/CalendarEvent' } } } } } }
+        '400': { description: bad range }
+    post:
+      summary: Add a busy time or a note to my calendar (not viewers)
+      tags: [calendar]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CalendarEventInput' } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/CalendarEvent' } } } }
+        '400': { description: bad body }
+        '409': { description: overlap (a busy time over a meeting or another busy time) }
+  /admin/v1/calendar/events/{id}:
+    patch:
+      summary: Change one of my events (not viewers). Moving a student's meeting tells the student.
+      tags: [calendar]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CalendarEventInput' } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/CalendarEvent' } } } }
+        '400': { description: bad body }
+        '404': { description: not mine }
+        '409': { description: overlap }
+    delete:
+      summary: Cancel one of my events (not viewers). Cancelling a student's meeting tells the student.
+      tags: [calendar]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses: { '204': { description: cancelled }, '404': { description: not mine }}
+  /admin/v1/calendar/hours:
+    get:
+      summary: My working hours, date by date, when students can book me
+      tags: [calendar]
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 42, default: 7 } }
+      responses:
+        '200': { description: Hours, content: { application/json: { schema: { $ref: '#/components/schemas/StaffHours' } } } }
+        '400': { description: bad from or days }
+    put:
+      summary: Change my hours on the dates given, and only those (not viewers)
+      tags: [calendar]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days]
+              properties: { days: { type: array, minItems: 1, maxItems: 42, items: { $ref: '#/components/schemas/StaffDay' } } }
+      responses:
+        '204': { description: Saved }
+        '400': { description: "bad date or window" }
   /admin/v1/staff:
     get:
       summary: Everyone on the staff list, active first (admin)
