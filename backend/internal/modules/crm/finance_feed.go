@@ -155,7 +155,9 @@ func (m *Module) listAllDeals(ctx context.Context, filter map[string]any) ([]ite
 		return map[string]any{"entityTypeId": 2, "filter": filter, "select": sel, "order": map[string]string{"id": "ASC"},
 			"useOriginalUfNames": "Y", "start": start}
 	}
-	first, err := m.d.Bitrix.Batch(ctx, map[string]bitrix.Cmd{"p0": {Method: "crm.item.list", Params: params(0)}})
+	// From our copy (internal/crmsync) where it is current: a deal confirmed in the dashboard is there before Bitrix24
+	// has it, and Bitrix24's request limit stays for the pages.
+	first, err := m.copy.Batch(ctx, map[string]bitrix.Cmd{"p0": {Method: "crm.item.list", Params: params(0)}})
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +170,7 @@ func (m *Module) listAllDeals(ctx context.Context, filter map[string]any) ([]ite
 	for start := 50; start < total; start += 50 {
 		more[fmt.Sprintf("p%d", start)] = bitrix.Cmd{Method: "crm.item.list", Params: params(start)}
 	}
-	res, err := m.d.Bitrix.Batch(ctx, more)
+	res, err := m.copy.Batch(ctx, more)
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
@@ -35,7 +36,16 @@ func (m *Module) readDealAssignment(ctx context.Context, deal, contact int64) (d
 	if deal == 0 || contact == 0 || !m.d.Bitrix.Configured() {
 		return dealAssignment{}, httpx.ErrNotFound
 	}
-	// Security decisions must use the current owner, even when the normal CRM cache is warm.
+	// Security decisions use the current owner: our copy of the CRM, which Bitrix24's events keep current within
+	// seconds (a dashboard change is there before Bitrix24 has it), else Bitrix24 itself, never a cached answer.
+	if m.crm != nil {
+		if got, ok := m.crm.CopiedDeal(ctx, deal); ok {
+			if item := decodeAssignment(got); item.ID == deal && item.ContactID == contact {
+				return item, nil
+			}
+			return dealAssignment{}, httpx.ErrNotFound
+		}
+	}
 	var result struct{ Item map[string]any }
 	if err := m.d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": deal}, &result); err != nil {
 		var apiErr *bitrix.APIError
@@ -54,8 +64,13 @@ func (m *Module) readDealAssignment(ctx context.Context, deal, contact int64) (d
 func decodeAssignment(item map[string]any) dealAssignment {
 	number := func(value any) int64 {
 		switch v := value.(type) {
+		case int64:
+			return v
 		case float64:
 			return int64(v)
+		case json.Number:
+			n, _ := v.Int64()
+			return n
 		case string:
 			n, _ := strconv.ParseInt(v, 10, 64)
 			return n
@@ -94,10 +109,20 @@ func (m *Module) assignedDeals(ctx context.Context, account string) ([]int64, []
 		return nil, nil, err
 	}
 	var deals, contacts []int64
+	students := [][2]int{{2, bitrix.PipelineCourse}, {2, bitrix.PipelineLanguage}, {2, bitrix.PipelineDegreeMN}, {2, bitrix.PipelineDegreeKR}}
+	filter := map[string]any{"assignedById": owner}
+	if m.crm != nil && m.crm.Copied(ctx, students) {
+		// Students' deals from our copy, which answers every page from one query; Bitrix24 then only lists the
+		// Customer Center's, which aren't copied.
+		if deals, contacts, err = m.copiedDeals(ctx, owner); err != nil {
+			return nil, nil, err
+		}
+		filter["categoryId"] = bitrix.PipelineCustomerCenter
+	}
 	for start := 0; ; {
 		res, err := m.d.Bitrix.CallFull(ctx, "crm.item.list", map[string]any{
 			"entityTypeId": 2,
-			"filter":       map[string]any{"assignedById": owner},
+			"filter":       filter,
 			"select":       []string{"id", "contactId", "assignedById"},
 			"start":        start,
 		})
@@ -118,6 +143,44 @@ func (m *Module) assignedDeals(ctx context.Context, account string) ([]int64, []
 			return deals, contacts, nil
 		}
 		start = *res.Next
+	}
+}
+
+// copiedDeals: the owner's deals outside the Customer Center, from our copy.
+func (m *Module) copiedDeals(ctx context.Context, owner int64) (deals, contacts []int64, err error) {
+	page := func(start int) bitrix.Cmd {
+		return bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": 2,
+			"filter": map[string]any{"assignedById": owner, "!categoryId": bitrix.PipelineCustomerCenter},
+			"select": []string{"id", "contactId", "assignedById"}, "order": map[string]string{"id": "ASC"}, "useOriginalUfNames": "Y", "start": start}}
+	}
+	cmds := map[string]bitrix.Cmd{"p0": page(0)}
+	for {
+		res, err := m.crm.Batch(ctx, cmds)
+		if err != nil {
+			return nil, nil, err
+		}
+		for k := range cmds {
+			if msg := res.Errors[k]; msg != "" {
+				return nil, nil, errors.New(msg)
+			}
+			var p struct{ Items []map[string]any }
+			if err := json.Unmarshal(res.Results[k], &p); err != nil {
+				return nil, nil, err
+			}
+			for _, record := range p.Items {
+				if a := decodeAssignment(record); a.ID > 0 && a.ContactID > 0 && a.AssignedID == owner {
+					deals, contacts = append(deals, a.ID), append(contacts, a.ContactID)
+				}
+			}
+		}
+		total := min(res.Totals["p0"], 5000)
+		if _, first := cmds["p0"]; !first || total <= 50 {
+			return deals, contacts, nil
+		}
+		cmds = map[string]bitrix.Cmd{}
+		for start := 50; start < total; start += 50 {
+			cmds[fmt.Sprintf("p%d", start)] = page(start)
+		}
 	}
 }
 

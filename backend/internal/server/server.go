@@ -70,7 +70,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
-	chatMod := chat.New(d, notif)
+	chatMod := chat.New(d, notif, mirror)
 	docs := documents.New(d, mirror)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	fin := finance.New(d, crmMod)

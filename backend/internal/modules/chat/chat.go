@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/go-chi/chi/v5"
@@ -38,10 +40,22 @@ type Module struct {
 	hub         *Hub
 	instance    string
 	fanoutReady atomic.Bool
+	crm         CRM
 }
 
-func New(d *deps.Deps, n Notifier) *Module {
-	return &Module{d: d, notify: n, hub: NewHub(), instance: uuid.NewString()}
+// CRM is our copy of Bitrix24's CRM (internal/crmsync), for who owns a deal. A deal it doesn't hold (Customer
+// Center), or a copy that is off or over an hour old, is asked of Bitrix24 itself.
+type CRM interface {
+	// Copied reports whether these pipelines (entity type, category) are answered from the copy now.
+	Copied(ctx context.Context, pipes [][2]int) bool
+	// CopiedDeal is a deal as crm.item.get names its fields, when the copy is current and holds it.
+	CopiedDeal(ctx context.Context, id int64) (map[string]any, bool)
+	Batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.BatchResult, error)
+}
+
+// New builds the module. crm may be nil: every owner is then asked of Bitrix24.
+func New(d *deps.Deps, n Notifier, crm CRM) *Module {
+	return &Module{d: d, notify: n, hub: NewHub(), instance: uuid.NewString(), crm: crm}
 }
 
 // Student side: one conversation per student, with their consultant.

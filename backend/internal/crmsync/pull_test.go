@@ -50,3 +50,25 @@ func TestPullReadsTheStudentNow(t *testing.T) {
 		t.Fatalf("a second pull at once read Bitrix24 again: %v then %v", after.SyncedAt, again.SyncedAt)
 	}
 }
+
+// The chat asks our copy who owns a deal; one the copy doesn't hold is left to Bitrix24.
+func TestCopiedDeal(t *testing.T) {
+	s := openSaver(t, "")
+	ctx := context.Background()
+	got, ok := s.sync.CopiedDeal(ctx, s.id)
+	if !ok || toID(got["id"]) != s.id || got["assignedById"] == nil || got["contactId"] == nil {
+		t.Fatalf("copied deal %d: %v %v", s.id, ok, got)
+	}
+	if _, ok := s.sync.CopiedDeal(ctx, 987654321); ok {
+		t.Fatal("a deal the copy doesn't hold must be asked of Bitrix24")
+	}
+	s.Exec(t, `update app.crm_records set deleted_at = now() where entity_type_id = 2 and id = $1`, s.id)
+	if _, ok := s.sync.CopiedDeal(ctx, s.id); ok {
+		t.Fatal("a deleted deal was answered from the copy")
+	}
+}
+
+func toID(v any) int64 {
+	f, _ := v.(float64)
+	return int64(f)
+}
