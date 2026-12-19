@@ -3,7 +3,7 @@ import { create } from 'zustand';
 
 import type { User } from '@/data/types';
 import { choiceValues, formSections, initialDone, initialValues, type Field, type Values } from '@/features/step3/definitions';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 
 export type DocStatus = 'missing' | 'uploading' | 'reviewing' | 'verified';
 export type DocState = { status: DocStatus; fileName?: string; size?: string; progress?: number };
@@ -48,6 +48,7 @@ let loaded = false; // the server's copy has been read, so a save can't overwrit
 let loading: Promise<boolean> | null = null;
 const changed = new Set<string>(); // answers given on this phone before the server's copy was read: they win over it
 
+const MISSING_ERROR = 'Шаардлагатай бичиг баримтаа бүгдийг нь оруулсны дараа илгээнэ үү.';
 const SAVE_ERROR = 'Мэдээлэл хадгалагдсангүй. Интернэтээ шалгаад дахин оролдоно уу.';
 const firstUnfinished = (done: number[]) => [0, 1, 2, 3].find((i) => !done.includes(i)) ?? null;
 
@@ -140,6 +141,7 @@ export const useStep3 = create<Step3State>((set, get) => ({
       });
       return null;
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'documents_missing') return MISSING_ERROR;
       console.warn('[step3] form not saved', e);
       return SAVE_ERROR;
     }

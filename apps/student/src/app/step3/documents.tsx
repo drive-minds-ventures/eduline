@@ -67,6 +67,10 @@ export default function DocumentsScreen() {
   // which have no account, keep the offline list.
   const live = !!user.account && box != null && box.groups.length > 0;
   const advisor = advisorFor(user);
+  // Real accounts send once every required document is in (the server checks too); test accounts
+  // (@example.com, as seed-demo makes them) and demo profiles may send without.
+  const test = !user.account || !!user.email?.toLowerCase().endsWith('@example.com');
+  const missing = test ? 0 : (box?.outstanding ?? 0);
 
   const send = async () => {
     setSendError(null);
@@ -100,7 +104,12 @@ export default function DocumentsScreen() {
               {sendError}
             </Text>
           )}
-          <Button label="Зөвлөхөд илгээх" disabled={uploading} loading={submitting} onPress={send} />
+          {missing > 0 && !sendError && (
+            <Text variant="caption" color="textMuted" style={{ textAlign: 'center' }}>
+              Дутуу {missing} бичиг баримтаа оруулсны дараа илгээнэ.
+            </Text>
+          )}
+          <Button label="Зөвлөхөд илгээх" disabled={uploading || missing > 0} loading={submitting} onPress={send} />
         </View>
       }>
       {live ? (
@@ -143,7 +152,7 @@ export default function DocumentsScreen() {
       <View style={styles.note}>
         <Icon icon={Info} size={18} color="textMuted" />
         <Text variant="caption" color="textMuted" style={{ flex: 1, lineHeight: 19 }}>
-          Дутуу баримтаа дараа нь нэмж болно. Одоо байгаагаар нь илгээгээд зөвлөхтэйгөө уулзаарай.
+          Шаардлагатай бичиг баримтаа бүгдийг нь оруулаад зөвлөхдөө илгээнэ үү. «Дараа нь» гэсэн баримтыг хожим нэмнэ.
         </Text>
       </View>
     </Screen>

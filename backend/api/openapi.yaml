@@ -1934,7 +1934,7 @@ paths:
       responses:
         '200': { description: The saved form, content: { application/json: { schema: { $ref: '#/components/schemas/StudentForm' } } } }
         '400': { description: "bad_request: an answer that isn't a string or list of strings, or too long" }
-        '409': { description: 'no_profile: sign-up not finished' }
+        '409': { description: 'no_profile: sign-up not finished; documents_missing: submit sent while required documents are missing' }
   /v1/me/bitrix-link:
     post:
       summary: Link to Bitrix24 now (match contact by phone/email, else create; reuse or create the deal)

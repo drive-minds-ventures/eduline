@@ -835,7 +835,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description no_profile: sign-up not finished */
+                /** @description no_profile: sign-up not finished; documents_missing: submit sent while required documents are missing */
                 409: {
                     headers: {
                         [name: string]: unknown;

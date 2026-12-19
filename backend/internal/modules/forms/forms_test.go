@@ -96,3 +96,44 @@ func TestStudentForm(t *testing.T) {
 		t.Fatalf("other student: %d %+v", res.Code, o)
 	}
 }
+
+// Sending from the documents screen waits for every required document, except on test accounts.
+func TestSubmitNeedsDocuments(t *testing.T) {
+	e := testutil.Open(t)
+	sections := []map[string]any{}
+	submit := func(id, part string) int {
+		t.Helper()
+		tok := e.Token(t, id)
+		// The first save opens the document box (step 3), then the submit.
+		e.Do(t, http.MethodPut, "/v1/me/form", tok, map[string]any{"answers": map[string]any{}, "sections": sections, "done": []int{}})
+		return e.Do(t, http.MethodPut, "/v1/me/form", tok, map[string]any{"answers": map[string]any{}, "sections": sections, "done": []int{0, 1, 2, 3}, "submit": part}).Code
+	}
+
+	lang, _ := e.SeedStudent(t, "test", "Language")
+	e.Exec(t, `update app.students set group_id = 'language' where account_id = $1`, lang)
+	if code := submit(lang, "info"); code != http.StatusConflict {
+		t.Fatalf("language, nothing uploaded: %d, want 409", code)
+	}
+
+	higher, _ := e.SeedStudent(t, "test", "Higher")
+	e.Exec(t, `update app.students set group_id = 'higher', apply_from = 'mn' where account_id = $1`, higher)
+	if code := submit(higher, "info"); code != http.StatusOK {
+		t.Fatalf("higher-ed step 3 (documents come in step 4): %d, want 200", code)
+	}
+	if code := submit(higher, "visa"); code != http.StatusConflict {
+		t.Fatalf("higher-ed step 4, nothing uploaded: %d, want 409", code)
+	}
+
+	seeded, _ := e.SeedStudent(t, "test", "Seeded")
+	e.Exec(t, `update app.students set group_id = 'language', demo_journey_step = 3 where account_id = $1`, seeded)
+	if code := submit(seeded, "info"); code != http.StatusOK {
+		t.Fatalf("seed-demo account: %d, want 200", code)
+	}
+
+	example, _ := e.SeedStudent(t, "test", "Example")
+	e.Exec(t, `update app.students set group_id = 'language' where account_id = $1`, example)
+	e.Exec(t, `update app.accounts set email = $2 where id = $1`, example, "test."+example[:8]+"@example.com")
+	if code := submit(example, "info"); code != http.StatusOK {
+		t.Fatalf("@example.com account: %d, want 200", code)
+	}
+}
