@@ -9,11 +9,12 @@ import {
   deleteAccount,
   loadCurrentAccount,
   registerStudent,
+  saveActiveGroup,
   signIn,
   signOutStudent,
   type Guardian,
 } from '@/features/account';
-import { stopPush } from '@/features/notifications/notifications';
+import { registerProgramSwitcher, stopPush } from '@/features/notifications/notifications';
 import { hasSession, onSignedOut } from '@/lib/auth';
 import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 
@@ -60,6 +61,10 @@ type SessionState = {
   startSignUp: (draft: SignUpDraft) => void;
   /** Creates the account after M07; the API links it to Bitrix24. Resolves to an error message, or null. */
   completeSignUp: (choice: { group: Group; applyFrom: ApplyFrom; degree: Degree }) => Promise<string | null>;
+  /** Switches the active UI program view (persisted locally) for dual-enrolled students. */
+  switchProgram: (group: Group) => void;
+  /** Re-fetches /v1/me (throttled) so staff-added or removed programs appear without restarting. */
+  refreshProfile: () => Promise<void>;
   /** Step 2: pick a course (M13), language school (M14/M15) or program (M20) → journey moves to step 3. */
   choose: (choice: Choice) => void;
   /** Step 3 sent to the advisor (M28 / M25 CTA) → journey moves to step 4. */
@@ -84,9 +89,11 @@ function resetUserScopedState() {
   useStep3.getState().reset();
   clearUniversityRetryWait();
   useSchoolChoices.getState().reset();
+  lastProfileRefresh = 0;
 }
 
 let initStarted = false;
+let lastProfileRefresh = 0;
 
 /**
  * Session. Every account, demo profiles included, is an Eduline API account (backend/ modules/authn);
@@ -102,6 +109,7 @@ export const useSession = create<SessionState>((set, get) => ({
   init: async () => {
     if (initStarted) return;
     initStarted = true;
+    registerProgramSwitcher((g) => get().switchProgram(g as Group));
     onSignedOut(() => {
       // The refresh token expired or was revoked (password reset, sign-out elsewhere, account deleted).
       stopPush();
@@ -172,6 +180,37 @@ export const useSession = create<SessionState>((set, get) => ({
     resetUserScopedState();
     set({ draft: null, user: result.user });
     return null;
+  },
+
+  switchProgram: (group) => {
+    const user = get().user;
+    if (!user || user.group === group) return;
+    const programs = user.programs ?? [user.group];
+    if (!programs.includes(group)) return;
+    void saveActiveGroup(user.id, group);
+    useStep3.getState().reset();
+    set({ user: { ...user, group } });
+  },
+
+  refreshProfile: async () => {
+    const cur = get().user;
+    if (!cur?.account) return;
+    if (Date.now() - lastProfileRefresh < 15_000) return;
+    try {
+      const account = await loadCurrentAccount();
+      const fresh = account?.user;
+      if (!fresh || get().user?.id !== cur.id) return;
+      lastProfileRefresh = Date.now();
+      const programs = fresh.programs ?? [fresh.group];
+      const nextGroup = programs.includes(cur.group) ? cur.group : programs[0];
+      if (nextGroup !== cur.group) {
+        useStep3.getState().reset();
+        void saveActiveGroup(cur.id, nextGroup);
+      }
+      set({ user: { ...fresh, group: nextGroup, journeyStep: Math.max(fresh.journeyStep, cur.journeyStep), stepDates: { ...fresh.stepDates, ...cur.stepDates }, choice: cur.choice ?? fresh.choice } });
+    } catch {
+      // keep existing session state on transient network errors
+    }
   },
 
   choose: (choice) => {

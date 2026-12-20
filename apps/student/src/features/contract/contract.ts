@@ -9,24 +9,30 @@ import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { api, ApiError } from '@/lib/api';
 
 export type { ContractState };
+export type ContractScope = 'training' | 'deal';
 
 const NOT_READY: ContractState = { status: 'not_ready', guardianRequired: false, contract: null, signature: null, guardianSignature: null };
 
+type ContractTarget = { userId: string; classId?: string; scope: ContractScope };
+
 type State = {
+  target: ContractTarget | null;
   scopeKey: string | null;
   data: ContractState | null;
   error: boolean;
   loading: boolean;
-  load: (userId: string, classId?: string) => Promise<void>;
+  load: (userId: string, classId?: string, scope?: ContractScope) => Promise<void>;
 };
 
-export function contractScopeKey(userId: string, classId?: string) {
-  return `${userId}:${classId ?? ''}`;
+export function contractScopeKey(userId: string, classId?: string, scope?: ContractScope) {
+  return `${userId}:${scope ?? ''}:${classId ?? ''}`;
 }
 
-function contractPath(base: string, classId?: string) {
-  if (!classId) return base;
-  return `${base}?classId=${encodeURIComponent(classId)}`;
+function contractPath(base: string, classId?: string, scope?: ContractScope) {
+  const params: string[] = [];
+  if (classId) params.push(`classId=${encodeURIComponent(classId)}`);
+  if (scope) params.push(`scope=${encodeURIComponent(scope)}`);
+  return params.length ? `${base}?${params.join('&')}` : base;
 }
 
 /**
@@ -35,18 +41,21 @@ function contractPath(base: string, classId?: string) {
  * sign, then `signed` with the signed copy. Shared by the contract screen and the signing screen.
  */
 export const useContract = create<State>((set, get) => ({
+  target: null,
   scopeKey: null,
   data: null,
   error: false,
   loading: false,
 
-  load: async (userId, classId) => {
-    const scopeKey = contractScopeKey(userId, classId);
+  load: async (userId, classId, scope) => {
+    const resolvedScope: ContractScope = scope ?? (classId ? 'training' : 'deal');
+    const scopeKey = contractScopeKey(userId, classId, resolvedScope);
     const same = get().scopeKey === scopeKey;
     if (same && get().loading) return;
-    set(same ? { loading: true } : { scopeKey, data: null, error: false, loading: true });
+    const target: ContractTarget = { userId, classId, scope: resolvedScope };
+    set(same ? { loading: true } : { target, scopeKey, data: null, error: false, loading: true });
     try {
-      const data = await api<ContractState>(contractPath('/v1/contract', classId));
+      const data = await api<ContractState>(contractPath('/v1/contract', classId, resolvedScope));
       if (get().scopeKey === scopeKey) set({ data, error: false, loading: false });
     } catch (e) {
       if (get().scopeKey !== scopeKey) return;
@@ -62,19 +71,20 @@ export const useContract = create<State>((set, get) => ({
 }));
 
 /** Loads the contract when the screen comes into focus. Demo profiles have no account: nothing to sign. */
-export function useContractOnFocus(user: User | null, classId?: string) {
+export function useContractOnFocus(user: User | null, classId?: string, scope?: ContractScope) {
   const load = useContract((s) => s.load);
   const userId = user?.account ? user.id : null;
-  const scopeKey = userId ? contractScopeKey(userId, classId) : null;
+  const resolvedScope: ContractScope = scope ?? (classId || user?.group === 'academy' ? 'training' : 'deal');
+  const scopeKey = userId ? contractScopeKey(userId, classId, resolvedScope) : null;
   useFocusEffect(
     useCallback(() => {
-      if (userId) load(userId, classId);
-    }, [userId, classId, load]),
+      if (userId) load(userId, classId, resolvedScope);
+    }, [userId, classId, resolvedScope, load]),
   );
   const refreshing = useContract((s) => Boolean(scopeKey && s.scopeKey === scopeKey && s.loading && s.data !== null));
   const refresh = useCallback(() => {
-    if (userId) load(userId, classId);
-  }, [userId, classId, load]);
+    if (userId) load(userId, classId, resolvedScope);
+  }, [userId, classId, resolvedScope, load]);
   const data = useContract((s) => (scopeKey && s.scopeKey === scopeKey ? s.data : null));
   const error = useContract((s) => Boolean(scopeKey && s.scopeKey === scopeKey && s.error));
   return { data: userId ? data : NOT_READY, error: userId ? error : false, refresh: userId ? refresh : undefined, refreshing };
@@ -83,10 +93,10 @@ export function useContractOnFocus(user: User | null, classId?: string) {
 export type SignResult = { ok: true } | { ok: false; message: string };
 
 /** POST /v1/contract/sign. On success the store holds the signed state. */
-export async function signContract(input: ContractSignInput, classId?: string): Promise<SignResult> {
+export async function signContract(input: ContractSignInput, classId?: string, scope?: ContractScope): Promise<SignResult> {
   const reportFailure = criticalFailure('contract_sign');
   try {
-    const data = await api<ContractState>(contractPath('/v1/contract/sign', classId), { method: 'POST', body: input });
+    const data = await api<ContractState>(contractPath('/v1/contract/sign', classId, scope), { method: 'POST', body: input });
     useContract.setState({ data });
     return { ok: true };
   } catch (e) {
@@ -94,9 +104,8 @@ export async function signContract(input: ContractSignInput, classId?: string): 
     if (e instanceof ApiError) {
       const code = e.code;
       if (code === 'contract_changed') {
-        const scope = useContract.getState().scopeKey;
-        const [uid, cid] = (scope ?? '').split(':');
-        if (uid) void useContract.getState().load(uid, cid || undefined);
+        const target = useContract.getState().target;
+        if (target) void useContract.getState().load(target.userId, target.classId, target.scope);
         return { ok: false, message: 'Гэрээ шинэчлэгдсэн байна. Дахин уншаад гарын үсгээ зурна уу.' };
       }
       if (code === 'already_signed') return { ok: false, message: 'Та гэрээгээ аль хэдийн баталгаажуулсан байна.' };

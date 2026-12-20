@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useUniversityDataVersion } from '@/data/universityData';
-import { formatDate } from '@/features/contract/contract';
+import { formatDate, type ContractScope } from '@/features/contract/contract';
 import { type AttendanceStatusFilter, useTrainingAttendance } from '@/features/training/api';
 import {
   ATTENDANCE_FILTERS,
@@ -18,7 +18,7 @@ import {
 import { deriveTrainingJourney } from '@/features/training/journey';
 import { hasTrainingRecords, trainingSummaryLine } from '@/features/training/logic';
 import { useReloadOnFocus } from '@/lib/useGet';
-import { groupThemes, mascots, palette, radius, screen } from '@/theme';
+import { groupThemes, mascots, palette, radius, screen, type Group } from '@/theme';
 import {
   Avatar,
   Button,
@@ -30,6 +30,7 @@ import {
   ProgressRing,
   ProgressSegments,
   SectionHeader,
+  SegmentedControl,
   Tag,
   Text,
   type TagTone,
@@ -250,16 +251,30 @@ export function ChildTrainingView({
  */
 export function ChildProgress({ child, tick }: { child: GuardianChild; tick: number }) {
   useUniversityDataVersion(); // the timeline names the chosen programme
-  const isAcademy = child.group === 'academy';
+  const programs = (child.programs?.length ? child.programs : [child.group]).filter(isGroup);
+  const [selected, setSelected] = useState<Group | null>(null);
+  const activeGroup: Group | undefined = selected && programs.includes(selected) ? selected : programs[0];
+  const activeChild: GuardianChild = programs.length > 1 && activeGroup ? { ...child, group: activeGroup } : child;
+  const isAcademy = activeChild.group === 'academy';
+  const contractScope: ContractScope | undefined = programs.length > 1 ? (isAcademy ? 'training' : 'deal') : undefined;
   const training = useChildTraining(child.studentId);
   useReloadOn(tick, training.reload);
-  const user = childAsUser(child);
+  const user = childAsUser(activeChild);
   const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
   const done = tj ? tj.doneCount : !isAcademy && user ? Math.min(user.journeyStep - 1, 5) : null;
 
   return (
     <View style={{ gap: 12 }}>
-      <ChildCard child={child} />
+      <ChildCard child={activeChild} />
+
+      {programs.length > 1 && activeGroup && (
+        <SegmentedControl<Group>
+          accessibilityLabel="Хөтөлбөр солих"
+          options={programs.map((g) => ({ value: g, label: groupThemes[g].title }))}
+          value={activeGroup}
+          onChange={setSelected}
+        />
+      )}
 
       {user && done !== null && (
         <View style={styles.hero}>
@@ -276,9 +291,9 @@ export function ChildProgress({ child, tick }: { child: GuardianChild; tick: num
         </View>
       )}
 
-      <ChildContractCard child={child} tick={tick} />
+      <ChildContractCard child={activeChild} tick={tick} scope={contractScope} />
 
-      <ChildTrainingView child={child} tick={tick} training={training} />
+      {(isAcademy || programs.length === 1) && <ChildTrainingView child={activeChild} tick={tick} training={training} />}
 
       {user && (!isAcademy || tj) && (
         <View style={{ gap: 10 }}>
@@ -300,8 +315,8 @@ const contractTag: Record<GuardianContractState['status'], { label: string; tone
 const childSignedTag: { label: string; tone: TagTone } = { label: 'Хүүхэд гарын үсэг зурсан', tone: 'success' };
 
 /** The contract: whether the child signed, and the parent's own co-signature (contract §8, under 18). */
-function ChildContractCard({ child, tick }: { child: GuardianChild; tick: number }) {
-  const { data, reload } = useChildContract(child.studentId);
+function ChildContractCard({ child, tick, scope }: { child: GuardianChild; tick: number; scope?: ContractScope }) {
+  const { data, reload } = useChildContract(child.studentId, undefined, scope);
   useReloadOn(tick, reload);
   useReloadOnFocus(reload);
   if (!data) return null;
@@ -314,7 +329,11 @@ function ChildContractCard({ child, tick }: { child: GuardianChild; tick: number
   const open = () =>
     router.push({
       pathname: '/guardian/contract/[id]',
-      params: data.classId ? { id: child.studentId, classId: data.classId } : { id: child.studentId },
+      params: {
+        id: child.studentId,
+        ...(data.classId ? { classId: data.classId } : {}),
+        ...(scope ? { scope } : {}),
+      },
     });
   const childSigned = `${childName(child)} ${data.studentSignature ? formatDate(data.studentSignature.signedAt) + '-нд ' : ''}гарын үсэг зурсан.`;
   const body =
@@ -392,29 +411,37 @@ export function ActionBanner({ items }: { items: PendingSignature[] }) {
   if (!items.length) return null;
   return (
     <View style={{ gap: 10 }}>
-      {items.map((p) => (
-        <Card
-          key={p.studentId}
-          style={styles.action}
-          onPress={() =>
-            router.push({
-              pathname: '/guardian/contract/[id]',
-              params: p.classId ? { id: p.studentId, classId: p.classId } : { id: p.studentId },
-            })
-          }
-          accessibilityLabel={`${p.name}-ийн гэрээнд таны гарын үсэг хэрэгтэй`}>
-          <IconTile icon={FileSignature} size={44} radius={22} bg={palette.white} fg={palette.amberText} iconSize={22} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text variant="kicker" color={palette.amberText}>
-              Таны гарын үсэг хэрэгтэй
-            </Text>
-            <Text variant="bodyStrong" color="primary">
-              {p.name}-ийн гэрээг хамт баталгаажуулна уу
-            </Text>
-          </View>
-          <Icon icon={ChevronRight} size={20} color={palette.amberText} />
-        </Card>
-      ))}
+      {items.map((p) => {
+        const label =
+          p.scope === 'training' ? 'сургалтын гэрээ' : p.scope === 'deal' ? 'элсэлтийн гэрээ' : 'гэрээ';
+        return (
+          <Card
+            key={`${p.studentId}:${p.scope ?? ''}`}
+            style={styles.action}
+            onPress={() =>
+              router.push({
+                pathname: '/guardian/contract/[id]',
+                params: {
+                  id: p.studentId,
+                  ...(p.classId ? { classId: p.classId } : {}),
+                  ...(p.scope ? { scope: p.scope } : {}),
+                },
+              })
+            }
+            accessibilityLabel={`${p.name}-ийн ${label}нд таны гарын үсэг хэрэгтэй`}>
+            <IconTile icon={FileSignature} size={44} radius={22} bg={palette.white} fg={palette.amberText} iconSize={22} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="kicker" color={palette.amberText}>
+                Таны гарын үсэг хэрэгтэй
+              </Text>
+              <Text variant="bodyStrong" color="primary">
+                {p.name}-ийн {label}г хамт баталгаажуулна уу
+              </Text>
+            </View>
+            <Icon icon={ChevronRight} size={20} color={palette.amberText} />
+          </Card>
+        );
+      })}
     </View>
   );
 }

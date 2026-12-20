@@ -5,6 +5,7 @@ import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, Languag
 import { HomeHeader, HomeHero } from '@/features/home/HomeHero';
 import { KeyDatesCard } from '@/features/keyDates/KeyDatesCard';
 import { MeetingCard } from '@/features/meetings/MeetingCard';
+import { ProgramSwitcher } from '@/features/ProgramSwitcher';
 import { useTrainingMe } from '@/features/training/api';
 import { useReloadOnFocus } from '@/lib/useGet';
 import { useSession } from '@/state/session';
@@ -32,9 +33,10 @@ export default function HomeScreen() {
   return (
     <Screen inTabs onRefresh={refresh} refreshing={refreshing}>
       <HomeHeader user={user} />
+      <ProgramSwitcher />
       <HomeHero user={user} trainingMe={training.data} trainingPending={trainingPending} />
-      <KeyDatesCard user={user} />
-      <MeetingCard user={user} />
+      {!isAcademy && <KeyDatesCard user={user} />}
+      {!isAcademy && <MeetingCard user={user} />}
       {isAcademy && training.error && !training.data ? (
         <Card style={{ gap: 10 }}>
           <Text variant="body" color={palette.redDeep}>

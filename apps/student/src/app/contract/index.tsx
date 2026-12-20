@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ContractBody, SignedCopyButton } from '@/features/contract/ContractBody';
-import { formatDate, useContractOnFocus } from '@/features/contract/contract';
+import { formatDate, useContractOnFocus, type ContractScope } from '@/features/contract/contract';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
@@ -16,13 +16,14 @@ import { Button, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text }
  */
 export default function ContractScreen() {
   const user = useSession((s) => s.user);
-  const { classId } = useLocalSearchParams<{ classId?: string }>();
-  const { data, error, refresh, refreshing } = useContractOnFocus(user, classId);
+  const { classId, scope: rawScope } = useLocalSearchParams<{ classId?: string; scope?: ContractScope }>();
+  const isTraining = rawScope ? rawScope === 'training' : user?.group === 'academy' || Boolean(classId);
+  const scope: ContractScope = isTraining ? 'training' : 'deal';
+  const { data, error, refresh, refreshing } = useContractOnFocus(user, classId, scope);
   const [agreed, setAgreed] = useState(false);
   const [opened, setOpened] = useState(false);
   if (!user) return null;
 
-  const isTraining = user.group === 'academy' || Boolean(classId);
   const back = () => goBack('/journey');
   const header = (
     <ScreenHeader
@@ -97,7 +98,7 @@ export default function ContractScreen() {
               label={contract?.documentUrl && !opened ? 'Эхлээд гэрээгээ нээж уншина уу' : 'Гарын үсэг зурах'}
               iconLeft={FileSignature}
               disabled={!agreed || (!!contract?.documentUrl && !opened)}
-              onPress={() => router.push({ pathname: '/contract/sign', params: classId ? { classId } : {} })}
+              onPress={() => router.push({ pathname: '/contract/sign', params: { scope, ...(classId ? { classId } : {}) } })}
             />
           </View>
         )

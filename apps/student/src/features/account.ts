@@ -1,3 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+
 import type { GuardianChild, Profile, Tokens } from '@eduline/api';
 
 import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
@@ -39,10 +42,32 @@ export function doneDates(step: number, first: string) {
   return out;
 }
 
-function toUser(p: Profile & { group: Group }): User {
+const VALID_GROUPS: Group[] = ['academy', 'language', 'higher'];
+const isValidGroup = (g: unknown): g is Group => typeof g === 'string' && VALID_GROUPS.includes(g as Group);
+const activeGroupKey = (accountId: string) => `eduline.activeGroup.${accountId}`;
+
+export async function saveActiveGroup(accountId: string, group: Group): Promise<void> {
+  if (Platform.OS === 'web' && typeof window === 'undefined') return;
+  await AsyncStorage.setItem(activeGroupKey(accountId), group).catch(() => undefined);
+}
+
+async function readActiveGroup(accountId: string): Promise<Group | null> {
+  if (Platform.OS === 'web' && typeof window === 'undefined') return null;
+  const raw = await AsyncStorage.getItem(activeGroupKey(accountId)).catch(() => null);
+  return isValidGroup(raw) ? raw : null;
+}
+
+function programsOf(p: Profile & { group: Group }): Group[] {
+  const list = (p.programs ?? []).filter(isValidGroup);
+  return list.length > 0 ? list : [p.group];
+}
+
+export function toUser(p: Profile & { group: Group }, activeGroup?: Group | null): User {
   // Test accounts from seed-demo start at a given step (Profile.demoJourneyStep). Everyone else: step 2, or 3 once
   // they've opened the step 3 form, or 4 once they've sent it (saved on the server, modules/forms).
   const step = p.demoJourneyStep ?? (p.formSubmittedAt ? 4 : p.formStartedAt ? 3 : 2);
+  const programs = programsOf(p);
+  const group = activeGroup && programs.includes(activeGroup) ? activeGroup : p.group;
   return {
     id: p.id,
     diagnosticsEligible: !!p.birthDate && !p.isMinor,
@@ -50,7 +75,9 @@ function toUser(p: Profile & { group: Group }): User {
     lastName: p.lastName || undefined,
     email: p.email ?? undefined,
     phone: p.phone ?? '',
-    group: p.group,
+    group,
+    primaryGroup: p.group,
+    programs,
     applyFrom: p.applyFrom,
     degree: p.degree,
     topik: 'Мэдэхгүй',
@@ -89,7 +116,10 @@ export async function loadCurrentAccount(): Promise<Account> {
   if (!(await hasSession())) return null;
   const me = await api<Profile>('/v1/me');
   if (me.kind === 'guardian') return { guardian: await loadGuardian(me) };
-  if (me.hasProfile && me.group) return { user: toUser({ ...me, group: me.group }) };
+  if (me.hasProfile && me.group) {
+    const saved = await readActiveGroup(me.id);
+    return { user: toUser({ ...me, group: me.group }, saved) };
+  }
   await signOut().catch(() => undefined);
   return null;
 }
