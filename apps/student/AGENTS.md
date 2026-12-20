@@ -8,6 +8,17 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 - `../../docs/bitrix-architecture/` — the full Bitrix24 portal contract (fields, list options, stages, robots, `portal-schema.json`). Look field codes and stage IDs up here; start with `bitrix24-dev-dictionary.md`. See `../../AGENTS.md`.
 - `docs/design-spec/` — the design artboards (`Mxx-*.dc.html`). Open the one for your screen; copy is verbatim Mongolian.
 
+## Older builds stay on phones for months
+
+The API serves several builds of this app at once (root `AGENTS.md`, "Old app versions"). In the app that means:
+
+- Read a label table keyed by something the API sent with `metaFor(table, value, fallback)` (`src/lib/known.ts`):
+  the server may add a status or kind this build has never heard of.
+- A new tab or main screen exports the crash fallback:
+  `export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';`
+- `src/features/appUpdate` shows "update the app" when the API refuses this build, and a banner on Home when the
+  store has a newer one. The build's version is `expo.version` in `app.json`: bump it for every store build.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:

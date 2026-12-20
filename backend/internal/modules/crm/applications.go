@@ -1,0 +1,276 @@
+package crm
+
+// GET /v1/applications: the student's journey after the contract, from the smart-process items on their contact
+// (spa_steps.go says what each stage means to them). One track per smart process the student is in; in a
+// per-school process, one application per university with the newest item of each.
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+type appMilestone struct {
+	Key   string `json:"key"`
+	Title string `json:"title"`
+}
+
+type application struct {
+	Key       string   `json:"key"` // "et:id" of the item shown
+	School    *string  `json:"school"`
+	Milestone int      `json:"milestone"`
+	Step      string   `json:"step"`
+	StepIndex int      `json:"stepIndex"` // -1 once the milestone ended
+	StepTotal int      `json:"stepTotal"`
+	WaitingOn *string  `json:"waitingOn"`
+	Action    *string  `json:"action"`
+	Outcome   *string  `json:"outcome"`
+	Items     []string `json:"items"` // "et:id" of every item of this school: the document box's groups
+	MovedAt   *string  `json:"movedAt"`
+}
+
+type appTrack struct {
+	Process      int            `json:"process"`
+	Title        string         `json:"title"`
+	Milestones   []appMilestone `json:"milestones"`
+	Current      int            `json:"current"`  // the furthest milestone an application still on its way reached
+	Finished     bool           `json:"finished"` // the last milestone is done
+	Applications []application  `json:"applications"`
+}
+
+// spaItem is one smart-process item of the student, with where its stage sits and its school.
+type spaItem struct {
+	et      int
+	id      int64
+	stage   string
+	movedAt string
+	school  *string
+	place   SPAPlace
+}
+
+// GET /v1/applications → {linked, tracks}
+func (m *Module) studentApplications(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	var contactID, dealID *int64
+	var demo bool
+	var group, applyFrom *string
+	err := m.d.DB.QueryRow(ctx, `select bitrix_contact_id, bitrix_deal_id, demo_after_contract, group_id, apply_from
+		from app.students where account_id = $1`, auth.MustFrom(ctx).AccountID).Scan(&contactID, &dealID, &demo, &group, &applyFrom)
+	if err == nil && demo { // a seeded test account: the fixture, never Bitrix24 (applications_demo.go)
+		return httpx.OK(w, map[string]any{"linked": true, "tracks": buildTracks(demoSPAItems(deref(group), deref(applyFrom)))})
+	}
+	if db.IsNoRows(err) || (err == nil && contactID == nil) || !m.d.Bitrix.Configured() {
+		return httpx.OK(w, map[string]any{"linked": false, "tracks": []appTrack{}})
+	}
+	if err != nil {
+		return err
+	}
+	items, err := m.spaItems(ctx, *contactID, dealID)
+	if err != nil {
+		return bitrixUnavailable(err)
+	}
+	return httpx.OK(w, map[string]any{"linked": true, "tracks": buildTracks(items)})
+}
+
+// spaItems reads the contact's smart-process items (one batch) and names each one's school.
+func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) ([]spaItem, error) {
+	cmds := map[string]bitrix.Cmd{}
+	for _, p := range SPAProcesses {
+		sel := []string{"id", "stageId", "categoryId", "movedTime", "contactId"}
+		for code, other := range rules.Schools.OtherName[strconv.Itoa(p.EntityTypeID)] {
+			sel = append(sel, code, other)
+		}
+		cmds[strconv.Itoa(p.EntityTypeID)] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": p.EntityTypeID,
+			"filter": map[string]any{"contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
+	}
+	if dealID != nil {
+		sel := []string{"id", "contactId"}
+		for code, other := range rules.Schools.OtherName["2"] {
+			sel = append(sel, code, other)
+		}
+		cmds["deal"] = bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": 2,
+			"filter": map[string]any{"id": *dealID, "contactId": contactID}, "select": sel, "useOriginalUfNames": "Y"}}
+	}
+	res, err := m.copy.Batch(ctx, cmds)
+	if err != nil {
+		return nil, err
+	}
+	p := m.portalNow(ctx, false).Portal
+	// D4's first pipeline has no school field: the school is the deal's.
+	var dealSchool *string
+	if deals := decodeItems(res.Results["deal"], "items"); len(deals) > 0 {
+		dealSchool = m.itemSchoolName(ctx, p, 2, deals[0])
+	}
+	var out []spaItem
+	for _, proc := range SPAProcesses {
+		key := strconv.Itoa(proc.EntityTypeID)
+		if msg := res.Errors[key]; msg != "" {
+			logWarn(ctx, "applications: "+key, errString(msg))
+			continue
+		}
+		for _, it := range decodeItems(res.Results[key], "items") {
+			if num(it["contactId"]) != contactID { // the filter should have done it; another student's items never go out
+				continue
+			}
+			place, ok := SPAStepOf(str(it["stageId"]))
+			if !ok {
+				continue
+			}
+			school := m.itemSchoolName(ctx, p, proc.EntityTypeID, it)
+			if school == nil && proc.EntityTypeID == 1042 {
+				school = dealSchool
+			}
+			out = append(out, spaItem{et: proc.EntityTypeID, id: num(it["id"]), stage: str(it["stageId"]),
+				movedAt: str(it["movedTime"]), school: school, place: place})
+		}
+	}
+	return out, nil
+}
+
+type errString string
+
+func (e errString) Error() string { return string(e) }
+
+// itemSchoolName: the school a record names, short ("Ёнсэй"), from the first filled school field; nil when none.
+func (m *Module) itemSchoolName(ctx context.Context, p *Portal, et int, it item) *string {
+	slots := rules.Schools.OtherName[strconv.Itoa(et)]
+	for _, code := range sortedKeys(slots) {
+		v := first(it[code])
+		if isEmpty(v, "") || jsString(v) == "0" {
+			continue
+		}
+		name := m.schoolName(ctx, p, et, code, v)
+		if isOtherOption(name) {
+			name = strings.TrimFunc(jsString(it[slots[code]]), isJSSpace)
+		}
+		if name == "" || strings.HasPrefix(name, "#") {
+			continue
+		}
+		s := shortSchool(name)
+		return &s
+	}
+	return nil
+}
+
+// buildTracks groups the items into tracks and applications. Pure, so the test can feed it items.
+func buildTracks(items []spaItem) []appTrack {
+	tracks := []appTrack{}
+	for _, proc := range SPAProcesses {
+		var mine []spaItem
+		for _, it := range items {
+			if it.et == proc.EntityTypeID {
+				mine = append(mine, it)
+			}
+		}
+		if len(mine) == 0 {
+			continue
+		}
+		t := appTrack{Process: proc.EntityTypeID, Title: proc.Title, Applications: []application{}}
+		for _, ms := range proc.Milestones {
+			t.Milestones = append(t.Milestones, appMilestone{Key: ms.Key, Title: ms.Title})
+		}
+		// One application per school (Сургалт: one for all its items).
+		var order []string
+		bySchool := map[string][]spaItem{}
+		for _, it := range mine {
+			k := ""
+			if proc.PerSchool && it.school != nil {
+				k = strings.ToLower(*it.school)
+			}
+			if bySchool[k] == nil {
+				order = append(order, k)
+			}
+			bySchool[k] = append(bySchool[k], it)
+		}
+		for _, k := range order {
+			t.Applications = append(t.Applications, toApplication(bySchool[k]))
+		}
+		// Still on its way first, then by school name.
+		slices.SortStableFunc(t.Applications, func(a, b application) int {
+			if ea, eb := ended(a), ended(b); ea != eb {
+				if ea {
+					return 1
+				}
+				return -1
+			}
+			return strings.Compare(deref(a.School), deref(b.School))
+		})
+		t.Current = -1
+		for _, a := range t.Applications {
+			if !failed(a) && a.Milestone > t.Current {
+				t.Current = a.Milestone
+			}
+			if a.Milestone == len(proc.Milestones)-1 && a.Outcome != nil && *a.Outcome == OutcomeDone {
+				t.Finished = true
+			}
+		}
+		if t.Current < 0 { // every application stopped: show where the furthest one got
+			for _, a := range t.Applications {
+				t.Current = max(t.Current, a.Milestone)
+			}
+		}
+		tracks = append(tracks, t)
+	}
+	return tracks
+}
+
+// toApplication: the item that says where this school's application is. The furthest milestone wins; within it,
+// a stage still under way over an ended one, a step the student must take over one they wait on (1050 runs two
+// pipelines at once), the application over the papers sent from Mongolia, then the later step, then the newest move.
+func toApplication(items []spaItem) application {
+	better := func(a, b spaItem) bool {
+		if a.place.Milestone != b.place.Milestone {
+			return a.place.Milestone > b.place.Milestone
+		}
+		if ao, bo := a.place.Index >= 0, b.place.Index >= 0; ao != bo {
+			return ao
+		}
+		if ay, by := a.place.WaitingOn == WaitYou, b.place.WaitingOn == WaitYou; ay != by {
+			return ay
+		}
+		if a.place.Main != b.place.Main { // 1050: the application over Mongolia's papers
+			return a.place.Main
+		}
+		if a.place.Index != b.place.Index {
+			return a.place.Index > b.place.Index
+		}
+		return a.movedAt > b.movedAt
+	}
+	lead := items[0]
+	keys := make([]string, 0, len(items))
+	for _, it := range items {
+		if better(it, lead) {
+			lead = it
+		}
+		keys = append(keys, strconv.Itoa(it.et)+":"+strconv.FormatInt(it.id, 10))
+	}
+	a := application{Key: strconv.Itoa(lead.et) + ":" + strconv.FormatInt(lead.id, 10), School: lead.school,
+		Milestone: lead.place.Milestone, Step: lead.place.Label, StepIndex: lead.place.Index, StepTotal: lead.place.Total, Items: keys}
+	a.WaitingOn = nilIfBlank(lead.place.WaitingOn)
+	a.Action = nilIfBlank(lead.place.Action)
+	a.Outcome = nilIfBlank(lead.place.Outcome)
+	a.MovedAt = nilIfBlank(lead.movedAt)
+	return a
+}
+
+func nilIfBlank(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func ended(a application) bool {
+	return a.StepIndex < 0 && !(a.Outcome != nil && *a.Outcome == OutcomeChosen)
+}
+
+func failed(a application) bool {
+	return a.Outcome != nil && (*a.Outcome == OutcomeNotChosen || *a.Outcome == OutcomeRejected || *a.Outcome == OutcomeStopped)
+}

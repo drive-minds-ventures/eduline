@@ -13,12 +13,39 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 )
 
 /* ───────────── Bitrix events → cache + notifications ───────────── */
 
 // StageChangedTitle is the push an app student gets when their deal moves to another stage.
 const StageChangedTitle = "Таны өргөдлийн явц шинэчлэгдлээ"
+
+// After the contract, a move of one of the student's smart-process items says what happened (crm/spa_steps.go).
+const (
+	SPAGoodNewsTitle = "Баяр хүргэе! 🎉"
+	SPAYourTurnTitle = "Танаас хүлээгдэж буй алхам"
+	SPAMovedTitle    = "Элсэлтийн явц шинэчлэгдлээ"
+)
+
+// spaPush: the push for a smart-process stage; ok=false for stages the student doesn't see, and for "another school
+// was chosen" (the other schools all move there at once when the student picks one: their choice is no news).
+func spaPush(stageID string) (title, body string, ok bool) {
+	place, ok := crm.SPAStepOf(stageID)
+	if !ok || place.Outcome == crm.OutcomeNotChosen {
+		return "", "", false
+	}
+	switch {
+	case place.Outcome == crm.OutcomeAccepted || place.Outcome == crm.OutcomeChosen || place.Outcome == crm.OutcomeDone:
+		title = SPAGoodNewsTitle
+	case place.WaitingOn == crm.WaitYou:
+		title = SPAYourTurnTitle
+	default:
+		title = SPAMovedTitle
+	}
+	// shortcut: the push doesn't name the school (this module can't read school lists); add it if students ask.
+	return title, place.Label, true
+}
 
 // A deal with no saved stage yet (the first event after this shipped, or after the student linked) can't be
 // compared with anything. It counts as a move only when Bitrix24's movedTime is near the event (freshMove) and
@@ -43,12 +70,17 @@ func (m *Module) OnBitrixEvent(ctx context.Context, ev bitrix.Event) error {
 
 	switch ev.Event {
 	case "ONCRMDEALUPDATE", "ONCRMDEALADD":
-		return m.dealChanged(ctx, ev)
+		return m.itemChanged(ctx, ev, 2)
 	case "ONCRMDEALDELETE":
-		_, err := m.d.DB.Exec(ctx, `delete from app.bitrix_deal_stages where deal_id = $1`, ev.ID)
+		_, err := m.d.DB.Exec(ctx, `delete from app.bitrix_stages where entity_type_id = 2 and item_id = $1`, ev.ID)
 		return err
 	case "ONCRMDYNAMICITEMUPDATE", "ONCRMDYNAMICITEMADD":
-		// TODO(Bel): SPA items (1042/1046/1050) → per-school application status changes. Nothing is sent for them yet.
+		if crm.SPAProcessOf(ev.EntityTypeID) != nil {
+			return m.itemChanged(ctx, ev, ev.EntityTypeID)
+		}
+	case "ONCRMDYNAMICITEMDELETE":
+		_, err := m.d.DB.Exec(ctx, `delete from app.bitrix_stages where entity_type_id = $1 and item_id = $2`, ev.EntityTypeID, ev.ID)
+		return err
 	}
 	return nil
 }
@@ -59,21 +91,25 @@ type linkedStudent struct {
 	groupID   string
 }
 
-// dealChanged reads the deal now (not the event, which says nothing about what changed) and compares its stage
-// with the last one saved. Duplicate and retried events find the same stage and send nothing; a read older than
-// the saved one (events handled out of order) is dropped by movedTime.
-func (m *Module) dealChanged(ctx context.Context, ev bitrix.Event) error {
-	students, err := m.studentsOnDeal(ctx, ev.ID)
-	if err != nil || len(students) == 0 {
-		return err // most deals have no app student: no Bitrix24 call for them
+// itemChanged reads the deal or smart-process item now (not the event, which says nothing about what changed) and
+// compares its stage with the last one saved. Duplicate and retried events find the same stage and send nothing; a
+// read older than the saved one (events handled out of order) is dropped by movedTime. A deal's students are the
+// ones linked to it; a smart-process item's, the ones on its contact (items aren't linked to the deal).
+func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error {
+	var students []linkedStudent
+	var err error
+	if et == 2 {
+		if students, err = m.studentsOnDeal(ctx, ev.ID); err != nil || len(students) == 0 {
+			return err // most deals have no app student: no Bitrix24 call for them
+		}
 	}
 
 	var got struct {
 		Item map[string]any `json:"item"`
 	}
-	err = m.d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": ev.ID}, &got)
+	err = m.d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": ev.ID}, &got)
 	if isNotFound(err) {
-		_, err = m.d.DB.Exec(ctx, `delete from app.bitrix_deal_stages where deal_id = $1`, ev.ID)
+		_, err = m.d.DB.Exec(ctx, `delete from app.bitrix_stages where entity_type_id = $1 and item_id = $2`, et, ev.ID)
 		return err // deleted since the event
 	}
 	if err != nil {
@@ -82,8 +118,18 @@ func (m *Module) dealChanged(ctx context.Context, ev bitrix.Event) error {
 	it := got.Item
 	stage := str(it["stageId"])
 	if stage == "" {
-		slog.WarnContext(ctx, "journey: deal has no stage", "deal", ev.ID)
+		slog.WarnContext(ctx, "journey: item has no stage", "entityTypeId", et, "id", ev.ID)
 		return nil
+	}
+	title, body := StageChangedTitle, ""
+	if et != 2 {
+		var shown bool
+		if title, body, shown = spaPush(stage); !shown {
+			return nil
+		}
+		if students, err = m.studentsOnContact(ctx, num(it["contactId"])); err != nil || len(students) == 0 {
+			return err
+		}
 	}
 	moved, created := bxTime(it["movedTime"]), bxTime(it["createdTime"])
 	evAt := eventTime(ev.TS)
@@ -93,15 +139,15 @@ func (m *Module) dealChanged(ctx context.Context, ev bitrix.Event) error {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	// One event per deal at a time: the queue runs jobs side by side, and two events for one move must not
+	// One event per item at a time: the queue runs jobs side by side, and two events for one move must not
 	// both see the old stage.
 	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext('bitrix-deal-stage'), hashtext($1))`,
-		strconv.FormatInt(ev.ID, 10)); err != nil {
+		fmt.Sprintf("%d:%d", et, ev.ID)); err != nil {
 		return err
 	}
 	var savedStage string
 	var savedMoved *time.Time
-	err = tx.QueryRow(ctx, `select stage_id, moved_at from app.bitrix_deal_stages where deal_id = $1`, ev.ID).
+	err = tx.QueryRow(ctx, `select stage_id, moved_at from app.bitrix_stages where entity_type_id = $1 and item_id = $2`, et, ev.ID).
 		Scan(&savedStage, &savedMoved)
 	first := errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !first {
@@ -122,20 +168,20 @@ func (m *Module) dealChanged(ctx context.Context, ev bitrix.Event) error {
 		notify = true
 	}
 	if _, err := tx.Exec(ctx, `
-		insert into app.bitrix_deal_stages (deal_id, stage_id, moved_at) values ($1, $2, $3)
-		on conflict (deal_id) do update set stage_id = excluded.stage_id,
-		  moved_at = greatest(app.bitrix_deal_stages.moved_at, excluded.moved_at), updated_at = now()`,
-		ev.ID, stage, moved); err != nil {
+		insert into app.bitrix_stages (entity_type_id, item_id, stage_id, moved_at) values ($1, $2, $3, $4)
+		on conflict (entity_type_id, item_id) do update set stage_id = excluded.stage_id,
+		  moved_at = greatest(app.bitrix_stages.moved_at, excluded.moved_at), updated_at = now()`,
+		et, ev.ID, stage, moved); err != nil {
 		return err
 	}
 
 	if notify {
-		dealContact := num(it["contactId"])
-		// Status() reads the deal again when the student opens the app: make sure it isn't a cached copy.
+		itemContact := num(it["contactId"])
+		// The app reads the item again when the student opens it: make sure it isn't a cached copy.
 		m.d.Bitrix.Invalidate(strconv.FormatInt(ev.ID, 10))
 		for _, s := range students {
-			// Same rule as Status(): the deal must still belong to this student's contact.
-			if s.contactID == nil || *s.contactID != dealContact {
+			// Same rule as Status(): the record must still belong to this student's contact.
+			if s.contactID == nil || *s.contactID != itemContact {
 				continue
 			}
 			// Skip study-abroad stage push for academy deals: the academy journey screen is Postgres-driven.
@@ -143,12 +189,12 @@ func (m *Module) dealChanged(ctx context.Context, ev bitrix.Event) error {
 				continue
 			}
 			// In the same transaction as the saved stage: both happen, or neither and the retried job sends it.
-			// (It also keeps this to one connection while the deal's lock is held.)
+			// (It also keeps this to one connection while the item's lock is held.)
 			data := map[string]any{"route": "/journey"}
 			if s.groupID != "" {
 				data["group"] = s.groupID
 			}
-			if err := m.notify.NotifyTx(ctx, tx, s.accountID, "bitrix", StageChangedTitle, "", data); err != nil {
+			if err := m.notify.NotifyTx(ctx, tx, s.accountID, "bitrix", title, body, data); err != nil {
 				return err
 			}
 		}
@@ -159,7 +205,7 @@ func (m *Module) dealChanged(ctx context.Context, ev bitrix.Event) error {
 // studentsOnDeal: every active app student linked to the deal via an active student_programs row
 // (falling back to app.students.bitrix_deal_id when no student_programs row holds that deal).
 func (m *Module) studentsOnDeal(ctx context.Context, dealID int64) ([]linkedStudent, error) {
-	rows, err := m.d.DB.Query(ctx, `
+	return m.students(ctx, `
 		select sp.student_id, s.bitrix_contact_id, sp.group_id
 		from app.student_programs sp
 		join app.students s on s.account_id = sp.student_id
@@ -171,6 +217,22 @@ func (m *Module) studentsOnDeal(ctx context.Context, dealID int64) ([]linkedStud
 		join app.accounts a on a.id = s.account_id and a.deleted_at is null
 		where s.bitrix_deal_id = $1
 		  and not exists (select 1 from app.student_programs sp where sp.student_id = s.account_id and sp.bitrix_deal_id = $1)`, dealID)
+}
+
+// studentsOnContact: every active app student linked to the contact (usually one; none for 0).
+func (m *Module) studentsOnContact(ctx context.Context, contactID int64) ([]linkedStudent, error) {
+	if contactID == 0 {
+		return nil, nil
+	}
+	return m.students(ctx, `
+		select s.account_id, s.bitrix_contact_id, coalesce(s.group_id, '')
+		from app.students s
+		join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		where s.bitrix_contact_id = $1`, contactID)
+}
+
+func (m *Module) students(ctx context.Context, query string, id int64) ([]linkedStudent, error) {
+	rows, err := m.d.DB.Query(ctx, query, id)
 	if err != nil {
 		return nil, err
 	}
@@ -242,8 +304,8 @@ func (m *Module) rememberStage(ctx context.Context, dealID int64, stage string, 
 	if stage == "" || stage == "<nil>" {
 		return
 	}
-	if _, err := m.d.DB.Exec(ctx, `insert into app.bitrix_deal_stages (deal_id, stage_id, moved_at) values ($1, $2, $3)
-		on conflict (deal_id) do nothing`, dealID, stage, moved); err != nil {
+	if _, err := m.d.DB.Exec(ctx, `insert into app.bitrix_stages (entity_type_id, item_id, stage_id, moved_at) values (2, $1, $2, $3)
+		on conflict (entity_type_id, item_id) do nothing`, dealID, stage, moved); err != nil {
 		slog.WarnContext(ctx, "journey: stage not saved", "deal", dealID, "err", err)
 	}
 }

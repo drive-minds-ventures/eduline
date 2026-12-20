@@ -7,6 +7,8 @@ import type { Tokens } from './types';
  *  - access token: 15 min JWT, sent as `Authorization: Bearer …`
  *  - refresh token: 30 days, single use. Every refresh returns a new pair, so refreshes are serialized.
  *  - errors: the API always answers `{"error": {"code", "message"}}`; they are thrown as ApiError.
+ *  - app build: the phone app names its build on every request (`headers`: X-App-Version, X-App-Platform). A build
+ *    the server no longer supports gets 426 `update_required`; onUpdateRequired tells the app, the session is kept.
  */
 
 export class ApiError extends Error {
@@ -39,7 +41,12 @@ export type ClientOptions = {
   /** Storage key; give each app its own. */
   storageKey?: string;
   fetch?: typeof fetch;
+  /** Sent with every request, sign-in and refresh included: the app's build (X-App-Version, X-App-Platform). */
+  headers?: Record<string, string>;
 };
+
+/** What a 426 `update_required` answer carries: the oldest build the server still serves and where to get a newer one. */
+export type UpdateRequired = { minVersion: string | null; storeUrl: string | null };
 
 export type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown;
@@ -59,6 +66,8 @@ export function createApiClient(opts: ClientOptions) {
   let loaded = false;
   let refreshing: Promise<Tokens | null> | null = null;
   const signedOutListeners = new Set<() => void>();
+  const updateRequiredListeners = new Set<(u: UpdateRequired) => void>();
+  const baseHeaders = opts.headers ?? {};
 
   async function load() {
     if (loaded) return;
@@ -91,6 +100,21 @@ export function createApiClient(opts: ClientOptions) {
     };
   }
 
+  /** Called when the API refuses this build as too old (426 update_required). The session is not ended. */
+  function onUpdateRequired(fn: (u: UpdateRequired) => void) {
+    updateRequiredListeners.add(fn);
+    return () => {
+      updateRequiredListeners.delete(fn);
+    };
+  }
+
+  function noteUpdateRequired(status: number, json: unknown) {
+    const e = (json as { error?: { code?: string; minVersion?: string | null; storeUrl?: string | null } } | null)?.error;
+    if (status !== 426 || e?.code !== 'update_required') return;
+    const u = { minVersion: e.minVersion ?? null, storeUrl: e.storeUrl ?? null };
+    updateRequiredListeners.forEach((fn) => fn(u));
+  }
+
   /** Exchanges the refresh token for a new pair; one request at a time. Null = signed out. */
   function refresh(): Promise<Tokens | null> {
     if (!refreshing) {
@@ -101,7 +125,7 @@ export function createApiClient(opts: ClientOptions) {
         try {
           const res = await doFetch(`${baseUrl}/v1/auth/refresh`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { ...baseHeaders, 'Content-Type': 'application/json' },
             body: JSON.stringify({ refreshToken: current.refreshToken }),
           });
           if (res.status === 401 || res.status === 400) {
@@ -109,7 +133,10 @@ export function createApiClient(opts: ClientOptions) {
             signedOutListeners.forEach((fn) => fn());
             return null;
           }
-          if (!res.ok) return current; // server trouble: keep the session, try again later
+          if (!res.ok) {
+            noteUpdateRequired(res.status, await res.json().catch(() => null));
+            return current; // server trouble, or a build too old: keep the session, try again later
+          }
           const next = (await res.json()) as Tokens;
           await setTokens(next);
           return next;
@@ -150,6 +177,7 @@ export function createApiClient(opts: ClientOptions) {
     return doFetch(`${baseUrl}${path}${qs}`, {
       ...init,
       headers: {
+        ...baseHeaders,
         ...(body !== undefined && !multipart ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(headers as Record<string, string> | undefined),
@@ -161,7 +189,10 @@ export function createApiClient(opts: ClientOptions) {
   async function parse<T>(res: Response): Promise<T> {
     if (res.status === 204) return undefined as T;
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(res.status, json?.error?.code ?? 'http_error', json?.error?.message);
+    if (!res.ok) {
+      noteUpdateRequired(res.status, json);
+      throw new ApiError(res.status, json?.error?.code ?? 'http_error', json?.error?.message);
+    }
     return json as T;
   }
 
@@ -198,7 +229,7 @@ export function createApiClient(opts: ClientOptions) {
     if (current) {
       doFetch(`${baseUrl}/v1/auth/logout`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...baseHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken: current.refreshToken }),
       }).catch(() => {});
     }
@@ -214,5 +245,5 @@ export function createApiClient(opts: ClientOptions) {
     };
   }
 
-  return { baseUrl, request, login, signup, logout, refresh, getAccessToken, getCachedAccessToken, hasSession, setTokens, onSignedOut, chatSocketConnection };
+  return { baseUrl, request, login, signup, logout, refresh, getAccessToken, getCachedAccessToken, hasSession, setTokens, onSignedOut, onUpdateRequired, chatSocketConnection };
 }

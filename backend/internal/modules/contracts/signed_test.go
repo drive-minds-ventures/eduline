@@ -95,8 +95,14 @@ func TestSignedCopyWithGuardian(t *testing.T) {
 	if signedURL(t, e, gpath, gtok) == "" {
 		t.Fatal("the guardian should see the signed copy too")
 	}
-	// A tampered link opens nothing.
-	if res := e.Do(t, "GET", link[:len(link)-2]+"xx", "", nil); res.Code != http.StatusNotFound {
+	// A tampered link opens nothing. Change one whole character of the signature: its last character carries only 4
+	// bits (unpadded base64), so overwriting the end with fixed text matched the real signature about 1 run in 1,024.
+	i := len(link) - 3
+	swap := byte('A')
+	if link[i] == swap {
+		swap = 'B'
+	}
+	if res := e.Do(t, "GET", link[:i]+string(swap)+link[i+1:], "", nil); res.Code != http.StatusNotFound {
 		t.Fatalf("tampered link: want 404, got %d", res.Code)
 	}
 

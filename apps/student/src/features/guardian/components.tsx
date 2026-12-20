@@ -41,6 +41,7 @@ import { useChildContract, type GuardianContractState } from './contract';
 
 import { childAsUser, childTimeline, isGroup } from './journey';
 import type { PendingSignature } from './todo';
+import { metaFor, unknownTag } from '@/lib/known';
 
 export function childName(c: GuardianChild) {
   return [c.firstName, c.lastName].filter(Boolean).join(' ') || 'Таны хүүхэд';
@@ -68,7 +69,7 @@ export function ChildCard({ child, summary, step, onPress }: { child: GuardianCh
           {name}
         </Text>
         <Text variant="caption" color="textMuted" numberOfLines={1}>
-          {group ? groupThemes[group].title : `Та: ${relationLabel[child.relation]}`}
+          {group ? groupThemes[group].title : `Та: ${metaFor(relationLabel, child.relation, relationLabel.other)}`}
         </Text>
         {summary && (
           <Text variant="captionStrong" color="success" numberOfLines={1}>
@@ -325,7 +326,7 @@ function ChildContractCard({ child, tick, scope }: { child: GuardianChild; tick:
 
   // Follow-up to PR 68: a child of 18 or over signs alone, so "ready" isn't a request for the parent's signature.
   const childOnly = data.status === 'ready' && !data.guardianRequired;
-  const tag = childOnly ? childSignedTag : contractTag[data.status];
+  const tag = childOnly ? childSignedTag : metaFor(contractTag, data.status, unknownTag);
   const open = () =>
     router.push({
       pathname: '/guardian/contract/[id]',

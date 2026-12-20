@@ -3,6 +3,7 @@ import { createApiClient, type TokenStorage } from '@eduline/api';
 import { requireOptionalNativeModule } from 'expo';
 import Constants from 'expo-constants';
 import type * as SecureStoreModule from 'expo-secure-store';
+import * as Updates from 'expo-updates';
 import { Platform } from 'react-native';
 
 export type { Tokens } from '@eduline/api';
@@ -61,7 +62,20 @@ const storage: TokenStorage = secure
       }
     : { get: () => null, set: () => {}, remove: () => {} };
 
-export const client = createApiClient({ baseUrl: API_URL, storage, storageKey: 'eduline.auth.v1' });
+/**
+ * This build, sent with every request (backend platform/appversion). The server keeps serving older builds for
+ * months and can tell one that is too old to update (features/appUpdate); see "Old app versions" in AGENTS.md.
+ */
+export const APP_VERSION = Constants.expoConfig?.version ?? '';
+const buildHeaders: Record<string, string> = APP_VERSION
+  ? {
+      'X-App-Version': APP_VERSION,
+      'X-App-Platform': Platform.OS,
+      ...(Updates.updateId ? { 'X-App-Update': Updates.updateId } : {}),
+    }
+  : {};
 
-export const { setTokens, hasSession, onSignedOut, getAccessToken, refresh } = client;
+export const client = createApiClient({ baseUrl: API_URL, storage, storageKey: 'eduline.auth.v1', headers: buildHeaders });
+
+export const { setTokens, hasSession, onSignedOut, onUpdateRequired, getAccessToken, refresh } = client;
 export const signOut = client.logout;

@@ -79,6 +79,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/school-choices", httpx.H(m.studentSchoolChoices))
 		r.Put("/school-choices", httpx.H(m.putStudentSchoolChoices))
 		r.Get("/key-dates", httpx.H(m.studentKeyDates))
+		r.Get("/applications", httpx.H(m.studentApplications))
 	})
 }
 
@@ -99,6 +100,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/record/{et}/{id}/stage", httpx.H(m.moveStage))
 		r.With(write).Post("/record/{et}/{id}/note", httpx.H(m.note))
 		r.Get("/record/{et}/{id}/documents", httpx.H(m.documents))
+		r.With(write).Post("/record/{et}/{id}/file/{field}", httpx.H(m.uploadFile))
+		r.Get("/record/{et}/{id}/file/{field}/{fileID}", httpx.H(m.downloadFile))
 		r.Get("/record/{et}/{id}/form", httpx.H(m.studentForm))
 		r.Get("/record/{et}/{id}/school-choices", httpx.H(m.recordSchoolChoices))
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/approve", httpx.H(m.approveSchoolChoice))

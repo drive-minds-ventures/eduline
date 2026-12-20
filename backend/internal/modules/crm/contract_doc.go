@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -87,20 +88,27 @@ func (m *Module) bitrixTemplate(ctx context.Context, id string) ([]contractdoc.P
 	return contractdoc.Parse(docx)
 }
 
-var errOffPortal = errors.New("contract template: link off the portal")
+var errOffPortal = errors.New("portal download: link off the portal")
 
 // portalDownload fetches a file from the portal itself. The URL holds the webhook's secret: it never leaves the
 // server, not even in an error.
 func (m *Module) portalDownload(ctx context.Context, link string) ([]byte, error) {
+	b, _, err := m.portalFile(ctx, link)
+	return b, err
+}
+
+// portalFile is portalDownload with the file's name, from the portal's Content-Disposition ("" when it gives none).
+// Files over 25 MB are refused: an e-mail takes 40 MB in all, after Base64.
+func (m *Module) portalFile(ctx context.Context, link string) ([]byte, string, error) {
 	portal, err := url.Parse(m.d.Bitrix.PortalURL())
 	if err != nil || portal.Host == "" {
-		return nil, errOffPortal
+		return nil, "", errOffPortal
 	}
 	u, err := url.Parse(link)
 	if err != nil || u.Host != portal.Host || u.Scheme != portal.Scheme {
-		return nil, errOffPortal
+		return nil, "", errOffPortal
 	}
-	client := &http.Client{Timeout: 20 * time.Second, Transport: m.d.Bitrix.Transport(),
+	client := &http.Client{Timeout: 60 * time.Second, Transport: m.d.Bitrix.Transport(),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 || req.URL.Host != portal.Host {
 				return errOffPortal
@@ -109,21 +117,39 @@ func (m *Module) portalDownload(ctx context.Context, link string) ([]byte, error
 		}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, errOffPortal
+		return nil, "", errOffPortal
 	}
 	res, err := client.Do(req)
 	if err != nil {
 		if errors.Is(err, errOffPortal) {
-			return nil, err
+			return nil, "", err
 		}
-		return nil, errors.New("contract template: network error")
+		return nil, "", errors.New("portal download: network error")
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("contract template: status %d", res.StatusCode)
+		return nil, "", fmt.Errorf("portal download: status %d", res.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(res.Body, 20<<20))
+	if ct := res.Header.Get("Content-Type"); strings.HasPrefix(ct, "text/html") || strings.HasPrefix(ct, "application/json") {
+		// A sign-in page or a REST error instead of the file.
+		return nil, "", fmt.Errorf("portal download: got %s, not a file", strings.SplitN(ct, ";", 2)[0])
+	}
+	const most = 25 << 20
+	b, err := io.ReadAll(io.LimitReader(res.Body, most+1))
+	if err != nil {
+		return nil, "", errors.New("portal download: network error")
+	}
+	if len(b) > most {
+		return nil, "", errTooBig
+	}
+	var name string
+	if _, p, err := mime.ParseMediaType(res.Header.Get("Content-Disposition")); err == nil {
+		name = p["filename"]
+	}
+	return b, name, nil
 }
+
+var errTooBig = errors.New("portal download: file over 25 MB")
 
 // contractValues fills the templates' placeholders the way Bitrix24's document generator does: the deal's fields
 // ({UfCrm123} = UF_CRM_123, list fields by name), its contact's ({Contact…}) and company's ({Company…}), the total

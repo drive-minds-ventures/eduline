@@ -164,7 +164,7 @@ func TestStudents(ctx context.Context, d *deps.Deps) error {
 	// An e-mail of ours that belongs to someone else's kind of account (staff, guardian) is left alone.
 	emails := []string{"test.academy@example.com", "test.language@example.com", "test.higher@example.com"}
 	for _, p := range stageProfiles {
-		for step := 2; step <= 5; step++ {
+		for step := 2; step <= afterContractStep; step++ {
 			emails = append(emails, fmt.Sprintf("test.%s.%d@example.com", p.slug, step))
 		}
 	}
@@ -221,13 +221,18 @@ var stageProfiles = []struct{ slug, first, group, applyFrom string }{
 	{"university-kr", "test Билгүүн", "higher", "kr"},
 }
 
-// stageAccounts creates the stage test accounts (steps 2–5) with app.students.demo_journey_step set. They
+// afterContractStep is the "step" of the accounts past the contract (test.<slug>.6@example.com): journey step 5
+// done, with the fixed school applications of crm/applications_demo.go.
+const afterContractStep = 6
+
+// stageAccounts creates the stage test accounts (steps 2–5, and 6 past the contract) with
+// app.students.demo_journey_step set. They
 // get no Bitrix24 link: screens that read Bitrix24 show their "not linked yet" state, except the contract,
 // which opens for a step-5 account without a deal (modules/contracts). Safe to re-run (`serve` runs it on
 // every start when SEED_DEMO=true): it resets the step but keeps what was done, a signed contract included.
 func stageAccounts(ctx context.Context, d *deps.Deps, passwordHash string) error {
 	for _, p := range stageProfiles {
-		for step := 2; step <= 5; step++ {
+		for step := 2; step <= afterContractStep; step++ {
 			email := fmt.Sprintf("test.%s.%d@example.com", p.slug, step)
 			var id string
 			err := d.DB.QueryRow(ctx, `
@@ -243,11 +248,12 @@ func stageAccounts(ctx context.Context, d *deps.Deps, passwordHash string) error
 				return err
 			}
 			// Adults, so the contract doesn't ask for a guardian.
-			if _, err := d.DB.Exec(ctx, `insert into app.students (account_id, first_name, last_name, birth_date, group_id, apply_from, bitrix_status, demo_journey_step)
-				values ($1, $2, $3, '2004-05-17', $4, $5, 'skipped', $6)
+			journeyStep, after := min(step, 5), step == afterContractStep
+			if _, err := d.DB.Exec(ctx, `insert into app.students (account_id, first_name, last_name, birth_date, group_id, apply_from, bitrix_status, demo_journey_step, demo_after_contract)
+				values ($1, $2, $3, '2004-05-17', $4, $5, 'skipped', $6, $7)
 				on conflict (account_id) do update set group_id = excluded.group_id, apply_from = excluded.apply_from,
-					demo_journey_step = excluded.demo_journey_step`,
-				id, p.first, fmt.Sprintf("Алхам%d", step), p.group, p.applyFrom, step); err != nil {
+					demo_journey_step = excluded.demo_journey_step, demo_after_contract = excluded.demo_after_contract`,
+				id, p.first, fmt.Sprintf("Алхам%d", step), p.group, p.applyFrom, journeyStep, after); err != nil {
 				return err
 			}
 			if _, err := d.DB.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')

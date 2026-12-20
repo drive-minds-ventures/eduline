@@ -659,6 +659,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/app/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Is the calling app build still supported, and is there a newer one (public; read on launch)
+         * @description Answers for the build named in X-App-Version and X-App-Platform. Without them (or for the web app, which is deployed with the server) both flags are false.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-App-Version"?: string;
+                    "X-App-Platform"?: "ios" | "android" | "web";
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppVersionStatus"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -1338,6 +1380,62 @@ export interface paths {
                     content: {
                         "application/json": {
                             dates: components["schemas"]["KeyDate"][];
+                        };
+                    };
+                };
+                /** @description not a student */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bitrix24 unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The student's journey after the contract (smart-process items on their contact)
+         * @description One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль, Сургалт): its milestones (one per pipeline) and, per university, where the application stands in plain words. Staff stage names never come out. linked is false (and tracks empty) when the student isn't linked to Bitrix24.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tracks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            linked: boolean;
+                            tracks: components["schemas"]["ApplicationTrack"][];
                         };
                     };
                 };
@@ -5592,6 +5690,157 @@ export interface paths {
                     content?: never;
                 };
                 /** @description storage_unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/file/{field}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                    field: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /**
+                         * Format: binary
+                         * @description At most 25 MB
+                         */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            file: components["schemas"]["CrmFile"];
+                            via: string;
+                        };
+                    };
+                };
+                /** @description bad_fields (not a file field this person may change) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description file_too_large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description unsupported_file (a web page or SVG) */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description storage_unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/file/{field}/{fileID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open one of a file field's files: app:<uuid> for one uploaded here, bx:<id> for one Bitrix24 has (read through the API, so its link never reaches the browser). Every opening is logged */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                    field: string;
+                    fileID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such file on this field */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description storage_unavailable or Bitrix24 unavailable */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -12542,42 +12791,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/applications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Not built yet: per-school applications (smart-process items under the deal) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Not built yet */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotBuilt"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/v1/groups": {
         parameters: {
             query?: never;
@@ -13343,6 +13556,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AppVersionStatus: {
+            /** @description The build is below minVersion: every other /v1 route answers 426 update_required */
+            updateRequired: boolean;
+            /** @description The build is below latestVersion (always true when updateRequired is) */
+            updateAvailable: boolean;
+            minVersion: string | null;
+            latestVersion: string | null;
+            /** @description Where to get the newest build for this platform */
+            storeUrl: string | null;
+        };
+        /** @description One file of a record's file field, as the card shows it. A file field's value on the card is a list of these, never Bitrix24's links */
+        CrmFile: {
+            /** @description app:<uuid> (uploaded here) or bx:<id> (Bitrix24's; its name shows once opened) */
+            id: string;
+            name: string;
+            size?: number;
+            /** Format: date-time */
+            uploadedAt?: string;
+            /** @description Kept here; Bitrix24 doesn't have it yet */
+            pending?: boolean;
+        };
         Meeting: {
             /** Format: uuid */
             id: string;
@@ -13403,6 +13637,51 @@ export interface components {
             endMin: number;
             /** @description Read only: the consultant changed this date from the default */
             changed?: boolean;
+        };
+        ApplicationTrack: {
+            /** @description The smart process (1038, 1042, 1046, 1050) */
+            process: number;
+            /** @example Их сургууль */
+            title: string;
+            milestones: {
+                /** @example visa */
+                key: string;
+                /** @example Виз */
+                title: string;
+            }[];
+            /** @description The furthest milestone an application still on its way has reached (index into milestones) */
+            current: number;
+            /** @description The last milestone is done */
+            finished: boolean;
+            /** @description One per university (Сургалт: one); still on its way first */
+            applications: components["schemas"]["Application"][];
+        };
+        Application: {
+            /**
+             * @description entityTypeId:id of the item shown
+             * @example 1050:123
+             */
+            key: string;
+            /** @example Ёнсэй */
+            school: string | null;
+            milestone: number;
+            /** @example Сургуулийн хариу хүлээж байна */
+            step: string;
+            /** @description Position among the milestone's steps; -1 once the milestone ended */
+            stepIndex: number;
+            stepTotal: number;
+            /**
+             * @description you = the student has something to do
+             * @enum {string|null}
+             */
+            waitingOn: "you" | "us" | "them" | null;
+            /** @enum {string|null} */
+            action: "documents" | "pay" | null;
+            /** @enum {string|null} */
+            outcome: "accepted" | "chosen" | "done" | "not_chosen" | "rejected" | "stopped" | null;
+            /** @description entityTypeId:id of every item of this university: the document box group ids */
+            items: string[];
+            movedAt: string | null;
         };
         KeyDate: {
             /** @enum {string} */

@@ -166,3 +166,6 @@ export default function ContractScreen() {
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
 });
+
+// A crash here shows "try again" instead of a blank screen (features/appUpdate/ScreenError).
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

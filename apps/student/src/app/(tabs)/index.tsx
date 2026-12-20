@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
 
+import { UpdateBanner } from '@/features/appUpdate/UpdateBanner';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
+import { YourTurnCard, useApplications } from '@/features/applications/applications';
 import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, LanguageSections } from '@/features/home/sections';
 import { HomeHeader, HomeHero } from '@/features/home/HomeHero';
 import { KeyDatesCard } from '@/features/keyDates/KeyDatesCard';
@@ -17,13 +19,17 @@ export default function HomeScreen() {
   const user = useSession((s) => s.user);
   const isAcademy = user?.group === 'academy';
   const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(isAcademy ? null : user);
+  // After the contract (language / higher only): the school applications' milestones.
+  const after = useApplications(isAcademy ? null : user);
+  const { reload: reloadAfter } = after;
   const training = useTrainingMe(isAcademy);
   const { reload: reloadTraining } = training;
   useReloadOnFocus(reloadTraining);
   const refresh = useCallback(() => {
     appRefresh?.();
     if (isAcademy) reloadTraining();
-  }, [appRefresh, isAcademy, reloadTraining]);
+    else reloadAfter();
+  }, [appRefresh, isAcademy, reloadTraining, reloadAfter]);
   if (!user) return null;
 
   const GroupSections = { academy: AcademySections, language: LanguageSections, higher: HigherSections }[user.group];
@@ -31,10 +37,15 @@ export default function HomeScreen() {
   const trainingPending = isAcademy && !training.data;
 
   return (
-    <Screen inTabs onRefresh={refresh} refreshing={refreshing}>
+    <Screen
+      inTabs
+      onRefresh={refresh}
+      refreshing={refreshing || after.refreshing}>
       <HomeHeader user={user} />
       <ProgramSwitcher />
-      <HomeHero user={user} trainingMe={training.data} trainingPending={trainingPending} />
+      <UpdateBanner />
+      <HomeHero user={user} trainingMe={training.data} trainingPending={trainingPending} tracks={after.tracks} />
+      {!isAcademy && <YourTurnCard tracks={after.tracks} />}
       {!isAcademy && <KeyDatesCard user={user} />}
       {!isAcademy && <MeetingCard user={user} />}
       {isAcademy && training.error && !training.data ? (
@@ -52,3 +63,6 @@ export default function HomeScreen() {
     </Screen>
   );
 }
+
+// A crash here shows "try again" instead of a blank screen (features/appUpdate/ScreenError).
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

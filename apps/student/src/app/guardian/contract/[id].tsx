@@ -13,6 +13,7 @@ import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
 import { Button, Checkbox, InfoBanner, Screen, ScreenHeader, Text } from '@/ui';
+import { metaFor } from '@/lib/known';
 
 /**
  * The child's contract, for the parent (no artboard; built like the child's /contract). The parent reads the
@@ -109,7 +110,7 @@ export default function GuardianContractScreen() {
           {guardianSignature ? (
             <InfoBanner
               icon={ShieldCheck}
-              kicker={`Эцэг эх · ${relationLabel[guardianSignature.relation]}`}
+              kicker={`Эцэг эх · ${metaFor(relationLabel, guardianSignature.relation, relationLabel.other)}`}
               title={`${formatDate(guardianSignature.signedAt)}-нд хамт баталгаажуулсан`}
               body={guardianSignature.signerName}
               tint={palette.greenSoft}

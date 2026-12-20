@@ -7,6 +7,7 @@ import type { components } from './schema';
 type Schemas = components['schemas'];
 
 export type Tokens = Schemas['Tokens'];
+export type AppVersionStatus = Schemas['AppVersionStatus'];
 export type Profile = Schemas['Profile'];
 export type ApplicationStatus = Schemas['ApplicationStatus'];
 export type DocumentBox = Schemas['DocumentBox'];
@@ -121,6 +122,8 @@ export type UniversityPage = Schemas['UniversityPage'];
 
 export type Meeting = Schemas['Meeting'];
 export type KeyDate = Schemas['KeyDate'];
+export type ApplicationTrack = Schemas['ApplicationTrack'];
+export type Application = Schemas['Application'];
 export type CalendarEvent = Schemas['CalendarEvent'];
 export type CalendarEventInput = Schemas['CalendarEventInput'];
 export type StaffHours = Schemas['StaffHours'];

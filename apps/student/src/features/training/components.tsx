@@ -30,6 +30,7 @@ import { colors, palette, radius, screen } from '@/theme';
 import { Button, Card, FactTile, Icon, NumberBadge, ProgressBar, Tag, Text, type TagTone } from '@/ui';
 
 import { type AttendanceStatusFilter, formatDateTime, formatSessionDate, formatSessionTimeRange, timeZoneNote } from './api';
+import { metaFor, unknownTag } from '@/lib/known';
 
 export const ATTENDANCE_FILTERS: { value: AttendanceStatusFilter; label: string }[] = [
   { value: '', label: 'Бүгд' },
@@ -85,7 +86,7 @@ export function TrainingStatusCard({
   eligibility: TrainingEligibility;
   activeProgress?: CourseProgress;
 }) {
-  const badge = trainingStatusMeta[profile.trainingStatus];
+  const badge = metaFor(trainingStatusMeta, profile.trainingStatus, unknownTag);
   const levelCode = activeProgress?.levelCode ?? eligibility.eligibleLevelCode;
   const courseTitle = activeProgress?.courseTitle ?? eligibility.eligibleCourseTitle;
 
@@ -127,7 +128,7 @@ export function AssessmentStatusCard({
   disabled?: boolean;
   onCancel?: () => void;
 }) {
-  const badge = assessmentStatusMeta[assessment.status];
+  const badge = metaFor(assessmentStatusMeta, assessment.status, unknownTag);
   const isOpen = assessment.status === 'requested' || assessment.status === 'scheduled';
   const hasTestLink = /^https?:\/\//i.test(assessment.testUrl);
 
@@ -502,7 +503,7 @@ export function AttendanceSummaryRow({ summary }: { summary: AttendanceSummary }
 }
 
 export function AttendanceRow({ item }: { item: AttendanceRecord }) {
-  const badge = attendanceStatusMeta[item.status];
+  const badge = metaFor(attendanceStatusMeta, item.status, unknownTag);
   return (
     <Card style={styles.attCard}>
       <View style={styles.rowBetween}>
@@ -539,7 +540,7 @@ export function EnrolledClassCard({
   onCancel?: (classId: string) => void;
   onOpenContract?: (classId: string) => void;
 }) {
-  const badge = enrollmentStatusMeta[item.enrollmentStatus];
+  const badge = metaFor(enrollmentStatusMeta, item.enrollmentStatus, unknownTag);
   const isPending = item.enrollmentStatus === 'pending';
   const isOngoing = item.enrollmentStatus === 'active' || item.enrollmentStatus === 'paused';
   const canSignContract = (isPending || item.enrollmentStatus === 'active') && item.contractStatus === 'unsigned';
