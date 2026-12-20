@@ -14,6 +14,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
 func escapeLike(s string) string {
@@ -748,10 +749,20 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 			return err
 		}
 	}
-	if _, err := tx.Exec(r.Context(), `
+	var needsLink bool
+	if err := tx.QueryRow(r.Context(), `
 		insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active')
-		on conflict (student_id, group_id) do update set status = 'active', updated_at = now()`, studentID); err != nil {
+		on conflict (student_id, group_id) do update
+		  set status = 'active',
+		      bitrix_deal_id = case when app.student_programs.status <> 'active' then null else app.student_programs.bitrix_deal_id end,
+		      updated_at = now()
+		returning (bitrix_deal_id is null)`, studentID).Scan(&needsLink); err != nil {
 		return err
+	}
+	if needsLink {
+		if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindBitrixLink, map[string]string{"accountId": studentID, "group": "academy"}); err != nil {
+			return err
+		}
 	}
 
 	out, err := queryEnrollmentItem(r.Context(), tx, classID, studentID)

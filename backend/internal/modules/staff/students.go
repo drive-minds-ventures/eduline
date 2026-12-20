@@ -220,35 +220,8 @@ func (m *Module) relinkStudent(w http.ResponseWriter, r *http.Request) error {
 	if _, err := tx.Exec(ctx, `update app.students set bitrix_status = 'pending', bitrix_error = null where account_id = $1`, id); err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, `
-		select group_id from app.student_programs
-		where student_id = $1 and status = 'active' and bitrix_deal_id is null`, id)
-	if err != nil {
+	if err := jobs.EnqueueTx(ctx, tx, jobs.KindBitrixLink, map[string]string{"accountId": id}); err != nil {
 		return err
-	}
-	var groups []string
-	for rows.Next() {
-		var g string
-		if err := rows.Scan(&g); err != nil {
-			rows.Close()
-			return err
-		}
-		groups = append(groups, g)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if len(groups) == 0 {
-		if err := jobs.EnqueueTx(ctx, tx, jobs.KindBitrixLink, map[string]string{"accountId": id}); err != nil {
-			return err
-		}
-	} else {
-		for _, g := range groups {
-			if err := jobs.EnqueueTx(ctx, tx, jobs.KindBitrixLink, map[string]string{"accountId": id, "group": g}); err != nil {
-				return err
-			}
-		}
 	}
 	if err := audit.Log(ctx, tx, auth.MustFrom(ctx).AccountID, "student.relink", "student:"+id,
 		map[string]any{"before": map[string]any{"bitrixStatus": before.BitrixStatus, "bitrixContactId": before.BitrixContactID}}); err != nil {
@@ -286,43 +259,25 @@ func (m *Module) requireProgramManager(ctx context.Context, p auth.Principal) er
 	return nil
 }
 
-// syncPrimaryProgram updates app.students.group_id and bitrix_deal_id from active app.student_programs
-// (study-abroad preferred; keeps any active deal while a newly added study-abroad link job is in flight).
+// syncPrimaryProgram updates app.students.group_id and bitrix_deal_id from the single top active
+// app.student_programs row (study-abroad preferred), never borrowing another program's deal.
 // Caller must hold FOR UPDATE on app.students.
 func syncPrimaryProgram(ctx context.Context, tx pgx.Tx, studentID string) error {
-	var primaryGroup *string
+	var primaryGroup string
 	var primaryDeal *int64
-	rows, err := tx.Query(ctx, `
+	err := tx.QueryRow(ctx, `
 		select group_id, bitrix_deal_id from app.student_programs
 		where student_id = $1 and status = 'active'
-		order by case when group_id in ('language', 'higher') then 0 else 1 end, enrolled_at asc`, studentID)
+		order by case when group_id in ('language', 'higher') then 0 else 1 end, enrolled_at asc
+		limit 1`, studentID).Scan(&primaryGroup, &primaryDeal)
+	if db.IsNoRows(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	for rows.Next() {
-		var g string
-		var d *int64
-		if err := rows.Scan(&g, &d); err != nil {
-			rows.Close()
-			return err
-		}
-		if primaryGroup == nil {
-			gCopy := g
-			primaryGroup = &gCopy
-		}
-		if primaryDeal == nil && d != nil {
-			primaryDeal = d
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if primaryGroup == nil {
-		return nil
-	}
 	_, err = tx.Exec(ctx, `update app.students set group_id = $2, bitrix_deal_id = $3 where account_id = $1`,
-		studentID, *primaryGroup, primaryDeal)
+		studentID, primaryGroup, primaryDeal)
 	return err
 }
 
@@ -367,11 +322,11 @@ func (m *Module) addStudentProgram(w http.ResponseWriter, r *http.Request) error
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	var contactID *int64
+	var curApplyFrom string
 	err = tx.QueryRow(ctx, `
-		select s.bitrix_contact_id from app.students s
+		select s.apply_from from app.students s
 		join app.accounts a on a.id = s.account_id and a.deleted_at is null
-		where s.account_id = $1 for update of s`, id).Scan(&contactID)
+		where s.account_id = $1 for update of s`, id).Scan(&curApplyFrom)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -393,11 +348,15 @@ func (m *Module) addStudentProgram(w http.ResponseWriter, r *http.Request) error
 		}
 	}
 
+	resetHigherDeal := in.Group == "higher" && in.ApplyFrom != "" && in.ApplyFrom != curApplyFrom
 	var dealID *int64
 	if err := tx.QueryRow(ctx, `
 		insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')
-		on conflict (student_id, group_id) do update set status = 'active', updated_at = now()
-		returning bitrix_deal_id`, id, in.Group).Scan(&dealID); err != nil {
+		on conflict (student_id, group_id) do update
+		  set status = 'active',
+		      bitrix_deal_id = case when app.student_programs.status <> 'active' or $3 then null else app.student_programs.bitrix_deal_id end,
+		      updated_at = now()
+		returning bitrix_deal_id`, id, in.Group, resetHigherDeal).Scan(&dealID); err != nil {
 		return err
 	}
 	if isAbroad && (in.ApplyFrom != "" || in.Degree != "") {
@@ -413,10 +372,8 @@ func (m *Module) addStudentProgram(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	if dealID == nil {
-		if contactID == nil {
-			if _, err := tx.Exec(ctx, `update app.students set bitrix_status = 'pending', bitrix_error = null where account_id = $1`, id); err != nil {
-				return err
-			}
+		if _, err := tx.Exec(ctx, `update app.students set bitrix_status = 'pending', bitrix_error = null where account_id = $1`, id); err != nil {
+			return err
 		}
 		if err := jobs.EnqueueTx(ctx, tx, jobs.KindBitrixLink, map[string]string{"accountId": id, "group": in.Group}); err != nil {
 			return err

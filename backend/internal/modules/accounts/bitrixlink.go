@@ -6,16 +6,17 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 )
 
 // Ported from the former Supabase edge function `bitrix-link`.
-// Find the contact by phone, then email; create one if none. Then reuse the open deal in the group's
-// pipeline or create one at its first stage. Never moves a stage (stage moves fire robots).
+// Find the contact by phone, then email; create one if none. Then reuse the open deal (or an existing WON deal)
+// in each target program's pipeline or create one at its first stage. Never moves a stage (stage moves fire robots).
 // TODO(Myangaa): per the task list, create contact+deal only *after a package is picked*; today it runs on profile save.
 
 type LinkResult struct {
@@ -28,178 +29,329 @@ func (m *Module) LinkBitrix(ctx context.Context, accountID string) (LinkResult, 
 	return m.LinkBitrixGroup(ctx, accountID, "")
 }
 
+type targetProgram struct {
+	group  string
+	dealID *int64
+}
+
 func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup string) (LinkResult, error) {
+	conn, err := m.d.DB.Acquire(ctx)
+	if err != nil {
+		return LinkResult{}, err
+	}
+	defer conn.Release()
+
+	// Serialize all link work for a student on one pooled connection so concurrent jobs never create two contacts
+	// and never require a second connection from the pool.
+	if _, err := conn.Exec(ctx, `select pg_advisory_lock(hashtext('bitrix-link'), hashtext($1))`, accountID); err != nil {
+		return LinkResult{}, err
+	}
+	defer func() {
+		bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if _, err := conn.Exec(bg, `select pg_advisory_unlock(hashtext('bitrix-link'), hashtext($1))`, accountID); err != nil {
+			_ = conn.Conn().Close(bg)
+		}
+	}()
+
 	var (
 		email, phone, groupID              *string
 		first, last, applyFrom, prevStatus string
 		contactID                          *int64
 	)
-	err := m.d.DB.QueryRow(ctx, `
+	err = conn.QueryRow(ctx, `
 		select a.email, a.phone, s.first_name, s.last_name, s.group_id, s.apply_from, s.bitrix_contact_id, s.bitrix_status
-		from app.accounts a join app.students s on s.account_id = a.id where a.id = $1`, accountID).
+		from app.accounts a join app.students s on s.account_id = a.id
+		where a.id = $1 and a.deleted_at is null`, accountID).
 		Scan(&email, &phone, &first, &last, &groupID, &applyFrom, &contactID, &prevStatus)
+	if db.IsNoRows(err) {
+		return LinkResult{}, nil
+	}
 	if err != nil {
 		return LinkResult{}, err
-	}
-	group := strings.TrimSpace(targetGroup)
-	if group == "" {
-		group = deref(groupID)
 	}
 
 	bx := m.d.Bitrix
 	if !bx.WriteEnabled() {
-		_, err := m.d.DB.Exec(ctx, `update app.students set bitrix_status = 'skipped' where account_id = $1 and bitrix_contact_id is null`, accountID)
+		_, err := conn.Exec(ctx, `
+			update app.students set bitrix_status = 'skipped'
+			where account_id = $1 and (bitrix_contact_id is null or (bitrix_status = 'pending' and bitrix_deal_id is null))`, accountID)
 		return LinkResult{Status: "skipped"}, err
 	}
 
-	res, err := m.link(ctx, bx, linkInput{email: deref(email), phone: deref(phone), first: first, last: last,
-		group: group, applyFrom: applyFrom, contactID: contactID, prevStatus: prevStatus})
+	targets, err := loadTargetPrograms(ctx, conn, accountID, strings.TrimSpace(targetGroup), groupID)
 	if err != nil {
-		slog.ErrorContext(ctx, "bitrix link", "account", accountID, "group", group, "err", err)
-		_, _ = m.d.DB.Exec(ctx, `update app.students set bitrix_status = 'error', bitrix_error = left($2, 500) where account_id = $1`,
-			accountID, err.Error())
-		return LinkResult{Status: "error"}, err
+		return LinkResult{}, err
 	}
-	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
-		var dummy int
-		if err := tx.QueryRow(ctx, `select 1 from app.students where account_id = $1 for update`, accountID).Scan(&dummy); err != nil {
-			return err
+
+	res := LinkResult{Status: "matched"}
+	if prevStatus == "created" {
+		res.Status = "created"
+	}
+	if contactID != nil {
+		res.ContactID = *contactID
+	} else {
+		cID, status, cErr := ensureContact(ctx, bx, linkInput{
+			email: deref(email), phone: deref(phone), first: first, last: last,
+		})
+		if cErr != nil {
+			return m.recordLinkError(ctx, conn, accountID, "", cErr)
 		}
-		var spStatus string
-		spErr := tx.QueryRow(ctx, `select status from app.student_programs where student_id = $1 and group_id = $2`, accountID, group).Scan(&spStatus)
-		if spErr != nil && !db.IsNoRows(spErr) {
-			return spErr
-		}
-		// If the program was withdrawn while the remote Bitrix call was in flight, record only the contact link.
-		if spErr == nil && spStatus != "active" {
-			_, err := tx.Exec(ctx, `
-				update app.students set bitrix_contact_id = $2, bitrix_status = $3,
-				  bitrix_error = null, bitrix_linked_at = now() where account_id = $1`,
-				accountID, res.ContactID, res.Status)
-			return err
-		}
-		if spErr == nil {
-			if _, err := tx.Exec(ctx, `
-				update app.student_programs set bitrix_deal_id = $3, updated_at = now()
-				where student_id = $1 and group_id = $2`, accountID, group, res.DealID); err != nil {
-				return err
-			}
-		}
-		var primaryGroup *string
-		var primaryDeal *int64
-		rows, err := tx.Query(ctx, `
-			select group_id, bitrix_deal_id from app.student_programs
-			where student_id = $1 and status = 'active'
-			order by case when group_id in ('language', 'higher') then 0 else 1 end, enrolled_at asc`, accountID)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var g string
-			var d *int64
-			if err := rows.Scan(&g, &d); err != nil {
-				rows.Close()
-				return err
-			}
-			if primaryGroup == nil {
-				gCopy := g
-				primaryGroup = &gCopy
-			}
-			if primaryDeal == nil && d != nil {
-				primaryDeal = d
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		if primaryDeal == nil {
-			dealID := res.DealID
-			primaryDeal = &dealID
-		}
-		_, err = tx.Exec(ctx, `
-			update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3,
-			  group_id = coalesce($5, group_id), bitrix_status = $4,
+		res.ContactID, res.Status = cID, status
+		if _, err := conn.Exec(ctx, `
+			update app.students set bitrix_contact_id = $2, bitrix_status = $3,
 			  bitrix_error = null, bitrix_linked_at = now() where account_id = $1`,
-			accountID, res.ContactID, primaryDeal, res.Status, primaryGroup)
-		return err
-	})
-	return res, err
+			accountID, res.ContactID, res.Status); err != nil {
+			return m.recordLinkError(ctx, conn, accountID, "", err)
+		}
+	}
+
+	if len(targets) == 0 {
+		// No active program to link a deal for (e.g. withdrawn target or empty group): clear pending status cleanly.
+		if _, err := conn.Exec(ctx, `
+			update app.students set bitrix_status = $2, bitrix_error = null, bitrix_linked_at = now()
+			where account_id = $1 and bitrix_status = 'pending'`, accountID, res.Status); err != nil {
+			return m.recordLinkError(ctx, conn, accountID, "", err)
+		}
+		return res, nil
+	}
+
+	name := strings.TrimSpace(last + " " + first)
+	for _, tgt := range targets {
+		active, curApplyFrom, spExists, checkErr := checkProgramActive(ctx, conn, accountID, tgt.group)
+		if checkErr != nil {
+			return m.recordLinkError(ctx, conn, accountID, tgt.group, checkErr)
+		}
+		if spExists && !active {
+			continue
+		}
+		if tgt.group == "higher" && curApplyFrom != "" {
+			applyFrom = curApplyFrom
+		}
+		dealID, dErr := ensureDeal(ctx, bx, res.ContactID, tgt.group, applyFrom, firstNonEmpty(name, deref(email)), tgt.dealID)
+		if dErr != nil {
+			return m.recordLinkError(ctx, conn, accountID, tgt.group, dErr)
+		}
+		primaryDeal, txErr := persistProgramDeal(ctx, conn, accountID, tgt.group, applyFrom, res.ContactID, dealID, res.Status)
+		if txErr != nil {
+			return m.recordLinkError(ctx, conn, accountID, tgt.group, txErr)
+		}
+		if primaryDeal != nil {
+			res.DealID = *primaryDeal
+		} else {
+			res.DealID = 0
+		}
+	}
+	return res, nil
+}
+
+func (m *Module) recordLinkError(ctx context.Context, conn *pgxpool.Conn, accountID, group string, err error) (LinkResult, error) {
+	slog.ErrorContext(ctx, "bitrix link", "account", accountID, "group", group, "err", err)
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_, _ = conn.Exec(bg, `update app.students set bitrix_status = 'error', bitrix_error = left($2, 500) where account_id = $1`,
+		accountID, err.Error())
+	return LinkResult{Status: "error"}, err
+}
+
+func loadTargetPrograms(ctx context.Context, conn *pgxpool.Conn, accountID, targetGroup string, fallbackGroup *string) ([]targetProgram, error) {
+	if targetGroup != "" {
+		var status string
+		var dealID *int64
+		err := conn.QueryRow(ctx, `
+			select status, bitrix_deal_id from app.student_programs
+			where student_id = $1 and group_id = $2`, accountID, targetGroup).Scan(&status, &dealID)
+		if db.IsNoRows(err) {
+			return []targetProgram{{group: targetGroup}}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if status != "active" {
+			return nil, nil
+		}
+		return []targetProgram{{group: targetGroup, dealID: dealID}}, nil
+	}
+	rows, err := conn.Query(ctx, `
+		select group_id, bitrix_deal_id from app.student_programs
+		where student_id = $1 and status = 'active'
+		order by case when group_id in ('language', 'higher') then 0 else 1 end, enrolled_at asc`, accountID)
+	if err != nil {
+		return nil, err
+	}
+	var out []targetProgram
+	for rows.Next() {
+		var t targetProgram
+		if err := rows.Scan(&t.group, &t.dealID); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 && fallbackGroup != nil && *fallbackGroup != "" {
+		out = append(out, targetProgram{group: *fallbackGroup})
+	}
+	return out, nil
+}
+
+func checkProgramActive(ctx context.Context, conn *pgxpool.Conn, accountID, group string) (active bool, applyFrom string, spExists bool, err error) {
+	err = conn.QueryRow(ctx, `select apply_from from app.students where account_id = $1`, accountID).Scan(&applyFrom)
+	if err != nil {
+		return false, "", false, err
+	}
+	var status string
+	spErr := conn.QueryRow(ctx, `select status from app.student_programs where student_id = $1 and group_id = $2`, accountID, group).Scan(&status)
+	if db.IsNoRows(spErr) {
+		return true, applyFrom, false, nil
+	}
+	if spErr != nil {
+		return false, "", false, spErr
+	}
+	return status == "active", applyFrom, true, nil
+}
+
+func persistProgramDeal(ctx context.Context, conn *pgxpool.Conn, accountID, group, applyFrom string, contactID, dealID int64, status string) (*int64, error) {
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	var curApplyFrom string
+	if err := tx.QueryRow(ctx, `select apply_from from app.students where account_id = $1 for update`, accountID).Scan(&curApplyFrom); err != nil {
+		return nil, err
+	}
+	var spStatus string
+	spErr := tx.QueryRow(ctx, `select status from app.student_programs where student_id = $1 and group_id = $2`, accountID, group).Scan(&spStatus)
+	if spErr != nil && !db.IsNoRows(spErr) {
+		return nil, spErr
+	}
+	if (spErr == nil && spStatus != "active") || (group == "higher" && curApplyFrom != applyFrom) {
+		if _, err := tx.Exec(ctx, `
+			update app.students set bitrix_contact_id = $2, bitrix_status = $3,
+			  bitrix_error = null, bitrix_linked_at = now() where account_id = $1`,
+			accountID, contactID, status); err != nil {
+			return nil, err
+		}
+		var curPrimary *int64
+		_ = tx.QueryRow(ctx, `select bitrix_deal_id from app.students where account_id = $1`, accountID).Scan(&curPrimary)
+		return curPrimary, tx.Commit(ctx)
+	}
+	if spErr == nil {
+		if _, err := tx.Exec(ctx, `
+			update app.student_programs set bitrix_deal_id = $3, updated_at = now()
+			where student_id = $1 and group_id = $2`, accountID, group, dealID); err != nil {
+			return nil, err
+		}
+	}
+	var primaryGroup string
+	var primaryDeal *int64
+	if err := tx.QueryRow(ctx, `
+		select group_id, bitrix_deal_id from app.student_programs
+		where student_id = $1 and status = 'active'
+		order by case when group_id in ('language', 'higher') then 0 else 1 end, enrolled_at asc
+		limit 1`, accountID).Scan(&primaryGroup, &primaryDeal); err != nil && !db.IsNoRows(err) {
+		return nil, err
+	} else if db.IsNoRows(err) {
+		primaryGroup = group
+		d := dealID
+		primaryDeal = &d
+	}
+	if _, err := tx.Exec(ctx, `
+		update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3,
+		  group_id = coalesce(nullif($5, ''), group_id), bitrix_status = $4,
+		  bitrix_error = null, bitrix_linked_at = now() where account_id = $1`,
+		accountID, contactID, primaryDeal, status, primaryGroup); err != nil {
+		return nil, err
+	}
+	return primaryDeal, tx.Commit(ctx)
 }
 
 type linkInput struct {
-	email, phone, first, last, group, applyFrom, prevStatus string
-	contactID                                               *int64
+	email, phone, first, last string
 }
 
-func (m *Module) link(ctx context.Context, bx *bitrix.Client, in linkInput) (LinkResult, error) {
-	res := LinkResult{Status: "matched"}
-	if in.prevStatus == "created" {
-		res.Status = "created"
+func ensureContact(ctx context.Context, bx *bitrix.Client, in linkInput) (int64, string, error) {
+	var contactID int64
+	var err error
+	if in.phone != "" {
+		contactID, err = findContact(ctx, bx, "PHONE", phoneVariants(in.phone))
 	}
-	if in.contactID != nil {
-		res.ContactID = *in.contactID
-	} else {
-		var err error
-		res.Status = "matched"
-		if in.phone != "" {
-			res.ContactID, err = findContact(ctx, bx, "PHONE", phoneVariants(in.phone))
-		}
-		if err == nil && res.ContactID == 0 && in.email != "" {
-			res.ContactID, err = findContact(ctx, bx, "EMAIL", []string{in.email})
-		}
-		if err != nil {
-			return res, err
-		}
+	if err == nil && contactID == 0 && in.email != "" {
+		contactID, err = findContact(ctx, bx, "EMAIL", []string{in.email})
 	}
-	if res.ContactID == 0 {
-		fields := map[string]any{
-			"NAME":               firstNonEmpty(in.first, in.email, "Eduline app"),
-			"OPENED":             "Y",
-			"SOURCE_DESCRIPTION": "Eduline student app",
-		}
-		if in.last != "" {
-			fields["LAST_NAME"] = in.last
-		}
-		if in.phone != "" {
-			fields["PHONE"] = []map[string]string{{"VALUE": in.phone, "VALUE_TYPE": "MOBILE"}}
-		}
-		if in.email != "" {
-			fields["EMAIL"] = []map[string]string{{"VALUE": in.email, "VALUE_TYPE": "HOME"}}
-		}
-		var id json64
-		if err := bx.Call(ctx, "crm.contact.add", map[string]any{"fields": fields}, &id); err != nil {
-			return res, err
-		}
-		res.ContactID, res.Status = int64(id), "created"
+	if err != nil {
+		return 0, "matched", err
 	}
+	if contactID != 0 {
+		return contactID, "matched", nil
+	}
+	fields := map[string]any{
+		"NAME":               firstNonEmpty(in.first, in.email, "Eduline app"),
+		"OPENED":             "Y",
+		"SOURCE_DESCRIPTION": "Eduline student app",
+	}
+	if in.last != "" {
+		fields["LAST_NAME"] = in.last
+	}
+	if in.phone != "" {
+		fields["PHONE"] = []map[string]string{{"VALUE": in.phone, "VALUE_TYPE": "MOBILE"}}
+	}
+	if in.email != "" {
+		fields["EMAIL"] = []map[string]string{{"VALUE": in.email, "VALUE_TYPE": "HOME"}}
+	}
+	var id json64
+	if err := bx.Call(ctx, "crm.contact.add", map[string]any{"fields": fields}, &id); err != nil {
+		return 0, "error", err
+	}
+	return int64(id), "created", nil
+}
 
-	category := bitrix.DealPipeline(in.group, in.applyFrom)
+func ensureDeal(ctx context.Context, bx *bitrix.Client, contactID int64, group, applyFrom, label string, existingDealID *int64) (int64, error) {
+	category := bitrix.DealPipeline(group, applyFrom)
 	var open []struct {
 		ID string `json:"ID"`
 	}
 	if err := bx.Call(ctx, "crm.deal.list", map[string]any{
-		"filter": map[string]any{"CONTACT_ID": res.ContactID, "CATEGORY_ID": category, "CLOSED": "N"},
+		"filter": map[string]any{"CONTACT_ID": contactID, "CATEGORY_ID": category, "CLOSED": "N"},
 		"select": []string{"ID"},
 		"order":  map[string]string{"ID": "DESC"},
 	}, &open); err != nil {
-		return res, err
+		return 0, err
 	}
 	if len(open) > 0 {
-		res.DealID, _ = strconv.ParseInt(open[0].ID, 10, 64)
-		return res, nil
+		id, _ := strconv.ParseInt(open[0].ID, 10, 64)
+		return id, nil
 	}
-	name := strings.TrimSpace(in.last + " " + in.first)
+	// Preserve an already-WON deal in the same contact+pipeline (CLOSED="Y" in Bitrix24) instead of duplicating it.
+	if existingDealID != nil && *existingDealID > 0 {
+		var got struct {
+			Item struct {
+				ID         json64 `json:"id"`
+				ContactID  json64 `json:"contactId"`
+				CategoryID json64 `json:"categoryId"`
+				StageID    string `json:"stageId"`
+			} `json:"item"`
+		}
+		err := bx.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": *existingDealID}, &got)
+		if err == nil && int64(got.Item.ContactID) == contactID && int64(got.Item.CategoryID) == int64(category) &&
+			strings.HasSuffix(got.Item.StageID, ":WON") {
+			return *existingDealID, nil
+		}
+	}
 	var deal json64
 	err := bx.Call(ctx, "crm.deal.add", map[string]any{"fields": map[string]any{
-		"TITLE":              "Апп бүртгэл: " + firstNonEmpty(name, in.email),
+		"TITLE":              "Апп бүртгэл: " + label,
 		"CATEGORY_ID":        category,
-		"CONTACT_ID":         res.ContactID,
+		"CONTACT_ID":         contactID,
 		"SOURCE_DESCRIPTION": "Eduline student app",
 		"COMMENTS":           "Eduline оюутны аппаас бүртгүүлсэн.",
 	}}, &deal)
-	res.DealID = int64(deal)
-	return res, err
+	return int64(deal), err
 }
 
 func findContact(ctx context.Context, bx *bitrix.Client, typ string, values []string) (int64, error) {

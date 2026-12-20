@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/accounts"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
@@ -218,5 +220,242 @@ func TestGuardianDealScopeDoesNotFallbackToTraining(t *testing.T) {
 	_ = json.Unmarshal(deal.Body.Bytes(), &out)
 	if out.Status != "waiting_child" || out.ClassID != nil {
 		t.Fatalf("guardian scope=deal leaked training contract: %+v", out)
+	}
+}
+
+func TestPrimaryDealMatchesPrimaryProgramAndBitrixStatus(t *testing.T) {
+	e := testutil.Open(t)
+	ctx := context.Background()
+
+	mgr, _ := e.SeedStaff(t, auth.RoleConsultant)
+	e.Exec(t, `update app.staff_members set dashboard_role = 'manager' where account_id = $1`, mgr)
+	mgrTok := e.Token(t, mgr)
+
+	stu, _ := e.SeedStudent(t, "Primary", "Deal")
+	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 910001 or bitrix_deal_id = 910002`)
+	e.Exec(t, `update app.student_programs set bitrix_deal_id = null where bitrix_deal_id = 910002`)
+	e.Exec(t, `update app.students set bitrix_contact_id = 910001, bitrix_deal_id = 910002, bitrix_status = 'matched' where account_id = $1`, stu)
+	e.Exec(t, `update app.student_programs set bitrix_deal_id = 910002 where student_id = $1 and group_id = 'academy'`, stu)
+
+	rec := e.Do(t, http.MethodPost, "/admin/v1/students/"+stu+"/programs", mgrTok, map[string]any{"group": "language"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("add language: %d %s", rec.Code, rec.Body)
+	}
+	var out struct {
+		Group        string `json:"group"`
+		BitrixDealID *int64 `json:"bitrixDealId"`
+		BitrixStatus string `json:"bitrixStatus"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Group != "language" {
+		t.Fatalf("group = %q, want language", out.Group)
+	}
+	if out.BitrixDealID != nil {
+		t.Fatalf("bitrixDealId leaked academy deal: got %d, want nil", *out.BitrixDealID)
+	}
+	if out.BitrixStatus != "pending" {
+		t.Fatalf("bitrixStatus = %q, want pending while primary deal is unlinked", out.BitrixStatus)
+	}
+
+	// With Bitrix writes disabled, linking transitions pending+null-deal to 'skipped' (never 'matched').
+	if _, err := accounts.New(e.Deps).LinkBitrixGroup(ctx, stu, "language"); err != nil {
+		t.Fatalf("LinkBitrixGroup (writes disabled): %v", err)
+	}
+	var status string
+	var dealID *int64
+	if err := e.Pool.QueryRow(ctx, `select bitrix_status, bitrix_deal_id from app.students where account_id = $1`, stu).Scan(&status, &dealID); err != nil {
+		t.Fatal(err)
+	}
+	if status != "skipped" || dealID != nil {
+		t.Fatalf("after skipped link: status=%q dealID=%v, want skipped / nil", status, dealID)
+	}
+}
+
+func TestRelinkSingleJobAndReactivationClearsStaleDeal(t *testing.T) {
+	e := testutil.Open(t)
+	ctx := context.Background()
+	tag := uuid.NewString()[:8]
+
+	mgr, _ := e.SeedStaff(t, auth.RoleConsultant)
+	admin, _ := e.SeedStaff(t, auth.RoleAdmin)
+	e.Exec(t, `update app.staff_members set dashboard_role = 'manager' where account_id = $1`, mgr)
+	mgrTok, adminTok := e.Token(t, mgr), e.Token(t, admin)
+
+	stu, _ := e.SeedStudent(t, "Relink"+tag, "Jobs")
+	e.Exec(t, `update app.student_programs set bitrix_deal_id = null where bitrix_deal_id in (930001, 930002, 930003)`)
+	e.Exec(t, `update app.students set bitrix_deal_id = null where bitrix_deal_id in (930001, 930002, 930003)`)
+	e.Exec(t, `update app.student_programs set bitrix_deal_id = 930001 where student_id = $1 and group_id = 'academy'`, stu)
+	e.AddStudentProgram(t, stu, "language")
+	e.Exec(t, `update app.students set group_id = 'language', bitrix_deal_id = null where account_id = $1`, stu)
+	e.Exec(t, `delete from app.jobs where kind = 'bitrix.link' and payload->>'accountId' = $1`, stu)
+
+	// 1. Relink enqueues exactly 1 job with no group filter (repairs all active programs).
+	if rec := e.Do(t, http.MethodPost, "/admin/v1/students/"+stu+"/relink", mgrTok, nil); rec.Code != http.StatusOK {
+		t.Fatalf("relink: %d %s", rec.Code, rec.Body)
+	}
+	var jobCount int
+	var hasGroup bool
+	if err := e.Pool.QueryRow(ctx, `
+		select count(*), coalesce(bool_or(payload ? 'group'), false) from app.jobs
+		where kind = 'bitrix.link' and payload->>'accountId' = $1`, stu).Scan(&jobCount, &hasGroup); err != nil {
+		t.Fatal(err)
+	}
+	if jobCount != 1 || hasGroup {
+		t.Fatalf("relink enqueued count=%d hasGroup=%v, want 1 job without group filter", jobCount, hasGroup)
+	}
+
+	// 2. Re-adding a withdrawn program clears its stale deal and enqueues a link job.
+	e.Exec(t, `update app.student_programs set bitrix_deal_id = 930002 where student_id = $1 and group_id = 'language'`, stu)
+	e.Exec(t, `delete from app.jobs where kind = 'bitrix.link' and payload->>'accountId' = $1`, stu)
+	if rec := e.Do(t, http.MethodDelete, "/admin/v1/students/"+stu+"/programs/language", mgrTok, nil); rec.Code != http.StatusOK {
+		t.Fatalf("remove language: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.Do(t, http.MethodPost, "/admin/v1/students/"+stu+"/programs", mgrTok, map[string]any{"group": "language"}); rec.Code != http.StatusOK {
+		t.Fatalf("re-add language: %d %s", rec.Code, rec.Body)
+	}
+	var langDeal *int64
+	if err := e.Pool.QueryRow(ctx, `select bitrix_deal_id from app.student_programs where student_id = $1 and group_id = 'language'`, stu).Scan(&langDeal); err != nil {
+		t.Fatal(err)
+	}
+	if langDeal != nil {
+		t.Fatalf("re-added withdrawn language kept stale deal %d, want nil", *langDeal)
+	}
+	var langJobs int
+	if err := e.Pool.QueryRow(ctx, `select count(*) from app.jobs where kind = 'bitrix.link' and payload->>'accountId' = $1 and payload->>'group' = 'language'`, stu).Scan(&langJobs); err != nil {
+		t.Fatal(err)
+	}
+	if langJobs != 1 {
+		t.Fatalf("re-add language enqueued %d link jobs, want 1", langJobs)
+	}
+
+	// 3. Updating applyFrom on active 'higher' clears stale deal and enqueues a link job.
+	e.Exec(t, `update app.student_programs set status = 'withdrawn' where student_id = $1 and group_id = 'language'`, stu)
+	e.AddStudentProgram(t, stu, "higher")
+	e.Exec(t, `update app.students set group_id = 'higher', apply_from = 'mn', bitrix_deal_id = 930003 where account_id = $1`, stu)
+	e.Exec(t, `update app.student_programs set bitrix_deal_id = 930003 where student_id = $1 and group_id = 'higher'`, stu)
+	e.Exec(t, `delete from app.jobs where kind = 'bitrix.link' and payload->>'accountId' = $1`, stu)
+	if rec := e.Do(t, http.MethodPost, "/admin/v1/students/"+stu+"/programs", mgrTok, map[string]any{"group": "higher", "applyFrom": "kr"}); rec.Code != http.StatusOK {
+		t.Fatalf("update higher applyFrom: %d %s", rec.Code, rec.Body)
+	}
+	var higherDeal *int64
+	if err := e.Pool.QueryRow(ctx, `select bitrix_deal_id from app.student_programs where student_id = $1 and group_id = 'higher'`, stu).Scan(&higherDeal); err != nil {
+		t.Fatal(err)
+	}
+	if higherDeal != nil {
+		t.Fatalf("higher applyFrom change kept stale deal %d, want nil", *higherDeal)
+	}
+	var higherJobs int
+	if err := e.Pool.QueryRow(ctx, `select count(*) from app.jobs where kind = 'bitrix.link' and payload->>'accountId' = $1 and payload->>'group' = 'higher'`, stu).Scan(&higherJobs); err != nil {
+		t.Fatal(err)
+	}
+	if higherJobs != 1 {
+		t.Fatalf("higher applyFrom change enqueued %d link jobs, want 1", higherJobs)
+	}
+
+	// 4. Training assessment completion reactivating withdrawn 'academy' clears stale deal and enqueues link job.
+	var courseID, classID, assessID string
+	if err := e.Pool.QueryRow(ctx, `insert into app.courses (level_code, title, sort_order, active) values ($1, 'R Course', 995, true) returning id`, "R"+tag[:4]).Scan(&courseID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Pool.QueryRow(ctx, `insert into app.course_classes (course_id, name, status) values ($1, 'R Class', 'open') returning id`, courseID).Scan(&classID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Pool.QueryRow(ctx, `insert into app.placement_assessments (student_id, format, status) values ($1, 'online', 'requested') returning id`, stu).Scan(&assessID); err != nil {
+		t.Fatal(err)
+	}
+	e.Exec(t, `update app.student_programs set status = 'withdrawn', bitrix_deal_id = 930001 where student_id = $1 and group_id = 'academy'`, stu)
+	e.Exec(t, `delete from app.jobs where kind = 'bitrix.link' and payload->>'accountId' = $1`, stu)
+	if rec := e.Do(t, http.MethodPatch, "/admin/v1/training/assessments/"+assessID, adminTok, map[string]any{"status": "completed", "placedCourseId": courseID}); rec.Code != http.StatusOK {
+		t.Fatalf("complete assessment: %d %s", rec.Code, rec.Body)
+	}
+	var acDeal *int64
+	if err := e.Pool.QueryRow(ctx, `select bitrix_deal_id from app.student_programs where student_id = $1 and group_id = 'academy'`, stu).Scan(&acDeal); err != nil {
+		t.Fatal(err)
+	}
+	if acDeal != nil {
+		t.Fatalf("assessment reactivation kept stale academy deal %d, want nil", *acDeal)
+	}
+	var acJobs int
+	if err := e.Pool.QueryRow(ctx, `select count(*) from app.jobs where kind = 'bitrix.link' and payload->>'accountId' = $1 and payload->>'group' = 'academy'`, stu).Scan(&acJobs); err != nil {
+		t.Fatal(err)
+	}
+	if acJobs != 1 {
+		t.Fatalf("assessment reactivation enqueued %d link jobs, want 1", acJobs)
+	}
+
+	// 5. Admin enrollment reactivating withdrawn 'academy' clears stale deal and enqueues link job.
+	e.Exec(t, `update app.student_programs set status = 'withdrawn', bitrix_deal_id = 930001 where student_id = $1 and group_id = 'academy'`, stu)
+	e.Exec(t, `delete from app.jobs where kind = 'bitrix.link' and payload->>'accountId' = $1`, stu)
+	if rec := e.Do(t, http.MethodPost, "/admin/v1/training/classes/"+classID+"/enrollments", adminTok, map[string]any{"studentId": stu, "status": "pending"}); rec.Code != http.StatusCreated {
+		t.Fatalf("admin enroll: %d %s", rec.Code, rec.Body)
+	}
+	acDeal = nil
+	if err := e.Pool.QueryRow(ctx, `select bitrix_deal_id from app.student_programs where student_id = $1 and group_id = 'academy'`, stu).Scan(&acDeal); err != nil {
+		t.Fatal(err)
+	}
+	if acDeal != nil {
+		t.Fatalf("admin enroll reactivation kept stale academy deal %d, want nil", *acDeal)
+	}
+	acJobs = 0
+	if err := e.Pool.QueryRow(ctx, `select count(*) from app.jobs where kind = 'bitrix.link' and payload->>'accountId' = $1 and payload->>'group' = 'academy'`, stu).Scan(&acJobs); err != nil {
+		t.Fatal(err)
+	}
+	if acJobs != 1 {
+		t.Fatalf("admin enroll reactivation enqueued %d link jobs, want 1", acJobs)
+	}
+}
+
+func TestBackfillWithdrawnAcademyPrimaryStaysActive(t *testing.T) {
+	e := testutil.Open(t)
+	ctx := context.Background()
+	tag := uuid.NewString()[:8]
+
+	mgr, _ := e.SeedStaff(t, auth.RoleConsultant)
+	e.Exec(t, `update app.staff_members set dashboard_role = 'manager' where account_id = $1`, mgr)
+	mgrTok := e.Token(t, mgr)
+
+	acOnly, _ := e.SeedStudent(t, "Withdrawn"+tag, "AcademyOnly")
+	e.Exec(t, `update app.students set group_id = 'academy', training_status = 'withdrawn' where account_id = $1`, acOnly)
+	e.Exec(t, `delete from app.student_programs where student_id = $1`, acOnly)
+
+	langDual, _ := e.SeedStudent(t, "Withdrawn"+tag, "LangDual")
+	e.Exec(t, `update app.students set group_id = 'language', training_status = 'withdrawn' where account_id = $1`, langDual)
+	e.Exec(t, `insert into app.placement_assessments (student_id, format, status) values ($1, 'online', 'requested')`, langDual)
+	e.Exec(t, `delete from app.student_programs where student_id = $1`, langDual)
+
+	raw, err := os.ReadFile("../../../migrations/00048_student_programs.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	upSQL, _, _ := strings.Cut(string(raw), "-- +goose Down")
+	idx := strings.Index(upSQL, "insert into app.student_programs")
+	if idx < 0 {
+		t.Fatal("backfill INSERT not found in 00048_student_programs.sql")
+	}
+	e.Exec(t, upSQL[idx:])
+
+	var acStatus string
+	if err := e.Pool.QueryRow(ctx, `select status from app.student_programs where student_id = $1 and group_id = 'academy'`, acOnly).Scan(&acStatus); err != nil {
+		t.Fatal(err)
+	}
+	if acStatus != "active" {
+		t.Fatalf("academy-only withdrawn student got status=%q, want active so group filters/posts/announcements stay consistent", acStatus)
+	}
+	res := e.Do(t, http.MethodGet, "/admin/v1/students?q="+tag+"&group=academy", mgrTok, nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), acOnly) {
+		t.Fatalf("GET /admin/v1/students?group=academy missing withdrawn primary academy student: %d %s", res.Code, res.Body)
+	}
+
+	var langStatus, langAcStatus string
+	if err := e.Pool.QueryRow(ctx, `select status from app.student_programs where student_id = $1 and group_id = 'language'`, langDual).Scan(&langStatus); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Pool.QueryRow(ctx, `select status from app.student_programs where student_id = $1 and group_id = 'academy'`, langDual).Scan(&langAcStatus); err != nil {
+		t.Fatal(err)
+	}
+	if langStatus != "active" || langAcStatus != "withdrawn" {
+		t.Fatalf("dual student backfill: language=%q academy=%q, want active/withdrawn", langStatus, langAcStatus)
 	}
 }
