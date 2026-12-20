@@ -77,7 +77,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	fin := finance.New(d, crmMod)
 	guard := guardians.New(d, jour)
 	trainingMod := training.New(d, guard)
-	contractsMod := contracts.New(d, trainingMod)
+	contractsMod := contracts.New(d, mirror, trainingMod)
 
 	mods := []module{
 		authMod,

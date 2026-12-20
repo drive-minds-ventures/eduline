@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 
-import { ApplicationStatusCard } from '@/features/application/ApplicationStatusCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, LanguageSections } from '@/features/home/sections';
 import { HomeHeader, HomeHero } from '@/features/home/HomeHero';
@@ -36,7 +35,6 @@ export default function HomeScreen() {
       <KeyDatesCard user={user} />
       <MeetingCard user={user} />
       {/* shortcut: academy journey is driven by modules/training while Bitrix C3 sync is deferred */}
-      {!isAcademy && <ApplicationStatusCard user={user} />}
       {isAcademy && training.error && !training.data ? (
         <Card style={{ gap: 10 }}>
           <Text variant="body" color={palette.redDeep}>

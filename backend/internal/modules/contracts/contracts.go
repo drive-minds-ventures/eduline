@@ -51,13 +51,13 @@ type TrainingHook interface {
 
 type Module struct {
 	d        *deps.Deps
+	crm      bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
 	now      func() time.Time
-	docs     docCache // Bitrix24 contract PDFs, bitrixdoc.go
 	training TrainingHook
 }
 
-func New(d *deps.Deps, training TrainingHook) *Module {
-	return &Module{d: d, now: time.Now, training: training}
+func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook) *Module {
+	return &Module{d: d, crm: crm, now: time.Now, training: training}
 }
 
 func (m *Module) Routes(r chi.Router) {

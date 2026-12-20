@@ -3,7 +3,6 @@ import { useCallback } from 'react';
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
 import { useApplicationStatusOnFocus } from '@/features/application/status';
-import { ApplicationStatusCard } from '@/features/application/ApplicationStatusCard';
 import { getHomeCopy } from '@/features/group';
 import { openSoon } from '@/features/home/navigation';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
@@ -77,9 +76,6 @@ export default function JourneyScreen() {
             </View>
             <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" />
           </View>
-
-          {/* shortcut: academy journey is driven by modules/training while Bitrix C3 sync is deferred */}
-          {!isAcademy && <ApplicationStatusCard user={user} />}
 
           <JourneyTimeline steps={steps} />
         </>

@@ -1,5 +1,4 @@
 import type {
-  ApplicationStatus,
   GuardianChild,
   GuardianInvite,
   GuardianLink,
@@ -19,11 +18,6 @@ export const relationLabel: Record<GuardianChild['relation'], string> = {
   father: 'Аав',
   other: 'Асран хамгаалагч',
 };
-
-/** A child's live application status (GET /v1/guardian/children/{id}/status): what the child sees on Home. */
-export function useChildStatus(studentId: string | null | undefined) {
-  return useGet<ApplicationStatus>(studentId ? `/v1/guardian/children/${encodeURIComponent(studentId)}/status` : null);
-}
 
 /** A linked child's Korean language training overview (GET /v1/guardian/children/{id}/training, read-only). */
 export function useChildTraining(studentId: string | null) {

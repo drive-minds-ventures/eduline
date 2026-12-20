@@ -5,8 +5,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useUniversityDataVersion } from '@/data/universityData';
-import { ApplicationStatusView } from '@/features/application/ApplicationStatusCard';
-import { prettyStage } from '@/features/application/status';
 import { formatDate } from '@/features/contract/contract';
 import { type AttendanceStatusFilter, useTrainingAttendance } from '@/features/training/api';
 import {
@@ -37,7 +35,7 @@ import {
   type TagTone,
 } from '@/ui';
 
-import { relationLabel, useChildStatus, useChildTraining } from './api';
+import { relationLabel, useChildTraining } from './api';
 import { useChildContract, type GuardianContractState } from './contract';
 
 import { childAsUser, childTimeline, isGroup } from './journey';
@@ -87,12 +85,10 @@ export function ChildCard({ child, summary, step, onPress }: { child: GuardianCh
   );
 }
 
-/** Home: the child with one line on active training class/attendance, Bitrix24 stage, or app step. */
+/** Home: the child with one line on active training class/attendance, or app step. */
 export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; tick: number; onPress: () => void }) {
   const isAcademy = child.group === 'academy';
-  const status = useChildStatus(isAcademy ? undefined : child.studentId);
   const training = useChildTraining(child.studentId);
-  useReloadOn(tick, status.reload);
   useReloadOn(tick, training.reload);
   const user = childAsUser(child);
   const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
@@ -105,10 +101,8 @@ export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; t
   let summary: string | undefined;
   if (training.data && (isAcademy || hasTrainingRecords(training.data))) {
     summary = trainingSummaryLine(training.data);
-  } else if (status.loading || training.loading) {
+  } else if (training.loading) {
     summary = 'Ачаалж байна…';
-  } else if (!status.error && status.data?.linked && !status.data.deal.waitingForConsultant) {
-    summary = prettyStage(status.data.deal.stage.name);
   } else {
     summary = step;
   }
@@ -257,9 +251,7 @@ export function ChildTrainingView({
 export function ChildProgress({ child, tick }: { child: GuardianChild; tick: number }) {
   useUniversityDataVersion(); // the timeline names the chosen programme
   const isAcademy = child.group === 'academy';
-  const status = useChildStatus(isAcademy ? undefined : child.studentId);
   const training = useChildTraining(child.studentId);
-  useReloadOn(tick, status.reload);
   useReloadOn(tick, training.reload);
   const user = childAsUser(child);
   const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
@@ -287,9 +279,6 @@ export function ChildProgress({ child, tick }: { child: GuardianChild; tick: num
       <ChildContractCard child={child} tick={tick} />
 
       <ChildTrainingView child={child} tick={tick} training={training} />
-
-      {/* shortcut: academy journey is driven by modules/training while Bitrix C3 sync is deferred */}
-      {!isAcademy && <ApplicationStatusView data={status.data} error={!!status.error} loading={status.loading} forGuardian />}
 
       {user && (!isAcademy || tj) && (
         <View style={{ gap: 10 }}>
