@@ -3,7 +3,7 @@ import { RotateCcw } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { contractScopeKey, signContract, useContract, type ContractScope } from '@/features/contract/contract';
+import { contractScopeKey, resolveContractScope, signContract, useContract } from '@/features/contract/contract';
 import { SignaturePad, type Signature } from '@/features/contract/SignaturePad';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
@@ -15,8 +15,8 @@ import { Button, Screen, ScreenHeader, Text, TextField } from '@/ui';
  */
 export default function ContractSignScreen() {
   const user = useSession((s) => s.user);
-  const { classId, scope: rawScope } = useLocalSearchParams<{ classId?: string; scope?: ContractScope }>();
-  const scope: ContractScope = rawScope ?? (classId || user?.group === 'academy' ? 'training' : 'deal');
+  const { classId, scope: rawScope } = useLocalSearchParams<{ classId?: string; scope?: string }>();
+  const scope = resolveContractScope(rawScope, classId, user?.group);
   const scopeKey = user ? contractScopeKey(user.id, classId, scope) : null;
   const contract = useContract((s) => (scopeKey && s.scopeKey === scopeKey && s.data?.status === 'ready' ? s.data.contract : null));
   const [name, setName] = useState(() => [user?.lastName, user?.firstName].filter(Boolean).join(' '));

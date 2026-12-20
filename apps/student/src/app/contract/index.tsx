@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ContractBody, SignedCopyButton } from '@/features/contract/ContractBody';
-import { formatDate, useContractOnFocus, type ContractScope } from '@/features/contract/contract';
+import { formatDate, resolveContractScope, useContractOnFocus } from '@/features/contract/contract';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
@@ -16,9 +16,9 @@ import { Button, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text }
  */
 export default function ContractScreen() {
   const user = useSession((s) => s.user);
-  const { classId, scope: rawScope } = useLocalSearchParams<{ classId?: string; scope?: ContractScope }>();
-  const isTraining = rawScope ? rawScope === 'training' : user?.group === 'academy' || Boolean(classId);
-  const scope: ContractScope = isTraining ? 'training' : 'deal';
+  const { classId, scope: rawScope } = useLocalSearchParams<{ classId?: string; scope?: string }>();
+  const scope = resolveContractScope(rawScope, classId, user?.group);
+  const isTraining = scope === 'training';
   const { data, error, refresh, refreshing } = useContractOnFocus(user, classId, scope);
   const [agreed, setAgreed] = useState(false);
   const [opened, setOpened] = useState(false);

@@ -43,6 +43,7 @@ test('mapTrainingErrorCode maps known codes and hides unknown raw errors', () =>
   assert.match(mapTrainingErrorCode('class_full'), /суудал дүүрсэн/i);
   assert.match(mapTrainingErrorCode('rate_limited'), /Хэт олон/);
   assert.match(mapTrainingErrorCode('forbidden'), /эрх байхгүй/);
+  assert.match(mapTrainingErrorCode('program_not_enrolled'), /бүртгэлгүй/);
   assert.match(mapTrainingErrorCode('not_found'), /олдсонгүй/);
   assert.match(mapTrainingErrorCode('bad_request'), /буруу байна/);
   const fallback = mapTrainingErrorCode('unexpected_internal_code');

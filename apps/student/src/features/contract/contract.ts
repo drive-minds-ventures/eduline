@@ -6,10 +6,10 @@ import type { ContractSignInput, ContractState } from '@eduline/api';
 
 import type { User } from '@/data/types';
 import { criticalFailure } from '@/features/diagnostics/criticalFailure';
+import { resolveContractScope, type ContractScope } from '@/features/programs';
 import { api, ApiError } from '@/lib/api';
 
-export type { ContractState };
-export type ContractScope = 'training' | 'deal';
+export { resolveContractScope, type ContractScope, type ContractState };
 
 const NOT_READY: ContractState = { status: 'not_ready', guardianRequired: false, contract: null, signature: null, guardianSignature: null };
 
@@ -48,7 +48,7 @@ export const useContract = create<State>((set, get) => ({
   loading: false,
 
   load: async (userId, classId, scope) => {
-    const resolvedScope: ContractScope = scope ?? (classId ? 'training' : 'deal');
+    const resolvedScope: ContractScope = resolveContractScope(scope, classId, undefined);
     const scopeKey = contractScopeKey(userId, classId, resolvedScope);
     const same = get().scopeKey === scopeKey;
     if (same && get().loading) return;
@@ -74,7 +74,7 @@ export const useContract = create<State>((set, get) => ({
 export function useContractOnFocus(user: User | null, classId?: string, scope?: ContractScope) {
   const load = useContract((s) => s.load);
   const userId = user?.account ? user.id : null;
-  const resolvedScope: ContractScope = scope ?? (classId || user?.group === 'academy' ? 'training' : 'deal');
+  const resolvedScope: ContractScope = resolveContractScope(scope, classId, user?.group);
   const scopeKey = userId ? contractScopeKey(userId, classId, resolvedScope) : null;
   useFocusEffect(
     useCallback(() => {

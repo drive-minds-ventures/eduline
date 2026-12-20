@@ -76,7 +76,6 @@ export function toUser(p: Profile & { group: Group }, activeGroup?: Group | null
     email: p.email ?? undefined,
     phone: p.phone ?? '',
     group,
-    primaryGroup: p.group,
     programs,
     applyFrom: p.applyFrom,
     degree: p.degree,

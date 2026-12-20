@@ -147,6 +147,8 @@ async function loadSchools(q: string): Promise<Page<AppSchool> & { full: boolean
  * App users, simple first: the ones who need attention (not linked to Bitrix24) in their own fold at the top, then
  * everyone. A row shows who, which group and whether they are linked, with one button; a click unfolds the details.
  */
+const programsOf = (s: AppStudent) => (s.programs?.length ? s.programs : s.group ? [s.group] : []);
+
 function AppUsers({ canManagePrograms }: { canManagePrograms: boolean }) {
   const a = useAppT();
   const { mode } = useMode();
@@ -166,7 +168,6 @@ function AppUsers({ canManagePrograms }: { canManagePrograms: boolean }) {
   const more = list.hasNextPage ? '+' : '';
   const problems = rows.filter(isProblem);
   const ok = rows.filter((s) => !isProblem(s));
-  const programsOf = (s: AppStudent) => (s.programs?.length ? s.programs : s.group ? [s.group] : []);
   const byGroup = (id: string) => rows.filter((s) => programsOf(s).includes(id)).length;
   return (
     <div className="stack">
@@ -227,7 +228,7 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
   });
   const name = `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '—';
   const linked = !!s.bitrixDealId;
-  const programIds = s.programs?.length ? s.programs : s.group ? [s.group] : [];
+  const programIds = programsOf(s);
   const g = groups.find((x) => x.id === s.group);
   const pkg = g?.packages.find((p) => p.id === s.packageId);
   const hasAbroad = programIds.includes('language') || programIds.includes('higher');

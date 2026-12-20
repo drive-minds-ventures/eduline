@@ -24,14 +24,15 @@ export default function TabsLayout() {
   const guardian = useSession((s) => s.guardian);
   const refreshProfile = useSession((s) => s.refreshProfile);
   const chatUnread = useNotifications((s) => s.chat);
+  const userId = user?.account ? user.id : null;
   usePush(user);
   useEffect(() => {
-    if (!user?.account) return;
+    if (!userId) return;
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'active') void refreshProfile();
     });
     return () => sub.remove();
-  }, [user?.account, user?.id, refreshProfile]);
+  }, [userId, refreshProfile]);
   if (guardian) return <Redirect href="/guardian" />;
   if (!user) return <Redirect href="/welcome" />;
 

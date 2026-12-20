@@ -15,6 +15,7 @@ import {
   type Guardian,
 } from '@/features/account';
 import { registerProgramSwitcher, stopPush } from '@/features/notifications/notifications';
+import { mergeRefreshedUser } from '@/features/programs';
 import { hasSession, onSignedOut } from '@/lib/auth';
 import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 
@@ -90,10 +91,12 @@ function resetUserScopedState() {
   clearUniversityRetryWait();
   useSchoolChoices.getState().reset();
   lastProfileRefresh = 0;
+  profileRefreshInFlight = false;
 }
 
 let initStarted = false;
 let lastProfileRefresh = 0;
+let profileRefreshInFlight = false;
 
 /**
  * Session. Every account, demo profiles included, is an Eduline API account (backend/ modules/authn);
@@ -194,22 +197,25 @@ export const useSession = create<SessionState>((set, get) => ({
 
   refreshProfile: async () => {
     const cur = get().user;
-    if (!cur?.account) return;
+    if (!cur?.account || profileRefreshInFlight) return;
     if (Date.now() - lastProfileRefresh < 15_000) return;
+    profileRefreshInFlight = true;
     try {
       const account = await loadCurrentAccount();
       const fresh = account?.user;
-      if (!fresh || get().user?.id !== cur.id) return;
+      const latest = get().user;
+      if (!fresh || !latest || latest.id !== cur.id) return;
       lastProfileRefresh = Date.now();
-      const programs = fresh.programs ?? [fresh.group];
-      const nextGroup = programs.includes(cur.group) ? cur.group : programs[0];
-      if (nextGroup !== cur.group) {
+      const merged = mergeRefreshedUser(latest, fresh);
+      if (merged.group !== latest.group) {
         useStep3.getState().reset();
-        void saveActiveGroup(cur.id, nextGroup);
+        void saveActiveGroup(latest.id, merged.group);
       }
-      set({ user: { ...fresh, group: nextGroup, journeyStep: Math.max(fresh.journeyStep, cur.journeyStep), stepDates: { ...fresh.stepDates, ...cur.stepDates }, choice: cur.choice ?? fresh.choice } });
+      set({ user: merged });
     } catch {
       // keep existing session state on transient network errors
+    } finally {
+      profileRefreshInFlight = false;
     }
   },
 
