@@ -208,9 +208,11 @@ func (m *Module) accountForBitrixOwner(ctx context.Context, owner int64) (*strin
 // actorOwnsAnyStudentDeal checks the primary deal first, then any other active student_programs deal,
 // keeping conversation authorization in sync with the multi-deal inbox query in staff.go.
 func (m *Module) actorOwnsAnyStudentDeal(ctx context.Context, p auth.Principal, studentID string, primaryDeal, contact int64) (dealAssignment, error) {
-	assignment, err := m.actorOwnsDeal(ctx, p, primaryDeal, contact)
-	if err == nil || !errors.Is(err, httpx.ErrNotFound) {
-		return assignment, err
+	if primaryDeal > 0 {
+		assignment, err := m.actorOwnsDeal(ctx, p, primaryDeal, contact)
+		if err == nil || !errors.Is(err, httpx.ErrNotFound) {
+			return assignment, err
+		}
 	}
 	rows, qErr := m.d.DB.Query(ctx, `
 		select bitrix_deal_id from app.student_programs
@@ -269,6 +271,39 @@ func (m *Module) studentMessageRecipient(ctx context.Context, conv string, previ
 		return previous, nil
 	}
 	assignment, err := m.readDealAssignment(ctx, deal, contact)
+	if errors.Is(err, httpx.ErrNotFound) {
+		rows, qErr := m.d.DB.Query(ctx, `
+			select bitrix_deal_id from app.student_programs
+			where student_id = $1 and status = 'active' and bitrix_deal_id is not null and bitrix_deal_id <> $2
+			order by case when group_id in ('language', 'higher') then 0 else 1 end, enrolled_at asc`, studentID, deal)
+		if qErr != nil {
+			return nil, qErr
+		}
+		var extras []int64
+		for rows.Next() {
+			var d int64
+			if scanErr := rows.Scan(&d); scanErr != nil {
+				rows.Close()
+				return nil, scanErr
+			}
+			extras = append(extras, d)
+		}
+		rows.Close()
+		if rErr := rows.Err(); rErr != nil {
+			return nil, rErr
+		}
+		for _, d := range extras {
+			got, dErr := m.readDealAssignment(ctx, d, contact)
+			if dErr == nil {
+				assignment = got
+				err = nil
+				break
+			}
+			if !errors.Is(dErr, httpx.ErrNotFound) {
+				return nil, dErr
+			}
+		}
+	}
 	if errors.Is(err, httpx.ErrNotFound) {
 		return nil, nil
 	}

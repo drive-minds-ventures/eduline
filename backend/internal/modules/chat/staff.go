@@ -91,7 +91,11 @@ func (m *Module) staffConversations(w http.ResponseWriter, r *http.Request) erro
 		from app.conversations c join app.students s on s.account_id = c.student_id
 		join app.accounts student on student.id = s.account_id and student.deleted_at is null
 		where ($2 or (
-		    case when coalesce(s.bitrix_deal_id, c.routing_deal_id) is null then c.consultant_id = $1 and (s.bitrix_contact_id is null or not $10)
+		    case when not $10 or (
+		        coalesce(s.bitrix_deal_id, c.routing_deal_id) is null
+		        and not exists (select 1 from app.student_programs sp
+		                        where sp.student_id = s.account_id and sp.status = 'active' and sp.bitrix_deal_id is not null)
+		    ) then c.consultant_id = $1 and (s.bitrix_contact_id is null or not $10)
 		    else exists (select 1 from unnest($6::bigint[], $7::bigint[]) as owned(deal_id, contact_id)
 		                 where (owned.deal_id = coalesce(s.bitrix_deal_id, c.routing_deal_id)
 		                        or exists (select 1 from app.student_programs sp
@@ -147,7 +151,11 @@ func (m *Module) openStaffConversation(w http.ResponseWriter, r *http.Request) e
 	var deal, contact int64
 	var previous *string
 	err = m.d.DB.QueryRow(ctx, `
-		select coalesce(s.bitrix_deal_id, c.routing_deal_id, nullif($2::bigint, 0), 0),
+		select coalesce(s.bitrix_deal_id, c.routing_deal_id, nullif($2::bigint, 0),
+		       (select sp.bitrix_deal_id from app.student_programs sp
+		        where sp.student_id = s.account_id and sp.status = 'active' and sp.bitrix_deal_id is not null
+		        order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc
+		        limit 1), 0),
 		       coalesce(s.bitrix_contact_id, 0), c.consultant_id
 		from app.students s join app.accounts a on a.id = s.account_id and a.deleted_at is null
 		left join app.conversations c on c.student_id = s.account_id where s.account_id = $1`,
@@ -159,11 +167,13 @@ func (m *Module) openStaffConversation(w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 	var assigned *string
+	var verifiedDeal int64
 	if deal > 0 && m.d.Bitrix.Configured() {
 		owner, err := m.actorOwnsAnyStudentDeal(ctx, p, in.StudentID, deal, contact)
 		if err != nil {
 			return err
 		}
+		verifiedDeal = owner.ID
 		if p.StaffRole == auth.RoleConsultant {
 			assigned = &p.AccountID
 		} else {
@@ -173,7 +183,7 @@ func (m *Module) openStaffConversation(w http.ResponseWriter, r *http.Request) e
 			}
 		}
 	} else if p.StaffRole != auth.RoleAdmin {
-		if deal > 0 || (contact > 0 && m.d.Bitrix.Configured()) || previous == nil || *previous != p.AccountID {
+		if (deal > 0 && m.d.Bitrix.Configured()) || (contact > 0 && m.d.Bitrix.Configured()) || previous == nil || *previous != p.AccountID {
 			return httpx.ErrNotFound
 		}
 		assigned = previous
@@ -185,7 +195,7 @@ func (m *Module) openStaffConversation(w http.ResponseWriter, r *http.Request) e
 		on conflict (student_id) do update set
 			routing_deal_id = coalesce(app.conversations.routing_deal_id, excluded.routing_deal_id),
 			consultant_id = coalesce(excluded.consultant_id, app.conversations.consultant_id)
-		returning id`, in.StudentID, assigned, deal).Scan(&id)
+		returning id`, in.StudentID, assigned, verifiedDeal).Scan(&id)
 	if err != nil {
 		return err
 	}
@@ -200,7 +210,12 @@ func (m *Module) staffStudent(ctx context.Context, p auth.Principal, conv string
 	var consultant *string
 	var deal, contact int64
 	err := m.d.DB.QueryRow(ctx, `
-		select c.student_id, s.role, c.consultant_id, coalesce(u.bitrix_deal_id, c.routing_deal_id, 0),
+		select c.student_id, s.role, c.consultant_id,
+		       coalesce(u.bitrix_deal_id, c.routing_deal_id,
+		         (select sp.bitrix_deal_id from app.student_programs sp
+		          where sp.student_id = u.account_id and sp.status = 'active' and sp.bitrix_deal_id is not null
+		          order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc
+		          limit 1), 0),
 		       coalesce(u.bitrix_contact_id, 0)
 		from app.conversations c join app.accounts a on a.id = c.student_id
 		join app.students u on u.account_id = c.student_id
@@ -214,7 +229,7 @@ func (m *Module) staffStudent(ctx context.Context, p auth.Principal, conv string
 	if err != nil || role == string(auth.RoleAdmin) {
 		return student, err
 	}
-	if deal == 0 {
+	if !m.d.Bitrix.Configured() || deal == 0 {
 		if (contact > 0 && m.d.Bitrix.Configured()) || consultant == nil || *consultant != p.AccountID {
 			return "", httpx.ErrNotFound
 		}
@@ -352,7 +367,11 @@ func (m *Module) staffLinkedStudent(w http.ResponseWriter, r *http.Request) erro
 	}
 	err = m.d.DB.QueryRow(r.Context(), `
 		select s.account_id, s.bitrix_status, a.created_at,
-		       coalesce(s.bitrix_deal_id, c.routing_deal_id, nullif($2::bigint, 0), 0), c.consultant_id, c.id
+		       coalesce(s.bitrix_deal_id, c.routing_deal_id, nullif($2::bigint, 0),
+		         (select sp.bitrix_deal_id from app.student_programs sp
+		          where sp.student_id = s.account_id and sp.status = 'active' and sp.bitrix_deal_id is not null
+		          order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc
+		          limit 1), 0), c.consultant_id, c.id
 		from app.students s join app.accounts a on a.id = s.account_id and a.deleted_at is null
 		left join app.conversations c on c.student_id = s.account_id
 		where s.bitrix_contact_id = $1`, contact, proposed).
@@ -368,15 +387,15 @@ func (m *Module) staffLinkedStudent(w http.ResponseWriter, r *http.Request) erro
 			if m.d.Bitrix.Configured() || assigned == nil || *assigned != p.AccountID {
 				return httpx.OK(w, map[string]any{"student": nil})
 			}
-		} else if _, err := m.actorOwnsAnyStudentDeal(r.Context(), p, student.ID, deal, contact); err != nil {
+		} else if owner, err := m.actorOwnsAnyStudentDeal(r.Context(), p, student.ID, deal, contact); err != nil {
 			if errors.Is(err, httpx.ErrNotFound) {
 				return httpx.OK(w, map[string]any{"student": nil})
 			}
 			return err
-		} else if conversation != nil {
+		} else if conversation != nil && owner.ID > 0 {
 			// A verified card can supply the parent deal for a contact-only link.
 			if _, err := m.d.DB.Exec(r.Context(), `update app.conversations set routing_deal_id = $2
-				where id = $1 and routing_deal_id is null`, *conversation, deal); err != nil {
+				where id = $1 and routing_deal_id is null`, *conversation, owner.ID); err != nil {
 				return err
 			}
 		}

@@ -63,7 +63,12 @@ func (m *Module) staffAlerts(w http.ResponseWriter, r *http.Request) error {
 	args := []any{after, alertsMax, p.AccountID}
 	if admin {
 		q = `
-		select x.id, c.id, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)), s.bitrix_deal_id,
+		select x.id, c.id, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)),
+		       coalesce(s.bitrix_deal_id, c.routing_deal_id,
+		         (select sp.bitrix_deal_id from app.student_programs sp
+		          where sp.student_id = s.account_id and sp.status = 'active' and sp.bitrix_deal_id is not null
+		          order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc
+		          limit 1)),
 		       case when x.body = '' and jsonb_array_length(x.attachments) > 0 then 'Хавсралт илгээсэн' else x.body end, x.created_at
 		from app.messages x
 		join app.conversations c on c.id = x.conversation_id
@@ -74,7 +79,14 @@ func (m *Module) staffAlerts(w http.ResponseWriter, r *http.Request) error {
 		args = args[:2]
 	} else {
 		q = `
-		select n.id, c.id, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)), s.bitrix_deal_id, n.body, n.created_at
+		select n.id, c.id, c.student_id, trim(concat_ws(' ', s.last_name, s.first_name)),
+		       coalesce(s.bitrix_deal_id,
+		         (select sp.bitrix_deal_id from app.student_programs sp
+		          where sp.student_id = s.account_id and sp.status = 'active' and sp.bitrix_deal_id is not null
+		          order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc
+		          limit 1),
+		         c.routing_deal_id),
+		       n.body, n.created_at
 		from app.notifications n
 		join app.conversations c on c.id::text = n.data->>'conversationId'
 		join app.students s on s.account_id = c.student_id
