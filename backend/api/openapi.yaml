@@ -20,6 +20,16 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    CrmFile:
+      type: object
+      description: "One file of a record's file field, as the card shows it. A file field's value on the card is a list of these, never Bitrix24's links"
+      required: [id, name]
+      properties:
+        id: { type: string, description: "app:<uuid> (uploaded here) or bx:<id> (Bitrix24's; its name shows once opened)" }
+        name: { type: string }
+        size: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+        pending: { type: boolean, description: Kept here; Bitrix24 doesn't have it yet }
     Meeting:
       type: object
       required: [id, startsAt, endsAt, location, note, consultant]
@@ -3200,6 +3210,54 @@ paths:
         '403': { description: forbidden }
         '404': { description: no such file for this student }
         '503': { description: storage_unavailable }
+  /admin/v1/crm/record/{et}/{id}/file/{field}:
+    post:
+      summary: "Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: field, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: At most 25 MB }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, file, via]
+                properties:
+                  ok: { type: boolean }
+                  file: { $ref: '#/components/schemas/CrmFile' }
+                  via: { type: string }
+        '400': { description: bad_fields (not a file field this person may change) }
+        '403': { description: forbidden }
+        '413': { description: file_too_large }
+        '415': { description: unsupported_file (a web page or SVG) }
+        '503': { description: storage_unavailable }
+  /admin/v1/crm/record/{et}/{id}/file/{field}/{fileID}:
+    get:
+      summary: "Open one of a file field's files: app:<uuid> for one uploaded here, bx:<id> for one Bitrix24 has (read through the API, so its link never reaches the browser). Every opening is logged"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: field, in: path, required: true, schema: { type: string } }
+        - { name: fileID, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The file, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '403': { description: forbidden }
+        '404': { description: no such file on this field }
+        '503': { description: storage_unavailable or Bitrix24 unavailable }
   /admin/v1/crm/app/access:
     get:
       summary: Which app-admin areas the persona may use (managers the app menu; admins schools and groups)

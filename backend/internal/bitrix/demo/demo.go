@@ -11,10 +11,12 @@ import (
 	"bytes"
 	"compress/gzip"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"math"
+	"mime"
 	"net/http"
 	"regexp"
 	"slices"
@@ -83,6 +85,7 @@ type Portal struct {
 	lists       map[int][]string
 	schoolLists []int
 	Workflows   [][2]int64 // business processes started: [template id, deal id]
+	files       map[int64]demoFile
 	now         func() time.Time
 }
 
@@ -331,6 +334,17 @@ func (p *Portal) RoundTrip(req *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}},
 			Body: io.NopCloser(bytes.NewReader(docx)), ContentLength: int64(len(docx)), Request: req}, nil
 	}
+	if method == itemFile {
+		p.mu.Lock()
+		f, found := p.files[toInt(req.URL.Query().Get("fileId"))]
+		p.mu.Unlock()
+		if !found {
+			return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("")), Request: req}, nil
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/octet-stream"},
+			"Content-Disposition": {mime.FormatMediaType("attachment", map[string]string{"filename": f.name})}},
+			Body: io.NopCloser(bytes.NewReader(f.data)), ContentLength: int64(len(f.data)), Request: req}, nil
+	}
 	if method == contractPDF {
 		pdf := p.contractPDF(req.URL.Query().Get("id"))
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/pdf"}},
@@ -475,7 +489,11 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		if ids, ok := f["contactIds"].([]any); ok && len(ids) > 0 && f["contactId"] == nil {
 			f["contactId"] = ids[0]
 		}
-		return ok(map[string]any{"item": p.add(et, f)}), nil
+		it := p.add(et, f)
+		for k, v := range f {
+			it[k] = p.fileValue(et, it, k, v)
+		}
+		return ok(map[string]any{"item": it}), nil
 	case "crm.item.update":
 		et := int(toInt(q["entityTypeId"]))
 		it := p.table(et)[toInt(q["id"])]
@@ -489,7 +507,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			it["movedTime"] = now
 		}
 		for k, v := range fields {
-			it[k] = v
+			it[k] = p.fileValue(et, it, k, v)
 		}
 		it["updatedTime"] = now
 		if jsStr(it["stageId"]) != jsStr(prev) {
@@ -1018,4 +1036,67 @@ func templateFile(id string) []byte {
 	_, _ = w.Write([]byte(doc))
 	_ = z.Close()
 	return b.Bytes()
+}
+
+// itemFile (a made-up method) serves a file kept in a record's file field: the field's urlMachine points here, as
+// the portal's points to crm.controller.item.getFile.
+const itemFile = "demo.item.file"
+
+type demoFile struct {
+	name string
+	data []byte
+}
+
+// fileValue: a value written to a file field, ["name", "base64"] or {"fileData": [...]} (a list of them when the
+// field is multiple, where {"id": n} keeps a file it has), is kept and shown as the portal shows a file:
+// {id, url, urlMachine}. Anything else is as is.
+func (p *Portal) fileValue(et int, it record, code string, v any) any {
+	d, found := p.fields[strconv.Itoa(et)][code]
+	if !found || d.Type != "file" {
+		return v
+	}
+	id := toInt(it["id"])
+	had, _ := it[code].([]any)
+	one := func(x any) any {
+		if m := asMap(x); m != nil && m["fileData"] == nil && m["id"] != nil && m["url"] == nil {
+			// {"id": n}: keep that file (a multiple field's update lists the files it keeps).
+			for _, h := range had {
+				if toInt(asMap(h)["id"]) == toInt(m["id"]) {
+					return h
+				}
+			}
+			return x
+		}
+		if m := asMap(x); m != nil && m["fileData"] != nil {
+			x = m["fileData"]
+		}
+		pair, _ := x.([]any)
+		if len(pair) != 2 {
+			return x
+		}
+		data, err := base64.StdEncoding.DecodeString(jsStr(pair[1]))
+		if err != nil {
+			return x
+		}
+		p.seq++
+		if p.files == nil {
+			p.files = map[int64]demoFile{}
+		}
+		p.files[p.seq] = demoFile{name: jsStr(pair[0]), data: data}
+		q := fmt.Sprintf("?entityTypeId=%d&id=%d&fieldName=%s&fileId=%d", et, id, code, p.seq)
+		return map[string]any{"id": p.seq, "url": "https://demo.invalid/bitrix/services/main/ajax.php" + q, "urlMachine": WebhookURL + itemFile + q}
+	}
+	if d.Multiple {
+		if l, ok := v.([]any); ok && len(l) > 0 {
+			if _, isList := l[0].([]any); isList || asMap(l[0]) != nil {
+				out := make([]any, 0, len(l))
+				for _, x := range l {
+					out = append(out, one(x))
+				}
+				return out
+			}
+		}
+		return []any{one(v)}
+	}
+	return one(v)
 }

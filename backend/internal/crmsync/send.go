@@ -224,8 +224,20 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 	if u.et == contact {
 		return 0, movedOn, s.d.Bitrix.CallAs(ctx, token, "crm.contact.update", map[string]any{"id": u.item, "fields": fields}, nil)
 	}
-	return 0, movedOn, s.d.Bitrix.CallAs(ctx, token, "crm.item.update",
-		map[string]any{"entityTypeId": u.et, "id": u.item, "fields": fields, "useOriginalUfNames": "Y"}, nil)
+	// Files uploaded on the dashboard go as the files themselves; Bitrix24's answer says which id each got.
+	send, err := crm.ResolveAppFiles(ctx, s.d, u.et, u.item, fields)
+	if err != nil {
+		return 0, movedOn, err
+	}
+	var out struct {
+		Item map[string]any `json:"item"`
+	}
+	if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.update",
+		map[string]any{"entityTypeId": u.et, "id": u.item, "fields": send, "useOriginalUfNames": "Y"}, &out); err != nil {
+		return 0, movedOn, err
+	}
+	crm.NoteFilesSent(ctx, s.d, u.et, u.item, fields, out.Item)
+	return 0, movedOn, nil
 }
 
 // makeItem makes a new record kept with another's change (a deal's school item, crm.FieldNewItem). On a retry it first

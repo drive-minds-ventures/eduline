@@ -71,6 +71,8 @@ const mn = {
   via: { person: 'өөрийн нэрээр', webhook: 'самбараар' } as Record<string, string>,
   changedField: (f: string) => `${f} өөрчилсөн`, movedStage: 'Шат өөрчилсөн', wroteNote: 'Тэмдэглэл',
   fileInBitrix: 'Файл (Bitrix24-д)', fillInBitrix: 'Bitrix24-д бөглөнө',
+  file: 'Файл', fileUpload: 'Файл оруулах', fileAdd: 'Өөр файл нэмэх', fileReplace: 'Солих', fileUploading: 'Оруулж байна…',
+  fileWaiting: 'Bitrix24 руу илгээгдэж байна', fileAdded: (f: string) => `Файл нэмлээ: ${f}`,
   // sheet
   datasetDeals: 'Deals', readOnlyTag: 'харах', views: 'Харагдац', presets: 'Бэлэн', myViews: 'Минийх', teamViews: 'Багийн',
   allRows: 'Бүгд', saveView: 'Харагдац хадгалах', saveChanges: 'Өөрчлөлт хадгалах', saveAsNew: 'Шинээр хадгалах', revert: 'Буцаах',
@@ -333,6 +335,8 @@ const en: Dict = {
   robotsWarn: 'Bitrix24 robots will run and may e-mail or message the student.', moved: (s: string) => `Moved to ${s}`, saved: 'Saved',
   via: { person: 'as themselves', webhook: 'via dashboard' }, changedField: (f: string) => `Changed ${f}`, movedStage: 'Changed stage', wroteNote: 'Note',
   fileInBitrix: 'File (in Bitrix24)', fillInBitrix: 'Fill in Bitrix24',
+  file: 'File', fileUpload: 'Upload file', fileAdd: 'Add another file', fileReplace: 'Replace', fileUploading: 'Uploading…',
+  fileWaiting: 'Being sent to Bitrix24', fileAdded: (f: string) => `File added: ${f}`,
   datasetDeals: 'Deals', readOnlyTag: 'view', views: 'Views', presets: 'Ready-made', myViews: 'Mine', teamViews: 'Team', allRows: 'All',
   saveView: 'Save view', saveChanges: 'Save changes', saveAsNew: 'Save as new', revert: 'Revert', modified: 'Modified', viewName: 'Name',
   shareWithTeam: 'Share with my team', deleteView: 'Delete', deleteViewConfirm: (n: string) => `Delete the view "${n}"?`,

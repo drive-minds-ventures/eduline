@@ -29,7 +29,8 @@ func TestResendSends(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = s.Send(context.Background(), mail.Message{To: "student@eduline.mn", Subject: "Сайн байна уу", HTML: "<p>Hi</p>",
-		Text: "Hi", ReplyTo: "consultant@example.com", IdempotencyKey: "crm-email:2:7:C7:WON"})
+		Text: "Hi", ReplyTo: "consultant@example.com", IdempotencyKey: "crm-email:2:7:C7:WON",
+		Attachments: []mail.Attachment{{Filename: "invoice.pdf", Content: []byte("%PDF-1")}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +43,10 @@ func TestResendSends(t *testing.T) {
 	}
 	if to, _ := got["to"].([]any); len(to) != 1 || to[0] != "student@eduline.mn" {
 		t.Fatalf("to: %v", got["to"])
+	}
+	// Resend takes a file as Base64.
+	if a, _ := got["attachments"].([]any); len(a) != 1 || a[0].(map[string]any)["filename"] != "invoice.pdf" || a[0].(map[string]any)["content"] != "JVBERi0x" {
+		t.Fatalf("attachments: %v", got["attachments"])
 	}
 }
 

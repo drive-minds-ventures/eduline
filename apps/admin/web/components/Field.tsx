@@ -43,7 +43,7 @@ export function FieldValue({ def, value }: { def?: FieldDef; value: unknown }) {
       case 'date': return String(v).slice(0, 10);
       case 'datetime': return String(v).replace('T', ' ').slice(0, 16);
       case 'money': return money(v);
-      case 'file': return <span key={i} className="muted">{t.fileInBitrix}</span>;
+      case 'file': return <span key={i}>{(v as { name?: string })?.name || t.file}</span>;
       case 'url': return <a key={i} href={String(v)} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>{String(v).replace(/^https?:\/\/(www\.)?/, '').slice(0, 40)}</a>;
       case 'double': case 'integer': return /%/.test(def.label) ? `${v}%` : String(v);
       default: return typeof v === 'object' ? JSON.stringify(v) : String(v);
