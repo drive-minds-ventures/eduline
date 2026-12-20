@@ -32,14 +32,6 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
-// contractStages: the deal stages where the contract is out (4.1 ГЭРЭЭ) or already behind (4.2 fee, WON).
-// From docs/bitrix-architecture/stages.csv. C3 (academy courses) has no contract stage yet.
-var contractStages = map[string]bool{
-	"C5:PREPARATION": true, "C5:PREPAYMENT_INVOICE": true, "C5:WON": true, // ХЭЛНИЙ БЭЛТГЭЛ (D-4)
-	"C7:PREPAYMENT_INVOICE": true, "C7:EXECUTING": true, "C7:WON": true, // ҮНДСЭН АНГИ (mn)
-	"C9:EXECUTING": true, "C9:PREPAYMENT_INVOICE": true, "C9:WON": true, // ҮНДСЭН АНГИ (kr)
-}
-
 // TrainingHook bridges optional Module 9 training enrollment state into contracts without creating an import cycle.
 type TrainingHook interface {
 	ResolveContractClass(ctx context.Context, studentID, explicitClassID string) (*string, error)
