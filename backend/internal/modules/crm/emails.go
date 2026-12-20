@@ -219,7 +219,7 @@ func (m *Module) emailsTakenOver(ctx context.Context, et int, it item, stageID s
 		return false
 	}
 	// The contract e-mails link our contract: only ours when we made it.
-	if et == 2 && (stageID == "C7:PREPAYMENT_INVOICE" || stageID == "C5:PREPARATION") && !madeContract {
+	if et == 2 && (stageID == "C7:PREPAYMENT_INVOICE" || stageID == "C5:PREPARATION" || stageID == "C3:UC_OQQN2T") && !madeContract {
 		return false
 	}
 	switch m.d.Config.CRMEmails {

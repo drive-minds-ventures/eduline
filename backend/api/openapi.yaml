@@ -3849,9 +3849,9 @@ paths:
         '400': { description: not_test }
   /admin/v1/crm/prices:
     get:
-      summary: "The D2 registration fee table of one pipeline, with the schools and programs for a new row (dashboard admin)"
+      summary: "The contract fee table of one pipeline, with the schools and programs for a new row (dashboard admin)"
       tags: [admin, crm]
-      parameters: [{ name: categoryId, in: query, description: "7 (Mongolia) or 9 (Korea, the default)", schema: { type: integer, enum: [7, 9] } }]
+      parameters: [{ name: categoryId, in: query, description: "3 (academy), 5 (language course), 7 (Mongolia) or 9 (Korea; the default)", schema: { type: integer, enum: [3, 5, 7, 9] } }]
       responses:
         '200': { description: Prices, content: { application/json: { schema: { $ref: '#/components/schemas/PriceTable' } } } }
     post:

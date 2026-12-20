@@ -9,7 +9,7 @@ import { money } from '../lib';
 import { usePrices } from '../pricesText';
 import { Skeleton, ErrorBox, EmptyState, Modal, useToast, Card, Callout } from '../components/ui';
 
-type Cat = 5 | 7 | 9;
+type Cat = 3 | 5 | 7 | 9;
 
 /** What the student pays on a row: the price less its discount. */
 const net = (r: PriceRow) => Math.round(r.price * (1 - r.discount / 100));
@@ -36,14 +36,14 @@ export function PricesScreen() {
     <div className="stack-lg">
       <p className="page-sub">{p.intro}</p>
       <div className="tabs" role="tablist">
-        {([9, 7, 5] as Cat[]).map((c) => (
-          <button key={c} role="tab" aria-selected={cat === c} onClick={() => { setCat(c); setFind(''); }}>{c === 9 ? p.korea : c === 7 ? p.mongolia : p.language}</button>
+        {([9, 7, 5, 3] as Cat[]).map((c) => (
+          <button key={c} role="tab" aria-selected={cat === c} onClick={() => { setCat(c); setFind(''); }}>{c === 9 ? p.korea : c === 7 ? p.mongolia : c === 5 ? p.language : p.academy}</button>
         ))}
       </div>
-      <Callout>{cat === 9 ? p.halfNote : cat === 7 ? p.mnNote : p.languageNote}</Callout>
+      <Callout>{cat === 9 ? p.halfNote : cat === 7 ? p.mnNote : cat === 5 ? p.languageNote : p.academyNote}</Callout>
       {q.isLoading ? <Skeleton lines={6} /> : q.error ? <ErrorBox error={q.error} /> : (
         <Card
-          title={cat === 9 ? p.school : p.feeType}
+          title={cat === 9 ? p.school : cat === 3 ? p.classType : p.feeType}
           count={q.data!.rows.length}
           flush
           actions={cat === 9 && (
@@ -60,7 +60,7 @@ export function PricesScreen() {
             <table className="table">
               <thead>
                 <tr>
-                  {cat === 9 ? <><th>{p.school}</th><th>{p.program}</th><th>{p.fee}</th></> : <><th>{p.feeType}</th><th>{p.fee}</th><th>{p.discount}</th><th>{p.pays}</th></>}
+                  {cat === 9 ? <><th>{p.school}</th><th>{p.program}</th><th>{p.fee}</th></> : <><th>{cat === 3 ? p.classType : p.feeType}</th><th>{p.fee}</th><th>{p.discount}</th><th>{p.pays}</th></>}
                   <th />
                 </tr>
               </thead>

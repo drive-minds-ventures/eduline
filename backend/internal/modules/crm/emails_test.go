@@ -10,6 +10,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/mail"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
@@ -108,6 +109,31 @@ func TestDealEmailsSentHere(t *testing.T) {
 	if err := e.Deps.DB.QueryRow(t.Context(), `select exists (select 1 from app.jobs where kind = 'crm.email' and payload->>'dealId' = $1
 		and payload->>'key' = 'deal-413-2' and run_at > now() + interval '71 hours')`, fmt.Sprint(kr)).Scan(&later); err != nil || !later {
 		t.Fatalf("reminder not scheduled: %v", err)
+	}
+}
+
+// The academy's contract e-mail (robot 555) is ours when we made the contract, and links it.
+func TestAcademyContractEmail(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMEmails, c.CRMContracts = "test", "test" })}
+	box := &mailBox{}
+	e.Deps.Mail = box
+	e.Deps.Storage = storage.NewMemory()
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	e.Exec(t, `insert into app.contract_prices (category_id, fee_type, product_id, price, updated_by) values (3, 6901, 29, 330000, 'academy-mail-test')`)
+	t.Cleanup(func() { e.Exec(t, `delete from app.contract_prices where updated_by = 'academy-mail-test'`) })
+	deal := e.contractDeal(t, admin, 3, "C3:UC_OQQN2T", map[string]any{"UF_CRM_1791775656": "6901"})
+	e.Exec(t, `delete from app.crm_emails where deal_id = $1`, deal)
+	e.Exec(t, `delete from app.jobs where kind = 'crm.email'`)
+	before := len(box.to("contract@example.com"))
+	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", deal), admin, map[string]any{"stageId": "C3:UC_OQQN2T"}), 200)
+	e.runJobs(t)
+	got := box.to("contract@example.com")
+	if len(got) != before+1 {
+		t.Fatalf("academy contract e-mails: %d, want %d", len(got), before+1)
+	}
+	m := got[len(got)-1]
+	if m.Subject != "ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН БҮРТГЭЛ БАТАЛГААЖУУЛАХ" || strings.Contains(m.HTML, "{=") || !strings.Contains(m.HTML, "/v1/contract/file/") {
+		t.Fatalf("subject %q, body: %s", m.Subject, m.HTML)
 	}
 }
 
