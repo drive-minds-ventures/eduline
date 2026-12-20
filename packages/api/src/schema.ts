@@ -1841,6 +1841,7 @@ export interface paths {
             parameters: {
                 query?: {
                     classId?: string;
+                    scope?: "training" | "deal";
                 };
                 header?: never;
                 path: {
@@ -1897,6 +1898,7 @@ export interface paths {
             parameters: {
                 query?: {
                     classId?: string;
+                    scope?: "training" | "deal";
                 };
                 header?: never;
                 path: {
@@ -3469,6 +3471,7 @@ export interface paths {
             parameters: {
                 query?: {
                     classId?: string;
+                    scope?: "training" | "deal";
                 };
                 header?: never;
                 path?: never;
@@ -3516,6 +3519,7 @@ export interface paths {
             parameters: {
                 query?: {
                     classId?: string;
+                    scope?: "training" | "deal";
                 };
                 header?: never;
                 path?: never;
@@ -8539,6 +8543,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/students/{id}/programs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enroll a student in an additional program (manager or admin; academy + at most one study-abroad program) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        group: "academy" | "language" | "higher";
+                        /** @enum {string} */
+                        applyFrom?: "mn" | "kr";
+                        /** @enum {string} */
+                        degree?: "ba" | "ma" | "phd";
+                    };
+                };
+            };
+            responses: {
+                /** @description Student */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppStudent"];
+                    };
+                };
+                /** @description Invalid group or option */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Manager or admin only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description study_abroad_conflict: student already has another active study-abroad program */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/students/{id}/programs/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw a student from a program (manager or admin; keeps at least one active program and blocks academy removal with open enrollments) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    group: "academy" | "language" | "higher";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Student */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppStudent"];
+                    };
+                };
+                /** @description Invalid group */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Manager or admin only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description last_active_program or active_training_enrollment */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/schools": {
         parameters: {
             query?: never;
@@ -8698,6 +8846,7 @@ export interface paths {
             parameters: {
                 query?: {
                     classId?: string;
+                    scope?: "training" | "deal";
                 };
                 header?: never;
                 path: {
@@ -8747,6 +8896,7 @@ export interface paths {
             parameters: {
                 query?: {
                     classId?: string;
+                    scope?: "training" | "deal";
                 };
                 header?: never;
                 path: {
@@ -13301,6 +13451,11 @@ export interface components {
             /** @example /journey */
             route?: string;
             /**
+             * @description Program this notification belongs to; app switches view when tapped
+             * @enum {string|null}
+             */
+            group?: "academy" | "language" | "higher" | null;
+            /**
              * Format: int64
              * @description In the push only
              */
@@ -13542,6 +13697,11 @@ export interface components {
              * @description Optional training class ID when signing a Module 9 training contract
              */
             classId?: string;
+            /**
+             * @description Optional contract scope (training or deal)
+             * @enum {string}
+             */
+            scope?: "training" | "deal";
             signature: {
                 /** @description SVG path data, absolute M and L commands only (max 60 000 chars) */
                 path: string;
@@ -13690,6 +13850,8 @@ export interface components {
             birthDate: string | null;
             /** @enum {string|null} */
             group: "academy" | "language" | "higher" | null;
+            /** @description Active enrolled programs (study-abroad first, then academy) */
+            programs: ("academy" | "language" | "higher")[];
             packageId: string | null;
             /** @enum {string} */
             applyFrom: "mn" | "kr";
@@ -14274,6 +14436,8 @@ export interface components {
             lastName: string;
             /** @description academy, language or higher; '' before the child picked one */
             group: string;
+            /** @description Active enrolled programs (study-abroad first, then academy) */
+            programs: ("academy" | "language" | "higher")[];
             /** @enum {string} */
             applyFrom: "mn" | "kr";
             /** @enum {string} */
@@ -14332,6 +14496,8 @@ export interface components {
             /** Format: date */
             birthDate: string | null;
             group: string | null;
+            /** @description Active enrolled programs (study-abroad first, then academy) */
+            programs: string[];
             /** Format: uuid */
             packageId: string | null;
             /** @enum {string} */
