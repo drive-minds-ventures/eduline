@@ -85,7 +85,8 @@ This applies to the student app's routes: `/v1` without `/v1/auth/staff`. `/admi
 - **Database migrations add first and remove in a later release**, so the previous server still starts on the new
   database and a rollback stays possible.
 - **Deploy the server first, then the app.** Never send a build to the stores that needs a route production doesn't
-  have yet.
+  have yet. The release order, the smoke check after a deploy and how to go back are in
+  `deploy/prod/README.md`, "Every deploy"; over-the-air updates are in `apps/student/AGENTS.md`.
 - **When a build goes to the stores**, copy the contract to `backend/api/released/<version>.yaml`
   (`backend/api/released/README.md`). A build is supported for one month after a newer one is in the stores.
 

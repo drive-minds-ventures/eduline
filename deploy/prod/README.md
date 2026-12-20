@@ -69,6 +69,48 @@ Use the backend-only form when the release does not change other services. The A
 A failed build leaves the old containers running. `.git/eduline-deploys`
 lists what was deployed when.
 
+### The order of a release
+
+1. **Server first.** Merge, deploy, and let the smoke check pass (below). The new server must serve the app builds
+   that are already on phones: CI checks that on every PR (root `AGENTS.md`, "Old app versions").
+2. **Then the app**, if the release has one: build, send to the stores, and once it is live set
+   `APP_LATEST_VERSION_*` ("App versions" below). Never send a build that needs a route production doesn't have.
+3. **Mark what shipped.** Tag the commit a store build was made from as `app-v<version>` (`git tag app-v1.3.0 <commit> &&
+   git push origin app-v1.3.0`) and copy its contract to `backend/api/released/<version>.yaml`
+   (`backend/api/released/README.md`). From then on CI protects that build.
+
+### Smoke check
+
+`deploy.sh` ends by running `deploy/prod/smoke.sh`: it calls the API the way the oldest supported app build does
+(its version headers included) and fails if the server is down or tells that build to update. Run it by hand any
+time, also against another server: `deploy/prod/smoke.sh https://api.eduline.mn`.
+
+To make it sign in as well (profile, journey, document box, token refresh, sign out), give it a test student in
+`.env`: `SMOKE_EMAIL` and `SMOKE_PASSWORD`, e.g. `test.higher@example.com` from `seed-test-students`. Without
+them it says which checks it skipped. It writes nothing except that one sign-in.
+
+### Going back
+
+When a deploy misbehaves (the smoke check fails, errors climb in Grafana, staff report it), go back first and
+find the cause after:
+
+```bash
+deploy/prod/deploy.sh previous backend   # the commit that ran before this one (from .git/eduline-deploys)
+deploy/prod/deploy.sh <commit or tag>    # or name it
+```
+
+- **The database is not rolled back, and doesn't need to be.** The older server starts on the newer database:
+  it ignores migrations it doesn't know. That only holds while migrations *add* (a table, a nullable column) and
+  remove in a later release, which is the rule. If the bad release had a migration that removed or rewrote
+  something, going back needs the backup `deploy.sh` took just before it ("Day to day", restoring): everything
+  written since is lost, so decide that with the team.
+- **Phones are not rolled back.** A store build stays where it is, so the older server must serve it: the app's
+  routes ignore request fields they don't know, for exactly this case. If the newest build can't work with the
+  older server at all, fix forward instead.
+- **A bad app build** can't be recalled either. If only JavaScript is wrong, send an over-the-air update
+  (`apps/student/AGENTS.md`, "Over-the-air updates"). Otherwise send a fixed build for review and, if the bad one
+  loses data or can't be used, raise `APP_MIN_VERSION_*` to the fixed one once it is live.
+
 ## App versions
 
 The server and the dashboard deploy together; the phone app doesn't. A build stays on a student's phone until they
