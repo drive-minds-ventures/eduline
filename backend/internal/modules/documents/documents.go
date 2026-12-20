@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -59,6 +60,7 @@ func (m *Module) AdminRoutes(chi.Router) {}
 /* ───────────── list ───────────── */
 
 type BoxFile struct {
+	Verified   bool       `json:"verified"`
 	ID         string     `json:"id"`
 	Filename   string     `json:"filename"`
 	SizeBytes  *int64     `json:"sizeBytes"`
@@ -86,8 +88,9 @@ type BoxGroup struct {
 }
 
 type Box struct {
-	Linked bool       `json:"linked"`
-	Groups []BoxGroup `json:"groups"`
+	Checklist crm.Checklist `json:"checklist"`
+	Linked    bool          `json:"linked"`
+	Groups    []BoxGroup    `json:"groups"`
 	// Lines with neither a staff tick nor an uploaded file, leaving out optional lines and later groups: the badge
 	// on the box icon.
 	Outstanding int `json:"outstanding"`
@@ -104,15 +107,24 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) error {
 // Box is a student's document box as the app shows it: GET /v1/documents, and the dashboard's student card
 // (crm/app.go), so staff see the same groups, lines and files as the student.
 func (m *Module) Box(ctx context.Context, studentID string) (Box, error) {
+	return m.buildBox(ctx, studentID, false)
+}
+
+// StaffBox includes previous and upcoming requirements for progress reporting only.
+func (m *Module) StaffBox(ctx context.Context, studentID string, cumulative bool) (Box, error) {
+	return m.buildBox(ctx, studentID, cumulative)
+}
+
+func (m *Module) buildBox(ctx context.Context, studentID string, cumulative bool) (Box, error) {
 	files, err := m.files(ctx, studentID)
 	if err != nil {
 		return Box{}, err
 	}
-	groups, linked, err := m.checklist(ctx, studentID, files)
+	groups, linked, err := m.checklist(ctx, studentID, files, cumulative)
 	if err != nil {
 		return Box{}, err
 	}
-	out := Box{Linked: linked, Groups: []BoxGroup{}}
+	out := Box{Checklist: crm.Checklist{Rows: []crm.ChecklistRow{}}, Linked: linked, Groups: []BoxGroup{}}
 	for _, g := range groups {
 		og := BoxGroup{ID: g.ID, Title: g.Title, Stage: g.Stage, Hint: g.Hint, Later: g.Later, Items: []BoxLine{}}
 		for _, l := range g.Lines {
@@ -124,13 +136,24 @@ func (m *Module) Box(ctx context.Context, studentID string) (Box, error) {
 			if ol.NeededFor == nil {
 				ol.NeededFor = []string{}
 			}
-			if !ol.Received && len(ol.Files) == 0 && !l.Optional && !g.Later {
-				out.Outstanding++
+			if !ol.Received && len(ol.Files) > 0 {
+				ol.Received = true
+				for _, file := range ol.Files {
+					if !file.Verified {
+						ol.Received = false
+						break
+					}
+				}
+			}
+			// The app group without a purpose contains historical uploads.
+			if !l.Optional && !g.Later && (g.ID != appGroupID || g.Hint != "") {
+				out.Checklist.Add(l.ID, l.Label, ol.Received || len(ol.Files) > 0)
 			}
 			og.Items = append(og.Items, ol)
 		}
 		out.Groups = append(out.Groups, og)
 	}
+	out.Outstanding = out.Checklist.Total - out.Checklist.Done
 	return out, nil
 }
 
@@ -138,7 +161,7 @@ func (m *Module) Box(ctx context.Context, studentID string) (Box, error) {
 // list while Bitrix24 has none yet (applist.go). When the Bitrix24 list has taken over, app lines the student
 // already sent files for stay visible (files: line id → uploads; nil hides them).
 // linked=false: no deal yet (or Bitrix24 isn't set up here).
-func (m *Module) checklist(ctx context.Context, studentID string, files map[string][]BoxFile) ([]Group, bool, error) {
+func (m *Module) checklist(ctx context.Context, studentID string, files map[string][]BoxFile, cumulative bool) ([]Group, bool, error) {
 	var group, applyFrom, degree *string
 	var dealID, contactID *int64
 	var onStep3 bool
@@ -159,7 +182,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 			slog.ErrorContext(ctx, "documents: bitrix items", "contact", *contactID, "err", err)
 			return nil, true, httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 		}
-		groups = loadIndex().checklist(items)
+		groups = loadIndex().checklist(items, cumulative)
 	}
 	// Before Bitrix24 has a checklist (until the contract), the box is the app's own list (the student's papers
 	// and the sponsor's) and what the chosen universities ask for (schools.go). It belongs to step 3 ("Мэдээлэл
@@ -167,14 +190,24 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 	// out of nowhere, so only files already sent show. Once Bitrix24's lists take over, lines with files stay
 	// visible under "Өмнө илгээсэн".
 	early := appChecklist(deref(group), deref(applyFrom))
+	var schools []Group
 	if deref(group) == "higher" {
-		schools, err := m.schoolGroups(ctx, studentID, deref(applyFrom), deref(degree))
+		schools, err = m.schoolGroups(ctx, studentID, deref(applyFrom), deref(degree))
 		if err != nil {
 			return nil, linked, err
 		}
-		early = append(early, schools...)
+	}
+	// Keep the same application and school line IDs across the handoff to CRM.
+	// Do not also add sentLines: that would repeat each earlier upload.
+	if cumulative {
+		return append(append(early, schools...), groups...), linked, nil
 	}
 	if !onStep3 || len(groups) > 0 {
+		// Chosen schools keep their own upload lines as the CRM workflow advances.
+		// Only the generic early checklist moves into upload history.
+		if onStep3 {
+			groups = append(groups, schools...)
+		}
 		if sent := sentLines(early, files); len(sent) > 0 {
 			title := "Өмнө илгээсэн"
 			if len(groups) == 0 {
@@ -184,7 +217,7 @@ func (m *Module) checklist(ctx context.Context, studentID string, files map[stri
 		}
 		return groups, linked, nil
 	}
-	return append(groups, early...), linked, nil
+	return append(early, schools...), linked, nil
 }
 
 // sentLines: the lines of gs the student already sent files for.
@@ -238,16 +271,17 @@ func (m *Module) bitrixItems(ctx context.Context, contactID int64) ([]bxItem, er
 }
 
 func (m *Module) files(ctx context.Context, studentID string) (map[string][]BoxFile, error) {
-	rows, err := m.d.DB.Query(ctx, `select id, requirement, filename, size_bytes, uploaded_at from app.student_documents
+	rows, err := m.d.DB.Query(ctx, `select id, requirement, filename, size_bytes, uploaded_at, verified_at is not null from app.student_documents
 		where student_id = $1 and status = 'uploaded' and deleted_at is null order by uploaded_at`, studentID)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	out := map[string][]BoxFile{}
 	for rows.Next() {
 		var f BoxFile
 		var req string
-		if err := rows.Scan(&f.ID, &req, &f.Filename, &f.SizeBytes, &f.UploadedAt); err != nil {
+		if err := rows.Scan(&f.ID, &req, &f.Filename, &f.SizeBytes, &f.UploadedAt, &f.Verified); err != nil {
 			return nil, err
 		}
 		out[req] = append(out[req], f)
@@ -280,7 +314,7 @@ func (m *Module) startUpload(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusRequestEntityTooLarge, "too_large", "max 10 MB")
 	}
 	// The line must be on the student's own, current checklist.
-	groups, _, err := m.checklist(r.Context(), p.AccountID, nil)
+	groups, _, err := m.checklist(r.Context(), p.AccountID, nil, false)
 	if err != nil {
 		return err
 	}

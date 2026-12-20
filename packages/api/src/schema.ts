@@ -1365,6 +1365,376 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/checklists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current required materials and form submissions */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Progress */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentChecklists"];
+                    };
+                };
+                /** @description No access */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/checklists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** Current required materials and form submissions */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Progress */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StudentChecklists"];
+                    };
+                };
+                /** @description No access */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/documents/{docID}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: number;
+                id: number;
+                docID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify one active upload belonging to the linked student */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                    docID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Verified */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No edit permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/advisor-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the signed-in student's available questionnaires with progress and correction feedback */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Available forms */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdvisorFormSummary"][];
+                    };
+                };
+                /** @description Student account required */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/advisor-forms/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** Open one available form for the signed-in student */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Form */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdvisorForm"];
+                    };
+                };
+                /** @description Form unavailable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Save a private draft or submit a form for review */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdvisorAnswers"];
+                };
+            };
+            responses: {
+                /** @description Updated form */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdvisorForm"];
+                    };
+                };
+                /** @description Not requested */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Stale revision or locked form */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid answer */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/advisor-forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** List form requests and permitted submitted answers for a linked student */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Forms */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdvisorForm"][];
+                    };
+                };
+                /** @description No edit permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Send a form request or review a submission and deliver its chat card */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdvisorReview"];
+                };
+            };
+            responses: {
+                /** @description Sent */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            sent: boolean;
+                        };
+                    };
+                };
+                /** @description Insufficient access */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Stale revision or student link */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/school-choices": {
         parameters: {
             query?: never;
@@ -5233,7 +5603,10 @@ export interface paths {
         /** The files the record's student sent from the app's document box, newest first. inApp false: no app account is linked to the student */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Include application and school requirements across stages plus successful CRM items for staff progress. Does not change upload eligibility. */
+                    cumulative?: boolean;
+                };
                 header?: never;
                 path: {
                     et: number;
@@ -13541,7 +13914,21 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        Checklist: {
+            done: number;
+            total: number;
+            rows: {
+                id: string;
+                title: string;
+                done: boolean;
+            }[];
+        };
+        StudentChecklists: {
+            materials: components["schemas"]["Checklist"];
+            forms: components["schemas"]["Checklist"];
+        };
         DocumentBox: {
+            checklist: components["schemas"]["Checklist"];
             /** @description false until the student has a Bitrix24 deal */
             linked: boolean;
             outstanding: number;
@@ -13564,7 +13951,7 @@ export interface components {
             id: string;
             label: string;
             section: string;
-            /** @description Staff ticked it in Bitrix24 */
+            /** @description Staff confirmed receipt or verified all active uploads */
             received: boolean;
             files: components["schemas"]["DocumentFile"][];
             /** @description The line's explanation and parts, one per line; '' when none */
@@ -13575,6 +13962,7 @@ export interface components {
             optional: boolean;
         };
         DocumentFile: {
+            verified: boolean;
             /** Format: uuid */
             id: string;
             filename: string;
@@ -13590,6 +13978,56 @@ export interface components {
             /** @enum {string} */
             mime: "application/pdf" | "image/jpeg" | "image/png" | "image/gif" | "image/webp";
             size: number;
+        };
+        AdvisorReview: {
+            /** Format: uuid */
+            studentId: string;
+            key: string;
+            /** @enum {string} */
+            action: "request" | "resend" | "approve" | "correct";
+            revision: number;
+            feedback?: string;
+        };
+        AdvisorAnswers: {
+            revision: number;
+            submit: boolean;
+            answers: {
+                [key: string]: string[];
+            };
+        };
+        AdvisorFormSummary: {
+            key: string;
+            title: string;
+            /** @enum {string} */
+            status: "new" | "requested" | "draft" | "submitted" | "correction" | "approved";
+            feedback?: string;
+            filled: number;
+            total: number;
+        };
+        AdvisorForm: {
+            key: string;
+            title: string;
+            /** @enum {string} */
+            status: "new" | "requested" | "draft" | "submitted" | "correction" | "approved";
+            revision: number;
+            feedback: string;
+            canReview: boolean;
+            answers: {
+                [key: string]: string[];
+            };
+            fields: {
+                showIf?: {
+                    code: string;
+                    /** @enum {string} */
+                    value: "yes" | "no";
+                };
+                required?: boolean;
+                code: string;
+                label: string;
+                type: string;
+                format: string;
+                options: string[];
+            }[];
         };
         StudentChatMessage: {
             /** Format: int64 */

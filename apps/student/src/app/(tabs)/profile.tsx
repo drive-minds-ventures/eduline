@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { BookOpen, LogOut, Repeat, Users } from "lucide-react-native";
+import { BookOpen, ClipboardList, LogOut, Repeat, Users } from "lucide-react-native";
 import { View } from "react-native";
 
 import { demoAccounts, demoGuardian } from "@/data/mock/users";
@@ -38,6 +38,10 @@ export default function ProfileScreen() {
       </Card>
 
       <DiagnosticsPreference />
+      <Card padding={0}>
+        <ListRow icon={ClipboardList} title="Миний анкетууд" subtitle="Бөглөх, засах, илгээсэн анкетууд"
+          onPress={() => router.push("/advisor-forms")} divider={false} />
+      </Card>
       <Card padding={0}>
         {user.group !== "academy" && (
           <ListRow

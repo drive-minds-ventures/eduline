@@ -8,8 +8,7 @@ import (
 )
 
 // What the universities the student chose ask for, from the requirement lists staff keep (app.school_requirements,
-// crm/requirements.go). Shown from the moment a university is chosen (declined ones left out), until Bitrix24's
-// own checklists take over after the contract.
+// crm/requirements.go). Shown from the moment a university is chosen (declined ones left out), including while CRM checklists are active.
 //
 // The box groups them by where and when they are gathered, not by university: the same document has the same
 // code in every university's list (the lists come from one workbook), so it is one line, uploaded once, with the
@@ -60,13 +59,14 @@ func (m *Module) schoolGroups(ctx context.Context, studentID, applyFrom, degree 
 		return nil, err
 	}
 	defer rows.Close()
-	type line struct {
-		req   Requirement
-		order int
+	// Match the application location before combining shared codes. A required
+	// line due now wins over an optional or later copy at another school.
+	byCode := map[string]*Requirement{}
+	var ordered []*Requirement
+	eligible := map[string]schoolSection{}
+	for _, sec := range sections {
+		eligible[sec.key] = sec
 	}
-	bySection := map[string][]*line{}
-	byCode := map[string]*line{}
-	n := 0
 	for rows.Next() {
 		var school, section, code, title string
 		var conditional bool
@@ -74,37 +74,48 @@ func (m *Module) schoolGroups(ctx context.Context, studentID, applyFrom, degree 
 		if err := rows.Scan(&school, &section, &code, &title, &conditional, &partsJSON); err != nil {
 			return nil, err
 		}
-		if l := byCode[code]; l != nil {
-			if !slices.Contains(l.req.NeededFor, school) {
-				l.req.NeededFor = append(l.req.NeededFor, school)
-			}
+		sec, ok := eligible[section]
+		if !ok {
 			continue
+		}
+		conditional = conditional || sec.optional
+		l := byCode[code]
+		if l == nil {
+			l = &Requirement{ID: "school:" + code}
+			byCode[code] = l
+			ordered = append(ordered, l)
+		}
+		if !slices.Contains(l.NeededFor, school) {
+			l.NeededFor = append(l.NeededFor, school)
+		}
+		if prev, exists := eligible[l.Section]; exists {
+			if !prev.later && sec.later || prev.later == sec.later && (!l.Optional || conditional) {
+				continue
+			}
 		}
 		label, detail, _ := strings.Cut(strings.TrimSpace(title), "\n")
 		if parts := partTitles(partsJSON); len(parts) > 0 {
 			detail = strings.TrimSpace(strings.Join(append([]string{detail}, parts...), "\n"))
 		}
-		n++
-		l := &line{order: n, req: Requirement{ID: "school:" + code, Label: strings.TrimSpace(label), Section: section,
-			Detail: strings.TrimSpace(detail), NeededFor: []string{school}, Optional: conditional}}
-		byCode[code] = l
-		bySection[section] = append(bySection[section], l)
+		l.Label = strings.TrimSpace(label)
+		l.Section = section
+		l.Detail = strings.TrimSpace(detail)
+		l.Optional = conditional
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	var out []Group
 	for _, sec := range sections {
-		lines := bySection[sec.key]
-		if len(lines) == 0 {
-			continue
-		}
 		g := Group{ID: "school:" + sec.key, Title: sec.title, Hint: sec.hint, Later: sec.later}
-		for _, l := range lines {
-			l.req.Optional = l.req.Optional || sec.optional
-			g.Lines = append(g.Lines, l.req)
+		for _, l := range ordered {
+			if l.Section == sec.key {
+				g.Lines = append(g.Lines, *l)
+			}
 		}
-		out = append(out, g)
+		if len(g.Lines) > 0 {
+			out = append(out, g)
+		}
 	}
 	return out, nil
 }

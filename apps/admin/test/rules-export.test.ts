@@ -18,7 +18,7 @@ import { SENSITIVE_CODES, PATTERNS, sensitiveGroup } from '../shared/sensitive';
 import { RETIRED, ROBOT_LABELS, HIDDEN_ITEM_SETS, isHiddenField, OTHER_SCHOOL_NAME, OTHER_OPTION, isOtherOption } from '../shared/fieldmeta';
 import { MILESTONES, SCHOOL_FIELDS, shortSchool } from '../shared/milestones';
 import { KR, KR_SPA, ITEM, F, KR_STEPS, MOVABLE, SKIPPABLE, DEFAULT_PREFS, SCHOOL_FIELD, OTHER_NAME, DEAL_SLOTS, ONLINE_DONE, MN_DROPPED, MN_DONE, cleanPrefs, stepsFor, schoolKey, needsDecision, schoolMatchKey } from '../shared/krflow';
-import { ADMISSIONS_FIELDS } from '../shared/admissions';
+import { ADMISSIONS } from '../shared/admissions';
 import { requiredAt, nextStage, SIDE_STAGES } from '../shared/portal';
 import { entryRule, FORMS_OWNED } from '../shared/process';
 import { SNAPSHOT } from '../shared/snapshot';
@@ -57,7 +57,7 @@ function rules() {
     },
     // The student's key dates (GET /v1/key-dates) read the same date fields as the dashboard's Хуваарь
     dates: DATE_FIELDS,
-    admissions: ADMISSIONS_FIELDS.map((x) => ({ key: x.key, type: x.type, label: x.label.mn, ...(x.sensitive ? { sensitive: x.sensitive } : {}), ...(x.perItem ? { perItem: true } : {}) })),
+    admissions: ADMISSIONS.flatMap(s => s.fields.map((x) => ({ section: s.id, title: s.title.mn, options: x.options?.map(o => o.mn) ?? [], key: x.key, type: x.type, label: x.label.mn, ...(x.sensitive ? { sensitive: x.sensitive } : {}), ...(x.perItem ? { perItem: true } : {}) }))),
   };
 }
 

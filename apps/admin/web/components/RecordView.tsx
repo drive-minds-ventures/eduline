@@ -1,8 +1,10 @@
+import { ActiveTeam, StudentWorkspace } from './StudentWorkspace';
+import { documentChecked, studentWorkspace } from '../studentActions';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw, Paperclip, Upload,
+  ClipboardList, FileCheck2, Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw, Paperclip, Upload,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { goPath } from '../backend';
@@ -10,7 +12,7 @@ import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
 import { useUX } from '../uxText';
 import { effectsOf, waitingOn } from '../nextStep';
-import { teamById } from '../../shared/teams';
+import { SP, teamById } from '../../shared/teams';
 import { FieldInput, FieldValue, FieldLabel, editable, useSuggestions, useWidget } from './Field';
 import { choiceSlot, isHiddenField, topicOf, topicById, TOPICS, OTHER_TOPIC, SHORT_LIST_IBLOCKS, OTHER_SCHOOL_NAME, OTHER_NAME_FIELDS, otherNameFor, type FieldAt } from '../../shared/fieldmeta';
 import { phaseOf, SPA_FOR_DEAL, spaSteps } from '../../shared/flows';
@@ -23,7 +25,9 @@ import { isEmpty, nextStage, bitrixUrl, pipelineOf, type Pipeline, type Portal }
 import { nice } from '../../shared/text';
 import { entryRule, guardsBroken, needMet } from '../../shared/process';
 import { useSkips } from '../university';
-import { AppPanel, useAppAccess, useAppLink } from './AppPanel';
+import { useFT } from '../flowText';
+import { AdvisorForms } from './AdvisorForms';
+import { StudentDocuments, useChecklists, AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
 
@@ -144,11 +148,19 @@ export function RecordView({ me, et, id, variant, onClose }: { me: Me; et: numbe
     return <div className={`record record-${variant}`}><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>;
   }
   const r = q.data!;
-  return <RecordLoaded r={r} me={me} variant={variant} onClose={onClose} portal={portal} />;
+  return <RecordLoaded key={recordPath(r)} r={r} me={me} variant={variant} onClose={onClose} portal={portal} />;
 }
 
 function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; variant: 'page' | 'drawer'; onClose?: () => void; portal?: Portal }) {
   const { t } = useT();
+  const team = useContext(ActiveTeam);
+  const access = useAppAccess();
+  const configured = access.data?.configured;
+  const studentRecord = !!(phaseOf(r.entityTypeId) || r.entityTypeId === SP.ALUMNI || r.contact);
+  const showRequirements = studentRecord || studentWorkspace(team, r.entityTypeId, r.categoryId, r.stageId);
+  const enabled = !!configured && showRequirements;
+  const [chat, setChat] = useState<'initial' | 'open' | 'closed'>('initial');
+  const open = enabled && chat === 'open';
   const [infoOpen, setInfoOpen] = useState(false);
   const [tick, setTick] = useState(0);
   const reveal = () => { setInfoOpen(true); setTick((n) => n + 1); };
@@ -164,9 +176,14 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   );
   return (
     <InfoCtx.Provider value={{ open: infoOpen, setOpen: setInfoOpen, tick }}>
-    <div className={`record record-${variant}`}>
-      <RecordHead r={r} me={me} variant={variant} onClose={onClose} onName={reveal} />
+    <div className={`record record-${variant}${open ? " record-chat-open" : ""}`}>
+      <RecordHead chatOpen={open} toggleChat={enabled ? () => setChat(open ? "closed" : "open") : undefined} r={r} me={me} variant={variant} onClose={onClose} onName={reveal} />
+      {enabled && chat !== 'initial' && <div className="record-chat" hidden={!open}>
+        <StudentWorkspace key={team?.id + recordPath(r)} expanded={open} et={r.entityTypeId} id={r.id} />
+      </div>}
+      <div className="record-content" hidden={open}>
       <UnsentNotice list={r.unsent} />
+      {showRequirements && <WorkflowRequirements r={r} access={access} />}
       {variant === 'page' ? (
         <div className="record-grid">
           <div className="record-main">{main}</div>
@@ -179,6 +196,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
           <Facts r={r} />
         </div>
       )}
+      </div>
     </div>
     </InfoCtx.Provider>
   );
@@ -201,7 +219,7 @@ function KrMain({ r, me, pipe }: { r: Rec; me: Me; pipe?: Pipeline }) {
 }
 
 // ---------------- head
-function RecordHead({ r, me, variant, onClose, onName }: { r: Rec; me: Me; variant: 'page' | 'drawer'; onClose?: () => void; onName: () => void }) {
+function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: { chatOpen: boolean; toggleChat?: () => void; r: Rec; me: Me; variant: 'page' | 'drawer'; onClose?: () => void; onName: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const portal = usePortal().data;
@@ -216,16 +234,18 @@ function RecordHead({ r, me, variant, onClose, onName }: { r: Rec; me: Me; varia
           {phaseOf(r.entityTypeId) && <PhaseTag phase={phaseOf(r.entityTypeId)!} />}
           <span>{s.pipeline && nice(s.pipeline.name).startsWith(nice(r.typeTitle)) ? nice(s.pipeline.name) : `${nice(r.typeTitle)} · ${s.pipeline ? nice(s.pipeline.name) : ''}`}</span>
         </div>
-        <h1><button className="record-name" onClick={onName} title={t.goToInfo}>{name}</button></h1>
+        <h1>{chatOpen ? name : <button className="record-name" onClick={onName} title={t.goToInfo}>{name}</button>}</h1>
         <div className="record-badges">
           {!journeyEt(r) && <StageBadge info={s} showStep />}
           {r.isTest && <Badge tone="violet"><FlaskConical size={12} /> {t.testRecord}</Badge>}
           {showsKrCard(r) && <UnpaidTag dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} stageId={r.entityTypeId === 2 ? r.stageId : r.parent?.stageId} />}
           {!r.canEdit && <Badge><Lock size={12} /> {t.readOnlyTag}</Badge>}
         </div>
-        {(r.contact?.phones.length || r.contact?.emails.length || r.chat) ? (
+        {(r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (
           <div className="contact-actions">
-            {r.chat && <a className="contact-pill contact-chat" href={r.chat.url} target="_blank" rel="noreferrer noopener" title={t.openChatHint}><MessageCircle size={14} /> {t.openChat}</a>}
+            {toggleChat ? <button type="button" className="contact-pill contact-chat" aria-expanded={chatOpen} onClick={toggleChat}>
+              <MessageCircle size={14} /> {chatOpen ? t.closeChat : t.openChat}
+            </button> : r.chat && <a className="contact-pill contact-chat" href={r.chat.url} target="_blank" rel="noreferrer noopener" title={t.openChatHint}><MessageCircle size={14} /> {t.openChat}</a>}
             {r.contact?.phones.map((p) => (
               <span key={p} className="contact-pill">
                 <a href={`tel:${p.replace(/\s/g, '')}`}><Phone size={14} /> {p}</a>
@@ -547,7 +567,7 @@ export function Tabs({ r, me }: { r: Rec; me: Me }) {
         <button role="tab" aria-selected={tab === 'notes'} onClick={() => setTab('notes')}>{t.notesHistory} <span className="count">{r.comments.length + r.log.length}</span></button>
         {appOn && <button role="tab" aria-selected={tab === 'app'} onClick={() => setTab('app')}>{a.cardTab}{inApp && <span className="app-dot" aria-label={a.inApp} title={a.inApp} />}{unread > 0 && tab !== 'app' && <span className="count count-alert" title={a.unreadMsgs(unread)}>{unread}</span>}</button>}
       </div>
-      {tab === 'details' ? <Details r={r} /> : tab === 'notes' ? <Notes r={r} me={me} /> : <AppPanel et={r.entityTypeId} id={r.id} />}
+      {tab === 'details' ? <Details r={r} /> : tab === 'notes' ? <Notes r={r} me={me} /> : <AppPanel hideChat et={r.entityTypeId} id={r.id} />}
     </div>
   );
 }
@@ -1138,13 +1158,13 @@ function FieldSection({ r, topicId, title, fields, showEmpty, color, force = [],
 }
 
 /** Sections that are mostly checkboxes (document lists) are ticked off directly. */
-export function ChecklistSection({ r, title, fields }: { r: Rec; title: string; fields: string[] }) {
+export function ChecklistSection({ r, title, fields, embedded = false }: { embedded?: boolean; r: Rec; title: string; fields: string[] }) {
   const { t } = useT();
   const portal = usePortal().data;
   const toast = useToast();
   const qc = useQueryClient();
   const [pending, setPending] = useState<string | null>(null);
-  const checked = (c: string) => r.values[c] === 'Y' || r.values[c] === true || r.values[c] === '1';
+  const checked = (c: string) => documentChecked(r.values[c]);
   const bools = fields.filter((c) => fieldDef(portal, r.entityTypeId, c)?.type === 'boolean');
   const others = fields.filter((c) => !bools.includes(c));
   const toggle = async (code: string) => {
@@ -1154,6 +1174,7 @@ export function ChecklistSection({ r, title, fields }: { r: Rec; title: string; 
       await api.patch(`/api/record/${r.entityTypeId}/${r.id}`, { fields: { [code]: checked(code) ? 'N' : 'Y' } });
       qc.setQueryData(['record', r.entityTypeId, r.id], (old: Rec | undefined) => old && { ...old, values: { ...old.values, [code]: checked(code) ? 'N' : 'Y' } });
       qc.invalidateQueries({ queryKey: ['records'] });
+      void qc.invalidateQueries({ queryKey: ['app', 'docs', r.entityTypeId, r.id] });
     } catch (e) { toast((e as Error).message, 'error'); }
     setPending(null);
   };
@@ -1235,7 +1256,6 @@ function Notes({ r, me }: { r: Rec; me: Me }) {
 function Facts({ r }: { r: Rec }) {
   const { t, lang } = useT();
   const users = useUsers().data;
-  const appOn = !!useAppAccess().data?.configured;
   return (
     <section className="facts">
       <dl className="kv kv-compact">
@@ -1243,11 +1263,6 @@ function Facts({ r }: { r: Rec }) {
         <dt>{t.created}</dt><dd>{shortDate(r.createdTime, lang)}</dd>
         <dt>{t.updated}</dt><dd>{shortDate(r.updatedTime, lang)}</dd>
       </dl>
-      {appOn && (
-        <div className="facts-chat">
-          <AppPanel et={r.entityTypeId} id={r.id} inline />
-        </div>
-      )}
     </section>
   );
 }
@@ -1287,4 +1302,49 @@ function Linked({ r }: { r: Rec }) {
       })}
     </section>
   );
+}
+
+// The dashboard resolves app progress through the record’s linked student across team menus.
+function WorkflowRequirements({ r, access }: { r: Rec; access: ReturnType<typeof useAppAccess> }) {
+  const enabled = !!access.data?.configured;
+  const { entityTypeId: et, id } = r;
+  const { t } = useT();
+  const ft = useFT();
+  const a = useAppT();
+  const account = useAppLink(et, id, enabled);
+  const studentId = enabled ? account.data?.student?.id : undefined;
+  const canReview = !!studentId && !!account.data?.canWrite;
+  const lists = useChecklists(et, id, canReview ? studentId : undefined);
+  const [panel, setPanel] = useState<'docs' | 'forms' | null>(null);
+  const loading = access.isLoading || (enabled && account.isLoading);
+  const notice = loading || access.error || account.error ? null
+    : !enabled ? a.notConfiguredTitle : !studentId ? a.notInApp : !canReview ? t.readOnly : null;
+  const counts = { docs: lists.data?.materials, forms: lists.data?.forms };
+  const titles = { docs: ft.materials, forms: ft.admissions };
+  return <div className="uni-tools workflow-requirements">
+    {notice && <span className="muted small">{notice}</span>}
+    {access.error && <ErrorBox error={access.error} onRetry={() => void access.refetch()} />}
+    {account.error && <ErrorBox error={account.error} onRetry={() => void account.refetch()} />}
+    {lists.error && <ErrorBox error={lists.error} onRetry={() => void lists.refetch()} />}
+    {(['docs', 'forms'] as const).map(key => {
+      const count = counts[key];
+      return <button key={key} type="button" className="btn btn-sm" aria-haspopup="dialog" onClick={() => setPanel(key)}>
+        {key === 'forms' ? <FileCheck2 size={15}/> : <ClipboardList size={15}/>} {titles[key]}
+        <span className={`fsection-count ${count?.total && count.done === count.total ? 'complete' : ''}`}>
+          {count ? ft.filledN(count.done, count.total) : loading || lists.isLoading ? '…' : '—'}
+        </span>
+      </button>;
+    })}
+    {panel && <Modal title={panel === 'forms' ? ft.admissionsTitle : ft.materialsTitle} onClose={() => setPanel(null)}
+      size={panel === 'forms' ? 'xl' : 'lg'}>
+      {loading ? <Skeleton lines={2} />
+        : access.error ? <ErrorBox error={access.error} onRetry={() => void access.refetch()} />
+        : !enabled ? a.notConfiguredTitle
+        : account.error ? <ErrorBox error={account.error} onRetry={() => void account.refetch()} />
+        : !studentId ? a.notInApp
+        : panel === 'docs' ? <StudentDocuments et={et} id={id} />
+        : !canReview ? t.readOnly
+        : <AdvisorForms expanded admissions checklist={counts.forms} et={et} id={id} studentId={studentId} />}
+    </Modal>}
+  </div>;
 }

@@ -240,8 +240,13 @@ const docsHTML = `<!doctype html><html><head><meta charset="utf-8"><title>Edulin
 // documentBoxes gives the dashboard (crm) the student's document box; documents imports crm, so crm can't name it.
 type documentBoxes struct{ m *documents.Module }
 
-func (b documentBoxes) Box(ctx context.Context, studentID string) (any, error) {
-	return b.m.Box(ctx, studentID)
+func (b documentBoxes) Box(ctx context.Context, studentID string, cumulative bool) (any, error) {
+	return b.m.StaffBox(ctx, studentID, cumulative)
+}
+
+func (b documentBoxes) Checklist(ctx context.Context, studentID string) (crm.Checklist, error) {
+	box, err := b.m.Box(ctx, studentID)
+	return box.Checklist, err
 }
 
 // Outstanding: the required documents the student hasn't sent yet, for forms' submit check.

@@ -238,3 +238,59 @@ Captured from the local Docker stack with the demo seed (`SEED_DEMO=true`, `BITR
     ![Guardian child progress](img/training/13_guardian_child_curriculum_progress.png)
 
     ![Guardian child attendance](img/training/14_guardian_child_attendance_history.png)
+
+### Student record actions
+
+Student cards start with chat closed. Only the contact row toggle opens (Чат нээх)
+or closes (Чат хаах) the conversation. Closing preserves the draft. The app tab
+shows account, school, form and file details. Unlinked records show a linking explanation.
+
+The record chat and the app inbox share the two one-click actions described below.
+Older document links also open the full document page.
+
+### Advisor questionnaires
+
+Open the form counter on the student record to see each questionnaire’s
+status. Сануулах sends a reminder card. The student opens it from chat, saves a private
+draft or submits for review. Staff can approve or return it with feedback.
+Requests are shared per linked student and template. A failed chat delivery
+can be retried with Дахин сануулах. A stale revision requires a refresh.
+
+All seven sections come from shared/admissions.ts. School registration collects
+the application number and submission, interview, exam and result dates. Active
+school choices have separate answers keyed by choice ID. An unassigned draft
+stays separate if the student selects a school later. Staff review these values
+on the student record and record them manually for the relevant university. In Элсэлтийн
+мэдээлэл, Баталсан анкетаас нөхөх fills empty visible fields of the selected
+section from approved answers. Review and save to apply to this school.
+Conflicts are skipped. Portal credentials and notes remain staff-only. No stage moves.
+
+Staff use GET and POST /admin/v1/crm/record/{et}/{id}/advisor-forms.
+Students see their applicable templates from GET /v1/advisor-forms before any reminder.
+GET and PUT /v1/advisor-forms/{key} open and save their own answers. The first
+save uses revision zero. Reminders preserve existing drafts and submissions.
+
+### Workflow counters
+
+Student record pages and drawers show Материал and Элсэлтийн мэдээлэл across team menus.
+Student chat uses `GET /v1/checklists`. Staff cards and chat use
+`GET /admin/v1/crm/record/{et}/{id}/checklists`. Both return the same rows and
+totals for the linked account. The responses omit file metadata and answers.
+Unlinked records show a notice. D2 Korea retains separate staff paperwork under
+staff tools.
+
+The material counter includes required lines due now. A staff receipt or one or
+more active uploads completes a line. Optional, future and historical lines
+stay out of the count. The student document box returns the same checklist.
+Staff verify individual files with `POST /admin/v1/crm/record/{et}/{id}/documents/{docID}/verify`.
+When every active file is verified, the line shows as received. A replacement
+needs its own verification. CRM receipts remain authoritative.
+
+Submitted and approved forms count once each. Returning a form for corrections
+reopens it. Field completion remains private until submission. Each active school choice has its own
+registration form. Extra workbook forms come from `app.school_required_forms` by
+school and degree, and a form required by two selected schools appears once.
+
+In a writable chat, Материал бөглөх sends a card for `/documents` and Форм бөглөх
+sends a card for `/advisor-forms`. Each button sends its card immediately and keeps
+any typed message or attachment in the composer.
