@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 
+import { UpdateBanner } from '@/features/appUpdate/UpdateBanner';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { YourTurnCard, useApplications } from '@/features/applications/applications';
 import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, LanguageSections } from '@/features/home/sections';
@@ -40,6 +41,7 @@ export default function HomeScreen() {
       onRefresh={refresh}
       refreshing={refreshing || after.refreshing}>
       <HomeHeader user={user} />
+      <UpdateBanner />
       <HomeHero user={user} trainingMe={training.data} trainingPending={trainingPending} tracks={after.tracks} />
       {!isAcademy && <YourTurnCard tracks={after.tracks} />}
       <KeyDatesCard user={user} />

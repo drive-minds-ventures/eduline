@@ -4,7 +4,7 @@
 //	/openapi.yaml, /docs        API contract + viewer
 //	/dev/bitrix                 stage tool for test deals (only with DEV_TOOLS_ENABLED, never in prod)
 //	/webhooks/bitrix            Bitrix24 outbound events (application_token)
-//	/v1/...                     app API (students, guardians); bearer token
+//	/v1/...                     app API (students, guardians); bearer token; X-App-Version (platform/appversion)
 //	/admin/v1/...               admin dashboard API; bearer token + staff role
 package server
 
@@ -42,6 +42,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/schools"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/staff"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/training"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/appversion"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -125,7 +126,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: d.Config.CORSOrigins,
 		AllowedMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders: []string{"Authorization", "Content-Type"},
+		AllowedHeaders: []string{"Authorization", "Content-Type", appversion.HeaderVersion, appversion.HeaderPlatform, appversion.HeaderUpdate},
 		MaxAge:         300,
 	}))
 
@@ -154,7 +155,20 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		r.Get("/dev/bitrix", dev.Page) // stage tool for test deals; its API calls need an admin token
 	}
 
+	// Which app build is calling, and "update the app" for one that is too old (AGENTS.md, "Old app versions").
+	appPolicy := appversion.Policy{
+		"ios":     {Min: d.Config.AppMinIOS, Latest: d.Config.AppLatestIOS, StoreURL: d.Config.AppStoreURLIOS},
+		"android": {Min: d.Config.AppMinAndroid, Latest: d.Config.AppLatestAndroid, StoreURL: d.Config.AppStoreURLAndroid},
+	}
+	var observeApp func(platform, version string)
+	if metrics != nil {
+		labels := appversion.NewLabels(40)
+		observeApp = func(platform, version string) { metrics.ObserveAppRequest(labels.For(platform, version)) }
+	}
+
 	r.Route("/v1", func(r chi.Router) {
+		r.Use(appversion.Middleware(appPolicy, "/v1/app/version", observeApp))
+		r.Get("/app/version", appversion.Handler(appPolicy)) // public: an app that is refused asks here why
 		authMod.PublicRoutes(r)
 		grp.PublicRoutes(r)
 		contractsMod.PublicRoutes(r) // the contract PDF link is its own key (contracts/doclink.go)

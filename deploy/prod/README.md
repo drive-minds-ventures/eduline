@@ -69,6 +69,33 @@ Use the backend-only form when the release does not change other services. The A
 A failed build leaves the old containers running. `.git/eduline-deploys`
 lists what was deployed when.
 
+## App versions
+
+The server and the dashboard deploy together; the phone app doesn't. A build stays on a student's phone until they
+update it, so the server must keep working with older builds (the rules are in the root `AGENTS.md`, "Old app
+versions"). **Deploy the server first, then send the app build to the stores**: never the other way round.
+
+Every app request says which build made it. Two settings per platform in `.env` decide what an older build sees:
+
+| Setting | Effect on a build below it |
+|---|---|
+| `APP_LATEST_VERSION_IOS` / `_ANDROID` | "An update is available" on the home screen, with a button to the store. Everything still works. |
+| `APP_MIN_VERSION_IOS` / `_ANDROID` | A full-screen "update the app". Nothing else works until they update. Needs `APP_STORE_URL_*`. |
+
+- **When a new build is live in a store:** set `APP_LATEST_VERSION_*` to it and `deploy/prod/deploy.sh HEAD backend`.
+- **One month later:** raise `APP_MIN_VERSION_*` to it, after checking how many students that would stop:
+
+  ```bash
+  docker compose exec db psql -U eduline -c "select platform, version, count(*) from app.app_installs
+    where seen_at > now() - interval '30 days' group by 1, 2 order by 1, string_to_array(version, '.')::int[]"
+  ```
+
+  The same numbers are in Prometheus as `eduline_app_requests_total{platform, version}`.
+- **To take a minimum back** (a store pulled the new build, say): empty the setting and deploy the backend again.
+  It takes effect at once; no app release is needed.
+
+Builds made before the app sent its version are counted as `none` and are never refused.
+
 ## Server telemetry
 
 The production Compose stack defines Prometheus and Node Exporter. Prometheus scrapes the API on the private

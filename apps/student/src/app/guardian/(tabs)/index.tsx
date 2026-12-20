@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { UpdateBanner } from '@/features/appUpdate/UpdateBanner';
 import { relationLabel } from '@/features/guardian/api';
 import { ActionBanner, ChildSummary, NoChildren } from '@/features/guardian/components';
 import { useGuardianTodo } from '@/features/guardian/todo';
@@ -42,6 +43,7 @@ export default function GuardianHomeScreen() {
   return (
     <Screen inTabs onRefresh={refresh} refreshing={refreshing}>
       <Logo />
+      <UpdateBanner />
 
       <View style={styles.hero}>
         <Tag label={relation ? `${relation} · Эцэг эхийн хэсэг` : 'Эцэг эхийн хэсэг'} tone="onPrimary" />

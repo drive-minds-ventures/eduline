@@ -5,6 +5,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { UpdateRequiredScreen } from '@/features/appUpdate/UpdateRequiredScreen';
+import { useAppUpdate, watchAppUpdate } from '@/features/appUpdate/store';
 import { useSession } from '@/state/session';
 import { observeDiagnosticsConsent, setDiagnosticsArea } from '@/features/diagnostics/reporting';
 import { colors, fontAssets } from '@/theme';
@@ -29,6 +31,9 @@ export default function RootLayout() {
     useSession.getState().init();
   }, []);
   useEffect(observeDiagnosticsConsent, []);
+  // Is this build still served by the API? (features/appUpdate)
+  useEffect(watchAppUpdate, []);
+  const updateRequired = useAppUpdate((s) => s.required !== null);
   useEffect(() => setDiagnosticsArea(segments), [segments]);
 
   useEffect(() => {
@@ -36,6 +41,16 @@ export default function RootLayout() {
   }, [fontsDone, sessionReady]);
 
   if (!fontsDone || !sessionReady) return null;
+
+  // The API no longer serves this build: nothing else in the app can work until it is updated.
+  if (updateRequired) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <UpdateRequiredScreen />
+      </SafeAreaProvider>
+    );
+  }
 
   return (
     <SafeAreaProvider>

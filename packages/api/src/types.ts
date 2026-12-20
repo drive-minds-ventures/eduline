@@ -7,6 +7,7 @@ import type { components } from './schema';
 type Schemas = components['schemas'];
 
 export type Tokens = Schemas['Tokens'];
+export type AppVersionStatus = Schemas['AppVersionStatus'];
 export type Profile = Schemas['Profile'];
 export type ApplicationStatus = Schemas['ApplicationStatus'];
 export type DocumentBox = Schemas['DocumentBox'];
