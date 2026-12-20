@@ -40,6 +40,7 @@ type linkPortal struct {
 	addDelay    time.Duration
 	calls       int
 	catDealAdds map[int64]int
+	failItemGet bool
 }
 
 func newLinkPortal(t *testing.T) (*linkPortal, string) {
@@ -102,6 +103,11 @@ func newLinkPortal(t *testing.T) (*linkPortal, string) {
 				out = []any{}
 			}
 		case "crm.item.get":
+			if p.failItemGet {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "UNAVAILABLE", "error_description": "temporary error"})
+				return
+			}
 			id, _ := strconv.ParseInt(jsonStr(in["id"]), 10, 64)
 			d, ok := p.deals[id]
 			if !ok {
@@ -370,6 +376,57 @@ func TestLinkBitrixEdgeCases(t *testing.T) {
 		}
 		if status != "error" || bErr == nil || *bErr == "" {
 			t.Fatalf("want bitrix_status=error with message, got status=%q err=%v", status, bErr)
+		}
+	})
+
+	t.Run("transient crm.item.get error does not duplicate WON deal", func(t *testing.T) {
+		id, email := e.SeedStudent(t, "test", "WonTransient")
+		cID := portal.contact("", email, 0)
+		wonDeal := int64(830101)
+		portal.addDeal(wonDeal, cID, int64(bitrix.PipelineCourse), "C3:WON", true)
+		e.Exec(t, `update app.students set group_id = 'academy', bitrix_contact_id = $2, bitrix_deal_id = $3, bitrix_status = 'matched' where account_id = $1`, id, cID, wonDeal)
+		e.Exec(t, `update app.student_programs set bitrix_deal_id = $2 where student_id = $1 and group_id = 'academy'`, id, wonDeal)
+
+		c3Before := portal.catDealAdds[int64(bitrix.PipelineCourse)]
+		portal.mu.Lock()
+		portal.failItemGet = true
+		portal.mu.Unlock()
+		defer func() {
+			portal.mu.Lock()
+			portal.failItemGet = false
+			portal.mu.Unlock()
+		}()
+
+		if _, err := m.LinkBitrix(t.Context(), id); err == nil {
+			t.Fatalf("expected transient error when crm.item.get returns 503")
+		}
+		if portal.catDealAdds[int64(bitrix.PipelineCourse)] != c3Before {
+			t.Fatalf("created duplicate deal over C3:WON during transient crm.item.get failure")
+		}
+		var savedDeal int64
+		if err := e.Pool.QueryRow(t.Context(), `select bitrix_deal_id from app.student_programs where student_id = $1 and group_id = 'academy'`, id).Scan(&savedDeal); err != nil {
+			t.Fatal(err)
+		}
+		if savedDeal != wonDeal {
+			t.Fatalf("saved deal = %d, want preserved WON deal %d", savedDeal, wonDeal)
+		}
+	})
+
+	t.Run("writes disabled resolves pending status even when primary deal exists", func(t *testing.T) {
+		noWrite := testutil.Open(t)
+		mw := accounts.New(noWrite.Deps)
+		id, _ := noWrite.SeedStudent(t, "test", "PendingSkip")
+		noWrite.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 830201 or bitrix_deal_id = 830202`)
+		noWrite.Exec(t, `update app.students set group_id = 'language', bitrix_contact_id = 830201, bitrix_deal_id = 830202, bitrix_status = 'pending' where account_id = $1`, id)
+		if _, err := mw.LinkBitrixGroup(t.Context(), id, "academy"); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		var status string
+		if err := noWrite.Pool.QueryRow(t.Context(), `select bitrix_status from app.students where account_id = $1`, id).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		if status != "skipped" {
+			t.Fatalf("bitrix_status stuck at %q, want skipped when writes disabled", status)
 		}
 	})
 }

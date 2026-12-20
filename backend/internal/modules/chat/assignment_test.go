@@ -241,6 +241,29 @@ func TestMultiDealChatFallbackAndVerifiedRoutingDeal(t *testing.T) {
 		t.Fatalf("alerts = %+v, want 1 alert with bitrixDealId=9200", alertRes.Items)
 	}
 
+	// Admin alerts must also prefer active student_programs (9200) over stale routing_deal_id (888888).
+	admin, _ := env.SeedStaff(t, auth.RoleAdmin)
+	adminTok := env.Token(t, admin)
+	var a0 struct{ Cursor string }
+	_ = json.Unmarshal(env.Do(t, http.MethodGet, "/admin/v1/chat/alerts", adminTok, nil).Body.Bytes(), &a0)
+	if r := env.Do(t, http.MethodPost, "/v1/chat/messages", sTok, map[string]string{"body": "Admin alert check"}); r.Code != http.StatusCreated {
+		t.Fatalf("student send for admin alert: %d %s", r.Code, r.Body)
+	}
+	var adminAlerts struct {
+		Items []struct {
+			BitrixDealID *int64 `json:"bitrixDealId"`
+			Body         string `json:"body"`
+		}
+	}
+	aar := env.Do(t, http.MethodGet, "/admin/v1/chat/alerts?after="+a0.Cursor, adminTok, nil)
+	if aar.Code != http.StatusOK {
+		t.Fatalf("admin alerts: %d %s", aar.Code, aar.Body)
+	}
+	_ = json.Unmarshal(aar.Body.Bytes(), &adminAlerts)
+	if len(adminAlerts.Items) != 1 || adminAlerts.Items[0].BitrixDealID == nil || *adminAlerts.Items[0].BitrixDealID != 9200 {
+		t.Fatalf("admin alerts = %+v, want 1 alert with bitrixDealId=9200 (not stale 888888)", adminAlerts.Items)
+	}
+
 	// Non-Bitrix mode: consultant assigned via c.consultant_id keeps inbox & message access even when student_programs has a deal.
 	noBx := testutil.Open(t)
 	s2, _ := noBx.SeedStudent(t, "NoBx", "Dual")

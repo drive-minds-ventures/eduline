@@ -181,13 +181,15 @@ func (m *Module) resolveScope(ctx context.Context, s student, explicitClassID, r
 		return cid, true, cid != nil, nil
 	}
 	if scope == "deal" {
-		var hasAbroad bool
+		var allowed bool
 		if err := m.d.DB.QueryRow(ctx, `
 			select exists (select 1 from app.student_programs
-				where student_id = $1 and group_id in ('language', 'higher') and status = 'active')`, s.id).Scan(&hasAbroad); err != nil {
+				where student_id = $1 and group_id in ('language', 'higher') and status = 'active')
+			or exists (select 1 from app.student_contracts
+				where student_id = $1 and training_class_id is null and voided_at is null)`, s.id).Scan(&allowed); err != nil {
 			return nil, false, false, err
 		}
-		if !hasAbroad {
+		if !allowed {
 			return nil, false, false, nil
 		}
 		return nil, false, true, nil

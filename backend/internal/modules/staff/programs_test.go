@@ -459,3 +459,59 @@ func TestBackfillWithdrawnAcademyPrimaryStaysActive(t *testing.T) {
 		t.Fatalf("dual student backfill: language=%q academy=%q, want active/withdrawn", langStatus, langAcStatus)
 	}
 }
+
+func TestSignedDealContractRemainsReadableAndVoidableAfterWithdrawingAbroad(t *testing.T) {
+	e := testutil.Open(t)
+	ctx := context.Background()
+
+	mgr, _ := e.SeedStaff(t, auth.RoleConsultant)
+	admin, _ := e.SeedStaff(t, auth.RoleAdmin)
+	e.Exec(t, `update app.staff_members set dashboard_role = 'manager' where account_id = $1`, mgr)
+	mgrTok, adminTok := e.Token(t, mgr), e.Token(t, admin)
+
+	stu, _ := e.SeedStudent(t, "Signed", "Withdrawn")
+	stuTok := e.Token(t, stu)
+	e.Exec(t, `update app.students set group_id = 'language', birth_date = $2 where account_id = $1`, stu, time.Now().AddDate(-20, 0, 0))
+	e.AddStudentProgram(t, stu, "language")
+	e.Exec(t, `insert into app.student_contracts
+		(student_id, template_version, title, body, body_sha256, signer_name, signature_svg)
+		values ($1, 'deal-draft-1', 'Admission Contract', '[]'::jsonb, $2, 'Signed Withdrawn', '<svg/>')`,
+		stu, strings.Repeat("c", 64))
+
+	// Manager removes language -> primary reverts to academy while deal contract remains live.
+	if rec := e.Do(t, http.MethodDelete, "/admin/v1/students/"+stu+"/programs/language", mgrTok, nil); rec.Code != http.StatusOK {
+		t.Fatalf("remove language: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.Do(t, http.MethodGet, "/v1/contract?scope=deal", stuTok, nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"signed"`) {
+		t.Fatalf("student GET /v1/contract?scope=deal: want 200 signed, got %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.Do(t, http.MethodGet, "/admin/v1/students/"+stu+"/contract?scope=deal", adminTok, nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"signed"`) {
+		t.Fatalf("admin GET contract?scope=deal: want 200 signed, got %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.Do(t, http.MethodPost, "/admin/v1/students/"+stu+"/contract/void?scope=deal", adminTok, map[string]any{"reason": "withdrew"}); rec.Code != http.StatusNoContent {
+		t.Fatalf("admin void contract?scope=deal: want 204, got %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.Do(t, http.MethodGet, "/v1/contract?scope=deal", stuTok, nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"not_ready"`) {
+		t.Fatalf("after void, academy-only GET /v1/contract?scope=deal: want not_ready, got %d %s", rec.Code, rec.Body)
+	}
+	var voided bool
+	if err := e.Pool.QueryRow(ctx, `select voided_at is not null from app.student_contracts where student_id = $1 and training_class_id is null`, stu).Scan(&voided); err != nil || !voided {
+		t.Fatalf("expected voided deal contract, voided=%v err=%v", voided, err)
+	}
+}
+
+func TestGetMeBareAccountReturnsEmptyProgramsArray(t *testing.T) {
+	e := testutil.Open(t)
+	var bareID string
+	email := "bare-" + uuid.NewString()[:8] + "@example.com"
+	if err := e.Pool.QueryRow(context.Background(), `insert into app.accounts (id, kind, email) values (gen_random_uuid(), 'student', $1) returning id`, email).Scan(&bareID); err != nil {
+		t.Fatal(err)
+	}
+	res := e.Do(t, http.MethodGet, "/v1/me", e.Token(t, bareID), nil)
+	if res.Code != http.StatusOK {
+		t.Fatalf("GET /v1/me bare account: %d %s", res.Code, res.Body)
+	}
+	if strings.Contains(res.Body.String(), `"programs":null`) || !strings.Contains(res.Body.String(), `"programs":[]`) {
+		t.Fatalf("GET /v1/me returned non-array programs: %s", res.Body)
+	}
+}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
 func (m *Module) queryScheduleTypes(ctx context.Context, activeOnly bool) ([]TrainingScheduleType, error) {
@@ -808,4 +809,23 @@ func syncStudentProgress(ctx context.Context, tx pgx.Tx, studentID, courseID str
 		returning status`,
 		studentID, courseID, stepID, nextStatus, updatedBy).Scan(&outStatus)
 	return outStatus, err
+}
+
+// ensureAcademyProgramTx upserts an active 'academy' program row, clearing any stale deal when
+// reactivating a non-active row, and enqueues a Bitrix link job if the deal is null.
+func ensureAcademyProgramTx(ctx context.Context, tx pgx.Tx, studentID string) error {
+	var needsLink bool
+	if err := tx.QueryRow(ctx, `
+		insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active')
+		on conflict (student_id, group_id) do update
+		  set status = 'active',
+		      bitrix_deal_id = case when app.student_programs.status <> 'active' then null else app.student_programs.bitrix_deal_id end,
+		      updated_at = now()
+		returning (bitrix_deal_id is null)`, studentID).Scan(&needsLink); err != nil {
+		return err
+	}
+	if needsLink {
+		return jobs.EnqueueTx(ctx, tx, jobs.KindBitrixLink, map[string]string{"accountId": studentID, "group": "academy"})
+	}
+	return nil
 }

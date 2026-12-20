@@ -151,7 +151,7 @@ func (m *Module) getMe(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	prof, err := m.load(r.Context(), p.AccountID)
 	if db.IsNoRows(err) {
-		return httpx.OK(w, Profile{ID: p.AccountID, Email: &p.Email})
+		return httpx.OK(w, Profile{ID: p.AccountID, Email: &p.Email, Programs: []string{}})
 	}
 	if err != nil {
 		return err
@@ -249,8 +249,8 @@ func (m *Module) putProfile(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var existingGroup *string
-	err = tx.QueryRow(r.Context(), `select group_id from app.students where account_id = $1 for update`, p.AccountID).Scan(&existingGroup)
+	var exists int
+	err = tx.QueryRow(r.Context(), `select 1 from app.students where account_id = $1 for update`, p.AccountID).Scan(&exists)
 	isNew := db.IsNoRows(err)
 	if err != nil && !isNew {
 		return err

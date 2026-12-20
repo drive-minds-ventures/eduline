@@ -95,13 +95,31 @@ type linkedStudent struct {
 // compares its stage with the last one saved. Duplicate and retried events find the same stage and send nothing; a
 // read older than the saved one (events handled out of order) is dropped by movedTime. A deal's students are the
 // ones linked to it; a smart-process item's, the ones on its contact (items aren't linked to the deal).
+// spaGroupOf maps a Bitrix smart-process entityTypeId to its Eduline program group.
+func spaGroupOf(et int) string {
+	switch et {
+	case bitrix.SPACourse:
+		return "academy"
+	case bitrix.SPALanguage:
+		return "language"
+	case bitrix.SPADegreeMN, bitrix.SPADegreeKR:
+		return "higher"
+	default:
+		return ""
+	}
+}
+
 func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error {
 	var students []linkedStudent
 	var err error
+	spaGroup := spaGroupOf(et)
 	if et == 2 {
 		if students, err = m.studentsOnDeal(ctx, ev.ID); err != nil || len(students) == 0 {
 			return err // most deals have no app student: no Bitrix24 call for them
 		}
+	} else if spaGroup == "academy" {
+		// Academy journey is Postgres-driven; never send Bitrix 1038 pushes.
+		return nil
 	}
 
 	var got struct {
@@ -127,7 +145,7 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		if title, body, shown = spaPush(stage); !shown {
 			return nil
 		}
-		if students, err = m.studentsOnContact(ctx, num(it["contactId"])); err != nil || len(students) == 0 {
+		if students, err = m.studentsOnContact(ctx, num(it["contactId"]), spaGroup); err != nil || len(students) == 0 {
 			return err
 		}
 	}
@@ -219,20 +237,21 @@ func (m *Module) studentsOnDeal(ctx context.Context, dealID int64) ([]linkedStud
 		  and not exists (select 1 from app.student_programs sp where sp.student_id = s.account_id and sp.bitrix_deal_id = $1)`, dealID)
 }
 
-// studentsOnContact: every active app student linked to the contact (usually one; none for 0).
-func (m *Module) studentsOnContact(ctx context.Context, contactID int64) ([]linkedStudent, error) {
-	if contactID == 0 {
+// studentsOnContact: every active app student enrolled in spaGroup linked to the contact.
+func (m *Module) studentsOnContact(ctx context.Context, contactID int64, spaGroup string) ([]linkedStudent, error) {
+	if contactID == 0 || spaGroup == "" {
 		return nil, nil
 	}
 	return m.students(ctx, `
-		select s.account_id, s.bitrix_contact_id, coalesce(s.group_id, '')
-		from app.students s
+		select sp.student_id, s.bitrix_contact_id, sp.group_id
+		from app.student_programs sp
+		join app.students s on s.account_id = sp.student_id
 		join app.accounts a on a.id = s.account_id and a.deleted_at is null
-		where s.bitrix_contact_id = $1`, contactID)
+		where s.bitrix_contact_id = $1 and sp.group_id = $2 and sp.status = 'active'`, contactID, spaGroup)
 }
 
-func (m *Module) students(ctx context.Context, query string, id int64) ([]linkedStudent, error) {
-	rows, err := m.d.DB.Query(ctx, query, id)
+func (m *Module) students(ctx context.Context, query string, args ...any) ([]linkedStudent, error) {
+	rows, err := m.d.DB.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

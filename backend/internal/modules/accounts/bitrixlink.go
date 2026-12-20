@@ -3,7 +3,9 @@ package accounts
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -75,7 +77,7 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 	if !bx.WriteEnabled() {
 		_, err := conn.Exec(ctx, `
 			update app.students set bitrix_status = 'skipped'
-			where account_id = $1 and (bitrix_contact_id is null or (bitrix_status = 'pending' and bitrix_deal_id is null))`, accountID)
+			where account_id = $1 and (bitrix_contact_id is null or bitrix_status = 'pending')`, accountID)
 		return LinkResult{Status: "skipped"}, err
 	}
 
@@ -338,7 +340,12 @@ func ensureDeal(ctx context.Context, bx *bitrix.Client, contactID int64, group, 
 			} `json:"item"`
 		}
 		err := bx.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": *existingDealID}, &got)
-		if err == nil && int64(got.Item.ContactID) == contactID && int64(got.Item.CategoryID) == int64(category) &&
+		if err != nil {
+			var apiErr *bitrix.APIError
+			if !errors.As(err, &apiErr) || (apiErr.Status != http.StatusNotFound && apiErr.Code != "NOT_FOUND") {
+				return 0, err
+			}
+		} else if int64(got.Item.ContactID) == contactID && int64(got.Item.CategoryID) == int64(category) &&
 			strings.HasSuffix(got.Item.StageID, ":WON") {
 			return *existingDealID, nil
 		}
