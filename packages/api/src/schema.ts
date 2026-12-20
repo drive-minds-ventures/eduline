@@ -142,7 +142,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Tokens"];
+                    };
                 };
                 /** @description expired, revoked or reused */
                 401: {
@@ -489,7 +491,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StatusOnly"];
+                    };
                 };
             };
         };
@@ -531,7 +535,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Tokens"];
+                    };
                 };
                 /** @description invalid_code / weak_password */
                 400: {
@@ -746,7 +752,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["StatusOnly"];
+                    };
                 };
             };
         };
@@ -912,12 +920,14 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description {status, contactId, dealId} */
+                /** @description Link result */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["BitrixLinkResult"];
+                    };
                 };
             };
         };
@@ -949,7 +959,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Consent"][];
+                    };
                 };
             };
         };
@@ -1102,12 +1114,16 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description {items} */
+                /** @description Schools */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["SchoolSummary"][];
+                        };
+                    };
                 };
             };
         };
@@ -1143,7 +1159,9 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["SchoolDetail"];
+                    };
                 };
                 /** @description Not found */
                 404: {
@@ -3436,12 +3454,19 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description {id, status} */
+                /** @description The document line */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                            /** @enum {string} */
+                            status: "uploaded";
+                        };
+                    };
                 };
                 /** @description Not found */
                 404: {
@@ -3787,10 +3812,30 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        scope?: "students" | "chat";
+                        filename?: string;
+                    };
+                };
+            };
             responses: {
-                /** @description {key, url} */
+                /** @description Where to PUT the file */
                 200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                            url: string;
+                        };
+                    };
+                };
+                /** @description storage_unavailable */
+                503: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13862,6 +13907,51 @@ export interface components {
             /** Format: email */
             email: string;
             password: string;
+        };
+        StatusOnly: {
+            /** @description A fixed word for what happened (sent_if_exists, deletion_scheduled). Not for display. */
+            status: string;
+        };
+        BitrixLinkResult: {
+            /** @description matched, created, skipped or error. Show unknown values as not linked. */
+            status: string;
+            /** Format: int64 */
+            contactId?: number;
+            /** Format: int64 */
+            dealId?: number;
+        };
+        Consent: {
+            kind: string;
+            version: string;
+            granted: boolean;
+            /** Format: date-time */
+            at: string;
+        };
+        SchoolSummary: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            city: string;
+            kind: string;
+            degrees: string[];
+            languages: string[];
+            hasScholarship: boolean;
+            hasDorm: boolean;
+        };
+        SchoolDetail: components["schemas"]["SchoolSummary"] & {
+            nameKo?: string | null;
+            tuition?: {
+                [key: string]: unknown;
+            };
+            requirements?: {
+                [key: string]: unknown;
+            };
+            scholarships?: unknown[];
+            majors?: unknown[];
+            details?: {
+                [key: string]: unknown;
+            };
         };
         Tokens: {
             accessToken: string;

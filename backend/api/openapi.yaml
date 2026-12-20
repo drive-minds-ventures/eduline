@@ -11,7 +11,8 @@ info:
     (ios, android, web) and `X-App-Update` (the over-the-air update's id, if any). A build below the platform's
     minimum gets `426` with `{"error": {"code": "update_required", "minVersion", "storeUrl"}}` on every /v1 route
     except GET /v1/app/version. Callers that send no version are never refused. Older builds keep calling this
-    API for months: /v1 changes must be additive (AGENTS.md, "Old app versions").
+    API for months: /v1 changes must be additive (AGENTS.md, "Old app versions"). /v1 routes ignore a request
+    field they don't know; /admin/v1 routes answer 400.
 servers:
   - url: http://localhost:8080
 security:
@@ -390,6 +391,50 @@ components:
       type: object
       required: [email, password]
       properties: { email: { type: string, format: email }, password: { type: string, minLength: 8, maxLength: 72 } }
+    StatusOnly:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, description: 'A fixed word for what happened (sent_if_exists, deletion_scheduled). Not for display.' }
+    BitrixLinkResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, description: 'matched, created, skipped or error. Show unknown values as not linked.' }
+        contactId: { type: integer, format: int64 }
+        dealId: { type: integer, format: int64 }
+    Consent:
+      type: object
+      required: [kind, version, granted, at]
+      properties:
+        kind: { type: string }
+        version: { type: string }
+        granted: { type: boolean }
+        at: { type: string, format: date-time }
+    SchoolSummary:
+      type: object
+      required: [id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        city: { type: string }
+        kind: { type: string }
+        degrees: { type: array, items: { type: string } }
+        languages: { type: array, items: { type: string } }
+        hasScholarship: { type: boolean }
+        hasDorm: { type: boolean }
+    SchoolDetail:
+      allOf:
+        - $ref: '#/components/schemas/SchoolSummary'
+        - type: object
+          properties:
+            nameKo: { type: [string, 'null'] }
+            tuition: { type: object, additionalProperties: true }
+            requirements: { type: object, additionalProperties: true }
+            scholarships: { type: array, items: {} }
+            majors: { type: array, items: {} }
+            details: { type: object, additionalProperties: true }
     Tokens:
       type: object
       required: [accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, accountId]
@@ -1884,7 +1929,7 @@ paths:
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { refreshToken: { type: string } } } } } }
-      responses: { '200': { description: Tokens }, '401': { description: "expired, revoked or reused" } }
+      responses: { '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '401': { description: "expired, revoked or reused" } }
   /v1/auth/logout:
     post: { summary: End this sign-in, security: [], tags: [auth], responses: { '204': { description: done } } }
   /v1/auth/staff/methods:
@@ -1944,14 +1989,14 @@ paths:
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string } } } } } }
-      responses: { '202': { description: sent if the account exists } }
+      responses: { '202': { description: sent if the account exists, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } } }
   /v1/auth/password/reset:
     post:
       summary: Set a new password with the code; signs out every device and returns tokens
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string }, code: { type: string }, password: { type: string } } } } } }
-      responses: { '200': { description: Tokens }, '400': { description: invalid_code / weak_password } }
+      responses: { '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '400': { description: invalid_code / weak_password } }
   /v1/auth/password:
     post: { summary: Change password (signed in); signs out other devices, tags: [auth], responses: { '204': { description: changed }, '401': { description: wrong current password } } }
   /healthz:
@@ -1985,7 +2030,7 @@ paths:
     delete:
       summary: Request account deletion (30-day grace period)
       tags: [accounts]
-      responses: { '202': { description: Deletion scheduled } }
+      responses: { '202': { description: Deletion scheduled, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } } }
   /v1/me/profile:
     put:
       summary: Create or update the student profile; queues the Bitrix link
@@ -2039,9 +2084,9 @@ paths:
     post:
       summary: Link to Bitrix24 now (match contact by phone/email, else create; reuse or create the deal)
       tags: [accounts]
-      responses: { '200': { description: '{status, contactId, dealId}' } }
+      responses: { '200': { description: Link result, content: { application/json: { schema: { $ref: '#/components/schemas/BitrixLinkResult' } } } } }
   /v1/me/consents:
-    get: { summary: Latest consent per kind, tags: [accounts], responses: { '200': { description: ok } } }
+    get: { summary: Latest consent per kind, tags: [accounts], responses: { '200': { description: ok, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Consent' } } } } } } }
     post: { summary: Record a consent decision (append-only), tags: [accounts], responses: { '201': { description: created } } }
   /v1/me/diagnostics:
     post:
@@ -2081,13 +2126,13 @@ paths:
         - { name: degree, in: query, schema: { type: string } }
         - { name: language, in: query, schema: { type: string } }
         - { name: scholarship, in: query, schema: { type: boolean } }
-      responses: { '200': { description: '{items}' } }
+      responses: { '200': { description: Schools, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/SchoolSummary' } } } } } } } }
   /v1/schools/{slug}:
     get:
       summary: One published school
       tags: [schools]
       parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
-      responses: { '200': { description: School detail }, '404': { description: Not found } }
+      responses: { '200': { description: School detail, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDetail' } } } }, '404': { description: Not found } }
   /v1/universities:
     get:
       summary: The student app's university pages (summaries), from the database
@@ -2698,7 +2743,7 @@ paths:
       tags: [documents]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
-        '200': { description: '{id, status}' }
+        '200': { description: The document line, content: { application/json: { schema: { type: object, required: [id, status], properties: { id: { type: string, format: uuid }, status: { type: string, enum: [uploaded] } } } } } }
         '404': { description: Not found }
         '409': { description: The file hasn't reached storage }
   /v1/documents/{id}/file:
@@ -2763,7 +2808,10 @@ paths:
     post:
       summary: Presigned upload URL under the caller's own folder
       tags: [files]
-      responses: { '200': { description: '{key, url}' } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { scope: { type: string, enum: [students, chat] }, filename: { type: string } } } } } }
+      responses:
+        '200': { description: Where to PUT the file, content: { application/json: { schema: { type: object, required: [key, url], properties: { key: { type: string }, url: { type: string } } } } } }
+        '503': { description: 'storage_unavailable' }
   /v1/training/schedule-types:
     get:
       summary: Active dynamic class schedule types (e.g., 3-day, 5-day, evening, coming-soon online)
