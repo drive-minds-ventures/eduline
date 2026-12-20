@@ -56,6 +56,7 @@ func (m *Module) OnBitrixEvent(ctx context.Context, ev bitrix.Event) error {
 type linkedStudent struct {
 	accountID string
 	contactID *int64
+	groupID   string
 }
 
 // dealChanged reads the deal now (not the event, which says nothing about what changed) and compares its stage
@@ -137,10 +138,17 @@ func (m *Module) dealChanged(ctx context.Context, ev bitrix.Event) error {
 			if s.contactID == nil || *s.contactID != dealContact {
 				continue
 			}
+			// Skip study-abroad stage push for academy deals: the academy journey screen is Postgres-driven.
+			if s.groupID == "academy" {
+				continue
+			}
 			// In the same transaction as the saved stage: both happen, or neither and the retried job sends it.
 			// (It also keeps this to one connection while the deal's lock is held.)
-			if err := m.notify.NotifyTx(ctx, tx, s.accountID, "bitrix", StageChangedTitle, "",
-				map[string]any{"route": "/journey"}); err != nil {
+			data := map[string]any{"route": "/journey"}
+			if s.groupID != "" {
+				data["group"] = s.groupID
+			}
+			if err := m.notify.NotifyTx(ctx, tx, s.accountID, "bitrix", StageChangedTitle, "", data); err != nil {
 				return err
 			}
 		}
@@ -148,9 +156,21 @@ func (m *Module) dealChanged(ctx context.Context, ev bitrix.Event) error {
 	return tx.Commit(ctx)
 }
 
-// studentsOnDeal: every app student linked to the deal (usually one).
+// studentsOnDeal: every active app student linked to the deal via an active student_programs row
+// (falling back to app.students.bitrix_deal_id when no student_programs row holds that deal).
 func (m *Module) studentsOnDeal(ctx context.Context, dealID int64) ([]linkedStudent, error) {
-	rows, err := m.d.DB.Query(ctx, `select account_id, bitrix_contact_id from app.students where bitrix_deal_id = $1`, dealID)
+	rows, err := m.d.DB.Query(ctx, `
+		select sp.student_id, s.bitrix_contact_id, sp.group_id
+		from app.student_programs sp
+		join app.students s on s.account_id = sp.student_id
+		join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		where sp.bitrix_deal_id = $1 and sp.status = 'active'
+		union
+		select s.account_id, s.bitrix_contact_id, coalesce(s.group_id, '')
+		from app.students s
+		join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		where s.bitrix_deal_id = $1
+		  and not exists (select 1 from app.student_programs sp where sp.student_id = s.account_id and sp.bitrix_deal_id = $1)`, dealID)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +178,7 @@ func (m *Module) studentsOnDeal(ctx context.Context, dealID int64) ([]linkedStud
 	var out []linkedStudent
 	for rows.Next() {
 		var s linkedStudent
-		if err := rows.Scan(&s.accountID, &s.contactID); err != nil {
+		if err := rows.Scan(&s.accountID, &s.contactID, &s.groupID); err != nil {
 			return nil, err
 		}
 		out = append(out, s)

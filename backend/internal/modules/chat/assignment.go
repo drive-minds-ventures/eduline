@@ -205,14 +205,62 @@ func (m *Module) accountForBitrixOwner(ctx context.Context, owner int64) (*strin
 	return &account, nil
 }
 
+// actorOwnsAnyStudentDeal checks the primary deal first, then any other active student_programs deal,
+// keeping conversation authorization in sync with the multi-deal inbox query in staff.go.
+func (m *Module) actorOwnsAnyStudentDeal(ctx context.Context, p auth.Principal, studentID string, primaryDeal, contact int64) (dealAssignment, error) {
+	assignment, err := m.actorOwnsDeal(ctx, p, primaryDeal, contact)
+	if err == nil || !errors.Is(err, httpx.ErrNotFound) {
+		return assignment, err
+	}
+	rows, qErr := m.d.DB.Query(ctx, `
+		select bitrix_deal_id from app.student_programs
+		where student_id = $1 and status = 'active' and bitrix_deal_id is not null and bitrix_deal_id <> $2`,
+		studentID, primaryDeal)
+	if qErr != nil {
+		return dealAssignment{}, qErr
+	}
+	var extras []int64
+	for rows.Next() {
+		var d int64
+		if scanErr := rows.Scan(&d); scanErr != nil {
+			rows.Close()
+			return dealAssignment{}, scanErr
+		}
+		extras = append(extras, d)
+	}
+	rows.Close()
+	if rErr := rows.Err(); rErr != nil {
+		return dealAssignment{}, rErr
+	}
+	for _, d := range extras {
+		if got, dErr := m.actorOwnsDeal(ctx, p, d, contact); dErr == nil {
+			return got, nil
+		} else if !errors.Is(dErr, httpx.ErrNotFound) {
+			return dealAssignment{}, dErr
+		}
+	}
+	return dealAssignment{}, httpx.ErrNotFound
+}
+
 func (m *Module) studentMessageRecipient(ctx context.Context, conv string, previous *string) (*string, error) {
+	var studentID string
 	var contact, deal int64
 	err := m.d.DB.QueryRow(ctx, `
-		select coalesce(s.bitrix_contact_id, 0), coalesce(s.bitrix_deal_id, c.routing_deal_id, 0)
+		select c.student_id, coalesce(s.bitrix_contact_id, 0), coalesce(s.bitrix_deal_id, c.routing_deal_id, 0)
 		from app.conversations c join app.students s on s.account_id = c.student_id
-		where c.id = $1`, conv).Scan(&contact, &deal)
+		where c.id = $1`, conv).Scan(&studentID, &contact, &deal)
 	if err != nil {
 		return nil, err
+	}
+	if deal == 0 {
+		err = m.d.DB.QueryRow(ctx, `
+			select coalesce(bitrix_deal_id, 0) from app.student_programs
+			where student_id = $1 and status = 'active' and bitrix_deal_id is not null
+			order by case when group_id in ('language', 'higher') then 0 else 1 end, enrolled_at asc
+			limit 1`, studentID).Scan(&deal)
+		if err != nil && !db.IsNoRows(err) {
+			return nil, err
+		}
 	}
 	if deal == 0 {
 		if contact > 0 && m.d.Bitrix.Configured() {

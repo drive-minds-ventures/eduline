@@ -93,7 +93,9 @@ func (m *Module) staffConversations(w http.ResponseWriter, r *http.Request) erro
 		where ($2 or (
 		    case when coalesce(s.bitrix_deal_id, c.routing_deal_id) is null then c.consultant_id = $1 and (s.bitrix_contact_id is null or not $10)
 		    else exists (select 1 from unnest($6::bigint[], $7::bigint[]) as owned(deal_id, contact_id)
-		                 where owned.deal_id = coalesce(s.bitrix_deal_id, c.routing_deal_id)
+		                 where (owned.deal_id = coalesce(s.bitrix_deal_id, c.routing_deal_id)
+		                        or exists (select 1 from app.student_programs sp
+		                                   where sp.student_id = s.account_id and sp.status = 'active' and sp.bitrix_deal_id = owned.deal_id))
 		                   and owned.contact_id = s.bitrix_contact_id) end))
 		  and (nullif($3, '')::uuid is null or c.student_id = nullif($3, '')::uuid)
 		  and (nullif($4, '')::uuid is null or (coalesce(c.last_message_at, '-infinity'::timestamptz), c.id) <
@@ -158,7 +160,7 @@ func (m *Module) openStaffConversation(w http.ResponseWriter, r *http.Request) e
 	}
 	var assigned *string
 	if deal > 0 && m.d.Bitrix.Configured() {
-		owner, err := m.actorOwnsDeal(ctx, p, deal, contact)
+		owner, err := m.actorOwnsAnyStudentDeal(ctx, p, in.StudentID, deal, contact)
 		if err != nil {
 			return err
 		}
@@ -219,7 +221,7 @@ func (m *Module) staffStudent(ctx context.Context, p auth.Principal, conv string
 		return student, nil
 	}
 	p.StaffRole = auth.RoleConsultant
-	if _, err := m.actorOwnsDeal(ctx, p, deal, contact); err != nil {
+	if _, err := m.actorOwnsAnyStudentDeal(ctx, p, student, deal, contact); err != nil {
 		return "", err
 	}
 	if consultant == nil || *consultant != p.AccountID {
@@ -366,7 +368,7 @@ func (m *Module) staffLinkedStudent(w http.ResponseWriter, r *http.Request) erro
 			if m.d.Bitrix.Configured() || assigned == nil || *assigned != p.AccountID {
 				return httpx.OK(w, map[string]any{"student": nil})
 			}
-		} else if _, err := m.actorOwnsDeal(r.Context(), p, deal, contact); err != nil {
+		} else if _, err := m.actorOwnsAnyStudentDeal(r.Context(), p, student.ID, deal, contact); err != nil {
 			if errors.Is(err, httpx.ErrNotFound) {
 				return httpx.OK(w, map[string]any{"student": nil})
 			}

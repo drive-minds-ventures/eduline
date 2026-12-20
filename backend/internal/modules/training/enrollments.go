@@ -587,7 +587,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 		where s.deleted_at is null
 		  and s.training_status <> 'withdrawn'
 		  and (
-		    s.group_id = 'academy'
+		    exists (select 1 from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy' and sp.status = 'active')
 		    or s.eligible_course_id is not null
 		    or exists (select 1 from app.enrollments e where e.student_id = s.account_id)
 		    or exists (select 1 from app.placement_assessments pa where pa.student_id = s.account_id)
@@ -747,6 +747,11 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 		if _, err := syncStudentProgress(r.Context(), tx, studentID, courseID, nil, "in_progress", p.AccountID); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.Exec(r.Context(), `
+		insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active')
+		on conflict (student_id, group_id) do update set status = 'active', updated_at = now()`, studentID); err != nil {
+		return err
 	}
 
 	out, err := queryEnrollmentItem(r.Context(), tx, classID, studentID)

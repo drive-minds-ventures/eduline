@@ -7,7 +7,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 )
 
 // Ported from the former Supabase edge function `bitrix-link`.
@@ -22,6 +25,10 @@ type LinkResult struct {
 }
 
 func (m *Module) LinkBitrix(ctx context.Context, accountID string) (LinkResult, error) {
+	return m.LinkBitrixGroup(ctx, accountID, "")
+}
+
+func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup string) (LinkResult, error) {
 	var (
 		email, phone, groupID              *string
 		first, last, applyFrom, prevStatus string
@@ -34,6 +41,10 @@ func (m *Module) LinkBitrix(ctx context.Context, accountID string) (LinkResult, 
 	if err != nil {
 		return LinkResult{}, err
 	}
+	group := strings.TrimSpace(targetGroup)
+	if group == "" {
+		group = deref(groupID)
+	}
 
 	bx := m.d.Bitrix
 	if !bx.WriteEnabled() {
@@ -42,17 +53,77 @@ func (m *Module) LinkBitrix(ctx context.Context, accountID string) (LinkResult, 
 	}
 
 	res, err := m.link(ctx, bx, linkInput{email: deref(email), phone: deref(phone), first: first, last: last,
-		group: deref(groupID), applyFrom: applyFrom, contactID: contactID, prevStatus: prevStatus})
+		group: group, applyFrom: applyFrom, contactID: contactID, prevStatus: prevStatus})
 	if err != nil {
-		slog.ErrorContext(ctx, "bitrix link", "account", accountID, "err", err)
+		slog.ErrorContext(ctx, "bitrix link", "account", accountID, "group", group, "err", err)
 		_, _ = m.d.DB.Exec(ctx, `update app.students set bitrix_status = 'error', bitrix_error = left($2, 500) where account_id = $1`,
 			accountID, err.Error())
 		return LinkResult{Status: "error"}, err
 	}
-	_, err = m.d.DB.Exec(ctx, `
-		update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3, bitrix_status = $4,
-		  bitrix_error = null, bitrix_linked_at = now() where account_id = $1`,
-		accountID, res.ContactID, res.DealID, res.Status)
+	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		var dummy int
+		if err := tx.QueryRow(ctx, `select 1 from app.students where account_id = $1 for update`, accountID).Scan(&dummy); err != nil {
+			return err
+		}
+		var spStatus string
+		spErr := tx.QueryRow(ctx, `select status from app.student_programs where student_id = $1 and group_id = $2`, accountID, group).Scan(&spStatus)
+		if spErr != nil && !db.IsNoRows(spErr) {
+			return spErr
+		}
+		// If the program was withdrawn while the remote Bitrix call was in flight, record only the contact link.
+		if spErr == nil && spStatus != "active" {
+			_, err := tx.Exec(ctx, `
+				update app.students set bitrix_contact_id = $2, bitrix_status = $3,
+				  bitrix_error = null, bitrix_linked_at = now() where account_id = $1`,
+				accountID, res.ContactID, res.Status)
+			return err
+		}
+		if spErr == nil {
+			if _, err := tx.Exec(ctx, `
+				update app.student_programs set bitrix_deal_id = $3, updated_at = now()
+				where student_id = $1 and group_id = $2`, accountID, group, res.DealID); err != nil {
+				return err
+			}
+		}
+		var primaryGroup *string
+		var primaryDeal *int64
+		rows, err := tx.Query(ctx, `
+			select group_id, bitrix_deal_id from app.student_programs
+			where student_id = $1 and status = 'active'
+			order by case when group_id in ('language', 'higher') then 0 else 1 end, enrolled_at asc`, accountID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var g string
+			var d *int64
+			if err := rows.Scan(&g, &d); err != nil {
+				rows.Close()
+				return err
+			}
+			if primaryGroup == nil {
+				gCopy := g
+				primaryGroup = &gCopy
+			}
+			if primaryDeal == nil && d != nil {
+				primaryDeal = d
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if primaryDeal == nil {
+			dealID := res.DealID
+			primaryDeal = &dealID
+		}
+		_, err = tx.Exec(ctx, `
+			update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3,
+			  group_id = coalesce($5, group_id), bitrix_status = $4,
+			  bitrix_error = null, bitrix_linked_at = now() where account_id = $1`,
+			accountID, res.ContactID, primaryDeal, res.Status, primaryGroup)
+		return err
+	})
 	return res, err
 }
 

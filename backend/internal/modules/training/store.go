@@ -252,6 +252,15 @@ func (m *Module) createPlacementAssessment(ctx context.Context, studentID, forma
 	if trainingStatus == "withdrawn" {
 		return PlacementAssessment{}, httpx.NewError(http.StatusConflict, "student_not_active", "withdrawn students cannot request assessments")
 	}
+	var inAcademy bool
+	if err := tx.QueryRow(ctx, `
+		select exists (select 1 from app.student_programs where student_id = $1 and group_id = 'academy' and status = 'active')`,
+		studentID).Scan(&inAcademy); err != nil {
+		return PlacementAssessment{}, err
+	}
+	if !inAcademy {
+		return PlacementAssessment{}, httpx.NewError(http.StatusForbidden, "program_not_enrolled", "student is not enrolled in the training program")
+	}
 	if settled, err := placementSettled(ctx, tx, studentID, eligibilitySource); err != nil {
 		return PlacementAssessment{}, err
 	} else if settled {
@@ -631,6 +640,15 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 	}
 	if trainingStatus == "withdrawn" {
 		return EnrolledClass{}, httpx.NewError(http.StatusConflict, "student_not_active", "withdrawn students cannot enroll in classes")
+	}
+	var inAcademy bool
+	if err := tx.QueryRow(ctx, `
+		select exists (select 1 from app.student_programs where student_id = $1 and group_id = 'academy' and status = 'active')`,
+		studentID).Scan(&inAcademy); err != nil {
+		return EnrolledClass{}, err
+	}
+	if !inAcademy {
+		return EnrolledClass{}, httpx.NewError(http.StatusForbidden, "program_not_enrolled", "student is not enrolled in the training program")
 	}
 	if eligibleCourseID == nil {
 		return EnrolledClass{}, httpx.NewError(http.StatusForbidden, "assessment_required", "complete a placement assessment before enrolling in a class")

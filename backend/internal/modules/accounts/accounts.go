@@ -49,11 +49,14 @@ func (m *Module) Routes(r chi.Router) {
 
 func (m *Module) RegisterJobs(q *jobs.Queue) {
 	q.Handle(jobs.KindBitrixLink, func(ctx context.Context, p json.RawMessage) error {
-		var in struct{ AccountID string }
+		var in struct {
+			AccountID string
+			Group     string
+		}
 		if err := json.Unmarshal(p, &in); err != nil {
 			return err
 		}
-		_, err := m.LinkBitrix(ctx, in.AccountID)
+		_, err := m.LinkBitrixGroup(ctx, in.AccountID, in.Group)
 		return err
 	})
 	q.Handle(jobs.KindAccountDeletion, func(ctx context.Context, p json.RawMessage) error {
@@ -104,6 +107,7 @@ func (m *Module) Purge(ctx context.Context, accountID string) error {
 			// bitrix_contact_id is unique: cleared, so the person can sign up and link again.
 			`update app.students set first_name = '', last_name = '', birth_date = null,
 				bitrix_contact_id = null, bitrix_deal_id = null, bitrix_error = null where account_id = $1`,
+			`update app.student_programs set bitrix_deal_id = null, status = 'withdrawn' where student_id = $1`,
 			`update app.accounts set email = null, phone = null, phone_verified_at = null where id = $1`,
 		} {
 			if _, err := tx.Exec(ctx, q, accountID); err != nil {
@@ -125,6 +129,7 @@ type Profile struct {
 	LastName        string     `json:"lastName"`
 	BirthDate       *time.Time `json:"birthDate"`
 	Group           *string    `json:"group"`
+	Programs        []string   `json:"programs"`
 	PackageID       *string    `json:"packageId"`
 	ApplyFrom       string     `json:"applyFrom"`
 	Degree          string     `json:"degree"`
@@ -159,16 +164,25 @@ func (m *Module) load(ctx context.Context, id string) (Profile, error) {
 	var p Profile
 	err := m.d.DB.QueryRow(ctx, `
 		select a.id, a.kind, a.email, a.phone,
-		       coalesce(s.first_name, ''), coalesce(s.last_name, ''), s.birth_date, s.group_id, s.package_id::text,
+		       coalesce(s.first_name, ''), coalesce(s.last_name, ''), s.birth_date, s.group_id,
+		       coalesce((select array_agg(sp.group_id order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc)
+		                 from app.student_programs sp where sp.student_id = a.id and sp.status = 'active'), '{}'),
+		       s.package_id::text,
 		       coalesce(s.apply_from, 'mn'), coalesce(s.degree, 'ba'), coalesce(s.bitrix_status, ''),
 		       s.bitrix_contact_id, s.bitrix_deal_id, s.account_id is not null, a.created_at, s.demo_journey_step,
 		       f.created_at, f.submitted_at
 		from app.accounts a left join app.students s on s.account_id = a.id
 		left join app.student_forms f on f.student_id = a.id
 		where a.id = $1 and a.deleted_at is null`, id).
-		Scan(&p.ID, &p.Kind, &p.Email, &p.Phone, &p.FirstName, &p.LastName, &p.BirthDate, &p.Group, &p.PackageID,
+		Scan(&p.ID, &p.Kind, &p.Email, &p.Phone, &p.FirstName, &p.LastName, &p.BirthDate, &p.Group, &p.Programs, &p.PackageID,
 			&p.ApplyFrom, &p.Degree, &p.BitrixStatus, &p.BitrixContactID, &p.BitrixDealID, &p.HasProfile, &p.CreatedAt, &p.DemoJourneyStep,
 			&p.FormStartedAt, &p.FormSubmittedAt)
+	if p.Programs == nil {
+		p.Programs = []string{}
+	}
+	if len(p.Programs) == 0 && p.Group != nil && *p.Group != "" {
+		p.Programs = []string{*p.Group}
+	}
 	if p.BirthDate != nil {
 		p.IsMinor = p.BirthDate.AddDate(18, 0, 0).After(time.Now())
 	}
@@ -235,22 +249,50 @@ func (m *Module) putProfile(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(r.Context(), `
-		insert into app.students (account_id, first_name, last_name, birth_date, group_id, package_id, apply_from, degree)
-		values ($1, $2, $3, $4, $5, $6, $7, $8)
-		on conflict (account_id) do update set
-		  first_name = coalesce(nullif(excluded.first_name, ''), app.students.first_name),
-		  last_name  = coalesce(nullif(excluded.last_name, ''), app.students.last_name),
-		  birth_date = coalesce(excluded.birth_date, app.students.birth_date),
-		  group_id = excluded.group_id, package_id = coalesce(excluded.package_id, app.students.package_id),
-		  apply_from = excluded.apply_from, degree = excluded.degree`,
-		p.AccountID, in.FirstName, in.LastName, birth, in.Group, in.PackageID, in.ApplyFrom, in.Degree)
-	if err != nil {
+	var existingGroup *string
+	err = tx.QueryRow(r.Context(), `select group_id from app.students where account_id = $1 for update`, p.AccountID).Scan(&existingGroup)
+	isNew := db.IsNoRows(err)
+	if err != nil && !isNew {
 		return err
 	}
-	// Link to Bitrix in the background (retried). The app can also call POST /me/bitrix-link to wait for it.
-	if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindBitrixLink, map[string]string{"accountId": p.AccountID}); err != nil {
-		return err
+	if isNew {
+		_, err = tx.Exec(r.Context(), `
+			insert into app.students (account_id, first_name, last_name, birth_date, group_id, package_id, apply_from, degree)
+			values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			p.AccountID, in.FirstName, in.LastName, birth, in.Group, in.PackageID, in.ApplyFrom, in.Degree)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(r.Context(), `
+			insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')
+			on conflict (student_id, group_id) do update set status = 'active', updated_at = now()`,
+			p.AccountID, in.Group); err != nil {
+			return err
+		}
+		// Link to Bitrix in the background (retried). The app can also call POST /me/bitrix-link to wait for it.
+		if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindBitrixLink, map[string]string{"accountId": p.AccountID, "group": in.Group}); err != nil {
+			return err
+		}
+	} else {
+		var enrolled bool
+		if err := tx.QueryRow(r.Context(), `
+			select exists (select 1 from app.student_programs where student_id = $1 and group_id = $2 and status = 'active')`,
+			p.AccountID, in.Group).Scan(&enrolled); err != nil {
+			return err
+		}
+		if !enrolled {
+			return httpx.NewError(http.StatusConflict, "group_change_not_allowed", "program changes must be made by staff")
+		}
+		if _, err := tx.Exec(r.Context(), `
+			update app.students set
+			  first_name = coalesce(nullif($2, ''), first_name),
+			  last_name  = coalesce(nullif($3, ''), last_name),
+			  birth_date = coalesce($4, birth_date),
+			  package_id = coalesce($5, package_id)
+			where account_id = $1`,
+			p.AccountID, in.FirstName, in.LastName, birth, in.PackageID); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(r.Context()); err != nil {
 		return err

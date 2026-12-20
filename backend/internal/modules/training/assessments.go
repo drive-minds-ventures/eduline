@@ -189,6 +189,11 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 			where account_id = $1`, studentID, *placedCourseID); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(r.Context(), `
+			insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active')
+			on conflict (student_id, group_id) do update set status = 'active', updated_at = now()`, studentID); err != nil {
+			return err
+		}
 	} else {
 		if _, err := tx.Exec(r.Context(), `
 			update app.placement_assessments

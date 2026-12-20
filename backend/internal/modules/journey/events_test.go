@@ -127,7 +127,9 @@ func freshIDs() (deal, contact int64) {
 
 func (e stageEnv) student(t *testing.T, deal, contact int64) string {
 	id, _ := e.SeedStudent(t, "Bat", "Erdene")
+	e.SetStudentGroup(t, id, "language")
 	e.Exec(t, `update app.students set bitrix_deal_id = $2, bitrix_contact_id = $3 where account_id = $1`, id, deal, contact)
+	e.Exec(t, `update app.student_programs set bitrix_deal_id = $2 where student_id = $1 and group_id = 'language'`, id, deal)
 	return id
 }
 
