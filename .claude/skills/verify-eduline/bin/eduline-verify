@@ -97,9 +97,13 @@ cmd_up() {
   if command -v go >/dev/null 2>&1; then
     (cd "$REPO/backend" && go build -o "$sd/eduline" ./cmd/eduline)
   else
+    local host_os host_arch
+    host_os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+    host_arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
     mkdir -p "$BASE/gomod" "$BASE/gocache"
     docker run --rm -u "$(id -u):$(id -g)" \
-      -e CGO_ENABLED=0 -e GOCACHE=/gocache -e GOMODCACHE=/gomod \
+      -e CGO_ENABLED=0 -e GOOS="$host_os" -e GOARCH="$host_arch" \
+      -e GOCACHE=/gocache -e GOMODCACHE=/gomod \
       -v "$BASE/gomod:/gomod" -v "$BASE/gocache:/gocache" \
       -v "$REPO/backend:/src" -v "$sd:/out" -w /src \
       golang:1.27-alpine go build -o /out/eduline ./cmd/eduline

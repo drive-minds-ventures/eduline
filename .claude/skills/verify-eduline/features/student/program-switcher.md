@@ -14,7 +14,7 @@ A student can be enrolled in local Korean language training (`academy`) and at m
 
 ## How to get to it (user POV)
 
-- Student: Home (`/`) and Profile (`/profile`) show the segmented control `Хөтөлбөр солих` with options `Сургалтын төв`, `Хэлний бэлтгэл` or `Их дээд сургууль` only when enrolled in 2+ active programmes. The `Хөтөлбөр` tab (`/choose`) switches between Training (`Миний сургалт`, `Түвшин & Бүртгэл`) and university selection to match.
+- Student: Home (`/`) and Profile (`/profile`) show the segmented control `Хөтөлбөр солих` with options `Сургалтын төв`, `Хэлний бэлтгэл` or `Үндсэн анги` only when enrolled in 2+ active programmes. The `Хөтөлбөр` tab (`/choose`) switches between Training (`Миний сургалт`, `Түвшин & Бүртгэл`) and university selection to match.
 - Guardian: `/guardian` → open a dual-enrolled child → `Явц` tab → `Хөтөлбөр солих`.
 - Staff: `/admin/app/users` → expand a student row → `Бүлэг` row has `<label> (Хасах)` when 2+ programmes exist and `+ <label>` buttons for allowed additions. Success toasts: `Хөтөлбөр нэмэгдлээ` and `Хөтөлбөр хасагдлаа`.
 
@@ -23,23 +23,23 @@ A student can be enrolled in local Korean language training (`academy`) and at m
 Preconditions:
 
 - `$V up --admin`, and `doctor` shows `build: current`.
-- On a fresh seed: `test.higher@example.com` has `["academy","higher"]` (primary `group: "higher"`), `test.academy@example.com` has `["academy"]` (active training enrollment, linked to `test.guardian@example.com`), `test.academy.2@example.com` has `["academy"]`, and `test.language.2@example.com` has `["language"]`.
+- On a fresh seed: `test.higher@example.com` has `["higher","academy"]` (primary `group: "higher"`), `test.academy@example.com` has `["academy"]` (active training enrollment, linked to `test.guardian@example.com`), `test.academy.2@example.com` has `["academy"]`, and `test.language.2@example.com` has `["language"]`.
 
-- **Baseline.** `$V api GET /v1/me --as test.higher@example.com --save prog-me-higher` → `programs:["academy","higher"]`, `group:"higher"`. Check `test.academy@example.com` (`["academy"]`) and `test.language.2@example.com` (`["language"]`).
+- **Baseline.** `$V api GET /v1/me --as test.higher@example.com --save prog-me-higher` → `programs:["higher","academy"]`, `group:"higher"`. Check `test.academy@example.com` (`["academy"]`) and `test.language.2@example.com` (`["language"]`).
 - **Training gate.** `$V api POST /v1/training/assessments '{"format":"online"}' --as test.language.2@example.com --save prog-training-gate` → HTTP 403 `program_not_enrolled`.
 - **No self-switch.** `$V api PUT /v1/me/profile '{"group":"language"}' --as test.academy.2@example.com --save prog-self-switch` → HTTP 409 `group_change_not_allowed`.
 - **Staff RBAC & guards.** Get `test.academy@example.com`'s `id` from `GET /v1/me`:
   - Student token: `$V api POST /admin/v1/students/<id>/programs '{"group":"language"}' --as test.academy@example.com --save prog-rbac-student` → HTTP 403.
   - Non-manager staff: `$V api POST /admin/v1/students/<id>/programs '{"group":"language"}' --staff test.teacher@example.com --save prog-rbac-teacher` → HTTP 403.
   - Last active programme: `$V api DELETE /admin/v1/students/<id>/programs/academy --staff dashboard@example.com --save prog-last-active` → HTTP 409 `last_active_program`.
-  - Add `language`: `$V api POST /admin/v1/students/<id>/programs '{"group":"language"}' --staff dashboard@example.com --save prog-add-language` → HTTP 200, `programs:["academy","language"]`, `group:"language"`.
+  - Add `language`: `$V api POST /admin/v1/students/<id>/programs '{"group":"language"}' --staff dashboard@example.com --save prog-add-language` → HTTP 200, `programs:["language","academy"]`, `group:"language"`.
   - Conflict: `$V api POST /admin/v1/students/<id>/programs '{"group":"higher"}' --staff dashboard@example.com --save prog-conflict` → HTTP 409 `study_abroad_conflict`.
   - Active training guard: `$V api DELETE /admin/v1/students/<id>/programs/academy --staff dashboard@example.com --save prog-active-training` → HTTP 409 `active_training_enrollment`.
-- **Read-back & DB check.** `GET /v1/me --as test.academy@example.com --save prog-me-academy-dual` → `programs:["academy","language"]`. `GET '/admin/v1/students?group=language' --staff dashboard@example.com` and `GET '/admin/v1/students?group=academy' --staff dashboard@example.com` both include `<id>`. `$V psql -c "select student_id, group_id, status from app.student_programs where student_id='<id>' order by group_id;"` and `$V psql -c "select action, target, data from app.audit_log where target='student:<id>' order by created_at desc;"`.
+- **Read-back & DB check.** `GET /v1/me --as test.academy@example.com --save prog-me-academy-dual` → `programs:["language","academy"]`. `GET '/admin/v1/students?group=language' --staff dashboard@example.com` and `GET '/admin/v1/students?group=academy' --staff dashboard@example.com` both include `<id>`. `$V psql -c "select student_id, group_id, status from app.student_programs where student_id='<id>' order by group_id;"` and `$V psql -c "select action, target, data from app.audit_log where target='student:<id>' order by created_at desc;"`.
 - **Contract scope.**
   - `$V api GET '/v1/contract?scope=deal' --as test.academy.2@example.com --save prog-contract-academy-deal` → `status:"not_ready"`.
   - `$V api GET '/v1/contract?scope=training' --as test.academy@example.com --save prog-contract-dual-training` and `GET '/v1/contract?scope=deal' --as test.academy@example.com --save prog-contract-dual-deal`.
-  - `$V api GET /v1/guardian/children --as test.guardian@example.com --save prog-guardian-children` → `test.academy@example.com` lists `programs:["academy","language"]`; check `/v1/guardian/children/<id>/contract?scope=training` vs `?scope=deal`.
+  - `$V api GET /v1/guardian/children --as test.guardian@example.com --save prog-guardian-children` → `test.academy@example.com` lists `programs:["language","academy"]`; check `/v1/guardian/children/<id>/contract?scope=training` vs `?scope=deal`.
 - **Student screens (Chrome).**
   - Sign in as `test.academy.2@example.com`: confirm `/` and `/profile` have no `Хөтөлбөр солих`, Home omits Key Dates, Meeting and Document Box, and Profile has no `/training` link.
   - Sign in as `test.language.2@example.com` and open `/training`: confirm it redirects away from `/training`.
@@ -50,7 +50,7 @@ Preconditions:
 
 ## Gotchas
 
-- `test.higher@example.com` is dual-enrolled (`["academy","higher"]`) out of the box on a fresh seed because `devseed.Training()` seeds its 2A repeat placement alongside `'academy'` in `app.student_programs` (matching `00048_student_programs.sql`'s backfill).
+- `test.higher@example.com` is dual-enrolled (`["higher","academy"]`) out of the box on a fresh seed because `devseed.Training()` seeds its 2A repeat placement alongside `'academy'` in `app.student_programs` (matching `00048_student_programs.sql`'s backfill).
 - The active programme view lives only in client `AsyncStorage` (`eduline.activeGroup.<id>`); clearing `localStorage` resets the selection to the student's primary `group` (`language`/`higher` when dual-enrolled).
 - Keep `test.academy@example.com`'s cleanup removal at the end of the recipe so subsequent recipes see baseline single-programme `academy`.
 - Remember the `/v1/auth/*` rate limit (burst 20, then 1 every 3 s) shared across the browser and `$V api`.
