@@ -2301,3 +2301,25 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .file-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .file-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 13px; text-decoration: none; color: inherit; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-chip:hover { border-color: var(--brand); }
+
+/* Post editor: make a post from a PDF or Word file, and publish options */
+.ximport { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 12px; border: 1.5px dashed var(--border); border-radius: 10px; background: var(--surface-2, var(--surface)); }
+.ximport-over { border-color: var(--brand); background: var(--brand-100); }
+.ximport-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--brand-100); color: var(--brand); flex: none; }
+.ximport-text { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.ximport-act { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.spin { animation: xspin 1s linear infinite; }
+@keyframes xspin { to { transform: rotate(360deg); } }
+.xpublish { display: flex; flex-direction: column; gap: 8px; }
+.xpublish p { display: flex; align-items: center; gap: 6px; margin: 0; }
+.xpublish-when { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.xpublish-when input[type='datetime-local'] { width: auto; }
+.xtag-plan { color: var(--brand); border-color: var(--brand); }
+
+/* A student's guardians (app accounts) */
+.xguardians { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.xguardian { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.xguardian-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.xguardian-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 10px; border: 1px solid var(--brand); border-radius: 8px; }
+.xguardian-form p, .xguardian-act { grid-column: 1 / -1; margin: 0; }
+.xguardian-act { display: flex; justify-content: flex-end; gap: 8px; }

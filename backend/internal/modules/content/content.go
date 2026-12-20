@@ -1,6 +1,6 @@
 // Package content — Module 6: blog/news/KT feed with visibility rules, admin editor. Owner: Murun.
 // Visibility: posts.group_ids (empty = all groups); posts.requires_contract (KT) only for students with
-// students.contract_signed_at set.
+// students.contract_signed_at set; posts.show_to: students, guardians or both.
 package content
 
 import (
@@ -14,9 +14,12 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
-type Module struct{ d *deps.Deps }
+type Module struct {
+	d      *deps.Deps
+	notify Notifier // sends a post's push when it goes live (push.go); nil sends none
+}
 
-func New(d *deps.Deps) *Module { return &Module{d: d} }
+func New(d *deps.Deps, n Notifier) *Module { return &Module{d: d, notify: n} }
 
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/feed", httpx.H(m.feed)) // ?kind=blog|news|kt
@@ -32,15 +35,18 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Patch("/posts/{id}", httpx.H(m.adminPatchPost))
 		r.Post("/posts/{id}/publish", httpx.H(m.adminPublishPost))
 		r.Delete("/posts/{id}", httpx.H(m.adminArchivePost))
-		r.Post("/posts/import", httpx.NotImplemented("Murun")) // optional Word/PDF import
 	})
 }
 
 // visible is the one visibility rule; $1 = account id. A post for every group without the contract rule is
 // for everyone signed in. Otherwise the reader must be a student who fits it (their group; a signed contract
-// for KT content), or the active guardian of one: a guardian sees what any of their children sees.
+// for KT content), or the active guardian of one: a guardian sees what any of their children sees. show_to narrows it
+// to students or to guardians.
 const visible = `
 	p.status = 'published' and p.published_at <= now()
+	and (p.show_to = 'all' or p.show_to = (
+	      select case a.kind when 'student' then 'students' when 'guardian' then 'guardians' end
+	      from app.accounts a where a.id = $1))
 	and ((cardinality(p.group_ids) = 0 and not p.requires_contract) or exists (
 	      select 1 from app.students s
 	      where (s.account_id = $1 or s.account_id in (
@@ -93,6 +99,13 @@ func (m *Module) post(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err != nil {
 		return err
+	}
+	// The first time a student or guardian opens it counts as a read (the dashboard shows how many opened it).
+	if p.Kind == auth.KindStudent || p.Kind == auth.KindGuardian {
+		if _, err := m.d.DB.Exec(r.Context(), `insert into app.post_reads (post_id, account_id) values ($1, $2)
+			on conflict do nothing`, out["id"], p.AccountID); err != nil {
+			return err
+		}
 	}
 	key, _ := out["coverKey"].(string)
 	out["coverUrl"] = m.coverURL(r.Context(), &key)

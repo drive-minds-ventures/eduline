@@ -6,7 +6,7 @@ import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Users, MessageCircle, Newspaper, BellRing, School, Boxes, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
-  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, Smartphone, ArrowLeft, ArrowRight, X,
+  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
@@ -16,8 +16,10 @@ import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnr
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
+import { StudentGuardians } from './appGuardians';
+import { ImportCard, PublishOptions, toLocalInput, validAt, type PublishChoice } from './postExtras';
 import type {
-  AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind,
+  AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
 } from '../../shared/appapi';
 
 const useGroups = () => useQuery({ queryKey: ['app', 'groups'], queryFn: () => api.get<AppGroup[]>('/api/app/groups'), staleTime: 10 * 60_000 });
@@ -253,6 +255,7 @@ function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
               {s.appContract === 'pending_guardian' ? a.appContractPending : s.appContract === 'signed' ? a.appContractSigned : a.appContractNone}
             </dd>
           </dl>
+          <StudentGuardians studentId={s.id} />
         </div>
       )}
     </li>
@@ -357,10 +360,15 @@ function ChatInbox() {
 
 /* ───────────── Posts ───────────── */
 
-const EMPTY_POST: PostInput = { kind: 'news', title: '', summary: '', body: '', groupIds: [], requiresContract: false };
+const SHOW_TO: PostShowTo[] = ['all', 'students', 'guardians'];
+const SHOW_ICON: Record<PostShowTo, ReactNode> = { all: <Users size={14} />, students: <GraduationCap size={14} />, guardians: <HeartHandshake size={14} /> };
+const showLabel = (a: ReturnType<typeof useAppT>, k: PostShowTo) =>
+  ({ all: a.x.post.showAll, students: a.x.post.showStudents, guardians: a.x.post.showGuardians })[k];
+
+const EMPTY_POST: PostInput = { kind: 'news', title: '', summary: '', body: '', groupIds: [], requiresContract: false, showTo: 'all' };
 const KIND_ICON: Record<string, ReactNode> = { news: <Newspaper size={16} />, blog: <BookOpen size={16} />, kt: <Smartphone size={16} /> };
 
-function GroupPicker({ value, onChange, noAll }: { value: string[]; onChange: (v: string[]) => void; noAll?: boolean }) {
+function GroupPicker({ value, onChange, noAll, allLabel }: { value: string[]; onChange: (v: string[]) => void; noAll?: boolean; allLabel?: string }) {
   const a = useAppT();
   const groups = useGroups().data || [];
   const toggle = (id: string) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
@@ -368,7 +376,7 @@ function GroupPicker({ value, onChange, noAll }: { value: string[]; onChange: (v
     <div className="xpick" role="group">
       {!noAll && (
         <button type="button" className={`xpick-opt ${value.length === 0 ? 'on' : ''}`} aria-pressed={value.length === 0} onClick={() => onChange([])}>
-          <Users size={16} /> <span>{a.x.allStudents}</span>{value.length === 0 && <Check size={15} className="xpick-check" />}
+          <Users size={16} /> <span>{allLabel ?? a.x.allStudents}</span>{value.length === 0 && <Check size={15} className="xpick-check" />}
         </button>
       )}
       {groups.map((g) => (
@@ -452,7 +460,7 @@ function PostPreview({ d, cover, groupNames, files }: { d: PostInput; cover: str
           {d.body && <MarkdownPreview markdown={d.body} files={files} />}
         </div>
       </div>
-      <div className="xphone-who"><Users size={13} /> {groupNames}{d.requiresContract ? ` · ${a.x.contractShort}` : ''}</div>
+      <div className="xphone-who"><Users size={13} /> {groupNames}{d.requiresContract ? ` · ${a.x.contractShort}` : ''}{d.showTo && d.showTo !== 'all' ? ` · ${showLabel(a, d.showTo)}` : ''}</div>
     </div>
   );
 }
@@ -462,22 +470,37 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
   const toast = useToast();
   const qc = useQueryClient();
   const groups = useGroups().data || [];
-  const [d, setD] = useState<PostInput>(post ? { kind: post.kind, title: post.title, summary: post.summary, body: post.body, groupIds: post.groupIds, requiresContract: post.requiresContract } : EMPTY_POST);
+  const [d, setD] = useState<PostInput>(post ? { kind: post.kind, title: post.title, summary: post.summary, body: post.body, groupIds: post.groupIds, requiresContract: post.requiresContract, showTo: post.showTo } : EMPTY_POST);
   const set = <K extends keyof PostInput>(k: K, v: PostInput[K]) => setD((x) => ({ ...x, [k]: v }));
   const [coverPreview, setCoverPreview] = useState<string | null>(post?.coverUrl ?? null);
   // Links for the images and PDFs in the body: those the post came with, plus the ones uploaded now.
   const [files, setFiles] = useState<Record<string, string>>(post?.files ?? {});
+  const { lang } = useT();
+  const fmt = (iso: string) => new Date(iso).toLocaleString(lang === 'mn' ? 'mn-MN' : lang, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  // Push when it goes live (on by default for a new post), and now or at a set time (a scheduled post keeps its time).
+  const [choice, setChoice] = useState<PublishChoice>({
+    notify: post ? post.notify : true,
+    at: post?.scheduled && post.publishedAt ? toLocalInput(new Date(post.publishedAt)) : null,
+  });
   const save = useMutation({
     mutationFn: async (publish: boolean) => {
-      const saved = post ? await api.patch<AppPost>(`/api/app/posts/${post.id}`, d) : await api.post<AppPost>('/api/app/posts', d);
-      if (publish) await api.post(`/api/app/posts/${saved.id}/publish`);
-      return publish;
+      const body = post?.notifiedAt ? d : { ...d, notify: choice.notify };
+      const saved = post ? await api.patch<AppPost>(`/api/app/posts/${post.id}`, body) : await api.post<AppPost>('/api/app/posts', body);
+      if (publish) {
+        await api.post(`/api/app/posts/${saved.id}/publish`, { notify: body.notify, ...(choice.at ? { publishAt: new Date(choice.at).toISOString() } : {}) });
+      }
+      return publish ? (choice.at ? 'scheduled' : 'published') : 'saved';
     },
-    onSuccess: (published) => { toast(published ? a.published : a.saved); qc.invalidateQueries({ queryKey: ['app', 'posts'] }); onClose(); },
+    onSuccess: (what) => {
+      toast(what === 'scheduled' ? a.x.post.scheduledToast : what === 'published' ? a.published : a.saved);
+      qc.invalidateQueries({ queryKey: ['app', 'posts'] });
+      onClose();
+    },
     onError: (e) => toast((e as Error).message, 'error'),
   });
-  const names = d.groupIds.length ? d.groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents;
-  const canPublish = !post || post.status === 'draft';
+  const names = d.groupIds.length ? d.groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allGroups;
+  // A draft, or a post planned for later (its time can still change), can be published from here.
+  const canPublish = !post || post.status === 'draft' || post.scheduled;
   // Closing by Esc, the backdrop or Cancel asks first when something was typed and not saved.
   const [start] = useState(() => JSON.stringify(d));
   const dirty = JSON.stringify(d) !== start;
@@ -498,11 +521,18 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
         <span className="muted small" style={{ marginRight: 'auto' }}>{a.x.md.saveHint}</span>
         <button className="btn" onClick={close}>{a.cancel}</button>
         <button className={`btn ${canPublish ? '' : 'btn-primary'}`} disabled={!d.title.trim() || save.isPending} onClick={() => save.mutate(false)}>{canPublish ? a.x.saveDraft : a.save}</button>
-        {canPublish && <button className="btn btn-primary" disabled={!d.title.trim() || save.isPending} onClick={() => save.mutate(true)}><Send size={15} /> {a.x.saveAndPublish}</button>}
+        {canPublish && <button className="btn btn-primary" disabled={!d.title.trim() || save.isPending || !validAt(choice.at)} onClick={() => save.mutate(true)}>
+          {choice.at ? <><CalendarClock size={15} /> {a.x.post.schedule}</> : <><Send size={15} /> {a.x.saveAndPublish}</>}</button>}
       </>}>
       <div className="xeditor">
         <div className="xeditor-form">
           <Step n={1} title={a.x.stepContent} done={!!d.title.trim() && !!d.body.trim()}>
+            <ImportCard onImported={(r) => {
+              if (d.body.trim() && !confirm(a.x.post.importReplaceQ)) return;
+              setFiles((m) => ({ ...m, ...r.files }));
+              setD((x) => ({ ...x, title: x.title.trim() ? x.title : r.title.slice(0, 160), summary: x.summary.trim() ? x.summary : r.summary.slice(0, 300), body: r.body }));
+              if (r.cover && !coverPreview) { set('coverKey', r.cover); setCoverPreview(r.files[r.cover] ?? null); }
+            }} />
             <Segmented value={d.kind} onChange={(v) => set('kind', v as PostKind)} options={(['news', 'blog', 'kt'] as PostKind[]).map((k) => ({ value: k, label: <>{KIND_ICON[k]} {a.kinds[k]}</> }))} />
             <label className="form-row"><span className="form-label">{a.postTitle} <span className="muted small">{a.x.chars(d.title.length, 160)}</span></span><input value={d.title} onChange={(e) => set('title', e.target.value)} maxLength={160} placeholder={a.x.titlePh} autoFocus /></label>
             <label className="form-row"><span className="form-label">{a.summary} <span className="muted small">{a.x.chars(d.summary.length, 300)}</span></span><input value={d.summary} onChange={(e) => set('summary', e.target.value)} maxLength={300} placeholder={a.x.summaryPh} /></label>
@@ -517,8 +547,13 @@ function PostEditor({ post, onClose }: { post: AppPost | null; onClose: () => vo
             <CoverField url={coverPreview} onChange={(key, preview) => { set('coverKey', key); setCoverPreview(preview); }} />
           </Step>
           <Step n={3} title={a.x.stepAudience} done>
-            <GroupPicker value={d.groupIds} onChange={(v) => set('groupIds', v)} />
+            <Segmented value={d.showTo ?? 'all'} onChange={(v) => set('showTo', v as PostShowTo)} options={SHOW_TO.map((k) => ({ value: k, label: <>{SHOW_ICON[k]} {showLabel(a, k)}</> }))} />
+            <p className="muted small">{a.x.post.showHint}</p>
+            <GroupPicker value={d.groupIds} onChange={(v) => set('groupIds', v)} allLabel={a.x.allGroups} />
             <label className="app-check"><input type="checkbox" checked={d.requiresContract} onChange={(e) => set('requiresContract', e.target.checked)} /> {a.contractOnly}</label>
+          </Step>
+          <Step n={4} title={a.x.post.stepPublish} done={!!post && post.status === 'published'}>
+            <PublishOptions value={choice} onChange={setChoice} audience={post?.audience} notifiedAt={post?.notifiedAt} canSchedule={canPublish} fmt={fmt} />
           </Step>
         </div>
         <aside className="xeditor-preview">
@@ -540,12 +575,19 @@ function Posts() {
   const [editing, setEditing] = useState<AppPost | 'new' | null>(null);
   const list = useQuery({ queryKey: ['app', 'posts', ''], queryFn: () => api.get<Page<AppPost>>('/api/app/posts') });
   const act = useMutation({
-    mutationFn: ({ p, what }: { p: AppPost; what: 'publish' | 'archive' }) => (what === 'publish' ? api.post(`/api/app/posts/${p.id}/publish`) : api.del(`/api/app/posts/${p.id}`)),
-    onSuccess: (_r, v) => { toast(v.what === 'publish' ? a.published : a.archived); qc.invalidateQueries({ queryKey: ['app', 'posts'] }); },
+    mutationFn: ({ p, what }: { p: AppPost; what: 'publish' | 'archive' | 'unschedule' }) =>
+      what === 'publish' ? api.post(`/api/app/posts/${p.id}/publish`)
+        : what === 'unschedule' ? api.patch(`/api/app/posts/${p.id}`, { status: 'draft' })
+          : api.del(`/api/app/posts/${p.id}`),
+    onSuccess: (_r, v) => {
+      toast(v.what === 'publish' ? a.published : v.what === 'unschedule' ? a.x.post.unscheduled : a.archived);
+      qc.invalidateQueries({ queryKey: ['app', 'posts'] });
+    },
     onError: (e) => toast((e as Error).message, 'error'),
   });
   const all = list.data?.items || [];
-  const names = (ids: string[]) => (ids.length ? ids.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents);
+  const names = (ids: string[]) => (ids.length ? ids.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allGroups);
+  const when = (iso: string) => new Date(iso).toLocaleString(lang === 'mn' ? 'mn-MN' : lang, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   const row = (p: AppPost) => (
     <li key={p.id} className="xpost">
       <button type="button" className="xpost-main" onClick={() => setEditing(p)}>
@@ -557,20 +599,27 @@ function Posts() {
             <span className="app-kind">{a.kinds[p.kind]}</span>
             <span className="xtag"><Users size={12} /> {names(p.groupIds)}</span>
             {p.requiresContract && <span className="xtag">{a.x.contractShort}</span>}
-            <span>{shortDate(p.publishedAt || p.updatedAt, lang)}</span>
+            {p.showTo !== 'all' && <span className="xtag">{SHOW_ICON[p.showTo]} {showLabel(a, p.showTo)}</span>}
+            {p.scheduled && p.publishedAt
+              ? <span className="xtag xtag-plan"><CalendarClock size={12} /> {a.x.post.scheduleFor(when(p.publishedAt))}</span>
+              : <span>{shortDate(p.publishedAt || p.updatedAt, lang)}</span>}
+            {(p.notify || p.notifiedAt) && <span className="xtag" title={p.notifiedAt ? a.x.post.notified(when(p.notifiedAt)) : a.x.post.notify}><BellRing size={12} /> {a.x.post.push}</span>}
+            {p.status === 'published' && !p.scheduled && <span className="xtag"><Eye size={12} /> {a.x.post.reads(p.reads, p.audience)}</span>}
           </span>
         </span>
       </button>
       <div className="xrow-act">
         {p.status === 'draft' && <button className="btn btn-sm btn-primary" disabled={act.isPending} onClick={() => act.mutate({ p, what: 'publish' })}><Send size={14} /> {a.publish}</button>}
         <button className="btn btn-sm btn-ghost" onClick={() => setEditing(p)}><Pencil size={14} /> {a.edit}</button>
-        {p.status === 'published' && <button className="btn btn-sm btn-ghost" disabled={act.isPending}
+        {p.scheduled && <button className="btn btn-sm btn-ghost" disabled={act.isPending} onClick={() => act.mutate({ p, what: 'unschedule' })}><Undo2 size={14} /> {a.x.post.unschedule}</button>}
+        {p.status === 'published' && !p.scheduled && <button className="btn btn-sm btn-ghost" disabled={act.isPending}
           onClick={() => { if (confirm(a.archiveConfirm(p.title))) act.mutate({ p, what: 'archive' }); }}><Archive size={14} /> {a.archive}</button>}
       </div>
     </li>
   );
   const drafts = all.filter((p) => p.status === 'draft');
-  const live = all.filter((p) => p.status === 'published');
+  const planned = all.filter((p) => p.status === 'published' && p.scheduled);
+  const live = all.filter((p) => p.status === 'published' && !p.scheduled);
   const old = all.filter((p) => p.status === 'archived');
   return (
     <div className="stack">
@@ -582,6 +631,7 @@ function Posts() {
       {list.error && <AppError error={list.error} onRetry={() => list.refetch()} />}
       {list.data && all.length === 0 && <EmptyState icon={<Newspaper size={22} />} title={a.noPosts} action={<button className="btn btn-primary" onClick={() => setEditing('new')}><Plus size={16} /> {a.newPost}</button>} />}
       {drafts.length > 0 && <FoldCard title={a.x.drafts} count={drafts.length} hint={a.x.draftsHint} tone="warning"><ul className="xlist">{drafts.map(row)}</ul></FoldCard>}
+      {planned.length > 0 && <FoldCard title={a.x.post.scheduled} count={planned.length} hint={a.x.post.scheduledHint} tone="neutral"><ul className="xlist">{planned.map(row)}</ul></FoldCard>}
       {live.length > 0 && <FoldCard title={a.x.live} count={live.length} hint={a.x.liveHint} tone="brand"><ul className="xlist">{live.map(row)}</ul></FoldCard>}
       {old.length > 0 && <FoldCard title={a.x.archive} count={old.length} hint={a.x.archiveHint} defaultOpen={false}><ul className="xlist">{old.map(row)}</ul></FoldCard>}
       {editing && <PostEditor post={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}

@@ -21,7 +21,7 @@ export default function TabsLayout() {
   const user = useSession((s) => s.user);
   const guardian = useSession((s) => s.guardian);
   const chatUnread = useNotifications((s) => s.chat);
-  usePush(user);
+  usePush(user?.account ? user.id : null);
   if (guardian) return <Redirect href="/guardian" />;
   if (!user) return <Redirect href="/welcome" />;
 

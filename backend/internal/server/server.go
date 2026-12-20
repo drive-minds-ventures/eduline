@@ -79,6 +79,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	guard := guardians.New(d, jour)
 	trainingMod := training.New(d, guard)
 	contractsMod := contracts.New(d, mirror, trainingMod)
+	contractsMod.SetNotifier(notif)
+	contentMod := content.New(d, notif)
 
 	mods := []module{
 		authMod,
@@ -87,7 +89,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		grp,
 		jour,
 		schools.New(d),
-		content.New(d),
+		contentMod,
 		notif,
 		chatMod,
 		trainingMod,
@@ -107,6 +109,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif.RegisterJobs(d.Jobs)
 	crmMod.RegisterJobs(d.Jobs)
 	contractsMod.RegisterJobs(d.Jobs)
+	contentMod.RegisterJobs(d.Jobs)
+	guard.RegisterJobs(d.Jobs)
 	mirror.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()

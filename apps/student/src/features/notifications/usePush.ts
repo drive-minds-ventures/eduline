@@ -2,8 +2,11 @@ import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import type { User } from '@/data/types';
+import type { NotificationPage } from '@eduline/api';
 
+import { api } from '@/lib/api';
+
+import { useNotificationPopup } from './NotificationPopup';
 import { openNotification, pushRegistered, registerForPush, useNotifications } from './notifications';
 
 // Push only exists on phones. On web, expo-notifications throws on the last tap (getLastNotificationResponse) and
@@ -13,19 +16,22 @@ const noResponse = (): Notifications.NotificationResponse | null | undefined => 
 const useLastResponse = pushSupported ? Notifications.useLastNotificationResponse : noResponse;
 
 /**
- * Push for the signed-in student (mounted by the tabs layout): registers this phone, keeps the bell's dot and the
- * chat tab's badge fresh
+ * Push for whoever is signed in (mounted by the student's tabs layout, and by the guardian's with chat off: a parent
+ * has no chat): registers this phone, keeps the bell's dot and the chat tab's badge fresh
  * (on sign-in, when a push arrives, when the app comes back to the front, which also retries a registration that
  * didn't go through), and opens what a tapped push points at,
  * including the push that launched the app.
  */
-export function usePush(user: User | null) {
-  const userId = user?.account ? user.id : null;
+export function usePush(userId: string | null, { chat = true, popup = false }: { chat?: boolean; popup?: boolean } = {}) {
+  useInAppPopup(popup ? userId : null);
 
   useEffect(() => {
     if (!userId) return;
     const { refreshUnread, refreshChat } = useNotifications.getState();
-    const refresh = () => { refreshUnread(userId); refreshChat(userId); };
+    const refresh = () => {
+      refreshUnread(userId);
+      if (chat) refreshChat(userId);
+    };
     registerForPush();
     refresh();
     const received = pushSupported ? Notifications.addNotificationReceivedListener(refresh) : null;
@@ -39,7 +45,7 @@ export function usePush(user: User | null) {
       received?.remove();
       front.remove();
     };
-  }, [userId]);
+  }, [userId, chat]);
 
   // A tap, while running or from a cold start. Each response is handled once.
   const last = useLastResponse();
@@ -53,4 +59,44 @@ export function usePush(user: User | null) {
     openNotification({ id: Number(data.notificationId) || 0, data });
     Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
   }, [userId, last]);
+}
+
+const POLL_MS = 20_000;
+
+/**
+ * While the app is open, a new notification slides in at the top (NotificationPopup). A phone that gets pushes
+ * already shows the push as a banner (setNotificationHandler), so this is for the rest: the web app, Expo Go, a
+ * phone with push turned off. It looks at the newest notification every 20 seconds while the app is in front.
+ */
+function useInAppPopup(userId: string | null) {
+  const newest = useRef<{ userId: string; id: number } | null>(null);
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    const check = async () => {
+      if (AppState.currentState !== 'active' || (pushSupported && pushRegistered())) return;
+      try {
+        const { items } = await api<NotificationPage>('/v1/notifications?limit=1');
+        const n = items[0];
+        if (!alive || !n) return;
+        const before = newest.current?.userId === userId ? newest.current.id : null;
+        newest.current = { userId, id: Math.max(n.id, before ?? 0) };
+        // The first look only notes where we are: what came before opening the app is in the inbox already.
+        if (before !== null && n.id > before && !n.read) {
+          useNotificationPopup.getState().show(n);
+          useNotifications.getState().refreshUnread(userId);
+        }
+      } catch {
+        // offline: try again on the next tick
+      }
+    };
+    void check();
+    const timer = setInterval(check, POLL_MS);
+    const front = AppState.addEventListener('change', (s) => s === 'active' && void check());
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      front.remove();
+    };
+  }, [userId]);
 }
