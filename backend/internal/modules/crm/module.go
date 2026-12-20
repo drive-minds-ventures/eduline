@@ -84,6 +84,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/school-choices", httpx.H(m.studentSchoolChoices))
 		r.Put("/school-choices", httpx.H(m.putStudentSchoolChoices))
 		r.Get("/key-dates", httpx.H(m.studentKeyDates))
+		r.Get("/applications", httpx.H(m.studentApplications))
 	})
 }
 

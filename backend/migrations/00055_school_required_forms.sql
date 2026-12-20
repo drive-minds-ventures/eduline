@@ -1,7 +1,7 @@
 -- +goose Up
 -- The registration form is already per school choice. Schools can also require
 -- an existing workbook form for a particular degree. Shared forms are filled once.
-create table app.school_required_forms (
+create table if not exists app.school_required_forms (
   school_id uuid not null,
   degree text not null,
   form_key text not null references app.application_forms(key) on delete cascade,

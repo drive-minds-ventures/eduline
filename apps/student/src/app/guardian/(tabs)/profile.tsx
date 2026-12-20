@@ -10,6 +10,7 @@ import { childName } from '@/features/guardian/components';
 import { useSession } from '@/state/session';
 import { groupThemes, palette } from '@/theme';
 import { Button, Card, IconTile, InfoBanner, ListRow, Screen, Tag, Text, TextField } from '@/ui';
+import { metaFor } from '@/lib/known';
 
 /** Parent profile: who is signed in, linked children, link another child by code, demo switcher, sign out and account deletion. */
 export default function GuardianProfileScreen() {
@@ -75,7 +76,7 @@ export default function GuardianProfileScreen() {
                 key={c.studentId}
                 icon={Users}
                 title={childName(c)}
-                subtitle={`Та: ${relationLabel[c.relation]}`}
+                subtitle={`Та: ${metaFor(relationLabel, c.relation, relationLabel.other)}`}
                 chevron={false}
                 divider={i < guardian.children.length - 1}
               />
@@ -149,3 +150,6 @@ export default function GuardianProfileScreen() {
     </Screen>
   );
 }
+
+// A crash here shows "try again" instead of a blank screen (features/appUpdate/ScreenError).
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

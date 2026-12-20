@@ -7,6 +7,7 @@ import { palette } from '@/theme';
 import { IconTile, ImagePlaceholder, Text, type TagTone } from '@/ui';
 
 import type { PostKind } from './api';
+import { metaFor } from '@/lib/known';
 
 /** How each post kind looks: chip label, tag tone, placeholder tile. */
 export const kindMeta: Record<PostKind, { label: string; tone: TagTone; icon: LucideIcon; bg: string; fg: string; text: string }> = {
@@ -14,6 +15,9 @@ export const kindMeta: Record<PostKind, { label: string; tone: TagTone; icon: Lu
   blog: { label: 'Блог', tone: 'success', icon: BookOpen, bg: palette.greenSoft, fg: palette.greenText, text: palette.greenText },
   kt: { label: 'KT', tone: 'purple', icon: Smartphone, bg: palette.purpleSoft, fg: palette.purple, text: palette.purple },
 };
+
+/** A post's look. A kind this build doesn't know (the server may add one later) looks like news. */
+export const postMeta = (kind: string) => metaFor(kindMeta, kind, kindMeta.news);
 
 export const kindFilters: { value: PostKind | ''; label: string }[] = [
   { value: '', label: 'Бүгд' },
@@ -92,7 +96,7 @@ export function AnnouncementBanner({ post, onPress }: { post: FeedItem; onPress:
 
 /** One line of the M40 list: placeholder tile, kind, title, date. */
 export function ArticleRow({ post, onPress, divider = true }: { post: FeedItem; onPress: () => void; divider?: boolean }) {
-  const m = kindMeta[post.kind];
+  const m = postMeta(post.kind);
   return (
     <Pressable
       accessibilityRole="button"

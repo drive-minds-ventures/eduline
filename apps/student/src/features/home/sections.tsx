@@ -6,7 +6,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } fro
 
 import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { useFeed } from '@/features/news/api';
-import { formatDate, kindMeta } from '@/features/news/components';
+import { formatDate, postMeta } from '@/features/news/components';
 import { koreanCities } from '@/data/mock/languageSchools';
 import type { User } from '@/data/types';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
@@ -69,7 +69,7 @@ export function NewsRow() {
       <IconTile icon={Newspaper} size={64} radius={12} iconSize={24} />
       <View style={{ flex: 1, gap: 4 }}>
         <Text variant="small" color="textMuted">
-          {kindMeta[news.kind].label} · {formatDate(news.publishedAt)}
+          {postMeta(news.kind).label} · {formatDate(news.publishedAt)}
         </Text>
         <Text variant="bodyLgStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }} numberOfLines={2}>
           {news.title}

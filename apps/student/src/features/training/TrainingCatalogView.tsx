@@ -34,6 +34,7 @@ import {
   Text,
   TextField,
 } from '@/ui';
+import { metaFor, unknownTag } from '@/lib/known';
 
 const classStatusMeta: Record<TrainingClass['status'], { label: string; tone: TagTone }> = {
   open: { label: 'Элсэлт нээлттэй', tone: 'accent' },
@@ -440,14 +441,14 @@ export function TrainingCatalogView({
                           </Text>
                           {enStatus ? (
                             <Tag
-                              label={enrollmentStatusMeta[enStatus].label}
-                              tone={enrollmentStatusMeta[enStatus].tone}
+                              label={metaFor(enrollmentStatusMeta, enStatus, unknownTag).label}
+                              tone={metaFor(enrollmentStatusMeta, enStatus, unknownTag).tone}
                               size="sm"
                             />
                           ) : (
                             <Tag
-                              label={classStatusMeta[cl.status].label}
-                              tone={classStatusMeta[cl.status].tone}
+                              label={metaFor(classStatusMeta, cl.status, unknownTag).label}
+                              tone={metaFor(classStatusMeta, cl.status, unknownTag).tone}
                               size="sm"
                             />
                           )}

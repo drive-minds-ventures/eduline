@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -78,18 +79,22 @@ type Config struct {
 	S3PublicEndpoint string
 
 	// Push: "log" (dev) or "expo" (Expo Push Service → APNs/FCM).
-	PushDriver      string
-	ExpoPushToken   string
-	SentryDSN       string
-	AdminSentryDSN  string
-	MailDriver      string // "log" (nothing delivered) or "resend"
-	MailFrom        string // "Eduline <info@mail.eduline.mn>"
-	ResendAPIKey    string // RESEND_API_KEY, for MAIL_DRIVER=resend
-	CORSOrigins     []string
-	WorkerInline    bool // run the job worker inside the API process (dev, small deploys)
-	MigrateOnStart  bool // `serve` applies migrations first (Docker dev; run `migrate` as a release step in prod)
-	SeedDemo        bool // `serve` creates the demo students (never in prod)
-	DevToolsEnabled bool // /dev/bitrix stage tool for test deals (never in prod)
+	PushDriver     string
+	ExpoPushToken  string
+	SentryDSN      string
+	AdminSentryDSN string
+	MailDriver     string // "log" (nothing delivered) or "resend"
+	MailFrom       string // "Eduline <info@mail.eduline.mn>"
+	ResendAPIKey   string // RESEND_API_KEY, for MAIL_DRIVER=resend
+	CORSOrigins    []string
+	// The phone app's builds (platform/appversion): below Min a build is told to update, below Latest that an
+	// update exists. All empty = every build is served.
+	AppMinIOS, AppLatestIOS, AppStoreURLIOS             string
+	AppMinAndroid, AppLatestAndroid, AppStoreURLAndroid string
+	WorkerInline                                        bool // run the job worker inside the API process (dev, small deploys)
+	MigrateOnStart                                      bool // `serve` applies migrations first (Docker dev; run `migrate` as a release step in prod)
+	SeedDemo                                            bool // `serve` creates the demo students (never in prod)
+	DevToolsEnabled                                     bool // /dev/bitrix stage tool for test deals (never in prod)
 }
 
 func Load() (Config, error) {
@@ -135,6 +140,12 @@ func Load() (Config, error) {
 		SentryDSN:           os.Getenv("SENTRY_DSN"),
 		AdminSentryDSN:      os.Getenv("ADMIN_SENTRY_DSN"),
 		CORSOrigins:         split(get("CORS_ORIGINS", "*")),
+		AppMinIOS:           os.Getenv("APP_MIN_VERSION_IOS"),
+		AppLatestIOS:        os.Getenv("APP_LATEST_VERSION_IOS"),
+		AppStoreURLIOS:      os.Getenv("APP_STORE_URL_IOS"),
+		AppMinAndroid:       os.Getenv("APP_MIN_VERSION_ANDROID"),
+		AppLatestAndroid:    os.Getenv("APP_LATEST_VERSION_ANDROID"),
+		AppStoreURLAndroid:  os.Getenv("APP_STORE_URL_ANDROID"),
 		WorkerInline:        get("WORKER_INLINE", "true") == "true",
 		MigrateOnStart:      get("MIGRATE_ON_START", "false") == "true",
 		SeedDemo:            get("SEED_DEMO", "false") == "true",
@@ -175,6 +186,18 @@ func Load() (Config, error) {
 	if c.CRMSaveFirst != "" && !c.CRMMirror {
 		return c, fmt.Errorf("CRM_SAVE_FIRST needs CRM_MIRROR=1: changes are saved in our copy")
 	}
+	for k, v := range map[string]string{
+		"APP_MIN_VERSION_IOS": c.AppMinIOS, "APP_LATEST_VERSION_IOS": c.AppLatestIOS,
+		"APP_MIN_VERSION_ANDROID": c.AppMinAndroid, "APP_LATEST_VERSION_ANDROID": c.AppLatestAndroid,
+	} {
+		if v != "" && !appVersionRe.MatchString(v) {
+			return c, fmt.Errorf("%s must look like 1.3.0", k)
+		}
+	}
+	// A build told to update needs somewhere to get the update.
+	if (c.AppMinIOS != "" && c.AppStoreURLIOS == "") || (c.AppMinAndroid != "" && c.AppStoreURLAndroid == "") {
+		return c, fmt.Errorf("APP_MIN_VERSION_IOS / _ANDROID need APP_STORE_URL_IOS / _ANDROID: the app's update button opens it")
+	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")
 	}
@@ -183,6 +206,8 @@ func Load() (Config, error) {
 	}
 	return c, nil
 }
+
+var appVersionRe = regexp.MustCompile(`^\d{1,4}(\.\d{1,4}){0,3}$`)
 
 func (c Config) IsProd() bool { return c.Env == "prod" }
 

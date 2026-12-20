@@ -9,6 +9,7 @@ type Schemas = components['schemas'];
 export type Checklist = Schemas['Checklist'];
 export type StudentChecklists = Schemas['StudentChecklists'];
 export type Tokens = Schemas['Tokens'];
+export type AppVersionStatus = Schemas['AppVersionStatus'];
 export type Profile = Schemas['Profile'];
 export type ApplicationStatus = Schemas['ApplicationStatus'];
 export type DocumentBox = Schemas['DocumentBox'];
@@ -123,6 +124,8 @@ export type UniversityPage = Schemas['UniversityPage'];
 
 export type Meeting = Schemas['Meeting'];
 export type KeyDate = Schemas['KeyDate'];
+export type ApplicationTrack = Schemas['ApplicationTrack'];
+export type Application = Schemas['Application'];
 export type CalendarEvent = Schemas['CalendarEvent'];
 export type CalendarEventInput = Schemas['CalendarEventInput'];
 export type StaffHours = Schemas['StaffHours'];

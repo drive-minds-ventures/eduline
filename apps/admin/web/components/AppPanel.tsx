@@ -257,6 +257,7 @@ export function postChatMessage(path: string, body: string, file: File | undefin
   return api.post<AppMessage>(`${path}/attachments`, form);
 }
 
+const APP_PLATFORM = { ios: 'iPhone', android: 'Android', web: 'Web' } as const;
 const LINK_TONE: Record<BitrixLinkStatus, 'success' | 'warning' | 'danger' | 'neutral' | 'brand'> = {
   matched: 'success', created: 'brand', pending: 'warning', skipped: 'neutral', error: 'danger',
 };
@@ -302,7 +303,7 @@ export function AppPanel({ et, id, inline = false, hideChat, paused }: { et: num
         <Smartphone size={18} />
         <b>{a.inApp}</b>
         <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
-        <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}</span>
+        <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}{s.appVersion ? ` · ${a.appBuild(APP_PLATFORM[s.appPlatform ?? 'web'], s.appVersion)}` : ''}</span>
       </div>}
       {!inline && <StudentSchoolChoices et={et} id={id} />}
       {!inline && <StudentFormAnswers et={et} id={id} />}

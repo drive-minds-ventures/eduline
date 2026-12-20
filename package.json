@@ -7,6 +7,7 @@
   ],
   "scripts": {
     "api:generate": "npm run generate -w @eduline/api",
+    "api:compat": "backend/api/compat/check.sh",
     "api:lint": "npx --yes @redocly/cli@2.14.0 lint backend/api/openapi.yaml --format=summary",
     "typecheck": "npm run typecheck -w @eduline/api && npm exec -w eduline-student -- tsc --noEmit"
   }

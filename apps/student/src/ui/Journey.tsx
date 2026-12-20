@@ -93,6 +93,8 @@ export type TimelineStep = {
   /** For `now`: 0..1 and label like "2/4 хэсэг". */
   progress?: { value: number; label: string };
   action?: { label: string; onPress: () => void };
+  /** Extra rows under the description (the per-school applications of a milestone). */
+  children?: ReactNode;
 };
 
 export function JourneyTimeline({ steps }: { steps: TimelineStep[] }) {
@@ -162,9 +164,11 @@ function TimelineCard({ step: s, last }: { step: TimelineStep; last: boolean }) 
       <Text variant="title" color={muted ? 'textMuted' : 'primary'}>
         {s.title}
       </Text>
-      <Text variant="caption" color="textMuted">
-        {s.description}
-      </Text>
+      {!!s.description && (
+        <Text variant="caption" color="textMuted">
+          {s.description}
+        </Text>
+      )}
       {s.progress && (
         <View style={styles.tlProgress}>
           <View style={{ flex: 1 }}>
@@ -175,6 +179,7 @@ function TimelineCard({ step: s, last }: { step: TimelineStep; last: boolean }) 
           </Text>
         </View>
       )}
+      {s.children}
       {s.action && (
         <Pressable accessibilityRole="button" onPress={s.action.onPress} style={({ pressed }) => [styles.mini, pressed && { opacity: 0.85 }]}>
           <Text variant="buttonSm" color={palette.navy}>

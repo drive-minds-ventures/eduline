@@ -16,3 +16,6 @@ export default function ChooseScreen() {
   if (user.group === 'language') return <LanguageSchoolsScreen user={user} />;
   return <UniversitiesScreen user={user} />;
 }
+
+// A crash here shows "try again" instead of a blank screen (features/appUpdate/ScreenError).
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

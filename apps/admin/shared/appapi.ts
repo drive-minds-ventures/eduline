@@ -65,6 +65,9 @@ export interface AppStudent {
   /** Optional extras the backend may add later. */
   lastSeenAt?: string | null;
   devices?: number;
+  /** The app build they last used (student card's App tab): null for a build from before the app sent it. */
+  appPlatform?: 'ios' | 'android' | 'web' | null;
+  appVersion?: string | null;
 }
 
 /** A post in the editor (GET/POST/PATCH /admin/v1/posts). */
@@ -109,7 +112,7 @@ export interface Page<T> { items: T[]; nextCursor?: string | null }
 
 /** What the dashboard knows about one Bitrix24 student in the app. */
 export interface AppLink {
-  student: Pick<AppStudent, 'id' | 'group' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt'> | null;
+  student: Pick<AppStudent, 'id' | 'group' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt' | 'appPlatform' | 'appVersion'> | null;
   conversation: AppConversation | null;
 }
 

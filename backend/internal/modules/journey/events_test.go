@@ -142,7 +142,7 @@ func (e stageEnv) pushes(t *testing.T, account string) int {
 
 func (e stageEnv) saved(t *testing.T, deal int64) string {
 	var s string
-	err := e.Pool.QueryRow(context.Background(), `select stage_id from app.bitrix_deal_stages where deal_id = $1`, deal).Scan(&s)
+	err := e.Pool.QueryRow(context.Background(), `select stage_id from app.bitrix_stages where entity_type_id = 2 and item_id = $1`, deal).Scan(&s)
 	if err != nil && !strings.Contains(err.Error(), "no rows") {
 		t.Fatal(err)
 	}
@@ -385,7 +385,7 @@ func TestStatusSeedKeepsMovedTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	var savedMoved *time.Time
-	if err := e.Pool.QueryRow(context.Background(), `select moved_at from app.bitrix_deal_stages where deal_id = $1`, deal).Scan(&savedMoved); err != nil {
+	if err := e.Pool.QueryRow(context.Background(), `select moved_at from app.bitrix_stages where entity_type_id = 2 and item_id = $1`, deal).Scan(&savedMoved); err != nil {
 		t.Fatal(err)
 	}
 	if savedMoved == nil || !savedMoved.Equal(moved.Truncate(time.Second)) {
@@ -402,5 +402,67 @@ func TestStatusSeedKeepsMovedTime(t *testing.T) {
 	e.event(t, "ONCRMDEALUPDATE", deal)
 	if n := e.pushes(t, stu); n != 0 {
 		t.Fatalf("seen stage pushed: %d", n)
+	}
+}
+
+// After the contract the student's smart-process items move: a push that says what happened, for the students on
+// the item's contact. "Another school was chosen" and hidden pipelines send nothing.
+func TestSPAStageChangePushes(t *testing.T) {
+	e := openStages(t)
+	item, contact := freshIDs()
+	stu := e.student(t, item+1, contact) // linked to a deal; the item is found by contact
+	created := time.Now().Add(-48 * time.Hour)
+	spaEvent := func(stage string, moved time.Time) {
+		t.Helper()
+		e.f.set(item, contact, stage, created, moved)
+		ev := bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: item, EntityTypeID: 1046, TS: strconv.FormatInt(time.Now().Unix(), 10)}
+		if err := e.j.OnBitrixEvent(context.Background(), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pushes := func() map[string]string {
+		rows, err := e.Pool.Query(context.Background(), `select title, body from app.notifications where account_id = $1 and source = 'bitrix'`, stu)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		out := map[string]string{}
+		for rows.Next() {
+			var title, body string
+			if err := rows.Scan(&title, &body); err != nil {
+				t.Fatal(err)
+			}
+			out[body] = title
+		}
+		return out
+	}
+
+	spaEvent("DT1046_25:UC_EP0QW9", time.Now().Add(-time.Minute))  // first event, moved just now
+	spaEvent("DT1046_25:UC_1NFBPZ", time.Now())                    // accepted
+	spaEvent("DT1046_25:UC_N5RWDO", time.Now().Add(time.Second))   // pay
+	spaEvent("DT1046_25:UC_4RXEOX", time.Now().Add(2*time.Second)) // another school chosen: no push
+	spaEvent("DT1046_37:NEW", time.Now().Add(3*time.Second))       // phone pipeline: not shown
+	got := pushes()
+	want := map[string]string{
+		"Сургуулийн хариу хүлээж байна": journey.SPAMovedTitle,
+		"Сургуульд тэнцлээ":             journey.SPAGoodNewsTitle,
+		"Сургалтын төлбөр төлөх":        journey.SPAYourTurnTitle,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("pushes %v", got)
+	}
+	for body, title := range want {
+		if got[body] != title {
+			t.Errorf("%q: title %q, want %q", body, got[body], title)
+		}
+	}
+
+	// Another contact's student hears nothing.
+	other, otherContact := freshIDs()
+	stranger := e.student(t, other, otherContact)
+	spaEvent("DT1046_25:UC_DGBEVJ", time.Now().Add(4*time.Second))
+	var n int
+	if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.notifications where account_id = $1`, stranger).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("stranger got %d pushes (%v)", n, err)
 	}
 }

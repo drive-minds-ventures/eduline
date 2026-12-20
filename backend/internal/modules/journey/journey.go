@@ -40,7 +40,6 @@ func New(d *deps.Deps, n Notifier, crm bitrix.Reader) *Module {
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/journey", httpx.NotImplemented("Bel")) // 5 steps for the student's group + current step from stage_maps
 	r.Get("/application-status", httpx.H(m.getStatus))
-	r.Get("/applications", httpx.NotImplemented("Bel")) // per-school SPA items (1042/1046/1050 → parentId1056)
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {
