@@ -84,9 +84,10 @@ type contractFee struct {
 	Fields   map[string]any // written with the move
 }
 
+// priceRules are a pipeline's prices, a program's own price before the "any program" one: feeFor takes the first that fits.
 func (m *Module) priceRules(ctx context.Context, category int) ([]priceRule, error) {
 	rows, err := m.d.DB.Query(ctx, `select id, program, school_ids, fee_type, product_id, price::float8, discount::float8
-		from app.contract_prices where category_id = $1 order by id`, category)
+		from app.contract_prices where category_id = $1 order by program = '*', id`, category)
 	if err != nil {
 		return nil, err
 	}
@@ -161,8 +162,11 @@ func feeFor(cat int, deal item, rules []priceRule) contractFee {
 				continue
 			}
 			for _, r := range rules {
-				if used[r.ID] || (r.Program != "*" && r.Program != program) || !slices.Contains(r.SchoolIDs, int32(id)) {
+				if (r.Program != "*" && r.Program != program) || !slices.Contains(r.SchoolIDs, int32(id)) {
 					continue
+				}
+				if used[r.ID] {
+					break // the school is chosen twice: it pays once, not its "any program" price too
 				}
 				used[r.ID] = true
 				row := feeRow{ProductID: r.ProductID, Price: r.Price, Discount: discount, School: school}

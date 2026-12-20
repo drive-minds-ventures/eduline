@@ -88,6 +88,18 @@ func TestContractMadeHere(t *testing.T) {
 			t.Fatalf("contract schools: %q", s)
 		}
 	})
+	t.Run("Korea program price", func(t *testing.T) {
+		// School 153/227 costs 300k for any program; a master's price added later wins, once, though it is chosen twice.
+		e.Exec(t, `insert into app.contract_prices (category_id, program, school_ids, product_id, price, updated_by)
+			values (9, '719', '{153,227,285,343,401}', 977, 100000, 'program-price-test')`)
+		t.Cleanup(func() { e.Exec(t, `delete from app.contract_prices where updated_by = 'program-price-test'`) })
+		deal := e.contractDeal(t, admin, 9, "C9:EXECUTING", map[string]any{
+			"UF_CRM_1785657202": "719", "UF_CRM_1785406192": "153", "UF_CRM_1785639619": "227", "UF_CRM_1795152770637": ""})
+		c := e.checkContract(t, admin, deal, "C9:EXECUTING")
+		if got := fmt.Sprint(c.Values["OPPORTUNITY"]); got != "100000" {
+			t.Fatalf("fee: %s, want 100000", got)
+		}
+	})
 	t.Run("Mongolia", func(t *testing.T) {
 		deal := e.contractDeal(t, admin, 7, "C7:PREPAYMENT_INVOICE", map[string]any{"UF_CRM_1789377157591": "1839"})
 		c := e.checkContract(t, admin, deal, "C7:PREPAYMENT_INVOICE")
