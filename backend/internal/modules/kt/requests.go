@@ -48,7 +48,7 @@ func (m *Module) requestState(ctx context.Context, q querier, studentID string, 
 		select (select count(*)::int from app.kt_deals d where d.student_id = s.account_id and d.status not in ('cancelled', 'ended')),
 		       (select count(*)::int from app.kt_deals d where d.student_id = s.account_id and d.status = 'cancelled' and d.source = 'app'),
 		       s.contract_signed_at is not null, s.apply_from,
-		       (select b.stage_id from app.bitrix_deal_stages b where b.deal_id = s.bitrix_deal_id)
+		       (select b.stage_id from app.bitrix_stages b where b.entity_type_id = 2 and b.item_id = s.bitrix_deal_id)
 		from app.students s where s.account_id = $1`, studentID).Scan(&open, &cancelled, &signed, &applyFrom, &stage)
 	if db.IsNoRows(err) {
 		return out, httpx.ErrForbidden

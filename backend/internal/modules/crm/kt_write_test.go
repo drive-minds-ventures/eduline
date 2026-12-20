@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/crmsync"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/kt"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
@@ -64,7 +65,7 @@ func ktCRM(t *testing.T, write bool, b *ktBitrix) *crm.Module {
 		c.BitrixPortalURL = "https://eduline.bitrix24.com"
 		c.BitrixWriteEnable = write
 	})
-	return crm.New(e.Deps, nil, nil)
+	return crm.New(e.Deps, crmsync.New(e.Deps), nil, nil, nil)
 }
 
 func TestKTWrites(t *testing.T) {

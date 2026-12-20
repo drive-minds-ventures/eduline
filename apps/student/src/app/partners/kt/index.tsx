@@ -156,3 +156,5 @@ const styles = StyleSheet.create({
   mascot: { height: 112, width: 100, marginBottom: -6 },
   note: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
 });
+
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

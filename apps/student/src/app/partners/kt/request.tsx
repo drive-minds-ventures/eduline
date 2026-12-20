@@ -7,6 +7,7 @@ import { goBack } from '@/features/navigation';
 import { errorText, ktKind, planName, planSummary, requestNumber, requestReason, useKtHome } from '@/features/partners/kt';
 import { colors, palette, radius } from '@/theme';
 import { Button, Card, Checkbox, Chip, Icon, OptionCard, Screen, ScreenHeader, Text, TextField } from '@/ui';
+import { metaFor } from '@/lib/known';
 
 /**
  * The request form: plan (preselected, changeable), SIM or eSIM where the plan leaves it open, a note for the
@@ -99,7 +100,7 @@ export default function KtRequestScreen() {
           ))}
         </View>
         {plan ? (
-          <Card variant="soft" tint={ktKind[plan.kind].bg} style={{ gap: 4 }}>
+          <Card variant="soft" tint={metaFor(ktKind, plan.kind, ktKind.sim).bg} style={{ gap: 4 }}>
             <Text variant="bodyStrong" color="primary">
               {planName(plan)}
             </Text>
@@ -165,3 +166,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   consentBox: { backgroundColor: palette.ground, borderRadius: radius.card, padding: 14, gap: 10 },
 });
+
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

@@ -7,6 +7,7 @@ import { Linking, Platform, Share } from 'react-native';
 import { api, ApiError } from '@/lib/api';
 import { useGet } from '@/lib/useGet';
 import { palette } from '@/theme';
+import { metaFor } from '@/lib/known';
 
 /**
  * The student's KT screen (/v1/kt): plans before a request, a four-step tracker while it is open, then their
@@ -171,7 +172,7 @@ export function planName(p: Pick<KtPlan, 'nameMn' | 'nameOriginal'> | KtPlanSnap
 
 /** One line under a plan's name: monthly price · contract length. */
 export function planSummary(p: Pick<KtPlan, 'monthlyKrw' | 'contractMonths' | 'kind'>): string {
-  const parts = [p.monthlyKrw != null ? `Сард ${won(p.monthlyKrw)}` : ktKind[p.kind].label];
+  const parts = [p.monthlyKrw != null ? `Сард ${won(p.monthlyKrw)}` : metaFor(ktKind, p.kind, ktKind.sim).label];
   if (p.contractMonths) parts.push(`${p.contractMonths} сарын гэрээ`);
   return parts.join(' · ');
 }
@@ -208,7 +209,7 @@ export type TrackerStep = { label: string; date: string; done: boolean };
 /** The four steps of a request, with the date each one happened. */
 export function trackerSteps(deal: KtStudentDeal): TrackerStep[] {
   const rank: Record<KtDealStatus, number> = { requested: 0, visit_booked: 1, signed: 2, sim_handed: 3, ended: 3, cancelled: -1 };
-  const at = rank[deal.status];
+  const at = metaFor(rank, deal.status, 0); // a status this build does not know: still a request
   const handed = deal.simHandedOn ?? deal.esimSentOn;
   return [
     { label: 'Хүсэлт илгээсэн', date: dayLabel(localDay(deal.requestedAt)), done: at >= 0 },

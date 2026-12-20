@@ -6,6 +6,7 @@ import { goBack } from '@/features/navigation';
 import { dayLabel, fee, isOpen, ktKind, lines, planName, requestReason, useKtHome, useKtPlan, won } from '@/features/partners/kt';
 import { colors } from '@/theme';
 import { Button, Card, CheckItem, FactTile, Icon, IconButton, IconTile, NumberBadge, Screen, ScreenHeader, Text } from '@/ui';
+import { metaFor } from '@/lib/known';
 
 /** M43 — one KT plan: price, what it includes, documents to bring, how it works, then "Request this plan". */
 export default function KtPlanScreen() {
@@ -28,7 +29,7 @@ export default function KtPlanScreen() {
   }
 
   const p = plan.data;
-  const look = ktKind[p.kind];
+  const look = metaFor(ktKind, p.kind, ktKind.sim);
   const facts = [
     { label: 'Сарын төлбөр', value: p.monthlyKrw != null ? won(p.monthlyKrw) : '—' },
     { label: 'Холболтын төлбөр', value: fee(p.connectionFee, p.connectionFeeCurrency) },
@@ -155,3 +156,5 @@ const styles = StyleSheet.create({
   step: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   note: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
 });
+
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

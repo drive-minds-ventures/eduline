@@ -207,8 +207,8 @@ func TestRequests(t *testing.T) {
 	if r := requestOf(f.call(t, k, "GET", "/v1/kt", nil, 200)); r["reason"] != "stage" || r["consentText"] != "Зөвшөөрч байна." {
 		t.Fatalf("stage rule = %v", r)
 	}
-	f.env.Exec(t, `delete from app.bitrix_deal_stages where deal_id = 777001`)
-	f.env.Exec(t, `insert into app.bitrix_deal_stages (deal_id, stage_id) values (777001, 'C25:VISA')`)
+	f.env.Exec(t, `delete from app.bitrix_stages where entity_type_id = 2 and item_id = 777001`)
+	f.env.Exec(t, `insert into app.bitrix_stages (entity_type_id, item_id, stage_id) values (2, 777001, 'C25:VISA')`)
 	f.env.Exec(t, `update app.students set bitrix_deal_id = 777001 where account_id = $1`, k.id)
 	if r := requestOf(f.call(t, k, "GET", "/v1/kt", nil, 200)); r["canRequest"] != true {
 		t.Fatalf("at the right stage = %v", r)

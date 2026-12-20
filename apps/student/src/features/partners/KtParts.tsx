@@ -29,13 +29,14 @@ import {
   whenLabel,
   won,
 } from './kt';
+import { metaFor } from '@/lib/known';
 
 type Swap = (home: KtStudentHome) => void;
 
 /* ───────────── Plans ───────────── */
 
 export function PlanCard({ plan, onPress }: { plan: KtPlan; onPress: () => void }) {
-  const look = ktKind[plan.kind];
+  const look = metaFor(ktKind, plan.kind, ktKind.sim);
   return (
     <Card onPress={onPress} style={{ gap: 10 }} accessibilityLabel={planName(plan)}>
       <View style={styles.row}>

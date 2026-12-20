@@ -1,7 +1,9 @@
 package crm
 
 // The KT module's writes to Bitrix24 and the flight date it reads (kt.Feed). Writes go through the webhook,
-// because they come from a student's request or a background job, not from a person signed in to Bitrix24.
+// because they come from a student's request or a background job, not from a person signed in to Bitrix24;
+// they pass through our copy of the CRM (m.copy) so it reads the record again. The read that decides a write
+// (KTRequest) asks Bitrix24 itself; the flight date comes from the copy.
 // The KT module calls them only when an admin has turned Bitrix24 writing on in the KT settings.
 //
 // A request is written the way consultants start one by hand, so Bitrix24's own robots make the KT item:
@@ -35,12 +37,12 @@ var ktFields = map[int]struct{ number, carrier, fee, date string }{
 }
 
 // newestOf: the contact's newest item in a smart process, optionally in one pipeline; nil when there is none.
-func (m *Module) newestOf(ctx context.Context, et int, contactID int64, category int, sel ...string) (item, error) {
+func (m *Module) newestOf(ctx context.Context, bx lister, et int, contactID int64, category int, sel ...string) (item, error) {
 	filter := map[string]any{"contactId": contactID}
 	if category > 0 {
 		filter["categoryId"] = category
 	}
-	items, err := m.listItems(ctx, et, filter, append([]string{"id", "categoryId", "stageId"}, sel...),
+	items, err := listItemsFrom(ctx, bx, et, filter, append([]string{"id", "categoryId", "stageId"}, sel...),
 		map[string]string{"id": "DESC"}, 50)
 	if err != nil {
 		return nil, err
@@ -59,7 +61,7 @@ func (m *Module) KTFlight(ctx context.Context, contactID int64) (*time.Time, err
 	if contactID <= 0 {
 		return nil, nil
 	}
-	it, err := m.newestOf(ctx, spD4, contactID, ktTravelCategory, ktFlightField)
+	it, err := m.newestOf(ctx, m.copy, spD4, contactID, ktTravelCategory, ktFlightField)
 	if err != nil || it == nil {
 		return nil, err
 	}
@@ -84,7 +86,7 @@ func (m *Module) KTRequest(ctx context.Context, contactID int64) (string, error)
 	if contactID <= 0 {
 		return "", kt.ErrNotInBitrix
 	}
-	if it, err := m.newestOf(ctx, spD4, contactID, ktTravelCategory, ktSimField); err != nil {
+	if it, err := m.newestOf(ctx, m.d.Bitrix, spD4, contactID, ktTravelCategory, ktSimField); err != nil {
 		return "", err
 	} else if it != nil {
 		if num(it[ktSimField]) == ktSimYes {
@@ -92,7 +94,7 @@ func (m *Module) KTRequest(ctx context.Context, contactID int64) (string, error)
 		}
 		return "d4", m.ktWrite(ctx, "kt.request", spD4, num(it["id"]), map[string]any{ktSimField: ktSimYes})
 	}
-	if it, err := m.newestOf(ctx, spD2MN, contactID, 0, ktWantField); err != nil {
+	if it, err := m.newestOf(ctx, m.d.Bitrix, spD2MN, contactID, 0, ktWantField); err != nil {
 		return "", err
 	} else if it != nil {
 		if v := str(it[ktWantField]); v == "Y" || v == "1" || v == "true" {
@@ -125,7 +127,7 @@ func (m *Module) KTRecord(ctx context.Context, entityType int, itemID int64, r k
 
 // ktWrite changes one item through the webhook and logs it like any other dashboard change.
 func (m *Module) ktWrite(ctx context.Context, action string, et int, id int64, fields map[string]any) error {
-	err := m.d.Bitrix.Call(ctx, "crm.item.update", map[string]any{
+	err := m.copy.Call(ctx, "crm.item.update", map[string]any{
 		"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, nil)
 	changes := make([]Change, 0, len(fields))
 	for _, code := range sortedKeys(fields) {
