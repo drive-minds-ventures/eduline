@@ -84,7 +84,9 @@ func Migrate(url, cmd string) error {
 	}
 	switch cmd {
 	case "up":
-		return goose.Up(sqlDB, ".")
+		// Branches add migrations in parallel, so one can merge with a lower number than one a database already
+		// ran (#123's 00048 after #125's 00049). Apply such a migration instead of refusing to start.
+		return goose.Up(sqlDB, ".", goose.WithAllowMissing())
 	case "down":
 		return goose.Down(sqlDB, ".")
 	case "status":
