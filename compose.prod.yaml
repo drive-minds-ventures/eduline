@@ -39,6 +39,13 @@ services:
       PUBLIC_URL: https://${STAFF_DOMAIN:?set STAFF_DOMAIN in .env}
       # The dashboard calls its own address; the student web app calls API_DOMAIN from another one.
       CORS_ORIGINS: https://${STAFF_DOMAIN},https://${STUDENT_DOMAIN:?set STUDENT_DOMAIN in .env}
+      # Which phone app builds are served (deploy/prod/README.md, "App versions"). Empty = all of them.
+      APP_MIN_VERSION_IOS: ${APP_MIN_VERSION_IOS:-}
+      APP_LATEST_VERSION_IOS: ${APP_LATEST_VERSION_IOS:-}
+      APP_STORE_URL_IOS: ${APP_STORE_URL_IOS:-}
+      APP_MIN_VERSION_ANDROID: ${APP_MIN_VERSION_ANDROID:-}
+      APP_LATEST_VERSION_ANDROID: ${APP_LATEST_VERSION_ANDROID:-}
+      APP_STORE_URL_ANDROID: ${APP_STORE_URL_ANDROID:-}
       DATABASE_URL: postgres://eduline:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (openssl rand -hex 24)}@db:5432/eduline?sslmode=disable
       MIGRATE_ON_START: "true" # one instance: migrations run before it serves
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?set AUTH_JWT_SECRET in .env (openssl rand -hex 32)}

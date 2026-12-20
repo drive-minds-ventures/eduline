@@ -6,7 +6,7 @@ import { palette, screen } from '@/theme';
 import { Button, Card, Chip, Screen, ScreenHeader, Tag, Text } from '@/ui';
 
 import { useFeed, type PostKind } from './api';
-import { AnnouncementBanner, ArticleRow, Cover, formatDate, kindFilters, kindMeta } from './components';
+import { AnnouncementBanner, ArticleRow, Cover, formatDate, kindFilters, postMeta } from './components';
 
 const open = (id: string) => router.push({ pathname: '/news/[id]', params: { id } });
 
@@ -63,7 +63,7 @@ export function NewsFeedScreen({ onBack, inTabs }: { onBack?: () => void; inTabs
             <Card padding={0} onPress={() => open(featured.id)} accessibilityLabel={featured.title} style={{ overflow: 'hidden' }}>
               <Cover post={featured} height={150} />
               <View style={styles.featuredText}>
-                <Tag label={kindMeta[featured.kind].label} tone={kindMeta[featured.kind].tone} />
+                <Tag label={postMeta(featured.kind).label} tone={postMeta(featured.kind).tone} />
                 <Text variant="title" color="primary" style={{ fontSize: 17, lineHeight: 22 }}>
                   {featured.title}
                 </Text>

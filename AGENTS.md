@@ -43,6 +43,45 @@ Rules that follow from it:
   `python3 -I docs/bitrix-architecture/tools/refresh_from_export.py docs/bitrix-exports`, and update the "Built" date
   at the top of the dictionary.
 
+## Old app versions — a new server must keep working with them
+
+The dashboard is served by the API, so the two always deploy together. The phone app does not: a build goes through
+store review, then each student updates when they want, and many don't. The server serves several app builds at
+once, for months. We can roll the server back in minutes, but not an app that is already on a phone. A student who
+hasn't updated must still be able to sign in, see their journey and upload documents.
+
+This applies to the student app's routes: `/v1` without `/v1/auth/staff`. `/admin/v1` is free to change.
+
+| Safe | Breaking |
+|---|---|
+| A new route | Removing or renaming a route, a field or an enum value the app sends |
+| A new response field | Changing a field's type or what it means |
+| A new optional input | Making an input required, or refusing a value that was accepted |
+| A new value in a response enum (the app must show unknown values, see below) | Changing sign-in: the token format, the refresh rules, the error codes the app reads |
+
+- **A breaking change becomes a new field or a new route.** The old one keeps working. To retire it: mark it
+  `deprecated: true` in `openapi.yaml`, wait until no supported build uses it, then remove it.
+- **CI checks this.** `npm run api:compat` (`backend/api/compat/check.sh`, oasdiff) compares `openapi.yaml` with the
+  base branch and with the contract of every supported app build in `backend/api/released/`. It can only see what
+  the contract describes, so give every student route a response schema.
+- **An intended break needs Temuulen's yes** and a line in `backend/api/compat/approved-breaks.txt` saying why.
+- **The app shows values it does not know.** A status, kind or stage the server adds later must not crash an older
+  build: read label tables with `metaFor(table, value, fallback)` (`apps/student/src/lib/known.ts`), never
+  `table[value].label`. A screen that crashes anyway shows "try again" instead of going blank
+  (`features/appUpdate/ScreenError`, exported as `ErrorBoundary` by each tab and the main screens; add it to a new
+  one). New Bitrix24 stages are safe because their names and order come from the server
+  (`/v1/application-status`); keep it that way.
+- **The app says which build it is** on every request (`X-App-Version`, `X-App-Platform`; `platform/appversion`).
+  The server can tell a build that is too old to update (426 `update_required`, a full-screen notice in the app)
+  and one that is not the newest that an update exists. The settings and how to raise a minimum are in
+  `deploy/prod/README.md`, "App versions". A request without a version is never refused.
+- **Database migrations add first and remove in a later release**, so the previous server still starts on the new
+  database and a rollback stays possible.
+- **Deploy the server first, then the app.** Never send a build to the stores that needs a route production doesn't
+  have yet.
+- **When a build goes to the stores**, copy the contract to `backend/api/released/<version>.yaml`
+  (`backend/api/released/README.md`). A build is supported for one month after a newer one is in the stores.
+
 ## Running it
 
 The JS side is an npm workspace: run `npm install` once at the repo root (not inside `apps/student`). Add
@@ -80,6 +119,7 @@ own README covers it. Use the `make` targets in
 ```bash
 (cd backend && make lint && go test ./...)
 npm run api:lint                             # from the repo root
+npm run api:compat                           # student API still works for older app builds
 (cd apps/student && npx tsc --noEmit && npx eslint .)
 (cd apps/admin && npm run typecheck && npm test)
 npm run api:generate && npm run typecheck   # from the repo root

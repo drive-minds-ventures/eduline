@@ -15,6 +15,7 @@ import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { palette } from '@/theme';
 import { Button, Card, Chip, InfoBanner, Screen, ScreenHeader, SectionHeader, Tag, Text, TextField } from '@/ui';
+import { metaFor } from '@/lib/known';
 
 const RELATIONS: GuardianLink['relation'][] = ['mother', 'father', 'other'];
 
@@ -120,7 +121,7 @@ export default function StudentGuardiansScreen() {
             {createdInvite.inviteCode}
           </Text>
           <Text variant="caption" color="textMuted">
-            Энэ кодыг {createdInvite.fullName} ({relationLabel[createdInvite.relation]})-д дамжуулна уу. Код зөвхөн одоо харагдана.
+            Энэ кодыг {createdInvite.fullName} ({metaFor(relationLabel, createdInvite.relation, relationLabel.other)})-д дамжуулна уу. Код зөвхөн одоо харагдана.
           </Text>
           <Button
             label={copied ? 'Хууллаа!' : Platform.OS === 'web' ? 'Код хуулах' : 'Код хуваалцах'}
@@ -155,7 +156,7 @@ export default function StudentGuardiansScreen() {
                     {g.fullName}
                   </Text>
                   <Text variant="caption" color="textMuted">
-                    {relationLabel[g.relation]} · {g.phone}
+                    {metaFor(relationLabel, g.relation, relationLabel.other)} · {g.phone}
                   </Text>
                 </View>
                 <Tag label={g.status === 'active' ? 'Холбогдсон' : 'Уригдсан'} tone={g.status === 'active' ? 'success' : 'warning'} size="sm" />

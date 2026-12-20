@@ -35,6 +35,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/time/rate"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/appversion"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -449,6 +450,19 @@ func (m *Module) issue(ctx context.Context, q rowQuerier, accountID, email strin
 		insert into app.refresh_tokens (account_id, family, token_hash, expires_at, user_agent)
 		values ($1, $2, $3, $4, left($5, 300)) returning id`, accountID, family, hashToken(refresh), refreshExp, ua).Scan(&id); err != nil {
 		return Tokens{}, err
+	}
+	// Which app build this account uses, for "how many students are still on an old build" and the dashboard's
+	// App tab. Written when tokens are issued (sign-in, and every refresh: at most every 15 minutes per phone).
+	if app := appversion.From(ctx); app.Known() {
+		var one int
+		if err := q.QueryRow(ctx, `
+			insert into app.app_installs (account_id, platform, version, update_id)
+			values ($1, $2, $3, nullif($4, ''))
+			on conflict (account_id, platform) do update
+			  set version = excluded.version, update_id = excluded.update_id, seen_at = now()
+			returning 1`, accountID, app.Platform, app.Version, app.Update).Scan(&one); err != nil {
+			return Tokens{}, err
+		}
 	}
 	return Tokens{AccessToken: access, AccessExpiresAt: accessExp, RefreshToken: refresh, RefreshExpiresAt: refreshExp, AccountID: accountID}, nil
 }

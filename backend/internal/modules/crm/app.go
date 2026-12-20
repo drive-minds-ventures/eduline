@@ -74,6 +74,12 @@ type appStudent struct {
 	BitrixLinkedAt   *time.Time `json:"bitrixLinkedAt"`
 	ContractSignedAt *time.Time `json:"contractSignedAt"`
 	CreatedAt        time.Time  `json:"createdAt"`
+	// The app build they last signed in or refreshed with (app.app_installs), e.g. "ios" "1.3.0": a consultant
+	// hearing "it doesn't work on my phone" sees whether the student is on an old build. Nil for a build made
+	// before the app sent its version.
+	AppPlatform *string    `json:"appPlatform"`
+	AppVersion  *string    `json:"appVersion"`
+	LastSeenAt  *time.Time `json:"lastSeenAt"`
 }
 
 // recordContact: the Bitrix24 record, if this persona may open it, and the student (contact) behind it.
@@ -122,11 +128,14 @@ func (m *Module) studentByContact(ctx context.Context, contactID int64) (*appStu
 	err := m.d.DB.QueryRow(ctx, `
 		select s.account_id::text, a.email, a.phone, s.first_name, s.last_name, to_char(s.birth_date, 'YYYY-MM-DD'),
 		       s.group_id, s.package_id::text, s.apply_from, s.degree, s.bitrix_status, s.bitrix_contact_id, s.bitrix_deal_id,
-		       s.bitrix_error, s.bitrix_linked_at, s.contract_signed_at, s.created_at
+		       s.bitrix_error, s.bitrix_linked_at, s.contract_signed_at, s.created_at, i.platform, i.version, i.seen_at
 		from app.students s join app.accounts a on a.id = s.account_id
+		left join lateral (select platform, version, seen_at from app.app_installs
+		                   where account_id = s.account_id order by seen_at desc limit 1) i on true
 		where s.bitrix_contact_id = $1 and a.deleted_at is null`, contactID).Scan(
 		&s.ID, &s.Email, &s.Phone, &s.FirstName, &s.LastName, &s.BirthDate, &s.Group, &s.PackageID, &s.ApplyFrom, &s.Degree,
-		&s.BitrixStatus, &s.BitrixContactID, &s.BitrixDealID, &s.BitrixError, &s.BitrixLinkedAt, &s.ContractSignedAt, &s.CreatedAt)
+		&s.BitrixStatus, &s.BitrixContactID, &s.BitrixDealID, &s.BitrixError, &s.BitrixLinkedAt, &s.ContractSignedAt, &s.CreatedAt,
+		&s.AppPlatform, &s.AppVersion, &s.LastSeenAt)
 	if db.IsNoRows(err) {
 		return nil, nil
 	}

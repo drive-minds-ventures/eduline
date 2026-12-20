@@ -6,6 +6,12 @@ info:
     Student app (/v1) and admin dashboard (/admin/v1) API. Bearer token = access token from POST /v1/auth/login (or /signup, /refresh).
     Errors are always `{"error": {"code": "...", "message": "..."}}`. Routes answering 501 are planned but
     not built yet — run `eduline routes` for the full list. Update this file in the same PR as the handler.
+
+    The phone app says which build it is on every /v1 request: `X-App-Version` (1.3.0), `X-App-Platform`
+    (ios, android, web) and `X-App-Update` (the over-the-air update's id, if any). A build below the platform's
+    minimum gets `426` with `{"error": {"code": "update_required", "minVersion", "storeUrl"}}` on every /v1 route
+    except GET /v1/app/version. Callers that send no version are never refused. Older builds keep calling this
+    API for months: /v1 changes must be additive (AGENTS.md, "Old app versions").
 servers:
   - url: http://localhost:8080
 security:
@@ -20,6 +26,15 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    AppVersionStatus:
+      type: object
+      required: [updateRequired, updateAvailable, minVersion, latestVersion, storeUrl]
+      properties:
+        updateRequired: { type: boolean, description: 'The build is below minVersion: every other /v1 route answers 426 update_required' }
+        updateAvailable: { type: boolean, description: The build is below latestVersion (always true when updateRequired is) }
+        minVersion: { type: [string, 'null'] }
+        latestVersion: { type: [string, 'null'] }
+        storeUrl: { type: [string, 'null'], description: Where to get the newest build for this platform }
     CrmFile:
       type: object
       description: "One file of a record's file field, as the card shows it. A file field's value on the card is a list of these, never Bitrix24's links"
@@ -1948,6 +1963,19 @@ paths:
       tags: [groups]
       responses:
         '200': { description: Groups, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/GroupWithPackages' } } } } }
+  /v1/app/version:
+    get:
+      summary: Is the calling app build still supported, and is there a newer one (public; read on launch)
+      description: >-
+        Answers for the build named in X-App-Version and X-App-Platform. Without them (or for the web app, which
+        is deployed with the server) both flags are false.
+      security: []
+      tags: [app]
+      parameters:
+        - { name: X-App-Version, in: header, required: false, schema: { type: string, example: '1.3.0' } }
+        - { name: X-App-Platform, in: header, required: false, schema: { type: string, enum: [ios, android, web] } }
+      responses:
+        '200': { description: Status, content: { application/json: { schema: { $ref: '#/components/schemas/AppVersionStatus' } } } }
   /v1/me:
     get:
       summary: The caller's profile

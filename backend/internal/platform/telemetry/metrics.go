@@ -17,6 +17,7 @@ type Metrics struct {
 	requests       *prometheus.HistogramVec
 	jobAttempts    *prometheus.CounterVec
 	clientFailures *prometheus.CounterVec
+	appRequests    *prometheus.CounterVec
 }
 
 func New(pool *pgxpool.Pool, fanoutReady func() bool) *Metrics {
@@ -38,8 +39,12 @@ func New(pool *pgxpool.Pool, fanoutReady func() bool) *Metrics {
 			clientFailures.WithLabelValues(operation, platform)
 		}
 	}
+	appRequests := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "eduline_app_requests_total",
+		Help: "Requests to the app API (/v1) by the app build that made them; none = the caller did not say.",
+	}, []string{"platform", "version"})
 	registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		requests, jobAttempts, clientFailures)
+		requests, jobAttempts, clientFailures, appRequests)
 	registry.MustRegister(
 		gauge("eduline_database_up", "Whether the API can ping Postgres.", func() float64 {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -56,7 +61,7 @@ func New(pool *pgxpool.Pool, fanoutReady func() bool) *Metrics {
 			return boolMetric(fanoutReady())
 		}),
 	)
-	return &Metrics{registry: registry, requests: requests, jobAttempts: jobAttempts, clientFailures: clientFailures}
+	return &Metrics{registry: registry, requests: requests, jobAttempts: jobAttempts, clientFailures: clientFailures, appRequests: appRequests}
 }
 
 func gauge(name, help string, read func() float64) prometheus.GaugeFunc {
@@ -80,6 +85,11 @@ func (m *Metrics) ObserveJob(kind, outcome string) {
 
 func (m *Metrics) ObserveClientFailure(operation, platform string) {
 	m.clientFailures.WithLabelValues(operation, platform).Inc()
+}
+
+// ObserveAppRequest counts a /v1 request by app build. The caller bounds the labels (appversion.Labels).
+func (m *Metrics) ObserveAppRequest(platform, version string) {
+	m.appRequests.WithLabelValues(platform, version).Inc()
 }
 
 func (m *Metrics) Handler() http.Handler {

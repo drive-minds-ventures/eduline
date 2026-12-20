@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { UpdateBanner } from '@/features/appUpdate/UpdateBanner';
 import { relationLabel } from '@/features/guardian/api';
 import { ActionBanner, ChildSummary, NoChildren } from '@/features/guardian/components';
 import { useGuardianTodo } from '@/features/guardian/todo';
@@ -10,6 +11,7 @@ import { ArticleRow } from '@/features/news/components';
 import { useSession } from '@/state/session';
 import { palette } from '@/theme';
 import { Card, Logo, Screen, Tag, Text } from '@/ui';
+import { metaFor } from '@/lib/known';
 
 /**
  * Parent home (Module 2, no artboard yet): a greeting, each linked child with where their application is
@@ -37,11 +39,12 @@ export default function GuardianHomeScreen() {
 
   if (!guardian) return null;
   const children = guardian.children;
-  const relation = children[0] ? relationLabel[children[0].relation] : undefined;
+  const relation = children[0] ? metaFor(relationLabel, children[0].relation, relationLabel.other) : undefined;
 
   return (
     <Screen inTabs onRefresh={refresh} refreshing={refreshing}>
       <Logo />
+      <UpdateBanner />
 
       <View style={styles.hero}>
         <Tag label={relation ? `${relation} · Эцэг эхийн хэсэг` : 'Эцэг эхийн хэсэг'} tone="onPrimary" />
@@ -108,3 +111,6 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: palette.navy, borderRadius: 24, padding: 20, gap: 8 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });
+
+// A crash here shows "try again" instead of a blank screen (features/appUpdate/ScreenError).
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

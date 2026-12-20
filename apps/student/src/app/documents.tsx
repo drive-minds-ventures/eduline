@@ -41,3 +41,6 @@ export default function DocumentBoxScreen() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingTop: 8 },
 });
+
+// A crash here shows "try again" instead of a blank screen (features/appUpdate/ScreenError).
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

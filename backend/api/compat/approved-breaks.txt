@@ -1,0 +1,6 @@
+# Breaking changes to the student API that were made on purpose (see "Old app versions" in AGENTS.md).
+# Only with the approver's yes (Temuulen). Say why and when above each line, and take the line out once no
+# supported app build is affected any more.
+#
+# One line per finding, copied from the check's output without the "error at <file>, in API " start:
+#   GET /v1/example removed the required property `name` from the response with the `200` status

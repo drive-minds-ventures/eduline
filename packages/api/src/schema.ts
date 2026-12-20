@@ -659,6 +659,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/app/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Is the calling app build still supported, and is there a newer one (public; read on launch)
+         * @description Answers for the build named in X-App-Version and X-App-Platform. Without them (or for the web app, which is deployed with the server) both flags are false.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    "X-App-Version"?: string;
+                    "X-App-Platform"?: "ios" | "android" | "web";
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Status */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppVersionStatus"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -13364,6 +13406,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AppVersionStatus: {
+            /** @description The build is below minVersion: every other /v1 route answers 426 update_required */
+            updateRequired: boolean;
+            /** @description The build is below latestVersion (always true when updateRequired is) */
+            updateAvailable: boolean;
+            minVersion: string | null;
+            latestVersion: string | null;
+            /** @description Where to get the newest build for this platform */
+            storeUrl: string | null;
+        };
         /** @description One file of a record's file field, as the card shows it. A file field's value on the card is a list of these, never Bitrix24's links */
         CrmFile: {
             /** @description app:<uuid> (uploaded here) or bx:<id> (Bitrix24's; its name shows once opened) */
