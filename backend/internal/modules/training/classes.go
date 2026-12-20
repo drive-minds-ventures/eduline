@@ -390,13 +390,56 @@ func (m *Module) adminPatchClass(w http.ResponseWriter, r *http.Request) error {
 	if cur.Status != before.Status && (cur.Status == "cancelled" || cur.Status == "completed") {
 		tag, err := tx.Exec(r.Context(), `
 			update app.enrollments
-			set status = case when status = 'pending' then 'cancelled' else 'withdrawn' end, updated_at = now()
+			set status = case when status = 'pending' then 'cancelled' else 'withdrawn' end,
+			    contract_signed_at = case when status = 'pending' then null else contract_signed_at end,
+			    updated_at = now()
 			where class_id = $1 and (status = 'pending' or ($2 and status in ('active', 'paused')))`,
 			classID, cur.Status == "cancelled")
 		if err != nil {
 			return err
 		}
 		closed = tag.RowsAffected()
+		if closed > 0 {
+			type voidedRow struct {
+				id, studentID string
+			}
+			vRows, err := tx.Query(r.Context(), `
+				update app.student_contracts sc
+				set voided_at = now(), voided_by = $2
+				from app.enrollments e
+				where sc.training_class_id = $1
+				  and sc.student_id = e.student_id
+				  and sc.voided_at is null
+				  and e.class_id = $1
+				  and e.status = 'cancelled'
+				returning sc.id, sc.student_id`, classID, p.AccountID)
+			if err != nil {
+				return err
+			}
+			var voided []voidedRow
+			for vRows.Next() {
+				var vr voidedRow
+				if err := vRows.Scan(&vr.id, &vr.studentID); err != nil {
+					vRows.Close()
+					return err
+				}
+				voided = append(voided, vr)
+			}
+			if err := vRows.Err(); err != nil {
+				vRows.Close()
+				return err
+			}
+			vRows.Close()
+			for _, vr := range voided {
+				if err := audit.Log(r.Context(), tx, p.AccountID, "contract.void", vr.id, map[string]any{
+					"student": vr.studentID,
+					"classId": classID,
+					"reason":  "class_" + cur.Status,
+				}); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	if err := audit.Log(r.Context(), tx, p.AccountID, "training.class.update", "training:class:"+classID, map[string]any{
 		"courseId":          courseID,

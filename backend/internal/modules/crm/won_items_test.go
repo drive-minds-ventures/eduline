@@ -130,3 +130,67 @@ func TestWonItemsLeftToTheRobot(t *testing.T) {
 		}
 	}
 }
+
+// The course pipelines' БАТАЛГААЖСАН: robot 265's school item (C5) and robot 255's course item (C3), made here, with
+// UF_CRM_AUTO_WON_RAN set on the move so the robots skip them. C3's is ours only with its e-mail.
+func TestCourseWonItemsMadeHere(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMWonItems, c.CRMEmails = "test", "test" })}
+	box := &mailBox{}
+	e.Deps.Mail = box
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	won := func(cat int, extra map[string]any) int64 {
+		id := e.wonDealFor(t, admin, cat, "course.won@example.com")
+		extra["UF_CRM_1785660288"] = "1" // the consultant: the test lab fills it only for staff with a Bitrix24 user
+		decode[map[string]any](t, e.do(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", id), admin, map[string]any{"fields": extra}), 200)
+		e.Exec(t, `delete from app.crm_emails where deal_id = $1`, id)
+		decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", id), admin, map[string]any{"stageId": fmt.Sprintf("C%d:WON", cat)}), 200)
+		return id
+	}
+	ran := func(id int64) any {
+		var got struct {
+			Item map[string]any `json:"item"`
+		}
+		if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.get", map[string]any{"entityTypeId": 2, "id": id, "useOriginalUfNames": "Y"}, &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Item["UF_CRM_AUTO_WON_RAN"]
+	}
+
+	d4 := won(5, map[string]any{"UF_CRM_1787655271": "5"})
+	items := e.schoolItems(t, admin, 1042, d4)
+	if len(items) != 1 || items[0].CategoryID != 19 || items[0].StageID != "DT1042_19:NEW" || fmt.Sprint(items[0].Values["UF_CRM_9_1787655637"]) != "5" {
+		t.Fatalf("C5 item: %+v", items)
+	}
+	if got := ran(d4); got != "C5:WON" {
+		t.Fatalf("C5 robot flag: %v", got)
+	}
+
+	course := won(3, map[string]any{"UF_CRM_1781515601": "691", "UF_CRM_1791257294968": "K-101"})
+	items = e.schoolItems(t, admin, 1038, course)
+	if len(items) != 1 || items[0].CategoryID != 15 || items[0].StageID != "DT1038_15:NEW" || !strings.HasSuffix(items[0].Title, "  -  K-101") {
+		t.Fatalf("C3 item: %+v", items)
+	}
+	if got := ran(course); got != "C3:WON" {
+		t.Fatalf("C3 robot flag: %v", got)
+	}
+	e.runJobs(t)
+	if got := box.to("course.won@example.com"); len(got) != 1 || !strings.Contains(got[0].Subject, "СУУДАЛ") {
+		t.Fatalf("robot 255's e-mail, sent here: %+v", got)
+	}
+
+	// 4-B: the robot's branch copies no student or title; here it gets them like every level.
+	b4 := won(3, map[string]any{"UF_CRM_1781515601": "705", "UF_CRM_1791257294968": "K-405"})
+	items = e.schoolItems(t, admin, 1038, b4)
+	if len(items) != 1 || items[0].CategoryID != 51 || items[0].StageID != "DT1038_51:CLIENT" || !strings.HasSuffix(items[0].Title, " - K-405") {
+		t.Fatalf("4-B item: %+v", items)
+	}
+	var got struct {
+		Item map[string]any `json:"item"`
+	}
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.get", map[string]any{"entityTypeId": 1038, "id": items[0].ID}, &got); err != nil {
+		t.Fatal(err)
+	}
+	if c := fmt.Sprint(got.Item["contactId"]); c == "" || c == "0" || c == "<nil>" {
+		t.Fatalf("4-B item has no student: %v", got.Item)
+	}
+}

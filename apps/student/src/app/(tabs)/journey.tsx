@@ -1,16 +1,20 @@
 import { CircleHelp } from 'lucide-react-native';
-import { Image, StyleSheet, View } from 'react-native';
+import { useCallback } from 'react';
+import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { AfterContractJourney, milestoneProgress, useApplications } from '@/features/applications/applications';
 import { getHomeCopy } from '@/features/group';
 import { openSoon } from '@/features/home/navigation';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
+import { useTrainingMe } from '@/features/training/api';
+import { deriveTrainingJourney } from '@/features/training/journey';
 import { useUniversityDataVersion } from '@/data/universityData';
+import { useReloadOnFocus } from '@/lib/useGet';
 import { useSession } from '@/state/session';
 import { useStep3Progress } from '@/state/step3';
 import { mascots, palette, radius } from '@/theme';
-import { IconButton, JourneyTimeline, ProgressRing, Screen, Text } from '@/ui';
+import { Button, Card, IconButton, JourneyTimeline, ProgressRing, Screen, Text } from '@/ui';
 
 /**
  * M24 — Үйл явц. Five steps per group; the current one is highlighted with a "continue" action. After the contract
@@ -20,22 +24,37 @@ export default function JourneyScreen() {
   const user = useSession((s) => s.user);
   useUniversityDataVersion(); // step 2's summary names the chosen programme
   const formDone = useStep3Progress(user);
-  const { refresh, refreshing } = useApplicationStatusOnFocus(user);
-  const after = useApplications(user);
+  const isAcademy = user?.group === 'academy';
+  const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(isAcademy ? null : user);
+  // After the contract (language / higher only): the school applications' milestones replace the five steps.
+  const after = useApplications(isAcademy ? null : user);
+  const { reload: reloadAfter } = after;
+  const training = useTrainingMe(isAcademy);
+  const { reload: reloadTraining } = training;
+  useReloadOnFocus(reloadTraining);
+  const refresh = useCallback(() => {
+    appRefresh?.();
+    if (isAcademy) reloadTraining();
+    else reloadAfter();
+  }, [appRefresh, isAcademy, reloadTraining, reloadAfter]);
   if (!user) return null;
 
-  const phase2 = after.tracks.length > 0;
-  const ring = phase2 ? milestoneProgress(after.tracks) : { done: Math.min(user.journeyStep - 1, 5), total: 5 };
+  const waitingTraining = isAcademy && !training.data;
+  const academyJourney = isAcademy && training.data ? deriveTrainingJourney(training.data, user) : null;
+  const phase2 = !isAcademy && after.tracks.length > 0;
+  const ring = phase2
+    ? milestoneProgress(after.tracks)
+    : { done: academyJourney ? academyJourney.doneCount : Math.min(user.journeyStep - 1, 5), total: 5 };
   const cheer = phase2
     ? { title: 'Гэрээ байгуулсан!', body: 'Одоо сургууль, виз, Солонгос руу явах хүртэл хамтдаа.' }
-    : journeyEncouragement(user);
-  const onRefresh = () => {
-    refresh?.();
-    after.reload();
-  };
+    : academyJourney
+      ? academyJourney.encouragement
+      : journeyEncouragement(user);
+  const steps = academyJourney ? academyJourney.steps : timelineSteps(user, formDone);
+  const refreshing = (isAcademy ? training.refreshing : appRefreshing) || after.refreshing;
 
   return (
-    <Screen inTabs gap={16} onRefresh={refresh ? onRefresh : undefined} refreshing={refreshing || after.refreshing}>
+    <Screen inTabs gap={16} onRefresh={refresh} refreshing={refreshing}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text variant="h1">Үйл явц</Text>
@@ -46,26 +65,44 @@ export default function JourneyScreen() {
         <IconButton icon={CircleHelp} accessibilityLabel="Тусламж" onPress={() => openSoon('Түгээмэл асуулт')} />
       </View>
 
-      <View style={styles.hero}>
-        <ProgressRing value={ring.done} total={ring.total} caption={phase2 ? 'шат' : undefined} />
-        <View style={{ flex: 1, gap: 4, maxWidth: 150, zIndex: 1 }}>
-          <Text variant="h3" color={palette.white}>
-            {cheer.title}
-          </Text>
-          <Text variant="caption" color="onPrimaryMuted">
-            {cheer.body}
-          </Text>
-        </View>
-        <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" />
-      </View>
+      {waitingTraining ? (
+        training.error ? (
+          <Card style={{ gap: 10 }}>
+            <Text variant="body" color={palette.redDeep}>
+              {training.error}
+            </Text>
+            <Button label="Дахин ачаалах" variant="outline" size="sm" onPress={training.reload} />
+          </Card>
+        ) : (
+          <View style={styles.center}>
+            <ActivityIndicator color={palette.navy} />
+          </View>
+        )
+      ) : (
+        <>
+          <View style={styles.hero}>
+            <ProgressRing value={ring.done} total={ring.total} caption={phase2 ? 'шат' : undefined} />
+            <View style={{ flex: 1, gap: 4, maxWidth: 150, zIndex: 1 }}>
+              <Text variant="h3" color={palette.white}>
+                {cheer.title}
+              </Text>
+              <Text variant="caption" color="onPrimaryMuted">
+                {cheer.body}
+              </Text>
+            </View>
+            <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" />
+          </View>
 
-      {phase2 ? <AfterContractJourney tracks={after.tracks} /> : <JourneyTimeline steps={timelineSteps(user, formDone)} />}
+          {phase2 ? <AfterContractJourney tracks={after.tracks} /> : <JourneyTimeline steps={steps} />}
+        </>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  center: { paddingVertical: 48, alignItems: 'center' },
   hero: {
     backgroundColor: palette.navy,
     borderRadius: radius.hero - 2,

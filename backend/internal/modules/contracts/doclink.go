@@ -119,11 +119,11 @@ func (m *Module) serveDocument(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	if c.Kind == "signed" {
-		done, err := m.live(ctx, c.Student)
+		done, err := m.liveByHash(ctx, c.Student, c.Hash)
 		if err != nil {
 			return err
 		}
-		if done == nil || done.Hash != c.Hash || done.SignedKey == "" {
+		if done == nil || done.SignedKey == "" {
 			return httpx.ErrNotFound
 		}
 		url, err := m.d.Storage.PresignGet(ctx, done.SignedKey, 5*time.Minute)
@@ -133,9 +133,9 @@ func (m *Module) serveDocument(w http.ResponseWriter, r *http.Request) error {
 		http.Redirect(w, r, url, http.StatusFound)
 		return nil
 	}
-	if done, err := m.live(ctx, c.Student); err != nil {
+	if done, err := m.liveByHash(ctx, c.Student, c.Hash); err != nil {
 		return err
-	} else if done != nil && done.Hash == c.Hash && done.PDFKey != "" {
+	} else if done != nil && done.PDFKey != "" {
 		url, err := m.d.Storage.PresignGet(ctx, done.PDFKey, 5*time.Minute)
 		if err != nil {
 			return err
@@ -147,7 +147,7 @@ func (m *Module) serveDocument(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return httpx.ErrNotFound
 	}
-	_, doc, err := m.offer(ctx, s, false)
+	_, doc, err := m.offer(ctx, s, nil, false, false)
 	if err != nil {
 		return httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 	}

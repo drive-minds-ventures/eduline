@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { api } from '@/lib/api';
 
 /** A child whose contract waits for the parent's co-signature. */
-export type PendingSignature = { studentId: string; name: string };
+export type PendingSignature = { studentId: string; name: string; classId?: string };
 
 type State = {
   pending: PendingSignature[];
@@ -29,8 +29,13 @@ export const useGuardianTodo = create<State>((set) => ({
       );
       set({
         pending: children
-          .filter((_, i) => states[i]?.status === 'ready' && states[i]?.guardianRequired)
-          .map((c) => ({ studentId: c.studentId, name: nameOf(c) })),
+          .map((c, i) => ({ c, state: states[i] }))
+          .filter((x) => x.state?.status === 'ready' && x.state?.guardianRequired)
+          .map((x) => ({
+            studentId: x.c.studentId,
+            name: nameOf(x.c),
+            classId: x.state?.classId ?? undefined,
+          })),
       });
     } catch (e) {
       console.warn('[guardian] todo failed', e);

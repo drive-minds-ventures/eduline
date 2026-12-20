@@ -14,7 +14,7 @@ import (
 // The fee comes from app.contract_prices (migration 00042), which portal admins keep.
 
 // contractStages: the deal stage at which the contract is made (4.1 ГЭРЭЭ).
-var contractStages = map[int]string{7: "C7:PREPAYMENT_INVOICE", 9: "C9:EXECUTING"}
+var contractStages = map[int]string{5: "C5:PREPARATION", 7: "C7:PREPAYMENT_INVOICE", 9: "C9:EXECUTING"}
 
 // Deal fields the contract step reads and writes.
 const (
@@ -23,6 +23,8 @@ const (
 	fFeeTypeKR    = "UF_CRM_1795152318460" // Бүртгэлийн хураамжийн төрөл KR (C9)
 	fDiscount     = "UF_CRM_1795152770637" // Хөнгөлөлт % (Урамшуулал)
 	fContractText = "UF_CRM_1795359989"    // Гэрээний сургуулиуд
+	fFeeTypeD4    = "UF_CRM_1787840057199" // Бүртгэлийн хураамжийн төрөл (C5, ХЭЛНИЙ БЭЛТГЭЛ)
+	fFeeAddedD4   = "UF_CRM_1795349329275" // Хураамж нэмэгдсэн (C5): robot 263 at 4.2 sends the deal back without it
 )
 
 // The KR fee type robot 413 sets from the amount and the discount.
@@ -108,26 +110,40 @@ func (m *Module) planContractFee(ctx context.Context, p *Portal, deal item) (con
 		return contractFee{}, err
 	}
 	fee := feeFor(cat, deal, rules)
-	fee.Fields[fContractText] = m.contractSchools(ctx, p, deal)
+	if cat != 5 { // the language course's contract names no school
+		fee.Fields[fContractText] = m.contractSchools(ctx, p, deal)
+	}
 	return fee, nil
 }
 
-// feeFor is robots 349 and 413's fee, from the price table.
-//   - C7: one row for the deal's fee type.
+// feeTypeField is the deal field whose option picks a fee-type price row.
+var feeTypeField = map[int]string{5: fFeeTypeD4, 7: fFeeTypeMN}
+
+// feeFor is robots 261, 349 and 413's fee, from the price table.
+//   - C5, C7: one row for the deal's fee type. C5's paid row takes the deal's discount %, and the deal gets robot
+//     261's "fee added" flag.
 //   - C9: one row per chosen school (slot order) that has a price for the deal's program. The first paid school costs
 //     its price, every later paid school half. The deal's discount % applies to every row. The KR fee type follows
 //     from the result.
 func feeFor(cat int, deal item, rules []priceRule) contractFee {
 	fee := contractFee{Fields: map[string]any{}}
 	switch cat {
-	case 7:
+	case 5, 7:
 		fee.Currency = "MNT"
-		t := jsString(first(deal[fFeeTypeMN]))
+		t := jsString(first(deal[feeTypeField[cat]]))
 		for _, r := range rules {
 			if r.FeeType != nil && strconv.Itoa(int(*r.FeeType)) == t {
-				fee.Rows = append(fee.Rows, feeRow{ProductID: r.ProductID, Price: r.Price, Discount: r.Discount})
+				row := feeRow{ProductID: r.ProductID, Price: r.Price, Discount: r.Discount}
+				// Robot 261 takes the deal's own discount % (Урамшуулал) for the paid fee.
+				if d, _ := strconv.ParseFloat(jsString(deal[fDiscount]), 64); cat == 5 && r.Price > 0 && d > 0 {
+					row.Discount = d
+				}
+				fee.Rows = append(fee.Rows, row)
 				break
 			}
+		}
+		if cat == 5 {
+			fee.Fields[fFeeAddedD4] = 1 // a yes/no field: Bitrix24 takes 1 (Cyberio, 19 Dec)
 		}
 	case 9:
 		fee.Currency = "KRW"
@@ -201,40 +217,45 @@ func (m *Module) contractSchools(ctx context.Context, p *Portal, deal item) stri
 	return strings.Join(names, ", ")
 }
 
-// putContractFee replaces the deal's product rows with the fee's (robots: "Хуучин бүтээгдэхүүний мөрийг устгах",
-// then one "Add product row" each). Bitrix24 works out the deal's amount from them. A row's price is what the student
-// pays, after the discount, with the list price as priceNetto and the discount as both a rate and a sum, as the
-// robots' rows have them (e.g. 385000 / 770000 / 50% / 385000). Bitrix24 refuses a 100% discount without the sum.
-func (m *Module) putContractFee(ctx context.Context, token string, dealID int64, fee contractFee) error {
-	rows := make([]map[string]any, len(fee.Rows))
-	for i, r := range fee.Rows {
+// FieldProductRows carries a deal's product rows in a change saved here first: crmsync sends them with
+// crm.item.productrow.set, before the change after it.
+const FieldProductRows = "productRows"
+
+// productRows are the fee's rows as Bitrix24 takes them. A row's price is what the student pays, after the discount,
+// with the list price as priceNetto and the discount as both a rate and a sum, as the robots' rows have them (e.g.
+// 385000 / 770000 / 50% / 385000). Bitrix24 refuses a 100% discount without the sum.
+func (f contractFee) productRows() []map[string]any {
+	rows := make([]map[string]any, len(f.Rows))
+	for i, r := range f.Rows {
 		pays := r.amount()
 		rows[i] = map[string]any{"productId": r.ProductID, "price": pays, "priceExclusive": pays, "priceNetto": r.Price,
 			"quantity": 1, "discountTypeId": 2, "discountRate": r.Discount, "discountSum": math.Round((r.Price-pays)*100) / 100}
 	}
-	return m.copy.CallAs(ctx, token, "crm.item.productrow.set", map[string]any{"ownerType": "D", "ownerId": dealID, "productRows": rows}, nil)
+	return rows
 }
 
-// makeContract does the contract step before the move to 4.1 goes to Bitrix24: the contract PDF and the fee's
-// product rows now, and the fields that go with the move (fee type, school names, "made by app", the PDF's link)
-// added to fields.
-func (m *Module) makeContract(ctx context.Context, p *Portal, deal item, token string, fields map[string]any) error {
+// putContractFee replaces the deal's product rows with the fee's (robots: "Хуучин бүтээгдэхүүний мөрийг устгах",
+// then one "Add product row" each). Bitrix24 works out the deal's amount from them.
+func (m *Module) putContractFee(ctx context.Context, token string, dealID int64, fee contractFee) error {
+	return m.copy.CallAs(ctx, token, "crm.item.productrow.set", map[string]any{"ownerType": "D", "ownerId": dealID, "productRows": fee.productRows()}, nil)
+}
+
+// prepareContract does our part of the contract step, before the move to 4.1 is saved: the fee and the contract PDF,
+// with the fields that go with the move (fee type, school names, "made by app", the PDF's link) added to fields.
+// Nothing of it waits on Bitrix24.
+func (m *Module) prepareContract(ctx context.Context, p *Portal, deal item, fields map[string]any) (contractFee, error) {
 	fee, err := m.planContractFee(ctx, p, deal)
 	if err != nil {
-		return err
+		return fee, err
 	}
 	link, err := m.makeContractPDF(ctx, p, merged(deal, fee.Fields), fee, actualFrom(ctx).Email)
 	if err != nil {
-		return err
-	}
-	if err := m.putContractFee(ctx, token, num(deal["id"]), fee); err != nil {
-		return err
+		return fee, err
 	}
 	fields["currencyId"] = fee.Currency
 	for k, v := range fee.Fields {
 		fields[k] = v
 	}
 	fields[fContractByApp], fields[fContractURL] = "Y", link
-	m.Bump(2)
-	return nil
+	return fee, nil
 }

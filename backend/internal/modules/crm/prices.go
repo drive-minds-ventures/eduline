@@ -53,12 +53,14 @@ type PriceTable struct {
 
 func priceCategory(s string) (int, error) {
 	switch s {
+	case "5":
+		return 5, nil
 	case "7":
 		return 7, nil
 	case "9", "":
 		return 9, nil
 	}
-	return 0, httpx.BadRequest("categoryId must be 7 or 9")
+	return 0, httpx.BadRequest("categoryId must be 5, 7 or 9")
 }
 
 // fieldOptions: a list field's options, from the portal or, for a field pointing at a Bitrix24 list, that list.
@@ -99,12 +101,12 @@ func (m *Module) prices(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	p := m.portalNow(ctx, false).Portal
 	out := PriceTable{CategoryID: cat, Currency: "KRW", Rows: []PriceRow{}, Programs: m.fieldOptions(ctx, p, fProgram)}
-	if cat == 7 {
-		out.Currency = "MNT"
-	} else {
+	if cat == 9 {
 		out.Schools = m.fieldOptions(ctx, p, wonSlots[0].school)
+	} else {
+		out.Currency = "MNT"
 	}
-	feeTypes := m.fieldOptions(ctx, p, fFeeTypeMN)
+	feeTypes := m.fieldOptions(ctx, p, feeTypeField[cat])
 	rows, err := m.d.DB.Query(ctx, `select id, program, school_ids, fee_type, product_id, price::float8, discount::float8,
 		updated_by, updated_at from app.contract_prices where category_id = $1 order by id`, cat)
 	if err != nil {

@@ -1895,7 +1895,9 @@ export interface paths {
         /** A child's contract and both signatures (guardian, read-only) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path: {
                     studentID: string;
@@ -1949,7 +1951,9 @@ export interface paths {
         /** Co-sign the copy the child signed, with a typed full name and a drawn signature (guardian) */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path: {
                     studentID: string;
@@ -3519,7 +3523,9 @@ export interface paths {
         /** The student's contract (journey step 5) and whether it is signed */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -3564,7 +3570,9 @@ export interface paths {
         /** Sign the contract with a typed full name and a drawn signature */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -5636,6 +5644,157 @@ export interface paths {
                     content?: never;
                 };
                 /** @description storage_unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/file/{field}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                    field: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /**
+                         * Format: binary
+                         * @description At most 25 MB
+                         */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            file: components["schemas"]["CrmFile"];
+                            via: string;
+                        };
+                    };
+                };
+                /** @description bad_fields (not a file field this person may change) */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description file_too_large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description unsupported_file (a web page or SVG) */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description storage_unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/file/{field}/{fileID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open one of a file field's files: app:<uuid> for one uploaded here, bx:<id> for one Bitrix24 has (read through the API, so its link never reaches the browser). Every opening is logged */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                    field: string;
+                    fileID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such file on this field */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description storage_unavailable or Bitrix24 unavailable */
                 503: {
                     headers: {
                         [name: string]: unknown;
@@ -8744,7 +8903,9 @@ export interface paths {
         /** The student's signed contract with the signature (any staff) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -8791,7 +8952,9 @@ export interface paths {
         /** Cancel the signature so the student signs again (editor) */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    classId?: string;
+                };
                 header?: never;
                 path: {
                     id: string;
@@ -13201,6 +13364,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One file of a record's file field, as the card shows it. A file field's value on the card is a list of these, never Bitrix24's links */
+        CrmFile: {
+            /** @description app:<uuid> (uploaded here) or bx:<id> (Bitrix24's; its name shows once opened) */
+            id: string;
+            name: string;
+            size?: number;
+            /** Format: date-time */
+            uploadedAt?: string;
+            /** @description Kept here; Bitrix24 doesn't have it yet */
+            pending?: boolean;
+        };
         Meeting: {
             /** Format: uuid */
             id: string;
@@ -13536,6 +13710,11 @@ export interface components {
              * @enum {string}
              */
             status: "not_ready" | "ready" | "pending_guardian" | "signed";
+            /**
+             * Format: uuid
+             * @description Training class ID when this contract is for a Module 9 training enrollment
+             */
+            classId?: string | null;
             /** @description Under 18 (for a signed contract: when the student signed): a guardian co-signs in their own app view, after the student */
             guardianRequired: boolean;
             /** @description A guardian's co-signature on the signed copy */
@@ -13561,6 +13740,11 @@ export interface components {
         GuardianContractState: {
             /** @enum {string} */
             status: "waiting_child" | "ready" | "signed";
+            /**
+             * Format: uuid
+             * @description Training class ID when this contract is for a Module 9 training enrollment
+             */
+            classId?: string | null;
             /** @description the child is under 18 */
             guardianRequired: boolean;
             /** @description The copy the child signed (null until then) */
@@ -13580,6 +13764,11 @@ export interface components {
             signerName: string;
             /** @enum {boolean} */
             agreed: true;
+            /**
+             * Format: uuid
+             * @description Optional training class ID when signing a Module 9 training contract
+             */
+            classId?: string;
             signature: {
                 /** @description SVG path data, absolute M and L commands only (max 60 000 chars) */
                 path: string;
@@ -13588,6 +13777,11 @@ export interface components {
             };
         };
         SignedContract: components["schemas"]["Contract"] & {
+            /**
+             * Format: uuid
+             * @description Training class ID when this contract is for a Module 9 training enrollment
+             */
+            classId?: string | null;
             signerName: string;
             /** Format: date-time */
             signedAt: string;
@@ -14670,6 +14864,10 @@ export interface components {
             /** Format: uuid */
             classId: string;
             className: string;
+            /** @enum {string} */
+            classStatus: "open" | "full" | "in_progress" | "completed" | "cancelled";
+            /** Format: date */
+            startsOn: string | null;
             /** Format: uuid */
             courseId: string;
             courseTitle: string;
@@ -14681,6 +14879,12 @@ export interface components {
             scheduleType: components["schemas"]["ScheduleTypeRef"] | null;
             /** @enum {string} */
             enrollmentStatus: "pending" | "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled";
+            /** Format: date-time */
+            paidAt: string | null;
+            /** Format: date-time */
+            contractSignedAt: string | null;
+            /** @enum {string} */
+            contractStatus: "unsigned" | "pending_guardian" | "signed";
             /** @enum {string|null} */
             examResult: "passed" | "failed" | null;
             note: string;
@@ -14752,6 +14956,8 @@ export interface components {
             paidAt: string | null;
             /** Format: date-time */
             contractSignedAt: string | null;
+            /** @enum {string} */
+            contractStatus: "unsigned" | "pending_guardian" | "signed";
             /** Format: date-time */
             enrolledAt: string;
         };

@@ -18,6 +18,12 @@ const ENROLL_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 
   active: 'success', pending: 'warning', paused: 'neutral', completed: 'brand', failed: 'danger', withdrawn: 'neutral', rejected: 'danger', cancelled: 'neutral',
 };
 
+const CONTRACT_TONE: Record<TrainingEnrollment['contractStatus'], 'success' | 'warning' | 'neutral'> = {
+  signed: 'success',
+  pending_guardian: 'warning',
+  unsigned: 'neutral',
+};
+
 export function ClassPeople({ detail, readOnly, closePanelRef }: {
   detail: AdminTrainingClassDetail; readOnly: boolean; closePanelRef: MutableRefObject<(() => boolean) | null>;
 }) {
@@ -171,6 +177,20 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
                   </span>
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                     <Badge tone={ENROLL_TONE[e.status] || 'neutral'}>{a.enrollStatus[e.status] || e.status}</Badge>
+                    {(e.status === 'pending' || e.status === 'active' || e.status === 'paused') && (
+                      <>
+                        <Badge tone={CONTRACT_TONE[e.contractStatus] || 'neutral'}>
+                          {e.contractStatus === 'signed'
+                            ? tr.contractSigned
+                            : e.contractStatus === 'pending_guardian'
+                              ? tr.contractPendingGuardian
+                              : tr.contractUnsigned}
+                        </Badge>
+                        <Badge tone={e.paidAt ? 'success' : 'warning'}>
+                          {e.paidAt ? tr.paid : tr.unpaid}
+                        </Badge>
+                      </>
+                    )}
                     {e.examResult && (
                       <Badge tone={e.examResult === 'passed' ? 'success' : 'danger'}>
                         {e.examResult === 'passed' ? tr.examPassed : tr.examFailed}
@@ -182,8 +202,21 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
                   <span className="row-actions" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                     {e.status === 'pending' && (
                       <>
+                        {!e.paidAt && (
+                          <button type="button" className="btn btn-sm" disabled={busy}
+                            onClick={() => patchEnroll.mutate({ studentId: e.accountId, body: { markPaid: true } })}>
+                            <Check size={13} /> {tr.markPaid}
+                          </button>
+                        )}
                         <button type="button" className="btn btn-primary btn-sm" disabled={busy}
-                          onClick={() => patchEnroll.mutate({ studentId: e.accountId, body: { status: 'active' } })}>
+                          onClick={() => {
+                            const unsigned = e.contractStatus !== 'signed';
+                            const unpaid = !e.paidAt;
+                            if ((unsigned || unpaid) && !window.confirm(tr.activateUnsignedConfirm(e.fullName, unsigned, unpaid))) {
+                              return;
+                            }
+                            patchEnroll.mutate({ studentId: e.accountId, body: { status: 'active' } });
+                          }}>
                           <Check size={13} /> {tr.activate}
                         </button>
                         <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
@@ -194,6 +227,12 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
                     )}
                     {e.status === 'active' && (
                       <>
+                        {!e.paidAt && (
+                          <button type="button" className="btn btn-sm" disabled={busy}
+                            onClick={() => patchEnroll.mutate({ studentId: e.accountId, body: { markPaid: true } })}>
+                            <Check size={13} /> {tr.markPaid}
+                          </button>
+                        )}
                         <button type="button" className="btn btn-primary btn-sm" disabled={busy}
                           onClick={() => { if (window.confirm(tr.passExamConfirm(e.fullName))) patchEnroll.mutate({ studentId: e.accountId, body: { examResult: 'passed' } }); }}>
                           {tr.passExam}
@@ -221,6 +260,10 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
                         <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
                           onClick={() => { setTransferStudent(e); setShowEnroll(false); }}>
                           <ArrowRightLeft size={13} /> {tr.transfer}
+                        </button>
+                        <button type="button" className="btn btn-ghost btn-sm" disabled={busy}
+                          onClick={() => { if (window.confirm(tr.withdrawConfirm(e.fullName))) patchEnroll.mutate({ studentId: e.accountId, body: { status: 'withdrawn' } }); }}>
+                          <X size={13} /> {tr.withdraw}
                         </button>
                       </>
                     )}

@@ -45,6 +45,8 @@ type Bitrix interface {
 	// SavesFirst reports whether a change to this record is saved in our database first (CRM_SAVE_FIRST); Save does it,
 	// Resend sends a refused one again, and Settle sends what waits before an action that reads Bitrix24 itself.
 	SavesFirst(ctx context.Context, et int, id int64, stage bool) bool
+	// Holds reports whether a change to this entity type can be saved in our copy first at all.
+	Holds(ctx context.Context, et int) bool
 	Save(ctx context.Context, changes []Unsent, log func(pgx.Tx) error) (saved bool, err error)
 	Resend(ctx context.Context, changeID int64) error
 	Settle(ctx context.Context, et int, id int64) error
@@ -98,6 +100,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/record/{et}/{id}/stage", httpx.H(m.moveStage))
 		r.With(write).Post("/record/{et}/{id}/note", httpx.H(m.note))
 		r.Get("/record/{et}/{id}/documents", httpx.H(m.documents))
+		r.With(write).Post("/record/{et}/{id}/file/{field}", httpx.H(m.uploadFile))
+		r.Get("/record/{et}/{id}/file/{field}/{fileID}", httpx.H(m.downloadFile))
 		r.Get("/record/{et}/{id}/form", httpx.H(m.studentForm))
 		r.Get("/record/{et}/{id}/school-choices", httpx.H(m.recordSchoolChoices))
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/approve", httpx.H(m.approveSchoolChoice))

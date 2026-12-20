@@ -16,6 +16,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/crmsync"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/server"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
@@ -40,7 +41,7 @@ func (m *moody) arrived() int {
 
 func (m *moody) RoundTrip(r *http.Request) (*http.Response, error) {
 	method := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-	if !strings.Contains(method, ".update") && !strings.Contains(method, ".add") {
+	if !strings.Contains(method, ".update") && !strings.Contains(method, ".add") && !strings.HasSuffix(method, "productrow.set") {
 		return m.portal.RoundTrip(r)
 	}
 	m.mu.Lock()
@@ -68,15 +69,19 @@ type saver struct {
 	id  int64 // a deal in pipeline 7
 }
 
-func openSaver(t *testing.T, mode string) saver {
+func openSaver(t *testing.T, mode string, more ...func(*config.Config)) saver {
 	t.Helper()
 	base := testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) {
 		c.CRMMirror, c.CRMSaveFirst, c.BitrixAppToken = true, mode, "app-token"
+		for _, f := range more {
+			f(c)
+		}
 	})
 	base.Exec(t, `truncate app.crm_records, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.crm_unsent, app.jobs`)
 	base.Exec(t, `delete from app.audit_log where target like 'crm:%'`) // earlier runs on this database
 	bx := &moody{portal: demo.New()}
 	base.Deps.Bitrix = bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, WriteEnabled: true, Transport: bx})
+	base.Deps.Storage = storage.NewMemory() // contracts made here keep their PDF
 	base.App = server.New(base.Deps, base.Verifier)
 	base.Router = base.App.Router
 	x := env{base, crmsync.New(base.Deps)}
@@ -402,11 +407,15 @@ func TestModes(t *testing.T) {
 	if it := f.inBitrix(t); it["comments"] != "waits" || it["stageId"] == "C7:NEW" || f.waiting(t) != 0 {
 		t.Fatalf("the earlier change must go first: %v %v, %d waiting", it["comments"], it["stageId"], f.waiting(t))
 	}
-	// Money always waits for Bitrix24's answer.
+	// Money is saved here first like any other field.
 	f.bx.arrived()
 	f.edit(t, "OPPORTUNITY", "1234")
-	if f.waiting(t) != 0 || f.bx.arrived() != 1 {
-		t.Fatal("the amount was saved here first")
+	if f.waiting(t) != 1 || f.bx.arrived() != 0 {
+		t.Fatal("the amount waited for Bitrix24")
+	}
+	f.work(t)
+	if got := fmt.Sprint(f.inBitrix(t)["opportunity"]); got != "1234" || f.waiting(t) != 0 {
+		t.Fatalf("the amount in Bitrix24: %s, %d waiting", got, f.waiting(t))
 	}
 }
 

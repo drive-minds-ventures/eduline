@@ -7,24 +7,26 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 )
 
 // The contract our app makes at 4.1 (CRM_CONTRACTS): the text of the pipeline's Bitrix24 template, filled in and set
 // as a PDF (contractdoc), kept in storage, with a public link on the deal for the robots' e-mails and eduline-forms.
 
-// contractTemplate: the Bitrix24 template each pipeline's robot generates (349: 61, 413: 53).
-var contractTemplate = map[int]string{7: "61", 9: "53"}
+// contractTemplate: the Bitrix24 template each pipeline's robot generates (261: 55, 349: 61, 413: 53).
+var contractTemplate = map[int]string{5: "55", 7: "61", 9: "53"}
 
 // Deal fields Cyberio adds for this (plan doc, "Bitrix24 handoff"). The robots skip their fee and document steps
 // while the first is set, and their e-mails and eduline-forms link to the second.
@@ -36,26 +38,41 @@ const (
 // contractFilePath is the public path of an app-made contract (contracts module, PublicRoutes).
 const contractFilePath = "/v1/contract/file/"
 
-type tplCache struct {
-	mu   sync.Mutex
-	byID map[string]tplEntry
-}
+// KindContractTemplates copies the contract templates from Bitrix24 into app.contract_templates, once. Payload: {}.
+const KindContractTemplates = "crm.contract.templates"
 
-type tplEntry struct {
-	at    time.Time
-	paras []contractdoc.Para
-}
-
-var templates = &tplCache{byID: map[string]tplEntry{}}
-
-// templateText is the template's paragraphs, read from Bitrix24 at most every 10 minutes.
+// templateText is the template's paragraphs from our database. Only a template we don't have yet is read from
+// Bitrix24, once (the job below does it at start, so a move doesn't have to).
 func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Para, error) {
-	templates.mu.Lock()
-	e, ok := templates.byID[id]
-	templates.mu.Unlock()
-	if ok && time.Since(e.at) < 10*time.Minute {
-		return e.paras, nil
+	var paras []contractdoc.Para
+	err := m.d.DB.QueryRow(ctx, `select paras from app.contract_templates where template_id = $1`, id).Scan(&paras)
+	if err == nil {
+		return paras, nil
 	}
+	if !db.IsNoRows(err) {
+		return nil, err
+	}
+	if paras, err = m.bitrixTemplate(ctx, id); err != nil {
+		return nil, fmt.Errorf("contract template %s isn't in our database yet and Bitrix24 didn't give it: %w", id, err)
+	}
+	if _, err := m.d.DB.Exec(ctx, `insert into app.contract_templates (template_id, paras) values ($1, $2) on conflict do nothing`, id, paras); err != nil {
+		return nil, err
+	}
+	return paras, nil
+}
+
+// loadTemplates is the KindContractTemplates job: every pipeline's template we don't have yet.
+func (m *Module) loadTemplates(ctx context.Context, _ json.RawMessage) error {
+	for _, id := range contractTemplate {
+		if _, err := m.templateText(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bitrixTemplate reads a document-generator template from Bitrix24 and parses it.
+func (m *Module) bitrixTemplate(ctx context.Context, id string) ([]contractdoc.Para, error) {
 	var got struct {
 		Template struct {
 			DownloadMachine string `json:"downloadMachine"`
@@ -68,30 +85,30 @@ func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Par
 	if err != nil {
 		return nil, err
 	}
-	paras, err := contractdoc.Parse(docx)
-	if err != nil {
-		return nil, err
-	}
-	templates.mu.Lock()
-	templates.byID[id] = tplEntry{at: time.Now(), paras: paras}
-	templates.mu.Unlock()
-	return paras, nil
+	return contractdoc.Parse(docx)
 }
 
-var errOffPortal = errors.New("contract template: link off the portal")
+var errOffPortal = errors.New("portal download: link off the portal")
 
 // portalDownload fetches a file from the portal itself. The URL holds the webhook's secret: it never leaves the
 // server, not even in an error.
 func (m *Module) portalDownload(ctx context.Context, link string) ([]byte, error) {
+	b, _, err := m.portalFile(ctx, link)
+	return b, err
+}
+
+// portalFile is portalDownload with the file's name, from the portal's Content-Disposition ("" when it gives none).
+// Files over 25 MB are refused: an e-mail takes 40 MB in all, after Base64.
+func (m *Module) portalFile(ctx context.Context, link string) ([]byte, string, error) {
 	portal, err := url.Parse(m.d.Bitrix.PortalURL())
 	if err != nil || portal.Host == "" {
-		return nil, errOffPortal
+		return nil, "", errOffPortal
 	}
 	u, err := url.Parse(link)
 	if err != nil || u.Host != portal.Host || u.Scheme != portal.Scheme {
-		return nil, errOffPortal
+		return nil, "", errOffPortal
 	}
-	client := &http.Client{Timeout: 20 * time.Second, Transport: m.d.Bitrix.Transport(),
+	client := &http.Client{Timeout: 60 * time.Second, Transport: m.d.Bitrix.Transport(),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 || req.URL.Host != portal.Host {
 				return errOffPortal
@@ -100,21 +117,39 @@ func (m *Module) portalDownload(ctx context.Context, link string) ([]byte, error
 		}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return nil, errOffPortal
+		return nil, "", errOffPortal
 	}
 	res, err := client.Do(req)
 	if err != nil {
 		if errors.Is(err, errOffPortal) {
-			return nil, err
+			return nil, "", err
 		}
-		return nil, errors.New("contract template: network error")
+		return nil, "", errors.New("portal download: network error")
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("contract template: status %d", res.StatusCode)
+		return nil, "", fmt.Errorf("portal download: status %d", res.StatusCode)
 	}
-	return io.ReadAll(io.LimitReader(res.Body, 20<<20))
+	if ct := res.Header.Get("Content-Type"); strings.HasPrefix(ct, "text/html") || strings.HasPrefix(ct, "application/json") {
+		// A sign-in page or a REST error instead of the file.
+		return nil, "", fmt.Errorf("portal download: got %s, not a file", strings.SplitN(ct, ";", 2)[0])
+	}
+	const most = 25 << 20
+	b, err := io.ReadAll(io.LimitReader(res.Body, most+1))
+	if err != nil {
+		return nil, "", errors.New("portal download: network error")
+	}
+	if len(b) > most {
+		return nil, "", errTooBig
+	}
+	var name string
+	if _, p, err := mime.ParseMediaType(res.Header.Get("Content-Disposition")); err == nil {
+		name = p["filename"]
+	}
+	return b, name, nil
 }
+
+var errTooBig = errors.New("portal download: file over 25 MB")
 
 // contractValues fills the templates' placeholders the way Bitrix24's document generator does: the deal's fields
 // ({UfCrm123} = UF_CRM_123, list fields by name), its contact's ({Contact…}) and company's ({Company…}), the total
@@ -138,13 +173,13 @@ func (m *Module) contractValues(ctx context.Context, p *Portal, deal item, fee c
 	}
 	if id := num(deal["contactId"]); id > 0 {
 		var c map[string]any
-		if m.d.Bitrix.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &c) == nil {
+		if m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &c) == nil {
 			addParty(v, "Contact", c)
 		}
 	}
 	if id := num(deal["companyId"]); id > 0 {
 		var c map[string]any
-		if m.d.Bitrix.Call(ctx, "crm.company.get", map[string]any{"id": id}, &c) == nil {
+		if m.copy.Call(ctx, "crm.company.get", map[string]any{"id": id}, &c) == nil {
 			addParty(v, "Company", c)
 		}
 	}

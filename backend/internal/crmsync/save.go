@@ -56,6 +56,10 @@ func (s *Sync) SavesFirst(ctx context.Context, et int, id int64, stage bool) boo
 	return test || mode == "all" || (mode == "fields" && !stage)
 }
 
+// Holds reports whether changes to this entity type can be saved in our copy first, whatever CRM_SAVE_FIRST says: the
+// moves our app does in place of Bitrix24's robots use it.
+func (s *Sync) Holds(ctx context.Context, et int) bool { return s.fresh(ctx)[et] }
+
 // Save keeps changes to one record and shows them in our copy; a job sends them. log writes the audit row in the same
 // transaction. saved is false, and nothing happened, when the record isn't in our copy.
 func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) error) (saved bool, err error) {
@@ -113,7 +117,7 @@ func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) 
 func overlay(ctx context.Context, q execer, et int, ids []int64) error {
 	_, err := q.Exec(ctx, `update app.crm_records r set fields = r.fields || w.fields from (
 			select u.item_id, jsonb_object_agg(e.key, e.value order by u.id) as fields
-			from app.crm_unsent u, jsonb_each(u.fields || case when u.fields ? 'stageId'
+			from app.crm_unsent u, jsonb_each(u.fields - array['productRows', 'newItem'] || case when u.fields ? 'stageId'
 				then jsonb_build_object('movedTime', to_char(u.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) else '{}' end) e
 			where u.entity_type_id = $1 and u.item_id = any($2) and u.status = 'waiting' group by u.item_id) w
 		where r.entity_type_id = $1 and r.id = w.item_id`, et, ids)

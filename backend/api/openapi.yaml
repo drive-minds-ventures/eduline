@@ -20,6 +20,16 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    CrmFile:
+      type: object
+      description: "One file of a record's file field, as the card shows it. A file field's value on the card is a list of these, never Bitrix24's links"
+      required: [id, name]
+      properties:
+        id: { type: string, description: "app:<uuid> (uploaded here) or bx:<id> (Bitrix24's; its name shows once opened)" }
+        name: { type: string }
+        size: { type: integer }
+        uploadedAt: { type: string, format: date-time }
+        pending: { type: boolean, description: Kept here; Bitrix24 doesn't have it yet }
     Meeting:
       type: object
       required: [id, startsAt, endsAt, location, note, consultant]
@@ -288,6 +298,7 @@ components:
       required: [status, guardianRequired, contract, signature, guardianSignature]
       properties:
         status: { type: string, enum: [not_ready, ready, pending_guardian, signed], description: 'not_ready until the deal reaches stage 4.1 ГЭРЭЭ · ready: sign it · pending_guardian: the student (under 18 when they signed) has signed, a guardian has not co-signed yet · signed: done' }
+        classId: { type: [string, 'null'], format: uuid, description: 'Training class ID when this contract is for a Module 9 training enrollment' }
         guardianRequired: { type: boolean, description: 'Under 18 (for a signed contract: when the student signed): a guardian co-signs in their own app view, after the student' }
         guardianSignature: { oneOf: [{ $ref: '#/components/schemas/GuardianSignature' }, { type: 'null' }], description: "A guardian's co-signature on the signed copy" }
         contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }], description: 'The text to sign, or the signed snapshot' }
@@ -311,6 +322,7 @@ components:
       required: [status, guardianRequired, contract, studentSignature, guardianSignature]
       properties:
         status: { type: string, enum: [waiting_child, ready, signed] }
+        classId: { type: [string, 'null'], format: uuid, description: 'Training class ID when this contract is for a Module 9 training enrollment' }
         guardianRequired: { type: boolean, description: the child is under 18 }
         contract: { oneOf: [{ $ref: '#/components/schemas/Contract' }, { type: 'null' }], description: 'The copy the child signed (null until then)' }
         studentSignature:
@@ -329,6 +341,7 @@ components:
         hash: { type: string }
         signerName: { type: string, minLength: 3, maxLength: 120 }
         agreed: { type: boolean, enum: [true] }
+        classId: { type: string, format: uuid, description: 'Optional training class ID when signing a Module 9 training contract' }
         signature:
           type: object
           required: [path, width, height]
@@ -342,6 +355,7 @@ components:
         - type: object
           required: [signerName, signedAt, signatureSvg, status, guardianRequired]
           properties:
+            classId: { type: [string, 'null'], format: uuid, description: 'Training class ID when this contract is for a Module 9 training enrollment' }
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
             signatureSvg: { type: string, description: 'Standalone SVG of the drawn signature' }
@@ -1272,10 +1286,12 @@ components:
         createdAt: { type: string, format: date-time }
     EnrolledClass:
       type: object
-      required: [classId, className, courseId, courseTitle, levelCode, teacherName, schedule, scheduleType, enrollmentStatus, examResult, note, enrolledAt]
+      required: [classId, className, classStatus, startsOn, courseId, courseTitle, levelCode, teacherName, schedule, scheduleType, enrollmentStatus, paidAt, contractSignedAt, contractStatus, examResult, note, enrolledAt]
       properties:
         classId: { type: string, format: uuid }
         className: { type: string }
+        classStatus: { type: string, enum: [open, full, in_progress, completed, cancelled] }
+        startsOn: { type: [string, 'null'], format: date }
         courseId: { type: string, format: uuid }
         courseTitle: { type: string }
         levelCode: { type: [string, 'null'] }
@@ -1286,6 +1302,9 @@ components:
             - $ref: '#/components/schemas/ScheduleTypeRef'
             - type: 'null'
         enrollmentStatus: { type: string, enum: [pending, active, paused, completed, failed, withdrawn, rejected, cancelled] }
+        paidAt: { type: [string, 'null'], format: date-time }
+        contractSignedAt: { type: [string, 'null'], format: date-time }
+        contractStatus: { type: string, enum: [unsigned, pending_guardian, signed] }
         examResult: { type: [string, 'null'], enum: [passed, failed, null] }
         note: { type: string }
         enrolledAt: { type: string, format: date-time }
@@ -1342,7 +1361,7 @@ components:
         attendanceSummary: { $ref: '#/components/schemas/AttendanceSummary' }
     TrainingEnrollmentItem:
       type: object
-      required: [accountId, fullName, bitrixContactId, status, examResult, lastCompletedStepId, paidAt, contractSignedAt, enrolledAt]
+      required: [accountId, fullName, bitrixContactId, status, examResult, lastCompletedStepId, paidAt, contractSignedAt, contractStatus, enrolledAt]
       properties:
         accountId: { type: string, format: uuid }
         fullName: { type: string }
@@ -1352,6 +1371,7 @@ components:
         lastCompletedStepId: { type: [string, 'null'], format: uuid }
         paidAt: { type: [string, 'null'], format: date-time }
         contractSignedAt: { type: [string, 'null'], format: date-time }
+        contractStatus: { type: string, enum: [unsigned, pending_guardian, signed] }
         enrolledAt: { type: string, format: date-time }
     AttendanceDayItem:
       type: object
@@ -2235,6 +2255,7 @@ paths:
       tags: [guardians, contracts]
       parameters:
         - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Contract state, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
         '403': { description: guardian accounts only }
@@ -2245,6 +2266,7 @@ paths:
       tags: [guardians, contracts]
       parameters:
         - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
       responses:
         '200': { description: Co-signed, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
@@ -2669,6 +2691,8 @@ paths:
     get:
       summary: The student's contract (journey step 5) and whether it is signed
       tags: [contracts]
+      parameters:
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Contract state, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
         '502': { description: Bitrix24 unavailable }
@@ -2676,6 +2700,8 @@ paths:
     post:
       summary: Sign the contract with a typed full name and a drawn signature
       tags: [contracts]
+      parameters:
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
       responses:
         '200': { description: Signed, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
@@ -3225,6 +3251,54 @@ paths:
         '403': { description: forbidden }
         '404': { description: no such file for this student }
         '503': { description: storage_unavailable }
+  /admin/v1/crm/record/{et}/{id}/file/{field}:
+    post:
+      summary: "Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: field, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: At most 25 MB }
+      responses:
+        '200':
+          description: The file
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, file, via]
+                properties:
+                  ok: { type: boolean }
+                  file: { $ref: '#/components/schemas/CrmFile' }
+                  via: { type: string }
+        '400': { description: bad_fields (not a file field this person may change) }
+        '403': { description: forbidden }
+        '413': { description: file_too_large }
+        '415': { description: unsupported_file (a web page or SVG) }
+        '503': { description: storage_unavailable }
+  /admin/v1/crm/record/{et}/{id}/file/{field}/{fileID}:
+    get:
+      summary: "Open one of a file field's files: app:<uuid> for one uploaded here, bx:<id> for one Bitrix24 has (read through the API, so its link never reaches the browser). Every opening is logged"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+        - { name: field, in: path, required: true, schema: { type: string } }
+        - { name: fileID, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: The file, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '403': { description: forbidden }
+        '404': { description: no such file on this field }
+        '503': { description: storage_unavailable or Bitrix24 unavailable }
   /admin/v1/crm/app/access:
     get:
       summary: Which app-admin areas the persona may use (managers the app menu; admins schools and groups)
@@ -3956,7 +4030,9 @@ paths:
     get:
       summary: The student's signed contract with the signature (any staff)
       tags: [admin, contracts]
-      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Signed copy, content: { application/json: { schema: { $ref: '#/components/schemas/SignedContract' } } } }
         '404': { description: Not signed }
@@ -3964,7 +4040,9 @@ paths:
     post:
       summary: Cancel the signature so the student signs again (editor)
       tags: [admin, contracts]
-      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
       responses: { '204': { description: Voided }, '404': { description: Not signed } }
   /admin/v1/announcements:
     get:

@@ -45,14 +45,18 @@ const noSecondSchool = "987"
 
 func wonSlotFlag(n int) string { return fmt.Sprintf("UF_CRM_AUTO_SLOT%d_ITEMS", n+1) }
 
-// wonItemsStage: the stage moves that make school items (the D2 pipelines' БАТАЛГААЖСАН).
+// wonItemsStage: the stage moves that make school or course items (БАТАЛГААЖСАН of D2, C3 and C5).
 func wonItemsStage(et int, stageID string) bool {
-	return et == 2 && (stageID == "C7:WON" || stageID == "C9:WON")
+	return et == 2 && (stageID == "C7:WON" || stageID == "C9:WON" || courseWon(stageID))
 }
 
 // makesWonItems: this move is one where we make the school items, not the robot.
 func (m *Module) makesWonItems(ctx context.Context, et int, it item, stageID string) bool {
 	if !wonItemsStage(et, stageID) || str(it["stageId"]) == stageID {
+		return false
+	}
+	// Our "robot ran" flag also stops robot 255's e-mail, so C3's items are ours only when its e-mail is too.
+	if stageID == "C3:WON" && !m.emailsTakenOver(ctx, et, it, stageID, false) {
 		return false
 	}
 	switch m.d.Config.CRMWonItems {
@@ -73,6 +77,9 @@ type wonItem struct {
 
 // planWonItems lists the items robot 355 (C7) or 415 (C9) would make for this deal now, in the robot's order.
 func (m *Module) planWonItems(ctx context.Context, p *Portal, deal item, stageID string, contact map[string]any) []wonItem {
+	if courseWon(stageID) {
+		return courseWonItems(deal, stageID, contact)
+	}
 	get := func(code string) any { return deal[code] }
 	printable := func(code string) string { return m.printable(ctx, p, code, deal[code]) }
 	common := map[string]any{
@@ -135,7 +142,7 @@ func (m *Module) planWonItems(ctx context.Context, p *Portal, deal item, stageID
 func (m *Module) makeWonItems(ctx context.Context, p *Portal, deal item, stageID, token string) (map[string]any, error) {
 	var contact map[string]any
 	if id := num(deal["contactId"]); id > 0 {
-		if err := m.d.Bitrix.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &contact); err != nil {
+		if err := m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &contact); err != nil {
 			return nil, err
 		}
 	}
@@ -150,12 +157,48 @@ func (m *Module) makeWonItems(ctx context.Context, p *Portal, deal item, stageID
 			// the robot making the first one twice.
 			return flags, err
 		}
-		flags[wonSlotFlag(w.slot)] = "Y"
+		if w.slot >= 0 {
+			flags[wonSlotFlag(w.slot)] = "Y"
+		}
 		m.logAction(ctx, "won.item", w.et, num(out.Item["id"]), LogData{Title: str(w.fields["title"]),
 			Changes: []Change{{Code: "DEAL", Label: "Deal", After: num(deal["id"])}}})
 		m.Bump(w.et)
 	}
+	if courseWon(stageID) {
+		flags[fWonRan] = stageID
+	}
 	return flags, nil
+}
+
+// FieldNewItem carries a school item to make in a change saved here first, on the deal's queue: crmsync makes it with
+// crm.item.add before the move after it. Value: {"entityTypeId": et, "fields": {...}}.
+const FieldNewItem = "newItem"
+
+// wonItemChanges are the deal's school items as changes to send before the move (template: the move's change), and
+// the slot flags the move carries.
+func (m *Module) wonItemChanges(ctx context.Context, p *Portal, deal item, stageID string, template Unsent) ([]Unsent, map[string]any, error) {
+	var contact map[string]any
+	if id := num(deal["contactId"]); id > 0 {
+		if err := m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &contact); err != nil {
+			return nil, nil, err
+		}
+	}
+	var out []Unsent
+	flags := map[string]any{}
+	for _, w := range m.planWonItems(ctx, p, deal, stageID, contact) {
+		c := template
+		c.Fields = map[string]any{FieldNewItem: map[string]any{"entityTypeId": w.et, "fields": w.fields}}
+		c.Action = "won.item"
+		c.Log = LogData{Title: str(w.fields["title"]), Changes: []Change{{Code: "NEW_ITEM", Label: "Сургуулийн карт", After: w.fields["title"]}}, Via: template.Via}
+		out = append(out, c)
+		if w.slot >= 0 {
+			flags[wonSlotFlag(w.slot)] = "Y"
+		}
+	}
+	if courseWon(stageID) {
+		flags[fWonRan] = stageID // robots 255 and 265 skip their items and e-mail
+	}
+	return out, flags, nil
 }
 
 // printable is how a Bitrix24 robot writes a field as text ({=Document:X_PRINTABLE}, {=Document:X > printable}): a
@@ -239,6 +282,9 @@ func (m *Module) sendWonFlags(ctx context.Context, token string, et int, id int6
 		if v, ok := fields[wonSlotFlag(n)]; ok {
 			flags[wonSlotFlag(n)] = v
 		}
+	}
+	if v, ok := fields[fWonRan]; ok { // a course item was made
+		flags[fWonRan] = v
 	}
 	if len(flags) == 0 {
 		return

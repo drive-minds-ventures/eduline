@@ -69,3 +69,22 @@ func TestMongoliaFee(t *testing.T) {
 		t.Fatalf("no fee type: %+v", fee)
 	}
 }
+
+// Robot 261 (C5, ХЭЛНИЙ БЭЛТГЭЛ): 330,000₮ less the deal's discount for "Үндсэн", 0 for the two free types, and the
+// "fee added" flag robot 263 checks at 4.2.
+func TestLanguageCourseFee(t *testing.T) {
+	rules := []priceRule{
+		{ID: 1, FeeType: i32(1683), ProductID: 7, Price: 330000},
+		{ID: 2, FeeType: i32(1685), ProductID: 7, Price: 0},
+		{ID: 3, FeeType: i32(1687), ProductID: 7, Price: 0},
+	}
+	for _, c := range []struct {
+		typ, discount string
+		want          float64
+	}{{"1683", "", 330000}, {"1683", "10", 297000}, {"1685", "10", 0}, {"1687", "", 0}} {
+		fee := feeFor(5, item{fFeeTypeD4: c.typ, fDiscount: c.discount}, rules)
+		if len(fee.Rows) != 1 || fee.Rows[0].amount() != c.want || fee.Rows[0].ProductID != 7 || fee.Currency != "MNT" || fee.Fields[fFeeAddedD4] != 1 {
+			t.Fatalf("fee type %s, discount %q: %+v", c.typ, c.discount, fee)
+		}
+	}
+}

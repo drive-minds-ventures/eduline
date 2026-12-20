@@ -1,7 +1,8 @@
+import type { TrainingMe } from '@eduline/api';
 import { router } from 'expo-router';
 import { Building2, Calendar, ChartColumn, ChevronRight, Clock, Newspaper, Smartphone } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { useFeed } from '@/features/news/api';
@@ -9,7 +10,8 @@ import { formatDate, kindMeta } from '@/features/news/components';
 import { koreanCities } from '@/data/mock/languageSchools';
 import type { User } from '@/data/types';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
-import { useTrainingCourses, useTrainingMe } from '@/features/training/api';
+import { useTrainingCourses } from '@/features/training/api';
+import { deriveTrainingJourney } from '@/features/training/journey';
 import { UniversityMiniCard } from '@/features/universities/components';
 import { admission, fmtDate, homePicks } from '@/features/universities/logic';
 import { useReloadOnFocus } from '@/lib/useGet';
@@ -20,11 +22,28 @@ import { openSoon } from './navigation';
 
 /* ───────────── Shared sections ───────────── */
 
-export function JourneyCard({ user }: { user: User }) {
+export function JourneyCard({
+  user,
+  trainingMe,
+  loading = false,
+}: {
+  user: User;
+  trainingMe?: TrainingMe | null;
+  loading?: boolean;
+}) {
+  if (loading && user.group === 'academy' && !trainingMe) {
+    return (
+      <Card style={{ gap: 14 }}>
+        <SectionHeader title="Таны аялал" action="Дэлгэрэнгүй ›" variant="card" onAction={() => router.navigate('/journey')} />
+        <ActivityIndicator color={palette.navy} style={{ paddingVertical: 10 }} />
+      </Card>
+    );
+  }
+  const current = user.group === 'academy' ? deriveTrainingJourney(trainingMe, user).currentStep : user.journeyStep;
   return (
     <Card style={{ gap: 14 }}>
       <SectionHeader title="Таны аялал" action="Дэлгэрэнгүй ›" variant="card" onAction={() => router.navigate('/journey')} />
-      <JourneyStepper labels={journeyLabels(user.group)} current={user.journeyStep} />
+      <JourneyStepper labels={journeyLabels(user.group)} current={current} />
     </Card>
   );
 }
@@ -157,16 +176,13 @@ const accessStateMeta: Record<string, { label: string; tone: TagTone; tint: stri
   locked: { label: 'Түгжээтэй', tone: 'neutral', tint: palette.eggshell },
 };
 
-export function AcademySections({ user: _user }: { user: User }) {
+export function AcademySections({ user: _user, trainingMe: me }: { user: User; trainingMe?: TrainingMe | null }) {
   const { courses, reload: reloadCourses } = useTrainingCourses();
-  const { data: me, reload: reloadMe } = useTrainingMe();
-  const reloadBoth = useCallback(() => {
-    reloadCourses();
-    reloadMe();
-  }, [reloadCourses, reloadMe]);
-  useReloadOnFocus(reloadBoth);
+  useReloadOnFocus(reloadCourses);
 
-  const activeEnrollment = me?.enrollments.find((en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending');
+  const activeEnrollment = me?.enrollments.find(
+    (en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending' || en.enrollmentStatus === 'paused',
+  );
   const graduated = me?.eligibility.source === 'exam_passed' && !me.eligibility.eligibleCourseId;
   const eligibleCode = me?.eligibility.eligibleLevelCode;
   const hasOpenAssessment =
@@ -175,7 +191,9 @@ export function AcademySections({ user: _user }: { user: User }) {
   const bannerKicker = activeEnrollment
     ? activeEnrollment.enrollmentStatus === 'active'
       ? 'Миний сургалт'
-      : 'Бүртгэл хүлээгдэж буй'
+      : activeEnrollment.enrollmentStatus === 'paused'
+        ? 'Түр зогссон'
+        : 'Бүртгэл хүлээгдэж буй'
     : graduated
       ? 'Хөтөлбөр дууссан'
       : eligibleCode

@@ -1,5 +1,5 @@
 {
- "source": "Bitrix24 robot e-mail steps, read from the live portal 19 Dec 2026 (bodies checked by SHA-256 against it)",
+ "source": "Bitrix24 robot e-mail steps, read from the live portal 19 Dec 2026 (bodies checked by SHA-256 against it). deal-261-0 (C5 4.1) added 19 Dec: live body, its generated-document links replaced by UF_CRM_CONTRACT_PDF_URL (our contract). The e-mails with a file attached (1042-371-0/2/3/4 invoice, 1042-531-0 ticket, 1046-675-0 admission letter) added 19 Dec: live bodies, attach = the file fields the robot attaches",
  "emails": [
   {
    "key": "deal-255-0",
@@ -17,6 +17,14 @@
      ]
     ]
    ],
+   "pauses": []
+  },
+  {
+   "key": "deal-261-0",
+   "entityTypeId": 2,
+   "stage": "C5:PREPARATION",
+   "subject": "📩 Эдүлайн | Хэлний бэлтгэлийн элсэлтийн гэрээ баталгаажуулах тухай",
+   "when": [],
    "pauses": []
   },
   {
@@ -144,6 +152,27 @@
    "pauses": []
   },
   {
+   "key": "1042-371-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_SA20MK",
+   "subject": "СУРГАЛТЫН ТӨЛБӨРИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "=",
+       "value": "1719"
+      }
+     ]
+    ]
+   ],
+   "pauses": [],
+   "attach": [
+    "UF_CRM_9_1787827666520"
+   ]
+  },
+  {
    "key": "1042-371-1",
    "entityTypeId": 1042,
    "stage": "DT1042_19:UC_SA20MK",
@@ -160,6 +189,69 @@
     ]
    ],
    "pauses": []
+  },
+  {
+   "key": "1042-371-2",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_SA20MK",
+   "subject": "💳 СУРГАЛТЫН ТӨЛБӨРИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "=",
+       "value": "1723"
+      }
+     ]
+    ]
+   ],
+   "pauses": [],
+   "attach": [
+    "UF_CRM_9_1787827666520"
+   ]
+  },
+  {
+   "key": "1042-371-3",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_SA20MK",
+   "subject": "💳 СУРГАЛТЫН ТӨЛБӨРИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "=",
+       "value": "1725"
+      }
+     ]
+    ]
+   ],
+   "pauses": [],
+   "attach": [
+    "UF_CRM_9_1787827666520"
+   ]
+  },
+  {
+   "key": "1042-371-4",
+   "entityTypeId": 1042,
+   "stage": "DT1042_19:UC_SA20MK",
+   "subject": "СУРГАЛТЫН ТӨЛБӨРИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788073911",
+       "op": "empty",
+       "value": ""
+      }
+     ]
+    ]
+   ],
+   "pauses": [],
+   "attach": [
+    "UF_CRM_9_1787827666520"
+   ]
   },
   {
    "key": "1042-375-0",
@@ -629,6 +721,32 @@
    "pauses": []
   },
   {
+   "key": "1042-531-0",
+   "entityTypeId": 1042,
+   "stage": "DT1042_41:PREPARATION",
+   "subject": "✈️ НИСЛЭГ БАТАЛГААЖЛАА",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_9_1788082672",
+       "op": "!empty",
+       "value": ""
+      },
+      {
+       "field": "UF_CRM_9_1788082864",
+       "op": "!empty",
+       "value": ""
+      }
+     ]
+    ]
+   ],
+   "pauses": [],
+   "attach": [
+    "UF_CRM_9_1788082864"
+   ]
+  },
+  {
    "key": "deal-557-0",
    "entityTypeId": 2,
    "stage": "C7:UC_5TDJ46",
@@ -879,6 +997,17 @@
    "subject": "СУРГУУЛИЙН ЭЛСЭЛТИЙН ШАТ АМЖИЛТТАЙ ДУУСЛАА",
    "when": [],
    "pauses": []
+  },
+  {
+   "key": "1046-675-0",
+   "entityTypeId": 1046,
+   "stage": "DT1046_25:UC_1NFBPZ",
+   "subject": "🎓 СУРГУУЛИЙН ХАРИУ ГАРЛАА",
+   "when": [],
+   "pauses": [],
+   "attach": [
+    "UF_CRM_11_1792220886542"
+   ]
   },
   {
    "key": "1046-675-1",

@@ -2,9 +2,10 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw,
+  Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw, Paperclip, Upload,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
+import { goPath } from '../backend';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, fieldDef, daysSince, shortDate, pipelineShort, useOtherCheck, useMe, type Me } from '../lib';
 import { useUX } from '../uxText';
@@ -561,7 +562,7 @@ function Details({ r }: { r: Rec }) {
   const typeOf = (c: string) => fieldDef(portal, r.entityTypeId, c)?.type;
   // Another university's questions (Soongsil's property contract) stay out unless someone already answered them
   const skips = useSkips(portal)(r);
-  const usable = (c: string) => c in r.values && !r.hidden.includes(c) && c !== 'TITLE' && !isHiddenField(defs[c]) && defs[c]?.type !== 'file'
+  const usable = (c: string) => c in r.values && !r.hidden.includes(c) && c !== 'TITLE' && !isHiddenField(defs[c])
     && !(skips.fields.has(c) && isEmpty(r.values[c], defs[c]?.type));
 
   const layout = useMemo(() => {
@@ -667,6 +668,7 @@ export function EditableField({ r, code, suggested }: { r: Rec; code: string; su
   const [pending, setPending] = useState<{ v: unknown } | null>(null);
   const [reason, setReason] = useState('');
   if (!def) return null;
+  if (def.type === 'file') return <FileField r={r} code={code} />;
   const value = r.values[code];
   const feeField = code === 'OPPORTUNITY' && isSeoulDeal(r);
   if (feeField && r.canEdit && (!me || !canChangeFee(me.persona))) {
@@ -723,6 +725,58 @@ export function EditableField({ r, code, suggested }: { r: Rec; code: string; su
     </span>
   );
 }
+
+/** A file field: its files open through the API (Bitrix24's own links never reach the browser), and staff with edit
+ *  rights upload a new one, kept by our app first and sent on to Bitrix24. A single-file field gets the new file
+ *  instead of the old one; a multiple one gets it added. */
+export function FileField({ r, code }: { r: Rec; code: string }) {
+  const portal = usePortal().data;
+  const def = fieldDef(portal, r.entityTypeId, code);
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const files = (Array.isArray(r.values[code]) ? r.values[code] : []) as FileRef[];
+  const href = (f: FileRef) => goPath(`/api/record/${r.entityTypeId}/${r.id}/file/${code}/${f.id}`);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      await api.post(`/api/record/${r.entityTypeId}/${r.id}/file/${code}`, form);
+      toast(t.fileAdded(file.name));
+      await qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] });
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = '';
+    }
+  };
+  return (
+    <span className="file-field">
+      {files.length === 0 && !r.canEdit && <span className="muted">—</span>}
+      {files.map((f) => (
+        <a key={f.id} className="file-chip" href={href(f)} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>
+          <Paperclip size={13} /> {f.name || t.file}
+          {f.pending && <span className="muted small" title={t.fileWaiting}> · {t.fileWaiting}</span>}
+        </a>
+      ))}
+      {r.canEdit && (
+        <>
+          <input ref={input} type="file" hidden onChange={(e) => pick(e.target.files?.[0])} />
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => input.current?.click()}>
+            <Upload size={13} /> {busy ? t.fileUploading : files.length === 0 ? t.fileUpload : def?.multiple ? t.fileAdd : t.fileReplace}
+          </button>
+        </>
+      )}
+    </span>
+  );
+}
+
+type FileRef = { id: string; name: string; size?: number; uploadedAt?: string; pending?: boolean };
 
 /** University choices on a record: slot n → its school, major and language fields, plus the intake fields shown with them. */
 export function choiceLayout(r: Rec, portal: Portal | undefined) {
@@ -1035,7 +1089,7 @@ function FieldSection({ r, topicId, title, fields, showEmpty, color, force = [],
     onError: (e) => toast((e as Error).message, 'error'),
   });
   const suggestions = useSuggestions(Object.fromEntries(fields.map((c) => [c, fieldDef(portal, r.entityTypeId, c)])));
-  const buttons = (c: string) => { const d = fieldDef(portal, r.entityTypeId, c); return !!d && r.canEdit && editable(d) && (d.type === 'boolean' || (d.type === 'enumeration' && (d.items?.length || 0) <= 7) || (d.type === 'iblock_element' && SHORT_LIST_IBLOCKS.includes(d.iblockId || 0))); };
+  const buttons = (c: string) => { const d = fieldDef(portal, r.entityTypeId, c); return !!d && r.canEdit && (d.type === 'file' || editable(d)) && (d.type === 'file' || d.type === 'boolean' || (d.type === 'enumeration' && (d.items?.length || 0) <= 7) || (d.type === 'iblock_element' && SHORT_LIST_IBLOCKS.includes(d.iblockId || 0))); };
   // One-click fields stay visible even when empty, so they can be answered without opening the form
   const visible = (editing || showEmpty ? fields : fields.filter((c) => filled.includes(c) || buttons(c) || c in suggestions || force.includes(c))).filter((c) => !hide.includes(c));
   const sectionOf = (c: string) => r.card.find((x) => x.fields.includes(c))?.title || '';
@@ -1059,7 +1113,7 @@ function FieldSection({ r, topicId, title, fields, showEmpty, color, force = [],
                 return (
                   <label key={code} className="form-row">
                     <span className="form-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} /></span>
-                    {def && editable(def) ? <FieldInput at={fieldAt(r, code)} id={`e-${code}`} def={def} value={code in draft ? draft[code] : r.values[code]} onChange={(v) => setDraft({ ...draft, [code]: v })} />
+                    {def?.type === 'file' ? <FileField r={r} code={code} /> : def && editable(def) ? <FieldInput at={fieldAt(r, code)} id={`e-${code}`} def={def} value={code in draft ? draft[code] : r.values[code]} onChange={(v) => setDraft({ ...draft, [code]: v })} />
                       : <span className="form-static"><FieldValue def={def} value={r.values[code]} /></span>}
                     {code in suggestions && draft[code] === suggestions[code] && isEmpty(r.values[code], def?.type) && <span className="suggest-tag">{t.suggested}</span>}
                   </label>

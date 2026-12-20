@@ -17,6 +17,7 @@ import {
   ClipboardCheck,
   Clock,
   ExternalLink,
+  FileSignature,
   Lock,
   MapPin,
   RotateCcw,
@@ -531,12 +532,25 @@ export function EnrolledClassCard({
   item,
   cancelling,
   onCancel,
+  onOpenContract,
 }: {
   item: EnrolledClass;
   cancelling?: boolean;
   onCancel?: (classId: string) => void;
+  onOpenContract?: (classId: string) => void;
 }) {
   const badge = enrollmentStatusMeta[item.enrollmentStatus];
+  const isPending = item.enrollmentStatus === 'pending';
+  const isOngoing = item.enrollmentStatus === 'active' || item.enrollmentStatus === 'paused';
+  const canSignContract = (isPending || item.enrollmentStatus === 'active') && item.contractStatus === 'unsigned';
+  const canViewContract = item.contractStatus === 'signed' || item.contractStatus === 'pending_guardian';
+  const showContractPayTags = isPending || (isOngoing && (item.contractStatus !== 'signed' || !item.paidAt));
+  const contractTag =
+    item.contractStatus === 'signed'
+      ? { label: 'Гэрээ зурсан', tone: 'success' as TagTone }
+      : item.contractStatus === 'pending_guardian'
+        ? { label: 'Эцэг эх хүлээгдэж байна', tone: 'warning' as TagTone }
+        : { label: 'Гэрээ зураагүй', tone: 'warning' as TagTone };
   return (
     <Card style={styles.enrollCard}>
       <View style={styles.enrollHead}>
@@ -553,6 +567,12 @@ export function EnrolledClassCard({
       <View style={styles.enrollTags}>
         {item.levelCode && <Tag label={item.levelCode} tone="info" size="sm" />}
         {item.scheduleType && <Tag label={item.scheduleType.label} tone="neutral" size="sm" />}
+        {showContractPayTags && (
+          <>
+            <Tag label={contractTag.label} tone={contractTag.tone} size="sm" />
+            <Tag label={item.paidAt ? 'Төлбөр төлсөн' : 'Төлбөр хүлээгдэж байна'} tone={item.paidAt ? 'success' : 'neutral'} size="sm" />
+          </>
+        )}
         {item.examResult === 'passed' && <Tag label="Шалгалт тэнцсэн" tone="success" size="sm" />}
         {item.examResult === 'failed' && <Tag label="Шалгалт тэнцээгүй" tone="danger" size="sm" />}
       </View>
@@ -561,7 +581,16 @@ export function EnrolledClassCard({
           Багш: {item.teacherName}
         </Text>
       )}
-      {onCancel && item.enrollmentStatus === 'pending' && (
+      {onOpenContract && (canSignContract || canViewContract) && (
+        <Button
+          label={canSignContract ? 'Гэрээ унших ба гарын үсэг зурах' : 'Гэрээ харах'}
+          iconLeft={FileSignature}
+          variant={canSignContract ? 'primary' : 'outline'}
+          size="sm"
+          onPress={() => onOpenContract(item.classId)}
+        />
+      )}
+      {onCancel && isPending && !item.paidAt && (
         <Button
           label="Бүртгэлийн хүсэлт цуцлах"
           variant="outline"

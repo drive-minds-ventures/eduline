@@ -49,12 +49,12 @@ func queryEnrollmentItem(ctx context.Context, q interface {
 	var out TrainingEnrollmentItem
 	err := q.QueryRow(ctx, `
 		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, e.created_at
+		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, e.created_at
 		from app.enrollments e
 		join app.students s on s.account_id = e.student_id
 		where e.class_id = $1 and e.student_id = $2`, classID, studentID).
 		Scan(&out.AccountID, &out.FullName, &out.BitrixContactID, &out.Status,
-			&out.ExamResult, &out.LastCompletedStepID, &out.PaidAt, &out.ContractSignedAt, &out.EnrolledAt)
+			&out.ExamResult, &out.LastCompletedStepID, &out.PaidAt, &out.ContractSignedAt, &out.ContractStatus, &out.EnrolledAt)
 	return out, err
 }
 func validEnrollmentTransition(from, to string) bool {
@@ -92,7 +92,7 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 
 	rows, err := m.d.DB.Query(r.Context(), `
 		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, e.created_at
+		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, e.created_at
 		from app.enrollments e
 		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 		join app.students s on s.account_id = e.student_id
@@ -114,7 +114,7 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 	for rows.Next() {
 		var it TrainingEnrollmentItem
 		if err := rows.Scan(&it.AccountID, &it.FullName, &it.BitrixContactID, &it.Status,
-			&it.ExamResult, &it.LastCompletedStepID, &it.PaidAt, &it.ContractSignedAt, &it.EnrolledAt); err != nil {
+			&it.ExamResult, &it.LastCompletedStepID, &it.PaidAt, &it.ContractSignedAt, &it.ContractStatus, &it.EnrolledAt); err != nil {
 			return err
 		}
 		items = append(items, it)
@@ -195,6 +195,8 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		curStatus         string
 		curStepID         *string
 		curCreatedAt      time.Time
+		curPaidAt         *time.Time
+		curSignedAt       *time.Time
 		courseID          string
 		curriculumVersion int
 		nextCourseID      *string
@@ -219,10 +221,10 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		return err
 	}
 	err = tx.QueryRow(r.Context(), `
-		select status, last_completed_step_id, created_at
+		select status, last_completed_step_id, created_at, paid_at, contract_signed_at
 		from app.enrollments
 		where class_id = $1 and student_id = $2
-		for update`, classID, studentID).Scan(&curStatus, &curStepID, &curCreatedAt)
+		for update`, classID, studentID).Scan(&curStatus, &curStepID, &curCreatedAt, &curPaidAt, &curSignedAt)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -335,6 +337,13 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 		newStatus := curStatus
 		if in.Status != nil {
 			newStatus = *in.Status
+		} else if curStatus == "pending" {
+			willBePaid := curPaidAt != nil || (in.MarkPaid != nil && *in.MarkPaid)
+			willBeContracted := curSignedAt != nil || (in.MarkContracted != nil && *in.MarkContracted)
+			if ((in.MarkPaid != nil && *in.MarkPaid) || (in.MarkContracted != nil && *in.MarkContracted)) &&
+				willBePaid && willBeContracted {
+				newStatus = "active"
+			}
 		}
 		if newStatus != curStatus && !validEnrollmentTransition(curStatus, newStatus) {
 			return httpx.NewError(http.StatusConflict, "invalid_transition", "enrollment cannot transition from "+curStatus+" to "+newStatus)
@@ -360,21 +369,26 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 			}
 		}
 
-		// Activating stamps paid and contract signed unless told not to. Re-sending "active" on an enrollment that is
-		// already active is not an activation, so it only stamps what markPaid/markContracted ask for.
-		activating := newStatus == "active" && curStatus != "active"
-		stampPaid := (in.MarkPaid != nil && *in.MarkPaid) || (activating && in.MarkPaid == nil)
-		stampContract := (in.MarkContracted != nil && *in.MarkContracted) || (activating && in.MarkContracted == nil)
+		// status: "active" is an honest override and never fabricates paid_at or contract_signed_at
+		// unless markPaid / markContracted explicitly request it.
+		stampPaid := in.MarkPaid != nil && *in.MarkPaid
+		stampContract := in.MarkContracted != nil && *in.MarkContracted
+		closingPending := curStatus == "pending" && (newStatus == "rejected" || newStatus == "cancelled")
 
 		if _, err := tx.Exec(r.Context(), `
 			update app.enrollments
 			set status = $3,
 			    paid_at = case when $4 then coalesce(paid_at, now()) else paid_at end,
-			    contract_signed_at = case when $5 then coalesce(contract_signed_at, now()) else contract_signed_at end,
+			    contract_signed_at = case when $7 then null when $5 then coalesce(contract_signed_at, now()) else contract_signed_at end,
 			    note = coalesce($6, note)
 			where class_id = $1 and student_id = $2`,
-			classID, studentID, newStatus, stampPaid, stampContract, noteArg); err != nil {
+			classID, studentID, newStatus, stampPaid, stampContract, noteArg, closingPending); err != nil {
 			return err
+		}
+		if closingPending {
+			if err := voidPendingClassContract(r.Context(), tx, studentID, classID, p.AccountID); err != nil {
+				return err
+			}
 		}
 		if newStatus == "active" {
 			if _, err := syncStudentProgress(r.Context(), tx, studentID, courseID, curStepID, "in_progress", p.AccountID); err != nil {
@@ -566,8 +580,8 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			select cc.id as class_id, cc.name as class_name
 			from app.enrollments e
 			join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
-			where e.student_id = s.account_id and e.status in ('active', 'pending')
-			order by case e.status when 'active' then 0 else 1 end, e.created_at desc
+			where e.student_id = s.account_id and e.status in ('active', 'pending', 'paused')
+			order by case e.status when 'active' then 0 when 'pending' then 1 else 2 end, e.created_at desc
 			limit 1
 		) ac on true
 		where s.deleted_at is null
@@ -711,12 +725,9 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 		return err
 	}
 
-	stamp := in.Status == "active"
 	if _, err := tx.Exec(r.Context(), `
 		insert into app.enrollments (class_id, student_id, status, note, last_completed_step_id, paid_at, contract_signed_at)
-		values ($1, $2, $3, $4, null,
-		        case when $5 then now() else null end,
-		        case when $5 then now() else null end)
+		values ($1, $2, $3, $4, null, null, null)
 		on conflict (class_id, student_id) do update
 		  set status = excluded.status,
 		      note = excluded.note,
@@ -724,11 +735,11 @@ func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) erro
 		      exam_result = null,
 		      exam_graded_at = null,
 		      exam_graded_by = null,
-		      paid_at = case when $5 then now() else null end,
-		      contract_signed_at = case when $5 then now() else null end,
+		      paid_at = null,
+		      contract_signed_at = null,
 		      created_at = now(), -- a re-enrollment is a new enrollment: grading compares created_at
 		      updated_at = now()`,
-		classID, studentID, in.Status, note, stamp); err != nil {
+		classID, studentID, in.Status, note); err != nil {
 		return err
 	}
 
@@ -877,10 +888,8 @@ func (m *Module) adminTransferEnrollment(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Ensure transferring cannot violate single-open-enrollment.
-	if srcStatus == "active" {
-		if err := assertNoOtherOpenEnrollment(r.Context(), tx, studentID, []string{sourceClassID, targetClassID}); err != nil {
-			return err
-		}
+	if err := assertNoOtherOpenEnrollment(r.Context(), tx, studentID, []string{sourceClassID, targetClassID}); err != nil {
+		return err
 	}
 
 	// Target must not already have a live/completed/failed enrollment for this student.

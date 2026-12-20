@@ -5,13 +5,14 @@ package contracts
 // under 18 need a parent's signature). Read-only otherwise: a guardian never signs for the child.
 //
 // When staff void the child's contract (adminVoid), the co-signature row is not deleted: voiding is an update,
-// so the row stays with the voided copy as its record. Lookups go through liveID, so the parent sees the
+// so the row stays with the voided copy as its record. Lookups go through live, so the parent sees the
 // contract as waiting for the child again and co-signs the next signed copy afresh.
 
 import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -43,6 +44,7 @@ type guardianSignatureOut struct {
 // is ready) · ready (the child signed, the guardian can co-sign) · signed (both signed).
 type guardianStateOut struct {
 	Status            string                `json:"status"`
+	ClassID           *string               `json:"classId,omitempty"`
 	GuardianRequired  bool                  `json:"guardianRequired"`
 	Contract          *contractOut          `json:"contract"`
 	StudentSignature  *signatureOut         `json:"studentSignature"`
@@ -61,16 +63,6 @@ func (m *Module) relation(ctx context.Context, guardianID, studentID string) (st
 	return rel, err
 }
 
-// liveID is the id of the live (not voided) signed row, which the co-signature points at.
-func (m *Module) liveID(ctx context.Context, studentID string) (string, error) {
-	var id string
-	err := m.d.DB.QueryRow(ctx, `select id from app.student_contracts where student_id = $1 and voided_at is null`, studentID).Scan(&id)
-	if db.IsNoRows(err) {
-		return "", nil
-	}
-	return id, err
-}
-
 // guardianSignature returns the co-signature on a contract row, if any.
 func (m *Module) guardianSignature(ctx context.Context, contractID string) (*guardianSignatureOut, error) {
 	var g guardianSignatureOut
@@ -86,7 +78,7 @@ func (m *Module) guardianSignature(ctx context.Context, contractID string) (*gua
 }
 
 // guardianState builds what the guardian sees. ok=false: not the caller's child (answer 404, as for anyone).
-func (m *Module) guardianState(ctx context.Context, guardianID, studentID string) (out guardianStateOut, contractID, relation string, ok bool, err error) {
+func (m *Module) guardianState(ctx context.Context, guardianID, studentID, explicitClassID string) (out guardianStateOut, contractID, relation string, ok bool, err error) {
 	relation, err = m.relation(ctx, guardianID, studentID)
 	if err != nil || relation == "" {
 		return out, "", "", false, err
@@ -95,14 +87,25 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID string
 	if err != nil {
 		return out, "", "", false, err
 	}
-	out = guardianStateOut{Status: "waiting_child", GuardianRequired: minor(s.party.BirthDate, m.now())}
-	done, err := m.live(ctx, studentID)
-	if err != nil || done == nil {
+	classID, isTraining, err := m.resolveScope(ctx, s, explicitClassID)
+	if err != nil {
 		return out, "", relation, true, err
 	}
-	if contractID, err = m.liveID(ctx, studentID); err != nil {
+	out = guardianStateOut{Status: "waiting_child", ClassID: classID, GuardianRequired: minor(s.party.BirthDate, m.now())}
+	if isTraining && classID == nil {
+		return m.guardianTrainingFallback(ctx, s, out, relation)
+	}
+	done, err := m.live(ctx, studentID, classID)
+	if err != nil {
 		return out, "", relation, true, err
 	}
+	if done == nil {
+		if !isTraining && strings.TrimSpace(explicitClassID) == "" {
+			return m.guardianTrainingFallback(ctx, s, out, relation)
+		}
+		return out, "", relation, true, nil
+	}
+	contractID = done.ID
 	out.Contract = m.signedOut(studentID, done)
 	out.StudentSignature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
 	out.SignedDocumentURL = m.signedLink(studentID, done)
@@ -115,12 +118,51 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID string
 	if out.GuardianSignature != nil {
 		out.Status = "signed"
 	}
+	if !isTraining && strings.TrimSpace(explicitClassID) == "" && (out.Status != "ready" || !out.GuardianRequired) {
+		if trOut, trCID, _, trOK, trErr := m.guardianTrainingFallback(ctx, s, out, relation); trErr != nil {
+			return out, contractID, relation, true, trErr
+		} else if trOK && trOut.Status == "ready" && trOut.GuardianRequired {
+			return trOut, trCID, relation, true, nil
+		}
+	}
 	return out, contractID, relation, true, nil
+}
+
+// guardianTrainingFallback surfaces a pending-guardian training contract when a higher/language minor
+// enrolled in a training class and has no deal contract waiting for the parent's co-signature.
+func (m *Module) guardianTrainingFallback(ctx context.Context, s student, base guardianStateOut, relation string) (out guardianStateOut, contractID, rel string, ok bool, err error) {
+	if m.training == nil || s.party.Group == "academy" {
+		return base, "", relation, true, nil
+	}
+	trClassID, err := m.training.ResolveContractClass(ctx, s.id, "")
+	if err != nil || trClassID == nil {
+		return base, "", relation, true, err
+	}
+	trDone, err := m.live(ctx, s.id, trClassID)
+	if err != nil || trDone == nil {
+		return base, "", relation, true, err
+	}
+	if !minor(s.party.BirthDate, trDone.SignedAt) {
+		return base, "", relation, true, nil
+	}
+	trContractID := trDone.ID
+	gSig, err := m.guardianSignature(ctx, trContractID)
+	if err != nil || gSig != nil {
+		return base, "", relation, true, err
+	}
+	return guardianStateOut{
+		Status:            "ready",
+		ClassID:           trClassID,
+		GuardianRequired:  true,
+		Contract:          m.signedOut(s.id, trDone),
+		StudentSignature:  &signatureOut{SignerName: trDone.SignerName, SignedAt: trDone.SignedAt},
+		SignedDocumentURL: m.signedLink(s.id, trDone),
+	}, trContractID, relation, true, nil
 }
 
 // GET /v1/guardian/children/{studentID}/contract
 func (m *Module) guardianGet(w http.ResponseWriter, r *http.Request) error {
-	out, _, _, ok, err := m.guardianState(r.Context(), auth.MustFrom(r.Context()).AccountID, chi.URLParam(r, "studentID"))
+	out, _, _, ok, err := m.guardianState(r.Context(), auth.MustFrom(r.Context()).AccountID, chi.URLParam(r, "studentID"), r.URL.Query().Get("classId"))
 	if err != nil {
 		return err
 	}
@@ -134,6 +176,7 @@ func (m *Module) guardianGet(w http.ResponseWriter, r *http.Request) error {
 // body as the child's signing, checked against the copy the child signed.
 func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
+	studentID := chi.URLParam(r, "studentID")
 	var in signIn
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -141,7 +184,11 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(); err != nil {
 		return err
 	}
-	out, contractID, relation, ok, err := m.guardianState(r.Context(), p.AccountID, chi.URLParam(r, "studentID"))
+	explicitClassID := strings.TrimSpace(r.URL.Query().Get("classId"))
+	if explicitClassID == "" {
+		explicitClassID = strings.TrimSpace(in.ClassID)
+	}
+	out, contractID, relation, ok, err := m.guardianState(r.Context(), p.AccountID, studentID, explicitClassID)
 	if err != nil {
 		return err
 	}
@@ -167,6 +214,11 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	// The insert re-checks that the copy is still live, locking it so a void can't land in between: staff may
 	// void it after guardianState read it, and a co-signature belongs on the copy the child signs next.
 	err = pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		if out.ClassID != nil && m.training != nil {
+			if err := m.training.LockForSigning(r.Context(), tx, studentID, *out.ClassID, false); err != nil {
+				return err
+			}
+		}
 		if err := tx.QueryRow(r.Context(), `insert into app.guardian_contract_signatures
 			(contract_id, guardian_id, relation, signer_name, signature_svg, body_sha256, ip, user_agent)
 			select c.id, $2, $3, $4, $5, $6, $7, $8 from app.student_contracts c
@@ -176,7 +228,12 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 			Scan(&id, &signedAt); err != nil {
 			return err
 		}
-		if err := audit.Log(r.Context(), tx, p.AccountID, "contract.guardian_sign", id, map[string]any{"contract": contractID, "hash": out.Contract.Hash}); err != nil {
+		if out.ClassID != nil && m.training != nil {
+			if err := m.training.OnContractCompleted(r.Context(), tx, studentID, *out.ClassID, signedAt, p.AccountID); err != nil {
+				return err
+			}
+		}
+		if err := audit.Log(r.Context(), tx, p.AccountID, "contract.guardian_sign", id, map[string]any{"contract": contractID, "hash": out.Contract.Hash, "classId": out.ClassID}); err != nil {
 			return err
 		}
 		// The signed copy is built again with the guardian's signature; until then it is the student's alone.

@@ -56,7 +56,8 @@ const studentCols = `
 	(select case when g.id is null and s.birth_date + interval '18 years' > (c.signed_at at time zone 'UTC')
 		then 'pending_guardian' else 'signed' end
 	 from app.student_contracts c left join app.guardian_contract_signatures g on g.contract_id = c.id
-	 where c.student_id = s.account_id and c.voided_at is null),
+	 where c.student_id = s.account_id and c.voided_at is null
+	 order by (c.training_class_id is not null) asc, c.signed_at desc limit 1),
 	s.created_at,
 	coalesce(s.birth_date > current_date - interval '18 years', false),
 	(select max(d.updated_at) from app.devices d where d.account_id = s.account_id),

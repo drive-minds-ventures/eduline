@@ -1,3 +1,4 @@
+import type { TrainingMe } from '@eduline/api';
 import { router } from 'expo-router';
 import { Bell, GraduationCap, Package } from 'lucide-react-native';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
@@ -8,6 +9,7 @@ import { getHomeCopy, greeting } from '@/features/group';
 import type { ApplicationTrack } from '@/features/applications/applications';
 import { currentStep, openStep } from '@/features/journey';
 import { useNotifications } from '@/features/notifications/notifications';
+import { deriveTrainingJourney } from '@/features/training/journey';
 import { mascots, palette, radius } from '@/theme';
 import { Avatar, IconButton, Logo, NextStepCard, Tag, Text } from '@/ui';
 
@@ -41,11 +43,22 @@ export function HomeHeader({ user }: { user: User }) {
 }
 
 /** Navy hero: group tag, greeting, mascot and the "next step" card. */
-export function HomeHero({ user, tracks = [] }: { user: User; tracks?: ApplicationTrack[] }) {
+export function HomeHero({
+  user,
+  trainingMe,
+  trainingPending = false,
+  tracks = [],
+}: {
+  user: User;
+  trainingMe?: TrainingMe | null;
+  trainingPending?: boolean;
+  tracks?: ApplicationTrack[];
+}) {
   const copy = getHomeCopy(user);
   const next = currentStep(user);
-  // After the contract: the current milestone of the first track (Journey shows them all).
-  const after = tracks[0];
+  const academyNext = user.group === 'academy' && trainingMe ? deriveTrainingJourney(trainingMe, user).nextStep : null;
+  // After the contract (language / higher): the current milestone of the first track (Journey shows them all).
+  const after = user.group === 'academy' ? undefined : tracks[0];
   const milestone = after && !after.finished ? after.milestones[Math.max(after.current, 0)] : null;
   return (
     <View style={styles.hero}>
@@ -59,7 +72,11 @@ export function HomeHero({ user, tracks = [] }: { user: User; tracks?: Applicati
           {copy.heroSubtitle}
         </Text>
       </View>
-      {after ? (
+      {user.group === 'academy' ? (
+        !trainingPending && academyNext ? (
+          <NextStepCard step={academyNext.n} title={academyNext.title} icon={academyNext.icon} onPress={academyNext.onPress} />
+        ) : null
+      ) : after ? (
         milestone && (
           <NextStepCard
             step={Math.max(after.current, 0) + 1}

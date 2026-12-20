@@ -9,7 +9,7 @@ import { money } from '../lib';
 import { usePrices } from '../pricesText';
 import { Skeleton, ErrorBox, EmptyState, Modal, useToast, Card, Callout } from '../components/ui';
 
-type Cat = 7 | 9;
+type Cat = 5 | 7 | 9;
 
 /** What the student pays on a row: the price less its discount. */
 const net = (r: PriceRow) => Math.round(r.price * (1 - r.discount / 100));
@@ -36,11 +36,11 @@ export function PricesScreen() {
     <div className="stack-lg">
       <p className="page-sub">{p.intro}</p>
       <div className="tabs" role="tablist">
-        {([9, 7] as Cat[]).map((c) => (
-          <button key={c} role="tab" aria-selected={cat === c} onClick={() => { setCat(c); setFind(''); }}>{c === 9 ? p.korea : p.mongolia}</button>
+        {([9, 7, 5] as Cat[]).map((c) => (
+          <button key={c} role="tab" aria-selected={cat === c} onClick={() => { setCat(c); setFind(''); }}>{c === 9 ? p.korea : c === 7 ? p.mongolia : p.language}</button>
         ))}
       </div>
-      <Callout>{cat === 9 ? p.halfNote : p.mnNote}</Callout>
+      <Callout>{cat === 9 ? p.halfNote : cat === 7 ? p.mnNote : p.languageNote}</Callout>
       {q.isLoading ? <Skeleton lines={6} /> : q.error ? <ErrorBox error={q.error} /> : (
         <Card
           title={cat === 9 ? p.school : p.feeType}
@@ -93,7 +93,7 @@ function EditPrice({ row, cat, currency, onClose }: { row: PriceRow; cat: Cat; c
   const [confirm, setConfirm] = useState(false);
   const done = (msg: string) => { qc.invalidateQueries({ queryKey: ['prices'] }); toast(msg); onClose(); };
   const save = useMutation({
-    mutationFn: () => api.patch(`/api/prices/${row.id}`, cat === 7 ? { price: Number(price), discount: Number(discount) } : { price: Number(price) }),
+    mutationFn: () => api.patch(`/api/prices/${row.id}`, cat !== 9 ? { price: Number(price), discount: Number(discount) } : { price: Number(price) }),
     onSuccess: () => done(p.saved),
     onError: (e) => toast((e as Error).message, 'error'),
   });
@@ -128,7 +128,7 @@ function EditPrice({ row, cat, currency, onClose }: { row: PriceRow; cat: Cat; c
           <label className="form-row"><span className="form-label">{p.fee} ({currency})</span>
             <input type="number" min={0} step={1000} value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
           </label>
-          {cat === 7 && (
+          {cat !== 9 && (
             <label className="form-row"><span className="form-label">{p.discount}</span>
               <input type="number" min={0} max={100} value={discount} onChange={(e) => setDiscount(e.target.value)} />
             </label>

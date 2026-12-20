@@ -9,23 +9,27 @@ import { useGuardianTodo } from './todo';
 
 export type { GuardianContractState };
 
-const path = (studentId: string) => `/v1/guardian/children/${encodeURIComponent(studentId)}/contract`;
+const path = (studentId: string, classId?: string) => {
+  const base = `/v1/guardian/children/${encodeURIComponent(studentId)}/contract`;
+  return classId ? `${base}?classId=${encodeURIComponent(classId)}` : base;
+};
 
 /**
  * A child's contract as the parent sees it (backend contracts/guardian.go): waiting_child until the child
  * signs, then ready to co-sign the same copy, then signed.
  */
-export function useChildContract(studentId: string | undefined) {
-  return useGet<GuardianContractState>(studentId ? path(studentId) : null, { notFound: 'Гэрээ олдсонгүй эсвэл танд харагдахгүй байна.' });
+export function useChildContract(studentId: string | undefined, classId?: string) {
+  return useGet<GuardianContractState>(studentId ? path(studentId, classId) : null, { notFound: 'Гэрээ олдсонгүй эсвэл танд харагдахгүй байна.' });
 }
 
 export type CoSignResult = { ok: true; data: GuardianContractState } | { ok: false; message: string; reload?: boolean };
 
 /** POST …/contract/sign with the version and hash of the copy the parent just read. */
-export async function coSignContract(studentId: string, input: ContractSignInput): Promise<CoSignResult> {
+export async function coSignContract(studentId: string, input: ContractSignInput, classId?: string): Promise<CoSignResult> {
   const reportFailure = criticalFailure('guardian_contract_sign');
   try {
-    const data = await api<GuardianContractState>(`${path(studentId)}/sign`, { method: 'POST', body: input });
+    const signPath = `/v1/guardian/children/${encodeURIComponent(studentId)}/contract/sign${classId ? `?classId=${encodeURIComponent(classId)}` : ''}`;
+    const data = await api<GuardianContractState>(signPath, { method: 'POST', body: input });
     const kids = useSession.getState().guardian?.children;
     if (kids) void useGuardianTodo.getState().load(kids);
     return { ok: true, data };
