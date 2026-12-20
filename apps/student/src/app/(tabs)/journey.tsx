@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
 import { useApplicationStatusOnFocus } from '@/features/application/status';
+import { AfterContractJourney, milestoneProgress, useApplications } from '@/features/applications/applications';
 import { getHomeCopy } from '@/features/group';
 import { openSoon } from '@/features/home/navigation';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
@@ -15,28 +16,42 @@ import { useStep3Progress } from '@/state/step3';
 import { mascots, palette, radius } from '@/theme';
 import { Button, Card, IconButton, JourneyTimeline, ProgressRing, Screen, Text } from '@/ui';
 
-/** M24 — Үйл явц. Five steps per group; the current one is highlighted with a "continue" action. */
+/**
+ * M24 — Үйл явц. Five steps per group; the current one is highlighted with a "continue" action. After the contract
+ * (once Bitrix24 has the student's smart-process items) the milestones after it take their place.
+ */
 export default function JourneyScreen() {
   const user = useSession((s) => s.user);
   useUniversityDataVersion(); // step 2's summary names the chosen programme
   const formDone = useStep3Progress(user);
   const isAcademy = user?.group === 'academy';
   const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(isAcademy ? null : user);
+  // After the contract (language / higher only): the school applications' milestones replace the five steps.
+  const after = useApplications(isAcademy ? null : user);
+  const { reload: reloadAfter } = after;
   const training = useTrainingMe(isAcademy);
   const { reload: reloadTraining } = training;
   useReloadOnFocus(reloadTraining);
   const refresh = useCallback(() => {
     appRefresh?.();
     if (isAcademy) reloadTraining();
-  }, [appRefresh, isAcademy, reloadTraining]);
+    else reloadAfter();
+  }, [appRefresh, isAcademy, reloadTraining, reloadAfter]);
   if (!user) return null;
 
   const waitingTraining = isAcademy && !training.data;
   const academyJourney = isAcademy && training.data ? deriveTrainingJourney(training.data, user) : null;
-  const done = academyJourney ? academyJourney.doneCount : Math.min(user.journeyStep - 1, 5);
-  const cheer = academyJourney ? academyJourney.encouragement : journeyEncouragement(user);
+  const phase2 = !isAcademy && after.tracks.length > 0;
+  const ring = phase2
+    ? milestoneProgress(after.tracks)
+    : { done: academyJourney ? academyJourney.doneCount : Math.min(user.journeyStep - 1, 5), total: 5 };
+  const cheer = phase2
+    ? { title: 'Гэрээ байгуулсан!', body: 'Одоо сургууль, виз, Солонгос руу явах хүртэл хамтдаа.' }
+    : academyJourney
+      ? academyJourney.encouragement
+      : journeyEncouragement(user);
   const steps = academyJourney ? academyJourney.steps : timelineSteps(user, formDone);
-  const refreshing = isAcademy ? training.refreshing : appRefreshing;
+  const refreshing = (isAcademy ? training.refreshing : appRefreshing) || after.refreshing;
 
   return (
     <Screen inTabs gap={16} onRefresh={refresh} refreshing={refreshing}>
@@ -66,7 +81,7 @@ export default function JourneyScreen() {
       ) : (
         <>
           <View style={styles.hero}>
-            <ProgressRing value={done} total={5} />
+            <ProgressRing value={ring.done} total={ring.total} caption={phase2 ? 'шат' : undefined} />
             <View style={{ flex: 1, gap: 4, maxWidth: 150, zIndex: 1 }}>
               <Text variant="h3" color={palette.white}>
                 {cheer.title}
@@ -78,7 +93,7 @@ export default function JourneyScreen() {
             <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" />
           </View>
 
-          <JourneyTimeline steps={steps} />
+          {phase2 ? <AfterContractJourney tracks={after.tracks} /> : <JourneyTimeline steps={steps} />}
         </>
       )}
     </Screen>

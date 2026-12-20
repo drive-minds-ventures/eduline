@@ -3,7 +3,7 @@ import { Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { DEMO_PASSWORD, demoGuardian, stageEmail, stageProfiles, stageSteps } from '@/data/mock/users';
+import { DEMO_PASSWORD, demoGuardian, stageEmail, stageProfiles, stageStepLabel, stageSteps } from '@/data/mock/users';
 import { useSession } from '@/state/session';
 import { colors, groupThemes, palette, radius } from '@/theme';
 import { Avatar, Button, IconTile, Logo, Mascot, Screen, SegmentedControl, Text, TextField } from '@/ui';
@@ -113,7 +113,7 @@ export default function LoginScreen() {
         </Text>
         <SegmentedControl
           accessibilityLabel="Аяллын алхам"
-          options={stageSteps.map((n) => ({ value: String(n), label: `${n}-р алхам` }))}
+          options={stageSteps.map((n) => ({ value: String(n), label: stageStepLabel(n) }))}
           value={String(step)}
           onChange={(v) => setStep(Number(v))}
         />
@@ -124,7 +124,7 @@ export default function LoginScreen() {
               <Pressable
                 key={p.slug}
                 accessibilityRole="button"
-                accessibilityLabel={`${p.label}, ${step}-р алхам: тест профайлаар нэвтрэх`}
+                accessibilityLabel={`${p.label}, ${stageStepLabel(step)}: тест профайлаар нэвтрэх`}
                 accessibilityState={{ busy: demoBusy === email, disabled: !!demoBusy }}
                 disabled={!!demoBusy}
                 onPress={() => pickDemo(email)}

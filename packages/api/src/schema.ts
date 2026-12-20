@@ -1365,6 +1365,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The student's journey after the contract (smart-process items on their contact)
+         * @description One track per smart process the student is in (Хэлний бэлтгэл, Их сургууль, Сургалт): its milestones (one per pipeline) and, per university, where the application stands in plain words. Staff stage names never come out. linked is false (and tracks empty) when the student isn't linked to Bitrix24.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tracks */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            linked: boolean;
+                            tracks: components["schemas"]["ApplicationTrack"][];
+                        };
+                    };
+                };
+                /** @description not a student */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bitrix24 unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/school-choices": {
         parameters: {
             query?: never;
@@ -12543,42 +12599,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/applications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Not built yet: per-school applications (smart-process items under the deal) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Not built yet */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotBuilt"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/v1/groups": {
         parameters: {
             query?: never;
@@ -13415,6 +13435,51 @@ export interface components {
             endMin: number;
             /** @description Read only: the consultant changed this date from the default */
             changed?: boolean;
+        };
+        ApplicationTrack: {
+            /** @description The smart process (1038, 1042, 1046, 1050) */
+            process: number;
+            /** @example Их сургууль */
+            title: string;
+            milestones: {
+                /** @example visa */
+                key: string;
+                /** @example Виз */
+                title: string;
+            }[];
+            /** @description The furthest milestone an application still on its way has reached (index into milestones) */
+            current: number;
+            /** @description The last milestone is done */
+            finished: boolean;
+            /** @description One per university (Сургалт: one); still on its way first */
+            applications: components["schemas"]["Application"][];
+        };
+        Application: {
+            /**
+             * @description entityTypeId:id of the item shown
+             * @example 1050:123
+             */
+            key: string;
+            /** @example Ёнсэй */
+            school: string | null;
+            milestone: number;
+            /** @example Сургуулийн хариу хүлээж байна */
+            step: string;
+            /** @description Position among the milestone's steps; -1 once the milestone ended */
+            stepIndex: number;
+            stepTotal: number;
+            /**
+             * @description you = the student has something to do
+             * @enum {string|null}
+             */
+            waitingOn: "you" | "us" | "them" | null;
+            /** @enum {string|null} */
+            action: "documents" | "pay" | null;
+            /** @enum {string|null} */
+            outcome: "accepted" | "chosen" | "done" | "not_chosen" | "rejected" | "stopped" | null;
+            /** @description entityTypeId:id of every item of this university: the document box group ids */
+            items: string[];
+            movedAt: string | null;
         };
         KeyDate: {
             /** @enum {string} */
