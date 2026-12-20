@@ -31,10 +31,10 @@ insert into app.student_programs (student_id, group_id, bitrix_deal_id, status)
 select s.account_id,
        s.group_id,
        s.bitrix_deal_id,
-       case when s.group_id = 'academy' and s.training_status = 'withdrawn' then 'withdrawn' else 'active' end
+       'active'
 from app.students s
 join app.accounts a on a.id = s.account_id and a.deleted_at is null
-where s.group_id is not null
+where s.group_id is not null and s.deleted_at is null
 on conflict (student_id, group_id) do nothing;
 
 insert into app.student_programs (student_id, group_id, bitrix_deal_id, status)
@@ -44,10 +44,13 @@ select s.account_id,
        case when s.training_status = 'withdrawn' then 'withdrawn' else 'active' end
 from app.students s
 join app.accounts a on a.id = s.account_id and a.deleted_at is null
-where s.eligible_course_id is not null
-   or exists (select 1 from app.enrollments e where e.student_id = s.account_id)
-   or exists (select 1 from app.placement_assessments pa where pa.student_id = s.account_id)
-   or exists (select 1 from app.student_progress sp where sp.student_id = s.account_id)
+where s.deleted_at is null
+  and (
+       s.eligible_course_id is not null
+    or exists (select 1 from app.enrollments e where e.student_id = s.account_id)
+    or exists (select 1 from app.placement_assessments pa where pa.student_id = s.account_id)
+    or exists (select 1 from app.student_progress sp where sp.student_id = s.account_id)
+  )
 on conflict (student_id, group_id) do nothing;
 
 -- +goose Down
