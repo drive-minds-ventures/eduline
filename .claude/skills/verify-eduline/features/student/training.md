@@ -15,6 +15,7 @@ and attendance.
 - `tr-attendance` staff mark attendance (on screen or API); the student's summary and history show it, with the teacher's note.
 - `tr-screen-student` the `Хөтөлбөр` tab and `/training/attendance`.
 - `tr-screen-staff` `/admin/training/classes`: the class window, its students and `Хичээл ба ирц`.
+- `tr-program-gate` a student without active `academy` in `programs` gets `403 program_not_enrolled` on training mutations (`POST /v1/training/assessments`, class enroll), and `/training` redirects away in the app.
 
 ## How to get to it (user POV)
 
@@ -59,3 +60,5 @@ Preconditions:
 - A mark only counts after `Ирц хадгалах`. Until then the session shows `*`.
 - Navigating the Chrome tab to another port must be its own call (auto mode blocks a cross-site navigation batched with other actions).
 - The guardian's view (`/v1/guardian/children/<id>/training`) wasn't driven. `test.guardian@`'s child `test Тэмүүлэн` may be `test.academy@` (same name): check before writing that recipe.
+- `test.higher@example.com` is dual-enrolled (`["academy","higher"]`) on a fresh seed because `devseed.Training()` seeds its 2A repeat placement alongside `'academy'` in `app.student_programs`.
+- Profile no longer has a standalone `/training` shortcut row; academy students reach Training through the `Хөтөлбөр` tab (`/choose`).

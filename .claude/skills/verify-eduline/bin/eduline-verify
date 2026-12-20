@@ -94,7 +94,16 @@ cmd_up() {
 
   # The API, built from this checkout as it is now (uncommitted changes included).
   say "building the API from $(git -C "$REPO" rev-parse --short HEAD)"
-  (cd "$REPO/backend" && go build -o "$sd/eduline" ./cmd/eduline)
+  if command -v go >/dev/null 2>&1; then
+    (cd "$REPO/backend" && go build -o "$sd/eduline" ./cmd/eduline)
+  else
+    mkdir -p "$BASE/gomod" "$BASE/gocache"
+    docker run --rm -u "$(id -u):$(id -g)" \
+      -e CGO_ENABLED=0 -e GOCACHE=/gocache -e GOMODCACHE=/gomod \
+      -v "$BASE/gomod:/gomod" -v "$BASE/gocache:/gocache" \
+      -v "$REPO/backend:/src" -v "$sd:/out" -w /src \
+      golang:1.27-alpine go build -o /out/eduline ./cmd/eduline
+  fi
   git -C "$REPO" rev-parse HEAD >"$sd/build_head"
   tree_hash >"$sd/build_tree"
 
@@ -122,14 +131,21 @@ cmd_up() {
   wait_http "$API/readyz" 120 api || { tail -20 "$ev/logs/api.log" >&2; die "API did not become ready; see $ev/logs/api.log"; }
   token test.higher@example.com >/dev/null || die "API is up but the demo login failed; see $ev/logs/api.log"
 
+  if ((want_web || want_admin)) && ! command -v npx >/dev/null 2>&1; then
+    local nvm_bin
+    nvm_bin="$(ls -d "$HOME/.nvm/versions/node/"*/bin 2>/dev/null | sort -V | tail -1 || true)"
+    [[ -n "$nvm_bin" && -x "$nvm_bin/npx" ]] && export PATH="$nvm_bin:$PATH"
+    command -v npx >/dev/null 2>&1 || die "npx not found (install Node or add it to PATH)"
+  fi
+
   if ((want_web)); then
     spawn "$ev/logs/web.log" "$sd/web_pgid" "$REPO/apps/student" env EXPO_PUBLIC_API_URL="$API" CI=1 BROWSER=none \
-      EXPO_NO_TELEMETRY=1 npx expo start --web --port "$WEB_PORT"
+      EXPO_NO_TELEMETRY=1 NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=6144}" npx expo start --web --port "$WEB_PORT"
     say "Expo web starting on http://localhost:$WEB_PORT"
     wait_http "http://localhost:$WEB_PORT" 120 web || die "Expo web did not answer; see $ev/logs/web.log"
     # Build the bundle now, so the first page load in the browser is not a 30 s wait.
     local bundle
-    bundle="$(curl -fsS "http://localhost:$WEB_PORT" | grep -o 'src="[^"]*\.bundle[^"]*"' | head -1 | sed 's/^src="//; s/"$//')"
+    bundle="$(curl -fsS --max-time 120 "http://localhost:$WEB_PORT" | grep -o 'src="[^"]*\.bundle[^"]*"' | head -1 | sed 's/^src="//; s/"$//')"
     if [[ -n "$bundle" ]]; then
       curl -fsS -o /dev/null --max-time 300 "http://localhost:$WEB_PORT$bundle" || die "the web bundle failed to build; see $ev/logs/web.log"
     fi
