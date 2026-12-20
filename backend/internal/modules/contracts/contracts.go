@@ -32,13 +32,25 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
-type Module struct {
-	d   *deps.Deps
-	crm bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
-	now func() time.Time
+// TrainingHook bridges optional Module 9 training enrollment state into contracts without creating an import cycle.
+type TrainingHook interface {
+	ResolveContractClass(ctx context.Context, studentID, explicitClassID string) (*string, error)
+	TrainingOffer(ctx context.Context, studentID, classID string) (*TrainingTerms, error)
+	LockForSigning(ctx context.Context, tx pgx.Tx, studentID, classID string, requireOpen bool) error
+	OnContractCompleted(ctx context.Context, tx pgx.Tx, studentID, classID string, signedAt time.Time, actorID string) error
+	OnContractVoided(ctx context.Context, tx pgx.Tx, studentID, classID string) error
 }
 
-func New(d *deps.Deps, crm bitrix.Reader) *Module { return &Module{d: d, crm: crm, now: time.Now} }
+type Module struct {
+	d        *deps.Deps
+	crm      bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
+	now      func() time.Time
+	training TrainingHook
+}
+
+func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook) *Module {
+	return &Module{d: d, crm: crm, now: time.Now, training: training}
+}
 
 func (m *Module) Routes(r chi.Router) {
 	r.Group(func(r chi.Router) {
@@ -76,6 +88,7 @@ type stateOut struct {
 	// not_ready: the consultant hasn't reached the contract stage · ready: sign it · pending_guardian: signed by a
 	// student under 18, waiting for a parent's co-signature (guardian.go) · signed: done.
 	Status           string        `json:"status"`
+	ClassID          *string       `json:"classId,omitempty"`
 	GuardianRequired bool          `json:"guardianRequired"`
 	Contract         *contractOut  `json:"contract"`
 	Signature        *signatureOut `json:"signature"`
@@ -120,12 +133,54 @@ func signedStatus(guardianRequired, guardianSigned bool) string {
 	return "signed"
 }
 
-// offer: the contract the student can sign now, or nil while there is none. It exists once the student's deal is
-// at the contract stage or past it, and it is the PDF Bitrix24 generated for the deal (bitrixdoc.go). Without
-// Bitrix24 (local dev, tests), and for a seed-demo test account at step 5 that has no deal (migration 00011), it
-// is the app's own draft text (template.go), so the screen can be tried. fresh re-reads the PDF instead of
-// using the copy fetched in the last few minutes.
-func (m *Module) offer(ctx context.Context, s student, fresh bool) (*contractOut, *bitrixDoc, error) {
+func (m *Module) resolveScope(ctx context.Context, s student, explicitClassID string) (*string, bool, error) {
+	explicitClassID = strings.TrimSpace(explicitClassID)
+	if explicitClassID != "" {
+		if m.training == nil {
+			return nil, true, httpx.ErrNotFound
+		}
+		cid, err := m.training.ResolveContractClass(ctx, s.id, explicitClassID)
+		return cid, true, err
+	}
+	if s.party.Group == "academy" {
+		if m.training == nil {
+			if s.dealID == nil && s.demoStep != nil && *s.demoStep >= 5 {
+				return nil, false, nil
+			}
+			return nil, true, nil
+		}
+		cid, err := m.training.ResolveContractClass(ctx, s.id, "")
+		if err != nil {
+			return nil, true, err
+		}
+		if cid == nil && s.dealID == nil && s.demoStep != nil && *s.demoStep >= 5 {
+			return nil, false, nil
+		}
+		return cid, true, nil
+	}
+	return nil, false, nil
+}
+
+// offer: the contract the student can sign now, or nil while there is none. For training enrollments it renders
+// the enriched academy contract directly from Postgres (without Bitrix24). For study-abroad deals it exists once
+// the student's deal is at the contract stage or past it, and it is the PDF Bitrix24 generated for the deal
+// (bitrixdoc.go). Without Bitrix24 (local dev, tests), and for a seed-demo test account at step 5 that has no
+// deal (migration 00011), it is the app's own draft text (template.go), so the screen can be tried. fresh
+// re-reads the PDF instead of using the copy fetched in the last few minutes.
+func (m *Module) offer(ctx context.Context, s student, classID *string, isTraining, fresh bool) (*contractOut, *bitrixDoc, error) {
+	if isTraining {
+		if classID == nil || m.training == nil {
+			return nil, nil, nil
+		}
+		terms, err := m.training.TrainingOffer(ctx, s.id, *classID)
+		if err != nil || terms == nil {
+			return nil, nil, err
+		}
+		party := s.party
+		party.Training = terms
+		doc := Render(party, m.now())
+		return &contractOut{Version: TrainingTemplateVersion, Draft: Draft, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}, nil, nil
+	}
 	draft := func() (*contractOut, *bitrixDoc, error) {
 		doc := Render(s.party, m.now())
 		return &contractOut{Version: TemplateVersion, Draft: Draft, Hash: doc.Hash(), Title: doc.Title, Sections: doc.Sections}, nil, nil
@@ -172,11 +227,11 @@ func (m *Module) offer(ctx context.Context, s student, fresh bool) (*contractOut
 }
 
 type signed struct {
-	Version, Title, SignerName, SignatureSVG, Hash string
-	Sections                                       []Section
-	SignedAt                                       time.Time
-	PDFKey                                         string // the signed PDF in storage, if kept
-	SignedKey                                      string // the signed copy with signature and audit pages, once built
+	ID, Version, Title, SignerName, SignatureSVG, Hash string
+	Sections                                           []Section
+	SignedAt                                           time.Time
+	PDFKey                                             string // the signed PDF in storage, if kept
+	SignedKey                                          string // the signed copy with signature and audit pages, once built
 }
 
 func isBitrix(version string) bool { return strings.HasPrefix(version, "bitrix-") }
@@ -190,13 +245,11 @@ func (m *Module) signedOut(studentID string, s *signed) *contractOut {
 	return c
 }
 
-func (m *Module) live(ctx context.Context, studentID string) (*signed, error) {
+func scanSigned(row pgx.Row) (*signed, error) {
 	var s signed
 	var body []byte
 	var pdfKey, signedKey *string
-	err := m.d.DB.QueryRow(ctx, `select template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key, signed_pdf_key
-		from app.student_contracts where student_id = $1 and voided_at is null`, studentID).
-		Scan(&s.Version, &s.Title, &body, &s.Hash, &s.SignerName, &s.SignatureSVG, &s.SignedAt, &pdfKey, &signedKey)
+	err := row.Scan(&s.ID, &s.Version, &s.Title, &body, &s.Hash, &s.SignerName, &s.SignatureSVG, &s.SignedAt, &pdfKey, &signedKey)
 	if pdfKey != nil {
 		s.PDFKey = *pdfKey
 	}
@@ -215,6 +268,21 @@ func (m *Module) live(ctx context.Context, studentID string) (*signed, error) {
 	return &s, nil
 }
 
+func (m *Module) live(ctx context.Context, studentID string, classID *string) (*signed, error) {
+	const cols = `select id, template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key, signed_pdf_key
+		from app.student_contracts `
+	if classID == nil {
+		return scanSigned(m.d.DB.QueryRow(ctx, cols+`where student_id = $1 and training_class_id is null and voided_at is null`, studentID))
+	}
+	return scanSigned(m.d.DB.QueryRow(ctx, cols+`where student_id = $1 and training_class_id = $2 and voided_at is null`, studentID, *classID))
+}
+
+func (m *Module) liveByHash(ctx context.Context, studentID, hash string) (*signed, error) {
+	return scanSigned(m.d.DB.QueryRow(ctx, `select id, template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key, signed_pdf_key
+		from app.student_contracts where student_id = $1 and body_sha256 = $2 and voided_at is null
+		order by signed_at desc limit 1`, studentID, hash))
+}
+
 func isDraft(version string) bool { return strings.HasPrefix(version, "draft") }
 
 // GET /v1/contract
@@ -227,10 +295,17 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	classID, isTraining, err := m.resolveScope(r.Context(), s, r.URL.Query().Get("classId"))
+	if err != nil {
+		return err
+	}
 	now := m.now()
-	out := stateOut{Status: "not_ready", GuardianRequired: minor(s.party.BirthDate, now)}
+	out := stateOut{Status: "not_ready", ClassID: classID, GuardianRequired: minor(s.party.BirthDate, now)}
+	if isTraining && classID == nil {
+		return httpx.OK(w, out)
+	}
 
-	done, err := m.live(r.Context(), p.AccountID)
+	done, err := m.live(r.Context(), p.AccountID, classID)
 	if err != nil {
 		return err
 	}
@@ -238,9 +313,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 		out.Contract = m.signedOut(p.AccountID, done)
 		out.Signature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
 		out.SignedDocumentURL = m.signedLink(p.AccountID, done)
-		if id, err := m.liveID(r.Context(), p.AccountID); err != nil {
-			return err
-		} else if out.GuardianSignature, err = m.guardianSignature(r.Context(), id); err != nil {
+		if out.GuardianSignature, err = m.guardianSignature(r.Context(), done.ID); err != nil {
 			return err
 		}
 		out.GuardianRequired = minor(s.party.BirthDate, done.SignedAt)
@@ -248,8 +321,11 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 		return httpx.OK(w, out)
 	}
 
-	offer, _, err := m.offer(r.Context(), s, false)
+	offer, _, err := m.offer(r.Context(), s, classID, isTraining, false)
 	if err != nil {
+		if isTraining {
+			return err
+		}
 		slog.ErrorContext(r.Context(), "contract: bitrix deal", "deal", s.dealID, "err", err)
 		return httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 	}
@@ -272,6 +348,7 @@ type signIn struct {
 	Hash       string `json:"hash"`
 	SignerName string `json:"signerName"`
 	Agreed     bool   `json:"agreed"`
+	ClassID    string `json:"classId,omitempty"`
 	Signature  struct {
 		Path   string `json:"path"`
 		Width  int    `json:"width"`
@@ -321,7 +398,18 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if done, err := m.live(r.Context(), p.AccountID); err != nil {
+	explicitClassID := strings.TrimSpace(r.URL.Query().Get("classId"))
+	if explicitClassID == "" {
+		explicitClassID = strings.TrimSpace(in.ClassID)
+	}
+	classID, isTraining, err := m.resolveScope(r.Context(), s, explicitClassID)
+	if err != nil {
+		return err
+	}
+	if isTraining && classID == nil {
+		return httpx.NewError(http.StatusUnprocessableEntity, "not_ready", "Your contract isn't ready yet.")
+	}
+	if done, err := m.live(r.Context(), p.AccountID, classID); err != nil {
 		return err
 	} else if done != nil {
 		return httpx.NewError(http.StatusConflict, "already_signed", "You have already signed this contract.")
@@ -329,8 +417,11 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	// What the student signs must be what they read: same version, same hash. The app's draft has the date and name
 	// in it, so one opened yesterday needs a reload; a Bitrix24 PDF is read again now, so a contract staff
 	// regenerated since needs reading again.
-	offer, doc, err := m.offer(r.Context(), s, true)
+	offer, doc, err := m.offer(r.Context(), s, classID, isTraining, true)
 	if err != nil {
+		if isTraining {
+			return err
+		}
 		slog.ErrorContext(r.Context(), "contract: bitrix deal", "deal", s.dealID, "err", err)
 		return httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 	}
@@ -345,18 +436,32 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if doc != nil && doc.URL != "" {
 		docURL = &doc.URL
 	}
+	var dealID *int64
+	if !isTraining {
+		dealID = s.dealID
+	}
 	var id string
 	var signedAt time.Time
 	// The signature and its audit row are one record: both are written, or neither.
 	err = pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		if classID != nil && m.training != nil {
+			if err := m.training.LockForSigning(r.Context(), tx, p.AccountID, *classID, true); err != nil {
+				return err
+			}
+		}
 		if err := tx.QueryRow(r.Context(), `insert into app.student_contracts
-			(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, ip, user_agent, bitrix_deal_id, document_url)
-			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id, signed_at`,
-			p.AccountID, offer.Version, offer.Title, body, offer.Hash, in.SignerName, in.svg(), httpx.IP(r), r.UserAgent(), s.dealID, docURL).
+			(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, ip, user_agent, bitrix_deal_id, document_url, training_class_id)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id, signed_at`,
+			p.AccountID, offer.Version, offer.Title, body, offer.Hash, in.SignerName, in.svg(), httpx.IP(r), r.UserAgent(), dealID, docURL, classID).
 			Scan(&id, &signedAt); err != nil {
 			return err
 		}
-		if err := audit.Log(r.Context(), tx, p.AccountID, "contract.sign", id, map[string]any{"version": offer.Version, "hash": offer.Hash}); err != nil {
+		if classID != nil && !minor(s.party.BirthDate, signedAt) && m.training != nil {
+			if err := m.training.OnContractCompleted(r.Context(), tx, p.AccountID, *classID, signedAt, p.AccountID); err != nil {
+				return err
+			}
+		}
+		if err := audit.Log(r.Context(), tx, p.AccountID, "contract.sign", id, map[string]any{"version": offer.Version, "hash": offer.Hash, "classId": classID}); err != nil {
 			return err
 		}
 		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: id})
@@ -377,6 +482,7 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	guardianRequired := minor(s.party.BirthDate, signedAt)
 	return httpx.OK(w, stateOut{
 		Status:           signedStatus(guardianRequired, false),
+		ClassID:          classID,
 		GuardianRequired: guardianRequired,
 		Contract:         offer,
 		Signature:        &signatureOut{SignerName: in.SignerName, SignedAt: signedAt},
@@ -387,10 +493,22 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 
 // GET /admin/v1/students/{id}/contract: the live signed copy, with the signature SVG.
 func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
-	done, err := m.live(r.Context(), chi.URLParam(r, "id"))
-	if err != nil && isBadUUID(err) {
+	studentID := chi.URLParam(r, "id")
+	st, err := m.student(r.Context(), studentID)
+	if db.IsNoRows(err) || isBadUUID(err) {
 		return httpx.ErrNotFound
 	}
+	if err != nil {
+		return err
+	}
+	classID, isTraining, err := m.resolveScope(r.Context(), st, r.URL.Query().Get("classId"))
+	if err != nil {
+		return err
+	}
+	if isTraining && classID == nil {
+		return httpx.ErrNotFound
+	}
+	done, err := m.live(r.Context(), studentID, classID)
 	if err != nil {
 		return err
 	}
@@ -401,26 +519,26 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 	var gName, gRelation, gSVG string
 	var gAt time.Time
 	err = m.d.DB.QueryRow(r.Context(), `select g.signer_name, g.relation, g.signature_svg, g.signed_at
-		from app.guardian_contract_signatures g join app.student_contracts c on c.id = g.contract_id
-		where c.student_id = $1 and c.voided_at is null`, chi.URLParam(r, "id")).Scan(&gName, &gRelation, &gSVG, &gAt)
+		from app.guardian_contract_signatures g
+		where g.contract_id = $1`, done.ID).Scan(&gName, &gRelation, &gSVG, &gAt)
 	if err == nil {
 		guardian = map[string]any{"signerName": gName, "relation": gRelation, "signedAt": gAt, "signatureSvg": gSVG}
 	} else if !db.IsNoRows(err) {
 		return err
 	}
-	st, err := m.student(r.Context(), chi.URLParam(r, "id"))
-	if err != nil {
-		return err
-	}
 	required := minor(st.party.BirthDate, done.SignedAt)
-	return httpx.OK(w, map[string]any{
+	res := map[string]any{
 		"status": signedStatus(required, guardian != nil), "guardianRequired": required,
 		"version": done.Version, "draft": isDraft(done.Version), "hash": done.Hash, "title": done.Title, "sections": done.Sections,
-		"documentUrl":       m.signedOut(chi.URLParam(r, "id"), done).DocumentURL,
-		"signedDocumentUrl": m.signedLink(chi.URLParam(r, "id"), done),
+		"documentUrl":       m.signedOut(studentID, done).DocumentURL,
+		"signedDocumentUrl": m.signedLink(studentID, done),
 		"signerName":        done.SignerName, "signedAt": done.SignedAt, "signatureSvg": done.SignatureSVG,
 		"guardianSignature": guardian,
-	})
+	}
+	if classID != nil {
+		res["classId"] = *classID
+	}
+	return httpx.OK(w, res)
 }
 
 // POST /admin/v1/students/{id}/contract/void: staff cancel the signature so the student signs again
@@ -429,13 +547,43 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	studentID := chi.URLParam(r, "id")
-	err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+	st, err := m.student(r.Context(), studentID)
+	if db.IsNoRows(err) || isBadUUID(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	classID, isTraining, err := m.resolveScope(r.Context(), st, r.URL.Query().Get("classId"))
+	if err != nil {
+		return err
+	}
+	if isTraining && classID == nil {
+		return httpx.ErrNotFound
+	}
+	err = pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		if classID != nil && m.training != nil {
+			if err := m.training.LockForSigning(r.Context(), tx, studentID, *classID, false); err != nil {
+				return err
+			}
+		}
 		var id string
-		if err := tx.QueryRow(r.Context(), `update app.student_contracts set voided_at = now(), voided_by = $2
-			where student_id = $1 and voided_at is null returning id`, studentID, p.AccountID).Scan(&id); err != nil {
+		if classID == nil {
+			err = tx.QueryRow(r.Context(), `update app.student_contracts set voided_at = now(), voided_by = $2
+				where student_id = $1 and training_class_id is null and voided_at is null returning id`, studentID, p.AccountID).Scan(&id)
+		} else {
+			err = tx.QueryRow(r.Context(), `update app.student_contracts set voided_at = now(), voided_by = $2
+				where student_id = $1 and training_class_id = $3 and voided_at is null returning id`, studentID, p.AccountID, *classID).Scan(&id)
+		}
+		if err != nil {
 			return err
 		}
-		return audit.Log(r.Context(), tx, p.AccountID, "contract.void", id, map[string]any{"student": studentID})
+		if classID != nil && m.training != nil {
+			if err := m.training.OnContractVoided(r.Context(), tx, studentID, *classID); err != nil {
+				return err
+			}
+		}
+		return audit.Log(r.Context(), tx, p.AccountID, "contract.void", id, map[string]any{"student": studentID, "classId": classID})
 	})
 	if db.IsNoRows(err) || isBadUUID(err) {
 		return httpx.ErrNotFound

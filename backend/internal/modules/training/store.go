@@ -41,7 +41,7 @@ const courseAccessStateSQL = `
 	  when exists (
 	    select 1 from app.enrollments e
 	    join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
-	    where cc.course_id = c.id and e.student_id = nullif($2, '')::uuid and e.status in ('active', 'pending')
+	    where cc.course_id = c.id and e.student_id = nullif($2, '')::uuid and e.status in ('active', 'pending', 'paused')
 	  ) then 'enrolled'
 	  when exists (
 	    select 1 from app.students s
@@ -301,10 +301,30 @@ func (m *Module) cancelStudentAssessment(ctx context.Context, studentID, assessm
 	return httpx.NewError(http.StatusConflict, "cannot_cancel", "only open assessments can be cancelled")
 }
 
+const contractStatusSQL = `
+	case
+	  when e.contract_signed_at is not null then 'signed'
+	  when exists (
+	    select 1
+	    from app.student_contracts sc
+	    join app.students st_age on st_age.account_id = sc.student_id
+	    left join app.guardian_contract_signatures gcs on gcs.contract_id = sc.id
+	    where sc.student_id = e.student_id
+	      and sc.training_class_id = e.class_id
+	      and sc.voided_at is null
+	      and gcs.id is null
+	      and st_age.birth_date is not null
+	      and st_age.birth_date + interval '18 years' > (sc.signed_at at time zone 'UTC')
+	  ) then 'pending_guardian'
+	  else 'unsigned'
+	end`
+
 const enrolledClassSelect = `
-	select cc.id, cc.name, c.id, c.title, c.level_code, t.full_name,
+	select cc.id, cc.name, cc.status, to_char(cc.starts_on, 'YYYY-MM-DD'),
+	       c.id, c.title, c.level_code, t.full_name,
 	       cc.schedule, st.id, st.code, st.label, st.coming_soon,
-	       e.status, e.exam_result, e.note, e.created_at
+	       e.status, e.paid_at, e.contract_signed_at, ` + contractStatusSQL + `,
+	       e.exam_result, e.note, e.created_at
 	from app.enrollments e
 	join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 	join app.courses c on c.id = cc.course_id and c.deleted_at is null
@@ -319,9 +339,11 @@ func scanEnrolledClassRow(r rowScanner) (EnrolledClass, error) {
 	var ec EnrolledClass
 	var stID, stCode, stLabel *string
 	var stSoon *bool
-	err := r.Scan(&ec.ClassID, &ec.ClassName, &ec.CourseID, &ec.CourseTitle, &ec.LevelCode,
+	err := r.Scan(&ec.ClassID, &ec.ClassName, &ec.ClassStatus, &ec.StartsOn,
+		&ec.CourseID, &ec.CourseTitle, &ec.LevelCode,
 		&ec.TeacherName, &ec.Schedule, &stID, &stCode, &stLabel, &stSoon,
-		&ec.EnrollmentStatus, &ec.ExamResult, &ec.Note, &ec.EnrolledAt)
+		&ec.EnrollmentStatus, &ec.PaidAt, &ec.ContractSignedAt, &ec.ContractStatus,
+		&ec.ExamResult, &ec.Note, &ec.EnrolledAt)
 	if ec.Schedule == nil {
 		ec.Schedule = map[string]any{}
 	}
@@ -686,24 +708,39 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 }
 
 func (m *Module) cancelPendingEnrollment(ctx context.Context, studentID, classID string) error {
-	tag, err := m.d.DB.Exec(ctx, `
-		update app.enrollments set status = 'cancelled', updated_at = now()
-		where class_id = $1 and student_id = $2 and status = 'pending'`, classID, studentID)
+	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 1 {
-		return nil
-	}
-	var exists bool
-	if err := m.d.DB.QueryRow(ctx, `
-		select exists (select 1 from app.enrollments where class_id = $1 and student_id = $2)`, classID, studentID).Scan(&exists); err != nil {
-		return err
-	}
-	if !exists {
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	var (
+		status string
+		paidAt *time.Time
+	)
+	err = tx.QueryRow(ctx, `
+		select status, paid_at from app.enrollments
+		where class_id = $1 and student_id = $2
+		for update`, classID, studentID).Scan(&status, &paidAt)
+	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
-	return httpx.NewError(http.StatusConflict, "cannot_cancel", "only pending enrollments can be cancelled")
+	if err != nil {
+		return err
+	}
+	if status != "pending" || paidAt != nil {
+		return httpx.NewError(http.StatusConflict, "cannot_cancel", "only unpaid pending enrollments can be cancelled")
+	}
+	if _, err := tx.Exec(ctx, `
+		update app.enrollments
+		set status = 'cancelled', contract_signed_at = null, updated_at = now()
+		where class_id = $1 and student_id = $2`, classID, studentID); err != nil {
+		return err
+	}
+	if err := voidPendingClassContract(ctx, tx, studentID, classID, studentID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func assertNoOtherOpenEnrollment(ctx context.Context, tx pgx.Tx, studentID string, excludeClassIDs []string) error {
@@ -712,12 +749,12 @@ func assertNoOtherOpenEnrollment(ctx context.Context, tx pgx.Tx, studentID strin
 		select exists (
 			select 1 from app.enrollments e
 			join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null and cc.status <> 'cancelled'
-			where e.student_id = $1 and not (e.class_id = any($2::uuid[])) and e.status in ('active', 'pending')
+			where e.student_id = $1 and not (e.class_id = any($2::uuid[])) and e.status in ('active', 'pending', 'paused')
 		)`, studentID, excludeClassIDs).Scan(&hasOtherOpen); err != nil {
 		return err
 	}
 	if hasOtherOpen {
-		return httpx.NewError(http.StatusConflict, "active_enrollment_exists", "student already has an active or pending enrollment in another class")
+		return httpx.NewError(http.StatusConflict, "active_enrollment_exists", "student already has an active, pending, or paused enrollment in another class")
 	}
 	return nil
 }

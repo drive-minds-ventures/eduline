@@ -18,8 +18,9 @@ import (
 )
 
 type state struct {
-	Status           string `json:"status"`
-	GuardianRequired bool   `json:"guardianRequired"`
+	Status           string  `json:"status"`
+	ClassID          *string `json:"classId"`
+	GuardianRequired bool    `json:"guardianRequired"`
 	Contract         *struct {
 		Version  string `json:"version"`
 		Draft    bool   `json:"draft"`

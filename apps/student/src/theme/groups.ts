@@ -42,7 +42,7 @@ export const groupThemes: Record<Group, GroupTheme> = {
     accentText: palette.eggshellText,
     softText: palette.eggshellTextDeep,
     chooseLabel: 'Хөтөлбөр',
-    steps: ['Бүртгэл', 'Хөтөлбөр', 'Мэдээлэл', 'Түвшин', 'Гэрээ'],
+    steps: ['Бүртгэл', 'Түвшин', 'Анги', 'Гэрээ', 'Хичээл'],
   },
   language: {
     id: 'language',

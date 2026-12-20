@@ -134,7 +134,7 @@ func (m *Module) originalPDF(ctx context.Context, studentID, contractID, hash st
 	if err != nil {
 		return nil, err
 	}
-	_, doc, err := m.offer(ctx, s, true)
+	_, doc, err := m.offer(ctx, s, nil, false, true)
 	if err != nil {
 		return nil, err
 	}

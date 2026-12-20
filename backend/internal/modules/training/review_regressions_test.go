@@ -110,28 +110,43 @@ func TestReviewRegressionsStateMachineValidationAndArchive(t *testing.T) {
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusConflict {
 		t.Fatalf("pending -> paused: want 409, got %d", rec.Code)
 	}
-	// Activate -> pause -> self-enroll in clsB (pending) -> reactivating clsA must return 409 active_enrollment_exists.
+	// Activate -> pause -> self-enroll in clsA or clsB blocked while paused; resume clsA -> pass exam -> verify completed -> paused is blocked (409).
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
 		t.Fatalf("activate clsA: want 200, got %d", rec.Code)
 	}
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
 		t.Fatalf("pause clsA: want 200, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+clsB.ID+"/enroll", tokStu, nil); rec.Code != http.StatusCreated {
-		t.Fatalf("pending enroll clsB while paused in clsA: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+clsA.ID+"/enroll", tokStu, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("self-enroll paused clsA: want 409, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusConflict {
-		t.Fatalf("reactivate paused clsA while pending in clsB: want 409, got %d (%s)", rec.Code, rec.Body.String())
-	}
-	// Cancel clsB pending, reactivate clsA, pass exam, then verify completed -> paused is blocked (409).
-	if rec := e.do(t, http.MethodDelete, "/v1/training/classes/"+clsB.ID+"/enroll", tokStu, nil); rec.Code != http.StatusNoContent {
-		t.Fatalf("cancel pending clsB: want 204, got %d", rec.Code)
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+clsB.ID+"/enroll", tokStu, nil); rec.Code != http.StatusConflict {
+		t.Fatalf("self-enroll clsB while paused in clsA: want 409, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
-		t.Fatalf("reactivate clsA after cancelling clsB: want 200, got %d", rec.Code)
+		t.Fatalf("reactivate clsA: want 200, got %d", rec.Code)
 	}
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"examResult": "passed"}); rec.Code != http.StatusOK {
 		t.Fatalf("pass clsA: want 200, got %d", rec.Code)
+	}
+	// Separate paused student: withdraw unlocks enrolling in clsB.
+	stu2ID, stu2Email := e.seedStudent(t, "Paused", "Withdraw")
+	tokStu2 := e.token(t, stu2ID, stu2Email)
+	e.placeStudent(t, stu2ID, c1.ID)
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+clsA.ID+"/enroll", tokStu2, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll stu2 clsA: want 201, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stu2ID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+		t.Fatalf("activate stu2 clsA: want 200, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stu2ID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
+		t.Fatalf("pause stu2 clsA: want 200, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stu2ID, tokTeacher, map[string]any{"status": "withdrawn"}); rec.Code != http.StatusOK {
+		t.Fatalf("withdraw paused stu2 clsA: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+clsB.ID+"/enroll", tokStu2, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll stu2 clsB after withdraw: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusConflict {
 		t.Fatalf("completed -> paused bypass must return 409, got %d", rec.Code)

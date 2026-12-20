@@ -532,7 +532,7 @@ func TestPR3EdgeCasesRBACAndAudit(t *testing.T) {
 		t.Fatalf("enroll withdrawn student: want 409, got %d", rec.Code)
 	}
 
-	// 4. Paused transfer while student has another ACTIVE cohort in same course must NOT clobber active student_progress!
+	// 4. Paused enrollment blocks opening another class, allows paused transfer clsA -> clsB, and after withdrawing unlocks clsC.
 	e.placeStudent(t, stuID, c1.ID)
 	detailA := mustDecodeJSON[training.AdminTrainingClassDetail](t, e.do(t, http.MethodGet, "/admin/v1/training/classes/"+clsA.ID, tokTeacher, nil).Body.Bytes())
 	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsA.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
@@ -541,16 +541,11 @@ func TestPR3EdgeCasesRBACAndAudit(t *testing.T) {
 	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
 		t.Fatalf("pause stu in clsA: want 200, got %d", rec.Code)
 	}
-	// Enroll active in clsC and advance to Step 2.
-	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsC.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
-		t.Fatalf("enroll stu in clsC: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	// Enrolling in clsC while paused in clsA is rejected (409 active_enrollment_exists).
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsC.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuID}); rec.Code != http.StatusConflict {
+		t.Fatalf("enroll stu in clsC while paused: want 409, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsC.ID+"/students/"+stuID+"/progress", tokTeacher, map[string]any{
-		"lastCompletedStepId": detailA.Steps[1].ID,
-	}); rec.Code != http.StatusOK {
-		t.Fatalf("advance clsC progress: want 200, got %d", rec.Code)
-	}
-	// Transfer PAUSED clsA -> clsB (0 steps): clsB gets mappedStepId=nil, but active clsC's student_progress stays in_progress!
+	// Transfer PAUSED clsA -> clsB (0 steps): clsB gets status=paused and mappedStepId=nil.
 	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsA.ID+"/enrollments/"+stuID+"/transfer", tokTeacher, map[string]any{
 		"targetClassId": clsB.ID,
 	})
@@ -560,6 +555,18 @@ func TestPR3EdgeCasesRBACAndAudit(t *testing.T) {
 	moved := mustDecodeJSON[training.TrainingEnrollmentItem](t, rec.Body.Bytes())
 	if moved.Status != "paused" || moved.LastCompletedStepID != nil {
 		t.Fatalf("expected paused with nil step in 0-step clsB, got %+v", moved)
+	}
+	// Withdraw paused clsB -> enroll active in clsC and advance to Step 2.
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsB.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "withdrawn"}); rec.Code != http.StatusOK {
+		t.Fatalf("withdraw paused clsB: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+clsC.ID+"/enrollments", tokTeacher, map[string]any{"studentId": stuID}); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll stu in clsC: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+clsC.ID+"/students/"+stuID+"/progress", tokTeacher, map[string]any{
+		"lastCompletedStepId": detailA.Steps[1].ID,
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("advance clsC progress: want 200, got %d", rec.Code)
 	}
 	me := mustDecodeJSON[training.TrainingMe](t, e.do(t, http.MethodGet, "/v1/training/me", tokStu, nil).Body.Bytes())
 	if len(me.Progress) != 1 || me.Progress[0].Status != "in_progress" || me.Progress[0].CompletedSteps != 2 {

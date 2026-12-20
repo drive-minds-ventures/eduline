@@ -1,9 +1,9 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { RotateCcw } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { signContract, useContract } from '@/features/contract/contract';
+import { contractScopeKey, signContract, useContract } from '@/features/contract/contract';
 import { SignaturePad, type Signature } from '@/features/contract/SignaturePad';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
@@ -15,7 +15,9 @@ import { Button, Screen, ScreenHeader, Text, TextField } from '@/ui';
  */
 export default function ContractSignScreen() {
   const user = useSession((s) => s.user);
-  const contract = useContract((s) => (s.data?.status === 'ready' ? s.data.contract : null));
+  const { classId } = useLocalSearchParams<{ classId?: string }>();
+  const scopeKey = user ? contractScopeKey(user.id, classId) : null;
+  const contract = useContract((s) => (scopeKey && s.scopeKey === scopeKey && s.data?.status === 'ready' ? s.data.contract : null));
   const [name, setName] = useState(() => [user?.lastName, user?.firstName].filter(Boolean).join(' '));
   const [signature, setSignature] = useState<Signature | null>(null);
   const [padKey, setPadKey] = useState(0);
@@ -29,9 +31,12 @@ export default function ContractSignScreen() {
     if (!contract || !signature || !nameOk) return;
     setSending(true);
     setError(null);
-    const res = await signContract({ version: contract.version, hash: contract.hash, signerName: name.trim(), agreed: true, signature });
+    const res = await signContract(
+      { version: contract.version, hash: contract.hash, signerName: name.trim(), agreed: true, signature },
+      classId,
+    );
     setSending(false);
-    if (res.ok) router.dismissTo('/contract');
+    if (res.ok) router.dismissTo({ pathname: '/contract', params: classId ? { classId } : {} });
     else setError(res.message);
   };
 

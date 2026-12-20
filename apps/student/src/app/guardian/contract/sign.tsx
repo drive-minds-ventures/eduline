@@ -16,8 +16,8 @@ import { Button, Screen, ScreenHeader, Text, TextField } from '@/ui';
  * from a new fetch here, so the server's contract_changed check compares against the text they read.
  */
 export default function GuardianContractSignScreen() {
-  const { id, version, hash } = useLocalSearchParams<{ id: string; version: string; hash: string }>();
-  const { data } = useChildContract(id);
+  const { id, version, hash, classId } = useLocalSearchParams<{ id: string; version: string; hash: string; classId?: string }>();
+  const { data } = useChildContract(id, classId);
   const title = data?.contract?.title;
   const [name, setName] = useState('');
   const [signature, setSignature] = useState<Signature | null>(null);
@@ -28,13 +28,14 @@ export default function GuardianContractSignScreen() {
   const [stale, setStale] = useState(!version || !hash);
 
   const nameOk = name.trim().length >= 3;
-  const backToContract = () => router.dismissTo({ pathname: '/guardian/contract/[id]', params: { id } });
+  const backToContract = () =>
+    router.dismissTo({ pathname: '/guardian/contract/[id]', params: classId ? { id, classId } : { id } });
 
   const submit = async () => {
     if (!id || !version || !hash || !signature || !nameOk) return;
     setSending(true);
     setError(null);
-    const res = await coSignContract(id, { version, hash, signerName: name.trim(), agreed: true, signature });
+    const res = await coSignContract(id, { version, hash, signerName: name.trim(), agreed: true, signature }, classId);
     setSending(false);
     if (res.ok) {
       backToContract();

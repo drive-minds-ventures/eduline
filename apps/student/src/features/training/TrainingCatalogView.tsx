@@ -20,7 +20,6 @@ import {
   enrollmentStatusMeta,
   LevelRoadmapStrip,
 } from '@/features/training/components';
-import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
 import {
   Button,
@@ -101,7 +100,9 @@ export function TrainingCatalogView({
       : null;
 
   const hasOpenEnrollment = Boolean(
-    me?.enrollments.some((en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending'),
+    me?.enrollments.some(
+      (en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending' || en.enrollmentStatus === 'paused',
+    ),
   );
 
   const isEligibleCourse = Boolean(eligibleCourseId && activeCourseId === eligibleCourseId);
@@ -113,13 +114,6 @@ export function TrainingCatalogView({
 
   const isBusy = busyAction !== null || meRefreshing;
 
-  const advanceAcademyJourney = (courseId: string, slotId: string, label: string) => {
-    const s = useSession.getState();
-    if (s.user?.group === 'academy' && s.user.journeyStep < 3) {
-      s.choose({ kind: 'course', courseId, slotId, label });
-    }
-  };
-
   const handleRequestAssessment = async () => {
     if (isBusy) return;
     setBusyAction('assessment:create');
@@ -127,7 +121,6 @@ export function TrainingCatalogView({
     try {
       await requestPlacementAssessment(assessmentFormat, assessmentNote);
       setAssessmentNote('');
-      advanceAcademyJourney(detail?.id ?? activeCourseId ?? 'academy', 'assessment', 'Түвшин тогтоох шалгалт');
       setFeedback({
         kind: 'ok',
         text: 'Түвшин тогтоох шалгалтын хүсэлт илгээгдлээ. Багш цаг эсвэл онлайн холбоосыг товлож мэдэгдэнэ.',
@@ -162,9 +155,6 @@ export function TrainingCatalogView({
     try {
       await enrollInClass(classId, note);
       setNote('');
-      const cl = detail?.classes.find((x) => x.id === classId);
-      const level = detail?.levelCode || detail?.title;
-      advanceAcademyJourney(detail?.id ?? activeCourseId ?? 'academy', classId, [level, cl?.name].filter(Boolean).join(' · '));
       setFeedback({
         kind: 'ok',
         text: 'Бүртгэлийн хүсэлт илгээгдлээ. Төлбөр ба гэрээ баталгаажсаны дараа таны анги идэвхжинэ.',
@@ -439,7 +429,8 @@ export function TrainingCatalogView({
                       cl.status === 'open' &&
                       (seatsLeft == null || seatsLeft > 0) &&
                       enStatus !== 'pending' &&
-                      enStatus !== 'active';
+                      enStatus !== 'active' &&
+                      enStatus !== 'paused';
 
                     return (
                       <Card key={cl.id} style={{ gap: 10 }}>
@@ -507,11 +498,13 @@ export function TrainingCatalogView({
                           />
                         ) : enStatus === 'active' ? (
                           <Button label="Бүртгэгдсэн анги" variant="soft" size="sm" disabled />
+                        ) : enStatus === 'paused' ? (
+                          <Button label="Түр зогссон анги" variant="soft" size="sm" disabled />
                         ) : (
                           <Button
                             label={
                               hasOpenEnrollment
-                                ? 'Идэвхтэй эсвэл хүлээгдэж буй бүртгэл байна'
+                                ? 'Одоогийн ангийн бүртгэл байна'
                                 : cl.status === 'full' || seatsLeft === 0
                                   ? 'Суудал дүүрсэн'
                                   : cl.status !== 'open'

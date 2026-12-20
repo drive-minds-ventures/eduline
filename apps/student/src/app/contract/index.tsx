@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { FileSignature, ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -16,13 +16,21 @@ import { Button, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text }
  */
 export default function ContractScreen() {
   const user = useSession((s) => s.user);
-  const { data, error, refresh, refreshing } = useContractOnFocus(user);
+  const { classId } = useLocalSearchParams<{ classId?: string }>();
+  const { data, error, refresh, refreshing } = useContractOnFocus(user, classId);
   const [agreed, setAgreed] = useState(false);
   const [opened, setOpened] = useState(false);
   if (!user) return null;
 
+  const isTraining = user.group === 'academy' || Boolean(classId);
   const back = () => goBack('/journey');
-  const header = <ScreenHeader title="Гэрээ" subtitle="5-р алхам · Гэрээ ба төлбөр" onBack={back} />;
+  const header = (
+    <ScreenHeader
+      title="Гэрээ"
+      subtitle={isTraining ? '4-р алхам · Гэрээ ба төлбөр' : '5-р алхам · Гэрээ ба төлбөр'}
+      onBack={back}
+    />
+  );
 
   if (!data) {
     return (
@@ -48,13 +56,18 @@ export default function ContractScreen() {
       <Screen header={header} onRefresh={refresh} refreshing={refreshing} gap={16}>
         <View style={{ alignItems: 'center', gap: 14, paddingTop: 24 }}>
           <Mascot group={user.group} height={150} />
-          <Tag label="Бэлтгэж байна" tone="warning" />
+          <Tag label={isTraining ? 'Анги сонгоогүй' : 'Бэлтгэж байна'} tone="warning" />
           <Text variant="h2" align="center">
-            Гэрээ тань удахгүй бэлэн болно
+            {isTraining ? 'Эхлээд ангиа сонгоно уу' : 'Гэрээ тань удахгүй бэлэн болно'}
           </Text>
           <Text variant="bodyLg" color="textMuted" align="center" style={{ maxWidth: 300 }}>
-            Зөвлөх тань зөвлөгөөний дараа гэрээг бэлтгэнэ. Бэлэн болмогц энд гарч, мэдэгдэл ирнэ.
+            {isTraining
+              ? 'Түвшин тогтоосны дараа хүссэн ангидаа бүртгүүлснээр сургалтын гэрээ энд автоматаар нээгдэнэ.'
+              : 'Зөвлөх тань зөвлөгөөний дараа гэрээг бэлтгэнэ. Бэлэн болмогц энд гарч, мэдэгдэл ирнэ.'}
           </Text>
+          {isTraining && (
+            <Button label="Анги сонгох" inline onPress={() => router.push('/training/register')} />
+          )}
         </View>
       </Screen>
     );
@@ -84,7 +97,7 @@ export default function ContractScreen() {
               label={contract?.documentUrl && !opened ? 'Эхлээд гэрээгээ нээж уншина уу' : 'Гарын үсэг зурах'}
               iconLeft={FileSignature}
               disabled={!agreed || (!!contract?.documentUrl && !opened)}
-              onPress={() => router.push('/contract/sign')}
+              onPress={() => router.push({ pathname: '/contract/sign', params: classId ? { classId } : {} })}
             />
           </View>
         )
@@ -94,7 +107,11 @@ export default function ContractScreen() {
           icon={ShieldCheck}
           kicker="Эцэг эхийн гарын үсэг хүлээгдэж байна"
           title={`${formatDate(signature.signedAt)}-нд гарын үсэг зурсан`}
-          body={`${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулсны дараа гэрээ хүчин төгөлдөр болж, зөвлөх тань төлбөрийн алхмыг нээнэ.`}
+          body={
+            isTraining
+              ? `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулж, төлбөр баталгаажсаны дараа таны анги идэвхжинэ.`
+              : `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулсны дараа гэрээ хүчин төгөлдөр болж, зөвлөх тань төлбөрийн алхмыг нээнэ.`
+          }
           tint={palette.amberSoft}
           fg={palette.amberText}
         />
@@ -103,7 +120,11 @@ export default function ContractScreen() {
           icon={ShieldCheck}
           kicker="Баталгаажсан"
           title={`${formatDate(signature.signedAt)}-нд гарын үсэг зурсан`}
-          body={`${signature.signerName}. Төлбөрийн алхмыг зөвлөх тань удахгүй нээнэ.`}
+          body={
+            isTraining
+              ? `${signature.signerName}. Сургалтын төлбөр баталгаажмагц таны анги автоматаар идэвхжинэ.`
+              : `${signature.signerName}. Төлбөрийн алхмыг зөвлөх тань удахгүй нээнэ.`
+          }
           tint={palette.greenSoft}
         />
       ) : (

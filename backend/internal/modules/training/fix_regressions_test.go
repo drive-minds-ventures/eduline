@@ -125,12 +125,12 @@ func TestPlacementAndEnrollmentGuards(t *testing.T) {
 		}
 	})
 
-	t.Run("re-sending active doesn't stamp payment", func(t *testing.T) {
+	t.Run("activating doesn't stamp payment or contract without explicit flags", func(t *testing.T) {
 		stuID, stuEmail := e.seedStudent(t, "Paid", "Guard")
 		tok := e.token(t, stuID, stuEmail)
 		e.placeStudent(t, stuID, l1)
 		mustEnroll(t, classA, tok)
-		mustPatch(t, classA, stuID, map[string]any{"status": "active", "markPaid": false, "markContracted": false})
+		mustPatch(t, classA, stuID, map[string]any{"status": "active"})
 		mustPatch(t, classA, stuID, map[string]any{"status": "active"})
 		var paid, signed *time.Time
 		if err := e.pool.QueryRow(ctx, `select paid_at, contract_signed_at from app.enrollments where class_id = $1 and student_id = $2`, classA, stuID).
@@ -138,7 +138,7 @@ func TestPlacementAndEnrollmentGuards(t *testing.T) {
 			t.Fatalf("read stamps: %v", err)
 		}
 		if paid != nil || signed != nil {
-			t.Fatalf("re-sending active stamped paid=%v signed=%v", paid, signed)
+			t.Fatalf("activating without flags stamped paid=%v signed=%v", paid, signed)
 		}
 	})
 

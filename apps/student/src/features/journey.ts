@@ -17,11 +17,11 @@ type StepDef = { title: string; description: string; estimate?: string; icon: Lu
 
 const steps: Record<Group, StepDef[]> = {
   academy: [
-    { title: 'Бүртгэл', description: 'Бүлэг, түвшингээ сонгосон', icon: FileText },
-    { title: 'Хөтөлбөр сонгох', description: 'Анги, цагийн хуваариа сонгоно', icon: BookOpen },
-    { title: 'Бүртгэлийн мэдээлэл', description: 'Одоогийн сургалт, түвшин, тохиромжтой цаг', estimate: '≈ 5 мин', icon: FileText },
-    { title: 'Түвшин тогтоох', description: 'Үнэгүй 20 минутын уулзалт', icon: MessageSquare },
-    { title: 'Гэрээ ба төлбөр', description: 'Сургалтын гэрээ · хуваан төлөх боломжтой', icon: FileText },
+    { title: 'Бүртгэл', description: 'Бүртгэл, хувийн мэдээлэл баталгаажсан', icon: FileText },
+    { title: 'Түвшин тогтоох', description: 'Танхим эсвэл онлайн шалгалт өгч түвшнээ тогтоолгоно', icon: MessageSquare },
+    { title: 'Анги сонгох', description: 'Түвшинд тохирох анги, цагийн хуваариа сонгоно', icon: BookOpen },
+    { title: 'Гэрээ ба төлбөр', description: 'Сургалтын гэрээ байгуулж, төлбөр баталгаажуулна', icon: FileText },
+    { title: 'Хичээл эхлэх', description: 'Анги идэвхжсэний дараа хичээлийн хуваарь, ирц нээгдэнэ', icon: GraduationCap },
   ],
   language: [
     { title: 'Бүртгэл', description: 'Бүлэг, түвшингээ сонгосон', icon: FileText },
@@ -76,7 +76,6 @@ function stateFor(n: number, current: number): StepState {
 export function openStep(user: User, n: number) {
   if (n === 2) return router.navigate('/choose');
   if (n === 3) return router.push('/step3/form');
-  if (n === 4 && user.group === 'academy') return router.push('/training/register');
   if (n === 4 && splitsVisa(user)) return router.push({ pathname: '/step3/form', params: { part: 'visa' } });
   if (n === 5) return router.push('/contract');
   const def = stepDefs(user)[n - 1];
