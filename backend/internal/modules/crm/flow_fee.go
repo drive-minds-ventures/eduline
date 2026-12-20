@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -16,10 +17,7 @@ import (
 /* ───────────── the fee ───────────── */
 
 func (m *Module) krDeal(ctx context.Context, id int64) (item, RecordRef, error) {
-	if err := m.copy.Settle(ctx, 2, id); err != nil {
-		return nil, RecordRef{}, err
-	}
-	it, ref, err := m.loadItem(ctx, 2, id)
+	it, ref, err := m.ownItem(ctx, 2, id)
 	if err != nil {
 		return nil, ref, err
 	}
@@ -77,7 +75,7 @@ func (m *Module) deferFee(w http.ResponseWriter, r *http.Request) error {
 	if err := m.putExtra(ctx, 2, id, "fee", map[string]any{"deferred": true, "note": note, "due": due, "amount": amount, "since": today()}); err != nil {
 		return err
 	}
-	if _, err := m.writeRecord(ctx, m.portalNow(ctx, false).Portal, 2, id, nil, krDealStage("WON"), writeOpts{allowUnpaid: true}); err != nil {
+	if _, err := m.writeRecord(ctx, m.portalNow(ctx, false).Portal, 2, id, nil, krDealStage("WON"), writeOpts{allowUnpaid: true, saveFirst: true}); err != nil {
 		return err
 	}
 	text := actualFrom(ctx).Name + ": хураамж төлөгдөөгүй байхад үргэлжлүүлэв. " + note
@@ -86,6 +84,24 @@ func (m *Module) deferFee(w http.ResponseWriter, r *http.Request) error {
 	}
 	m.timelineComment(ctx, 2, id, text, "")
 	return httpx.OK(w, map[string]bool{"ok": true})
+}
+
+// paidEmailKey is robot 415's "Зуучлалын төлбөр баталгаажлаа" (data/emails).
+const paidEmailKey = "deal-415-0"
+
+// sendPaidEmail sends the "payment confirmed" e-mail for a deal that went ahead unpaid and is paid now. Our app sends
+// it where it sends this student's e-mails (CRM_EMAILS); otherwise Bitrix24's business process does.
+func (m *Module) sendPaidEmail(ctx context.Context, deal item) bool {
+	id := num(deal["id"])
+	ours := m.d.Config.CRMEmails == "all" || (m.d.Config.CRMEmails == "test" && m.isTestStudent(ctx, deal))
+	if ours && robotEmailByKey(paidEmailKey) != nil {
+		err := m.d.Jobs.Enqueue(ctx, KindCRMEmail, emailJob{MoveID: uuid.NewString(), Key: paidEmailKey, ET: 2, DealID: id})
+		if err == nil {
+			return true
+		}
+		logWarn(ctx, "crm: payment e-mail not queued", err)
+	}
+	return m.startPaidEmail(ctx, id)
 }
 
 // startPaidEmail starts the business process that sends the "payment confirmed" e-mail. The stage robot sends it
@@ -169,19 +185,19 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	var emailSent *bool
 	switch {
 	case str(it["stageId"]) == krDealStage("FEE"):
-		if _, err := m.writeRecord(ctx, portal, 2, id, fee, krDealStage("WON"), writeOpts{}); err != nil {
+		if _, err := m.writeRecord(ctx, portal, 2, id, fee, krDealStage("WON"), ours); err != nil {
 			return err
 		}
 	case str(it["stageId"]) == krDealStage("WON") && ex["fee"] != nil && truthyJS(ex["fee"]["deferred"]):
 		// Accounting may not edit Seoul deals; confirming a payment is theirs to do, so the date goes in either way.
 		if CanEdit(persona, ref) {
-			if _, err := m.writeRecord(ctx, portal, 2, id, fee, "", writeOpts{}); err != nil {
+			if _, err := m.writeRecord(ctx, portal, 2, id, fee, "", ours); err != nil {
 				return err
 			}
 		} else {
 			m.systemUpdate(ctx, portal, 2, it, fee, "Хураамж төлсөн өдөр")
 		}
-		sent := m.startPaidEmail(ctx, id)
+		sent := m.sendPaidEmail(ctx, merged(it, fee))
 		emailSent = &sent
 		if !sent {
 			m.timelineComment(ctx, 2, id, a.Name+": хураамж төлөгдсөн ("+date+"). «Төлбөр баталгаажлаа» и-мэйл автоматаар явсангүй — гараар илгээнэ үү.", "")

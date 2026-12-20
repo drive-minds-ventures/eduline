@@ -146,8 +146,14 @@ it within about a second.
 - The contract amount is saved here first too. Its reason is in the log and goes to the deal's timeline as a note.
 - After a try without an answer, Bitrix24 is asked before a note or a stage is sent again, so nothing is posted twice and
   no robot e-mails twice. If the record is at a third stage by then, the move counts as refused and a person decides.
-- Still waiting for Bitrix24: `Never` fields, choosing a school, and every `/flow` action (fee,
-  later, cancel, swap…). Those send the student's waiting changes first (`Settle`), because they read Bitrix24 itself.
+- The `/flow` actions (go ahead unpaid, fee paid, contact later, cancel, swap, apply again, choose a school, approve a
+  school choice) decide on our copy (`ownItem`, `studentItems`) and save there first as well: the deal, the school items
+  they move and their timeline notes wait in the same queue, in order. They work with Bitrix24 unreachable
+  (`crmsync/flows_test.go`). A student's card opens without Bitrix24 too (only the open-channel chat is missing), and
+  signing a contract goes by our copy's deal. The "payment confirmed" e-mail of a deal that went ahead unpaid is ours
+  where `CRM_EMAILS` covers the student.
+- Still waiting for Bitrix24: `Never` fields (not kept here), files' download links, and anything while the copy is off
+  or stale (`Holds` is false): those send the student's waiting changes first (`Settle`), then read Bitrix24 itself.
 - `CRM_SAVE_FIRST=off` stops new ones; what already waits is still sent. Health shows both as `unsent`.
 
 **Robots moving here** (step 5 of the sync plan). Each Bitrix24 robot we take over stays switched on in Bitrix24 at
