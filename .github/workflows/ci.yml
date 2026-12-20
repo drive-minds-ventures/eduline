@@ -25,6 +25,19 @@ jobs:
       - run: go run ./cmd/eduline migrate up
       - run: go test ./...
       - run: go build ./cmd/eduline
+  contract-compat:
+    # A new server must keep working with app builds already on students' phones ("Old app versions" in AGENTS.md).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # the base branch's contract is read from git
+      - uses: actions/setup-go@v5
+        with: { go-version-file: backend/go.mod, cache: false }
+      - name: Student API has no breaking change (oasdiff)
+        env:
+          OASDIFF_FORMAT: githubactions
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD' }}
+        run: backend/api/compat/check.sh "$BASE"
   student:
     runs-on: ubuntu-latest
     steps:
