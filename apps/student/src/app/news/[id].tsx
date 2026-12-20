@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { goBack } from '@/features/navigation';
 import { usePost } from '@/features/news/api';
-import { Cover, formatDate, kindMeta, readMinutes } from '@/features/news/components';
+import { Cover, formatDate, postMeta, readMinutes } from '@/features/news/components';
 import { markdownText, MarkdownBody } from '@/features/news/Markdown';
 import { useSession } from '@/state/session';
 import { palette } from '@/theme';
@@ -39,7 +39,7 @@ export default function ArticleScreen() {
     );
   }
 
-  const m = kindMeta[post.kind];
+  const m = postMeta(post.kind);
   const share = () => Share.share({ message: post.summary ? `${post.title}\n\n${post.summary}` : post.title }).catch(() => {});
 
   return (

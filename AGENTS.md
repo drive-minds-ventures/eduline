@@ -66,8 +66,15 @@ This applies to the student app's routes: `/v1` without `/v1/auth/staff`. `/admi
   the contract describes, so give every student route a response schema.
 - **An intended break needs Temuulen's yes** and a line in `backend/api/compat/approved-breaks.txt` saying why.
 - **The app shows values it does not know.** A status, kind or stage the server adds later must not crash an older
-  build: read label tables with a fallback, never `table[value].label`. New Bitrix24 stages are safe because their
-  names and order come from the server (`/v1/application-status`); keep it that way.
+  build: read label tables with `metaFor(table, value, fallback)` (`apps/student/src/lib/known.ts`), never
+  `table[value].label`. A screen that crashes anyway shows "try again" instead of going blank
+  (`features/appUpdate/ScreenError`, exported as `ErrorBoundary` by each tab and the main screens; add it to a new
+  one). New Bitrix24 stages are safe because their names and order come from the server
+  (`/v1/application-status`); keep it that way.
+- **The app says which build it is** on every request (`X-App-Version`, `X-App-Platform`; `platform/appversion`).
+  The server can tell a build that is too old to update (426 `update_required`, a full-screen notice in the app)
+  and one that is not the newest that an update exists. The settings and how to raise a minimum are in
+  `deploy/prod/README.md`, "App versions". A request without a version is never refused.
 - **Database migrations add first and remove in a later release**, so the previous server still starts on the new
   database and a rollback stays possible.
 - **Deploy the server first, then the app.** Never send a build to the stores that needs a route production doesn't
