@@ -227,11 +227,11 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 }
 
 type signed struct {
-	Version, Title, SignerName, SignatureSVG, Hash string
-	Sections                                       []Section
-	SignedAt                                       time.Time
-	PDFKey                                         string // the signed PDF in storage, if kept
-	SignedKey                                      string // the signed copy with signature and audit pages, once built
+	ID, Version, Title, SignerName, SignatureSVG, Hash string
+	Sections                                           []Section
+	SignedAt                                           time.Time
+	PDFKey                                             string // the signed PDF in storage, if kept
+	SignedKey                                          string // the signed copy with signature and audit pages, once built
 }
 
 func isBitrix(version string) bool { return strings.HasPrefix(version, "bitrix-") }
@@ -249,7 +249,7 @@ func scanSigned(row pgx.Row) (*signed, error) {
 	var s signed
 	var body []byte
 	var pdfKey, signedKey *string
-	err := row.Scan(&s.Version, &s.Title, &body, &s.Hash, &s.SignerName, &s.SignatureSVG, &s.SignedAt, &pdfKey, &signedKey)
+	err := row.Scan(&s.ID, &s.Version, &s.Title, &body, &s.Hash, &s.SignerName, &s.SignatureSVG, &s.SignedAt, &pdfKey, &signedKey)
 	if pdfKey != nil {
 		s.PDFKey = *pdfKey
 	}
@@ -269,7 +269,7 @@ func scanSigned(row pgx.Row) (*signed, error) {
 }
 
 func (m *Module) live(ctx context.Context, studentID string, classID *string) (*signed, error) {
-	const cols = `select template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key, signed_pdf_key
+	const cols = `select id, template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key, signed_pdf_key
 		from app.student_contracts `
 	if classID == nil {
 		return scanSigned(m.d.DB.QueryRow(ctx, cols+`where student_id = $1 and training_class_id is null and voided_at is null`, studentID))
@@ -278,7 +278,7 @@ func (m *Module) live(ctx context.Context, studentID string, classID *string) (*
 }
 
 func (m *Module) liveByHash(ctx context.Context, studentID, hash string) (*signed, error) {
-	return scanSigned(m.d.DB.QueryRow(ctx, `select template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key, signed_pdf_key
+	return scanSigned(m.d.DB.QueryRow(ctx, `select id, template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, pdf_key, signed_pdf_key
 		from app.student_contracts where student_id = $1 and body_sha256 = $2 and voided_at is null
 		order by signed_at desc limit 1`, studentID, hash))
 }
@@ -313,9 +313,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 		out.Contract = m.signedOut(p.AccountID, done)
 		out.Signature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
 		out.SignedDocumentURL = m.signedLink(p.AccountID, done)
-		if id, err := m.liveID(r.Context(), p.AccountID, classID); err != nil {
-			return err
-		} else if out.GuardianSignature, err = m.guardianSignature(r.Context(), id); err != nil {
+		if out.GuardianSignature, err = m.guardianSignature(r.Context(), done.ID); err != nil {
 			return err
 		}
 		out.GuardianRequired = minor(s.party.BirthDate, done.SignedAt)
@@ -438,6 +436,10 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if doc != nil && doc.URL != "" {
 		docURL = &doc.URL
 	}
+	var dealID *int64
+	if !isTraining {
+		dealID = s.dealID
+	}
 	var id string
 	var signedAt time.Time
 	// The signature and its audit row are one record: both are written, or neither.
@@ -450,7 +452,7 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 		if err := tx.QueryRow(r.Context(), `insert into app.student_contracts
 			(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, ip, user_agent, bitrix_deal_id, document_url, training_class_id)
 			values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id, signed_at`,
-			p.AccountID, offer.Version, offer.Title, body, offer.Hash, in.SignerName, in.svg(), httpx.IP(r), r.UserAgent(), s.dealID, docURL, classID).
+			p.AccountID, offer.Version, offer.Title, body, offer.Hash, in.SignerName, in.svg(), httpx.IP(r), r.UserAgent(), dealID, docURL, classID).
 			Scan(&id, &signedAt); err != nil {
 			return err
 		}
@@ -513,16 +515,12 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 	if done == nil {
 		return httpx.ErrNotFound
 	}
-	contractID, err := m.liveID(r.Context(), studentID, classID)
-	if err != nil {
-		return err
-	}
 	var guardian map[string]any
 	var gName, gRelation, gSVG string
 	var gAt time.Time
 	err = m.d.DB.QueryRow(r.Context(), `select g.signer_name, g.relation, g.signature_svg, g.signed_at
 		from app.guardian_contract_signatures g
-		where g.contract_id = $1`, contractID).Scan(&gName, &gRelation, &gSVG, &gAt)
+		where g.contract_id = $1`, done.ID).Scan(&gName, &gRelation, &gSVG, &gAt)
 	if err == nil {
 		guardian = map[string]any{"signerName": gName, "relation": gRelation, "signedAt": gAt, "signatureSvg": gSVG}
 	} else if !db.IsNoRows(err) {
@@ -564,6 +562,11 @@ func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 		return httpx.ErrNotFound
 	}
 	err = pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
+		if classID != nil && m.training != nil {
+			if err := m.training.LockForSigning(r.Context(), tx, studentID, *classID, false); err != nil {
+				return err
+			}
+		}
 		var id string
 		if classID == nil {
 			err = tx.QueryRow(r.Context(), `update app.student_contracts set voided_at = now(), voided_by = $2

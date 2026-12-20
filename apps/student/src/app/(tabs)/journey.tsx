@@ -23,11 +23,12 @@ export default function JourneyScreen() {
   const isAcademy = user?.group === 'academy';
   const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(isAcademy ? null : user);
   const training = useTrainingMe(isAcademy);
-  useReloadOnFocus(training.reload);
+  const { reload: reloadTraining } = training;
+  useReloadOnFocus(reloadTraining);
   const refresh = useCallback(() => {
     appRefresh?.();
-    if (isAcademy) training.reload();
-  }, [appRefresh, isAcademy, training]);
+    if (isAcademy) reloadTraining();
+  }, [appRefresh, isAcademy, reloadTraining]);
   if (!user) return null;
 
   const waitingTraining = isAcademy && !training.data;

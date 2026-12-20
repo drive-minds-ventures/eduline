@@ -542,6 +542,8 @@ export function EnrolledClassCard({
   const badge = enrollmentStatusMeta[item.enrollmentStatus];
   const isPending = item.enrollmentStatus === 'pending';
   const isOngoing = item.enrollmentStatus === 'active' || item.enrollmentStatus === 'paused';
+  const canSignContract = (isPending || item.enrollmentStatus === 'active') && item.contractStatus === 'unsigned';
+  const canViewContract = item.contractStatus === 'signed' || item.contractStatus === 'pending_guardian';
   const showContractPayTags = isPending || (isOngoing && (item.contractStatus !== 'signed' || !item.paidAt));
   const contractTag =
     item.contractStatus === 'signed'
@@ -579,11 +581,11 @@ export function EnrolledClassCard({
           Багш: {item.teacherName}
         </Text>
       )}
-      {onOpenContract && (isPending || (isOngoing && item.contractStatus !== 'signed')) && (
+      {onOpenContract && (canSignContract || canViewContract) && (
         <Button
-          label={item.contractStatus === 'unsigned' ? 'Гэрээ унших ба гарын үсэг зурах' : 'Гэрээ харах'}
+          label={canSignContract ? 'Гэрээ унших ба гарын үсэг зурах' : 'Гэрээ харах'}
           iconLeft={FileSignature}
-          variant={item.contractStatus === 'unsigned' ? 'primary' : 'outline'}
+          variant={canSignContract ? 'primary' : 'outline'}
           size="sm"
           onPress={() => onOpenContract(item.classId)}
         />

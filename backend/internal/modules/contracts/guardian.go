@@ -5,7 +5,7 @@ package contracts
 // under 18 need a parent's signature). Read-only otherwise: a guardian never signs for the child.
 //
 // When staff void the child's contract (adminVoid), the co-signature row is not deleted: voiding is an update,
-// so the row stays with the voided copy as its record. Lookups go through liveID, so the parent sees the
+// so the row stays with the voided copy as its record. Lookups go through live, so the parent sees the
 // contract as waiting for the child again and co-signs the next signed copy afresh.
 
 import (
@@ -63,21 +63,6 @@ func (m *Module) relation(ctx context.Context, guardianID, studentID string) (st
 	return rel, err
 }
 
-// liveID is the id of the live (not voided) signed row, which the co-signature points at.
-func (m *Module) liveID(ctx context.Context, studentID string, classID *string) (string, error) {
-	var id string
-	var err error
-	if classID == nil {
-		err = m.d.DB.QueryRow(ctx, `select id from app.student_contracts where student_id = $1 and training_class_id is null and voided_at is null`, studentID).Scan(&id)
-	} else {
-		err = m.d.DB.QueryRow(ctx, `select id from app.student_contracts where student_id = $1 and training_class_id = $2 and voided_at is null`, studentID, *classID).Scan(&id)
-	}
-	if db.IsNoRows(err) {
-		return "", nil
-	}
-	return id, err
-}
-
 // guardianSignature returns the co-signature on a contract row, if any.
 func (m *Module) guardianSignature(ctx context.Context, contractID string) (*guardianSignatureOut, error) {
 	var g guardianSignatureOut
@@ -120,9 +105,7 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID, expli
 		}
 		return out, "", relation, true, nil
 	}
-	if contractID, err = m.liveID(ctx, studentID, classID); err != nil {
-		return out, "", relation, true, err
-	}
+	contractID = done.ID
 	out.Contract = m.signedOut(studentID, done)
 	out.StudentSignature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
 	out.SignedDocumentURL = m.signedLink(studentID, done)
@@ -162,10 +145,7 @@ func (m *Module) guardianTrainingFallback(ctx context.Context, s student, base g
 	if !minor(s.party.BirthDate, trDone.SignedAt) {
 		return base, "", relation, true, nil
 	}
-	trContractID, err := m.liveID(ctx, s.id, trClassID)
-	if err != nil {
-		return base, "", relation, true, err
-	}
+	trContractID := trDone.ID
 	gSig, err := m.guardianSignature(ctx, trContractID)
 	if err != nil || gSig != nil {
 		return base, "", relation, true, err

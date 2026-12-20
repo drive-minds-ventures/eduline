@@ -17,11 +17,12 @@ export default function HomeScreen() {
   const isAcademy = user?.group === 'academy';
   const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(isAcademy ? null : user);
   const training = useTrainingMe(isAcademy);
-  useReloadOnFocus(training.reload);
+  const { reload: reloadTraining } = training;
+  useReloadOnFocus(reloadTraining);
   const refresh = useCallback(() => {
     appRefresh?.();
-    if (isAcademy) training.reload();
-  }, [appRefresh, isAcademy, training]);
+    if (isAcademy) reloadTraining();
+  }, [appRefresh, isAcademy, reloadTraining]);
   if (!user) return null;
 
   const GroupSections = { academy: AcademySections, language: LanguageSections, higher: HigherSections }[user.group];
@@ -34,7 +35,6 @@ export default function HomeScreen() {
       <HomeHero user={user} trainingMe={training.data} trainingPending={trainingPending} />
       <KeyDatesCard user={user} />
       <MeetingCard user={user} />
-      {/* shortcut: academy journey is driven by modules/training while Bitrix C3 sync is deferred */}
       {isAcademy && training.error && !training.data ? (
         <Card style={{ gap: 10 }}>
           <Text variant="body" color={palette.redDeep}>

@@ -163,7 +163,7 @@ func scheduleField(sched map[string]any, key string) string {
 }
 
 // LockForSigning acquires locks in the global hierarchy (students -> course_classes -> enrollments) before
-// student_contracts is modified so signing, guardian co-signing, and staff status updates never deadlock.
+// student_contracts is modified so signing, guardian co-signing, voiding, and staff status updates never deadlock.
 // When requireOpen is true, it also ensures the enrollment is still pending or active and unsigned.
 func (m *Module) LockForSigning(ctx context.Context, tx pgx.Tx, studentID, classID string, requireOpen bool) error {
 	var studentOK int
@@ -175,9 +175,58 @@ func (m *Module) LockForSigning(ctx context.Context, tx pgx.Tx, studentID, class
 		return err
 	}
 
+	if !requireOpen {
+		rows, err := tx.Query(ctx, `
+			select cc.id
+			from app.course_classes cc
+			where cc.deleted_at is null
+			  and (
+			    cc.id = $1
+			    or exists (
+			      select 1
+			      from app.course_classes cc_src
+			      join app.enrollments e on e.class_id = cc.id
+			      where cc_src.id = $1
+			        and cc.course_id = cc_src.course_id
+			        and e.student_id = $2
+			        and e.status in ('pending', 'active', 'paused')
+			    )
+			  )
+			order by cc.id asc
+			for update of cc`, classID, studentID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+
+		eRows, err := tx.Query(ctx, `
+			select e.class_id
+			from app.enrollments e
+			join app.course_classes cc_target on cc_target.id = e.class_id
+			join app.course_classes cc_src on cc_src.id = $1
+			where e.student_id = $2
+			  and (e.class_id = $1 or (cc_target.course_id = cc_src.course_id and e.status in ('pending', 'active', 'paused')))
+			order by e.class_id asc
+			for update of e`, classID, studentID)
+		if err != nil {
+			return err
+		}
+		for eRows.Next() {
+		}
+		err = eRows.Err()
+		eRows.Close()
+		return err
+	}
+
 	var classOK int
 	err = tx.QueryRow(ctx, `select 1 from app.course_classes where id = $1 and deleted_at is null for update`, classID).Scan(&classOK)
-	if err != nil && (!db.IsNoRows(err) || requireOpen) {
+	if err != nil {
 		if db.IsNoRows(err) {
 			return httpx.NewError(http.StatusUnprocessableEntity, "not_ready", "Your contract isn't ready yet.")
 		}
@@ -194,15 +243,12 @@ func (m *Module) LockForSigning(ctx context.Context, tx pgx.Tx, studentID, class
 		where class_id = $1 and student_id = $2
 		for update`, classID, studentID).Scan(&status, &signedAt)
 	if err != nil {
-		if db.IsNoRows(err) && !requireOpen {
-			return nil
-		}
 		if db.IsNoRows(err) {
 			return httpx.NewError(http.StatusUnprocessableEntity, "not_ready", "Your contract isn't ready yet.")
 		}
 		return err
 	}
-	if requireOpen && ((status != "pending" && status != "active") || signedAt != nil) {
+	if (status != "pending" && status != "active") || signedAt != nil {
 		return httpx.NewError(http.StatusUnprocessableEntity, "not_ready", "Your contract isn't ready yet.")
 	}
 	return nil
@@ -306,12 +352,23 @@ func (m *Module) OnContractCompleted(ctx context.Context, tx pgx.Tx, studentID, 
 }
 
 // OnContractVoided clears enrollments.contract_signed_at when staff void a live training contract so the
-// student can re-sign a fresh copy.
+// student can re-sign a fresh copy (including after a same-level transfer whose contract stayed on the prior class).
 func (m *Module) OnContractVoided(ctx context.Context, tx pgx.Tx, studentID, classID string) error {
 	_, err := tx.Exec(ctx, `
-		update app.enrollments
+		update app.enrollments e
 		set contract_signed_at = null, updated_at = now()
-		where class_id = $1 and student_id = $2 and status in ('pending', 'active', 'paused')`, classID, studentID)
+		from app.course_classes cc_target, app.course_classes cc_src
+		where cc_target.id = e.class_id
+		  and cc_src.id = $1
+		  and e.student_id = $2
+		  and e.status in ('pending', 'active', 'paused')
+		  and (e.class_id = $1 or cc_target.course_id = cc_src.course_id)
+		  and not exists (
+		    select 1 from app.student_contracts sc2
+		    where sc2.student_id = e.student_id
+		      and sc2.training_class_id = e.class_id
+		      and sc2.voided_at is null
+		  )`, classID, studentID)
 	return err
 }
 

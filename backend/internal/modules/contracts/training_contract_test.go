@@ -547,4 +547,77 @@ func TestTrainingContractReviewRegressions(t *testing.T) {
 	if auditCount != 1 {
 		t.Fatalf("expected 1 contract.void audit log row for %s, got %d", signedContractID, auditCount)
 	}
+
+	// 5. Voiding a transferred student's contract via target classId clears the active class's contractSignedAt so they can re-sign.
+	txStu, _ := e.SeedStudent(t, "Шилжсэн", "Эрдэнэ")
+	t.Cleanup(func() { e.Exec(t, `delete from app.student_contracts where student_id = $1`, txStu) })
+	e.Exec(t, `update app.students set group_id = 'academy', birth_date = $2, eligible_course_id = $3, eligibility_source = 'assessment' where account_id = $1`,
+		txStu, time.Now().AddDate(-20, 0, 0), f.course1ID)
+	txTok := e.Token(t, txStu)
+	if res := e.Do(t, "POST", "/v1/training/classes/"+f.class1AID+"/enroll", txTok, map[string]any{}); res.Code != http.StatusCreated {
+		t.Fatalf("enroll transfer void stu: %d %s", res.Code, res.Body)
+	}
+	txC := decode(t, e.Do(t, "GET", "/v1/contract?classId="+f.class1AID, txTok, nil))
+	if res := e.Do(t, "POST", "/v1/contract/sign?classId="+f.class1AID, txTok, signBody(txC.Contract.Version, txC.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("sign class1A before transfer: %d %s", res.Code, res.Body)
+	}
+	if res := e.Do(t, "PATCH", "/admin/v1/training/classes/"+f.class1AID+"/enrollments/"+txStu, f.editorTok, map[string]any{"markPaid": true}); res.Code != http.StatusOK {
+		t.Fatalf("markPaid class1A before transfer: %d %s", res.Code, res.Body)
+	}
+	if res := e.Do(t, "POST", "/admin/v1/training/classes/"+f.class1AID+"/enrollments/"+txStu+"/transfer", f.editorTok, map[string]any{"targetClassId": f.class1A2}); res.Code != http.StatusOK {
+		t.Fatalf("transfer class1A -> class1A2: %d %s", res.Code, res.Body)
+	}
+	if res := e.Do(t, "POST", "/admin/v1/students/"+txStu+"/contract/void?classId="+f.class1A2, f.editorTok, nil); res.Code != http.StatusNoContent {
+		t.Fatalf("void transferred contract via target classId: %d %s", res.Code, res.Body)
+	}
+	txMe := getTrainingMe(t, e, txTok)
+	var targetRow *struct {
+		ClassID          string  `json:"classId"`
+		EnrollmentStatus string  `json:"enrollmentStatus"`
+		ContractStatus   string  `json:"contractStatus"`
+		PaidAt           *string `json:"paidAt"`
+		ContractSignedAt *string `json:"contractSignedAt"`
+		ClassStatus      string  `json:"classStatus"`
+		StartsOn         *string `json:"startsOn"`
+	}
+	for i := range txMe.Enrollments {
+		if txMe.Enrollments[i].ClassID == f.class1A2 {
+			targetRow = &txMe.Enrollments[i]
+		}
+	}
+	if targetRow == nil || targetRow.EnrollmentStatus != "active" || targetRow.ContractStatus != "unsigned" || targetRow.ContractSignedAt != nil {
+		t.Fatalf("void after transfer should clear active target class contractSignedAt: %+v", txMe.Enrollments)
+	}
+	txCRe := decode(t, e.Do(t, "GET", "/v1/contract?classId="+f.class1A2, txTok, nil))
+	if txCRe.Status != "ready" || txCRe.Contract == nil {
+		t.Fatalf("transferred student after void should get ready contract on target class: %+v", txCRe)
+	}
+	if res := e.Do(t, "POST", "/v1/contract/sign?classId="+f.class1A2, txTok, signBody(txCRe.Contract.Version, txCRe.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("re-sign on target class after void: %d %s", res.Code, res.Body)
+	}
+	txMe = getTrainingMe(t, e, txTok)
+	if txMe.Enrollments[0].ClassID != f.class1A2 || txMe.Enrollments[0].ContractStatus != "signed" || txMe.Enrollments[0].ContractSignedAt == nil {
+		t.Fatalf("re-sign on target class should restore signed status: %+v", txMe.Enrollments)
+	}
+
+	// 6. Training contracts for higher/language students must not leak their study-abroad bitrix_deal_id.
+	dealStu, _ := e.SeedStudent(t, "Сургалт", "Виз")
+	t.Cleanup(func() { e.Exec(t, `delete from app.student_contracts where student_id = $1`, dealStu) })
+	e.Exec(t, `update app.students set group_id = 'higher', bitrix_deal_id = 77777, birth_date = $2, eligible_course_id = $3, eligibility_source = 'assessment' where account_id = $1`,
+		dealStu, time.Now().AddDate(-20, 0, 0), f.course1ID)
+	dealTok := e.Token(t, dealStu)
+	if res := e.Do(t, "POST", "/v1/training/classes/"+f.class1A2+"/enroll", dealTok, map[string]any{}); res.Code != http.StatusCreated {
+		t.Fatalf("enroll higher deal student: %d %s", res.Code, res.Body)
+	}
+	dealTr := decode(t, e.Do(t, "GET", "/v1/contract?classId="+f.class1A2, dealTok, nil))
+	if res := e.Do(t, "POST", "/v1/contract/sign?classId="+f.class1A2, dealTok, signBody(dealTr.Contract.Version, dealTr.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("sign training contract for higher deal student: %d %s", res.Code, res.Body)
+	}
+	var leakedDealID *int64
+	if err := e.Pool.QueryRow(ctx, `select bitrix_deal_id from app.student_contracts where student_id = $1 and training_class_id = $2 and voided_at is null`, dealStu, f.class1A2).Scan(&leakedDealID); err != nil {
+		t.Fatalf("read bitrix_deal_id on training contract: %v", err)
+	}
+	if leakedDealID != nil {
+		t.Fatalf("training contract must have null bitrix_deal_id, got %d", *leakedDealID)
+	}
 }
