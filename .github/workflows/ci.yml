@@ -38,6 +38,15 @@ jobs:
         run: |
           npm run api:generate
           git diff --exit-code packages/api/src/schema.ts || (echo "::error::Run 'npm run api:generate' and commit packages/api/src/schema.ts" && exit 1)
+      - name: Student app development tests
+        working-directory: apps/student
+        run: node --test scripts/*.test.mjs
+      - name: Bundle development clients for iOS and Android
+        working-directory: apps/student
+        env:
+          EXPO_NO_TELEMETRY: '1'
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+        run: npx expo export --dev --platform ios --platform android --output-dir "$RUNNER_TEMP/student-dev"
       - run: npm run typecheck -w @eduline/api
       - run: npx tsc --noEmit
         working-directory: apps/student
