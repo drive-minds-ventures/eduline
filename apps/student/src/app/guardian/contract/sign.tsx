@@ -3,6 +3,7 @@ import { RotateCcw } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import type { ContractScope } from '@/features/contract/contract';
 import { SignaturePad, type Signature } from '@/features/contract/SignaturePad';
 import { coSignContract, useChildContract } from '@/features/guardian/contract';
 import { goBack } from '@/features/navigation';
@@ -16,8 +17,8 @@ import { Button, Screen, ScreenHeader, Text, TextField } from '@/ui';
  * from a new fetch here, so the server's contract_changed check compares against the text they read.
  */
 export default function GuardianContractSignScreen() {
-  const { id, version, hash, classId } = useLocalSearchParams<{ id: string; version: string; hash: string; classId?: string }>();
-  const { data } = useChildContract(id, classId);
+  const { id, version, hash, classId, scope } = useLocalSearchParams<{ id: string; version: string; hash: string; classId?: string; scope?: ContractScope }>();
+  const { data } = useChildContract(id, classId, scope);
   const title = data?.contract?.title;
   const [name, setName] = useState('');
   const [signature, setSignature] = useState<Signature | null>(null);
@@ -29,13 +30,16 @@ export default function GuardianContractSignScreen() {
 
   const nameOk = name.trim().length >= 3;
   const backToContract = () =>
-    router.dismissTo({ pathname: '/guardian/contract/[id]', params: classId ? { id, classId } : { id } });
+    router.dismissTo({
+      pathname: '/guardian/contract/[id]',
+      params: { id, ...(classId ? { classId } : {}), ...(scope ? { scope } : {}) },
+    });
 
   const submit = async () => {
     if (!id || !version || !hash || !signature || !nameOk) return;
     setSending(true);
     setError(null);
-    const res = await coSignContract(id, { version, hash, signerName: name.trim(), agreed: true, signature }, classId);
+    const res = await coSignContract(id, { version, hash, signerName: name.trim(), agreed: true, signature }, classId, scope);
     setSending(false);
     if (res.ok) {
       backToContract();

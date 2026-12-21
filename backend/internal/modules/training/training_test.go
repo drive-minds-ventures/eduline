@@ -106,6 +106,9 @@ func (e *testEnv) seedStudent(t *testing.T, first, last string) (string, string)
 	if _, err := e.pool.Exec(ctx, `insert into app.students (account_id, first_name, last_name, group_id) values ($1, $2, $3, 'academy')`, id, first, last); err != nil {
 		t.Fatalf("insert student: %v", err)
 	}
+	if _, err := e.pool.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active')`, id); err != nil {
+		t.Fatalf("insert student program: %v", err)
+	}
 	return id, email
 }
 

@@ -1,10 +1,11 @@
 import { router } from "expo-router";
-import { BookOpen, LogOut, Repeat, Users } from "lucide-react-native";
+import { LogOut, Repeat, Users } from "lucide-react-native";
 import { View } from "react-native";
 
 import { demoAccounts, demoGuardian } from "@/data/mock/users";
 import { DeleteAccountRow } from "@/features/DeleteAccountRow";
 import { DiagnosticsPreference } from "@/features/diagnostics/DiagnosticsPreference";
+import { ProgramSwitcher } from "@/features/ProgramSwitcher";
 import { useSession } from "@/state/session";
 import { groupThemes } from "@/theme";
 import { Avatar, Card, ListRow, Screen, Tag, Text } from "@/ui";
@@ -38,16 +39,15 @@ export default function ProfileScreen() {
       </Card>
 
       <DiagnosticsPreference />
+      {(user.programs?.length ?? 0) > 1 && (
+        <View style={{ gap: 10 }}>
+          <Text variant="kicker" color="textMuted">
+            Хөтөлбөр солих
+          </Text>
+          <ProgramSwitcher />
+        </View>
+      )}
       <Card padding={0}>
-        {user.group !== "academy" && (
-          <ListRow
-            icon={BookOpen}
-            title="Солонгос хэлний сургалт"
-            subtitle="Ангийн хуваарь, ирц ба бүртгэл"
-            onPress={() => router.push("/training")}
-            divider
-          />
-        )}
         <ListRow
           icon={Users}
           title="Эцэг эх, асран хамгаалагч"

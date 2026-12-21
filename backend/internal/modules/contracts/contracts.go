@@ -133,32 +133,84 @@ func signedStatus(guardianRequired, guardianSigned bool) string {
 	return "signed"
 }
 
-func (m *Module) resolveScope(ctx context.Context, s student, explicitClassID string) (*string, bool, error) {
+func parseContractScope(raw string) (string, error) {
+	scope := strings.TrimSpace(raw)
+	if scope != "" && scope != "training" && scope != "deal" {
+		return "", httpx.BadRequest("scope must be training or deal")
+	}
+	return scope, nil
+}
+
+func mergeContractParam(qVal, bodyVal, name string) (string, error) {
+	qVal, bodyVal = strings.TrimSpace(qVal), strings.TrimSpace(bodyVal)
+	if qVal != "" && bodyVal != "" && qVal != bodyVal {
+		return "", httpx.BadRequest(name + " in query and body must match")
+	}
+	if qVal != "" {
+		return qVal, nil
+	}
+	return bodyVal, nil
+}
+
+// resolveScope maps (explicitClassID, scope) to (classID, isTraining, available).
+// When available is false (e.g. scope=deal on an academy-only student), callers must not fall back to a deal or draft.
+func (m *Module) resolveScope(ctx context.Context, s student, explicitClassID, rawScope string) (classID *string, isTraining, available bool, err error) {
+	scope, err := parseContractScope(rawScope)
+	if err != nil {
+		return nil, false, false, err
+	}
 	explicitClassID = strings.TrimSpace(explicitClassID)
 	if explicitClassID != "" {
+		if scope == "deal" {
+			return nil, false, false, httpx.BadRequest("classId cannot be used with scope=deal")
+		}
 		if m.training == nil {
-			return nil, true, httpx.ErrNotFound
+			return nil, true, false, httpx.ErrNotFound
 		}
 		cid, err := m.training.ResolveContractClass(ctx, s.id, explicitClassID)
-		return cid, true, err
+		return cid, true, cid != nil, err
+	}
+	if scope == "training" {
+		if m.training == nil {
+			return nil, true, false, nil
+		}
+		cid, err := m.training.ResolveContractClass(ctx, s.id, "")
+		if err != nil {
+			return nil, true, false, err
+		}
+		return cid, true, cid != nil, nil
+	}
+	if scope == "deal" {
+		var allowed bool
+		if err := m.d.DB.QueryRow(ctx, `
+			select exists (select 1 from app.student_programs
+				where student_id = $1 and group_id in ('language', 'higher') and status = 'active')
+			or exists (select 1 from app.student_contracts
+				where student_id = $1 and training_class_id is null and voided_at is null)`, s.id).Scan(&allowed); err != nil {
+			return nil, false, false, err
+		}
+		if !allowed {
+			return nil, false, false, nil
+		}
+		return nil, false, true, nil
 	}
 	if s.party.Group == "academy" {
 		if m.training == nil {
 			if s.dealID == nil && s.demoStep != nil && *s.demoStep >= 5 {
-				return nil, false, nil
+				return nil, false, true, nil
 			}
-			return nil, true, nil
+			return nil, true, false, nil
 		}
 		cid, err := m.training.ResolveContractClass(ctx, s.id, "")
 		if err != nil {
-			return nil, true, err
+			return nil, true, false, err
 		}
 		if cid == nil && s.dealID == nil && s.demoStep != nil && *s.demoStep >= 5 {
-			return nil, false, nil
+			return nil, false, true, nil
 		}
-		return cid, true, nil
+		return cid, true, cid != nil, nil
 	}
-	return nil, false, nil
+	return nil, false, true, nil
 }
 
 // offer: the contract the student can sign now, or nil while there is none. For training enrollments it renders
@@ -295,13 +347,13 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	classID, isTraining, err := m.resolveScope(r.Context(), s, r.URL.Query().Get("classId"))
+	classID, isTraining, available, err := m.resolveScope(r.Context(), s, r.URL.Query().Get("classId"), r.URL.Query().Get("scope"))
 	if err != nil {
 		return err
 	}
 	now := m.now()
 	out := stateOut{Status: "not_ready", ClassID: classID, GuardianRequired: minor(s.party.BirthDate, now)}
-	if isTraining && classID == nil {
+	if !available || (isTraining && classID == nil) {
 		return httpx.OK(w, out)
 	}
 
@@ -349,6 +401,7 @@ type signIn struct {
 	SignerName string `json:"signerName"`
 	Agreed     bool   `json:"agreed"`
 	ClassID    string `json:"classId,omitempty"`
+	Scope      string `json:"scope,omitempty"`
 	Signature  struct {
 		Path   string `json:"path"`
 		Width  int    `json:"width"`
@@ -398,15 +451,19 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	explicitClassID := strings.TrimSpace(r.URL.Query().Get("classId"))
-	if explicitClassID == "" {
-		explicitClassID = strings.TrimSpace(in.ClassID)
-	}
-	classID, isTraining, err := m.resolveScope(r.Context(), s, explicitClassID)
+	explicitClassID, err := mergeContractParam(r.URL.Query().Get("classId"), in.ClassID, "classId")
 	if err != nil {
 		return err
 	}
-	if isTraining && classID == nil {
+	scope, err := mergeContractParam(r.URL.Query().Get("scope"), in.Scope, "scope")
+	if err != nil {
+		return err
+	}
+	classID, isTraining, available, err := m.resolveScope(r.Context(), s, explicitClassID, scope)
+	if err != nil {
+		return err
+	}
+	if !available || (isTraining && classID == nil) {
 		return httpx.NewError(http.StatusUnprocessableEntity, "not_ready", "Your contract isn't ready yet.")
 	}
 	if done, err := m.live(r.Context(), p.AccountID, classID); err != nil {
@@ -501,11 +558,11 @@ func (m *Module) adminGet(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	classID, isTraining, err := m.resolveScope(r.Context(), st, r.URL.Query().Get("classId"))
+	classID, isTraining, available, err := m.resolveScope(r.Context(), st, r.URL.Query().Get("classId"), r.URL.Query().Get("scope"))
 	if err != nil {
 		return err
 	}
-	if isTraining && classID == nil {
+	if !available || (isTraining && classID == nil) {
 		return httpx.ErrNotFound
 	}
 	done, err := m.live(r.Context(), studentID, classID)
@@ -554,11 +611,11 @@ func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	classID, isTraining, err := m.resolveScope(r.Context(), st, r.URL.Query().Get("classId"))
+	classID, isTraining, available, err := m.resolveScope(r.Context(), st, r.URL.Query().Get("classId"), r.URL.Query().Get("scope"))
 	if err != nil {
 		return err
 	}
-	if isTraining && classID == nil {
+	if !available || (isTraining && classID == nil) {
 		return httpx.ErrNotFound
 	}
 	err = pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {

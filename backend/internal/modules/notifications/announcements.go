@@ -142,13 +142,18 @@ func (m *Module) sendAnnouncement(w http.ResponseWriter, r *http.Request) error 
 	if in.Route != "" {
 		rowData["route"] = in.Route
 	}
+	if len(groups) == 1 {
+		rowData["group"] = groups[0]
+	}
 	tag, err := tx.Exec(r.Context(), `
 		with n as (
 			insert into app.notifications (account_id, source, title, body, data, announcement_id)
 			select s.account_id, 'admin', $1, $2, $3, $4
 			from app.students s join app.accounts a on a.id = s.account_id
 			where a.kind = 'student' and a.deleted_at is null
-			  and (cardinality($5::text[]) = 0 or s.group_id = any($5))
+			  and (cardinality($5::text[]) = 0 or exists (
+			        select 1 from app.student_programs sp
+			        where sp.student_id = s.account_id and sp.status = 'active' and sp.group_id = any($5)))
 			  and (cardinality($7::uuid[]) = 0 or s.account_id = any($7))
 			returning id
 		)
