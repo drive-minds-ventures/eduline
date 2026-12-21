@@ -1,0 +1,433 @@
+{
+ "pipeline": "2-0",
+ "entityTypeId": 2,
+ "categoryId": 0,
+ "name": "Default pipeline",
+ "templates": [
+  {
+   "id": 1,
+   "stage": "NEW",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A29508_17567_43928_97736",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A98463_23041_14209_15759",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A30551_16495_73084_73143",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A47609_27294_24387_89362",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "SOURCE_ID",
+                "op": "=",
+                "value": "CALL"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A57468_94084_42774_58806",
+               "title": "Move deal",
+               "type": "unsupported",
+               "step": "CrmChangeDealCategoryActivity"
+              }
+             ]
+            },
+            {
+             "id": "A75956_15663_72685_75294",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A26009_77188_50139_77509",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A62135_91243_31045_54952",
+           "title": "Notification",
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "New deal created: {=Document:ID} {=Document:TITLE}\n\nRead facts about the new deal: ordered items; deadline; scheduled start date and other important information.\n\nPlan your activities accordingly to make the deal a success."
+          },
+          {
+           "id": "A51022_79869_90377_43100",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "after": "1d"
+          },
+          {
+           "id": "A89107_4202_45529_8329",
+           "title": "Notification",
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "Congratulations! You're now working on the deal {=Document:ID} {=Document:TITLE}\n\nRemember: your goal is to bring the deal to a success. Advance the deal forward across the funnel by completing planned activities and updating the deal stages."
+          }
+         ]
+        },
+        {
+         "id": "A63935_59291_48681_91297",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A66060_21783_17513_34188",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "after": "3d"
+          },
+          {
+           "id": "A43681_96121_49224_5177",
+           "title": "Control",
+           "type": "unsupported",
+           "step": "CrmControlNotifyActivity"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "moves the deal to another pipeline",
+    "notifies the responsible person's head"
+   ]
+  },
+  {
+   "id": 3,
+   "stage": "LOSE",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A83779_65960_86038_82497",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A30721_42024_47939_89521",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A72347_45258_84718_96743",
+           "title": "Control",
+           "type": "unsupported",
+           "step": "CrmControlNotifyActivity"
+          }
+         ]
+        },
+        {
+         "id": "A62631_33691_26214_45451",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "notifies the responsible person's head"
+   ]
+  },
+  {
+   "id": 5,
+   "stage": "PREPARATION",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A22071_81411_82803_97756",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A14841_89098_33098_89027",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A55494_39534_99534_32980",
+           "title": "Notification",
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "Congratulations! You're working hard on the deal {=Document:ID} {=Document:TITLE}\n\nRemember: your goal is to bring the deal to a success. Advance the deal forward across the funnel by completing planned activities and updating the deal stages."
+          }
+         ]
+        },
+        {
+         "id": "A23782_27329_67524_68068",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A41273_63113_44732_37123",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "after": "2d"
+          },
+          {
+           "id": "A76441_86956_49274_46412",
+           "title": "Notification",
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "Remember that you have to move the deal forward to make it success.\n\nThe deal {=Document:ID} {=Document:TITLE} has been two days into stage {=Document:STAGE_ID_PRINTABLE}. You'd better complete this stage and move on."
+          }
+         ]
+        },
+        {
+         "id": "A74707_65476_57748_27587",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A30261_40869_78632_48276",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "after": "3d"
+          },
+          {
+           "id": "A1071_37131_72289_5010",
+           "title": "Control",
+           "type": "unsupported",
+           "step": "CrmControlNotifyActivity"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "notifies the responsible person's head"
+   ]
+  },
+  {
+   "id": 7,
+   "stage": "PREPAYMENT_INVOICE",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A16037_96696_24881_98515",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A92097_14262_59373_16194",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A48681_34712_75278_71233",
+           "title": "Notification",
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "Congratulations! You're working hard on the deal {=Document:ID} {=Document:TITLE}.\n\nAt this stage you need to pick one of the possible scenarios:\n\nIf the deal requires payment in advance, create and send an invoice to the client.\n\nIf no payment in advance is needed, move the deal to the next stage."
+          }
+         ]
+        },
+        {
+         "id": "A78849_10050_52313_39837",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A97707_87515_17023_50438",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "after": "2d"
+          },
+          {
+           "id": "A95123_55448_52897_4285",
+           "title": "Schedule a call",
+           "type": "unsupported",
+           "step": "CrmCreateCallActivity"
+          },
+          {
+           "id": "A84579_65221_73488_18887",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "after": "3d"
+          },
+          {
+           "id": "A46965_67429_31101_13033",
+           "title": "Control",
+           "type": "unsupported",
+           "step": "CrmControlNotifyActivity"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "notifies the responsible person's head",
+    "plans a call"
+   ]
+  },
+  {
+   "id": 9,
+   "stage": "EXECUTING",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A65733_74994_81572_68995",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A57240_19065_35254_62469",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A13242_91178_35989_15181",
+           "title": "Notification",
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "Congratulations! You're working hard on the deal {=Document:ID} {=Document:TITLE}\n\nRemember: your goal is to bring the deal to a success. Advance the deal forward across the funnel by completing planned activities and updating the deal stages."
+          }
+         ]
+        },
+        {
+         "id": "A75675_17588_19443_58530",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A71236_60894_73042_11860",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "after": "4d"
+          },
+          {
+           "id": "A47783_37796_13345_67547",
+           "title": "Control",
+           "type": "unsupported",
+           "step": "CrmControlNotifyActivity"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "notifies the responsible person's head"
+   ]
+  },
+  {
+   "id": 11,
+   "stage": "FINAL_INVOICE",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A82785_93931_32605_44938",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A39034_90563_97655_82156",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A12064_69309_94555_95843",
+           "title": "Notification",
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "Congratulations! You're working hard on the deal {=Document:ID} {=Document:TITLE} \n\nYou now have to receive payment to complete the deal.\n\nCreate and send an invoice to the client."
+          }
+         ]
+        },
+        {
+         "id": "A13681_54003_62237_92856",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A35385_73834_72296_23500",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "after": "2d"
+          },
+          {
+           "id": "A36005_50238_19111_65974",
+           "title": "Schedule a call",
+           "type": "unsupported",
+           "step": "CrmCreateCallActivity"
+          },
+          {
+           "id": "A41023_53505_80540_39496",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "after": "1d"
+          },
+          {
+           "id": "A86014_91886_52193_79319",
+           "title": "Notification",
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "Congratulations! You're working hard on the deal {=Document:ID} {=Document:TITLE}\n\nAll activities done, the invoice paid? Move the deal to the final stage to mark it success."
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "plans a call"
+   ]
+  }
+ ]
+}
