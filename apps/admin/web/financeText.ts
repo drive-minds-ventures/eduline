@@ -118,6 +118,7 @@ const mn = {
   contractsSub: 'Bitrix24 дээр "БАТАЛГААЖСАН" болсон гэрээ тухайн сардаа, хариуцагч зөвлөхөд тооцогдоно. Дараа нь бүтэлгүй шат руу шилжвэл цуцалсан гэж тооцно.',
   cSigned: 'Гэрээ', cCancelled: 'Цуцалсан', cCredited: 'Хэнд тооцох', cExcluded: 'Бонусаас хасах', cFeePending: 'Хураамж төлөгдөөгүй', cFeePendingHint: 'Хураамж төлөгдтөл бонус, орлогод тооцохгүй', cCancel: 'Цуцалсан гэж тэмдэглэх', cUncancel: 'Цуцлалтыг болих',
   cAdd: 'Гэрээ гараар нэмэх', cStudent: 'Сурагч', cSignedOn: 'Гэрээ хийсэн өдөр', cCancelOn: 'Цуцалсан өдөр', cReason: 'Шалтгаан', cNobody: 'Хэнд ч биш',
+  cSearch: 'Гэрээний код, сурагч, дугаараар хайх', cSearchAll: 'Бүх сараас хайлаа',
 
   // Ledger
   lAdd: 'Орлого, зарлага нэмэх', lIncome: 'Орлого', lExpense: 'Зарлага', lVoid: 'Хүчингүй болгох', lVoided: 'Хүчингүй', lDate: 'Огноо', lDesc: 'Тайлбар',
@@ -247,6 +248,7 @@ const en: FinText = {
   contractsSub: 'A deal that reaches "БАТАЛГААЖСАН" in Bitrix24 counts that month for its responsible consultant. If it later moves to a failure stage, it counts as cancelled.',
   cSigned: 'Signed', cCancelled: 'Cancelled', cCredited: 'Credited to', cExcluded: 'Leave out of bonuses', cFeePending: 'Fee not paid', cFeePendingHint: 'Not counted for bonus or income until the fee is paid', cCancel: 'Mark as cancelled', cUncancel: 'Undo cancellation',
   cAdd: 'Add a contract by hand', cStudent: 'Student', cSignedOn: 'Signed on', cCancelOn: 'Cancelled on', cReason: 'Reason', cNobody: 'Nobody',
+  cSearch: 'Search by contract code, student or deal number', cSearchAll: 'Searched every month',
   lAdd: 'Add income or expense', lIncome: 'Income', lExpense: 'Expense', lVoid: 'Void', lVoided: 'Voided', lDate: 'Date', lDesc: 'Description',
   ledgerSub: 'Income and expenses that aren\'t a budget request, payroll or contract (rent, refunds, cash payments …).',
   reportPick: 'Which report?',

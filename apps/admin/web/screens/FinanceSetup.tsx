@@ -1,6 +1,6 @@
 // The accountant's setup: people and their pay and bonus rules (each change is a new version from a month on),
 // the contracts bonuses count (from Bitrix24), the hand-kept income and expenses, and (admins) who approves what.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Plus, RefreshCw, Trash2, UserPlus, Users } from 'lucide-react';
 import { api, qs } from '../api';
@@ -387,21 +387,27 @@ export function ContractsTab({ me }: { me: FinMe }) {
   const books = me.access.admin || me.access.accountant.length > 0;
   const [month, setMonth] = useState(monthOf());
   const [team, setTeam] = useState('');
+  const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<ContractRow | null>(null);
   const [adding, setAdding] = useState(false);
   const s = useSave();
+  const [text, setText] = useState('');
+  useEffect(() => { const t = setTimeout(() => setText(search.trim()), 300); return () => clearTimeout(t); }, [search]);
   const q = useQuery({
-    queryKey: ['fin', 'contracts', month, team],
-    queryFn: () => api.get<{ contracts: ContractRow[]; lastSync: string | null; feed: boolean }>(`${F}/contracts?${qs({ from: monthStart(month), to: monthEnd(month), team })}`),
+    queryKey: ['fin', 'contracts', month, team, text],
+    // A search looks at every month.
+    queryFn: () => api.get<{ contracts: ContractRow[]; lastSync: string | null; feed: boolean }>(`${F}/contracts?${qs(text ? { team, q: text } : { from: monthStart(month), to: monthEnd(month), team })}`),
   });
   const teamName = (id: string) => TEAMS.find((t) => t.id === id)?.name[lang] || id;
   return (
     <div className="stack">
       <p className="muted">{f.contractsSub}</p>
       <div className="row-actions">
-        <MonthPicker month={month} setMonth={setMonth} />
+        {!text && <MonthPicker month={month} setMonth={setMonth} />}
         <select value={team} onChange={(e) => setTeam(e.target.value)} aria-label={f.fTeam}>
           <option value="">{f.allTeams}</option>{CONSULTANT_TEAMS.map((t) => <option key={t.id} value={t.id}>{t.name[lang]}</option>)}</select>
+        <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={f.cSearch} aria-label={f.cSearch} />
+        {text && <span className="muted small">{f.cSearchAll}</span>}
         <span className="grow" />
         {q.data?.lastSync && <span className="muted small">{f.lastSync}: {new Date(q.data.lastSync).toLocaleString()}</span>}
         {books && q.data?.feed && <button className="btn" disabled={s.busy} onClick={() => s.run(async () => {
@@ -418,7 +424,7 @@ export function ContractsTab({ me }: { me: FinMe }) {
             <tbody>
               {q.data!.contracts.map((c) => (
                 <tr key={c.id} onClick={() => books && setEditing(c)} className={c.cancelledAt || c.excluded || c.feePending ? 'muted' : ''}>
-                  <td>{books ? <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setEditing(c); }}><b>{c.title}</b></button> : <b>{c.title}</b>}{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}</td>
+                  <td>{books ? <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setEditing(c); }}><b>{c.title}</b></button> : <b>{c.title}</b>}{c.code && <span className="small"> {c.code}</span>}{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}</td>
                   <td>{teamName(c.team)}</td>
                   <td>{c.creditedName || <span className="muted">{f.cNobody}</span>}</td>
                   <td>{c.signedAt.slice(0, 10)}</td>

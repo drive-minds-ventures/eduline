@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -598,4 +599,25 @@ func TestDutiesAreSeparated(t *testing.T) {
 	// One pay record per Bitrix24 user.
 	call(t, env, acc2, "POST", "/employees", map[string]any{"name": "Twin", "branch": "kr", "bitrixUserId": 4242}, http.StatusConflict)
 	call(t, env, acc2, "PATCH", "/employees/"+other, map[string]any{"bitrixUserId": 4242}, http.StatusConflict)
+}
+
+// A search finds a contract in any month by its code (or part of it), the student's name or the deal's number.
+func TestContractSearch(t *testing.T) {
+	env := testutil.Open(t)
+	clean(t, env)
+	acc := seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	env.Exec(t, `delete from app.contract_app_documents where deal_id = 987654`)
+	env.Exec(t, `insert into app.fin_contracts (source, bitrix_deal_id, category_id, team, title, signed_at)
+		values ('bitrix', 987654, 9, 'd2kr', 'Searchable Student', '2025-03-02')`)
+	env.Exec(t, `insert into app.contract_app_documents (deal_id, template_id, title, pdf_key, pdf_sha256, token, code)
+		values (987654, '53', 'Гэрээ D2KR2509-000042', 'k', 'h', 'search-test-token', 'D2KR2509-000042')`)
+	for _, q := range []string{"D2KR2509-0000", "d2kr2509-000042", "searchable", "987654"} {
+		list := call(t, env, acc, "GET", "/contracts?q="+url.QueryEscape(q), nil, http.StatusOK)["contracts"].([]any)
+		if len(list) != 1 || list[0].(map[string]any)["code"] != "D2KR2509-000042" {
+			t.Fatalf("search %q: %v", q, list)
+		}
+	}
+	if list := call(t, env, acc, "GET", "/contracts?q=D2MN", nil, http.StatusOK)["contracts"].([]any); len(list) != 0 {
+		t.Fatalf("D2MN found %v", list)
+	}
 }

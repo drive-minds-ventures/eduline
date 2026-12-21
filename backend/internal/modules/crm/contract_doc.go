@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 )
@@ -155,9 +157,9 @@ var errTooBig = errors.New("portal download: file over 25 MB")
 // contractValues fills the templates' placeholders the way Bitrix24's document generator does: the deal's fields
 // ({UfCrm123} = UF_CRM_123, list fields by name), its contact's ({Contact…}) and company's ({Company…}), the total
 // and the responsible person.
-func (m *Module) contractValues(ctx context.Context, p *Portal, deal item, fee contractFee, number int64, at time.Time) map[string]string {
+func (m *Module) contractValues(ctx context.Context, p *Portal, deal item, fee contractFee, code string, at time.Time) map[string]string {
 	v := map[string]string{
-		"Id":           strconv.FormatInt(number, 10),
+		"Id":           code,
 		"DateCreate":   at.In(ulaanbaatar).Format("2006.01.02"),
 		"DateCreate~Y": at.In(ulaanbaatar).Format("2006"),
 		"AssignedName": m.userName(ctx, num(deal["assignedById"])),
@@ -275,6 +277,33 @@ func printDocDate(v string) string {
 // fmtMoney writes an amount as Bitrix24's {TotalRaw} does: digits only, no thousands separator.
 func fmtMoney(x float64) string { return strconv.FormatFloat(x, 'f', -1, 64) }
 
+// contractPrograms: the code's program and branch per deal pipeline (C9 Seoul D2, C7 Mongolia D2, C5 D4, C3 the
+// academy).
+var contractPrograms = map[int]string{9: "D2KR", 7: "D2MN", 5: "D4MN", 3: "ACMN"}
+
+// Deal fields: Элсэлтийн он (list 47: 2026, 2027…) and Элсэлтийн улирал (list 49: Хавар, Намар).
+const (
+	fIntakeYear   = "UF_CRM_1785654583"
+	fIntakeSeason = "UF_CRM_1785654620"
+)
+
+// contractPrefix: the contract code's series, program + intake year and month (D2KR2709: Seoul D2, September 2027
+// intake). Spring intakes start in March, autumn ones in September. The academy (no intake), and a deal whose intake
+// isn't filled in, count by the month the contract is made.
+func (m *Module) contractPrefix(ctx context.Context, p *Portal, deal item, at time.Time) string {
+	yymm := at.In(ulaanbaatar).Format("0601")
+	year := strings.TrimSpace(m.printableIn(ctx, p, 2, fIntakeYear, deal[fIntakeYear]))
+	month := map[string]string{"Хавар": "03", "Намар": "09"}[strings.TrimSpace(m.printableIn(ctx, p, 2, fIntakeSeason, deal[fIntakeSeason]))]
+	if len(year) == 4 && month != "" {
+		yymm = year[2:] + month
+	}
+	program := contractPrograms[int(num(deal["categoryId"]))]
+	if program == "" {
+		program = "CTR"
+	}
+	return program + yymm
+}
+
 // makeContractPDF makes and keeps the deal's contract, and returns its public link.
 func (m *Module) makeContractPDF(ctx context.Context, p *Portal, deal item, fee contractFee, by string) (string, error) {
 	cat := int(num(deal["categoryId"]))
@@ -289,24 +318,36 @@ func (m *Module) makeContractPDF(ctx context.Context, p *Portal, deal item, fee 
 		return "", err
 	}
 	token := base64.RawURLEncoding.EncodeToString(tok)
-	var number int64
-	if err := m.d.DB.QueryRow(ctx, `select nextval(pg_get_serial_sequence('app.contract_app_documents', 'id'))`).Scan(&number); err != nil {
-		return "", err
-	}
 	at := time.Now()
-	title := fmt.Sprintf("Гэрээ %s/%d", at.In(ulaanbaatar).Format("2006"), number)
-	pdf, err := contractdoc.Render(title, contractdoc.Fill(paras, m.contractValues(ctx, p, deal, fee, number, at)), at)
+	prefix := m.contractPrefix(ctx, p, deal, at)
+	// The code is taken in the same transaction that keeps the contract: a contract that fails to be made leaves no
+	// gap in its series, and two made at once wait for each other.
+	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		var number, seq int64
+		if err := tx.QueryRow(ctx, `select nextval(pg_get_serial_sequence('app.contract_app_documents', 'id'))`).Scan(&number); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `insert into app.contract_code_counters (prefix, last) values ($1, 1)
+			on conflict (prefix) do update set last = app.contract_code_counters.last + 1 returning last`, prefix).Scan(&seq); err != nil {
+			return err
+		}
+		code := fmt.Sprintf("%s-%06d", prefix, seq)
+		title := "Гэрээ " + code
+		pdf, err := contractdoc.Render(title, contractdoc.Fill(paras, m.contractValues(ctx, p, deal, fee, code, at)), at)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(pdf)
+		hash := hex.EncodeToString(sum[:])
+		key := fmt.Sprintf("contracts/app/%d/%d-%s.pdf", dealID, number, hash[:16])
+		if err := m.d.Storage.Put(ctx, key, bytes.NewReader(pdf), int64(len(pdf)), "application/pdf"); err != nil {
+			return fmt.Errorf("contract: keep the PDF: %w", err)
+		}
+		_, err = tx.Exec(ctx, `insert into app.contract_app_documents (id, deal_id, template_id, title, pdf_key, pdf_sha256, token, made_by, code)
+			values ($1, $2, $3, $4, $5, $6, $7, nullif($8, ''), $9)`, number, dealID, tpl, title, key, hash, token, by, code)
+		return err
+	})
 	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(pdf)
-	hash := hex.EncodeToString(sum[:])
-	key := fmt.Sprintf("contracts/app/%d/%d-%s.pdf", dealID, number, hash[:16])
-	if err := m.d.Storage.Put(ctx, key, bytes.NewReader(pdf), int64(len(pdf)), "application/pdf"); err != nil {
-		return "", fmt.Errorf("contract: keep the PDF: %w", err)
-	}
-	if _, err := m.d.DB.Exec(ctx, `insert into app.contract_app_documents (id, deal_id, template_id, title, pdf_key, pdf_sha256, token, made_by)
-		values ($1, $2, $3, $4, $5, $6, $7, nullif($8, ''))`, number, dealID, tpl, title, key, hash, token, by); err != nil {
 		return "", err
 	}
 	return m.d.Config.PublicURL + contractFilePath + token, nil

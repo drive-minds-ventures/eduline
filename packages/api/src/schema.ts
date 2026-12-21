@@ -10712,6 +10712,8 @@ export interface paths {
                     from?: string;
                     to?: string;
                     team?: string;
+                    /** @description Search every month: a contract code (or part of one), the student or the deal number */
+                    q?: string;
                 };
                 header?: never;
                 path?: never;
@@ -18497,6 +18499,8 @@ export interface components {
             /** @description at the success stage but the fee isn't paid yet; no bonus or income until it is */
             feePending: boolean;
             note: string;
+            /** @description The newest contract code our app gave the deal (D2KR2709-000001: program and branch, intake year and month, number in that intake); empty when none */
+            code: string;
         };
         FinBudgetRequest: {
             /** Format: int64 */

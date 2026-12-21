@@ -1851,7 +1851,7 @@ components:
           properties: { calculate: { type: boolean }, approve: { type: boolean }, paid: { type: boolean }, reopen: { type: boolean } }
     FinContract:
       type: object
-      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note]
+      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note, code]
       properties:
         id: { type: integer, format: int64 }
         source: { type: string, enum: [bitrix, manual] }
@@ -1872,6 +1872,7 @@ components:
         excluded: { type: boolean }
         feePending: { type: boolean, description: at the success stage but the fee isn't paid yet; no bonus or income until it is }
         note: { type: string }
+        code: { type: string, description: 'The newest contract code our app gave the deal (D2KR2709-000001: program and branch, intake year and month, number in that intake); empty when none' }
     FinBudgetRequest:
       type: object
       required: [id, branch, team, category, title, description, vendor, amount, currency, neededBy, status, requestedBy, requesterName, paidAmount, paidOn, createdAt, updatedAt, can]
@@ -5070,6 +5071,7 @@ paths:
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: team, in: query, schema: { type: string } }
+        - { name: q, in: query, description: 'Search every month: a contract code (or part of one), the student or the deal number', schema: { type: string } }
       responses:
         '200': { description: Contracts, content: { application/json: { schema: { type: object, required: [contracts, lastSync, feed], properties: { contracts: { type: array, items: { $ref: '#/components/schemas/FinContract' } }, lastSync: { type: [string, 'null'], format: date-time }, feed: { type: boolean } } } } } }
     post:

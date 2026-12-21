@@ -188,7 +188,12 @@ first, so emptying the switch gives it its job back.
   `UF_CRM_CONTRACT_PDF_URL` = our public link (`GET /v1/contract/file/{token}`, a redirect to the file). Robots 349 and
   413 need a "BY_APP is empty" condition on their fee, text and document steps, and their e-mails and the
   eduline-forms webhook must use `UF_CRM_CONTRACT_PDF_URL`; until that is done in Bitrix24, leave it empty. The student
-  app's contract shows this PDF when it is newer than the Bitrix24 one.
+  app's contract shows this PDF when it is newer than the Bitrix24 one. Each contract made here gets a code, printed as
+  its number (`{Id}`) and title: program and branch (C9 `D2KR`, C7 `D2MN`, C5 `D4MN`, C3 `ACMN`), the intake's year and
+  month from the deal's Элсэлтийн он/улирал (Хавар = 03, Намар = 09; the academy and a deal without an intake use the
+  month it is made), then a 6-digit number that starts again in each series (`D2KR2709-000001`). The number is taken
+  in the same transaction that keeps the contract (`app.contract_code_counters`), so a failed contract leaves no gap; a
+  voided one keeps its code. Finance → Contracts shows the code and searches every month by code, student or deal.
 - Our database first: a move whose contract, school items or e-mails we make is saved in the copy at once whenever
   the copy holds the record, whatever `CRM_SAVE_FIRST` says. Bitrix24 is told afterwards through `app.crm_unsent`: first
   the fee's product rows (`productRows`, sent with `crm.item.productrow.set`) and the school items (`newItem`, made with

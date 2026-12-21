@@ -12,6 +12,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -42,12 +43,15 @@ type ContractRow struct {
 	Excluded     bool       `json:"excluded"`
 	FeePending   bool       `json:"feePending"` // at the success stage but the fee isn't paid: not counted yet
 	Note         string     `json:"note"`
+	// Code: the code of the newest contract our app made for the deal (D2KR2709-000001), "" when none.
+	Code string `json:"code"`
 }
 
 const contractSelect = `
 	select c.id, c.source, c.bitrix_deal_id, c.category_id, c.team, c.title, c.bitrix_user_id, c.employee_id::text,
 	       coalesce(c.employee_id, e.id)::text, coalesce(ce.name, e.name, ''),
-	       c.amount::float8, c.currency, c.signed_at, c.cancelled_at, c.cancel_reason, c.excluded, c.fee_pending, c.note
+	       c.amount::float8, c.currency, c.signed_at, c.cancelled_at, c.cancel_reason, c.excluded, c.fee_pending, c.note,
+	       coalesce((select d.code from app.contract_app_documents d where d.deal_id = c.bitrix_deal_id and d.code is not null order by d.id desc limit 1), '')
 	from app.fin_contracts c
 	left join app.fin_employees e on c.employee_id is null and e.bitrix_user_id = c.bitrix_user_id
 	left join app.fin_employees ce on ce.id = c.employee_id`
@@ -55,7 +59,7 @@ const contractSelect = `
 func scanContract(row pgx.Row) (ContractRow, error) {
 	var c ContractRow
 	err := row.Scan(&c.ID, &c.Source, &c.BitrixDealID, &c.CategoryID, &c.Team, &c.Title, &c.BitrixUserID, &c.EmployeeID,
-		&c.CreditedTo, &c.CreditedName, &c.Amount, &c.Currency, &c.SignedAt, &c.CancelledAt, &c.CancelReason, &c.Excluded, &c.FeePending, &c.Note)
+		&c.CreditedTo, &c.CreditedName, &c.Amount, &c.Currency, &c.SignedAt, &c.CancelledAt, &c.CancelReason, &c.Excluded, &c.FeePending, &c.Note, &c.Code)
 	c.Branch = BranchOfTeam(c.Team)
 	return c, err
 }
@@ -77,7 +81,7 @@ func (m *Module) contracts(ctx context.Context, where string, args ...any) ([]Co
 	return out, rows.Err()
 }
 
-// GET /finance/contracts?from=YYYY-MM-DD&to=YYYY-MM-DD (signed or cancelled in [from, to]), team=
+// GET /finance/contracts?from=YYYY-MM-DD&to=YYYY-MM-DD (signed or cancelled in [from, to]), team=, q= (search, any month)
 func (m *Module) listContracts(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	if !a.anyFinance() {
@@ -98,7 +102,15 @@ func (m *Module) listContracts(w http.ResponseWriter, r *http.Request) error {
 		}
 		to = to.AddDate(0, 0, 1)
 	}
-	list, err := m.contracts(r.Context(), `(c.signed_at >= $1 and c.signed_at < $2) or (c.cancelled_at >= $1 and c.cancelled_at < $2)`, from, to)
+	var list []ContractRow
+	if text := strings.TrimSpace(q.Get("q")); text != "" {
+		// A search looks at every month: a contract code (or part of one), the student's name or the deal's number.
+		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(text) + "%"
+		list, err = m.contracts(r.Context(), `c.title ilike $1 or c.bitrix_deal_id::text = $2 or exists (select 1 from app.contract_app_documents d
+			where d.deal_id = c.bitrix_deal_id and d.code ilike $1)`, like, text)
+	} else {
+		list, err = m.contracts(r.Context(), `(c.signed_at >= $1 and c.signed_at < $2) or (c.cancelled_at >= $1 and c.cancelled_at < $2)`, from, to)
+	}
 	if err != nil {
 		return err
 	}
