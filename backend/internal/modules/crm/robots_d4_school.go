@@ -474,17 +474,17 @@ var d4School = codePipeline{EntityTypeID: 1042, CategoryID: 19, Name: "1. СУР
 		if err := d4sSetUniversityID(x); err != nil {
 			return err
 		}
-		if _, err := d4sReadInfo(x); err != nil {
+		info, err := d4sReadInfo(x)
+		if err != nil {
 			return err
 		}
-		// Bitrix24 did: this stage's "Modify item" reads the result of 1.1's lookup, which doesn't run here, so the
-		// deadlines come out empty: they are cleared, not refreshed. (It would also have taken Материал
-		// бүрдүүлэлтийн хугацаа from "Материал хүлээн авах хугацаа", UF_CRM_15_1790555038561.)
-		cleared := map[string]any{}
+		// The deadlines again from the school's row, as 1.1 sets them. (Bitrix24's robot cleared them instead: its
+		// "Modify item" read the result of 1.1's lookup, which doesn't run at this stage.)
+		deadlines := map[string]any{}
 		for _, d := range d4sDeadlines[:10] {
-			cleared[d[0]] = nil
+			deadlines[d[0]] = info[d[1]]
 		}
-		if err := x.Set("deadlines", cleared); err != nil {
+		if err := x.Set("deadlines", deadlines); err != nil {
 			return err
 		}
 		// Bitrix24 moves the record to {=Document:PREVIOUS_STAGE_ID}: our copy's previousStageId.
