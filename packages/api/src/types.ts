@@ -22,6 +22,7 @@ export type StudentFormSection = Schemas['StudentFormSection'];
 export type Contract = Schemas['Contract'];
 export type ContractSection = Schemas['ContractSection'];
 export type ContractState = Schemas['ContractState'];
+export type ContractPayment = Schemas['ContractPayment'];
 export type ContractSignInput = Schemas['ContractSignInput'];
 export type SignedContract = Schemas['SignedContract'];
 export type Notification = Schemas['Notification'];

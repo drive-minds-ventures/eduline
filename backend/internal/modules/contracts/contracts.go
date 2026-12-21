@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -36,6 +37,7 @@ import (
 type TrainingHook interface {
 	ResolveContractClass(ctx context.Context, studentID, explicitClassID string) (*string, error)
 	TrainingOffer(ctx context.Context, studentID, classID string) (*TrainingTerms, error)
+	PaymentDue(ctx context.Context, studentID, classID string) (bool, error)
 	LockForSigning(ctx context.Context, tx pgx.Tx, studentID, classID string, requireOpen bool) error
 	OnContractCompleted(ctx context.Context, tx pgx.Tx, studentID, classID string, signedAt time.Time, actorID string) error
 	OnContractVoided(ctx context.Context, tx pgx.Tx, studentID, classID string) error
@@ -46,12 +48,13 @@ type Module struct {
 	crm      bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
 	now      func() time.Time
 	training TrainingHook
-	notify   Notifier // pushes around the guardian's co-signature (notify.go); nil sends none
+	chat     *chat.Module // where "I've paid" reaches the consultant (payment.go)
+	notify   Notifier     // pushes around the guardian's co-signature (notify.go); nil sends none
 }
 
 // New: notify sends the pushes around the guardian's co-signature (notify.go); nil (tests, tools) sends none.
-func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook, notify Notifier) *Module {
-	return &Module{d: d, crm: crm, now: time.Now, training: training, notify: notify}
+func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook, notify Notifier, chatMod *chat.Module) *Module {
+	return &Module{d: d, crm: crm, now: time.Now, training: training, notify: notify, chat: chatMod}
 }
 
 func (m *Module) Routes(r chi.Router) {
@@ -59,6 +62,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
 		r.Get("/contract", httpx.H(m.get))
 		r.Post("/contract/sign", httpx.H(m.sign))
+		r.Post("/contract/payment-reported", httpx.H(m.paymentReported))
 	})
 	m.guardianRoutes(r) // guardian.go: a parent reads and co-signs
 }
@@ -99,6 +103,8 @@ type stateOut struct {
 	// SignedDocumentURL: the signed copy as one PDF (the contract, a signature page, an audit page), once built
 	// (final.go). Like documentUrl, a path on this API that works for an hour.
 	SignedDocumentURL string `json:"signedDocumentUrl,omitempty"`
+	// Payment: where to transfer the fee, once everyone has signed and until staff confirm it (payment.go).
+	Payment *paymentOut `json:"payment,omitempty"`
 }
 
 type student struct {
@@ -251,27 +257,9 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 	if s.demoDraft() {
 		return draft()
 	}
-	if s.dealID == nil || s.contactID == nil {
-		return nil, nil, nil
-	}
-	// Our copy of the CRM is the record signing goes by: a move made on the dashboard is there before Bitrix24 has
-	// it, and Bitrix24's own changes arrive within seconds. Where the copy is off or stale it asks Bitrix24 itself.
-	crm := m.crm
-	deal, err := bitrix.ReadDeal(ctx, crm, *s.dealID)
-	if err != nil {
+	deal, category, err := m.contractDeal(ctx, s)
+	if err != nil || deal == nil {
 		return nil, nil, err
-	}
-	if fmt.Sprint(deal["contactId"]) != strconv.FormatInt(*s.contactID, 10) {
-		return nil, nil, nil
-	}
-	// Open at the contract stage or past it (bitrix.ContractOpen): staff sometimes move a deal past 4.1.
-	category, _ := strconv.Atoi(fmt.Sprint(deal["categoryId"]))
-	stages, err := bitrix.DealStagesFrom(ctx, crm, category)
-	if err != nil {
-		return nil, nil, err
-	}
-	if !bitrix.ContractOpen(category, stages, fmt.Sprint(deal["stageId"])) {
-		return nil, nil, nil
 	}
 	// At the contract stage, the contract is the one Bitrix24 generated; until the robot has made it there is
 	// nothing to sign. The student opens it through our own short-lived link (doclink.go).
@@ -346,53 +334,67 @@ func isDraft(version string) bool { return strings.HasPrefix(version, "draft") }
 
 // GET /v1/contract
 func (m *Module) get(w http.ResponseWriter, r *http.Request) error {
+	out, _, err := m.state(r)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, out)
+}
+
+// state is the signed-in student's contract for ?classId= and ?scope=, and the id of its signed copy ("" = unsigned).
+func (m *Module) state(r *http.Request) (out stateOut, contractID string, err error) {
 	p := auth.MustFrom(r.Context())
 	s, err := m.student(r.Context(), p.AccountID)
 	if db.IsNoRows(err) {
-		return httpx.ErrNotFound
+		return out, "", httpx.ErrNotFound
 	}
 	if err != nil {
-		return err
+		return out, "", err
 	}
 	classID, isTraining, available, err := m.resolveScope(r.Context(), s, r.URL.Query().Get("classId"), r.URL.Query().Get("scope"))
 	if err != nil {
-		return err
+		return out, "", err
 	}
 	now := m.now()
-	out := stateOut{Status: "not_ready", ClassID: classID, GuardianRequired: minor(s.party.BirthDate, now)}
+	out = stateOut{Status: "not_ready", ClassID: classID, GuardianRequired: minor(s.party.BirthDate, now)}
 	if !available || (isTraining && classID == nil) {
-		return httpx.OK(w, out)
+		return out, "", nil
 	}
 
 	done, err := m.live(r.Context(), p.AccountID, classID)
 	if err != nil {
-		return err
+		return out, "", err
 	}
 	if done != nil {
 		out.Contract = m.signedOut(p.AccountID, done)
 		out.Signature = &signatureOut{SignerName: done.SignerName, SignedAt: done.SignedAt}
 		out.SignedDocumentURL = m.signedLink(p.AccountID, done)
 		if out.GuardianSignature, err = m.guardianSignature(r.Context(), done.ID); err != nil {
-			return err
+			return out, "", err
 		}
 		out.GuardianRequired = minor(s.party.BirthDate, done.SignedAt)
 		out.Status = signedStatus(out.GuardianRequired, out.GuardianSignature != nil)
-		return httpx.OK(w, out)
+		if out.Status == "signed" {
+			if out.Payment, err = m.payment(r.Context(), s, classID, done.ID); err != nil {
+				return out, "", err
+			}
+		}
+		return out, done.ID, nil
 	}
 
 	offer, _, err := m.offer(r.Context(), s, classID, isTraining, false)
 	if err != nil {
 		if isTraining {
-			return err
+			return out, "", err
 		}
 		slog.ErrorContext(r.Context(), "contract: bitrix deal", "deal", s.dealID, "err", err)
-		return httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
+		return out, "", httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", "")
 	}
 	if offer != nil {
 		out.Status = "ready"
 		out.Contract = offer
 	}
-	return httpx.OK(w, out)
+	return out, "", nil
 }
 
 /* ───────────── sign ───────────── */

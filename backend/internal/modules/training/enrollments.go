@@ -49,12 +49,12 @@ func queryEnrollmentItem(ctx context.Context, q interface {
 	var out TrainingEnrollmentItem
 	err := q.QueryRow(ctx, `
 		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, e.created_at
+		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, `+paymentReportedSQL+`, e.created_at
 		from app.enrollments e
 		join app.students s on s.account_id = e.student_id
 		where e.class_id = $1 and e.student_id = $2`, classID, studentID).
 		Scan(&out.AccountID, &out.FullName, &out.BitrixContactID, &out.Status,
-			&out.ExamResult, &out.LastCompletedStepID, &out.PaidAt, &out.ContractSignedAt, &out.ContractStatus, &out.EnrolledAt)
+			&out.ExamResult, &out.LastCompletedStepID, &out.PaidAt, &out.ContractSignedAt, &out.ContractStatus, &out.PaymentReportedAt, &out.EnrolledAt)
 	return out, err
 }
 func validEnrollmentTransition(from, to string) bool {
@@ -92,7 +92,7 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 
 	rows, err := m.d.DB.Query(r.Context(), `
 		select s.account_id, trim(s.first_name || ' ' || s.last_name), s.bitrix_contact_id,
-		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, e.created_at
+		       e.status, e.exam_result, e.last_completed_step_id, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`, `+paymentReportedSQL+`, e.created_at
 		from app.enrollments e
 		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
 		join app.students s on s.account_id = e.student_id
@@ -114,7 +114,7 @@ func (m *Module) adminListClassEnrollments(w http.ResponseWriter, r *http.Reques
 	for rows.Next() {
 		var it TrainingEnrollmentItem
 		if err := rows.Scan(&it.AccountID, &it.FullName, &it.BitrixContactID, &it.Status,
-			&it.ExamResult, &it.LastCompletedStepID, &it.PaidAt, &it.ContractSignedAt, &it.ContractStatus, &it.EnrolledAt); err != nil {
+			&it.ExamResult, &it.LastCompletedStepID, &it.PaidAt, &it.ContractSignedAt, &it.ContractStatus, &it.PaymentReportedAt, &it.EnrolledAt); err != nil {
 			return err
 		}
 		items = append(items, it)

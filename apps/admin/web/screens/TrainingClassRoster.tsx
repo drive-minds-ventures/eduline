@@ -187,7 +187,7 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
                               : tr.contractUnsigned}
                         </Badge>
                         <Badge tone={e.paidAt ? 'success' : 'warning'}>
-                          {e.paidAt ? tr.paid : tr.unpaid}
+                          {e.paidAt ? tr.paid : e.paymentReportedAt ? tr.paymentReported : tr.unpaid}
                         </Badge>
                       </>
                     )}

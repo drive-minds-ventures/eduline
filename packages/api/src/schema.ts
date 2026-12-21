@@ -4154,6 +4154,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/contract/payment-reported": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The student says they transferred the fee. Sends their consultant a chat message once; staff still confirm the payment */
+        post: {
+            parameters: {
+                query?: {
+                    classId?: string;
+                    scope?: "training" | "deal";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Reported (now or earlier) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractState"];
+                    };
+                };
+                /** @description nothing_due: the contract is not signed, or nothing is waiting for a payment */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/contract/document/{token}": {
         parameters: {
             query?: never;
@@ -16889,6 +16935,24 @@ export interface components {
             } | null;
             /** @description The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token */
             signedDocumentUrl?: string;
+            payment?: components["schemas"]["ContractPayment"];
+        };
+        /** @description Where to transfer the fee. Set on a signed contract until staff confirm the payment; left out when nothing is owed, or no account is set on the server for the fee's currency */
+        ContractPayment: {
+            bankName: string;
+            accountNumber: string;
+            accountName: string;
+            /** @description What the student writes in the transfer description: their account e-mail */
+            reference: string;
+            /** @description The account's and the amount's currency: MNT, or KRW (D2 Солонгос) */
+            currency: string;
+            /**
+             * Format: date-time
+             * @description The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet
+             */
+            reportedAt?: string;
+            /** @description Left out when the server does not know it (a training class) */
+            amount?: number;
         };
         GuardianSignature: {
             signerName: string;
@@ -18211,6 +18275,11 @@ export interface components {
             contractSignedAt: string | null;
             /** @enum {string} */
             contractStatus: "unsigned" | "pending_guardian" | "signed";
+            /**
+             * Format: date-time
+             * @description The student says they transferred the fee: look for it, then mark it paid
+             */
+            paymentReportedAt: string | null;
             /** Format: date-time */
             enrolledAt: string;
         };

@@ -60,6 +60,10 @@ type Config struct {
 	// e-mail; all = everyone. Needs nothing changed in Bitrix24: the robots already check their flags.
 	CRMInvoices string
 
+	// The company accounts students transfer their fee to until online payment (QPay) exists, one per currency:
+	// shown on a signed contract (contracts/payment.go). No number = the app shows no transfer details for it.
+	PaymentMNT, PaymentKRW BankAccount
+
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
 	// The same sign-in lets the dashboard make changes as that person. Tokens are sealed with CRMTokenKey.
@@ -94,6 +98,9 @@ type Config struct {
 	SeedDemo                                            bool // `serve` creates the demo students (never in prod)
 	DevToolsEnabled                                     bool // /dev/bitrix stage tool for test deals (never in prod)
 }
+
+// BankAccount is where a student transfers money; Number is free text, as the bank writes it.
+type BankAccount struct{ Bank, Number, Holder string }
 
 func Load() (Config, error) {
 	c := Config{
@@ -142,6 +149,16 @@ func Load() (Config, error) {
 		MigrateOnStart:      get("MIGRATE_ON_START", "false") == "true",
 		SeedDemo:            get("SEED_DEMO", "false") == "true",
 		DevToolsEnabled:     get("DEV_TOOLS_ENABLED", "false") == "true",
+	}
+	c.PaymentMNT = BankAccount{get("PAYMENT_BANK_NAME", "Хаан банк"), os.Getenv("PAYMENT_ACCOUNT_NUMBER"), os.Getenv("PAYMENT_ACCOUNT_NAME")}
+	c.PaymentKRW = BankAccount{os.Getenv("PAYMENT_KRW_BANK_NAME"), os.Getenv("PAYMENT_KRW_ACCOUNT_NUMBER"), os.Getenv("PAYMENT_KRW_ACCOUNT_NAME")}
+	if c.Env == "dev" { // placeholders, so the screen can be tried; anywhere else an unset account isn't shown
+		if c.PaymentMNT.Number == "" && c.PaymentMNT.Holder == "" {
+			c.PaymentMNT.Number, c.PaymentMNT.Holder = "0000000000", "PLACEHOLDER"
+		}
+		if c.PaymentKRW == (BankAccount{}) {
+			c.PaymentKRW = BankAccount{"PLACEHOLDER BANK", "000-000-000000", "PLACEHOLDER"}
+		}
 	}
 	retention, err := strconv.Atoi(get("CHAT_RETENTION_DAYS", "0"))
 	if err != nil || retention < 0 || retention > 36500 {
@@ -204,6 +221,12 @@ func Load() (Config, error) {
 	// A build told to update needs somewhere to get the update.
 	if (c.AppMinIOS != "" && c.AppStoreURLIOS == "") || (c.AppMinAndroid != "" && c.AppStoreURLAndroid == "") {
 		return c, fmt.Errorf("APP_MIN_VERSION_IOS / _ANDROID need APP_STORE_URL_IOS / _ANDROID: the app's update button opens it")
+	}
+	if (c.PaymentMNT.Number == "") != (c.PaymentMNT.Holder == "") {
+		return c, fmt.Errorf("PAYMENT_ACCOUNT_NUMBER and PAYMENT_ACCOUNT_NAME go together: students transfer money to them")
+	}
+	if k := c.PaymentKRW; k != (BankAccount{}) && (k.Bank == "" || k.Number == "" || k.Holder == "") {
+		return c, fmt.Errorf("PAYMENT_KRW_BANK_NAME, _ACCOUNT_NUMBER and _ACCOUNT_NAME go together: students transfer money to them")
 	}
 	if c.DatabaseURL == "" {
 		return c, fmt.Errorf("DATABASE_URL is required")

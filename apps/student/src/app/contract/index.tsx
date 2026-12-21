@@ -3,8 +3,9 @@ import { FileSignature, ShieldCheck } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { PaymentCard } from '@/features/contract/PaymentCard';
 import { ContractBody, SignedCopyButton } from '@/features/contract/ContractBody';
-import { formatDate, resolveContractScope, useContractOnFocus } from '@/features/contract/contract';
+import { formatDate, reportPayment, resolveContractScope, useContractOnFocus } from '@/features/contract/contract';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
@@ -124,7 +125,9 @@ export default function ContractScreen() {
           body={
             isTraining
               ? `${signature.signerName}. Сургалтын төлбөр баталгаажмагц таны анги автоматаар идэвхжинэ.`
-              : `${signature.signerName}. Төлбөрийн алхмыг зөвлөх тань удахгүй нээнэ.`
+              : data.payment
+                ? `${signature.signerName}. Одоо төлбөрөө төлнө үү.`
+                : `${signature.signerName}. Төлбөрийн алхмыг зөвлөх тань удахгүй нээнэ.`
           }
           tint={palette.greenSoft}
         />
@@ -157,6 +160,7 @@ export default function ContractScreen() {
         )
       )}
 
+      {signed && data.payment && <PaymentCard payment={data.payment} onReport={() => reportPayment(classId, scope)} />}
       {signed && <SignedCopyButton url={data.signedDocumentUrl} />}
       <ContractBody contract={contract} onOpen={() => setOpened(true)} />
     </Screen>

@@ -378,6 +378,7 @@ type TrainingEnrollmentItem struct {
 	PaidAt              *time.Time `json:"paidAt"`
 	ContractSignedAt    *time.Time `json:"contractSignedAt"`
 	ContractStatus      string     `json:"contractStatus"`
+	PaymentReportedAt   *time.Time `json:"paymentReportedAt"` // the student says they transferred the fee
 	EnrolledAt          time.Time  `json:"enrolledAt"`
 }
 
