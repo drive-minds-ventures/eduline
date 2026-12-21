@@ -37,18 +37,28 @@ type AdminPost struct {
 	Files            map[string]string `json:"files"`
 	GroupIDs         []string          `json:"groupIds"`
 	RequiresContract bool              `json:"requiresContract"`
+	ShowTo           string            `json:"showTo"` // all, students or guardians
 	Status           string            `json:"status"`
 	PublishedAt      *time.Time        `json:"publishedAt"`
 	UpdatedAt        time.Time         `json:"updatedAt"`
+	// Scheduled: published, but publishedAt is still ahead; it shows in the feed (and pushes) from then.
+	Scheduled bool `json:"scheduled"`
+	// Notify: push the post to its readers when it goes live; NotifiedAt: when that push went out.
+	Notify     bool       `json:"notify"`
+	NotifiedAt *time.Time `json:"notifiedAt"`
+	// Reads: students and guardians who opened it; Audience: how many see it in their feed now.
+	Reads    int `json:"reads"`
+	Audience int `json:"audience"`
 }
 
 const adminPostCols = `p.id::text, p.kind, p.title, p.summary, p.body, p.cover_key, p.group_ids, p.requires_contract,
-	p.status, p.published_at, p.updated_at`
+	p.show_to, p.status, p.published_at, p.updated_at, p.status = 'published' and p.published_at > now(), p.notify, p.notified_at,
+	(select count(*) from app.post_reads r where r.post_id = p.id)::int, case when p.status = 'archived' then 0 else (select count(*) from (` + audienceOf + `) x)::int end`
 
 func scanAdminPost(row pgx.Row) (AdminPost, error) {
 	var p AdminPost
 	err := row.Scan(&p.ID, &p.Kind, &p.Title, &p.Summary, &p.Body, &p.CoverKey, &p.GroupIDs, &p.RequiresContract,
-		&p.Status, &p.PublishedAt, &p.UpdatedAt)
+		&p.ShowTo, &p.Status, &p.PublishedAt, &p.UpdatedAt, &p.Scheduled, &p.Notify, &p.NotifiedAt, &p.Reads, &p.Audience)
 	if p.GroupIDs == nil {
 		p.GroupIDs = []string{}
 	}
@@ -63,11 +73,15 @@ type postIn struct {
 	Body             *string   `json:"body"`
 	GroupIDs         *[]string `json:"groupIds"`
 	RequiresContract *bool     `json:"requiresContract"`
+	ShowTo           *string   `json:"showTo"`   // all (default), students or guardians
 	CoverKey         *string   `json:"coverKey"` // from POST /admin/v1/posts/uploads; "" removes the cover
 	Status           *string   `json:"status"`   // PATCH only: draft (unpublish) or archived; publishing has its own route
+	Notify           *bool     `json:"notify"`   // push it to its readers when it goes live
 }
 
 var postKinds = []string{"blog", "news", "kt"}
+
+var showTos = []string{"all", "students", "guardians"}
 
 // coverKeyRE matches the keys POST /admin/v1/posts/uploads hands out (storage.Key("posts", …)).
 var coverKeyRE = regexp.MustCompile(`^posts/[0-9a-f-]{36}/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$`)
@@ -83,6 +97,9 @@ type rowQuerier interface {
 func (in *postIn) validate(ctx context.Context, q rowQuerier, creating bool) error {
 	if in.Kind != nil && !slices.Contains(postKinds, *in.Kind) {
 		return httpx.BadRequest("kind must be blog, news or kt")
+	}
+	if in.ShowTo != nil && !slices.Contains(showTos, *in.ShowTo) {
+		return httpx.BadRequest("showTo must be all, students or guardians")
 	}
 	if creating && in.Kind == nil {
 		return httpx.BadRequest("kind is required")
@@ -199,10 +216,11 @@ func (m *Module) adminCreatePost(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 	after, err := scanAdminPost(tx.QueryRow(ctx, `
-		insert into app.posts as p (kind, title, summary, body, group_ids, requires_contract, author_id, cover_key)
-		values ($1, $2, coalesce($3, ''), coalesce($4, ''), $5, coalesce($6, false), $7, nullif($8, ''))
+		insert into app.posts as p (kind, title, summary, body, group_ids, requires_contract, author_id, cover_key, notify, show_to)
+		values ($1, $2, coalesce($3, ''), coalesce($4, ''), $5, coalesce($6, false), $7, nullif($8, ''), coalesce($9, false),
+		        coalesce($10, 'all'))
 		returning `+adminPostCols,
-		*in.Kind, *in.Title, in.Summary, in.Body, groups, in.RequiresContract, p.AccountID, in.CoverKey))
+		*in.Kind, *in.Title, in.Summary, in.Body, groups, in.RequiresContract, p.AccountID, in.CoverKey, in.Notify, in.ShowTo))
 	if err != nil {
 		return err
 	}
@@ -226,7 +244,9 @@ func (m *Module) adminPatchPost(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(ctx, m.d.DB, false); err != nil {
 		return err
 	}
-	after, err := m.changePost(r, "post.update", `
+	// Turning the push on for a post planned for later books it, as publishing would (scheduleNotify does nothing
+	// for a draft, a post already live without one, or one already sent).
+	after, err := m.changePostThen(r, "post.update", `
 		kind              = coalesce($2, kind),
 		title             = coalesce($3, title),
 		summary           = coalesce($4, summary),
@@ -234,18 +254,48 @@ func (m *Module) adminPatchPost(w http.ResponseWriter, r *http.Request) error {
 		group_ids         = coalesce($6, group_ids),
 		requires_contract = coalesce($7, requires_contract),
 		status            = coalesce($8, status),
-		cover_key         = case when $9 then nullif($10, '') else cover_key end`,
-		in.Kind, in.Title, in.Summary, in.Body, in.GroupIDs, in.RequiresContract, in.Status, in.CoverKey != nil, in.CoverKey)
+		cover_key         = case when $9 then nullif($10, '') else cover_key end,
+		notify            = coalesce($11, notify),
+		show_to           = coalesce($12, show_to)`,
+		func(tx pgx.Tx, p AdminPost) error {
+			if in.Notify == nil || !*in.Notify || !p.Scheduled {
+				return nil
+			}
+			return scheduleNotify(r.Context(), tx, p)
+		},
+		in.Kind, in.Title, in.Summary, in.Body, in.GroupIDs, in.RequiresContract, in.Status, in.CoverKey != nil, in.CoverKey, in.Notify,
+		in.ShowTo)
 	if err != nil {
 		return err
 	}
 	return httpx.OK(w, m.withCover(ctx, after))
 }
 
-// POST /admin/v1/posts/{id}/publish: show it in the feed. A post published before (then unpublished or
-// archived) keeps its first publication date, so it doesn't jump to the top of the feed.
+// POST /admin/v1/posts/{id}/publish {publishAt?, notify?}: show it in the feed, now or from publishAt (up to 90 days
+// ahead; the feed already hides posts until their publishedAt). A post that was live before (then unpublished or
+// archived) keeps its first publication date, so it doesn't jump to the top of the feed. With notify, its readers get
+// a push when it goes live (once per post). The body may be empty.
 func (m *Module) adminPublishPost(w http.ResponseWriter, r *http.Request) error {
-	after, err := m.changePost(r, "post.publish", `status = 'published', published_at = coalesce(published_at, now())`)
+	var in struct {
+		PublishAt *time.Time `json:"publishAt"`
+		Notify    *bool      `json:"notify"`
+	}
+	if err := httpx.DecodeOptional(r, &in); err != nil {
+		return err
+	}
+	if in.PublishAt != nil {
+		switch until := time.Until(*in.PublishAt); {
+		case until <= time.Minute:
+			in.PublishAt = nil // now, or a moment ago: publish now
+		case until > maxSchedule:
+			return httpx.BadRequest("publishAt: at most 90 days ahead")
+		}
+	}
+	after, err := m.changePostThen(r, "post.publish", `status = 'published',
+		published_at = case when published_at is not null and published_at <= now() then published_at else coalesce($2, now()) end,
+		notify = coalesce($3, notify)`,
+		func(tx pgx.Tx, p AdminPost) error { return scheduleNotify(r.Context(), tx, p) },
+		in.PublishAt, in.Notify)
 	if err != nil {
 		return err
 	}
@@ -264,6 +314,11 @@ func (m *Module) adminArchivePost(w http.ResponseWriter, r *http.Request) error 
 // changePost locks the post, applies set (args start at $2; $1 is the id), audits before/after and returns
 // the post as it is now.
 func (m *Module) changePost(r *http.Request, action, set string, args ...any) (AdminPost, error) {
+	return m.changePostThen(r, action, set, nil, args...)
+}
+
+// changePostThen is changePost that runs then (when not nil) inside the same transaction, after the change.
+func (m *Module) changePostThen(r *http.Request, action, set string, then func(pgx.Tx, AdminPost) error, args ...any) (AdminPost, error) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 	tx, err := m.d.DB.Begin(ctx)
@@ -286,6 +341,11 @@ func (m *Module) changePost(r *http.Request, action, set string, args ...any) (A
 	if err := audit.Log(ctx, tx, auth.MustFrom(ctx).AccountID, action, "post:"+before.ID,
 		actorData(r, map[string]any{"before": before, "after": after})); err != nil {
 		return AdminPost{}, err
+	}
+	if then != nil {
+		if err := then(tx, after); err != nil {
+			return AdminPost{}, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return AdminPost{}, err

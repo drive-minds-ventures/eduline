@@ -37,7 +37,9 @@ const time = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.g
  */
 export default function NotificationsScreen() {
   const user = useSession((s) => s.user);
-  const userId = user?.account ? user.id : null;
+  const guardian = useSession((s) => s.guardian);
+  // A parent has an inbox too (a contract to co-sign, new posts).
+  const userId = user?.account ? user.id : guardian?.id ?? null;
   const [filter, setFilter] = useState<Filter>('all');
   const { items, unread, loading, error, nextCursor, load, loadMore, markAllRead } = useNotifications();
   const mine = useNotifications((s) => s.userId === userId);
@@ -62,12 +64,12 @@ export default function NotificationsScreen() {
     return out;
   }, [items, filter]);
 
-  if (!user) return null;
+  if (!userId) return null;
 
   const header = (
     <ScreenHeader
       title="Мэдэгдэл"
-      onBack={() => goBack('/')}
+      onBack={() => goBack(guardian ? '/guardian' : '/')}
       right={
         unread > 0 ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Бүгдийг уншсан болгох" onPress={markAllRead} hitSlop={10} style={styles.readAll}>
@@ -118,7 +120,7 @@ export default function NotificationsScreen() {
 
       {!first && !failed && days.length === 0 && (
         <View style={styles.empty}>
-          <Mascot group={user.group} height={130} />
+          <Mascot group={user?.group} height={130} />
           <Text variant="h3" align="center">
             {filter === 'unread' ? 'Бүгдийг уншсан байна' : 'Мэдэгдэл алга'}
           </Text>

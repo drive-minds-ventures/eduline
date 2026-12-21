@@ -253,6 +253,9 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 		if err := audit.Log(r.Context(), tx, p.AccountID, "contract.guardian_sign", id, map[string]any{"contract": contractID, "hash": out.Contract.Hash, "classId": out.ClassID}); err != nil {
 			return err
 		}
+		if err := m.notifyChild(r.Context(), tx, studentID, relation, out.ClassID); err != nil {
+			return err
+		}
 		// The signed copy is built again with the guardian's signature; until then it is the student's alone.
 		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: contractID})
 	})

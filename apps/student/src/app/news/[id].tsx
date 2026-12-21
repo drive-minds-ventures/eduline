@@ -64,7 +64,7 @@ export default function ArticleScreen() {
           </Text>
         </View>
 
-        {post.summary ? (
+        {post.summary && !bodyOpensWith(post.body, post.summary) ? (
           <Text variant="bodyLg" color={palette.inkSoft}>
             {post.summary}
           </Text>
@@ -98,3 +98,10 @@ const styles = StyleSheet.create({
   byline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cta: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });
+
+/** The summary is often the text's first paragraph (a post made from a PDF or Word file): then it shows once. */
+function bodyOpensWith(body: string, summary: string): boolean {
+  const flat = (t: string) => t.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const lead = flat(summary).replace(/…$/, '');
+  return lead.length > 0 && flat(markdownText(body)).startsWith(lead);
+}

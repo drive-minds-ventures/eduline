@@ -1096,6 +1096,14 @@ components:
         via: { type: [string, 'null'], enum: [person, webhook, null] }
         ok: { type: integer, enum: [0, 1] }
         error: { type: [string, 'null'] }
+    AdminGuardianLink:
+      allOf:
+        - $ref: '#/components/schemas/GuardianLink'
+        - type: object
+          required: [bitrixCompanyId]
+          properties:
+            bitrixCompanyId: { type: [integer, 'null'], description: the Bitrix24 company this guardian is written to }
+            bitrix: { type: string, enum: [queued, 'off'], description: "queued: a job writes the company; off: Bitrix24 writes are switched off here" }
     GuardianLink:
       type: object
       description: One guardian of a student (Module 2).
@@ -1213,7 +1221,7 @@ components:
     AdminPost:
       type: object
       description: A post as staff see it in the editor (every status).
-      required: [id, kind, title, summary, body, coverKey, coverUrl, files, groupIds, requiresContract, status, publishedAt, updatedAt]
+      required: [id, kind, title, summary, body, coverKey, coverUrl, files, groupIds, requiresContract, showTo, status, publishedAt, updatedAt, scheduled, notify, notifiedAt, reads, audience]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: [blog, news, kt] }
@@ -1225,9 +1233,15 @@ components:
         files: { type: object, additionalProperties: { type: string }, description: "Short-lived links (12 h) for the files in body, by key: images, ![alt](posts/<uuid>/<uuid>.png), and PDFs, [name](posts/<uuid>/<uuid>.pdf). The markdown keeps the keys; apps swap in these links" }
         groupIds: { type: array, items: { type: string }, description: empty = every group }
         requiresContract: { type: boolean, description: only students with a signed contract see it (KT content) }
+        showTo: { type: string, enum: [all, students, guardians], description: "who sees it: students, their guardians, or both (all)" }
         status: { type: string, enum: [draft, published, archived] }
-        publishedAt: { type: [string, 'null'], format: date-time, description: first publication; kept when republished }
+        publishedAt: { type: [string, 'null'], format: date-time, description: "first publication, or the planned time while scheduled; kept when republished" }
         updatedAt: { type: string, format: date-time }
+        scheduled: { type: boolean, description: "published, but publishedAt is still ahead: it shows in the feed (and pushes) from then" }
+        notify: { type: boolean, description: push it to its readers when it goes live }
+        notifiedAt: { type: [string, 'null'], format: date-time, description: when that push went out; once per post }
+        reads: { type: integer, description: students and guardians who opened it }
+        audience: { type: integer, description: students and guardians who see it in their feed now }
     PostInput:
       type: object
       description: POST needs kind and title; PATCH changes only the fields sent.
@@ -1238,8 +1252,10 @@ components:
         body: { type: string, description: markdown }
         groupIds: { type: array, items: { type: string }, description: "group ids (academy, language, higher); empty = every group" }
         requiresContract: { type: boolean }
+        showTo: { type: string, enum: [all, students, guardians], description: "who sees it; all when left out of a new post" }
         coverKey: { type: string, description: "key from POST /admin/v1/posts/uploads; empty string removes the cover" }
         status: { type: string, enum: [draft, archived], description: "PATCH only: draft unpublishes, archived hides. Publish with POST /admin/v1/posts/{id}/publish" }
+        notify: { type: boolean, description: push it to its readers when it goes live }
     TrainingScheduleType:
       type: object
       required: [id, code, label, description, sortOrder, active, comingSoon, bitrixOptionId]
@@ -4875,9 +4891,19 @@ paths:
         '404': { description: no such post }
   /admin/v1/posts/{id}/publish:
     post:
-      summary: Publish a post to the feed (editor). A post published before keeps its first publication date.
+      summary: Publish a post to the feed (editor), now or at publishAt. A post that was live before keeps its first publication date.
+      description: "With notify, its students (and their guardians) get a push when it goes live, once per post. The body may be empty: publish now."
       tags: [admin, content]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                publishAt: { type: string, format: date-time, description: "up to 90 days ahead; within a minute of now (or past) means now" }
+                notify: { type: boolean }
       responses:
         '200': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPost' } } } }
         '404': { description: no such post }
@@ -5798,11 +5824,25 @@ paths:
   /admin/v1/guardians/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     patch:
-      summary: "Not built yet: a consultant edits a guardian (written to the Bitrix24 company)"
-      tags: [admin]
-      x-owner: Murun
+      summary: A consultant edits a guardian link; a job then writes it to the student's deal company in Bitrix24
+      description: "Absent fields stay; email \"\" removes it. Same rules as the student's invite. The company written is the link's own, or the deal's when no other guardian of the student holds it; none is ever created."
+      tags: [admin, guardians]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                relation: { type: string, enum: [mother, father, other] }
+                fullName: { type: string, maxLength: 80 }
+                phone: { type: string, description: "+97699112233 or 8 digits" }
+                email: { type: string }
       responses:
-        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
+        '200': { description: The link as it is now, content: { application/json: { schema: { $ref: '#/components/schemas/AdminGuardianLink' } } } }
+        '400': { description: "invalid_phone, invalid_email, a bad relation or name" }
+        '404': { description: no such guardian link }
+        '409': { description: "phone_taken: another guardian of the student has the phone; link_revoked: the student removed this guardian" }
   /admin/v1/chat/conversations/{id}/assign:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
@@ -5817,13 +5857,6 @@ paths:
       summary: "Not built yet: a class's fees"
       tags: [training]
       x-owner: Tushig
-      responses:
-        '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
-  /admin/v1/posts/import:
-    post:
-      summary: "Not built yet: import a post from a Word or PDF file"
-      tags: [admin]
-      x-owner: Murun
       responses:
         '501': { description: Not built yet, content: { application/json: { schema: { $ref: '#/components/schemas/NotBuilt' } } } }
   /admin/v1/schools/{id}/media:

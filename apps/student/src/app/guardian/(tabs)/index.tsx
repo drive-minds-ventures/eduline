@@ -1,27 +1,38 @@
 import { router } from 'expo-router';
+import { Bell } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { UpdateBanner } from '@/features/appUpdate/UpdateBanner';
 import { relationLabel } from '@/features/guardian/api';
 import { ActionBanner, ChildSummary, NoChildren } from '@/features/guardian/components';
+import { AllClear } from '@/features/guardian/glance';
 import { useGuardianTodo } from '@/features/guardian/todo';
 import { useFeed } from '@/features/news/api';
+import { useNotifications } from '@/features/notifications/notifications';
 import { ArticleRow } from '@/features/news/components';
 import { useSession } from '@/state/session';
 import { palette } from '@/theme';
-import { Card, Logo, Screen, Tag, Text } from '@/ui';
+import { Card, IconButton, Logo, Screen, Text } from '@/ui';
 import { metaFor } from '@/lib/known';
 
+const WEEKDAYS = ['Ням', 'Даваа', 'Мягмар', 'Лхагва', 'Пүрэв', 'Баасан', 'Бямба'];
+/** "12-р сарын 20, Ням гараг" */
+function todayLabel(d = new Date()) {
+  return `${d.getMonth() + 1}-р сарын ${d.getDate()}, ${WEEKDAYS[d.getDay()]} гараг`;
+}
+
 /**
- * Parent home (Module 2, no artboard yet): a greeting, each linked child with where their application is
- * (tap → Явц tab), then the latest posts (parents see what their children see). Read-only.
+ * Parent home (Module 2, no artboard yet), in the order a parent asks: anything waiting for me (a contract to
+ * co-sign, or a calm "nothing"), how each child is doing at a glance (next class, attendance, step; tap → Явц),
+ * then the latest posts (parents see what their children see). Read-only.
  */
 export default function GuardianHomeScreen() {
   const guardian = useSession((s) => s.guardian);
   const reloadGuardian = useSession((s) => s.reloadGuardian);
   const feed = useFeed('', 3);
   const pending = useGuardianTodo((s) => s.pending);
+  const unread = useNotifications((s) => s.unread);
 
   // Pull to refresh: the children list, each child's status (via `tick`) and the posts.
   const [tick, setTick] = useState(0);
@@ -43,20 +54,27 @@ export default function GuardianHomeScreen() {
 
   return (
     <Screen inTabs onRefresh={refresh} refreshing={refreshing}>
-      <Logo />
+      <View style={styles.header}>
+        <Logo />
+        <IconButton
+          icon={Bell}
+          accessibilityLabel={unread ? `Мэдэгдэл, ${unread} уншаагүй` : 'Мэдэгдэл'}
+          dot={unread > 0}
+          onPress={() => router.push('/notifications')}
+        />
+      </View>
       <UpdateBanner />
 
-      <View style={styles.hero}>
-        <Tag label={relation ? `${relation} · Эцэг эхийн хэсэг` : 'Эцэг эхийн хэсэг'} tone="onPrimary" />
-        <Text variant="h1" color={palette.white}>
-          Сайн байна уу
+      <View style={{ gap: 2 }}>
+        <Text variant="caption" color="textMuted">
+          {todayLabel()}
         </Text>
-        <Text variant="body" color="onPrimaryMuted">
-          Хүүхдийнхээ явц, Eduline-ийн мэдээ, зарлалыг эндээс харна.
+        <Text variant="h2" color="primary">
+          Сайн байна уу{relation ? `, ${relation}` : ''}
         </Text>
       </View>
 
-      <ActionBanner items={pending} />
+      {pending.length > 0 ? <ActionBanner items={pending} /> : children.length > 0 && <AllClear />}
 
       <View style={{ gap: 10 }}>
         <Text variant="kicker" color="textMuted">
@@ -108,7 +126,7 @@ export default function GuardianHomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: { backgroundColor: palette.navy, borderRadius: 24, padding: 20, gap: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });
 

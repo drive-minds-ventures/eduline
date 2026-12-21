@@ -76,9 +76,15 @@ export type AppPost = AdminPost;
 export type PostKind = AppPost['kind'];
 export type PostStatus = AppPost['status'];
 
+export type PostShowTo = AppPost['showTo'];
+
 export type PostInput = Pick<AppPost, 'kind' | 'title' | 'summary' | 'body' | 'groupIds' | 'requiresContract'> & {
+  /** Who sees it: students, their guardians, or both (left out = all, or unchanged). */
+  showTo?: PostShowTo;
   /** Key from POST /admin/v1/posts/uploads; '' removes the cover; left out = unchanged. */
   coverKey?: string;
+  /** Push it to its readers when it goes live. */
+  notify?: boolean;
 };
 
 /** POST /admin/v1/posts/uploads: PUT the image to url, then save key as coverKey. */

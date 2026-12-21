@@ -282,6 +282,17 @@ func TestMinorTrainingContractGuardianAndVoid(t *testing.T) {
 	if me.Enrollments[0].EnrollmentStatus != "active" || me.Enrollments[0].ContractStatus != "signed" || me.Enrollments[0].ContractSignedAt == nil {
 		t.Fatalf("guardian co-sign should auto-activate paid enrollment: %+v", me.Enrollments[0])
 	}
+	// Both pushes open this class's training contract, not the service contract.
+	for account, route := range map[string]string{
+		guardian: "/guardian/contract/" + student + "?classId=" + f.class1AID,
+		student:  "/contract?classId=" + f.class1AID,
+	} {
+		var n int
+		if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.notifications where account_id = $1 and data->>'route' = $2`,
+			account, route).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("push to %s with route %s: %d (%v)", account, route, n, err)
+		}
+	}
 
 	// Unpaid pending cancellation voids signed contract cleanly so re-enrolling starts fresh.
 	student2, _ := e.SeedStudent(t, "Сод", "Бат")

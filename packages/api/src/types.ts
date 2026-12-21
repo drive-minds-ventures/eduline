@@ -31,6 +31,7 @@ export type AnnouncementInput = Schemas['AnnouncementInput'];
 export type StaffMe = Schemas['StaffMe'];
 export type Credentials = Schemas['Credentials'];
 export type GuardianLink = Schemas['GuardianLink'];
+export type AdminGuardianLink = Schemas['AdminGuardianLink'];
 export type GuardianInvite = Schemas['GuardianInvite'];
 export type GuardianLinkInput = Schemas['GuardianLinkInput'];
 export type GuardianContractState = Schemas['GuardianContractState'];

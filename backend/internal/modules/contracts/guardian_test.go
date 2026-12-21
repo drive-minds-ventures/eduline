@@ -120,6 +120,22 @@ func TestGuardianCoSigns(t *testing.T) {
 	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Status != "signed" {
 		t.Fatalf("child's view after the co-signature: want signed, got %s", s.Status)
 	}
+	// Pushes: the guardian was told their signature is needed, the child that the contract is complete.
+	pushes := func(account, route string) int {
+		t.Helper()
+		var n int
+		if err := e.Pool.QueryRow(context.Background(), `select count(*) from app.notifications where account_id = $1 and data->>'route' = $2`,
+			account, route).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := pushes(guardian, "/guardian/contract/"+student); n != 1 {
+		t.Fatalf("guardian pushes = %d, want 1", n)
+	}
+	if n := pushes(student, "/contract"); n != 1 {
+		t.Fatalf("child pushes = %d, want 1", n)
+	}
 	if got := appContract(); got != "signed/signed" {
 		t.Fatalf("staff after the co-signature: %s", got)
 	}

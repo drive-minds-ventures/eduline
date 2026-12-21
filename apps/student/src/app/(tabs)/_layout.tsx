@@ -25,7 +25,7 @@ export default function TabsLayout() {
   const refreshProfile = useSession((s) => s.refreshProfile);
   const chatUnread = useNotifications((s) => s.chat);
   const userId = user?.account ? user.id : null;
-  usePush(user);
+  usePush(userId);
   useEffect(() => {
     if (!userId) return;
     const sub = AppState.addEventListener('change', (s) => {

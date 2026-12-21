@@ -78,6 +78,25 @@ func (m *Module) NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, tit
 	return jobs.EnqueueTx(ctx, tx, jobs.KindPushSend, sendJob{NotificationID: id})
 }
 
+// NotifyManyTx is NotifyTx for every account a select returns (one column of account ids; its own parameters in
+// args, $1 on), written with one statement however many there are.
+func (m *Module) NotifyManyTx(ctx context.Context, tx pgx.Tx, accounts string, args []any, source, title, body string, data map[string]any) error {
+	if data == nil {
+		data = map[string]any{}
+	}
+	n := len(args)
+	_, err := tx.Exec(ctx, `
+		with n as (
+			insert into app.notifications (account_id, source, title, body, data)
+			select x.account_id, $`+strconv.Itoa(n+1)+`, $`+strconv.Itoa(n+2)+`, $`+strconv.Itoa(n+3)+`, $`+strconv.Itoa(n+4)+`
+			from (`+accounts+`) x(account_id)
+			returning id
+		)
+		insert into app.jobs (kind, payload) select $`+strconv.Itoa(n+5)+`, jsonb_build_object('notificationId', id) from n`,
+		append(args, source, title, body, data, jobs.KindPushSend)...)
+	return err
+}
+
 type sendJob struct {
 	NotificationID int64 `json:"notificationId"`
 }
