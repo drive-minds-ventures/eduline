@@ -147,6 +147,7 @@ async function loadSchools(q: string): Promise<Page<AppSchool> & { full: boolean
  * App users, simple first: the ones who need attention (not linked to Bitrix24) in their own fold at the top, then
  * everyone. A row shows who, which group and whether they are linked, with one button; a click unfolds the details.
  */
+type AddableProgram = 'academy' | 'language' | 'higher';
 const programsOf = (s: AppStudent) => (s.programs?.length ? s.programs : s.group ? [s.group] : []);
 
 function AppUsers({ canManagePrograms }: { canManagePrograms: boolean }) {
@@ -206,7 +207,7 @@ function AppUsers({ canManagePrograms }: { canManagePrograms: boolean }) {
 
 function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppGroup[]; canManagePrograms: boolean }) {
   const a = useAppT();
-  const { lang } = useT();
+  const { t, lang } = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const openStudent = useOpenStudent();
@@ -216,15 +217,21 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
     onSuccess: () => { toast(a.relinked); qc.invalidateQueries({ queryKey: ['app', 'students'] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
+  // The add dialog: which program, and for a degree where the student applies from (it picks the Bitrix24 pipeline).
+  const [adding, setAdding] = useState<null | { group: AddableProgram; applyFrom: 'mn' | 'kr'; degree: string }>(null);
+  const programError = (e: unknown) =>
+    toast((e instanceof ApiError && a.programErrors[e.code]) || (e as Error).message, 'error');
   const addProgram = useMutation({
-    mutationFn: (group: string) => api.post<AppStudent>(`/api/app/students/${s.id}/programs`, { group }),
-    onSuccess: () => { toast(a.programAdded); qc.invalidateQueries({ queryKey: ['app', 'students'] }); },
-    onError: (e) => toast((e as Error).message, 'error'),
+    mutationFn: (v: { group: AddableProgram; applyFrom: 'mn' | 'kr'; degree: string }) =>
+      api.post<AppStudent>(`/api/app/students/${s.id}/programs`,
+        v.group === 'higher' ? { group: v.group, applyFrom: v.applyFrom, degree: v.degree } : { group: v.group }),
+    onSuccess: () => { setAdding(null); toast(a.programAdded); qc.invalidateQueries({ queryKey: ['app', 'students'] }); },
+    onError: programError,
   });
   const removeProgram = useMutation({
     mutationFn: (group: string) => api.del<AppStudent>(`/api/app/students/${s.id}/programs/${encodeURIComponent(group)}`),
     onSuccess: () => { toast(a.programRemoved); qc.invalidateQueries({ queryKey: ['app', 'students'] }); },
-    onError: (e) => toast((e as Error).message, 'error'),
+    onError: programError,
   });
   const name = `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '—';
   const linked = !!s.bitrixDealId;
@@ -280,7 +287,8 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
                     </button>
                   ))}
                   {addable.map((pid) => (
-                    <button key={pid} type="button" className="btn btn-sm" disabled={busyProg} onClick={() => addProgram.mutate(pid)}>
+                    <button key={pid} type="button" className="btn btn-sm" disabled={busyProg}
+                      onClick={() => setAdding({ group: pid, applyFrom: s.applyFrom, degree: s.degree || 'ba' })}>
                       <Plus size={13} /> {labelOf(pid)}
                     </button>
                   ))}
@@ -294,6 +302,31 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
             </dd>
           </dl>
         </div>
+      )}
+      {adding && (
+        <Modal title={a.addProgramTitle(labelOf(adding.group))} onClose={() => !addProgram.isPending && setAdding(null)} size="sm"
+          footer={<>
+            <button type="button" className="btn" disabled={addProgram.isPending} onClick={() => setAdding(null)}>{t.cancel}</button>
+            <button type="button" className="btn btn-primary" disabled={addProgram.isPending} onClick={() => addProgram.mutate(adding)}>
+              <Plus size={14} /> {a.addProgram}
+            </button>
+          </>}>
+          {adding.group === 'higher' && (
+            <>
+              <div className="form-row">
+                <span className="form-label">{a.x.applyFrom}</span>
+                <Segmented value={adding.applyFrom} onChange={(v) => setAdding({ ...adding, applyFrom: v })}
+                  options={(['mn', 'kr'] as const).map((v) => ({ value: v, label: a.x.from[v] }))} />
+              </div>
+              <div className="form-row">
+                <span className="form-label">{a.x.degree}</span>
+                <Segmented value={adding.degree} onChange={(v) => setAdding({ ...adding, degree: v })}
+                  options={['ba', 'ma', 'phd'].map((v) => ({ value: v, label: a.x.degrees[v] }))} />
+              </div>
+            </>
+          )}
+          <p className="muted small">{a.addProgramBody}</p>
+        </Modal>
       )}
     </li>
   );

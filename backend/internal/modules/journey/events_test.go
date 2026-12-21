@@ -489,23 +489,31 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 		return n
 	}
 
-	// 1. Academy SPA 1038 move must be suppressed even though student's primary group is 'language'.
+	lastGroup := func() string {
+		var g string
+		if err := e.Pool.QueryRow(ctx, `select coalesce(data->>'group', '') from app.notifications where account_id = $1 and source = 'bitrix' order by id desc limit 1`, stu).Scan(&g); err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+
+	// 1. Academy SPA 1038 move reaches the student (as on an academy-only account), tagged academy so the app switches view.
 	spa1038, _ := freshIDs()
 	e.f.set(spa1038, contact, "DT1038_15:PREPARATION", created, time.Now())
 	if err := e.j.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: spa1038, EntityTypeID: 1038, TS: strconv.FormatInt(time.Now().Unix(), 10)}); err != nil {
 		t.Fatal(err)
 	}
-	if n := allBitrixPushes(); n != 0 {
-		t.Fatalf("SPA 1038 pushed %d times for dual-enrolled student, want 0", n)
+	if n := allBitrixPushes(); n != 1 || lastGroup() != "academy" {
+		t.Fatalf("SPA 1038: pushes=%d group=%q, want 1 academy", n, lastGroup())
 	}
 
-	// 2. Academy deal move must be suppressed.
+	// 2. Academy (C3) deal move reaches the student too, tagged academy.
 	e.f.set(acDeal, contact, "C3:NEW", created, created)
 	e.event(t, "ONCRMDEALADD", acDeal)
 	e.f.set(acDeal, contact, "C3:PREPARATION", created, time.Now())
 	e.event(t, "ONCRMDEALUPDATE", acDeal)
-	if n := allBitrixPushes(); n != 0 {
-		t.Fatalf("academy deal pushed %d times, want 0", n)
+	if n := allBitrixPushes(); n != 2 || lastGroup() != "academy" {
+		t.Fatalf("academy deal: pushes=%d group=%q, want 2 academy", n, lastGroup())
 	}
 
 	// 3. Language deal move pushes with data.group='language'.
@@ -527,8 +535,8 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 	if err := e.j.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: spa1042, EntityTypeID: 1042, TS: strconv.FormatInt(time.Now().Unix(), 10)}); err != nil {
 		t.Fatal(err)
 	}
-	if n := allBitrixPushes(); n != 2 {
-		t.Fatalf("after active SPA 1042 move: pushes=%d, want 2", n)
+	if n := allBitrixPushes(); n != 4 {
+		t.Fatalf("after active SPA 1042 move: pushes=%d, want 4", n)
 	}
 	e.Exec(t, `update app.student_programs set status = 'withdrawn' where student_id = $1 and group_id = 'language'`, stu)
 	e.AddStudentProgram(t, stu, "higher")
@@ -538,7 +546,7 @@ func TestDualEnrolledDealAndSPAPushes(t *testing.T) {
 	if err := e.j.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: spa1042Old, EntityTypeID: 1042, TS: strconv.FormatInt(time.Now().Unix(), 10)}); err != nil {
 		t.Fatal(err)
 	}
-	if n := allBitrixPushes(); n != 2 {
-		t.Fatalf("withdrawn language SPA 1042 leaked push under higher: pushes=%d, want 2", n)
+	if n := allBitrixPushes(); n != 4 {
+		t.Fatalf("withdrawn language SPA 1042 leaked push under higher: pushes=%d, want 4", n)
 	}
 }

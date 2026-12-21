@@ -91,10 +91,6 @@ type linkedStudent struct {
 	groupID   string
 }
 
-// itemChanged reads the deal or smart-process item now (not the event, which says nothing about what changed) and
-// compares its stage with the last one saved. Duplicate and retried events find the same stage and send nothing; a
-// read older than the saved one (events handled out of order) is dropped by movedTime. A deal's students are the
-// ones linked to it; a smart-process item's, the ones on its contact (items aren't linked to the deal).
 // spaGroupOf maps a Bitrix smart-process entityTypeId to its Eduline program group.
 func spaGroupOf(et int) string {
 	switch et {
@@ -109,6 +105,10 @@ func spaGroupOf(et int) string {
 	}
 }
 
+// itemChanged reads the deal or smart-process item now (not the event, which says nothing about what changed) and
+// compares its stage with the last one saved. Duplicate and retried events find the same stage and send nothing; a
+// read older than the saved one (events handled out of order) is dropped by movedTime. A deal's students are the
+// ones linked to it; a smart-process item's, the ones on its contact (items aren't linked to the deal).
 func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error {
 	var students []linkedStudent
 	var err error
@@ -117,9 +117,6 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		if students, err = m.studentsOnDeal(ctx, ev.ID); err != nil || len(students) == 0 {
 			return err // most deals have no app student: no Bitrix24 call for them
 		}
-	} else if spaGroup == "academy" {
-		// Academy journey is Postgres-driven; never send Bitrix 1038 pushes.
-		return nil
 	}
 
 	var got struct {
@@ -200,10 +197,6 @@ func (m *Module) itemChanged(ctx context.Context, ev bitrix.Event, et int) error
 		for _, s := range students {
 			// Same rule as Status(): the record must still belong to this student's contact.
 			if s.contactID == nil || *s.contactID != itemContact {
-				continue
-			}
-			// Skip study-abroad stage push for academy deals: the academy journey screen is Postgres-driven.
-			if s.groupID == "academy" {
 				continue
 			}
 			// In the same transaction as the saved stage: both happen, or neither and the retried job sends it.
