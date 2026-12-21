@@ -2422,3 +2422,8 @@ button.contact-chat { cursor: pointer; }
   .kt-drawer-head, .kt-drawer-body { padding-left: 16px; padding-right: 16px; }
   .kt-search { min-width: 0; flex: 1; }
 }
+.mapfold { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); }
+.uni-foldable { padding: 0; gap: 0; overflow: hidden; }
+.uni-foldable > :not(.uni-fold) { margin: 0 16px 14px; }
+.uni-foldable:not(.uni-folded) .unistack-chev { transform: rotate(90deg); }
+.uni-foldable:not(.uni-folded) { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }

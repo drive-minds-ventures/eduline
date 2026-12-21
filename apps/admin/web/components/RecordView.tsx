@@ -167,13 +167,26 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const pipe = portal ? pipelineOf(portal, r.entityTypeId, r.categoryId) : undefined;
   const done = closedHere(r, portal) && !!journeyEt(r);
   const stack = done ? [] : stackOf(r);
-  const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} /> : (
+  // The academy (Сургалт) works in classes, not per-school items: its card keeps the journey strip on top.
+  const academy = journeyEt(r) === SP.SURGALT;
+  const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} /> : academy ? (
     <>
       <JourneyStrip r={r} />
-      {!stack.length && <StageTrack r={r} pipe={pipe} />}
-      {done ? <NowAt r={r} />
+      <StageTrack r={r} pipe={pipe} />
+      {done ? <><NowAt r={r} part="note" /><NowAt r={r} part="stack" /></>
+        : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+      <Tabs r={r} me={me} />
+    </>
+  ) : (
+    <>
+      {done ? <NowAt r={r} part="stack" />
         : stack.length ? <SchoolStack self={r} items={stack} />
-          : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+          : <><StageTrack r={r} pipe={pipe} />{r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
+      {journeyEt(r) && <MapFold>
+        <JourneyStrip r={r} />
+        {done && <StageTrack r={r} pipe={pipe} />}
+        {done && <NowAt r={r} part="note" />}
+      </MapFold>}
       <Tabs r={r} me={me} />
     </>
   );
@@ -834,7 +847,22 @@ const closedHere = (r: Rec, portal?: Portal) => portal ? stageInfo(portal, r.sta
  * each with its stage bar and next step right here, so one card follows the student through the whole journey.
  * Several open items (one per school) are all listed, each under its school's name.
  */
-function NowAt({ r }: { r: Rec }) {
+/** The journey map (deal → smart process steps), folded under the item cards: for checking, not for daily work. */
+function MapFold({ children }: { children: ReactNode }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="mapfold">
+      <button className="unistack-row" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        <span className="unistack-name"><span className="unistack-school">{t.journeyMap}</span><span className="muted small">{t.journeyMapHint}</span></span>
+      </button>
+      {open && <div className="unistack-body">{children}</div>}
+    </section>
+  );
+}
+
+function NowAt({ r, part }: { r: Rec; part: 'stack' | 'note' }) {
   const { t } = useT();
   const portal = usePortal().data;
   const qc = useQueryClient();
@@ -855,6 +883,7 @@ function NowAt({ r }: { r: Rec }) {
     return () => clearInterval(timer);
   }, [active.length, fresh, gateEmpty, qc, r.entityTypeId, r.id]);
   const s = stageInfo(portal, r.stageId);
+  if (part === 'stack') return pool.length ? <SchoolStack items={pool} /> : null;
   if (!active.length) {
     const any = pool.length > 0;
     return (
@@ -867,7 +896,6 @@ function NowAt({ r }: { r: Rec }) {
   return (
     <section className="nowat">
       <Callout tone="success" title={`${nice(s.name)} → ${t.nowAt(steps)}`}>{t.nowAtHint}</Callout>
-      <SchoolStack items={pool} />
     </section>
   );
 }
@@ -879,7 +907,6 @@ type StackItem = { entityTypeId: number; id: number; title: string; stageId: str
 function stackOf(r: Rec): StackItem[] {
   if (phaseOf(r.entityTypeId) !== 'spa') return [];
   const others = r.siblings.filter((x) => x.entityTypeId === r.entityTypeId);
-  if (!others.length) return [];
   return [{ entityTypeId: r.entityTypeId, id: r.id, title: r.title, stageId: r.stageId, categoryId: r.categoryId, canRead: true }, ...others];
 }
 
