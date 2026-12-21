@@ -93,6 +93,8 @@ func (m *Module) disconnect(w http.ResponseWriter, r *http.Request) error {
 func (m *Module) RegisterJobs(q *jobs.Queue) {
 	q.Handle(KindCRMEmail, m.sendDealEmail)
 	q.Handle(KindCRMSecret, m.sendSecret)
+	q.Handle(KindSealBacklog, m.sealBacklog)
+	m.queueSealBacklog(q)
 	q.Handle(KindContractTemplates, m.loadTemplates)
 	m.queueTemplates(q)
 	q.Handle(KindTokenKeepAlive, func(ctx context.Context, _ json.RawMessage) error {

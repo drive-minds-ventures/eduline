@@ -42,7 +42,10 @@ func (m *Module) readExtras(ctx context.Context, et int, id int64) (extras, erro
 		v["_by"], v["_at"] = by, at.UTC().Format(d1Time)
 		out[key] = v
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, m.withSealedAdmissions(ctx, et, id, out["admissions"])
 }
 
 // stripMeta drops _by and _at.
@@ -171,6 +174,10 @@ func (m *Module) putExtraRoute(w http.ResponseWriter, r *http.Request) error {
 		never = neverFromAdmissions(before["admissions"], cleanAdmissions(obj, SensitiveGroupsFor(persona)))
 	}
 	if err := m.saveWithNever(ctx, num(it["contactId"]), never, func(tx pgx.Tx) error {
+		if key == "admissions" {
+			adm, _ := value.(map[string]any)
+			return m.putAdmissions(ctx, tx, et, id, adm)
+		}
 		return putExtraQ(ctx, tx, et, id, key, value)
 	}); err != nil {
 		return err
@@ -281,7 +288,7 @@ func (m *Module) copyAdmissions(w http.ResponseWriter, r *http.Request) error {
 		for k, v := range shared {
 			next[k] = v
 		}
-		if err := m.putExtra(ctx, spa(), target, "admissions", next); err != nil {
+		if err := m.putAdmissions(ctx, m.d.DB, spa(), target, next); err != nil {
 			return err
 		}
 		m.logAction(ctx, "extra", spa(), target, LogData{Title: str(t["title"]), Via: "person",

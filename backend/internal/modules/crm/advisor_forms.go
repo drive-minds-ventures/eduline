@@ -113,6 +113,10 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
 		return nil, err
 	}
 	defer rows.Close()
+	sealed, err := m.sealedFormAnswers(ctx, student)
+	if err != nil {
+		return nil, err
+	}
 	out := []advisorForm{}
 	for rows.Next() {
 		var f advisorForm
@@ -121,6 +125,15 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
 		}
 		if len(f.Fields) == 0 {
 			continue
+		}
+		// The identity answers kept sealed, for whoever sees the others (staff only once they are sent).
+		if !staff || f.Status == "submitted" || f.Status == "approved" {
+			for code, v := range sealed[f.Key] {
+				if f.Answers == nil {
+					f.Answers = map[string][]string{}
+				}
+				f.Answers[code] = v
+			}
 		}
 		setFormRules(&f)
 		if staff {
@@ -165,19 +178,7 @@ func canReviewForm(ctx context.Context, fields []formQuestion) bool {
 	actual := SensitiveGroupsFor(Persona{Role: a.Role, Teams: a.Teams})
 	visible := SensitiveGroupsFor(personaFrom(ctx))
 	for _, q := range fields {
-		group := SensitiveGroup(q.Code, q.Label, q.Type)
-		switch q.Format {
-		case "passport", "arc":
-			group = "identity"
-		case "bank_account":
-			group = "financial"
-		}
-		if strings.Contains(strings.ToLower(q.Label), "банк") {
-			group = "financial"
-		}
-		if d := admissionsDef(q.Code); d != nil && d.Sensitive != "" {
-			group = d.Sensitive
-		}
+		group := formGroup(q)
 		if group != "" && (!slices.Contains(actual, group) || !slices.Contains(visible, group)) {
 			return false
 		}
@@ -243,6 +244,11 @@ var staleForm = httpx.NewError(409, "stale_form", "Анкет шинэчлэгд
 
 // Never put answers or correction notes in the audit log.
 func (m *Module) changeForm(ctx context.Context, actor, student, key, action, sql string, args ...any) error {
+	return m.changeFormThen(ctx, nil, actor, student, key, action, sql, args...)
+}
+
+// changeFormThen: changeForm, with then run in the same transaction once the form's row is changed.
+func (m *Module) changeFormThen(ctx context.Context, then func(pgx.Tx) error, actor, student, key, action, sql string, args ...any) error {
 	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		result, err := tx.Exec(ctx, sql, args...)
 		if err != nil {
@@ -250,6 +256,11 @@ func (m *Module) changeForm(ctx context.Context, actor, student, key, action, sq
 		}
 		if result.RowsAffected() != 1 {
 			return staleForm
+		}
+		if then != nil {
+			if err := then(tx); err != nil {
+				return err
+			}
 		}
 		return audit.Log(ctx, tx, actor, "advisor_form."+action, "advisor_form:"+student+":"+key, nil)
 	})
@@ -354,12 +365,17 @@ func (m *Module) studentAdvisorForm(w http.ResponseWriter, r *http.Request) erro
 	} else if f.Status != "correction" {
 		f.Status = "draft"
 	}
+	// The identity answers (passport, register numbers) are kept sealed apart (sealed_answers.go).
+	plain, seal, err := m.formAnswersToSave(ctx, sid, f.Key, f.Fields, f.Answers)
+	if err != nil {
+		return err
+	}
 	if f.Revision == 0 {
-		err = m.changeForm(ctx, sid, sid, f.Key, f.Status, `insert into app.advisor_forms(student_id,form_key,answers,status)
- values ($1,$2,$3,$4) on conflict do nothing`, sid, f.Key, f.Answers, f.Status)
+		err = m.changeFormThen(ctx, seal, sid, sid, f.Key, f.Status, `insert into app.advisor_forms(student_id,form_key,answers,status)
+ values ($1,$2,$3,$4) on conflict do nothing`, sid, f.Key, plain, f.Status)
 	} else {
-		err = m.changeForm(ctx, sid, sid, f.Key, f.Status, `update app.advisor_forms set answers=$3,status=$4,feedback=$6,revision=revision+1,updated_at=now()
- where student_id=$1 and form_key=$2 and revision=$5`, sid, f.Key, f.Answers, f.Status, f.Revision, f.Feedback)
+		err = m.changeFormThen(ctx, seal, sid, sid, f.Key, f.Status, `update app.advisor_forms set answers=$3,status=$4,feedback=$6,revision=revision+1,updated_at=now()
+ where student_id=$1 and form_key=$2 and revision=$5`, sid, f.Key, plain, f.Status, f.Revision, f.Feedback)
 	}
 	if err != nil {
 		return err
