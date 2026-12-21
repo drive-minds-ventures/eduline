@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ContractBody, SignedCopyButton } from '@/features/contract/ContractBody';
-import { formatDate } from '@/features/contract/contract';
+import { formatDate, type ContractScope } from '@/features/contract/contract';
 import { relationLabel } from '@/features/guardian/api';
 import { childName } from '@/features/guardian/components';
 import { useChildContract } from '@/features/guardian/contract';
@@ -20,9 +20,9 @@ import { metaFor } from '@/lib/known';
  * copy the child signed and, for a child under 18, co-signs it on /guardian/contract/sign.
  */
 export default function GuardianContractScreen() {
-  const { id, classId } = useLocalSearchParams<{ id: string; classId?: string }>();
+  const { id, classId, scope } = useLocalSearchParams<{ id: string; classId?: string; scope?: ContractScope }>();
   const child = useSession((s) => s.guardian?.children.find((c) => c.studentId === id));
-  const { data, error, loading, refreshing, reload } = useChildContract(id, classId);
+  const { data, error, loading, refreshing, reload } = useChildContract(id, classId, scope);
   const [agreed, setAgreed] = useState(false);
   const [opened, setOpened] = useState(false);
   useReloadOnFocus(reload);
@@ -80,6 +80,7 @@ export default function GuardianContractScreen() {
                     version: contract?.version ?? '',
                     hash: contract?.hash ?? '',
                     ...(resolvedClassId ? { classId: resolvedClassId } : {}),
+                    ...(scope ? { scope } : {}),
                   },
                 })
               }

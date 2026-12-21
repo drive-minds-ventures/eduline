@@ -13,7 +13,9 @@ import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
 import type { Checklist, StudentChecklists, DocumentBox, SchoolChoice, StudentForm } from '@eduline/api';
-import type { AppStudent, AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, Page } from '../../shared/appapi';
+import type { AppStudent, AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, KtLine, Page } from '../../shared/appapi';
+import { useKtT } from '../ktText';
+import { localNumber, visitText } from '../kt';
 
 export type AccessInfo = AppAccess & { configured: boolean; demo: boolean };
 export const useAppAccess = () => useQuery({ queryKey: ['app', 'access'], queryFn: () => api.get<AccessInfo>('/api/app/access'), staleTime: 10 * 60_000 });
@@ -305,6 +307,7 @@ export function AppPanel({ et, id, inline = false, hideChat, paused }: { et: num
         <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
         <span className="muted small">{a.signedUp} {shortDate(s.createdAt, lang)}{s.lastSeenAt ? ` · ${a.lastSeen} ${shortDate(s.lastSeenAt, lang)}` : ''}{s.appVersion ? ` · ${a.appBuild(APP_PLATFORM[s.appPlatform ?? 'web'], s.appVersion)}` : ''}</span>
       </div>}
+      {!inline && d.kt && <KtLineView kt={d.kt} />}
       {!inline && <StudentSchoolChoices et={et} id={id} />}
       {!inline && <StudentFormAnswers et={et} id={id} />}
       {!inline && <StudentDocuments et={et} id={id} />}
@@ -350,6 +353,27 @@ function StudentFormAnswers({ et, id }: { et: number; id: number }) {
           ))}
         </>
       )}
+    </div>
+  );
+}
+
+/** The student's KT number at a glance: read-only, with no bank details, amounts or commission. */
+function KtLineView({ kt }: { kt: KtLine }) {
+  const k = useKtT();
+  const { lang } = useT();
+  const tone = kt.status === 'sim_handed' || kt.status === 'signed' ? 'success' : kt.status === 'visit_booked' ? 'info'
+    : kt.status === 'requested' ? 'warning' : 'neutral';
+  return (
+    <div className="stack-sm">
+      <div className="app-chat-label"><span className="form-label">{k.title}</span><Badge tone={tone}>{k.status[kt.status] || kt.status}</Badge></div>
+      <dl className="fin-dl">
+        {kt.plan && <><dt>{k.fPlan}</dt><dd>{kt.plan}</dd></>}
+        {kt.koreanNumber && <><dt>{k.fNumber}</dt><dd className="tnum">{localNumber(kt.koreanNumber)}</dd></>}
+        {kt.visitAt && kt.status === 'visit_booked' && <><dt>{k.fVisit}</dt><dd>{visitText(kt.visitAt, lang)}</dd></>}
+        {kt.simHandedOn && <><dt>{k.fHanded}</dt><dd>{kt.simHandedOn}</dd></>}
+        {kt.contractEndsOn && <><dt>{k.fEnds}</dt><dd>{kt.contractEndsOn}</dd></>}
+        {kt.bill && <><dt>{k.tabs.bills}</dt><dd>{kt.bill.month} · {k.billState[kt.bill.state]}{kt.bill.dueOn ? ` · ${k.colDue} ${kt.bill.dueOn}` : ''}</dd></>}
+      </dl>
     </div>
   );
 }

@@ -20,6 +20,8 @@ services:
       - /app/node_modules
     environment:
       EXPO_NO_TELEMETRY: "1"
+      # Expo 58 web dev SSR peaks right around Node's default 4 GB heap ceiling and OOMs without headroom.
+      NODE_OPTIONS: "--max-old-space-size=6144"
       # Open the site from the host; containers can't launch a desktop browser.
       BROWSER: "none"
       # URL the *browser* uses to reach the API (port 8080 is published on the host).

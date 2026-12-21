@@ -24,6 +24,7 @@ import { OverviewScreen } from './screens/Overview';
 import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen, FirstVisitTour } from './screens/Help';
 import { FinanceScreen } from './screens/Finance';
+import { KtScreen } from './screens/Kt';
 import { TrainingScreen } from './screens/Training';
 import { initErrorReporting } from './errorReporting';
 import './styles.css';
@@ -90,6 +91,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/app/*" element={<MobileAppScreen me={me} />} />
         <Route path="/training/*" element={<TrainingScreen me={me} />} />
         <Route path="/finance/*" element={<FinanceScreen />} />
+        <Route path="/kt/*" element={<KtScreen />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>
       <FirstVisitTour />

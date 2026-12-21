@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
@@ -26,10 +28,11 @@ type kid struct {
 	Values     item
 }
 
-// studentItems: the deal's Seoul and Mongolia school items, found by the deal's contact (student_link.go).
+// studentItems: the deal's Seoul and Mongolia school items, found by the deal's contact (student_link.go), in our copy
+// where it holds them.
 func (m *Module) studentItems(ctx context.Context, deal item) ([]kid, error) {
 	sel := append(slices.Clone(baseSelect), rules.KR.SchoolField, rules.KR.OtherName, rules.KR.OnlineDone)
-	items, err := m.contactItems(ctx, m.d.Bitrix, spa(), num(deal["contactId"]), num(deal["id"]), nil, sel, 100)
+	items, err := m.contactItems(ctx, m.own(ctx, spa()), spa(), num(deal["contactId"]), num(deal["id"]), nil, sel, 100)
 	if err != nil {
 		return nil, bitrixUnavailable(err)
 	}
@@ -247,7 +250,30 @@ func (m *Module) systemUpdate(ctx context.Context, p *Portal, et int, it item, f
 	if fields["stageId"] != nil {
 		action = "stage"
 	}
-	err := m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, nil)
+	// Saved here first, like a plain edit: Bitrix24 is told after, in the order the action made its changes.
+	if mayWait(et, fields) && m.copy.SavesFirst(ctx, et, id, fields["stageId"] != nil) {
+		d := LogData{Title: str(it["title"]), Changes: changes, Via: via}
+		change := Unsent{EntityTypeID: et, ItemID: id, ContactID: num(it["contactId"]), Fields: fields, AccountID: a.AccountID, Via: via, Action: action, Log: d}
+		list := []Unsent{change}
+		if via == "webhook" {
+			note := change
+			note.Fields, note.Comment = nil, a.Name+" via dashboard: "+why
+			list = append(list, note)
+		}
+		saved, err := m.copy.Save(ctx, list, func(tx pgx.Tx) error { return m.logTx(ctx, tx, action, et, id, d) })
+		if err != nil {
+			logWarn(ctx, "crm: change not saved", err)
+			return false
+		}
+		if saved {
+			return true
+		}
+	}
+	// Bitrix24 first: after everything of this student's that still waits, so it arrives in order.
+	err := m.copy.Settle(ctx, et, id)
+	if err == nil {
+		err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, nil)
+	}
 	if err != nil {
 		m.logAction(ctx, "stage", et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error()})
 		return false
@@ -377,7 +403,7 @@ func (m *Module) cancelContract(w http.ResponseWriter, r *http.Request) error {
 		if err := m.putExtra(ctx, 2, id, "later", map[string]any{"reason": reason, "date": nilIfEmpty(date)}); err != nil {
 			return err
 		}
-	} else if _, err := m.writeRecord(ctx, portal, 2, id, in.Fields, krDealStage("FAILED"), writeOpts{}); err != nil {
+	} else if _, err := m.writeRecord(ctx, portal, 2, id, in.Fields, krDealStage("FAILED"), ours); err != nil {
 		return err
 	}
 	res := m.moveKids(ctx, portal, kids, func(k kid) string {
@@ -451,7 +477,7 @@ func (m *Module) swapSchools(w http.ResponseWriter, r *http.Request) error {
 	}
 	slots := m.slotsOf(ctx, portal, deal, drop)
 	twins := m.twinsOf(ctx, portal, kids, drop)
-	if _, err := m.writeRecord(ctx, portal, 2, id, clearSlots(portal, slots), krDealStage("POSSIBLE"), writeOpts{}); err != nil {
+	if _, err := m.writeRecord(ctx, portal, 2, id, clearSlots(portal, slots), krDealStage("POSSIBLE"), ours); err != nil {
 		return err
 	}
 	why := "сургууль солих — " + reason
@@ -523,7 +549,7 @@ func (m *Module) reapply(w http.ResponseWriter, r *http.Request) error {
 	}
 	slots := m.slotsOf(ctx, portal, deal, done)
 	twins := m.twinsOf(ctx, portal, kids, done)
-	if _, err := m.writeRecord(ctx, portal, 2, id, clearSlots(portal, slots), krDealStage("POSSIBLE"), writeOpts{}); err != nil {
+	if _, err := m.writeRecord(ctx, portal, 2, id, clearSlots(portal, slots), krDealStage("POSSIBLE"), ours); err != nil {
 		return err
 	}
 	why := "дахин бүртгүүлэх"
@@ -595,7 +621,7 @@ func (m *Module) choose(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	it, ref, err := m.itemToChange(ctx, spa(), id, false)
+	it, ref, err := m.ownItem(ctx, spa(), id)
 	if err != nil {
 		return err
 	}
@@ -606,7 +632,7 @@ func (m *Module) choose(w http.ResponseWriter, r *http.Request) error {
 		return errCantEdit
 	}
 	portal := m.portalNow(ctx, false).Portal
-	if _, err := m.writeRecord(ctx, portal, spa(), id, nil, itemStage("CHOSEN"), writeOpts{}); err != nil {
+	if _, err := m.writeRecord(ctx, portal, spa(), id, nil, itemStage("CHOSEN"), ours); err != nil {
 		return err
 	}
 	return httpx.OK(w, map[string]any{"ok": true, "notChosen": m.afterChosen(ctx, portal, it)})

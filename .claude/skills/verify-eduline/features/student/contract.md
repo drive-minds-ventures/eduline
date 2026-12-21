@@ -11,6 +11,7 @@ co-signs in their own app. Once everyone has signed, a job builds the signed PDF
 - `contract-guardian` the parent co-signs, and the student then sees `signed`. A second co-sign → 409.
 - `contract-copy` the finalize job stores the signed copy (`…-signed-1.pdf` for the student alone, `…-signed-2.pdf` with the parent).
 - `contract-screen` `/contract` shows `БАТАЛГААЖСАН`, the parent's `ЭЦЭГ ЭХ` co-signature, and `Гарын үсэгтэй хувийг нээх`.
+- `contract-scope` `?scope=training|deal` selects the training or study-abroad contract on student (`/v1/contract`, `/v1/contract/sign`), guardian (`/v1/guardian/children/<id>/contract`), and staff (`/admin/v1/students/<id>/contract`) routes. An `academy`-only student requesting `scope=deal` gets `not_ready` (or `422` when signing).
 
 ## How to get to it (user POV)
 
@@ -39,3 +40,4 @@ Preconditions:
 - Signing is once per contract: after a test run, `test.minor` stays signed until a fresh `up` (or staff void it, `POST /admin/v1/students/<id>/contract/void`).
 - Without S3 the finalize job builds nothing (`signed_pdf_key` stays empty) and `/contract` has no `Гарын үсэгтэй хувийг нээх`. That's the setup, not a failure.
 - `БАТАЛГААЖСАН` and `ЭЦЭГ ЭХ` are capitals only through CSS: `innerText` shows them so, the accessibility tree shows `Баталгаажсан` and `Эцэг эх`.
+- Dual-enrolled students and guardians pass explicit `?scope=training` or `?scope=deal` to target the right contract; `academy`-only students receive `not_ready` (read) / `422` (sign) for `scope=deal`. See [program-switcher.md](./program-switcher.md).

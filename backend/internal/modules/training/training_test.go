@@ -106,6 +106,9 @@ func (e *testEnv) seedStudent(t *testing.T, first, last string) (string, string)
 	if _, err := e.pool.Exec(ctx, `insert into app.students (account_id, first_name, last_name, group_id) values ($1, $2, $3, 'academy')`, id, first, last); err != nil {
 		t.Fatalf("insert student: %v", err)
 	}
+	if _, err := e.pool.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active')`, id); err != nil {
+		t.Fatalf("insert student program: %v", err)
+	}
 	return id, email
 }
 
@@ -553,8 +556,18 @@ func TestEdgeCasesAndValidation(t *testing.T) {
 	reqBad.Header.Set("Content-Type", "application/json")
 	recBad := httptest.NewRecorder()
 	e.router.ServeHTTP(recBad, reqBad)
-	if recBad.Code != http.StatusBadRequest {
-		t.Fatalf("unknown JSON field enroll: want 400, got %d", recBad.Code)
+	// The app's routes ignore a field they don't know (a build newer than this server), so this request gets as
+	// far as "already enrolled"; a body that isn't JSON is still a 400.
+	if recBad.Code != http.StatusConflict {
+		t.Fatalf("unknown JSON field enroll: want 409 (already enrolled), got %d (%s)", recBad.Code, recBad.Body.String())
+	}
+	reqBroken := httptest.NewRequest(http.MethodPost, "/v1/training/classes/"+openClass2+"/enroll", strings.NewReader(`{"waitlist"`))
+	reqBroken.Header.Set("Authorization", "Bearer "+tokStu)
+	reqBroken.Header.Set("Content-Type", "application/json")
+	recBroken := httptest.NewRecorder()
+	e.router.ServeHTTP(recBroken, reqBroken)
+	if recBroken.Code != http.StatusBadRequest {
+		t.Fatalf("broken JSON enroll: want 400, got %d", recBroken.Code)
 	}
 
 	// Invalid UUID and soft-deleted course detail.

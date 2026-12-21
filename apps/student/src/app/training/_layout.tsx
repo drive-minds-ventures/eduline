@@ -9,5 +9,7 @@ export default function TrainingLayout() {
   const guardian = useSession((s) => s.guardian);
   if (guardian) return <Redirect href="/guardian" />;
   if (!user) return <Redirect href="/welcome" />;
+  const programs = user.programs ?? [user.group];
+  if (!programs.includes('academy')) return <Redirect href="/" />;
   return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />;
 }
