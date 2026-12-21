@@ -2,8 +2,10 @@
 package httpx
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -102,6 +104,23 @@ func Decode(r *http.Request, dst any) error { return decode(r, dst, StrictBody(r
 // whose body is a fixed list by design (POST /v1/me/diagnostics, so nothing private can ride along). A build
 // newer than the server gets a 400 there, so use it only where losing that request is harmless.
 func DecodeStrict(r *http.Request, dst any) error { return decode(r, dst, true) }
+
+// DecodeOptional is Decode for a body that may be left out: no body, an empty one or only whitespace leaves dst as
+// it is. A client or proxy may send an empty body chunked (ContentLength -1), so the length can't tell.
+func DecodeOptional(r *http.Request, dst any) error {
+	if r.Body == nil {
+		return nil
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 1<<20))
+	if err != nil {
+		return BadRequest("invalid JSON body: " + err.Error())
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	return Decode(r, dst)
+}
 
 func decode(r *http.Request, dst any, strict bool) error {
 	dec := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))

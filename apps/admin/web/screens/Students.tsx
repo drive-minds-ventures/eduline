@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Layers, Search } from 'lucide-react';
 import { api } from '../api';
+import { useT } from '../i18n';
 import { useUX } from '../uxText';
 import { usePortal, useUsers, pipelineShort, type Me, type Row } from '../lib';
 import { Card, PageHeader, Skeleton, ErrorBox, EmptyState, plainStage } from '../components/ui';
@@ -25,6 +26,9 @@ const groupOf = (r: Row) => (r.entityTypeId === 2 ? 'deal' : `${r.entityTypeId}:
 
 export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const ux = useUX();
+  const { lang } = useT();
+  const reviewLabel = { mn: 'Гараар шалгах', en: 'Manual review', ko: '수동 검토' }[lang];
+  const [reviewOnly, setReviewOnly] = useState(false);
   const portal = usePortal().data;
   const users = useUsers().data;
   const open = useOpenRecord();
@@ -36,8 +40,8 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const [group, setGroup] = useState('');
   const [text, setText] = useState('');
   // The school fields of the team's university items (the API keeps only those of the types it reads)
-  const query = teamRowsQuery(team.id, assigned);
-  const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: 120_000 });
+  const query = teamRowsQuery(team.id, assigned) + '&reviews=1';
+  const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: reviewOnly ? 30_000 : 120_000 });
   const all = q.data?.rows || [];
   const { universityOf, ready } = useUniversityOf(portal);
   const unis = useMemo(() => universityOptions(all, universityOf, studentKey), [all, universityOf]);
@@ -62,9 +66,10 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
       .map(([id, n]) => ({ id, n, label: id === 'deal' ? ux.beforeContract : plainStage(pipelineShort(portal, Number(id.split(':')[0]), Number(id.split(':')[1]))) }));
   }, [rows, journey, portal, ux]);
 
+  const reviewStudents = new Set(rows.filter(r => r.reviewCount).map(r => studentKey(r))).size;
   const list = useMemo(() => {
     const needle = text.trim().toLowerCase();
-    const pick = rows.filter((r) => (!group || groupOf(r) === group) && (!needle || (r.contact?.name || r.title || '').toLowerCase().includes(needle) || phoneMatches(r.contact?.phone, needle)));
+    const pick = rows.filter((r) => (!reviewOnly || r.reviewCount) && (!group || groupOf(r) === group) && (!needle || (r.contact?.name || r.title || '').toLowerCase().includes(needle) || phoneMatches(r.contact?.phone, needle)));
     // One line per student: their most urgent item
     const by = new Map<string, Row>();
     for (const r of pick) {
@@ -74,7 +79,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
     }
     const urgentFirst = [...by.values()].sort((a, b) => rankOf(kindOf(a)) - rankOf(kindOf(b)) || urgency(b) - urgency(a));
     return sortRows(urgentFirst, sort, dir, universityOf);
-  }, [rows, group, text, sort, dir, universityOf]);
+  }, [rows, reviewOnly, group, text, sort, dir, universityOf]);
 
   const who = assigned ? users?.find((u) => u.id === assigned)?.name : undefined;
   const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
@@ -85,7 +90,9 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const rowOf = (r: Row) => {
     const step = describe(r, portal, ux);
     const u = universityOf(r);
-    return <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text: u && !uni ? `${u.name} · ${step.text}` : step.text, when: step.when, late: step.late, row: r, rank: 0, urgency: 0 }} onOpen={() => open(r)} />;
+    const context = u && !uni ? `${u.name} · ${step.text}` : step.text;
+    const text = r.reviewCount ? `${context} · ${reviewLabel} · ${r.reviewCount}` : context;
+    return <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text, when: step.when, late: step.late, row: r, rank: 0, urgency: 0 }} onOpen={() => open(r)} />;
   };
 
   return (
@@ -94,7 +101,9 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
         actions={assigned ? <button className="btn btn-ghost btn-sm" onClick={() => { params.delete('assigned'); setParams(params); }}>{ux.allStudents}</button> : undefined} />
       <div className="students-tools">
         <div className="card-chips" role="group" aria-label={ux.students}>
-          <button className={`chip ${group === '' ? 'chip-on' : ''}`} aria-pressed={group === ''} onClick={() => setGroup('')}>{ux.allStudents}</button>
+          <button className={`chip ${!reviewOnly && group === '' ? 'chip-on' : ''}`} aria-pressed={!reviewOnly && group === ''} onClick={() => { setGroup(''); setReviewOnly(false); }}>{ux.allStudents}</button>
+          {(reviewStudents > 0 || reviewOnly) && <button className={`chip ${reviewOnly ? 'chip-on' : ''}`} aria-pressed={reviewOnly}
+            onClick={() => { setGroup(''); setReviewOnly(!reviewOnly); }}>{reviewLabel}<span className="chip-n">{reviewStudents}</span></button>}
           {groups.length > 1 && groups.map((g) => (
             <button key={g.id} className={`chip ${group === g.id ? 'chip-on' : ''}`} aria-pressed={group === g.id} onClick={() => setGroup(group === g.id ? '' : g.id)}>
               {g.label}<span className="chip-n">{g.n}</span>

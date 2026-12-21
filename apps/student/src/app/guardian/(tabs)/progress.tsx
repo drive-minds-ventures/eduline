@@ -43,7 +43,7 @@ export default function GuardianProgressScreen() {
       {children.length > 1 && current && (
         <ChildPicker items={children} selected={current.studentId} onSelect={setSelected} />
       )}
-      {current ? <ChildProgress key={current.studentId} child={current} tick={tick} /> : <NoChildren />}
+      {current ? <ChildProgress key={current.studentId} child={current} tick={tick} single={children.length === 1} /> : <NoChildren />}
     </Screen>
   );
 }

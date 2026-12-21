@@ -128,11 +128,12 @@ export const useNotifications = create<State>((set, get) => ({
 /* ───────────── Where a notification leads ───────────── */
 
 // Screens a notification may open. Anything else (an old app meeting a newer dashboard option) opens the inbox.
-const ROUTES = ['/journey', '/chat', '/contract', '/documents', '/news', '/partners', '/training', '/profile', '/notifications', '/my-schools', '/meetings'];
+const ROUTES = ['/journey', '/chat', '/contract', '/documents', '/news', '/partners', '/training', '/profile', '/notifications', '/my-schools', '/meetings', '/guardian'];
 
 export function routeOf(data: NotificationData | Record<string, unknown> | undefined): Href {
   const route = typeof data?.route === 'string' ? data.route : '';
-  const known = ROUTES.some((r) => route === r || route.startsWith(`${r}/`));
+  // A screen, one under it, or one with a query (a training contract: /contract?classId=…).
+  const known = ROUTES.some((r) => route === r || route.startsWith(`${r}/`) || route.startsWith(`${r}?`));
   return (known ? route : '/notifications') as Href;
 }
 

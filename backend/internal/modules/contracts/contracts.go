@@ -46,10 +46,12 @@ type Module struct {
 	crm      bitrix.Reader // our copy of the CRM where it can answer, else Bitrix24
 	now      func() time.Time
 	training TrainingHook
+	notify   Notifier // pushes around the guardian's co-signature (notify.go); nil sends none
 }
 
-func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook) *Module {
-	return &Module{d: d, crm: crm, now: time.Now, training: training}
+// New: notify sends the pushes around the guardian's co-signature (notify.go); nil (tests, tools) sends none.
+func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook, notify Notifier) *Module {
+	return &Module{d: d, crm: crm, now: time.Now, training: training, notify: notify}
 }
 
 func (m *Module) Routes(r chi.Router) {
@@ -519,6 +521,11 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 		}
 		if err := audit.Log(r.Context(), tx, p.AccountID, "contract.sign", id, map[string]any{"version": offer.Version, "hash": offer.Hash, "classId": classID}); err != nil {
 			return err
+		}
+		if minor(s.party.BirthDate, signedAt) {
+			if err := m.notifyGuardians(r.Context(), tx, p.AccountID, s.party.FirstName, classID); err != nil {
+				return err
+			}
 		}
 		return jobs.EnqueueTx(r.Context(), tx, jobs.KindContractFinalize, finalizeJob{ContractID: id})
 	})

@@ -7,6 +7,7 @@ import type { components } from './schema';
 type Schemas = components['schemas'];
 
 export type Checklist = Schemas['Checklist'];
+export type StaffDocument = Schemas['StaffDocument'];
 export type StudentChecklists = Schemas['StudentChecklists'];
 export type Tokens = Schemas['Tokens'];
 export type AppVersionStatus = Schemas['AppVersionStatus'];
@@ -31,6 +32,7 @@ export type AnnouncementInput = Schemas['AnnouncementInput'];
 export type StaffMe = Schemas['StaffMe'];
 export type Credentials = Schemas['Credentials'];
 export type GuardianLink = Schemas['GuardianLink'];
+export type AdminGuardianLink = Schemas['AdminGuardianLink'];
 export type GuardianInvite = Schemas['GuardianInvite'];
 export type GuardianLinkInput = Schemas['GuardianLinkInput'];
 export type GuardianContractState = Schemas['GuardianContractState'];

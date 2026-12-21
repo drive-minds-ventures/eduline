@@ -1308,7 +1308,7 @@ function Linked({ r }: { r: Rec }) {
 function WorkflowRequirements({ r, access }: { r: Rec; access: ReturnType<typeof useAppAccess> }) {
   const enabled = !!access.data?.configured;
   const { entityTypeId: et, id } = r;
-  const { t } = useT();
+  const { t, lang } = useT();
   const ft = useFT();
   const a = useAppT();
   const account = useAppLink(et, id, enabled);
@@ -1322,6 +1322,9 @@ function WorkflowRequirements({ r, access }: { r: Rec; access: ReturnType<typeof
   const counts = { docs: lists.data?.materials, forms: lists.data?.forms };
   const titles = { docs: ft.materials, forms: ft.admissions };
   return <div className="uni-tools workflow-requirements">
+    {!!lists.data?.reviewCount && <button type="button" className="btn btn-sm" onClick={() => setPanel('docs')}>
+      <Badge tone="warning">{{ mn: 'Гараар шалгах', en: 'Manual review', ko: '수동 검토' }[lang]} · {lists.data.reviewCount}</Badge>
+    </button>}
     {notice && <span className="muted small">{notice}</span>}
     {access.error && <ErrorBox error={access.error} onRetry={() => void access.refetch()} />}
     {account.error && <ErrorBox error={account.error} onRetry={() => void account.refetch()} />}

@@ -1,5 +1,6 @@
 import type { FeedItem } from '@eduline/api';
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { BookOpen, Megaphone, Newspaper, Smartphone, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -47,7 +48,9 @@ export function readMinutes(text: string) {
 
 /**
  * The post's cover, or the placeholder while there is none. Links are short-lived and change on every
- * fetch, so the cache is keyed on the storage key.
+ * fetch, so the cache is keyed on the storage key. A thumbnail (width given) is cropped to its box; a full-width
+ * cover keeps the picture's own shape (a 3:1 banner isn't cut off), between 5:4 and 3.2:1. height is the
+ * placeholder's, and the cover's until the picture has loaded.
  */
 export function Cover({ post, height, width, radius = 0, label }: {
   post: { coverKey: string | null; coverUrl: string | null };
@@ -56,15 +59,20 @@ export function Cover({ post, height, width, radius = 0, label }: {
   radius?: number;
   label?: string;
 }) {
+  const [ratio, setRatio] = useState<number | null>(null);
   if (!post.coverUrl) {
     return width ? null : <ImagePlaceholder height={height} radius={radius} label={label} />;
   }
+  const box = width ? { height, width } : ratio ? { width: '100%' as const, aspectRatio: ratio } : { height, width: '100%' as const };
   return (
     <Image
       source={{ uri: post.coverUrl, cacheKey: post.coverKey ?? undefined }}
-      style={{ height, width: width ?? '100%', borderRadius: radius, backgroundColor: palette.blueSoft }}
+      style={[box, { borderRadius: radius, backgroundColor: palette.blueSoft }]}
       contentFit="cover"
       transition={150}
+      onLoad={(e) => {
+        if (!width && e.source.width && e.source.height) setRatio(Math.min(3.2, Math.max(1.25, e.source.width / e.source.height)));
+      }}
       accessibilityIgnoresInvertColors
     />
   );

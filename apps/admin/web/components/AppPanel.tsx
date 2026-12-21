@@ -12,7 +12,8 @@ import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
-import type { Checklist, StudentChecklists, DocumentBox, SchoolChoice, StudentForm } from '@eduline/api';
+import { DocumentScreening } from './DocumentScreening';
+import type { StaffDocument, Checklist, StudentChecklists, DocumentBox, SchoolChoice, StudentForm } from '@eduline/api';
 import type { AppStudent, AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, KtLine, Page } from '../../shared/appapi';
 import { useKtT } from '../ktText';
 import { localNumber, visitText } from '../kt';
@@ -378,14 +379,13 @@ function KtLineView({ kt }: { kt: KtLine }) {
   );
 }
 
-interface StudentDoc { id: string; requirement: string; label: string; filename: string; contentType: string; sizeBytes: number | null; uploadedAt: string | null }
 
 const kb = (n: number | null) => (n == null ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 function useStudentDocs(et: number, id: number) {
   return useQuery({
     queryKey: ['app', 'docs', et, id], retry: false, refetchInterval: 15000,
-    queryFn: () => api.get<{ inApp: boolean; items: StudentDoc[]; box?: DocumentBox | null }>(`/api/record/${et}/${id}/documents`),
+    queryFn: () => api.get<{ inApp: boolean; items: StaffDocument[]; box?: DocumentBox | null }>(`/api/record/${et}/${id}/documents`),
   });
 }
 
@@ -401,7 +401,7 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
   const qc = useQueryClient();
   const verify = useMutation({
     mutationFn: (docId: string) => api.post(`/api/record/${et}/${id}/documents/${docId}/verify`, {}),
-    onSuccess: () => Promise.all([['app', 'docs'], ['checklists']].map(queryKey => qc.invalidateQueries({ queryKey }))),
+    onSuccess: () => Promise.all([['app', 'docs'], ['checklists'], ['records']].map(queryKey => qc.invalidateQueries({ queryKey }))),
     onError: (e: Error) => toast(e.message, 'error'),
   });
   const open = async (docId: string) => {
@@ -415,10 +415,11 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
       toast((e as Error).message, 'error');
     }
   };
+  const byId = new Map(q.data?.items.map(file => [file.id, file]));
   const fileRow = (f: { verified?: boolean; id: string; filename: string; sizeBytes: number | null; uploadedAt: string | null }, label?: string) => (
     <li key={f.id}>
       <FileText size={16} aria-hidden />
-      <span className="doc-name">{label && <b>{label}</b>}<small className="muted">{f.filename}{f.sizeBytes != null ? ` · ${kb(f.sizeBytes)}` : ''}{f.uploadedAt ? ` · ${shortDate(f.uploadedAt, lang)}` : ''}</small></span>
+      <span className="doc-name">{label && <b>{label}</b>}<small className="muted">{f.filename}{f.sizeBytes != null ? ` · ${kb(f.sizeBytes)}` : ''}{f.uploadedAt ? ` · ${shortDate(f.uploadedAt, lang)}` : ''}</small><DocumentScreening file={byId.get(f.id)} lang={lang} /></span>
       {f.verified === false && link.data?.canWrite && <button className="btn btn-sm" disabled={verify.isPending}
         onClick={() => verify.mutate(f.id)}><Check size={14}/> {{ mn: 'Батлах', en: 'Verify', ko: '확인' }[lang]}</button>}
       <button className="btn btn-sm" onClick={() => void open(f.id)}><ExternalLink size={14} /> {a.openDoc}</button>
@@ -436,6 +437,7 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
       </div>
     );
   }
+  const flagged = items.filter(f => f.ocrReason && !['pending', 'date_ok'].includes(f.ocrReason));
   const progress = box.checklist;
   const onList = new Set(box.groups.flatMap((g) => g.items.flatMap((l) => l.files.map((f) => f.id))));
   const other = items.filter((d) => !onList.has(d.id));
@@ -444,6 +446,11 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
       <div className="form-label">
         {a.box.title} <Badge>{progress.done}/{progress.total}</Badge>
       </div>
+      {flagged.length > 0 && <section className="box-group" aria-live="polite">
+        <div className="box-group-head"><b>{{ mn: 'Гараар шалгах материал', en: 'Files for manual review', ko: '수동 검토 서류' }[lang]}</b>
+          <Badge tone="warning">{flagged.length}</Badge></div>
+        <ul className="doc-list">{flagged.map(f => fileRow(f, f.label))}</ul>
+      </section>}
       {!box.groups.length && !other.length && <p className="muted small">{a.box.none}</p>}
       {box.groups.map((g) => (
         <div key={g.id} className={`box-group${g.later ? ' is-later' : ''}`}>

@@ -21,7 +21,9 @@ export function NewsFeedScreen({ onBack, inTabs }: { onBack?: () => void; inTabs
   // The banner is the newest announcement ("news"), shown under Бүгд only; the rest follow by date.
   const banner = kind === '' ? items.find((p) => p.kind === 'news') : undefined;
   const rest = items.filter((p) => p !== banner);
-  const [featured, ...rows] = rest;
+  // The featured card is for a post with a picture; without one, an empty grey box says nothing, so all are rows.
+  const featured = rest[0]?.coverUrl ? rest[0] : undefined;
+  const rows = featured ? rest.slice(1) : rest;
 
   return (
     <Screen header={<ScreenHeader title="Мэдээ, зарлал" onBack={onBack} />} inTabs={inTabs} onRefresh={reload} refreshing={refreshing}>

@@ -98,6 +98,15 @@ func TestLinkedSchoolChecklists(t *testing.T) {
 	if received() {
 		t.Fatal("unreviewed file")
 	}
+	e.Exec(t, "update app.student_documents set ocr_reason='date_ok',ocr_expires_on='2000-01-01' where student_id=$1", sid)
+	if !strings.Contains(e.do(t, "GET", base+"checklists", admin, nil).Body.String(), `"reviewCount":1`) ||
+		!strings.Contains(e.do(t, "GET", base+"documents", admin, nil).Body.String(), `"ocrReason":"expired"`) {
+		t.Fatal("staff missing expiry warning")
+	}
+	if strings.Contains(e.do(t, "GET", "/v1/checklists", token, nil).Body.String(), "reviewCount") ||
+		strings.Contains(e.do(t, "GET", base+"documents", viewer, nil).Body.String(), "ocrReason") {
+		t.Fatal("review exposed")
+	}
 	for range 2 {
 		if r := e.do(t, "POST", file, admin, nil); r.Code != 204 {
 			t.Fatalf("verify %d %s", r.Code, r.Body)
@@ -105,6 +114,18 @@ func TestLinkedSchoolChecklists(t *testing.T) {
 	}
 	if !received() {
 		t.Fatal("verification missing")
+	}
+	// A file approved before its expiry returns to the team queue once.
+	e.Exec(t, `update app.student_documents set verified_at='1999-12-01' where student_id=$1`, sid)
+	queue := "/admin/v1/crm/records?entityTypeId=2&categoryId=5&reviews=1"
+	if !strings.Contains(e.do(t, "GET", queue, admin, nil).Body.String(), `"reviewCount":1`) || strings.Contains(e.do(t, "GET", queue, viewer, nil).Body.String(), "reviewCount") {
+		t.Fatal("team review queue permissions")
+	}
+	if !strings.Contains(e.do(t, "GET", base+"documents", admin, nil).Body.String(), `"ocrReason":"expired"`) {
+		t.Fatal("expiry did not reopen")
+	}
+	if e.do(t, "POST", file, admin, nil).Code != 204 || !received() {
+		t.Fatal("review did not close")
 	}
 	upload(sid, "test/second")
 	if received() {

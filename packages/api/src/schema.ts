@@ -5360,6 +5360,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Include review counts for editable records */
+                    reviews?: "1";
                     team?: string;
                     mine?: "1";
                     entityTypeId?: number;
@@ -5773,18 +5775,7 @@ export interface paths {
                             inApp: boolean;
                             /** @description The student's document box as the app shows it (GET /v1/documents): groups, what each line is for, what is missing. null when it couldn't be read (Bitrix24 down) */
                             box?: components["schemas"]["DocumentBox"] | null;
-                            items: {
-                                /** Format: uuid */
-                                id: string;
-                                /** @description <entityTypeId>:<itemId>:<field code> */
-                                requirement: string;
-                                label: string;
-                                filename: string;
-                                contentType: string;
-                                sizeBytes: number | null;
-                                /** Format: date-time */
-                                uploadedAt: string | null;
-                            }[];
+                            items: components["schemas"]["StaffDocument"][];
                         };
                     };
                 };
@@ -9913,7 +9904,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Publish a post to the feed (editor). A post published before keeps its first publication date. */
+        /**
+         * Publish a post to the feed (editor), now or at publishAt. A post that was live before keeps its first publication date.
+         * @description With notify, its students (and their guardians) get a push when it goes live, once per post. The body may be empty: publish now.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -9923,7 +9917,18 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description up to 90 days ahead; within a minute of now (or past) means now
+                         */
+                        publishAt?: string;
+                        notify?: boolean;
+                    };
+                };
+            };
             responses: {
                 /** @description Published */
                 200: {
@@ -13523,7 +13528,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Not built yet: a consultant edits a guardian (written to the Bitrix24 company) */
+        /**
+         * A consultant edits a guardian link; a job then writes it to the student's deal company in Bitrix24
+         * @description Absent fields stay; email "" removes it. Same rules as the student's invite. The company written is the link's own, or the deal's when no other guardian of the student holds it; none is ever created.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -13533,16 +13541,48 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        relation?: "mother" | "father" | "other";
+                        fullName?: string;
+                        /** @description +97699112233 or 8 digits */
+                        phone?: string;
+                        email?: string;
+                    };
+                };
+            };
             responses: {
-                /** @description Not built yet */
-                501: {
+                /** @description The link as it is now */
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["NotBuilt"];
+                        "application/json": components["schemas"]["AdminGuardianLink"];
                     };
+                };
+                /** @description invalid_phone, invalid_email, a bad relation or name */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such guardian link */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description phone_taken: another guardian of the student has the phone; link_revoked: the student removed this guardian */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -13622,42 +13662,6 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/v1/posts/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Not built yet: import a post from a Word or PDF file */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Not built yet */
-                501: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["NotBuilt"];
-                    };
-                };
-            };
-        };
         delete?: never;
         options?: never;
         head?: never;
@@ -16476,6 +16480,27 @@ export interface components {
         StudentChecklists: {
             materials: components["schemas"]["Checklist"];
             forms: components["schemas"]["Checklist"];
+            /** @description Files awaiting manual OCR review on editable staff records */
+            reviewCount?: number;
+        };
+        StaffDocument: {
+            /** Format: uuid */
+            id: string;
+            /** @description <entityTypeId>:<itemId>:<field code> */
+            requirement: string;
+            label: string;
+            filename: string;
+            contentType: string;
+            sizeBytes: number | null;
+            /** Format: date-time */
+            uploadedAt: string | null;
+            verified?: boolean;
+            /** @description Advisory date screening result for reviewers */
+            ocrReason?: string;
+            /** Format: date */
+            issuedOn?: string;
+            /** Format: date */
+            expiresOn?: string;
         };
         DocumentBox: {
             checklist: components["schemas"]["Checklist"];
@@ -17313,6 +17338,8 @@ export interface components {
             value: string;
         };
         CrmRow: {
+            /** @description Open document reviews for editable student records */
+            reviewCount?: number;
             /** @description <entityTypeId>:<id> */
             key: string;
             entityTypeId: number;
@@ -17427,6 +17454,15 @@ export interface components {
             /** @enum {integer} */
             ok: 0 | 1;
             error: string | null;
+        };
+        AdminGuardianLink: components["schemas"]["GuardianLink"] & {
+            /** @description the Bitrix24 company this guardian is written to */
+            bitrixCompanyId: number | null;
+            /**
+             * @description queued: a job writes the company; off: Bitrix24 writes are switched off here
+             * @enum {string}
+             */
+            bitrix?: "queued" | "off";
         };
         /** @description One guardian of a student (Module 2). */
         GuardianLink: {
@@ -17609,15 +17645,33 @@ export interface components {
             groupIds: string[];
             /** @description only students with a signed contract see it (KT content) */
             requiresContract: boolean;
+            /**
+             * @description who sees it: students, their guardians, or both (all)
+             * @enum {string}
+             */
+            showTo: "all" | "students" | "guardians";
             /** @enum {string} */
             status: "draft" | "published" | "archived";
             /**
              * Format: date-time
-             * @description first publication; kept when republished
+             * @description first publication, or the planned time while scheduled; kept when republished
              */
             publishedAt: string | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @description published, but publishedAt is still ahead: it shows in the feed (and pushes) from then */
+            scheduled: boolean;
+            /** @description push it to its readers when it goes live */
+            notify: boolean;
+            /**
+             * Format: date-time
+             * @description when that push went out; once per post
+             */
+            notifiedAt: string | null;
+            /** @description students and guardians who opened it */
+            reads: number;
+            /** @description students and guardians who see it in their feed now */
+            audience: number;
         };
         /** @description POST needs kind and title; PATCH changes only the fields sent. */
         PostInput: {
@@ -17631,6 +17685,11 @@ export interface components {
             /** @description group ids (academy, language, higher); empty = every group */
             groupIds?: string[];
             requiresContract?: boolean;
+            /**
+             * @description who sees it; all when left out of a new post
+             * @enum {string}
+             */
+            showTo?: "all" | "students" | "guardians";
             /** @description key from POST /admin/v1/posts/uploads; empty string removes the cover */
             coverKey?: string;
             /**
@@ -17638,6 +17697,8 @@ export interface components {
              * @enum {string}
              */
             status?: "draft" | "archived";
+            /** @description push it to its readers when it goes live */
+            notify?: boolean;
         };
         TrainingScheduleType: {
             /** Format: uuid */

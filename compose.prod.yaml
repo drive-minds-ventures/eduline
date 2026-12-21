@@ -95,6 +95,35 @@ services:
       retries: 3
       start_period: 20s
 
+  ocr:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: ocr
+    restart: unless-stopped
+    cgroup: private
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # HEIC conversion needs private, disposable scratch space.
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    cpus: 1.0
+    mem_limit: 1g
+    logging: *logging
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      METRICS_ADDR: ":9091"
+      DATABASE_URL: ${OCR_DATABASE_URL:-postgres://eduline:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (openssl rand -hex 24)}@db:5432/eduline?sslmode=disable}
+      S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT in .env (host[:port] of the object storage)}
+      S3_REGION: ${S3_REGION:?set S3_REGION in .env}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
+      S3_ACCESS_KEY: ${OCR_S3_ACCESS_KEY:-${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}}
+      S3_SECRET_KEY: ${OCR_S3_SECRET_KEY:-${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}}
+      S3_USE_SSL: ${S3_USE_SSL:-true}
+
   db:
     image: postgres:17
     restart: unless-stopped
@@ -164,9 +193,16 @@ services:
     ports:
       - "127.0.0.1:9090:9090" # access through SSH
     volumes:
-      - ./deploy/prod/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - type: bind
+        source: ${PROMETHEUS_CONFIG:-./deploy/prod/prometheus.yml}
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
       - ./deploy/prod/prometheus-rules.yml:/etc/prometheus/prometheus-rules.yml:ro
       - prometheus_data:/prometheus
+    secrets:
+      - grafana_metrics_token
 
   node-exporter:
     image: prom/node-exporter:v1.13.1
@@ -217,6 +253,10 @@ services:
       RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
       RCLONE_CONFIG_STORE_FORCE_PATH_STYLE: "true" # as the API's client does for any store that isn't AWS
       RCLONE_CONFIG_STORE_NO_CHECK_BUCKET: "true" # never try to create the bucket
+
+secrets:
+  grafana_metrics_token:
+    environment: GRAFANA_CLOUD_METRICS_TOKEN
 
 volumes:
   postgres_data:

@@ -263,13 +263,15 @@ function Table({ node, ctx }: { node: Node; ctx: Ctx }) {
       if (tr.type === 'tr') rows.push({ head: section.type === 'thead', cells: tr.children });
     }
   }
+  // Up to three columns fit a phone: they share its width and wrap. More scroll sideways, each at least 110 wide.
+  const narrow = Math.max(0, ...rows.map((r) => r.cells.length)) <= 3;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+    <ScrollView horizontal scrollEnabled={!narrow} showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
       <View style={styles.table}>
         {rows.map((r, i) => (
           <View key={i} style={[styles.tr, r.head && styles.thead, i === rows.length - 1 && { borderBottomWidth: 0 }]}>
             {r.cells.map((c, j) => (
-              <View key={j} style={[styles.td, j === r.cells.length - 1 && { borderRightWidth: 0 }]}>
+              <View key={j} style={[styles.td, narrow && { minWidth: 0 }, j === r.cells.length - 1 && { borderRightWidth: 0 }]}>
                 <Text variant={r.head ? 'captionStrong' : 'caption'} color={r.head ? 'primary' : palette.inkSoft}>
                   {inline(c.children[0]?.children ?? [])}
                 </Text>

@@ -34,8 +34,9 @@ func (c *Checklist) Add(id, title string, done bool) {
 }
 
 type studentChecklists struct {
-	Materials Checklist `json:"materials"`
-	Forms     Checklist `json:"forms"`
+	ReviewCount int       `json:"reviewCount,omitempty"`
+	Materials   Checklist `json:"materials"`
+	Forms       Checklist `json:"forms"`
 }
 
 func (m *Module) checklists(ctx context.Context, sid string) (studentChecklists, error) {
@@ -70,6 +71,11 @@ func (m *Module) sendChecklists(w http.ResponseWriter, r *http.Request, sid stri
 	if err != nil {
 		return err
 	}
+	if auth.MustFrom(r.Context()).AccountID != sid {
+		if err := m.d.DB.QueryRow(r.Context(), `select coalesce((select review_count from app.document_review_counts where student_id=$1),0)`, sid).Scan(&lists.ReviewCount); err != nil {
+			return err
+		}
+	}
 	return httpx.OK(w, lists)
 }
 
@@ -101,7 +107,7 @@ func (m *Module) recordChecklists(w http.ResponseWriter, r *http.Request) error 
 	actor := actualFrom(ctx).AccountID
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `update app.student_documents set verified_at=now()
-   where id::text=$1 and student_id=$2 and status='uploaded' and deleted_at is null and verified_at is null`, docID, student.ID)
+   where id::text=$1 and student_id=$2 and status='uploaded' and deleted_at is null and (verified_at is null or id in (select id from app.document_ocr_reviews where stale))`, docID, student.ID)
 		if err != nil {
 			return err
 		}

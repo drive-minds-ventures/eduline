@@ -80,7 +80,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	fin := finance.New(d, crmMod)
 	guard := guardians.New(d, jour)
 	trainingMod := training.New(d, guard)
-	contractsMod := contracts.New(d, mirror, trainingMod)
+	contractsMod := contracts.New(d, mirror, trainingMod, notif)
+	contentMod := content.New(d, notif)
 	ktMod := kt.New(d, notif, crmMod)
 
 	mods := []module{
@@ -90,7 +91,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		grp,
 		jour,
 		schools.New(d),
-		content.New(d),
+		contentMod,
 		notif,
 		chatMod,
 		trainingMod,
@@ -111,6 +112,8 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif.RegisterJobs(d.Jobs)
 	crmMod.RegisterJobs(d.Jobs)
 	contractsMod.RegisterJobs(d.Jobs)
+	contentMod.RegisterJobs(d.Jobs)
+	guard.RegisterJobs(d.Jobs)
 	mirror.RegisterJobs(d.Jobs)
 	ktMod.RegisterJobs(d.Jobs)
 

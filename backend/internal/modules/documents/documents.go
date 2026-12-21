@@ -23,6 +23,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 )
 
@@ -60,6 +61,7 @@ func (m *Module) AdminRoutes(chi.Router) {}
 /* ───────────── list ───────────── */
 
 type BoxFile struct {
+	stale      bool
 	Verified   bool       `json:"verified"`
 	ID         string     `json:"id"`
 	Filename   string     `json:"filename"`
@@ -143,6 +145,12 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative bool
 						ol.Received = false
 						break
 					}
+				}
+			}
+			for _, file := range ol.Files {
+				if file.stale {
+					ol.Received = false
+					break
 				}
 			}
 			// The app group without a purpose contains historical uploads.
@@ -271,8 +279,7 @@ func (m *Module) bitrixItems(ctx context.Context, contactID int64) ([]bxItem, er
 }
 
 func (m *Module) files(ctx context.Context, studentID string) (map[string][]BoxFile, error) {
-	rows, err := m.d.DB.Query(ctx, `select id, requirement, filename, size_bytes, uploaded_at, verified_at is not null from app.student_documents
-		where student_id = $1 and status = 'uploaded' and deleted_at is null order by uploaded_at`, studentID)
+	rows, err := m.d.DB.Query(ctx, `select id, requirement, filename, size_bytes, uploaded_at, verified, stale from app.document_ocr_reviews where student_id = $1 order by uploaded_at`, studentID)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +288,7 @@ func (m *Module) files(ctx context.Context, studentID string) (map[string][]BoxF
 	for rows.Next() {
 		var f BoxFile
 		var req string
-		if err := rows.Scan(&f.ID, &req, &f.Filename, &f.SizeBytes, &f.UploadedAt, &f.Verified); err != nil {
+		if err := rows.Scan(&f.ID, &req, &f.Filename, &f.SizeBytes, &f.UploadedAt, &f.Verified, &f.stale); err != nil {
 			return nil, err
 		}
 		out[req] = append(out[req], f)
@@ -369,8 +376,24 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusRequestEntityTooLarge, "too_large", "max 10 MB")
 	}
 	if err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(r.Context(), `update app.student_documents set status = 'uploaded', size_bytes = $2, uploaded_at = now()
-			where id = $1`, id, size); err != nil {
+		tag, err := tx.Exec(r.Context(), `update app.student_documents set status='uploaded',size_bytes=$2, uploaded_at=now(),ocr_reason='pending'
+ where id=$1 and student_id=$3 and status='uploading' and deleted_at is null`, id, size, p.AccountID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			// A concurrent completion may have committed while we checked storage.
+			var uploaded bool
+			if err := tx.QueryRow(r.Context(), `select exists(select 1 from app.student_documents
+				where id=$1 and student_id=$2 and status='uploaded' and deleted_at is null)`, id, p.AccountID).Scan(&uploaded); err != nil {
+				return err
+			}
+			if uploaded {
+				return nil
+			}
+			return httpx.ErrNotFound
+		}
+		if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindDocumentOCR, id); err != nil {
 			return err
 		}
 		return audit.Log(r.Context(), tx, p.AccountID, "document.upload", id, map[string]any{"requirement": req, "label": label, "size": size})
