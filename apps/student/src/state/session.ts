@@ -14,7 +14,7 @@ import {
   signOutStudent,
   type Guardian,
 } from '@/features/account';
-import { registerProgramSwitcher, stopPush } from '@/features/notifications/notifications';
+import { registerChatProgram, registerProgramSwitcher, stopPush, useNotifications } from '@/features/notifications/notifications';
 import { mergeRefreshedUser } from '@/features/programs';
 import { hasSession, onSignedOut } from '@/lib/auth';
 import { criticalFailure } from '@/features/diagnostics/criticalFailure';
@@ -113,6 +113,10 @@ export const useSession = create<SessionState>((set, get) => ({
     if (initStarted) return;
     initStarted = true;
     registerProgramSwitcher((g) => get().switchProgram(g as Group));
+    registerChatProgram(() => {
+      const u = get().user;
+      return u && (u.programs?.length ?? 0) > 1 ? u.group : undefined;
+    });
     onSignedOut(() => {
       // The refresh token expired or was revoked (password reset, sign-out elsewhere, account deleted).
       stopPush();
@@ -193,6 +197,7 @@ export const useSession = create<SessionState>((set, get) => ({
     void saveActiveGroup(user.id, group);
     useStep3.getState().reset();
     set({ user: { ...user, group } });
+    void useNotifications.getState().refreshChat(user.id); // the chat badge is the shown program's chat
   },
 
   refreshProfile: async () => {

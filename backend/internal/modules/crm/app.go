@@ -162,18 +162,23 @@ func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	contactID, canEdit, _, err := m.recordContact(ctx, et, id)
+	rc, err := m.recordStudentRef(ctx, et, id)
 	if err != nil {
 		return err
 	}
-	s, err := m.studentByContact(ctx, contactID)
+	canEdit := rc.canEdit
+	s, err := m.studentByContact(ctx, rc.contactID)
 	if err != nil {
 		return err
 	}
 	var conv *appConversation
 	var ktLine *kt.Line
 	if s != nil {
-		if conv, err = m.conversationOf(ctx, s, actualFrom(ctx).AccountID); err != nil {
+		program, err := m.recordProgram(ctx, s.ID, rc)
+		if err != nil {
+			return err
+		}
+		if conv, err = m.conversationOf(ctx, s, program, actualFrom(ctx).AccountID); err != nil {
 			return err
 		}
 		if ktLine, err = kt.StudentLine(ctx, m.d.DB, s.ID); err != nil {

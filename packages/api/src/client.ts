@@ -235,12 +235,13 @@ export function createApiClient(opts: ClientOptions) {
     }
   }
 
-  /** Browsers and React Native can offer protocols without putting a token in the URL. */
-  async function chatSocketConnection() {
+  /** Browsers and React Native can offer protocols without putting a token in the URL. program: which of the
+   *  student's programs' chat (one per program); without it the main program's. */
+  async function chatSocketConnection(program?: string) {
     const token = await getAccessToken();
     if (!token) throw new ApiError(401, 'unauthorized');
     return {
-      url: `${baseUrl.replace(/^http/, 'ws')}/v1/chat/ws`,
+      url: `${baseUrl.replace(/^http/, 'ws')}/v1/chat/ws${program ? `?program=${encodeURIComponent(program)}` : ''}`,
       protocols: ['eduline-chat', `eduline-auth.${token}`],
     };
   }

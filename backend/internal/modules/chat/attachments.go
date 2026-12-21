@@ -43,7 +43,7 @@ func (a attachment) key(conversation string) string {
 
 func (m *Module) studentUpload(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	conv, err := m.conversationFor(r.Context(), p.AccountID)
+	conv, _, err := m.studentConv(r, p.AccountID)
 	if err != nil {
 		return err
 	}
@@ -178,7 +178,7 @@ func (m *Module) RecordSocket(w http.ResponseWriter, r *http.Request, conv, acco
 
 func (m *Module) studentDownload(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	conv, err := m.conversationFor(r.Context(), p.AccountID)
+	conv, _, err := m.studentConv(r, p.AccountID)
 	if err != nil {
 		return err
 	}

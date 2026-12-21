@@ -455,7 +455,7 @@ func (m *Module) staffForms(w http.ResponseWriter, r *http.Request) error {
 		return httpx.BadRequest("Unknown form action")
 	}
 	// A failed delivery can be retried without changing or discarding the student's answers.
-	conv, err := m.chat.ConversationFor(ctx, sid)
+	conv, err := m.chat.ConversationFor(ctx, sid, "") // the main program's chat
 	if err != nil {
 		return err
 	}

@@ -201,7 +201,7 @@ func (m *Module) consultantOf(ctx context.Context, student string) (*person, err
 		select s.account_id::text, coalesce(nullif(s.display_name, ''), '')
 		from app.students st
 		left join app.crm_records d on d.entity_type_id = 2 and d.id = st.bitrix_deal_id and d.deleted_at is null
-		left join app.conversations c on c.student_id = st.account_id
+		left join app.conversations c on c.student_id = st.account_id and c.program = coalesce(st.group_id, '')
 		join app.staff_members s on s.active and s.account_id = coalesce(
 		  (select o.account_id from app.staff_members o
 		   left join app.crm_bitrix_tokens t on t.account_id = o.account_id
