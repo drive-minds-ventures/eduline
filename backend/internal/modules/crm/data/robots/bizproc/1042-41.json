@@ -1,0 +1,724 @@
+{
+ "pipeline": "1042-41",
+ "entityTypeId": 1042,
+ "categoryId": 41,
+ "name": "3. СОЛОНГОС ЯВАХ",
+ "templates": [
+  {
+   "id": 515,
+   "stage": "DT1042_41:SUCCESS",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A88367_67913_39800_46771",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A81381_20118_21217_17249",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A94955_18513_78311_92122",
+           "title": "Copy SPA",
+           "type": "unsupported",
+           "step": "CrmCopyDynamicActivity"
+          }
+         ]
+        },
+        {
+         "id": "A26672_69048_35087_41931",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "copies the item"
+   ]
+  },
+  {
+   "id": 531,
+   "stage": "DT1042_41:PREPARATION",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A52388_69478_68533_50463",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A77778_24068_26383_71305",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A41914_84147_82979_59406",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A54217_23246_91800_44496",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082672",
+                "op": "empty",
+                "value": ""
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_9_1788082864",
+                "op": "empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215119",
+               "title": "Автомат: нислэгийн мэдээлэл дутуу - зөвлөхөд мэдэгдэх",
+               "type": "todo",
+               "to": [
+                "{=Document:ASSIGNED_BY_ID}"
+               ],
+               "text": "Нислэгийн мэдээлэл дутуу байна: [url={=Document:URL}]{=Document:TITLE}[/url]. \"Нислэгийн өдөр цаг\", \"Нислэгийн дугаар\", \"Онгоцны тийз - File\" талбарыг бөглөөд, имейл болон сануулга явуулахын тулд картыг өөр шат руу шилжүүлээд 3.1 руу буцааж оруулна уу."
+              }
+             ]
+            },
+            {
+             "id": "A87044_61761_28232_53324",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A98545_48483_64781_28720",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A19739_84650_55955_25998",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A75492_75317_51201_48903",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082672",
+                "op": "!empty",
+                "value": ""
+               },
+               {
+                "field": "UF_CRM_9_1788082864",
+                "op": "!empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215124",
+               "title": "Send email - Нислэг баталгаажлаа",
+               "type": "email",
+               "key": "1042-531-0"
+              }
+             ]
+            },
+            {
+             "id": "A86956_19812_77889_22403",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A94610_16641_97936_92836",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A58051_78786_24147_62381",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "until": "=settime(dateadd({=Document:UF_CRM_9_1788082672},\"-1d\"), 10, 0, 21600)"
+          },
+          {
+           "id": "A27716_76445_29025_44328",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A64297_80945_44098_67226",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082672",
+                "op": "!empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215127",
+               "title": "Автомат: нислэгээс 1 өдрийн өмнө 3.2.1 руу",
+               "type": "move",
+               "stage": "DT1042_41:UC_605N4R"
+              }
+             ]
+            },
+            {
+             "id": "A68792_86849_27984_57065",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 533,
+   "stage": "DT1042_41:CLIENT",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A58091_81580_17636_85420",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A26667_23366_36019_35300",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A21926_27293_20091_23742",
+           "title": "Copy SPA",
+           "type": "unsupported",
+           "step": "CrmCopyDynamicActivity"
+          }
+         ]
+        },
+        {
+         "id": "A17501_84571_47480_91508",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A49187_78405_12245_33872",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "until": "=settime(dateadd({=Document:UF_CRM_9_1788082672},\"1d\"), 9, 0, 21600)"
+          },
+          {
+           "id": "A51945_61071_67675_97719",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A69365_64922_10413_83182",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082672",
+                "op": "!empty",
+                "value": ""
+               },
+               {
+                "field": "UF_CRM_9_ARRIVAL_NOTIFIED",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215158",
+               "title": "Автомат: нислэгийн маргааш ирсэн эсэх - зөвлөхөд мэдэгдэх",
+               "type": "todo",
+               "to": [
+                "{=Document:ASSIGNED_BY_ID}"
+               ],
+               "text": "Ирсэн эсэхийг шалгана уу: [url={=Document:URL}]{=Document:TITLE}[/url] өчигдөр ({=Document:UF_CRM_9_1788082672}, {=Document:UF_CRM_9_1788082690}) Солонгос руу нисэх байсан. Оюутантай холбогдож, ирсэн бол картын \"⭐ Солонгос явсан эсэх\"-г Тийм болгоно уу (Солонгос явсан шат руу шилжинэ). Явахаа больсон бол Үгүй."
+              }
+             ]
+            },
+            {
+             "id": "A25689_52381_76792_93878",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A60339_14595_16654_54694",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A80495_89534_39093_95363",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082672",
+                "op": "!empty",
+                "value": ""
+               },
+               {
+                "field": "UF_CRM_9_ARRIVAL_NOTIFIED",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215162",
+               "title": "Автомат: ирсэн эсэх мэдэгдэл явсан тэмдэглэх",
+               "type": "set",
+               "fields": {
+                "UF_CRM_9_ARRIVAL_NOTIFIED": "Y"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A84756_81927_92565_98955",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "copies the item"
+   ]
+  },
+  {
+   "id": 535,
+   "stage": "DT1042_41:NEW",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A17179_43582_41738_21677",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A48963_31079_18634_47625",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A20362_64580_54253_46545",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "until": "=settime(dateadd({=Document:UF_CRM_9_1788082672},\"1d\"), 9, 0, 21600)"
+          },
+          {
+           "id": "A13775_46171_19985_67990",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A75486_64790_77906_51649",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082672",
+                "op": "!empty",
+                "value": ""
+               },
+               {
+                "field": "UF_CRM_9_ARRIVAL_NOTIFIED",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215165",
+               "title": "Автомат: нислэгийн маргааш ирсэн эсэх - зөвлөхөд мэдэгдэх",
+               "type": "todo",
+               "to": [
+                "{=Document:ASSIGNED_BY_ID}"
+               ],
+               "text": "Ирсэн эсэхийг шалгана уу: [url={=Document:URL}]{=Document:TITLE}[/url] өчигдөр ({=Document:UF_CRM_9_1788082672}, {=Document:UF_CRM_9_1788082690}) Солонгос руу нисэх байсан. Оюутантай холбогдож, ирсэн бол картын \"⭐ Солонгос явсан эсэх\"-г Тийм болгоно уу (Солонгос явсан шат руу шилжинэ). Явахаа больсон бол Үгүй."
+              }
+             ]
+            },
+            {
+             "id": "A33324_24581_66420_35016",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A39856_54968_88210_66512",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A72735_40251_53328_74010",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082672",
+                "op": "!empty",
+                "value": ""
+               },
+               {
+                "field": "UF_CRM_9_ARRIVAL_NOTIFIED",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215168",
+               "title": "Автомат: ирсэн эсэх мэдэгдэл явсан тэмдэглэх",
+               "type": "set",
+               "fields": {
+                "UF_CRM_9_ARRIVAL_NOTIFIED": "Y"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A94421_61915_38703_43623",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A67611_94760_15186_17921",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 649,
+   "stage": "DT1042_41:UC_605N4R",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A93549_40854_15069_74414",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A35963_91794_23128_65968",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A49396_31178_45462_68425",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A86812_95417_22308_95276",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082718",
+                "op": "=",
+                "value": "1737"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215133",
+               "title": "Send email - Нислэгийн өмнөх зөвлөгөө (тосох Тийм)",
+               "type": "email",
+               "key": "1042-649-0"
+              }
+             ]
+            },
+            {
+             "id": "A16333_29197_64340_16959",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A82936_58330_98200_51580",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A83024_34598_66949_81681",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A28765_23646_60415_68016",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082718",
+                "op": "!=",
+                "value": "1737"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215140",
+               "title": "Send email - Нислэгийн өмнөх зөвлөгөө (тосохгүй)",
+               "type": "email",
+               "key": "1042-649-1"
+              }
+             ]
+            },
+            {
+             "id": "A43173_24712_79444_21221",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A45906_28391_99518_61524",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A15513_18041_71462_64120",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1790891565250",
+                "op": "=",
+                "value": "2151"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795554477099",
+               "title": "Автомат: СИМ ТИЙМ бол 3.2.2 руу",
+               "type": "move",
+               "stage": "DT1042_41:CLIENT"
+              }
+             ]
+            },
+            {
+             "id": "A79950_88693_87173_20092",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A71182_91740_65215_93326",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A42103_37804_25104_98087",
+           "title": "Automation rule pause",
+           "type": "wait",
+           "until": "=settime(dateadd({=Document:UF_CRM_9_1788082672},\"1d\"), 9, 0, 21600)"
+          },
+          {
+           "id": "A53933_83792_82091_47657",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A85436_50515_79643_58090",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082672",
+                "op": "!empty",
+                "value": ""
+               },
+               {
+                "field": "UF_CRM_9_ARRIVAL_NOTIFIED",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215145",
+               "title": "Автомат: нислэгийн маргааш ирсэн эсэх - зөвлөхөд мэдэгдэх",
+               "type": "todo",
+               "to": [
+                "{=Document:ASSIGNED_BY_ID}"
+               ],
+               "text": "Ирсэн эсэхийг шалгана уу: [url={=Document:URL}]{=Document:TITLE}[/url] өчигдөр ({=Document:UF_CRM_9_1788082672}, {=Document:UF_CRM_9_1788082690}) Солонгос руу нисэх байсан. Оюутантай холбогдож, ирсэн бол картын \"⭐ Солонгос явсан эсэх\"-г Тийм болгоно уу (Солонгос явсан шат руу шилжинэ). Явахаа больсон бол Үгүй."
+              }
+             ]
+            },
+            {
+             "id": "A65429_47863_38981_65448",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A83001_89252_47998_10207",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A10447_69330_46104_73401",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788082672",
+                "op": "!empty",
+                "value": ""
+               },
+               {
+                "field": "UF_CRM_9_ARRIVAL_NOTIFIED",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553215149",
+               "title": "Автомат: ирсэн эсэх мэдэгдэл явсан тэмдэглэх",
+               "type": "set",
+               "fields": {
+                "UF_CRM_9_ARRIVAL_NOTIFIED": "Y"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A44111_53106_92617_57641",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
