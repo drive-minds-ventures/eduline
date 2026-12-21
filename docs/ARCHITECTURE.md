@@ -255,23 +255,28 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   First rules: the Сургалт course, levels 1–6 (`course.json`: wait for the start date, reset the paid flag and set
   the level, the invoice e-mail at start + 21 days 11:00, unpaid at + 28 → the inactive stage, paid at + 30 → the
   next half or the exam with the start date + 30).
-- Pipeline robots (`crm/bizproc.go`, `crm/data/robots/bizproc/<entity type>-<category>-<name>.json`, listed in its README.md, migration 00070): the
-  engine also runs Bitrix24's robot trees as they are on the portal. `docs/bitrix-architecture/tools/robots_from_export.py`
-  writes the files from an export: each stage's tree (conditions with list options as option ids, parallel lines,
-  pauses, formulas such as `dateadd`/`settime`/`if`) and whether it runs here or stays in Bitrix24 (a step the engine
-  doesn't do: a Bitrix24 document, a copy, a webhook…, or a contract, invoice or school items another switch makes on
-  dashboard moves). Each pipeline has a switch in Settings → Automation (`app.crm_rule_pipelines`): off, preview
-  (writes down what it would do) or on (Cyberio switches that pipeline's robots off on the portal the same day; only
-  with `CRM_RULES=all`, test only previews). A record stays with whoever had its pipeline when it entered the stage.
-  One sweep runs at a time (an advisory lock), and a change is saved only while the record is still at the stage
-  (`Unsent.IfStage`). A stage's tree runs once per entry: every step reached is a row in `app.crm_bizproc_steps` (an action in the same
-  transaction as its change; a pause waits there until its time; a condition keeps the branch it took), and what is
-  left is dropped when the record moves on. Actions: set fields and move (our copy first), e-mails (the keys in
-  `data/emails/robots.json`, sent once per entry; `CRM_EMAILS` leaves a stage run here to the engine), new items
-  (`newItem`, own numbers with `CRM_OWN_IDS`), copies into another pipeline and moves to another pipeline, the
-  responsible person and observers, reading and changing other items (found in our copy, `crm/bizproc_items.go`), and
-  staff to-dos (`app.staff_todos`, on the person's home page) for the robots' messages, tasks, to-dos, planned calls
-  and notices to the responsible person's head. Bitrix24 documents and webhooks stay with Bitrix24's robots.
+- Pipeline robots (`crm/bizproc.go`, `crm/robots_code.go`, one `crm/robots_<pipeline>.go` per pipeline, migration
+  00070): the engine also runs the pipelines' robots, written as Go. Each stage's robots are a function that reads
+  the record (`x.Is`, `x.Empty`, `x.Text`) and calls named actions (`x.Set`, `x.Move`, `x.Email`, `x.Todo`,
+  `x.Create`, `x.Copy`, `x.Read`, `x.Update`…) and pauses (`x.Wait`, `x.WaitUntil`); per-school lookups are Go tables
+  beside it. A stage whose robots do something the engine doesn't (a Bitrix24 document, a webhook…), or whose
+  contract, invoice or school items another switch makes on dashboard moves, is listed in the pipeline's `Stays` with
+  the reason, and Bitrix24 keeps running it. Each pipeline has a switch in Settings → Automation
+  (`app.crm_rule_pipelines`): off, preview (writes down what it would do) or on (Cyberio switches that pipeline's
+  robots off on the portal the same day; only with `CRM_RULES=all`, test only previews). A record stays with whoever
+  had its pipeline when it entered the stage. One sweep runs at a time (an advisory lock), and a change is saved only
+  while the record is still at the stage (`Unsent.IfStage`). Each action is done once per entry: a row in
+  `app.crm_bizproc_steps` under its name, in the same transaction as its change; a pause waits there until its time.
+  As in Bitrix24, conditions count when the robots reach them: actions are done only in the run after the record
+  enters (`.entered` is written once it went through) or after a pause comes due, so a field filled in later doesn't
+  fire an action late. What is left is dropped when the record moves on. Actions: set fields and move (our copy
+  first), e-mails (the keys in `data/emails/robots.json`, sent once per entry; `CRM_EMAILS` leaves a stage run here
+  to the engine), new items (`newItem`, own numbers with `CRM_OWN_IDS`), copies into another pipeline and moves to
+  another pipeline, the responsible person and observers, reading and changing other items (found in our copy,
+  `crm/bizproc_items.go`), and staff to-dos (`app.staff_todos`, on the person's home page) for the robots' messages,
+  tasks, to-dos, planned calls and notices to the responsible person's head. `TestBizprocDataIsRunnable` runs every
+  stage without doing anything, once per option value it asks about, and checks each action's e-mail key, formulas
+  and pauses.
 - Our own record numbers (`CRM_OWN_IDS`: empty, `test`, `all`; needs `CRM_MIRROR`; `crmsync/ids.go`, migration
   00069): a record our app makes (a school item, a smart invoice: a `crm.FieldNewItem` change) gets a number from
   90,000,000 up (`app.crm_own_id_seq`) when it is saved, and is in our copy under it at once, even while Bitrix24 is

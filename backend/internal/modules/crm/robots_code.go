@@ -1,11 +1,14 @@
 package crm
 
-// Pipeline robots written as Go code (robots_<pipeline>.go), in place of the robot trees converted from Bitrix24
-// (data/robots/bizproc). A stage's robots are one function that reads the record and calls the actions below. Each
-// action has a name of its own and is done once per entry into the stage (written to app.crm_bizproc_steps with the
-// change, as the converted trees are), so a function can simply run again after a crash or on the next sweep. In
-// preview the actions are written down and nothing changes. Once one action moves the record, the rest are skipped,
-// as in Bitrix24.
+// Pipeline robots written as Go code, one file per pipeline (robots_<pipeline>.go). A stage's robots are one
+// function that reads the record and calls the actions below. Each action has a name of its own and is done once per
+// entry into the stage (written to app.crm_bizproc_steps with the change), so a function can simply run again after
+// a crash or on the next sweep. As in Bitrix24, conditions count when the robots reach them: the run when the record
+// enters the stage, or when a pause ends. A field filled in later doesn't fire an action late. In preview the actions
+// are written down and nothing changes. Once one action moves the record, the rest are skipped.
+//
+// To change what a robot does, edit its function or the tables beside it; to add a pipeline, add a file with an
+// init() that appends it to codePipelines. Settings → Automation lists them and has each pipeline's switch.
 
 import (
 	"errors"
@@ -38,6 +41,14 @@ type codeStage struct {
 	Run      func(*robot) error
 }
 
+// bpCheck runs a stage's robots without doing anything, for the tests: every action and pause goes to act, and the
+// values Is is asked about are noted so the test can try each branch.
+type bpCheck struct {
+	act   func(bpNode)
+	ref   func(object, path string, printable bool) (any, error)
+	asked map[string][]int
+}
+
 // codePipelines: every pipeline whose robots are code; each robots_<pipeline>.go adds its own in init().
 var codePipelines []codePipeline
 
@@ -53,6 +64,9 @@ func (x *robot) Text(code string) string {
 
 // Is: the field holds one of these values (option ids).
 func (x *robot) Is(code string, values ...int) bool {
+	if x.r.check != nil {
+		x.r.check.asked[code] = append(x.r.check.asked[code], values...)
+	}
 	v := x.Text(code)
 	for _, want := range values {
 		if v == strconv.Itoa(want) {
@@ -67,6 +81,9 @@ func (x *robot) Empty(code string) bool { return bxEmpty(docField(x.r.e.Item, co
 
 // Printed: a field as Bitrix24 prints it (an option's name, a person's name).
 func (x *robot) Printed(code string) string {
+	if x.r.check != nil {
+		return bpText(docField(x.r.e.Item, code))
+	}
 	v, err := x.r.ref("Document", code, true)
 	if err != nil {
 		return ""
@@ -83,7 +100,11 @@ func (x *robot) do(name string, n bpNode) error {
 		return nil
 	}
 	n.ID = name
-	if _, ok := x.r.steps[x.r.key(n)]; ok {
+	if x.r.check != nil {
+		x.r.check.act(n)
+		return nil
+	}
+	if _, ok := x.r.steps[x.r.key(n)]; ok || !x.r.live {
 		return nil
 	}
 	if err := x.r.act(n); err != nil && !errors.Is(err, errRuleRan) {
@@ -169,6 +190,10 @@ func (x *robot) Wait(name, after string) (bool, error) {
 	if x.r.moved {
 		return false, nil
 	}
+	if x.r.check != nil {
+		x.r.check.act(bpNode{ID: name, Type: "wait", After: after})
+		return true, nil
+	}
 	return x.r.wait(bpNode{ID: name, Type: "wait", After: after})
 }
 
@@ -178,11 +203,20 @@ func (x *robot) WaitUntil(name, until string) (bool, error) {
 	if x.r.moved {
 		return false, nil
 	}
+	if x.r.check != nil {
+		x.r.check.act(bpNode{ID: name, Type: "wait", Until: until})
+		return true, nil
+	}
 	return x.r.wait(bpNode{ID: name, Type: "wait", Until: until})
 }
 
 // Eval works out a robot value: a formula ("=dateadd({=Document:UF_…}, \"3d\")"), or text with {=Document:…}.
-func (x *robot) Eval(expr string) (any, error) { return bpValue(expr, x.r.ref) }
+func (x *robot) Eval(expr string) (any, error) {
+	if x.r.check != nil {
+		return bpValue(expr, x.r.check.ref)
+	}
+	return bpValue(expr, x.r.ref)
+}
 
 // Moved: a step has moved the record (the stage's other steps are skipped).
 func (x *robot) Moved() bool { return x.r.moved }
@@ -200,7 +234,28 @@ func (x *robot) AnyIs(codes []string, values ...int) bool {
 // eq is a filter condition for Read and Update: the other item's field equals value (may hold {=Document:…}).
 func eq(field, value string) emailCond { return emailCond{Field: field, Op: "=", Value: value} }
 
-// runCode runs a code stage for one entry.
+// runCode runs a stage's robots for one entry. The first run that goes through without an error is written down
+// (".entered"); after it only a pause that comes due lets the steps after it act.
 func (m *Module) runCode(r *bpRun, s *codeStage) error {
-	return s.Run(&robot{r: r})
+	entered := bpNode{ID: ".entered"}
+	_, seen := r.steps[r.key(entered)]
+	r.live = !seen
+	if err := s.Run(&robot{r: r}); err != nil {
+		return err
+	}
+	if !seen {
+		if err := r.mark(r.m.d.DB, entered, "entered", nil, ""); err != nil && !errors.Is(err, errRuleRan) {
+			return err
+		}
+	}
+	for _, k := range r.dueWaits {
+		if _, err := r.m.d.DB.Exec(r.ctx, `update app.crm_bizproc_steps set status = 'done', at = now()
+			where entry_id = $1 and step = $2`, r.e.EntryID, k); err != nil {
+			return err
+		}
+		s := r.steps[k]
+		s.Status = "done"
+		r.steps[k] = s
+	}
+	return nil
 }

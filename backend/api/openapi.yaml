@@ -1083,14 +1083,13 @@ components:
                 type: array
                 items:
                   type: object
-                  required: [templateId, stage, stageName, runsHere, stays, steps]
+                  required: [templateId, stage, stageName, runsHere, stays]
                   properties:
                     templateId: { type: integer }
                     stage: { type: string }
                     stageName: { type: string }
                     runsHere: { type: boolean }
                     stays: { type: array, items: { type: string }, description: "Why Bitrix24 keeps running this stage's robots" }
-                    steps: { type: integer }
     AutomationStep:
       type: object
       required: [at, entityTypeId, itemId, title, stage, templateId, step, status, note, dueAt]

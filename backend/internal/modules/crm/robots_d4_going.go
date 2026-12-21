@@ -21,7 +21,7 @@ func d4ArrivalCheck(x *robot) error {
 	if ok, err := x.WaitUntil("arrival-pause", dayAfterFlight); err != nil || !ok {
 		return err
 	}
-	if !firstHolds(x, "arrival-check?", !x.Empty(f1042FlightAt) && notYet(x, f1042ArrivalNoted)) {
+	if x.Empty(f1042FlightAt) || !notYet(x, f1042ArrivalNoted) {
 		return nil
 	}
 	if err := x.Todo("arrival-todo", "Ирсэн эсэхийг шалгана уу: [url={=Document:URL}]{=Document:TITLE}[/url] өчигдөр "+
@@ -43,14 +43,14 @@ var d4Going = codePipeline{EntityTypeID: 1042, CategoryID: 41, Name: "3. СОЛ�
 	// before the flight, on to 3.2.1.
 	{Stage: "DT1042_41:PREPARATION", Template: 531, Run: func(x *robot) error {
 		complete := !x.Empty(f1042FlightAt) && !x.Empty(f1042TicketFile)
-		if firstHolds(x, "flight-missing?", !complete) {
+		if !complete {
 			if err := x.Todo("flight-missing-todo", "Нислэгийн мэдээлэл дутуу байна: [url={=Document:URL}]{=Document:TITLE}[/url]. "+
 				"\"Нислэгийн өдөр цаг\", \"Нислэгийн дугаар\", \"Онгоцны тийз - File\" талбарыг бөглөөд, имейл болон сануулга "+
 				"явуулахын тулд картыг өөр шат руу шилжүүлээд 3.1 руу буцааж оруулна уу.", 0); err != nil {
 				return err
 			}
 		}
-		if firstHolds(x, "flight-complete?", complete) {
+		if complete {
 			if err := x.Email("flight-email", "1042-531-0"); err != nil {
 				return err
 			}
@@ -58,7 +58,7 @@ var d4Going = codePipeline{EntityTypeID: 1042, CategoryID: 41, Name: "3. СОЛ�
 		if ok, err := x.WaitUntil("day-before-pause", dayBeforeFlight); err != nil || !ok {
 			return err
 		}
-		if firstHolds(x, "has-flight?", !x.Empty(f1042FlightAt)) {
+		if !x.Empty(f1042FlightAt) {
 			return x.Move("to-border-advice", "DT1042_41:UC_605N4R")
 		}
 		return nil
@@ -76,17 +76,17 @@ var d4Going = codePipeline{EntityTypeID: 1042, CategoryID: 41, Name: "3. СОЛ�
 	// SIM card; else the arrival check.
 	{Stage: "DT1042_41:UC_605N4R", Template: 649, Run: func(x *robot) error {
 		pickup := x.Is(f1042Pickup, pickupYes)
-		if firstHolds(x, "pickup?", pickup) {
+		if pickup {
 			if err := x.Email("advice-pickup-email", "1042-649-0"); err != nil {
 				return err
 			}
 		}
-		if firstHolds(x, "no-pickup?", !pickup) {
+		if !pickup {
 			if err := x.Email("advice-email", "1042-649-1"); err != nil {
 				return err
 			}
 		}
-		if firstHolds(x, "sim-card?", x.Is(f1042SimCard, simYes)) {
+		if x.Is(f1042SimCard, simYes) {
 			if err := x.Move("to-sim-card", "DT1042_41:CLIENT"); err != nil {
 				return err
 			}

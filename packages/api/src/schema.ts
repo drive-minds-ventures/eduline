@@ -17790,7 +17790,6 @@ export interface components {
                     runsHere: boolean;
                     /** @description Why Bitrix24 keeps running this stage's robots */
                     stays: string[];
-                    steps: number;
                 }[];
             }[];
         };

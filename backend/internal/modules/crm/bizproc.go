@@ -1,10 +1,7 @@
 package crm
 
 import (
-	"bytes"
 	"context"
-	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -21,12 +18,10 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
-// The robot engine, part 2: Bitrix24's robots as they are on the portal, run by our app pipeline by pipeline.
-//
-// docs/bitrix-architecture/tools/robots_from_export.py turns the portal's robot templates (one per stage) into
-// data/robots/bizproc/<entity type>-<category>-<name>.json (README.md there says which is which): each stage's tree of steps (conditions, parallel lines, pauses,
-// and the actions: set fields, move, e-mail, new item, staff to-do, responsible person). A stage whose robots do
-// something the engine doesn't (a Bitrix24 document, a copy of the deal, a webhook…), or whose contract, invoice or
+// The robot engine, part 2: the pipelines' robots, run by our app pipeline by pipeline. Each pipeline's robots are Go
+// code (robots_code.go, robots_<pipeline>.go): per stage, a function that reads the record and calls named actions
+// (set fields, move, e-mail, new item, staff to-do, responsible person, copy, observers, other items) and pauses. A
+// stage whose robots do something our app doesn't (a Bitrix24 document, a webhook…), or whose contract, invoice or
 // school items another switch makes, "stays": Bitrix24 keeps running it.
 //
 // Each pipeline has a switch (app.crm_rule_pipelines, Settings → Automation): off, preview (work out and write down
@@ -36,24 +31,15 @@ import (
 // stays with whoever had its pipeline when it entered the stage: switching later neither hands it over nor stops it,
 // except that preview never changes anything.
 //
-// Like a robot, a stage's tree runs once each time a record enters the stage, and what is left of it is dropped when
-// the record moves on. Every step reached is written to app.crm_bizproc_steps, an action in the same transaction as
-// its change, so a run that stops halfway goes on where it stopped and never does a step twice. A pause waits until
+// Like a robot, a stage's robots run once each time a record enters the stage, and what is left of them is dropped
+// when the record moves on. Every action done is written to app.crm_bizproc_steps in the same transaction as its
+// change, so a run that stops halfway goes on where it stopped and never does an action twice. A pause waits until
 // its time; the run comes back to it on a later sweep.
 
-//go:embed data/robots/bizproc/*.json
-var bizprocFiles embed.FS
-
-// bpNode is one step of a robot tree (see robots_from_export.py).
+// bpNode is one action or pause, as a robot function asks for it (robots_code.go).
 type bpNode struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	Type  string `json:"type"`
-	// seq, par, branch: the steps inside. if: its branches.
-	Do       []bpNode `json:"do"`
-	Branches []bpNode `json:"branches"`
-	// branch: groups (any) of conditions (all); nil: the "otherwise" branch.
-	When *[][]emailCond `json:"when"`
+	ID   string `json:"id"`
+	Type string `json:"type"`
 	// set, create: field → value (text with {=…}, or a formula). create: the new item's type.
 	Fields       map[string]any `json:"fields"`
 	EntityTypeID int            `json:"entityTypeId"`
@@ -80,42 +66,24 @@ type bpNode struct {
 	Due  string `json:"due"`
 }
 
+// bpTemplate is one stage's robots: code, or a stage whose robots stay with Bitrix24 (Stays says why).
 type bpTemplate struct {
-	// code: the stage's robots in Go (robots_code.go), instead of a tree.
 	code  *codeStage
-	ID    int      `json:"id"`
-	Stage string   `json:"stage"`
-	Tree  []bpNode `json:"tree"`
-	Stays []string `json:"stays"`
+	ID    int
+	Stage string
+	Stays []string
 }
 
 type bpPipeline struct {
-	Pipeline     string       `json:"pipeline"`
-	EntityTypeID int          `json:"entityTypeId"`
-	CategoryID   int          `json:"categoryId"`
-	Name         string       `json:"name"`
-	Templates    []bpTemplate `json:"templates"`
+	Pipeline     string
+	EntityTypeID int
+	CategoryID   int
+	Name         string
+	Templates    []bpTemplate
 }
 
 var bizprocPipelines = sync.OnceValue(func() []bpPipeline {
-	names, err := bizprocFiles.ReadDir("data/robots/bizproc")
-	if err != nil {
-		panic(err)
-	}
 	var out []bpPipeline
-	for _, n := range names {
-		raw, err := bizprocFiles.ReadFile("data/robots/bizproc/" + n.Name())
-		if err != nil {
-			panic(err)
-		}
-		var p bpPipeline
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.UseNumber()
-		if err := dec.Decode(&p); err != nil {
-			panic(fmt.Sprintf("crm: data/robots/bizproc/%s: %v", n.Name(), err))
-		}
-		out = append(out, p)
-	}
 	for _, c := range codePipelines {
 		p := bpPipeline{Pipeline: fmt.Sprintf("%d-%d", c.EntityTypeID, c.CategoryID), EntityTypeID: c.EntityTypeID,
 			CategoryID: c.CategoryID, Name: c.Name}
@@ -127,7 +95,7 @@ var bizprocPipelines = sync.OnceValue(func() []bpPipeline {
 		}
 		slices.SortFunc(p.Templates, func(a, b bpTemplate) int { return a.ID - b.ID })
 		if slices.ContainsFunc(out, func(x bpPipeline) bool { return x.Pipeline == p.Pipeline }) {
-			panic("crm: pipeline " + p.Pipeline + " is both code and a converted file")
+			panic("crm: pipeline " + p.Pipeline + " is in two robots_*.go files")
 		}
 		out = append(out, p)
 	}
@@ -135,7 +103,7 @@ var bizprocPipelines = sync.OnceValue(func() []bpPipeline {
 	return out
 })
 
-// pipelineKey: "<entity type>-<category>", as the files are named (before their name).
+// pipelineKey: "<entity type>-<category>".
 func pipelineKey(et int, stage string) string {
 	cat := 0
 	if et == 2 {
@@ -150,7 +118,7 @@ func pipelineKey(et int, stage string) string {
 	return fmt.Sprintf("%d-%d", et, cat)
 }
 
-// bpTemplateAt: the runnable robot tree of a stage (nil: none, or it stays with Bitrix24).
+// bpTemplateAt: the robots of a stage our app can run (nil: none, or it stays with Bitrix24).
 func bpTemplateAt(et int, stage string) *bpTemplate {
 	key := pipelineKey(et, stage)
 	for _, p := range bizprocPipelines() {
@@ -202,7 +170,7 @@ func (m *Module) bizprocRuns(ctx context.Context, et int, _ item, stage string) 
 	return true
 }
 
-// runBizproc finds new entries into stages of switched-on pipelines and runs their robot trees.
+// runBizproc finds new entries into stages of switched-on pipelines and runs their robots.
 func (m *Module) runBizproc(ctx context.Context) error {
 	switches, err := m.pipelineSwitches(ctx)
 	if err != nil {
@@ -249,7 +217,7 @@ func (m *Module) runBizproc(ctx context.Context) error {
 				continue
 			}
 			if err := m.runTemplate(ctx, e, t, time.Now()); err != nil {
-				slog.WarnContext(ctx, "crm: robot tree not run", "et", e.ET, "id", e.ID, "stage", e.Stage, "err", err)
+				slog.WarnContext(ctx, "crm: robots not run", "et", e.ET, "id", e.ID, "stage", e.Stage, "err", err)
 				errs = append(errs, err)
 			}
 		}
@@ -274,7 +242,7 @@ type bpStep struct {
 	Note   string
 }
 
-// bpRun is one entry's run through its stage's tree.
+// bpRun is one entry's run of its stage's robots.
 type bpRun struct {
 	m       *Module
 	ctx     context.Context
@@ -286,6 +254,11 @@ type bpRun struct {
 	reads   map[string]map[string]any // read steps' results, by step id
 	portal  *Portal
 	moved   bool
+	// live: actions not done yet may be done now (the run that follows the record's entry, or a pause that has just
+	// come due). Otherwise a run only picks up pauses: a condition that holds later doesn't fire its action late.
+	live     bool
+	dueWaits []string // pauses that came due in this run
+	check    *bpCheck // tests only: run without doing anything
 }
 
 func (m *Module) runTemplate(ctx context.Context, e ruleEntry, t *bpTemplate, now time.Time) error {
@@ -307,11 +280,7 @@ func (m *Module) runTemplate(ctx context.Context, e ruleEntry, t *bpTemplate, no
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if t.code != nil {
-		return m.runCode(r, t.code)
-	}
-	_, err = r.seq(t.Tree)
-	return err
+	return m.runCode(r, t.code)
 }
 
 func (r *bpRun) key(n bpNode) string { return fmt.Sprintf("%d:%s", r.t.ID, n.ID) }
@@ -336,104 +305,18 @@ func (r *bpRun) mark(q ruleExec, n bpNode, status string, due *time.Time, note s
 	return nil
 }
 
-// seq runs steps in order; false when one waits.
-func (r *bpRun) seq(nodes []bpNode) (bool, error) {
-	for _, n := range nodes {
-		ok, err := r.node(n)
-		if err != nil || !ok || r.moved {
-			return ok, err
-		}
-	}
-	return true, nil
-}
-
-func (r *bpRun) node(n bpNode) (bool, error) {
-	switch n.Type {
-	case "seq", "branch":
-		return r.seq(n.Do)
-	case "par":
-		all := true
-		for _, line := range n.Do {
-			ok, err := r.node(line)
-			if err != nil {
-				return false, err
-			}
-			if r.moved {
-				return true, nil
-			}
-			all = all && ok
-		}
-		return all, nil
-	case "if":
-		return r.cond(n)
-	case "wait":
-		return r.wait(n)
-	}
-	if _, ok := r.steps[r.key(n)]; ok {
-		return true, nil
-	}
-	err := r.act(n)
-	if errors.Is(err, errRuleRan) {
-		return true, nil
-	}
-	return err == nil, err
-}
-
-// cond takes the first branch whose conditions hold, once: the branch taken is kept, so the run goes on the same way
-// after a pause.
-func (r *bpRun) cond(n bpNode) (bool, error) {
-	s, seen := r.steps[r.key(n)]
-	if !seen {
-		s.Note = "-"
-		for _, b := range n.Branches {
-			if b.When == nil || r.holds(*b.When) {
-				s.Note = b.ID
-				break
-			}
-		}
-		if err := r.mark(r.m.d.DB, n, "done", nil, s.Note); err != nil && !errors.Is(err, errRuleRan) {
-			return false, err
-		}
-		s = r.steps[r.key(n)]
-	}
-	for _, b := range n.Branches {
-		if b.ID == s.Note {
-			return r.seq(b.Do)
-		}
-	}
-	return true, nil
-}
-
-// holds: one group's conditions all hold (the record as our copy has it now).
-func (r *bpRun) holds(groups [][]emailCond) bool {
-	for _, g := range groups {
-		all := true
-		for _, c := range g {
-			v := docField(r.e.Item, c.Field)
-			if strings.Contains(c.Value, "{=") {
-				if got, err := bpValue(c.Value, r.ref); err == nil {
-					c.Value = bpText(got)
-				}
-			}
-			all = all && emailCond{Field: "v", Op: c.Op, Value: c.Value}.holds(item{"v": v})
-		}
-		if all {
-			return true
-		}
-	}
-	return len(groups) == 0
-}
-
-// wait is a pause: its time is worked out when the run reaches it, and the run goes on once it has come.
+// wait is a pause: its time is worked out when the run reaches it, and the run goes on once it has come. A pause
+// first reached on a later sweep (its line was skipped when the record entered) never starts: robots check their
+// conditions when they reach them, not again later. A pause that comes due makes what follows it live for this run;
+// it is written down as done once the run has gone through without an error.
 func (r *bpRun) wait(n bpNode) (bool, error) {
 	s, seen := r.steps[r.key(n)]
 	if !seen {
-		due, note := r.waitUntil(n)
-		status := "waiting"
-		if !due.After(r.now) {
-			status = "done"
+		if !r.live {
+			return false, nil
 		}
-		if err := r.mark(r.m.d.DB, n, status, &due, note); err != nil && !errors.Is(err, errRuleRan) {
+		due, note := r.waitUntil(n)
+		if err := r.mark(r.m.d.DB, n, "waiting", &due, note); err != nil && !errors.Is(err, errRuleRan) {
 			return false, err
 		}
 		s = r.steps[r.key(n)]
@@ -442,11 +325,8 @@ func (r *bpRun) wait(n bpNode) (bool, error) {
 		return true, nil
 	}
 	if s.Due != nil && !s.Due.After(r.now) {
-		if _, err := r.m.d.DB.Exec(r.ctx, `update app.crm_bizproc_steps set status = 'done', at = now()
-			where entry_id = $1 and step = $2`, r.e.EntryID, r.key(n)); err != nil {
-			return false, err
-		}
-		r.steps[r.key(n)] = bpStep{Status: "done", Due: s.Due}
+		r.live = true
+		r.dueWaits = append(r.dueWaits, r.key(n))
 		return true, nil
 	}
 	return false, nil

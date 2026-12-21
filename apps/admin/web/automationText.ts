@@ -8,7 +8,7 @@ interface AutomationText {
   offHint: string; previewHint: string; onHint: string;
   stagesHere: (n: number, all: number) => string;
   lastWeek: (done: number, would: number, failed: number) => string;
-  stays: string; runsHere: string; steps: (n: number) => string;
+  stays: string; runsHere: string;
   confirmOn: (name: string) => string; switched: string;
   recent: string; noSteps: string; record: string; step: string; status: string; when: string;
   statuses: Record<string, string>;
@@ -27,7 +27,7 @@ const mn: AutomationText = {
   onHint: 'Манай апп ажиллуулна. Тэр өдөртөө Bitrix24 дээрх энэ урсгалын роботуудыг унтраана.',
   stagesHere: (n, all) => `${all} шатны ${n} нь энд ажиллана`,
   lastWeek: (d, w, f) => `7 хоногт: ${d} хийсэн · ${w} туршсан${f ? ` · ${f} алдаа` : ''}`,
-  stays: 'Bitrix24 дээр үлдэнэ', runsHere: 'Энд ажиллана', steps: (n) => `${n} алхам`,
+  stays: 'Bitrix24 дээр үлдэнэ', runsHere: 'Энд ажиллана',
   confirmOn: (name) => `«${name}» урсгалын роботуудыг манай апп ажиллуулах уу? Bitrix24 дээр энэ урсгалын роботуудыг өнөөдөртөө унтраагаарай, эс бөгөөс хоёр удаа ажиллана.`,
   switched: 'Солигдлоо',
   recent: 'Сүүлийн алхмууд', noSteps: 'Одоохондоо алхам алга.', record: 'Карт', step: 'Алхам', status: 'Төлөв', when: 'Хэзээ',
@@ -47,7 +47,7 @@ const en: AutomationText = {
   onHint: "Our app runs it. Switch this pipeline's robots off in Bitrix24 the same day.",
   stagesHere: (n, all) => `${n} of ${all} stages run here`,
   lastWeek: (d, w, f) => `Last 7 days: ${d} done · ${w} previewed${f ? ` · ${f} failed` : ''}`,
-  stays: 'Stays in Bitrix24', runsHere: 'Runs here', steps: (n) => `${n} steps`,
+  stays: 'Stays in Bitrix24', runsHere: 'Runs here',
   confirmOn: (name) => `Let our app run the robots of «${name}»? Switch this pipeline's robots off in Bitrix24 today, or they run twice.`,
   switched: 'Switched',
   recent: 'Last steps', noSteps: 'No steps yet.', record: 'Record', step: 'Step', status: 'Status', when: 'When',

@@ -2,9 +2,7 @@ package crm
 
 // D4 language students, "2. VISA" (SPA 1042 Хэлний бэлтгэл, pipeline 21): the visa documents, the filing and the
 // ticket. Replaces Bitrix24 robot templates 477, 483, 485, 487, 511 and 647; 479 and 481 stay in Bitrix24.
-// The SPA 1042 fields and firstHolds below are shared with robots_d4_going.go and robots_d4_in_korea.go.
-
-import "errors"
+// The SPA 1042 fields below are shared with robots_d4_going.go and robots_d4_in_korea.go.
 
 // SPA 1042 fields.
 const (
@@ -45,33 +43,12 @@ var d4VisaEmails = []struct {
 	{"invite", visaInvite, "1042-477-3"},        // Цахим бус
 }
 
-// firstHolds: whether a condition held the first time this entry's run reached it. Bitrix24 checks a condition
-// once, when the robot gets to it, while a code stage runs again on every sweep: without this a field filled in
-// later would fire a step late. Kept as the step row "<name>" (note "yes" or "no").
-func firstHolds(x *robot, name string, holds bool) bool {
-	if x.r.moved {
-		return false
-	}
-	n := bpNode{ID: name, Type: "if"}
-	if s, ok := x.r.steps[x.r.key(n)]; ok {
-		return s.Note == "yes"
-	}
-	note := "no"
-	if holds {
-		note = "yes"
-	}
-	if err := x.r.mark(x.r.m.d.DB, n, "done", nil, note); err != nil && !errors.Is(err, errRuleRan) {
-		return false // not written down: the next sweep checks again
-	}
-	return x.r.steps[x.r.key(n)].Note == "yes"
-}
-
 // notYet: a robot's "sent" flag isn't set.
 func notYet(x *robot, flag string) bool { return x.Text(flag) != "Y" }
 
 // d4TicketEmail: the ticket and pick-up e-mail, once per student (the flag stays set).
 func d4TicketEmail(x *robot, key string) error {
-	if !firstHolds(x, "ticket-email?", notYet(x, f1042TicketMail)) {
+	if !notYet(x, f1042TicketMail) {
 		return nil
 	}
 	if err := x.Email("ticket-email", key); err != nil {
@@ -86,7 +63,7 @@ var d4Visa = codePipeline{EntityTypeID: 1042, CategoryID: 21, Name: "2. VISA", S
 	// 2.1. ВИЗИЙН МАТЕРИАЛ БҮРДҮҮЛЭЛТ: for an invitation (paper) visa the property e-mail, once per student; then the
 	// documents e-mail of the visa class.
 	{Stage: "DT1042_21:NEW", Template: 477, Run: func(x *robot) error {
-		if firstHolds(x, "property-email?", x.Is(f1042VisaClass, visaInvite) && notYet(x, f1042PropertyMail)) {
+		if x.Is(f1042VisaClass, visaInvite) && notYet(x, f1042PropertyMail) {
 			if err := x.Email("property-email", "1042-477-0"); err != nil {
 				return err
 			}
@@ -95,7 +72,7 @@ var d4Visa = codePipeline{EntityTypeID: 1042, CategoryID: 21, Name: "2. VISA", S
 			}
 		}
 		for _, v := range d4VisaEmails {
-			if firstHolds(x, v.name+"?", x.Is(f1042VisaClass, v.class)) {
+			if x.Is(f1042VisaClass, v.class) {
 				if err := x.Email(v.name+"-email", v.key); err != nil {
 					return err
 				}
@@ -133,7 +110,7 @@ var d4Visa = codePipeline{EntityTypeID: 1042, CategoryID: 21, Name: "2. VISA", S
 	}},
 	// 2.2. ҮЛ ХӨДЛӨХ ГЭРЭЭ ХҮЛЭЭГДЭЖ БАЙГАА: on to 2.3. ЗУУЧЛАЛЫН ХӨЛС once the property contract is made.
 	{Stage: "DT1042_21:UC_41LF8J", Template: 647, Run: func(x *robot) error {
-		if firstHolds(x, "property-done?", x.Is(f1042PropertyDeal, propertyYes)) {
+		if x.Is(f1042PropertyDeal, propertyYes) {
 			return x.Move("to-fee", "DT1042_21:PREPARATION")
 		}
 		return nil

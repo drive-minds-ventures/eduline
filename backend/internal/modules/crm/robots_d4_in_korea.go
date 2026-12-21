@@ -40,7 +40,7 @@ func init() { codePipelines = append(codePipelines, d4InKorea) }
 var d4InKorea = codePipeline{EntityTypeID: 1042, CategoryID: 43, Name: "4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД", Stages: []codeStage{
 	// 1-р улирал: the deposit contract held when there is a property contract; the student active.
 	{Stage: "DT1042_43:NEW", Template: 517, Run: func(x *robot) error {
-		if firstHolds(x, "property-done?", x.Is(f1042PropertyDeal, propertyYes)) {
+		if x.Is(f1042PropertyDeal, propertyYes) {
 			if err := x.Set("deposit-held", map[string]any{f1042Deposit: depositHeld}); err != nil {
 				return err
 			}

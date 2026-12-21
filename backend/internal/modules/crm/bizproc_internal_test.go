@@ -1,47 +1,31 @@
 package crm
 
 import (
-	"strings"
+	"strconv"
 	"testing"
 	"time"
 )
 
-// Every stage our app can run has only steps the engine does, e-mails it has, and values and pauses it can work out.
+// Every stage our app can run asks only for actions the engine does, e-mails it has, and values and pauses it can
+// work out. Each stage's robots run without doing anything: with an empty record, then once for each option value
+// they ask about, so every branch is reached.
 func TestBizprocDataIsRunnable(t *testing.T) {
-	supported := map[string]bool{"seq": true, "par": true, "if": true, "branch": true, "set": true, "move": true, "email": true,
-		"wait": true, "create": true, "todo": true, "responsible": true, "copy": true, "observers": true, "read": true, "update": true}
+	supported := map[string]bool{"set": true, "move": true, "email": true, "wait": true, "create": true, "todo": true,
+		"responsible": true, "copy": true, "observers": true, "read": true, "update": true}
 	now := time.Date(2026, 12, 21, 10, 0, 0, 0, ruleZone)
-	reads := map[string]bool{} // read steps' ids: later steps read their results
-	var collect func([]bpNode)
-	collect = func(nodes []bpNode) {
-		for _, n := range nodes {
-			if n.Type == "read" {
-				reads[n.ID] = true
-			}
-			collect(n.Do)
-			collect(n.Branches)
-		}
-	}
-	for _, p := range bizprocPipelines() {
-		for _, tpl := range p.Templates {
-			collect(tpl.Tree)
-		}
-	}
 	ref := func(object, path string, _ bool) (any, error) {
-		switch {
-		case object == "System":
+		switch object {
+		case "System":
 			return now, nil
-		case object == "Document":
+		case "Document":
 			return "2026-12-24T10:00:00+03:00", nil // a date, so pauses and dateadd can be worked out
-		case reads[object]:
-			return "x", nil
 		}
-		t.Errorf("{=%s:%s}", object, path)
-		return nil, nil
+		return "x", nil // another item's field, read by an earlier step
 	}
-	runs, stays := 0, 0
+	runs, stays, acts := 0, 0, 0
 	for _, p := range bizprocPipelines() {
-		for _, tpl := range p.Templates {
+		for i := range p.Templates {
+			tpl := &p.Templates[i]
 			if len(tpl.Stays) > 0 {
 				stays++
 				continue
@@ -53,78 +37,90 @@ func TestBizprocDataIsRunnable(t *testing.T) {
 			if bpTemplateAt(p.EntityTypeID, tpl.Stage) == nil {
 				t.Errorf("%d %s: not found by its stage", tpl.ID, tpl.Stage)
 			}
-			var walk func([]bpNode)
-			walk = func(nodes []bpNode) {
-				for _, n := range nodes {
-					where := func(msg string, args ...any) {
-						t.Helper()
-						t.Errorf("template %d (%s) step %s %q: "+msg, append([]any{tpl.ID, tpl.Stage, n.ID, n.Title}, args...)...)
+			names := map[string]bpNode{}
+			check := &bpCheck{ref: ref, asked: map[string][]int{}}
+			check.act = func(n bpNode) {
+				acts++
+				where := func(msg string, args ...any) {
+					t.Helper()
+					t.Errorf("template %d (%s) step %s: "+msg, append([]any{tpl.ID, tpl.Stage, n.ID}, args...)...)
+				}
+				if old, ok := names[n.ID]; ok && old.Type != n.Type {
+					where("the name is used by a %s step too", old.Type)
+				}
+				names[n.ID] = n
+				if !supported[n.Type] {
+					where("type %s", n.Type)
+				}
+				if n.Type == "email" && robotEmailByKey(n.Key) == nil {
+					where("e-mail %s isn't in robots.json", n.Key)
+				}
+				for code, v := range n.Fields {
+					if _, err := bpValue(v, ref); err != nil {
+						where("%s: %v", code, err)
 					}
-					if !supported[n.Type] {
-						where("type %s", n.Type)
+				}
+				if n.Type == "wait" {
+					if n.Until != "" {
+						if v, err := bpValue(n.Until, ref); err != nil {
+							where("until: %v", err)
+						} else if _, ok := bpTime(v); !ok {
+							where("until is not a time: %v", v)
+						}
+					} else if _, _, err := bpInterval(n.After); err != nil {
+						where("after: %v", err)
 					}
-					if n.Type == "branch" && n.When != nil {
-						for _, g := range *n.When {
-							for _, c := range g {
-								if !strings.Contains("= != > < >= <= empty !empty", c.Op) || len(c.Value) == 32 && !strings.ContainsAny(c.Value, "ghijklmnopqrstuvwxyz") {
-									where("condition %v (an XML_ID not turned into an option id?)", c)
-								}
+				}
+				if n.Due != "" {
+					if _, err := bpValue(n.Due, ref); err != nil {
+						where("due: %v", err)
+					}
+				}
+				if (n.Type == "todo" || n.Type == "responsible" || n.Type == "observers" || n.Type == "copy") && n.To != "head" && n.To != nil {
+					if _, err := bpValue(n.To, ref); err != nil {
+						where("to: %v", err)
+					}
+				}
+				if n.Type == "copy" || n.Type == "move" {
+					if n.Stage == "" || (n.Type == "copy" && n.Category == 0) {
+						where("no pipeline or stage")
+					}
+					if _, err := bpValue(n.Name, ref); err != nil {
+						where("title: %v", err)
+					}
+				}
+				if n.Type == "read" || n.Type == "update" {
+					if n.EntityTypeID == 0 || (n.Type == "update" && n.ItemID == "" && len(n.Filter) == 0) {
+						where("no items to %s", n.Type)
+					}
+					for _, g := range n.Filter {
+						for _, c := range g {
+							if _, err := bpValue(c.Value, ref); err != nil {
+								where("filter %s: %v", c.Field, err)
 							}
 						}
 					}
-					if n.Type == "email" && robotEmailByKey(n.Key) == nil {
-						where("e-mail %s isn't in robots.json", n.Key)
-					}
-					for code, v := range n.Fields {
-						if _, err := bpValue(v, ref); err != nil {
-							where("%s: %v", code, err)
-						}
-					}
-					if n.Type == "wait" {
-						if n.Until != "" {
-							if v, err := bpValue(n.Until, ref); err != nil {
-								where("until: %v", err)
-							} else if _, ok := bpTime(v); !ok {
-								where("until is not a time: %v", v)
-							}
-						} else if _, _, err := bpInterval(n.After); err != nil {
-							where("after: %v", err)
-						}
-					}
-					if (n.Type == "todo" || n.Type == "responsible" || n.Type == "observers" || n.Type == "copy") && n.To != "head" {
-						if _, err := bpValue(n.To, ref); err != nil {
-							where("to: %v", err)
-						}
-					}
-					if n.Type == "copy" || n.Type == "move" {
-						if n.Stage == "" || (n.Type == "copy" && n.Category == 0) {
-							where("no pipeline or stage")
-						}
-						if _, err := bpValue(n.Name, ref); err != nil {
-							where("title: %v", err)
-						}
-					}
-					if n.Type == "read" || n.Type == "update" {
-						if n.EntityTypeID == 0 || (n.Type == "update" && n.ItemID == "" && len(n.Filter) == 0) {
-							where("no items to %s", n.Type)
-						}
-						for _, g := range n.Filter {
-							for _, c := range g {
-								if _, err := bpValue(c.Value, ref); err != nil {
-									where("filter %s: %v", c.Field, err)
-								}
-							}
-						}
-					}
-					walk(n.Do)
-					walk(n.Branches)
 				}
 			}
-			walk(tpl.Tree)
+			try := func(it item) {
+				r := &bpRun{e: ruleEntry{ET: p.EntityTypeID, Item: it}, t: tpl, now: now,
+					steps: map[string]bpStep{}, live: true, check: check}
+				if err := tpl.code.Run(&robot{r: r}); err != nil {
+					t.Errorf("template %d (%s): %v", tpl.ID, tpl.Stage, err)
+				}
+			}
+			try(item{})
+			asked := check.asked
+			check.asked = map[string][]int{}
+			for code, values := range asked {
+				for _, v := range values {
+					try(item{code: strconv.Itoa(v)})
+				}
+			}
 		}
 	}
-	if runs == 0 {
-		t.Fatalf("%d stages run here, %d stay with Bitrix24", runs, stays)
+	if runs == 0 || acts == 0 {
+		t.Fatalf("%d stages run here (%d actions), %d stay with Bitrix24", runs, acts, stays)
 	}
 	// The stages another switch runs on dashboard moves stay with Bitrix24.
 	for _, s := range []struct {

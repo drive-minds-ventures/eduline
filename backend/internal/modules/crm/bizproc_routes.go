@@ -22,7 +22,6 @@ type automationStage struct {
 	StageName  string   `json:"stageName"`
 	RunsHere   bool     `json:"runsHere"`
 	Stays      []string `json:"stays"`
-	Steps      int      `json:"steps"`
 }
 
 type automationPipeline struct {
@@ -36,21 +35,6 @@ type automationPipeline struct {
 	Stages       []automationStage `json:"stages"`
 	// LastWeek: steps done, previewed and failed in the last 7 days.
 	LastWeek map[string]int `json:"lastWeek"`
-}
-
-func countSteps(nodes []bpNode) int {
-	n := 0
-	for _, x := range nodes {
-		switch x.Type {
-		case "seq", "par", "branch":
-			n += countSteps(x.Do)
-		case "if":
-			n += countSteps(x.Branches)
-		default:
-			n++
-		}
-	}
-	return n
 }
 
 func (m *Module) automation(w http.ResponseWriter, r *http.Request) error {
@@ -127,7 +111,7 @@ func (m *Module) automation(w http.ResponseWriter, r *http.Request) error {
 		}
 		for _, t := range p.Templates {
 			st := automationStage{TemplateID: t.ID, Stage: t.Stage, StageName: names[t.Stage], RunsHere: len(t.Stays) == 0,
-				Stays: t.Stays, Steps: countSteps(t.Tree)}
+				Stays: t.Stays}
 			if st.Stays == nil {
 				st.Stays = []string{}
 			}
@@ -151,7 +135,7 @@ type automationLogRow struct {
 	DueAt        *time.Time `json:"dueAt"`
 }
 
-// automationLog: the engine's last steps (actions and pauses; conditions are left out), newest first.
+// automationLog: the engine's last steps (actions and pauses), newest first.
 func (m *Module) automationLog(w http.ResponseWriter, r *http.Request) error {
 	pipeline := r.URL.Query().Get("pipeline")
 	rows, err := m.d.DB.Query(r.Context(), `select s.at, s.entity_type_id, s.item_id, coalesce(c.fields->>'title', ''),
@@ -159,7 +143,7 @@ func (m *Module) automationLog(w http.ResponseWriter, r *http.Request) error {
 		from app.crm_bizproc_steps s
 		left join app.crm_rule_entries e on e.entry_id = s.entry_id
 		left join app.crm_records c on c.entity_type_id = s.entity_type_id and c.id = s.item_id
-		where (s.status <> 'done' or s.note not like 'A%') and s.note <> '-'
+		where s.status <> 'entered'
 		order by s.at desc limit 500`)
 	if err != nil {
 		return err

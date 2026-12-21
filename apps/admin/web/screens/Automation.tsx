@@ -82,7 +82,6 @@ function PipelineRow({ p, canOn, open, onToggle }: { p: Pipeline; canOn: boolean
               {p.stages.map((s) => (
                 <tr key={s.templateId}>
                   <td>{nice(s.stageName || s.stage)}</td>
-                  <td className="muted small">{a.steps(s.steps)}</td>
                   <td>{s.runsHere ? <Badge tone="success">{a.runsHere}</Badge> : <><Badge>{a.stays}</Badge> <span className="muted small">{s.stays.join('; ')}</span></>}</td>
                 </tr>
               ))}

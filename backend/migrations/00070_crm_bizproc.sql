@@ -24,7 +24,7 @@ create table if not exists app.crm_bizproc_steps (
     entity_type_id integer not null,
     item_id        bigint not null,
     template_id    integer not null,
-    status         text not null check (status in ('waiting', 'done', 'skipped', 'failed', 'would')),
+    status         text not null check (status in ('waiting', 'done', 'skipped', 'failed', 'would', 'entered')),
     due_at         timestamptz,
     note           text not null default '',
     at             timestamptz not null default now(),
