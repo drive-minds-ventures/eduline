@@ -335,7 +335,7 @@ type BillRules struct {
 // students applying from Korea use it), so they are settings.
 type Requests struct {
 	Open bool `json:"open"` // false: students read plans but can't ask
-	// RequireContract: only students whose Eduline contract is signed (the KT pages were already gated on it).
+	// RequireContract: only students whose Eduline contract is signed (contractSigned in requests.go).
 	RequireContract bool `json:"requireContract"`
 	// StageIDs: when not empty, only students whose Bitrix24 deal is at one of these stages (e.g. the visa
 	// stages); empty = the contract is enough.

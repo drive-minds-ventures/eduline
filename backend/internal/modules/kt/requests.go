@@ -37,6 +37,18 @@ type requestInfo struct {
 	ConsentText string `json:"consentText"`
 }
 
+// contractSigned: the student (alias s) has signed their Eduline contract, which is what opens the KT section
+// to them. That is the study-abroad contract signed in the app (never a training class's contract, and not a
+// voided one); for a student who was under 18 when they signed, only once a guardian has co-signed it, as the
+// contract step itself counts it. students.contract_signed_at also counts, for a contract recorded another way.
+// The contract only opens the section: taking a number is the student's own request, and the KT contract is
+// signed at the office.
+const contractSigned = `(s.contract_signed_at is not null or exists (
+		select 1 from app.student_contracts c
+		where c.student_id = s.account_id and c.voided_at is null and c.training_class_id is null
+		  and (s.birth_date is null or s.birth_date + interval '18 years' <= c.signed_at
+		       or exists (select 1 from app.guardian_contract_signatures g where g.contract_id = c.id))))`
+
 // requestState works out whether the student may ask for a number now.
 func (m *Module) requestState(ctx context.Context, q querier, studentID string, s Settings) (requestInfo, error) {
 	out := requestInfo{ConsentText: s.Requests.ConsentText}
@@ -47,7 +59,7 @@ func (m *Module) requestState(ctx context.Context, q querier, studentID string, 
 	err := q.QueryRow(ctx, `
 		select (select count(*)::int from app.kt_deals d where d.student_id = s.account_id and d.status not in ('cancelled', 'ended')),
 		       (select count(*)::int from app.kt_deals d where d.student_id = s.account_id and d.status = 'cancelled' and d.source = 'app'),
-		       s.contract_signed_at is not null, s.apply_from,
+		       `+contractSigned+`, s.apply_from,
 		       (select b.stage_id from app.bitrix_stages b where b.entity_type_id = 2 and b.item_id = s.bitrix_deal_id)
 		from app.students s where s.account_id = $1`, studentID).Scan(&open, &cancelled, &signed, &applyFrom, &stage)
 	if db.IsNoRows(err) {

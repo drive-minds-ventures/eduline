@@ -123,6 +123,72 @@ func TestPlans(t *testing.T) {
 	f.call(t, f.agent, "GET", "/v1/kt", nil, 403) // students only
 }
 
+/* ───────────── The contract rule ───────────── */
+
+// The Eduline contract a student signs in the app opens the KT section to them: not a training class's contract,
+// not a voided one, and for a student under 18 only once a guardian has co-signed.
+func TestContractOpensRequests(t *testing.T) {
+	f := setup(t)
+	f.plan(t, nil)
+	can := func(s who) bool {
+		t.Helper()
+		r := requestOf(f.call(t, s, "GET", "/v1/kt", nil, 200))
+		if r["canRequest"] != true && r["reason"] != "no_contract" {
+			t.Fatalf("request info = %v", r)
+		}
+		return r["canRequest"] == true
+	}
+	sign := func(s who, class any) string {
+		t.Helper()
+		var id string
+		if err := f.env.Pool.QueryRow(context.Background(), `insert into app.student_contracts
+			(student_id, template_version, title, body, body_sha256, signer_name, signature_svg, training_class_id)
+			values ($1, 'test', 'Гэрээ', '[]', 'x', 'Signer', '<svg/>', $2) returning id`, s.id, class).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+
+	adult := f.student(t, "Насанд", "Хүрсэн")
+	if can(adult) {
+		t.Fatal("a student without a contract can ask")
+	}
+	id := sign(adult, nil)
+	if !can(adult) {
+		t.Fatal("a student who signed the contract in the app can't ask")
+	}
+	f.env.Exec(t, `update app.student_contracts set voided_at = now() where id = $1`, id)
+	if can(adult) {
+		t.Fatal("a voided contract still opens requests")
+	}
+
+	// A training class's contract is the academy's, not the Eduline contract.
+	var class string
+	if err := f.env.Pool.QueryRow(context.Background(), `with c as (
+			insert into app.courses (title) values ('KT test course') returning id)
+		insert into app.course_classes (course_id, name) select id, 'KT test class' from c returning id`).Scan(&class); err != nil {
+		t.Fatal(err)
+	}
+	learner := f.student(t, "Сургалтын", "Сурагч")
+	sign(learner, class)
+	if can(learner) {
+		t.Fatal("a training contract opens requests")
+	}
+
+	// Under 18 when signing: the guardian's co-signature completes it.
+	minor := f.student(t, "Насанд", "Хүрээгүй")
+	f.env.Exec(t, `update app.students set birth_date = (now() - interval '16 years')::date where account_id = $1`, minor.id)
+	mid := sign(minor, nil)
+	if can(minor) {
+		t.Fatal("a minor's contract opens requests before the guardian signs")
+	}
+	f.env.Exec(t, `insert into app.guardian_contract_signatures (contract_id, guardian_id, relation, signer_name, signature_svg, body_sha256)
+		values ($1, $2, 'mother', 'Guardian', '<svg/>', 'x')`, mid, f.admin.id)
+	if !can(minor) {
+		t.Fatal("a minor's co-signed contract doesn't open requests")
+	}
+}
+
 /* ───────────── Requests ───────────── */
 
 func TestRequests(t *testing.T) {
