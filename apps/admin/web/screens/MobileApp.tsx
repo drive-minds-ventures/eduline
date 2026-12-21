@@ -370,8 +370,13 @@ function ChatInbox() {
     refetchInterval: 30_000,
     staleTime: 5_000,
   });
+  // A student in two programs has a chat per program: the tag says which program a chat is for.
+  const groups = useGroups();
+  const programName = (p?: string) => (p ? groups.data?.find((g) => g.id === p)?.name || p : '');
   const threads = convs.data?.pages.flatMap((page) => page.items) ?? [];
   const items = [...new Map(threads.map((thread) => [thread.id, thread])).values()];
+  // Only students with two chats on the list get the tag: everyone else has just the one.
+  const twoChats = new Set(items.filter((c, i) => items.findIndex((o) => o.studentId === c.studentId) !== i).map((c) => c.studentId));
   const cur = items.find((thread) => thread.id === selected?.id)
     ?? (filter === 'unread' ? selected : items[0]);
   const id = cur?.id;
@@ -400,7 +405,10 @@ function ChatInbox() {
             <li key={c.id}>
               <button className={`app-conv ${c.id === id ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} onClick={() => setSelected(c)}>
                 <Avatar name={c.studentName || '?'} size={34} />
-                <span className="app-conv-main"><b>{c.studentName || '—'}</b><small>{c.lastMessage || ''}</small></span>
+                <span className="app-conv-main">
+                  <b>{c.studentName || '—'}{c.program && twoChats.has(c.studentId) && <span className="xtag">{programName(c.program)}</span>}</b>
+                  <small>{c.lastMessage || ''}</small>
+                </span>
                 <span className="app-conv-side">
                   <small className="muted">{shortDate(c.lastMessageAt, lang)}</small>
                   {c.unread > 0 && <span className="app-unread" aria-label={a.x.newMsgs(c.unread)}>{c.unread}</span>}
@@ -418,7 +426,7 @@ function ChatInbox() {
               <Avatar name={cur.studentName || '?'} size={38} />
               <div className="app-chat-who">
                 <button className="app-chat-name" onClick={() => openStudent(cur.studentId)} title={a.x.studentCard}>{cur.studentName || '—'}</button>
-                <small className="muted">{cur.bitrixContactId ? a.inApp : a.x.notLinked}</small>
+                <small className="muted">{[twoChats.has(cur.studentId) && programName(cur.program), cur.bitrixContactId ? a.inApp : a.x.notLinked].filter(Boolean).join(' · ')}</small>
               </div>
               <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {a.x.studentCard}</button>
             </div>

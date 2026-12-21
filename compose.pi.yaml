@@ -38,6 +38,8 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       DEV_TOOLS_ENABLED: "false"
       BITRIX_WRITE_ENABLED: "false"
+      # The demo portal is on by default only on a developer's computer.
+      BITRIX_DEMO: ${BITRIX_DEMO:-0}
 
   db:
     restart: unless-stopped

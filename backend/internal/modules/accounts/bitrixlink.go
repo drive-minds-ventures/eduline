@@ -130,7 +130,7 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 		if tgt.group == "higher" && curApplyFrom != "" {
 			applyFrom = curApplyFrom
 		}
-		dealID, dErr := ensureDeal(ctx, m.crm, bx, res.ContactID, tgt.group, applyFrom, firstNonEmpty(name, deref(email)), tgt.dealID)
+		dealID, dErr := ensureDeal(ctx, m.crm, bx, res.ContactID, tgt.group, applyFrom, dealTitle(firstNonEmpty(name, deref(email)), deref(email)), tgt.dealID)
 		if dErr != nil {
 			return m.recordLinkError(ctx, conn, accountID, tgt.group, dErr)
 		}
@@ -331,9 +331,19 @@ func ensureContact(ctx context.Context, crm CRM, bx *bitrix.Client, in linkInput
 	return int64(id), "created", nil
 }
 
+// dealTitle names the deal a sign-up makes. A test account (@example.com, as crm's isTestStudent) gets the [ТЕСТ]
+// prefix the dashboard and staff know test students by.
+func dealTitle(label, email string) string {
+	title := "Апп бүртгэл: " + label
+	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(email)), "@example.com") {
+		return "[ТЕСТ] " + title
+	}
+	return title
+}
+
 // ensureDeal reuses the contact's open deal in the program's pipeline, or its WON one, or makes one. Our copy is read
 // first; Bitrix24 is asked before a deal is made. A new deal is read back into the copy.
-func ensureDeal(ctx context.Context, crm CRM, bx *bitrix.Client, contactID int64, group, applyFrom, label string, existingDealID *int64) (int64, error) {
+func ensureDeal(ctx context.Context, crm CRM, bx *bitrix.Client, contactID int64, group, applyFrom, title string, existingDealID *int64) (int64, error) {
 	category := bitrix.DealPipeline(group, applyFrom)
 	openDeal := func(c CRM) (int64, error) {
 		var open struct {
@@ -387,7 +397,7 @@ func ensureDeal(ctx context.Context, crm CRM, bx *bitrix.Client, contactID int64
 		} `json:"item"`
 	}
 	err = crm.Call(ctx, "crm.item.add", map[string]any{"entityTypeId": 2, "useOriginalUfNames": "Y", "fields": map[string]any{
-		"title":             "Апп бүртгэл: " + label,
+		"title":             title,
 		"categoryId":        category,
 		"contactId":         contactID,
 		"sourceDescription": "Eduline student app",

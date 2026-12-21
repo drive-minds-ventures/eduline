@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -23,7 +24,7 @@ import (
 
 // Chat is the part of the chat module the dashboard uses (set with SetChat).
 type Chat interface {
-	ConversationFor(ctx context.Context, studentID string) (string, error)
+	ConversationFor(ctx context.Context, studentID, program string) (string, error)
 	Messages(ctx context.Context, conv string, before int64, limit int) ([]chat.Message, error)
 	Send(ctx context.Context, conv, senderID, body, clientMessageID string) (chat.Message, error)
 	RecordUpload(w http.ResponseWriter, r *http.Request, conv, sender string, authorize func(context.Context) error) error
@@ -51,9 +52,45 @@ type appConversation struct {
 	Unread          int        `json:"unread"`
 }
 
-// conversationOf: the student's conversation as `reader` sees it (unread = student messages after their last
-// read), or nil when nobody has written yet. It never creates one.
-func (m *Module) conversationOf(ctx context.Context, s *appStudent, reader string) (*appConversation, error) {
+// recordProgram is the student's program a record is about, so the card shows that program's chat (a student in
+// academy and a study-abroad program has one conversation per program): the program whose deal the record is or
+// belongs to, else the one its pipeline or smart process serves. "" (the student's main program) when the student
+// isn't in that program.
+func (m *Module) recordProgram(ctx context.Context, studentID string, rc recordInfo) (string, error) {
+	group := ""
+	switch rc.ref.EntityTypeID {
+	case 2:
+		switch rc.ref.CategoryID {
+		case bitrix.PipelineCourse:
+			group = "academy"
+		case bitrix.PipelineLanguage:
+			group = "language"
+		case bitrix.PipelineDegreeMN, bitrix.PipelineDegreeKR:
+			group = "higher"
+		}
+	case bitrix.SPACourse, bitrix.SPACourseClasses:
+		group = "academy"
+	case bitrix.SPALanguage:
+		group = "language"
+	case bitrix.SPADegreeMN, bitrix.SPADegreeKR:
+		group = "higher"
+	}
+	var program string
+	err := m.d.DB.QueryRow(ctx, `
+		select sp.group_id from app.student_programs sp
+		where sp.student_id = $1 and sp.status = 'active'
+		  and (sp.bitrix_deal_id = nullif($2::bigint, 0) or sp.group_id = $3)
+		order by (sp.bitrix_deal_id = nullif($2::bigint, 0)) desc nulls last
+		limit 1`, studentID, rc.dealID, group).Scan(&program)
+	if db.IsNoRows(err) {
+		return "", nil
+	}
+	return program, err
+}
+
+// conversationOf: the student's conversation for program ("" = main) as `reader` sees it (unread = student
+// messages after their last read), or nil when nobody has written yet. It never creates one.
+func (m *Module) conversationOf(ctx context.Context, s *appStudent, program, reader string) (*appConversation, error) {
 	c := appConversation{StudentID: s.ID, StudentName: strings.TrimSpace(s.FirstName + " " + s.LastName), BitrixContactID: s.BitrixContactID}
 	err := m.d.DB.QueryRow(ctx, `
 		select c.id::text, c.consultant_id::text, c.last_message_at,
@@ -61,7 +98,8 @@ func (m *Module) conversationOf(ctx context.Context, s *appStudent, reader strin
 		       (select count(*) from app.messages x where x.conversation_id = c.id and x.sender_id = c.student_id
 		          and x.id > coalesce((select last_read_id from app.conversation_reads r
 		                               where r.conversation_id = c.id and r.account_id::text = $2), 0))
-		from app.conversations c where c.student_id = $1`, s.ID, reader).
+		from app.conversations c join app.students st on st.account_id = c.student_id
+		where c.student_id = $1 and c.program = coalesce(nullif($3, ''), st.group_id, '')`, s.ID, reader, program).
 		Scan(&c.ID, &c.ConsultantID, &c.LastMessageAt, &c.LastMessage, &c.Unread)
 	if db.IsNoRows(err) {
 		return nil, nil
@@ -80,11 +118,11 @@ func (m *Module) appMessages(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	contactID, _, _, err := m.recordContact(ctx, et, id)
+	rc, err := m.recordStudentRef(ctx, et, id)
 	if err != nil {
 		return err
 	}
-	s, err := m.studentByContact(ctx, contactID)
+	s, err := m.studentByContact(ctx, rc.contactID)
 	if err != nil {
 		return err
 	}
@@ -92,8 +130,13 @@ func (m *Module) appMessages(w http.ResponseWriter, r *http.Request) error {
 	if s == nil || m.chat == nil {
 		return httpx.OK(w, map[string]any{"items": items})
 	}
+	program, err := m.recordProgram(ctx, s.ID, rc)
+	if err != nil {
+		return err
+	}
 	var conv string
-	if err := m.d.DB.QueryRow(ctx, `select id::text from app.conversations where student_id = $1`, s.ID).Scan(&conv); db.IsNoRows(err) {
+	if err := m.d.DB.QueryRow(ctx, `select c.id::text from app.conversations c join app.students st on st.account_id = c.student_id
+		where c.student_id = $1 and c.program = coalesce(nullif($2, ''), st.group_id, '')`, s.ID, program).Scan(&conv); db.IsNoRows(err) {
 		return httpx.OK(w, map[string]any{"items": items})
 	} else if err != nil {
 		return err
@@ -165,7 +208,11 @@ func (m *Module) appSend(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NewError(http.StatusServiceUnavailable, "chat_unavailable", "The app chat isn’t available on this server.")
 	}
 	a := actualFrom(ctx)
-	conv, err := m.chat.ConversationFor(ctx, s.ID)
+	program, err := m.recordProgram(ctx, s.ID, rc)
+	if err != nil {
+		return err
+	}
+	conv, err := m.chat.ConversationFor(ctx, s.ID, program)
 	if err != nil {
 		return err
 	}

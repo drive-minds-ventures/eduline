@@ -26,6 +26,11 @@ permissions before showing the linked student or opening a live connection. The 
 `/admin/v1/chat/conversations`. Both use the same receive-only WebSocket and regular requests to send and reload
 stored messages, on the same origin as the dashboard.
 
+A student in academy and a study-abroad program has a separate chat per program (`app.conversations` is unique on
+student and program), each seen and answered only by whoever owns that program's deal. A card opens the chat of
+its own program: the program whose deal it is, else the one its pipeline or smart process serves. The student app
+picks the chat with `?program=` on every `/v1/chat` route; without it, the student's main program's.
+
 Both sides can send one PDF, JPEG, PNG, GIF, or WebP per message, with an optional caption.
 The maximum size is 10 MiB. Configure private S3-compatible storage in the Go API to enable
 uploads. The API checks conversation access before issuing a download URL valid for two minutes.

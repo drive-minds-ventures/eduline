@@ -89,9 +89,11 @@ func (m *Module) disconnect(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, map[string]bool{"ok": true})
 }
 
-// RegisterJobs: the student e-mails (emails.go), the robot rules (stage_rules.go) and the daily token keep-alive. The first run is scheduled when none is pending.
+// RegisterJobs: the student e-mails (emails.go), register and passport numbers for Bitrix24 (secret_writes.go), the robot
+// rules (stage_rules.go) and the daily token keep-alive. The first run is scheduled when none is pending.
 func (m *Module) RegisterJobs(q *jobs.Queue) {
 	q.Handle(KindCRMEmail, m.sendDealEmail)
+	q.Handle(KindCRMSecret, m.sendSecret)
 	q.Handle(KindContractTemplates, m.loadTemplates)
 	m.queueTemplates(q)
 	q.Handle(KindStageRules, func(ctx context.Context, _ json.RawMessage) error {

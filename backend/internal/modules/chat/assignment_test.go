@@ -144,23 +144,37 @@ func TestInboxFiltersBeforePagination(t *testing.T) {
 	}
 }
 
-func TestMultiDealChatFallbackAndVerifiedRoutingDeal(t *testing.T) {
+// A student in academy and a study-abroad program has one chat per program, each seen and answered only by the
+// consultant who owns that program's deal.
+func TestChatPerProgram(t *testing.T) {
+	deals := map[int64]map[string]any{
+		9200: {"id": 9200, "contactId": 9201, "assignedById": int64(92)}, // academy
+		9300: {"id": 9300, "contactId": 9201, "assignedById": int64(93)}, // language
+	}
 	bitrix := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		academyDeal := map[string]any{"id": 9200, "contactId": 9201, "assignedById": int64(92)}
 		var result any
 		switch strings.TrimSuffix(r.URL.Path, ".json") {
 		case "/rest/1/test/crm.item.get":
-			if id, ok := in["id"].(float64); ok && int64(id) == 9200 {
-				result = map[string]any{"item": academyDeal}
-			} else {
+			id, _ := in["id"].(float64)
+			d, ok := deals[int64(id)]
+			if !ok {
 				w.WriteHeader(http.StatusNotFound)
 				_ = json.NewEncoder(w).Encode(map[string]any{"error": "NOT_FOUND", "error_description": "not found"})
 				return
 			}
+			result = map[string]any{"item": d}
 		case "/rest/1/test/crm.item.list":
-			result = map[string]any{"items": []any{academyDeal}}
+			filter, _ := in["filter"].(map[string]any)
+			owner, _ := filter["assignedById"].(float64)
+			items := []any{}
+			for _, d := range deals {
+				if d["assignedById"].(int64) == int64(owner) {
+					items = append(items, d)
+				}
+			}
+			result = map[string]any{"items": items}
 		default:
 			t.Errorf("unexpected Bitrix call: %s", r.URL.Path)
 			w.WriteHeader(404)
@@ -173,106 +187,126 @@ func TestMultiDealChatFallbackAndVerifiedRoutingDeal(t *testing.T) {
 	ctx := t.Context()
 
 	student, _ := env.SeedStudent(t, "Dual", "Chat")
-	consultant, _ := env.SeedStaff(t, auth.RoleConsultant)
-	env.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 9201 or bitrix_deal_id = 9200`)
-	env.Exec(t, `update app.student_programs set bitrix_deal_id = null where bitrix_deal_id = 9200`)
-	env.Exec(t, `update app.staff_members set bitrix_user_id = null where bitrix_user_id = 92`)
-	env.Exec(t, `update app.staff_members set bitrix_user_id = 92 where account_id = $1`, consultant)
-	env.Exec(t, `update app.students set group_id = 'language', bitrix_contact_id = 9201, bitrix_deal_id = null where account_id = $1`, student)
-	env.Exec(t, `update app.student_programs set bitrix_deal_id = 9200 where student_id = $1 and group_id = 'academy'`, student)
+	academyStaff, _ := env.SeedStaff(t, auth.RoleConsultant)
+	languageStaff, _ := env.SeedStaff(t, auth.RoleConsultant)
+	env.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 9201 or bitrix_deal_id in (9200, 9300)`)
+	env.Exec(t, `update app.student_programs set bitrix_deal_id = null where bitrix_deal_id in (9200, 9300)`)
+	env.Exec(t, `update app.staff_members set bitrix_user_id = null where bitrix_user_id in (92, 93)`)
+	env.Exec(t, `update app.staff_members set bitrix_user_id = 92 where account_id = $1`, academyStaff)
+	env.Exec(t, `update app.staff_members set bitrix_user_id = 93 where account_id = $1`, languageStaff)
 	env.AddStudentProgram(t, student, "language")
+	env.Exec(t, `update app.students set group_id = 'language', bitrix_contact_id = 9201, bitrix_deal_id = 9300 where account_id = $1`, student)
+	env.Exec(t, `update app.student_programs set bitrix_deal_id = 9200 where student_id = $1 and group_id = 'academy'`, student)
+	env.Exec(t, `update app.student_programs set bitrix_deal_id = 9300 where student_id = $1 and group_id = 'language'`, student)
 
-	cTok, sTok := env.Token(t, consultant), env.Token(t, student)
-
-	// Alerts cursor before message.
-	var c0 struct{ Cursor string }
-	_ = json.Unmarshal(env.Do(t, http.MethodGet, "/admin/v1/chat/alerts", cTok, nil).Body.Bytes(), &c0)
-
-	// Opening conversation with an unverified dealId MUST NOT poison routing_deal_id with 999999.
-	opened := env.Do(t, http.MethodPost, "/admin/v1/chat/conversations", cTok, map[string]any{"studentId": student, "dealId": 999999})
-	if opened.Code != http.StatusOK {
-		t.Fatalf("open conv with secondary academy deal fallback: %d %s", opened.Code, opened.Body)
+	aTok, lTok, sTok := env.Token(t, academyStaff), env.Token(t, languageStaff), env.Token(t, student)
+	cursor := func(tok string) string {
+		var c struct{ Cursor string }
+		_ = json.Unmarshal(env.Do(t, http.MethodGet, "/admin/v1/chat/alerts", tok, nil).Body.Bytes(), &c)
+		return c.Cursor
 	}
-	var conv struct{ ID string }
-	_ = json.Unmarshal(opened.Body.Bytes(), &conv)
-	var routingDeal *int64
-	if err := env.Pool.QueryRow(ctx, `select routing_deal_id from app.conversations where id = $1`, conv.ID).Scan(&routingDeal); err != nil {
+	alerts := func(tok, after string) []struct {
+		BitrixDealID *int64 `json:"bitrixDealId"`
+		Body         string `json:"body"`
+	} {
+		var res struct {
+			Items []struct {
+				BitrixDealID *int64 `json:"bitrixDealId"`
+				Body         string `json:"body"`
+			}
+		}
+		r := env.Do(t, http.MethodGet, "/admin/v1/chat/alerts?after="+after, tok, nil)
+		if r.Code != http.StatusOK {
+			t.Fatalf("alerts: %d %s", r.Code, r.Body)
+		}
+		_ = json.Unmarshal(r.Body.Bytes(), &res)
+		return res.Items
+	}
+	a0, l0 := cursor(aTok), cursor(lTok)
+
+	// The student writes in each program's chat: two conversations.
+	if r := env.Do(t, http.MethodPost, "/v1/chat/messages?program=academy", sTok, map[string]string{"body": "About my class"}); r.Code != http.StatusCreated {
+		t.Fatalf("academy send: %d %s", r.Code, r.Body)
+	}
+	if r := env.Do(t, http.MethodPost, "/v1/chat/messages", sTok, map[string]string{"body": "About my visa"}); r.Code != http.StatusCreated {
+		t.Fatalf("main (language) send: %d %s", r.Code, r.Body)
+	}
+	convOf := func(program string) string {
+		var id string
+		if err := env.Pool.QueryRow(ctx, `select id from app.conversations where student_id = $1 and program = $2`, student, program).Scan(&id); err != nil {
+			t.Fatalf("%s conversation: %v", program, err)
+		}
+		return id
+	}
+	academyConv, languageConv := convOf("academy"), convOf("language")
+	if academyConv == languageConv {
+		t.Fatal("one conversation for two programs")
+	}
+	var got struct {
+		ID      string
+		Program string
+	}
+	_ = json.Unmarshal(env.Do(t, http.MethodGet, "/v1/chat?program=academy", sTok, nil).Body.Bytes(), &got)
+	if got.ID != academyConv || got.Program != "academy" {
+		t.Fatalf("GET /v1/chat?program=academy = %+v, want %s", got, academyConv)
+	}
+	if r := env.Do(t, http.MethodGet, "/v1/chat?program=higher", sTok, nil); r.Code != http.StatusNotFound {
+		t.Fatalf("chat of a program the student isn't in: %d, want 404", r.Code)
+	}
+	if r := env.Do(t, http.MethodGet, "/v1/chat?program=nope", sTok, nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("unknown program: %d, want 400", r.Code)
+	}
+
+	// Each consultant hears only about their program's chat, with that program's deal.
+	if a := alerts(aTok, a0); len(a) != 1 || a[0].Body != "About my class" || a[0].BitrixDealID == nil || *a[0].BitrixDealID != 9200 {
+		t.Fatalf("academy consultant alerts = %+v", a)
+	}
+	if a := alerts(lTok, l0); len(a) != 1 || a[0].Body != "About my visa" || a[0].BitrixDealID == nil || *a[0].BitrixDealID != 9300 {
+		t.Fatalf("language consultant alerts = %+v", a)
+	}
+
+	// ...and sees and reads only that one.
+	inbox := env.Do(t, http.MethodGet, "/admin/v1/chat/conversations?studentId="+student, aTok, nil)
+	if !strings.Contains(inbox.Body.String(), academyConv) || strings.Contains(inbox.Body.String(), languageConv) {
+		t.Fatalf("academy consultant inbox: %s", inbox.Body)
+	}
+	if r := env.Do(t, http.MethodGet, "/admin/v1/chat/conversations/"+languageConv+"/messages", aTok, nil); r.Code != http.StatusNotFound {
+		t.Fatalf("academy consultant read the language chat: %d", r.Code)
+	}
+	if r := env.Do(t, http.MethodGet, "/admin/v1/chat/conversations/"+academyConv+"/messages", lTok, nil); r.Code != http.StatusNotFound {
+		t.Fatalf("language consultant read the academy chat: %d", r.Code)
+	}
+	if r := env.Do(t, http.MethodGet, "/admin/v1/chat/conversations/"+academyConv+"/messages", aTok, nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), "About my class") {
+		t.Fatalf("academy consultant messages: %d %s", r.Code, r.Body)
+	}
+
+	// Opening by deal picks that deal's program; an unverified deal never becomes the routing deal.
+	opened := env.Do(t, http.MethodPost, "/admin/v1/chat/conversations", aTok, map[string]any{"studentId": student, "dealId": 9200})
+	if opened.Code != http.StatusOK || !strings.Contains(opened.Body.String(), academyConv) {
+		t.Fatalf("open by academy deal: %d %s", opened.Code, opened.Body)
+	}
+	if r := env.Do(t, http.MethodPost, "/admin/v1/chat/conversations", aTok, map[string]any{"studentId": student, "dealId": 999999}); r.Code != http.StatusNotFound {
+		t.Fatalf("academy consultant opened the main (language) chat with an unknown deal: %d %s", r.Code, r.Body)
+	}
+	var routing *int64
+	if err := env.Pool.QueryRow(ctx, `select routing_deal_id from app.conversations where id = $1`, languageConv).Scan(&routing); err != nil {
 		t.Fatal(err)
 	}
-	if routingDeal == nil || *routingDeal != 9200 {
-		t.Fatalf("routing_deal_id = %v, want verified 9200 (not unverified 999999)", routingDeal)
+	if routing != nil && *routing == 999999 {
+		t.Fatal("unverified deal became the routing deal")
 	}
 
-	// Poison routing_deal_id to a stale deal and confirm studentMessageRecipient falls back to active student_programs.
-	env.Exec(t, `update app.conversations set routing_deal_id = 888888 where id = $1`, conv.ID)
-	if r := env.Do(t, http.MethodGet, "/admin/v1/chat/conversations?studentId="+student, cTok, nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), conv.ID) {
-		t.Fatalf("inbox missing dual-enrolled student while primary deal is null: %d %s", r.Code, r.Body)
-	}
-	if r := env.Do(t, http.MethodGet, "/admin/v1/chat/conversations/"+conv.ID+"/messages", cTok, nil); r.Code != http.StatusOK {
-		t.Fatalf("read messages failed: %d %s", r.Code, r.Body)
-	}
-	if r := env.Do(t, http.MethodGet, "/admin/v1/chat/student?contactId=9201&dealId=999999", cTok, nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), student) {
-		t.Fatalf("contact lookup failed: %d %s", r.Code, r.Body)
-	}
-	var afterLookup *int64
-	if err := env.Pool.QueryRow(ctx, `select routing_deal_id from app.conversations where id = $1`, conv.ID).Scan(&afterLookup); err != nil {
-		t.Fatal(err)
-	}
-	if afterLookup != nil && *afterLookup == 999999 {
-		t.Fatalf("contact lookup poisoned routing_deal_id with unverified 999999")
-	}
-
-	// Student sends message -> consultant notified despite stale routing_deal_id, alert carries bitrixDealId=9200.
-	if r := env.Do(t, http.MethodPost, "/v1/chat/messages", sTok, map[string]string{"body": "Need academy help"}); r.Code != http.StatusCreated {
-		t.Fatalf("student send: %d %s", r.Code, r.Body)
-	}
-	var alertRes struct {
-		Items []struct {
-			BitrixDealID *int64 `json:"bitrixDealId"`
-			Body         string `json:"body"`
-		}
-	}
-	ar := env.Do(t, http.MethodGet, "/admin/v1/chat/alerts?after="+c0.Cursor, cTok, nil)
-	if ar.Code != http.StatusOK {
-		t.Fatalf("alerts: %d %s", ar.Code, ar.Body)
-	}
-	_ = json.Unmarshal(ar.Body.Bytes(), &alertRes)
-	if len(alertRes.Items) != 1 || alertRes.Items[0].BitrixDealID == nil || *alertRes.Items[0].BitrixDealID != 9200 {
-		t.Fatalf("alerts = %+v, want 1 alert with bitrixDealId=9200", alertRes.Items)
-	}
-
-	// Admin alerts must also prefer active student_programs (9200) over stale routing_deal_id (888888).
-	admin, _ := env.SeedStaff(t, auth.RoleAdmin)
-	adminTok := env.Token(t, admin)
-	var a0 struct{ Cursor string }
-	_ = json.Unmarshal(env.Do(t, http.MethodGet, "/admin/v1/chat/alerts", adminTok, nil).Body.Bytes(), &a0)
-	if r := env.Do(t, http.MethodPost, "/v1/chat/messages", sTok, map[string]string{"body": "Admin alert check"}); r.Code != http.StatusCreated {
-		t.Fatalf("student send for admin alert: %d %s", r.Code, r.Body)
-	}
-	var adminAlerts struct {
-		Items []struct {
-			BitrixDealID *int64 `json:"bitrixDealId"`
-			Body         string `json:"body"`
-		}
-	}
-	aar := env.Do(t, http.MethodGet, "/admin/v1/chat/alerts?after="+a0.Cursor, adminTok, nil)
-	if aar.Code != http.StatusOK {
-		t.Fatalf("admin alerts: %d %s", aar.Code, aar.Body)
-	}
-	_ = json.Unmarshal(aar.Body.Bytes(), &adminAlerts)
-	if len(adminAlerts.Items) != 1 || adminAlerts.Items[0].BitrixDealID == nil || *adminAlerts.Items[0].BitrixDealID != 9200 {
-		t.Fatalf("admin alerts = %+v, want 1 alert with bitrixDealId=9200 (not stale 888888)", adminAlerts.Items)
-	}
-
-	// Non-Bitrix mode: consultant assigned via c.consultant_id keeps inbox & message access even when student_programs has a deal.
+	// Non-Bitrix mode: the consultant on a conversation keeps it. An insert without a program gets the main one.
 	noBx := testutil.Open(t)
 	s2, _ := noBx.SeedStudent(t, "NoBx", "Dual")
 	k2, _ := noBx.SeedStaff(t, auth.RoleConsultant)
 	noBx.Exec(t, `update app.students set group_id = 'language', bitrix_deal_id = null where account_id = $1`, s2)
-	noBx.Exec(t, `update app.student_programs set bitrix_deal_id = 9205 where student_id = $1 and group_id = 'academy'`, s2)
-	var conv2 string
-	if err := noBx.Pool.QueryRow(ctx, `insert into app.conversations (student_id, consultant_id) values ($1, $2) returning id`, s2, k2).Scan(&conv2); err != nil {
+	var conv2, program2 string
+	if err := noBx.Pool.QueryRow(ctx, `insert into app.conversations (student_id, consultant_id) values ($1, $2) returning id, program`, s2, k2).Scan(&conv2, &program2); err != nil {
 		t.Fatal(err)
+	}
+	if program2 != "language" {
+		t.Fatalf("conversation inserted without a program got %q, want the student's main program", program2)
 	}
 	k2Tok := noBx.Token(t, k2)
 	if r := noBx.Do(t, http.MethodGet, "/admin/v1/chat/conversations?studentId="+s2, k2Tok, nil); r.Code != http.StatusOK || !strings.Contains(r.Body.String(), conv2) {
