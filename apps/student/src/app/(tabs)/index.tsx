@@ -46,7 +46,7 @@ export default function HomeScreen() {
       <UpdateBanner />
       <HomeHero user={user} trainingMe={training.data} trainingPending={trainingPending} tracks={after.tracks} />
       {!isAcademy && <YourTurnCard tracks={after.tracks} />}
-      {!isAcademy && <KeyDatesCard user={user} />}
+      <KeyDatesCard user={user} />
       {!isAcademy && <MeetingCard user={user} />}
       {isAcademy && training.error && !training.data ? (
         <Card style={{ gap: 10 }}>

@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/devseed"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
@@ -192,14 +194,14 @@ func TestStageAccountsFollowTheDemoPortal(t *testing.T) {
 		"fields": map[string]any{"stageId": "DT1046_25:SUCCESS"}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := as(mn6, "/v1/applications"); !strings.Contains(got, "Энэ сургуульд суралцана") {
+	if got := as(mn6, "/v1/applications"); !strings.Contains(got, "Визийн бичиг баримт бүрдүүлэх") { // chosen: the robot opens the visa step
 		t.Errorf("after the move: %s", got)
 	}
 
 	// Their parent sees the same applications.
 	env.Exec(t, `insert into app.guardian_links (guardian_id, student_id, relation, full_name, phone, status)
 		select g.id, s.id, 'mother', 'test Ээж', '+976 99000006', 'active' from app.accounts g, app.accounts s
-		where g.email = 'test.guardian@example.com' and s.email = $1`, mn6)
+		where g.email = 'test.guardian@example.com' and s.email = $1 on conflict do nothing`, mn6) // the test database is kept
 	var child string
 	if err := env.Deps.DB.QueryRow(ctx, `select id from app.accounts where email = $1`, mn6).Scan(&child); err != nil {
 		t.Fatal(err)
@@ -229,5 +231,105 @@ func TestStageAccountsFollowTheDemoPortal(t *testing.T) {
 		where a.email = any($1) and (s.bitrix_contact_id is not null or s.bitrix_deal_id is not null)`,
 		slices.Collect(maps.Keys(links))).Scan(&linked); err != nil || linked != 0 {
 		t.Errorf("%d step accounts still linked off the demo portal (%v)", linked, err)
+	}
+}
+
+// Staff move a student through every stage after the contract and the app says each one: the step, the push, and the
+// next pipeline once Bitrix24's robot hands the student on. `eduline-verify walk` does the same over HTTP.
+func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
+	env := testutil.Open(t, testutil.WithBitrixDemo())
+	ctx := t.Context()
+	if err := devseed.Demo(ctx, env.Deps); err != nil {
+		t.Fatal(err)
+	}
+	for slug, et := range map[string]int{"language": 1042, "university-mn": 1046, "university-kr": 1050, "academy": 1038} {
+		t.Run(slug, func(t *testing.T) {
+			var account string
+			var contact int64
+			if err := env.Deps.DB.QueryRow(ctx, `select a.id::text, s.bitrix_contact_id from app.students s join app.accounts a on a.id = s.account_id
+				where a.email = $1`, "test."+slug+".2@example.com").Scan(&account, &contact); err != nil {
+				t.Fatal(err)
+			}
+			tok := env.Token(t, account)
+			shown := func() (steps []string) {
+				var got struct {
+					Tracks []struct {
+						Applications []struct{ Step string } `json:"applications"`
+					} `json:"tracks"`
+				}
+				rec := env.Do(t, "GET", "/v1/applications", tok, nil)
+				if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+					t.Fatalf("applications: %d %s", rec.Code, rec.Body.String())
+				}
+				for _, tr := range got.Tracks {
+					for _, a := range tr.Applications {
+						steps = append(steps, a.Step)
+					}
+				}
+				return steps
+			}
+			bx := func(method string, params map[string]any) int64 {
+				var got struct {
+					Item struct {
+						ID int64 `json:"id"`
+					} `json:"item"`
+				}
+				if err := env.Deps.Bitrix.Call(ctx, method, params, &got); err != nil {
+					t.Fatal(err)
+				}
+				return got.Item.ID
+			}
+			var item int64
+			for mi, ms := range crm.SPAProcessOf(et).Milestones {
+				cat := ms.Categories[0] // Korea's second one (Mongolia's papers) runs beside it
+				stage := func(id string) string { return fmt.Sprintf("DT%d_%d:%s", et, cat, id) }
+				if mi == 0 {
+					item = bx("crm.item.add", map[string]any{"entityTypeId": et, "fields": map[string]any{"categoryId": cat,
+						"stageId": stage("OLD"), "contactId": contact, "title": "test"}})
+				} else {
+					// The robot on the last pipeline's success made or moved a record here.
+					var got struct{ Items []struct{ ID int64 } }
+					if err := env.Deps.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": et,
+						"filter": map[string]any{"contactId": contact, "categoryId": cat}, "select": []string{"id"}}, &got); err != nil || len(got.Items) != 1 {
+						t.Fatalf("pipeline %d: %d records (%v)", cat, len(got.Items), err)
+					}
+					item = got.Items[0].ID
+				}
+				ids := []string{}
+				for _, s := range ms.Steps {
+					ids = append(ids, s.ID)
+				}
+				for _, s := range ms.Ends { // success last: it hands the student on
+					if s.ID != "SUCCESS" {
+						ids = append(ids, s.ID)
+					}
+				}
+				ids = slices.DeleteFunc(append(ids, "SUCCESS"), func(id string) bool { return strings.Contains(id, ":") })
+				for i, id := range ids {
+					place, ok := crm.SPAStepOf(stage(id))
+					if !ok {
+						t.Fatalf("%s has no step", stage(id))
+					}
+					bx("crm.item.update", map[string]any{"entityTypeId": et, "id": item, "fields": map[string]any{"stageId": stage(id)}})
+					if err := env.App.Journey.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: item, EntityTypeID: et}); err != nil {
+						t.Fatal(err)
+					}
+					if id == "SUCCESS" && mi < len(crm.SPAProcessOf(et).Milestones)-1 {
+						continue // the next pipeline's record leads now
+					}
+					if got := shown(); len(got) != 1 || got[0] != place.Label {
+						t.Errorf("%s: the app says %v, want %q", stage(id), got, place.Label)
+					}
+					if place.Outcome == crm.OutcomeNotChosen || i == 0 {
+						continue // no push: their own choice, or a record that was only just made
+					}
+					var body string
+					if err := env.Deps.DB.QueryRow(ctx, `select body from app.notifications where account_id = $1 order by id desc limit 1`,
+						account).Scan(&body); err != nil || body != place.Label {
+						t.Errorf("%s: push %q (%v), want %q", stage(id), body, err, place.Label)
+					}
+				}
+			}
+		})
 	}
 }

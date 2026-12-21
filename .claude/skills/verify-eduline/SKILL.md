@@ -83,6 +83,8 @@ $V upload app:passport ./passport.pdf --as test.university-mn.3@example.com --sa
 $V token test.higher@example.com                                              # raw access token for curl
 ```
 
+`move ET ID STAGE [JSON]` makes one stage move as staff and sends the event Bitrix24 would; `walk <programme>|all` drives a
+student from the contract through every stage (`features/staff/after-contract.md`).
 `upload` runs the app's three upload steps (start, PUT to storage, complete) and prints the line as
 `GET /v1/documents` then shows it. **Database:** `$V psql -c "select ..."` (this run's database only).
 **Logs:** `$V logs api|web|admin [lines]`. The routes are in `backend/api/openapi.yaml`.
@@ -116,6 +118,6 @@ the dropped database). The machine has 8 GB RAM, so don't leave a run up.
 
 ## Helpers
 
-`bin/eduline-verify` is the only helper. `eduline-verify help` lists its commands. Ports can be moved with
+`bin/eduline-verify` is the only helper to call (`bin/journey.py` is its `move` and `walk`). `eduline-verify help` lists its commands. Ports can be moved with
 `EDULINE_VERIFY_API_PORT`, `EDULINE_VERIFY_WEB_PORT` and `EDULINE_VERIFY_ADMIN_PORT`, and the run folder with
 `EDULINE_VERIFY_DIR`.

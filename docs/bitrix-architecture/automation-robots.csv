@@ -305,7 +305,7 @@
 383,1046,SPA 1046 Үндсэн анги (mn),DT1046_25:CLIENT,1.4. ЯРИЛЦЛАГАД ОРОХ,1. СУРГУУЛЬ,CrmChangeStatusActivity,M Change stage - 4 дэх сургууль сонгох - Үгүй,1,UF_CRM_11_1785641852 UF_CRM_11_1788612375,,,,,DT1046_25:UC_EP0QW9,,,,
 383,1046,SPA 1046 Үндсэн анги (mn),DT1046_25:CLIENT,1.4. ЯРИЛЦЛАГАД ОРОХ,1. СУРГУУЛЬ,CrmChangeStatusActivity,M Change stage - 5 дахь сургууль сонгох - Үгүй ,1,UF_CRM_11_1785641877 UF_CRM_11_1788612375,,,,,DT1046_25:UC_EP0QW9,,,,
 383,1046,SPA 1046 Үндсэн анги (mn),DT1046_25:CLIENT,1.4. ЯРИЛЦЛАГАД ОРОХ,1. СУРГУУЛЬ,CrmSendEmailActivity,Send email,1,,,,,,,,,,
-385,1046,SPA 1046 Үндсэн анги (mn),DT1046_25:SUCCESS,СОНГОСОН СУРГУУЛЬ,1. СУРГУУЛЬ,CrmCopyDynamicActivity,Copy SPA,1,,,UF_CRM_11_1792010235851_PRINTABLE,,31,DT1046_31:PREPARATION,,,,
+385,1046,SPA 1046 Үндсэн анги (mn),DT1046_25:SUCCESS,СОНГОСОН СУРГУУЛЬ,1. СУРГУУЛЬ,CrmCopyDynamicActivity,Copy SPA,1,,,UF_CRM_11_1792010235851_PRINTABLE,,31,DT1046_31:NEW,,,,
 387,1046,SPA 1046 Үндсэн анги (mn),DT1046_25:FAIL,АМЖИЛТГҮЙ,1. СУРГУУЛЬ,SetFieldActivity,Сургуулийн нэр (имэйлд) тооцох,1,,UF_CRM_11_SCHOOL_NAME,UF_CRM_11_1785406270 UF_CRM_11_1785641792 UF_CRM_11_1785641824 UF_CRM_11_1785641852 UF_CRM_11_1785641877 UF_CRM_11_1795444574,,,,,,,
 387,1046,SPA 1046 Үндсэн анги (mn),DT1046_25:FAIL,АМЖИЛТГҮЙ,1. СУРГУУЛЬ,CrmSendEmailActivity,Send email - Тэнцээгүй,1,,,,,,,,,,
 407,2,Deal,C9:NEW,1.1. ШИНЭ БҮРТГЭЛ,ҮНДСЭН АНГИ (kr),CrmChangeResponsibleActivity,Change responsible person,1,ASSIGNED_BY_ID,,,,,,,,,['user_47']

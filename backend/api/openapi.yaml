@@ -121,7 +121,7 @@ components:
         movedAt: { type: [string, 'null'] }
     KeyDate:
       type: object
-      required: [kind, label, date, time, days, deadline]
+      required: [kind, label, date, time, days, deadline, school]
       properties:
         kind: { type: string, enum: [interview, payment, documents, travel, class, expiry] }
         label: { type: string, description: 'The Bitrix24 field name, in Mongolian' }
@@ -129,6 +129,7 @@ components:
         time: { type: [string, 'null'], example: '10:30', description: HH:MM when the field has a time of day }
         days: { type: integer, description: 'Days from today in Mongolia; negative = late' }
         deadline: { type: boolean, description: 'Something to do by this date (pay, send), not an appointment' }
+        school: { type: [string, 'null'], description: 'The university the date belongs to; null when the record names none' }
     StaffHours:
       type: object
       required: [timeZone, days, meetingLocation]

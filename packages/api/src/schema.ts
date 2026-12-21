@@ -16564,6 +16564,8 @@ export interface components {
             days: number;
             /** @description Something to do by this date (pay, send), not an appointment */
             deadline: boolean;
+            /** @description The university the date belongs to; null when the record names none */
+            school: string | null;
         };
         StaffHours: {
             /** @example Asia/Ulaanbaatar */
