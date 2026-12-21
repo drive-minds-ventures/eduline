@@ -246,10 +246,9 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 	if s.dealID == nil || s.contactID == nil {
 		return nil, nil, nil
 	}
+	// Our copy of the CRM is the record signing goes by: a move made on the dashboard is there before Bitrix24 has
+	// it, and Bitrix24's own changes arrive within seconds. Where the copy is off or stale it asks Bitrix24 itself.
 	crm := m.crm
-	if fresh {
-		crm = m.d.Bitrix // signing checks the deal as it is in Bitrix24 now, not as our copy last saw it
-	}
 	deal, err := bitrix.ReadDeal(ctx, crm, *s.dealID)
 	if err != nil {
 		return nil, nil, err

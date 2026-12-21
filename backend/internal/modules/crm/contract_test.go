@@ -142,6 +142,16 @@ func TestContractMadeHere(t *testing.T) {
 			t.Fatalf("fee added flag: %v", got.Item["UF_CRM_1795349329275"])
 		}
 	})
+	t.Run("Academy", func(t *testing.T) {
+		// Robot 555: the class type's fee for a month, template 63. The demo portal's list 69 has its own ids.
+		e.Exec(t, `insert into app.contract_prices (category_id, fee_type, product_id, price, updated_by) values (3, 6901, 29, 330000, 'academy-test')`)
+		t.Cleanup(func() { e.Exec(t, `delete from app.contract_prices where updated_by = 'academy-test'`) })
+		deal := e.contractDeal(t, admin, 3, "C3:UC_OQQN2T", map[string]any{"UF_CRM_1791775656": "6901"})
+		c := e.checkContract(t, admin, deal, "C3:UC_OQQN2T")
+		if got := fmt.Sprint(c.Values["OPPORTUNITY"]); got != "330000" {
+			t.Fatalf("fee: %s, want 330000", got)
+		}
+	})
 }
 
 // Settings → Prices: dashboard admins read and change the fee table; everyone else is refused; each change is logged.

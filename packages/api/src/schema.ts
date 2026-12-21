@@ -8126,12 +8126,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The D2 registration fee table of one pipeline, with the schools and programs for a new row (dashboard admin) */
+        /** The contract fee table of one pipeline, with the schools and programs for a new row (dashboard admin) */
         get: {
             parameters: {
                 query?: {
-                    /** @description 7 (Mongolia) or 9 (Korea, the default) */
-                    categoryId?: 7 | 9;
+                    /** @description 3 (academy), 5 (language course), 7 (Mongolia) or 9 (Korea; the default) */
+                    categoryId?: 3 | 5 | 7 | 9;
                 };
                 header?: never;
                 path?: never;

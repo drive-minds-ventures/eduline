@@ -12,9 +12,22 @@ import (
 // fee on the deal as product rows, write the contract's school names and generate the contract. With CRM_CONTRACTS on,
 // the dashboard does that itself before the move reaches Bitrix24 (plan: https://claude.ai/artifact/WXCyfwaH95MWdgiaDMezJQ).
 // The fee comes from app.contract_prices (migration 00042), which portal admins keep.
+//
+// The academy (C3, СУРГАЛТ) is the same step at ТӨЛБӨР НЭХЭМЖЛЭХ: robot 555 puts the chosen class's monthly fee on
+// the deal, generates the contract (template 63) and e-mails it. Its smart invoice stays the robot's.
 
 // contractStages: the deal stage at which the contract is made (4.1 ГЭРЭЭ).
-var contractStages = map[int]string{5: "C5:PREPARATION", 7: "C7:PREPAYMENT_INVOICE", 9: "C9:EXECUTING"}
+var contractStages = map[int]string{3: "C3:UC_OQQN2T", 5: "C5:PREPARATION", 7: "C7:PREPAYMENT_INVOICE", 9: "C9:EXECUTING"}
+
+// contractStageID: stageID is a deal pipeline's contract stage.
+func contractStageID(stageID string) bool {
+	for _, s := range contractStages {
+		if s == stageID {
+			return true
+		}
+	}
+	return false
+}
 
 // Deal fields the contract step reads and writes.
 const (
@@ -25,6 +38,7 @@ const (
 	fContractText = "UF_CRM_1795359989"    // Гэрээний сургуулиуд
 	fFeeTypeD4    = "UF_CRM_1787840057199" // Бүртгэлийн хураамжийн төрөл (C5, ХЭЛНИЙ БЭЛТГЭЛ)
 	fFeeAddedD4   = "UF_CRM_1795349329275" // Хураамж нэмэгдсэн (C5): robot 263 at 4.2 sends the deal back without it
+	fClassType    = "UF_CRM_1791775656"    // Элсэж буй ангийн төрөл (C3, СУРГАЛТ): an element of list 69
 )
 
 // The KR fee type robot 413 sets from the amount and the discount.
@@ -111,16 +125,17 @@ func (m *Module) planContractFee(ctx context.Context, p *Portal, deal item) (con
 		return contractFee{}, err
 	}
 	fee := feeFor(cat, deal, rules)
-	if cat != 5 { // the language course's contract names no school
+	if cat == 7 || cat == 9 { // the language course's and the academy's contracts name no school
 		fee.Fields[fContractText] = m.contractSchools(ctx, p, deal)
 	}
 	return fee, nil
 }
 
 // feeTypeField is the deal field whose option picks a fee-type price row.
-var feeTypeField = map[int]string{5: fFeeTypeD4, 7: fFeeTypeMN}
+var feeTypeField = map[int]string{3: fClassType, 5: fFeeTypeD4, 7: fFeeTypeMN}
 
 // feeFor is robots 261, 349 and 413's fee, from the price table.
+//   - C3: one row for the deal's class type (robot 555: the class's fee for a month).
 //   - C5, C7: one row for the deal's fee type. C5's paid row takes the deal's discount %, and the deal gets robot
 //     261's "fee added" flag.
 //   - C9: one row per chosen school (slot order) that has a price for the deal's program. The first paid school costs
@@ -129,7 +144,7 @@ var feeTypeField = map[int]string{5: fFeeTypeD4, 7: fFeeTypeMN}
 func feeFor(cat int, deal item, rules []priceRule) contractFee {
 	fee := contractFee{Fields: map[string]any{}}
 	switch cat {
-	case 5, 7:
+	case 3, 5, 7:
 		fee.Currency = "MNT"
 		t := jsString(first(deal[feeTypeField[cat]]))
 		for _, r := range rules {
@@ -232,8 +247,14 @@ func (f contractFee) productRows() []map[string]any {
 	rows := make([]map[string]any, len(f.Rows))
 	for i, r := range f.Rows {
 		pays := r.amount()
-		rows[i] = map[string]any{"productId": r.ProductID, "price": pays, "priceExclusive": pays, "priceNetto": r.Price,
+		rows[i] = map[string]any{"price": pays, "priceExclusive": pays, "priceNetto": r.Price,
 			"quantity": 1, "discountTypeId": 2, "discountRate": r.Discount, "discountSum": math.Round((r.Price-pays)*100) / 100}
+		if r.ProductID > 0 {
+			rows[i]["productId"] = r.ProductID
+		} else {
+			// Robot 555's last class has no product: Bitrix24 takes a row by name instead.
+			rows[i]["productName"] = "Сургалтын төлбөр"
+		}
 	}
 	return rows
 }
