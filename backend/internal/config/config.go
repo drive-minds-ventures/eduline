@@ -54,6 +54,11 @@ type Config struct {
 	// e-mail the student, our app sends that e-mail instead (crm/emails.go), through MAIL_DRIVER. "" = off; test =
 	// students with an @example.com contact e-mail (logged, not sent); all = everyone. Needs each robot step's "…EMAIL_BY_APP" condition in Bitrix24 first.
 	CRMEmails string
+	// CRMInvoices: when a dashboard move reaches a stage where Bitrix24's robots make a smart invoice (C3 ТӨЛБӨР
+	// НЭХЭМЖЛЭХ 555, C5 4.2 263, C7 4.2 351, 1042 ЗУУЧЛАЛЫН ХӨЛС 479), our app makes it and sets the robot's own "invoice
+	// made" flag, so the robot skips it (crm/invoices.go). "" = off; test = students with an @example.com contact
+	// e-mail; all = everyone. Needs nothing changed in Bitrix24: the robots already check their flags.
+	CRMInvoices string
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -120,6 +125,7 @@ func Load() (Config, error) {
 		CRMWonItems:         os.Getenv("CRM_WON_ITEMS"),
 		CRMContracts:        os.Getenv("CRM_CONTRACTS"),
 		CRMEmails:           os.Getenv("CRM_EMAILS"),
+		CRMInvoices:         os.Getenv("CRM_INVOICES"),
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
@@ -182,6 +188,9 @@ func Load() (Config, error) {
 	}
 	if !slices.Contains([]string{"", "test", "all"}, c.CRMEmails) {
 		return c, fmt.Errorf("CRM_EMAILS must be empty, test or all")
+	}
+	if !slices.Contains([]string{"", "test", "all"}, c.CRMInvoices) {
+		return c, fmt.Errorf("CRM_INVOICES must be empty, test or all")
 	}
 	if c.CRMSaveFirst != "" && !c.CRMMirror {
 		return c, fmt.Errorf("CRM_SAVE_FIRST needs CRM_MIRROR=1: changes are saved in our copy")

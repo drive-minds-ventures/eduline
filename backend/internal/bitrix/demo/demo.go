@@ -515,12 +515,13 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		}
 		return ok(map[string]any{"item": it}), nil
 	case "crm.item.productrow.set":
-		// Deals only: the rows replace the deal's, and the amount follows them as on the portal. A row's price is the
-		// price after its discount; a percentage discount of 100% needs discountSum, as on the portal.
-		if jsStr(q["ownerType"]) != "D" {
-			return nil, fmt.Errorf("ownerType must be D")
+		// Deals and smart invoices: the rows replace the record's, and the amount follows them as on the portal. A
+		// row's price is the price after its discount; a percentage discount of 100% needs discountSum, as on the portal.
+		owner := rowOwner(jsStr(q["ownerType"]))
+		if owner == 0 {
+			return nil, fmt.Errorf("ownerType must be D or SI")
 		}
-		it := p.table(2)[toInt(q["ownerId"])]
+		it := p.table(owner)[toInt(q["ownerId"])]
 		if it == nil {
 			return nil, fmt.Errorf("Not found")
 		}
@@ -537,7 +538,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		return ok(map[string]any{"productRows": rows}), nil
 	case "crm.item.productrow.list":
 		f := asMap(q["filter"])
-		it := p.table(2)[toInt(f["=ownerId"])]
+		it := p.table(max(rowOwner(jsStr(f["=ownerType"])), 2))[toInt(f["=ownerId"])]
 		if it == nil {
 			return ok(map[string]any{"productRows": []any{}}), nil
 		}
@@ -1099,4 +1100,15 @@ func (p *Portal) fileValue(et int, it record, code string, v any) any {
 		return []any{one(v)}
 	}
 	return one(v)
+}
+
+// rowOwner: the entity type a product row owner type names (D = deal, SI = smart invoice), 0 if neither.
+func rowOwner(t string) int {
+	switch t {
+	case "D":
+		return 2
+	case "SI":
+		return 31
+	}
+	return 0
 }

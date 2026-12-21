@@ -211,9 +211,11 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	contractMove := m.d.Config.CRMContracts != "" && et == 2 && contractStageID(stageID)
 	// And a move whose student e-mails we send (CRM_EMAILS): they go out once Bitrix24 has the move.
 	emailMove := m.d.Config.CRMEmails != "" && emailStage(et, stageID)
+	// And a move where a robot makes a smart invoice, when we make it (CRM_INVOICES).
+	invoiceMove := m.d.Config.CRMInvoices != "" && invoiceStageOf(et, stageID)
 	// Our database first: a plain change where CRM_SAVE_FIRST says so, and a move whose contract or e-mails we make
 	// whenever the copy holds the record. Bitrix24 hears of it afterwards (crmsync/send.go); it never blocks the move.
-	ours := contractMove || emailMove || wonMove
+	ours := contractMove || emailMove || wonMove || invoiceMove
 	first := o.saveFirst && mayWait(et, input) &&
 		((ours && m.copy.Holds(ctx, et)) || (!ours && m.copy.SavesFirst(ctx, et, id, stageID != "")))
 	it, ref, err := m.itemToChange(ctx, et, id, first)
@@ -327,6 +329,12 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	if sendsEmails {
 		fields[emailByApp[et]] = stageID
 	}
+	// The smart invoice: ours, made in Bitrix24 before the move, which carries the robot's own "invoice made" flag.
+	makesInv := invoiceMove && m.makesInvoice(ctx, et, it, merged(it, fields), stageID)
+	if makesInv {
+		flag, value := invoiceFlag(et, stageID)
+		fields[flag] = value
+	}
 	if first {
 		data := LogData{Title: str(it["title"]), Changes: changes, Via: via}
 		if feeChange {
@@ -353,6 +361,10 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			for k, v := range slots {
 				change.Fields[k] = v
 			}
+		}
+		if makesInv {
+			// After the fee's rows, so the invoice copies them.
+			list = append(list, invoiceChange(et, id, merged(it, fields), change))
 		}
 		list = append(list, change)
 		if feeChange {
@@ -399,6 +411,12 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			fields[k] = v
 		}
 	}
+	if makesInv {
+		if err := m.makeInvoice(ctx, token, et, id, merged(it, fields)); err != nil {
+			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "invoice: " + err.Error()})
+			return nil, bitrixErr(err)
+		}
+	}
 	var out struct {
 		Item item `json:"item"`
 	}
@@ -413,6 +431,14 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		if wonMove {
 			// The items are made: their flags must reach the deal even though the move didn't.
 			m.sendWonFlags(ctx, token, et, id, fields)
+		}
+		if makesInv {
+			// So does the invoice's, or the robot makes a second one when the record moves after all.
+			flag, _ := invoiceFlag(et, stageID)
+			if err := m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id,
+				"fields": map[string]any{flag: fields[flag]}, "useOriginalUfNames": "Y"}, nil); err != nil {
+				logWarn(ctx, "crm: invoice flag not saved", err)
+			}
 		}
 		m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error(), Reason: strings.TrimSpace(o.reason)})
 		return nil, bitrixErr(err)
