@@ -138,7 +138,7 @@ func screen(req, label string, lines []scanLine, now time.Time) screening {
 		out.reason = "application"
 	case contains(key, "хил нэвтэрсэн", "хил-нэвтэрсэн"):
 		out.reason = "travel"
-	case contains(key, "шагнал", "тодорхойлох зах", "тодорхойлох-зах", "суралцаж байгаа", "ажлын туршлага"):
+	case contains(key, "тодорхойлох зах", "тодорхойлох-зах", "суралцаж байгаа", "ажлын туршлага"):
 		out.reason = "academic"
 	case contains(key, "жүжиглэх", "ур чадвар", "ур-чадвар"):
 		out.reason = "visual"
