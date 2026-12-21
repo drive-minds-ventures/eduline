@@ -11,7 +11,7 @@ up:            ## Postgres from the root compose.yaml (for `make run` on the hos
 down:
 	docker compose -f ../compose.yaml down
 test-docker:   ## vet + migrate + test against a throwaway Postgres
-	docker compose -f ../compose.yaml -p eduline-test --profile test run --rm backend-test
+	docker compose -f ../compose.test.yaml run --rm backend-test
 run:           ## API with the inline job worker
 	go run ./cmd/eduline serve
 migrate:
