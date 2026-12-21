@@ -212,8 +212,8 @@ first, so emptying the switch gives it its job back.
   record saves first) and sent to Bitrix24 as the file itself (`ResolveAppFiles`; a multiple field keeps its other
   files); Bitrix24's answer gives each its id there (`NoteFilesSent`), so the card and the e-mails read our files from
   here. The card shows file fields as `CrmFile` lists and opens them through the API: Bitrix24's file links hold a
-  token and never reach the browser. Left with the robots: course (1038) e-mails (they wait on the training
-  module's fees). Each robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
+  token and never reach the browser. The course (1038) invoice e-mails are robot rules (`CRM_RULES`, below). Each
+  robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
 - Smart invoices (`CRM_INVOICES`: empty, `test`, `all`; `crm/invoices.go`). A dashboard move to a stage where a robot
   makes the accounting invoice (smart process 31, category 11, stage `DT31_11:N`) makes it here first: robot 555
   (`C3:UC_OQQN2T`, only when the contract and e-mail are ours too: 555's flag also skips its rows, document and
@@ -231,9 +231,20 @@ first, so emptying the switch gives it its job back.
   (`deal-727-0/1`) is ours. The student's answer is saved here first, then Bitrix24 gets the status field (2757
   confirmed, 2759 declined) and its time; a decline also moves the deal to `C9:UC_2V8BP4`. Trigger 149 still moves a
   confirmed deal to 4.2. Robot 413's eduline-forms webhook step needs "`UF_CRM_EMAIL_BY_APP` is not `C9:EXECUTING`".
+- Robot rules (`CRM_RULES`: empty, `test`, `all`; `crm/stage_rules.go`, rules in `crm/data/robots/*.json`): the
+  robot engine, Bitrix24 automation run by our app. A rule belongs to a stage and runs once per entry into it, on
+  entry or at a time from a date field (Ulaanbaatar time), when its conditions hold then: it sets fields, moves the
+  record (our copy first, then `app.crm_unsent`) or sends an e-mail. A job every 5 minutes compares each record's
+  stage in our copy with `app.crm_rule_entries` to find entries, and `app.crm_rule_runs` holds each rule's run (in
+  the same transaction as its change). Records already at their stage when the mode was switched on stay with
+  Bitrix24's robots. For a record we run, the stage goes into `UF_CRM_7_RULES_BY_APP` at once; Bitrix24's robots on
+  those stages need "`UF_CRM_7_RULES_BY_APP` is not this stage" (handoff: `bitrix-sync/course-rules-handoff.md`).
+  First rules: the Сургалт course, levels 1–6 (`course.json`: wait for the start date, reset the paid flag and set
+  the level, the invoice e-mail at start + 21 days 11:00, unpaid at + 28 → the inactive stage, paid at + 30 → the
+  next half or the exam with the start date + 30).
 - Files Bitrix24 has (added on the portal): the first time one is opened on the card or attached to an e-mail it is
   read from Bitrix24 and kept here (`app.crm_files` with its Bitrix24 id), so later opens don't ask Bitrix24.
-- `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS` and `CRM_INVOICES` means a student whose contact has an e-mail ending in
+- `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS`, `CRM_INVOICES` and `CRM_RULES` means a student whose contact has an e-mail ending in
   `@example.com` (`isTestStudent`, read live from Bitrix24). Mail to `@example.com`/`.org`/`.net` never goes to Resend
   (it would bounce): `mail.Undeliverable` sends it to the log. `CRM_SAVE_FIRST=test` still means `[ТЕСТ]` titles.
 

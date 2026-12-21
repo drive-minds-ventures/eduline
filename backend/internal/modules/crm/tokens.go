@@ -89,11 +89,20 @@ func (m *Module) disconnect(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, map[string]bool{"ok": true})
 }
 
-// RegisterJobs: the student e-mails (emails.go) and the daily token keep-alive. The first run is scheduled when none is pending.
+// RegisterJobs: the student e-mails (emails.go), the robot rules (stage_rules.go) and the daily token keep-alive. The first run is scheduled when none is pending.
 func (m *Module) RegisterJobs(q *jobs.Queue) {
 	q.Handle(KindCRMEmail, m.sendDealEmail)
 	q.Handle(KindContractTemplates, m.loadTemplates)
 	m.queueTemplates(q)
+	q.Handle(KindStageRules, func(ctx context.Context, _ json.RawMessage) error {
+		// Never retried: the next run is the retry (queueRules counts only runs not yet started).
+		if err := m.runRules(ctx); err != nil {
+			slog.WarnContext(ctx, "crm: rules", "err", err)
+		}
+		m.queueRules(ctx, q, time.Now().Add(ruleSweepEvery))
+		return nil
+	})
+	m.startRules(q)
 	q.Handle(KindTokenKeepAlive, func(ctx context.Context, _ json.RawMessage) error {
 		n, err := m.keepAlive(ctx)
 		if err != nil {

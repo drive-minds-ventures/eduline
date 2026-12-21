@@ -59,6 +59,10 @@ type Config struct {
 	// made" flag, so the robot skips it (crm/invoices.go). "" = off; test = students with an @example.com contact
 	// e-mail; all = everyone. Needs nothing changed in Bitrix24: the robots already check their flags.
 	CRMInvoices string
+	// CRMRules: the robot rules our app runs itself (modules/crm/stage_rules.go, data/robots): empty = none, test = only
+	// records whose contact e-mail ends in @example.com, all = every record. Bitrix24's own robots for those stages
+	// must skip what we run (see the rules' handoff note).
+	CRMRules string
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -119,6 +123,7 @@ func Load() (Config, error) {
 		CRMContracts:        os.Getenv("CRM_CONTRACTS"),
 		CRMEmails:           os.Getenv("CRM_EMAILS"),
 		CRMInvoices:         os.Getenv("CRM_INVOICES"),
+		CRMRules:            os.Getenv("CRM_RULES"),
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
@@ -178,6 +183,9 @@ func Load() (Config, error) {
 	}
 	if !slices.Contains([]string{"", "test", "all"}, c.CRMInvoices) {
 		return c, fmt.Errorf("CRM_INVOICES must be empty, test or all")
+	}
+	if !slices.Contains([]string{"", "test", "all"}, c.CRMRules) {
+		return c, fmt.Errorf("CRM_RULES must be empty, test or all")
 	}
 	if c.CRMSaveFirst != "" && !c.CRMMirror {
 		return c, fmt.Errorf("CRM_SAVE_FIRST needs CRM_MIRROR=1: changes are saved in our copy")

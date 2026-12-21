@@ -1,0 +1,1050 @@
+{
+ "note": "Сургалт (SPA 1038) course robots, levels 1-6, as in /mnt/project-files/bitrix-sync/course-invoice-robots-levels-3-6.md (live robots 297/299/571/307/309/313, with its fixes: each half counted from its own start date, PAID reset in every half, +28 due date). Times are Ulaanbaatar time.",
+ "rules": [
+  {
+   "key": "1038-L1-new",
+   "stage": "DT1038_15:NEW",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 0,
+    "hour": 9
+   },
+   "move": "DT1038_15:PREPARATION",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L1-A0",
+   "stage": "DT1038_15:PREPARATION",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L1-A1",
+   "stage": "DT1038_15:PREPARATION",
+   "set": {
+    "UF_CRM_7_1792151935422": 2609
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L1-A3",
+   "stage": "DT1038_15:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "1А",
+    "next": "1В",
+    "code": "1В",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L1-A4",
+   "stage": "DT1038_15:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 28,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "empty"
+      }
+     ],
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1793"
+      }
+     ]
+    ]
+   ],
+   "move": "DT1038_15:CLIENT",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L1-A5",
+   "stage": "DT1038_15:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_15:UC_CRC79P",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L1-B0",
+   "stage": "DT1038_15:UC_CRC79P",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L1-B1",
+   "stage": "DT1038_15:UC_CRC79P",
+   "set": {
+    "UF_CRM_7_1792151935422": 2611
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L1-B3",
+   "stage": "DT1038_15:UC_CRC79P",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "1В",
+    "next": "",
+    "code": "2А",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L1-B4",
+   "stage": "DT1038_15:UC_CRC79P",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_15:UC_4N0719",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-new",
+   "stage": "DT1038_29:NEW",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 0,
+    "hour": 9
+   },
+   "move": "DT1038_29:PREPARATION",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-A0",
+   "stage": "DT1038_29:PREPARATION",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-A1",
+   "stage": "DT1038_29:PREPARATION",
+   "set": {
+    "UF_CRM_7_1792151935422": 2613
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-A3",
+   "stage": "DT1038_29:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "2А",
+    "next": "2В",
+    "code": "2В",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-A4",
+   "stage": "DT1038_29:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 28,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "empty"
+      }
+     ],
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1793"
+      }
+     ]
+    ]
+   ],
+   "move": "DT1038_29:CLIENT",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-A5",
+   "stage": "DT1038_29:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_29:UC_0UIEOA",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-B0",
+   "stage": "DT1038_29:UC_0UIEOA",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-B1",
+   "stage": "DT1038_29:UC_0UIEOA",
+   "set": {
+    "UF_CRM_7_1792151935422": 2615
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-B3",
+   "stage": "DT1038_29:UC_0UIEOA",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "2В",
+    "next": "",
+    "code": "3А",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L2-B4",
+   "stage": "DT1038_29:UC_0UIEOA",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_29:UC_M3UG4Z",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-new",
+   "stage": "DT1038_49:NEW",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 0,
+    "hour": 9
+   },
+   "move": "DT1038_49:PREPARATION",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-A0",
+   "stage": "DT1038_49:PREPARATION",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-A1",
+   "stage": "DT1038_49:PREPARATION",
+   "set": {
+    "UF_CRM_7_1792151935422": 2617
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-A3",
+   "stage": "DT1038_49:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "3А",
+    "next": "3В",
+    "code": "3В",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-A4",
+   "stage": "DT1038_49:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 28,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "empty"
+      }
+     ],
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1793"
+      }
+     ]
+    ]
+   ],
+   "move": "DT1038_49:CLIENT",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-A5",
+   "stage": "DT1038_49:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_49:UC_SXEF2R",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-B0",
+   "stage": "DT1038_49:UC_SXEF2R",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-B1",
+   "stage": "DT1038_49:UC_SXEF2R",
+   "set": {
+    "UF_CRM_7_1792151935422": 2619
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-B3",
+   "stage": "DT1038_49:UC_SXEF2R",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "3В",
+    "next": "",
+    "code": "4А",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L3-B4",
+   "stage": "DT1038_49:UC_SXEF2R",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_49:UC_16O5PO",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-new",
+   "stage": "DT1038_51:NEW",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 0,
+    "hour": 9
+   },
+   "move": "DT1038_51:PREPARATION",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-A0",
+   "stage": "DT1038_51:PREPARATION",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-A1",
+   "stage": "DT1038_51:PREPARATION",
+   "set": {
+    "UF_CRM_7_1792151935422": 2621
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-A3",
+   "stage": "DT1038_51:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "4А",
+    "next": "4В",
+    "code": "4В",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-A4",
+   "stage": "DT1038_51:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 28,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "empty"
+      }
+     ],
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1793"
+      }
+     ]
+    ]
+   ],
+   "move": "DT1038_51:CLIENT",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-A5",
+   "stage": "DT1038_51:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_51:UC_29SLL2",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-B0",
+   "stage": "DT1038_51:UC_29SLL2",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-B1",
+   "stage": "DT1038_51:UC_29SLL2",
+   "set": {
+    "UF_CRM_7_1792151935422": 2623
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-B3",
+   "stage": "DT1038_51:UC_29SLL2",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "4В",
+    "next": "",
+    "code": "5А",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L4-B4",
+   "stage": "DT1038_51:UC_29SLL2",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_51:UC_RPMVKQ",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-new",
+   "stage": "DT1038_53:NEW",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 0,
+    "hour": 9
+   },
+   "move": "DT1038_53:PREPARATION",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-A0",
+   "stage": "DT1038_53:PREPARATION",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-A1",
+   "stage": "DT1038_53:PREPARATION",
+   "set": {
+    "UF_CRM_7_1792151935422": 2625
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-A3",
+   "stage": "DT1038_53:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "5А",
+    "next": "5В",
+    "code": "5В",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-A4",
+   "stage": "DT1038_53:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 28,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "empty"
+      }
+     ],
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1793"
+      }
+     ]
+    ]
+   ],
+   "move": "DT1038_53:CLIENT",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-A5",
+   "stage": "DT1038_53:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_53:UC_THTGLD",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-B0",
+   "stage": "DT1038_53:UC_THTGLD",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-B1",
+   "stage": "DT1038_53:UC_THTGLD",
+   "set": {
+    "UF_CRM_7_1792151935422": 2627
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-B3",
+   "stage": "DT1038_53:UC_THTGLD",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "5В",
+    "next": "",
+    "code": "6А",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L5-B4",
+   "stage": "DT1038_53:UC_THTGLD",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_53:UC_Q9ILE8",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L6-new",
+   "stage": "DT1038_55:NEW",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 0,
+    "hour": 9
+   },
+   "move": "DT1038_55:PREPARATION",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L6-A0",
+   "stage": "DT1038_55:PREPARATION",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L6-A1",
+   "stage": "DT1038_55:PREPARATION",
+   "set": {
+    "UF_CRM_7_1792151935422": 2629
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L6-A3",
+   "stage": "DT1038_55:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 21,
+    "hour": 11
+   },
+   "email": {
+    "template": "course-invoice",
+    "current": "6А",
+    "next": "6В",
+    "code": "6В",
+    "subject": "🏦 ЭДҮЛАЙН СУРГАЛТЫН ТӨВИЙН НЭХЭМЖЛЭЛ ИРЛЭЭ"
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L6-A4",
+   "stage": "DT1038_55:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 28,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "empty"
+      }
+     ],
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1793"
+      }
+     ]
+    ]
+   ],
+   "move": "DT1038_55:CLIENT",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L6-A5",
+   "stage": "DT1038_55:PREPARATION",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_55:UC_TOD1DX",
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L6-B0",
+   "stage": "DT1038_55:UC_TOD1DX",
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "set": {
+    "UF_CRM_7_1788610704": 1793
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L6-B1",
+   "stage": "DT1038_55:UC_TOD1DX",
+   "set": {
+    "UF_CRM_7_1792151935422": 2631
+   },
+   "entityTypeId": 1038
+  },
+  {
+   "key": "1038-L6-B4",
+   "stage": "DT1038_55:UC_TOD1DX",
+   "at": {
+    "field": "UF_CRM_7_1788609383",
+    "days": 30,
+    "hour": 9
+   },
+   "when": [
+    [
+     [
+      {
+       "field": "UF_CRM_7_1788610704",
+       "op": "=",
+       "value": "1791"
+      }
+     ]
+    ]
+   ],
+   "addDays": {
+    "UF_CRM_7_1788609383": 30
+   },
+   "move": "DT1038_55:UC_EMTMM4",
+   "entityTypeId": 1038
+  }
+ ]
+}
