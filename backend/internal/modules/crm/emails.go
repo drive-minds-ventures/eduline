@@ -346,7 +346,7 @@ func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail
 	}
 	// The files on the record now, from Bitrix24 (staff may have just replaced one there); each file's bytes come
 	// from here once it has been read before (bitrixFile).
-	rec, _, err := loadItemFrom(ctx, m.d.Bitrix, j.ET, j.DealID)
+	rec, _, err := loadItemFrom(ctx, m.live(), j.ET, j.DealID)
 	if err != nil {
 		return nil, err
 	}

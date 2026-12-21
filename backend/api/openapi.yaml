@@ -3852,7 +3852,7 @@ paths:
         '404': { description: no such refused change }
   /admin/v1/crm/record/{et}/{id}:
     get:
-      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself)"
+      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it)"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }

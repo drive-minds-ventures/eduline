@@ -255,9 +255,18 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   First rules: the Сургалт course, levels 1–6 (`course.json`: wait for the start date, reset the paid flag and set
   the level, the invoice e-mail at start + 21 days 11:00, unpaid at + 28 → the inactive stage, paid at + 30 → the
   next half or the exam with the start date + 30).
+- Our own record numbers (`CRM_OWN_IDS`: empty, `test`, `all`; needs `CRM_MIRROR`; `crmsync/ids.go`, migration
+  00069): a record our app makes (a school item, a smart invoice: a `crm.FieldNewItem` change) gets a number from
+  90,000,000 up (`app.crm_own_id_seq`) when it is saved, and is in our copy under it at once, even while Bitrix24 is
+  down. `app.crm_ids` maps it to Bitrix24's number once Bitrix24 has made it. Our app only ever uses our number;
+  crmsync translates at the edge: changes going out (and the fields pointing to other records) get Bitrix24's
+  numbers, and a change for a record not made yet waits; records coming in are saved under ours; the nightly compare
+  lists by Bitrix24's numbers. Reads that must go to Bitrix24 itself use `Sync.Live` (in crm: `m.live()`), never
+  `d.Bitrix` with a record number. The card's "Open in Bitrix24" uses `bitrixId`. Records Bitrix24 made keep their
+  number and have no map row. Sign-up still makes the contact and deal in Bitrix24 first (not yet ours).
 - Files Bitrix24 has (added on the portal): the first time one is opened on the card or attached to an e-mail it is
   read from Bitrix24 and kept here (`app.crm_files` with its Bitrix24 id), so later opens don't ask Bitrix24.
-- `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS`, `CRM_INVOICES` and `CRM_RULES` means a student whose contact has an e-mail ending in
+- `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS`, `CRM_INVOICES`, `CRM_RULES` and `CRM_OWN_IDS` means a student whose contact has an e-mail ending in
   `@example.com` (`isTestStudent`, read live from Bitrix24). Mail to `@example.com`/`.org`/`.net` never goes to Resend
   (it would bounce): `mail.Undeliverable` sends it to the log. `CRM_SAVE_FIRST=test` still means `[ТЕСТ]` titles.
 

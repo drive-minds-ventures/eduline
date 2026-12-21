@@ -287,8 +287,7 @@ func (m *Module) noteEntries(ctx context.Context, et int, since time.Time, mode 
 			rows.Close()
 			return err
 		}
-		// movedTime has whole seconds.
-		if e.at.Before(since.Truncate(time.Second)) || len(rulesAt(et, e.stage)) == 0 {
+		if !enteredAfter(e.at, since) || len(rulesAt(et, e.stage)) == 0 {
 			continue
 		}
 		news = append(news, e)
@@ -534,4 +533,13 @@ func firstPhone(contact map[string]any) string {
 		}
 	}
 	return ""
+}
+
+// enteredAfter: whether a record entered its stage after the rules were switched on. movedTime has whole seconds, so
+// one that entered in the very second they were switched on may have entered before: it is left to the robots.
+func enteredAfter(at, since time.Time) bool {
+	if at.Nanosecond() == 0 {
+		return at.After(since.Truncate(time.Second))
+	}
+	return at.After(since)
 }

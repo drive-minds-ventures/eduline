@@ -192,7 +192,7 @@ func (m *Module) makeInvoice(ctx context.Context, token string, et int, id int64
 		Items []item `json:"items"`
 	}
 	fields, _ := spec["fields"].(map[string]any)
-	if err := m.d.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": 31, "useOriginalUfNames": "Y",
+	if err := m.live().Call(ctx, "crm.item.list", map[string]any{"entityTypeId": 31, "useOriginalUfNames": "Y",
 		"select": []string{"id", "createdTime", "parentId2"}, "filter": map[string]any{
 			"categoryId": invoiceCategory, "contactId": fields["contactId"], ">createdTime": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)},
 	}, &found); err != nil {

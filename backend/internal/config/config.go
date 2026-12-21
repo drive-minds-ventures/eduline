@@ -63,6 +63,10 @@ type Config struct {
 	// records whose contact e-mail ends in @example.com, all = every record. Bitrix24's own robots for those stages
 	// must skip what we run (see the rules' handoff note).
 	CRMRules string
+	// CRMOwnIDs: records our app makes (school items, invoices) get our own number from
+	// 90,000,000 at once, and Bitrix24's number is mapped to it once Bitrix24 has made them (crmsync/ids.go).
+	// empty = off (they wait for Bitrix24's number), test = test students' records, all = every record. Needs CRM_MIRROR=1.
+	CRMOwnIDs string
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -123,6 +127,7 @@ func Load() (Config, error) {
 		CRMEmails:           os.Getenv("CRM_EMAILS"),
 		CRMInvoices:         os.Getenv("CRM_INVOICES"),
 		CRMRules:            os.Getenv("CRM_RULES"),
+		CRMOwnIDs:           os.Getenv("CRM_OWN_IDS"),
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
@@ -197,6 +202,12 @@ func Load() (Config, error) {
 	}
 	if !slices.Contains([]string{"", "test", "all"}, c.CRMRules) {
 		return c, fmt.Errorf("CRM_RULES must be empty, test or all")
+	}
+	if !slices.Contains([]string{"", "test", "all"}, c.CRMOwnIDs) {
+		return c, fmt.Errorf("CRM_OWN_IDS must be empty, test or all")
+	}
+	if c.CRMOwnIDs != "" && !c.CRMMirror {
+		return c, fmt.Errorf("CRM_OWN_IDS needs CRM_MIRROR=1: records made here live in our copy")
 	}
 	if c.CRMSaveFirst != "" && !c.CRMMirror {
 		return c, fmt.Errorf("CRM_SAVE_FIRST needs CRM_MIRROR=1: changes are saved in our copy")

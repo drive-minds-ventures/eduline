@@ -94,6 +94,8 @@ func TestCourseRulesRunHere(t *testing.T) {
 	if n := get[int](t, s.env, `select count(*) from app.crm_rule_entries where ours`); n != 0 {
 		t.Fatalf("records already at their stage were taken from the robots: %d", n)
 	}
+	// Moves from here on are a second or more after the switch-on, as in real life (movedTime has whole seconds).
+	s.Exec(t, `update app.crm_rule_state set since = since - interval '2 seconds'`)
 
 	// Staff move it in Bitrix24: the A half starts.
 	s.call(t, "crm.item.update", map[string]any{"entityTypeId": 1038, "id": id, "fields": map[string]any{"stageId": "DT1038_15:PREPARATION"}})

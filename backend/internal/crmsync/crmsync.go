@@ -319,10 +319,13 @@ func differing(live, ours map[int64]time.Time) []int64 {
 	return out
 }
 
-// ours: the update time of each record in our copy (nil ids = all), deleted ones left out.
+// ours: the update time of each record in our copy (nil ids = all), deleted ones left out, by Bitrix24's numbers:
+// a record of ours under the number Bitrix24 gave it, and left out while Bitrix24 hasn't made it (ids.go).
 func (s *Sync) ours(ctx context.Context, et int, ids []int64) (map[int64]time.Time, error) {
-	rows, err := s.d.DB.Query(ctx, `select id, updated_at from app.crm_records
-		where entity_type_id = $1 and deleted_at is null and ($2::bigint[] is null or id = any($2))`, et, ids)
+	rows, err := s.d.DB.Query(ctx, `select coalesce(m.bitrix_id, r.id), r.updated_at from app.crm_records r
+		left join app.crm_ids m on r.id >= $3 and m.own_id = r.id
+		where r.entity_type_id = $1 and r.deleted_at is null and (r.id < $3 or m.bitrix_id is not null)
+			and ($2::bigint[] is null or coalesce(m.bitrix_id, r.id) = any($2))`, et, ids, ownFrom)
 	if err != nil {
 		return nil, err
 	}
