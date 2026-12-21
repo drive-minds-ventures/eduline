@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/devseed"
@@ -78,5 +79,34 @@ func TestSeedsRunTwiceAndSignIn(t *testing.T) {
 	rec = env.Do(t, "GET", "/v1/kt", tok("test.academy.6@example.com"), nil)
 	if err := json.Unmarshal(rec.Body.Bytes(), &home); err != nil || !home.Request.CanRequest {
 		t.Errorf("the student past the contract can't ask for a number: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// On the demo portal the demo students' deals are titled [ТЕСТ], once however often the seed runs.
+func TestDemoDealsAreMarked(t *testing.T) {
+	env := testutil.Open(t, testutil.WithBitrixDemo())
+	ctx := t.Context()
+	for i := 0; i < 2; i++ {
+		if err := devseed.Demo(ctx, env.Deps); err != nil {
+			t.Fatalf("Demo run %d: %v", i+1, err)
+		}
+	}
+	for _, email := range []string{"test.academy@example.com", "test.language@example.com", "test.higher@example.com"} {
+		var deal int64
+		if err := env.Deps.DB.QueryRow(ctx, `select s.bitrix_deal_id from app.students s
+			join app.accounts a on a.id = s.account_id where a.email = $1`, email).Scan(&deal); err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Item struct {
+				Title string `json:"title"`
+			} `json:"item"`
+		}
+		if err := env.Deps.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": deal}, &got); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(got.Item.Title, "[ТЕСТ] ") || strings.Count(got.Item.Title, "[ТЕСТ]") != 1 {
+			t.Errorf("%s: deal title %q", email, got.Item.Title)
+		}
 	}
 }

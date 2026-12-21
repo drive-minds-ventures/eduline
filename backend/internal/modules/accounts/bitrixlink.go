@@ -130,7 +130,7 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 		if tgt.group == "higher" && curApplyFrom != "" {
 			applyFrom = curApplyFrom
 		}
-		dealID, dErr := ensureDeal(ctx, bx, res.ContactID, tgt.group, applyFrom, firstNonEmpty(name, deref(email)), tgt.dealID)
+		dealID, dErr := ensureDeal(ctx, bx, res.ContactID, tgt.group, applyFrom, dealTitle(firstNonEmpty(name, deref(email)), deref(email)), tgt.dealID)
 		if dErr != nil {
 			return m.recordLinkError(ctx, conn, accountID, tgt.group, dErr)
 		}
@@ -313,7 +313,17 @@ func ensureContact(ctx context.Context, bx *bitrix.Client, in linkInput) (int64,
 	return int64(id), "created", nil
 }
 
-func ensureDeal(ctx context.Context, bx *bitrix.Client, contactID int64, group, applyFrom, label string, existingDealID *int64) (int64, error) {
+// dealTitle names the deal a sign-up makes. A test account (@example.com, as crm's isTestStudent) gets the [ТЕСТ]
+// prefix the dashboard and staff know test students by.
+func dealTitle(label, email string) string {
+	title := "Апп бүртгэл: " + label
+	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(email)), "@example.com") {
+		return "[ТЕСТ] " + title
+	}
+	return title
+}
+
+func ensureDeal(ctx context.Context, bx *bitrix.Client, contactID int64, group, applyFrom, title string, existingDealID *int64) (int64, error) {
 	category := bitrix.DealPipeline(group, applyFrom)
 	var open []struct {
 		ID string `json:"ID"`
@@ -352,7 +362,7 @@ func ensureDeal(ctx context.Context, bx *bitrix.Client, contactID int64, group, 
 	}
 	var deal json64
 	err := bx.Call(ctx, "crm.deal.add", map[string]any{"fields": map[string]any{
-		"TITLE":              "Апп бүртгэл: " + label,
+		"TITLE":              title,
 		"CATEGORY_ID":        category,
 		"CONTACT_ID":         contactID,
 		"SOURCE_DESCRIPTION": "Eduline student app",

@@ -31,8 +31,8 @@ services:
 
   # Staff dashboard dev server (apps/admin): Vite with hot reload on :8082, talking to the API below. The API
   # also serves the built dashboard at http://localhost:8080/admin; use this one when working on the screens.
-  # Sign in with the seeded dashboard@example.com / demo1234 (SEED_DEMO). Bitrix24 is the webhook in backend/.env,
-  # or the made-up demo portal with `BITRIX_DEMO=1 docker compose up -d --force-recreate backend`.
+  # Sign in with the seeded dashboard@example.com / demo1234 (SEED_DEMO). Bitrix24 is the made-up demo
+  # portal, or the webhook in backend/.env with `BITRIX_DEMO=0 docker compose up -d --force-recreate backend`.
   admin:
     build:
       context: . # reads the API types from packages/api
@@ -75,9 +75,9 @@ services:
       SEED_DEMO: ${SEED_DEMO:-true}
       # Bitrix writes stay off in Docker unless you opt in explicitly (robots fire on writes).
       BITRIX_WRITE_ENABLED: ${BITRIX_WRITE_ENABLED:-false}
-      # BITRIX_DEMO=1 docker compose up -d --force-recreate backend: the made-up demo portal instead of the webhook
-      # (fake students, writes work, nothing reaches Bitrix24, reset on every restart). Off by default.
-      BITRIX_DEMO: ${BITRIX_DEMO:-}
+      # The made-up demo portal (fake students, writes work, nothing reaches Bitrix24, reset on every restart).
+      # BITRIX_DEMO=0 docker compose up -d --force-recreate backend: the webhook in backend/.env instead.
+      BITRIX_DEMO: ${BITRIX_DEMO:-1}
       # http://localhost:8080/dev/bitrix: move TEST deals between stages (admin login). Local only.
       DEV_TOOLS_ENABLED: ${DEV_TOOLS_ENABLED:-true}
       # File storage: local SeaweedFS S3 (the provider for staging/production isn't picked yet). The API
