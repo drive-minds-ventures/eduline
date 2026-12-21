@@ -96,6 +96,22 @@ services:
       retries: 3
       start_period: 5s
 
+  ocr:
+    extends:
+      file: compose.ocr.yaml
+      service: ocr
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://eduline:eduline@db:5432/eduline?sslmode=disable
+      S3_ENDPOINT: s3:9000
+      S3_REGION: us-east-1
+      S3_BUCKET: eduline
+      S3_ACCESS_KEY: eduline
+      S3_SECRET_KEY: eduline-local-only
+      S3_USE_SSL: "false"
+
   db:
     image: postgres:17
     ports:

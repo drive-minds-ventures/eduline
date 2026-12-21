@@ -76,7 +76,23 @@ GOMEMLIMIT=96MiB is a soft Go heap/runtime target. Native decoders,
 Tesseract and temporary files consume additional memory. Set CPU and
 memory limits separately at deployment and check large scans under load.
 Allow time for worker shutdown. An interrupted scan may be retried.
-Compose wiring is separate from this image build.
+Both Compose stacks inherit the OCR build and resource limits from
+`compose.ocr.yaml`. Keep the existing COMPOSE_FILE list. The worker waits
+for the backend health check at startup and runs independently afterwards.
+It has a read-only root filesystem, a 64 MiB temporary filesystem, a one-CPU
+quota and a 512 MiB container memory limit. Verify these limits with real
+uploads before rollout. A backend-only deploy does not rebuild the worker.
+
+Local Compose uses the local database and S3 service. Production defaults
+to the API database and bucket credentials. For restricted access, set
+`OCR_DATABASE_URL` and the pair `OCR_S3_ACCESS_KEY`, `OCR_S3_SECRET_KEY`.
+The worker needs object reads, queue claims and updates, document reads
+and updates, and audit inserts. No API secrets or host ports are required.
+
+The worker itself never migrates the database. Starting the entire stack
+or starting OCR with its dependencies can start the API, which has
+`MIGRATE_ON_START=true`. For configuration-only checks, use
+`docker compose config --quiet` without starting any services.
 
 ## Local verification
 
