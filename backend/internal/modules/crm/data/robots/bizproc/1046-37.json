@@ -1,0 +1,50 @@
+{
+ "pipeline": "1046-37",
+ "entityTypeId": 1046,
+ "categoryId": 37,
+ "name": "3. СОЛОНГОС ДУГААР",
+ "templates": [
+  {
+   "id": 717,
+   "stage": "DT1046_37:NEW",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A46894_97217_83545_16142",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A21738_16386_51040_57137",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A88419_50925_39058_88776",
+           "title": "Дугаар холбох сануулга (хариуцагчид)",
+           "type": "todo",
+           "to": [
+            "{=Document:ASSIGNED_BY_ID}"
+           ],
+           "text": "Солонгос дугаар: [{=Document:ID}] {=Document:TITLE} — оюутан Солонгос дугаар авахыг хүссэн. SIM карт холбож, дугаар, оператор, төлбөр, огноог бөглөнө үү."
+          }
+         ]
+        },
+        {
+         "id": "A21969_62961_82103_43846",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
