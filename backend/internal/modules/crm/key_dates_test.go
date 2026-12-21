@@ -36,6 +36,15 @@ func TestKeyDates(t *testing.T) {
 		{"Ярилцлага авах өдөр", 5, "10:30"},
 		{"Нислэгийн өдөр цаг", 111, "08:00"},
 	}
+	// Two schools with the same date are two dates, each with its school.
+	a, b := "Ёнсэй", "Инха"
+	two := collectKeyDates(Snapshot(), rules.Dates, []datedItem{
+		{et: spD4, stageID: "DT1042_19:CLIENT", school: &a, values: map[string]any{"UF_CRM_9_1789392244584": "2027-01-15T10:30:00+08:00"}},
+		{et: spD4, stageID: "DT1042_19:CLIENT", school: &b, values: map[string]any{"UF_CRM_9_1789392244584": "2027-01-15T10:30:00+08:00"}},
+	}, now)
+	if len(two) != 2 || deref(two[0].School) != a || deref(two[1].School) != b {
+		t.Errorf("one interview day at two schools: %+v", two)
+	}
 	if !reflect.DeepEqual(have, want) {
 		t.Errorf("key dates:\n got %+v\nwant %+v", have, want)
 	}

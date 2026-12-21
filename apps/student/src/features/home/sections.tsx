@@ -10,6 +10,7 @@ import { formatDate, postMeta } from '@/features/news/components';
 import { dayLabel, hasNumber, isOpen, monthLabel, useKtHome, whenLabel, won } from '@/features/partners/kt';
 import { koreanCities } from '@/data/mock/languageSchools';
 import type { User } from '@/data/types';
+import { trackStep, type ApplicationTrack } from '@/features/applications/applications';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
 import { useTrainingCourses } from '@/features/training/api';
 import { deriveTrainingJourney } from '@/features/training/journey';
@@ -27,10 +28,12 @@ export function JourneyCard({
   user,
   trainingMe,
   loading = false,
+  tracks = [],
 }: {
   user: User;
   trainingMe?: TrainingMe | null;
   loading?: boolean;
+  tracks?: ApplicationTrack[];
 }) {
   if (loading && user.group === 'academy' && !trainingMe) {
     return (
@@ -40,11 +43,18 @@ export function JourneyCard({
       </Card>
     );
   }
-  const current = user.group === 'academy' ? deriveTrainingJourney(trainingMe, user).currentStep : user.journeyStep;
+  // After the contract (language / higher): the first track's milestones, as in HomeHero.
+  const after = user.group === 'academy' ? undefined : tracks[0];
+  const labels = after ? after.milestones.map((m) => m.title) : journeyLabels(user.group);
+  const current = after
+    ? trackStep(after)
+    : user.group === 'academy'
+      ? deriveTrainingJourney(trainingMe, user).currentStep
+      : user.journeyStep;
   return (
     <Card style={{ gap: 14 }}>
       <SectionHeader title="Таны аялал" action="Дэлгэрэнгүй ›" variant="card" onAction={() => router.navigate('/journey')} />
-      <JourneyStepper labels={journeyLabels(user.group)} current={current} />
+      <JourneyStepper labels={labels} current={current} />
     </Card>
   );
 }

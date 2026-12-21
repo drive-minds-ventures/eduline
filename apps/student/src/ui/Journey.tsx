@@ -42,15 +42,17 @@ export function NextStepCard({ step, total = 5, title, icon, onPress }: { step: 
   );
 }
 
-/* ───────────── JourneyStepper: horizontal 5-dot tracker (home "Таны аялал") ───────────── */
+/* ───────────── JourneyStepper: horizontal dot tracker (home "Таны аялал") ───────────── */
 
 export function JourneyStepper({ labels, current }: { labels: string[]; /** 1-based index of the step in progress */ current: number }) {
   const n = labels.length;
-  const donePct = ((current - 1) / (n - 1)) * 80;
+  // The line runs between the centres of the first and last dot.
+  const edge = `${50 / n}%` as const;
+  const donePct = (Math.min(current - 1, n - 1) / n) * 100;
   return (
     <View style={styles.stepper} accessibilityLabel={`${n} алхмаас ${current - 1} дууссан`}>
-      <View style={[styles.stepLine, { left: '10%', right: '10%', backgroundColor: palette.line }]} />
-      <View style={[styles.stepLine, { left: '10%', width: `${donePct}%`, backgroundColor: palette.forest }]} />
+      <View style={[styles.stepLine, { left: edge, right: edge, backgroundColor: palette.line }]} />
+      <View style={[styles.stepLine, { left: edge, width: `${donePct}%`, backgroundColor: palette.forest }]} />
       {labels.map((label, i) => {
         const idx = i + 1;
         const state = idx < current ? 'done' : idx === current ? 'now' : 'todo';

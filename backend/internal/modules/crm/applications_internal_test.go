@@ -95,6 +95,12 @@ func TestBuildTracks(t *testing.T) {
 		t.Errorf("Корё: %+v", korea)
 	}
 
+	// The school said no while Mongolia's papers are still open: the student sees the answer, not "your turn".
+	tracks = buildTracks([]spaItem{it(1050, 1, "DT1050_33:UC_0E6F5U", "Ёнсэй", "2026-12-05"), it(1050, 2, "DT1050_27:FAIL", "Ёнсэй", "2026-12-04")})
+	if a := tracks[0].Applications[0]; deref(a.Outcome) != OutcomeRejected || a.WaitingOn != nil || len(a.Items) != 2 {
+		t.Errorf("rejected with papers open: %+v", a)
+	}
+
 	// Сургалт: one track, one application, finished when the last level is done.
 	tracks = buildTracks([]spaItem{it(1038, 7, "DT1038_55:SUCCESS", "", "")})
 	if len(tracks) != 1 || len(tracks[0].Applications) != 1 || !tracks[0].Finished || tracks[0].Current != 5 {

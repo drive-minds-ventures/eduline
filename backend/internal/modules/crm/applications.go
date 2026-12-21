@@ -57,26 +57,34 @@ type spaItem struct {
 
 // GET /v1/applications → {linked, tracks}
 func (m *Module) studentApplications(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
+	res, err := m.Applications(r.Context(), auth.MustFrom(r.Context()).AccountID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, res)
+}
+
+// Applications is what GET /v1/applications answers for the student. Guardians read their child's (modules/guardians).
+func (m *Module) Applications(ctx context.Context, studentID string) (map[string]any, error) {
 	var contactID, dealID *int64
 	var demo bool
 	var group, applyFrom *string
 	err := m.d.DB.QueryRow(ctx, `select bitrix_contact_id, bitrix_deal_id, demo_after_contract, group_id, apply_from
-		from app.students where account_id = $1`, auth.MustFrom(ctx).AccountID).Scan(&contactID, &dealID, &demo, &group, &applyFrom)
-	if err == nil && demo { // a seeded test account: the fixture, never Bitrix24 (applications_demo.go)
-		return httpx.OK(w, map[string]any{"linked": true, "tracks": buildTracks(demoSPAItems(deref(group), deref(applyFrom)))})
+		from app.students where account_id = $1`, studentID).Scan(&contactID, &dealID, &demo, &group, &applyFrom)
+	if err == nil && demo && contactID == nil { // a seeded test account off the demo portal: the fixture (applications_demo.go)
+		return map[string]any{"linked": true, "tracks": buildTracks(demoSPAItems(deref(group), deref(applyFrom)))}, nil
 	}
 	if db.IsNoRows(err) || (err == nil && contactID == nil) || !m.d.Bitrix.Configured() {
-		return httpx.OK(w, map[string]any{"linked": false, "tracks": []appTrack{}})
+		return map[string]any{"linked": false, "tracks": []appTrack{}}, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	items, err := m.spaItems(ctx, *contactID, dealID)
 	if err != nil {
-		return bitrixUnavailable(err)
+		return nil, bitrixUnavailable(err)
 	}
-	return httpx.OK(w, map[string]any{"linked": true, "tracks": buildTracks(items)})
+	return map[string]any{"linked": true, "tracks": buildTracks(items)}, nil
 }
 
 // spaItems reads the contact's smart-process items (one batch) and names each one's school.
@@ -225,6 +233,20 @@ func buildTracks(items []spaItem) []appTrack {
 // a stage still under way over an ended one, a step the student must take over one they wait on (1050 runs two
 // pipelines at once), the application over the papers sent from Mongolia, then the later step, then the newest move.
 func toApplication(items []spaItem) application {
+	keys := make([]string, 0, len(items))
+	for _, it := range items {
+		keys = append(keys, strconv.Itoa(it.et)+":"+strconv.FormatInt(it.id, 10))
+	}
+	// 1050: once the school said no, papers still open in Mongolia are no longer the student's to collect.
+	var main []spaItem
+	for _, it := range items {
+		if it.place.Main {
+			main = append(main, it)
+		}
+	}
+	if len(main) > 0 && !slices.ContainsFunc(main, func(it spaItem) bool { return !failedOutcome(it.place.Outcome) }) {
+		items = main
+	}
 	better := func(a, b spaItem) bool {
 		if a.place.Milestone != b.place.Milestone {
 			return a.place.Milestone > b.place.Milestone
@@ -244,12 +266,10 @@ func toApplication(items []spaItem) application {
 		return a.movedAt > b.movedAt
 	}
 	lead := items[0]
-	keys := make([]string, 0, len(items))
 	for _, it := range items {
 		if better(it, lead) {
 			lead = it
 		}
-		keys = append(keys, strconv.Itoa(it.et)+":"+strconv.FormatInt(it.id, 10))
 	}
 	a := application{Key: strconv.Itoa(lead.et) + ":" + strconv.FormatInt(lead.id, 10), School: lead.school,
 		Milestone: lead.place.Milestone, Step: lead.place.Label, StepIndex: lead.place.Index, StepTotal: lead.place.Total, Items: keys}
@@ -272,5 +292,9 @@ func ended(a application) bool {
 }
 
 func failed(a application) bool {
-	return a.Outcome != nil && (*a.Outcome == OutcomeNotChosen || *a.Outcome == OutcomeRejected || *a.Outcome == OutcomeStopped)
+	return failedOutcome(deref(a.Outcome))
+}
+
+func failedOutcome(o string) bool {
+	return o == OutcomeNotChosen || o == OutcomeRejected || o == OutcomeStopped
 }

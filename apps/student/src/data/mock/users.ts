@@ -90,7 +90,7 @@ export const stageProfiles = [
   { slug: 'university-kr', label: 'Үндсэн анги · Солонгосоос', group: 'higher' },
 ] as const satisfies readonly { slug: string; label: string; group: Group }[];
 
-/** 6 = past the contract: the school applications after it (a fixed set from the API, not Bitrix24). */
+/** 6 = past the contract: the school applications after it (on the demo portal the linked student's, else a fixed set from the API). */
 export const stageSteps = [2, 3, 4, 5, 6] as const;
 export const stageStepLabel = (n: number) => (n === 6 ? 'Гэрээний дараа' : `${n}-р алхам`);
 export const DEMO_PASSWORD = 'demo1234';
