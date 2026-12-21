@@ -224,7 +224,10 @@ first, so emptying the switch gives it its job back.
   `crm.item.productrow.list` then `.set` with owner type `SI`).
 - Contracts print the student's register and passport numbers (`Never` fields). The sync keeps them sealed
   (AES-GCM, key from `CRM_TOKEN_KEY`) in `app.crm_secrets`, never in `app.crm_records`; only the contract maker opens
-  them (`crm/secrets.go`). The first contacts import is followed by a backfill.
+  them (`crm/secrets.go`). The first contacts import is followed by a backfill. The one place staff type them is the
+  Seoul admissions details (`passportNo`, `registrationNo`, also filled from a student's approved answers): a changed
+  number goes sealed into `app.crm_secrets` and on to the Bitrix24 contact by a `crm.secret` job whose payload is
+  sealed too (`crm/secret_writes.go`).
 - Seoul contract confirmation (C9 4.1, in place of eduline-forms and workflow 727): where we make the C9 contract and
   its e-mails, the move issues our own link (`app.contract_confirmations`, `GET/POST /v1/contract/confirm/{token}`,
   14 days, only the newest link at 4.1 counts) in `UF_CRM_1795160647816`, and 727's paid or free e-mail
