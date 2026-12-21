@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
+import { useKtT } from '../ktText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
@@ -850,7 +851,10 @@ function Announcements() {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const list = useQuery({ queryKey: ['app', 'announcements'], queryFn: () => api.get<Page<AppAnnouncement>>('/api/app/announcements') });
-  const names = (x: AppAnnouncement) => (x.students?.length ? namesShort(x.students.map((s) => s.name))
+  const kt = useKtT();
+  // A KT offer (sent from the KT workspace) goes to students with a KT number, not to "all students".
+  const names = (x: AppAnnouncement) => (x.ktPlanIds ? `KT · ${x.ktPlanIds.length ? `${kt.oAudiencePlans} (${x.ktPlanIds.length})` : kt.oAudienceAll}`
+    : x.students?.length ? namesShort(x.students.map((s) => s.name))
     : x.groupIds.length ? x.groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents);
   const items = list.data?.items || [];
   const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);

@@ -7,6 +7,7 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } fro
 import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { useFeed } from '@/features/news/api';
 import { formatDate, postMeta } from '@/features/news/components';
+import { dayLabel, hasNumber, isOpen, monthLabel, useKtHome, whenLabel, won } from '@/features/partners/kt';
 import { koreanCities } from '@/data/mock/languageSchools';
 import type { User } from '@/data/types';
 import { getHomeCopy, journeyLabels, topikSummary } from '@/features/group';
@@ -146,16 +147,44 @@ function TopikTestBanner() {
   );
 }
 
-/** KT partner offers (students heading to or living in Korea) → M42. */
+/**
+ * KT (students heading to or living in Korea) → M42. Follows the student's KT screen: a bill still to pay, the
+ * open request, their number, else the plans. Hidden before an Eduline contract, as the design asks.
+ */
 function KtBanner() {
+  const { data, error, reload } = useKtHome();
+  useReloadOnFocus(reload);
+  if (!data && !error) return null;
+  const deal = data?.deal ?? null;
+  const bill = data?.bill && data.bill.state === 'due' && !data.bill.nothingToPay ? data.bill : null;
+  if (data && !deal && !bill && data.request.reason === 'no_contract') return null;
+
+  let title = 'Солонгос дугаар, утас түрээс';
+  let body = 'Ирэхээсээ өмнө бэлдчихээрэй';
+  if (bill) {
+    title = `KT-ийн ${monthLabel(bill.billMonth)}ын төлбөр`;
+    body = bill.overdue ? `${won(bill.amountKrw)} · хугацаа хэтэрсэн` : `${won(bill.amountKrw)}${bill.dueOn ? ` · ${dayLabel(bill.dueOn)}-нд` : ''}`;
+  } else if (isOpen(deal)) {
+    title = 'KT дугаарын хүсэлт';
+    body =
+      deal.status === 'requested'
+        ? 'Агент уулзалт товлохыг хүлээж байна'
+        : deal.status === 'visit_booked'
+          ? `Уулзалт: ${whenLabel(deal.visitAt)}`
+          : 'SIM гардуулахыг хүлээж байна';
+  } else if (hasNumber(deal) && deal.koreanNumber) {
+    title = 'Миний KT дугаар';
+    body = deal.koreanNumber;
+  }
+
   return (
     <PromoBanner
       kicker="Хамтрагч · KT"
       kickerColor={palette.navy}
-      title="Солонгос дугаар, утас түрээс"
-      body="Ирэхээсээ өмнө бэлдчихээрэй"
+      title={title}
+      body={body}
       bodyColor="#3A4A6B"
-      tint={palette.blueSoft}
+      tint={bill?.overdue ? palette.redSoft : palette.blueSoft}
       onPress={() => router.push('/partners/kt')}
       right={
         <View style={styles.ktRight}>
