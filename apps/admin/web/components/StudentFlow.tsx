@@ -22,7 +22,8 @@ import { useFin } from '../financeText';
 import { PAY_METHODS } from '../finance';
 import { todayIn } from '../../shared/dates';
 import { useT } from '../i18n';
-import { usePortal, fieldDef, stageInfo, useLocalState, type Me } from '../lib';
+import { usePortal, fieldDef, stageInfo, useLocalState, daysSince, type Me } from '../lib';
+import { useTask, isWaitStage } from '../taskText';
 import { Badge, Callout, Modal, Popover, Progress, Segmented, Skeleton, useToast, useMode } from './ui';
 import { FieldInput, FieldLabel, FieldValue, useSuggestions } from './Field';
 import { EditableField, Choices, choiceLayout, useRefresh, useOpenRecord, type Rec } from './RecordView';
@@ -700,6 +701,10 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const [busy, setBusy] = useState(false);
   const [reorder, setReorder] = useState(false);
   const [modal, setModal] = useState<null | 'materials' | 'admissions'>(null);
+  const task = useTask();
+  const live = !failed && stageInfo(portal, rec.stageId).stage?.semantics === 'process';
+  const days = live ? daysSince(rec.movedTime) : null;
+  const mood = !live ? (failed ? 'failed' : 'done') : days !== null && days >= 7 ? 'late' : isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
 
   const go = async (s: FlowStep) => {
     setBusy(true);
@@ -721,15 +726,18 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const programCode = 'UF_CRM_13_1788612651';
 
   return (
-    <article className={`uni ${failed ? 'uni-closed' : ''} ${onToggle ? 'uni-foldable' : ''} ${unfolded ? '' : 'uni-folded'}`}>
+    <article className={`uni ${failed ? 'uni-closed' : ''} ${onToggle ? `uni-foldable unistack-${mood}` : ''} ${unfolded ? '' : 'uni-folded'}`}>
       {onToggle && (
         <button className="unistack-row uni-fold" onClick={onToggle} aria-expanded={unfolded}>
           <ChevronRight size={16} className="unistack-chev" />
           <span className="unistack-name">
             <span className="unistack-school">{isEmpty(rec.values[SCHOOL_FIELD]) ? ft.schoolUnknown : <FieldValue def={fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD)} value={rec.values[SCHOOL_FIELD]} />}{otherNameShort(rec)}</span>
-            {standalone && siblings.length > 1 && <span className="muted small">{t.thisRecord}</span>}
+            <span className="muted small">{[here >= 0 && t.stepXofY(here + 1, steps.length), standalone && siblings.length > 1 && t.thisRecord].filter(Boolean).join(' · ')}</span>
           </span>
+          {here >= 0 && <span className="unistack-mini" aria-hidden><i style={{ width: `${Math.round(((here + 1) / steps.length) * 100)}%` }} /></span>}
           {failed ? <Badge tone="danger">{nice(failed.name)}</Badge> : here >= 0 ? <Badge tone={next ? 'brand' : 'success'}>{steps[here].label}</Badge> : null}
+          {live && <span className={`unistack-tag tag-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>}
+          {days !== null && <span className={`small unistack-days ${mood === 'late' ? 'text-warning' : 'muted'}`}>{t.daysShort(days)}</span>}
         </button>
       )}
       {unfolded && <>
@@ -753,8 +761,14 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
         </div>
       </header>
 
+      {!reorder && rec.canEdit && next && !failed && (
+        <div className="uni-task">
+          <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>
+          <h3>{(next.stage && task(next.stage)) || next.label}</h3>
+        </div>
+      )}
       {reorder && key ? <Reorder schoolKey={key} prefs={prefs} onDone={() => setReorder(false)} /> : (
-        <ol className="caps" aria-label={ft.spaSection}>
+        <ol className={`caps ${onToggle ? 'caps-quiet' : ''}`} aria-label={ft.spaSection}>
           {steps.map((s, i) => {
             const st = failed ? 'todo' : i < here ? 'done' : i === here ? 'now' : 'todo';
             return (
@@ -771,7 +785,7 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
       {!reorder && (
         <footer className="uni-foot">
           {rec.canEdit && next && !failed && (
-            <button className="btn btn-primary" disabled={busy} onClick={() => setTarget(next)}>{ft.nextStepBtn(next.label)} <ArrowRight size={15} /></button>
+            <button className={`btn btn-primary ${onToggle ? 'btn-lg nextstep-cta' : ''}`} disabled={busy} onClick={() => setTarget(next)}>{ft.nextStepBtn(next.label)} <ArrowRight size={15} /></button>
           )}
           {!next && !failed && here >= 0 && <Badge tone="success"><CircleCheck size={12} /> {ft.finished}</Badge>}
           {isKr && rec.canEdit && key && (
