@@ -2,7 +2,7 @@ package crm
 
 // D2 Mongolia students, "1. СУРГУУЛЬ" (SPA 1046 Үндсэн анги (mn), pipeline 25): applications and admission, one item
 // per school the student applies to. Replaces Bitrix24 robot templates 379, 381, 383, 385, 387, 443, 447, 449, 589,
-// 665, 675 and 677; 489 stays in Bitrix24.
+// 489, 665, 675 and 677.
 //
 // Each item holds its school in one of five fields (Сонгосон сургууль, then the 2nd–5th choice), each a Bitrix24 list
 // of its own with its own element ids. The per-school robots are one table, d2mnSchools, and a loop per stage.
@@ -355,6 +355,30 @@ var d2mnSchool1 = codePipeline{EntityTypeID: 1046, CategoryID: 25, Name: "1. С�
 		}
 		return nil
 	}},
-}, Stays: []codeStay{
-	{Stage: "DT1046_25:UC_D3WEKG", Template: 489, Why: "makes a Bitrix24 document"},
+	// 1.3. ШУУДАНД ИЛГЭЭСЭН: the school's mailing address (Bitrix24 template 33), a to-do for the shipping team
+	// (user 1233) with it, the "sent by post" e-mail, then on to 1.4.
+	{Stage: "DT1046_25:UC_D3WEKG", Template: 489, Run: func(x *robot) error {
+		link, err := x.Document("mailing-address", "33", "Сургуулийн илгээх хаяг")
+		if err != nil {
+			return err
+		}
+		if link == "" {
+			link = "—" // preview, or the document failed (its step in the log says why)
+		}
+		if err := x.TodoFor("post-todo", "user_1233", "[ШУУДАН] "+d2mnSchoolsPrinted+"  - {=Document:CONTACT_ID > printable}\n"+
+			"📌 ШУУДАНГИЙН ТУХАЙ ТЭМДЭГЛЭЛ: {=Document:UF_CRM_11_1786349816}\n• Илгээж буй сургууль:  "+d2mnSchoolsPrinted+
+			"\n• ТӨЛӨВ : {=Document:UF_CRM_11_1786949557}\n\nСургуулийн илгээх хаяг file: "+link,
+			"{=Document:UF_CRM_11_1786948853}"); err != nil {
+			return err
+		}
+		if err := x.Email("posted-email", "1046-489-0"); err != nil {
+			return err
+		}
+		return x.Move("to-interview", "DT1046_25:CLIENT")
+	}},
 }}
+
+// d2mnSchoolsPrinted: the school in whichever of the five choice fields holds it, as the 1.3 robot prints it.
+var d2mnSchoolsPrinted = "{=Document:UF_CRM_11_1785406270 > printable}{=Document:UF_CRM_11_1785641792 > printable}" +
+	"{=Document:UF_CRM_11_1785641824 > printable}{=Document:UF_CRM_11_1785641852 > printable}" +
+	"{=Document:UF_CRM_11_1785641877 > printable}"

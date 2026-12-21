@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -11,7 +12,7 @@ import (
 // they ask about, so every branch is reached.
 func TestBizprocDataIsRunnable(t *testing.T) {
 	supported := map[string]bool{"set": true, "move": true, "email": true, "wait": true, "create": true, "todo": true,
-		"responsible": true, "copy": true, "observers": true, "read": true, "update": true}
+		"responsible": true, "copy": true, "observers": true, "read": true, "update": true, "document": true}
 	now := time.Date(2026, 12, 21, 10, 0, 0, 0, ruleZone)
 	ref := func(object, path string, _ bool) (any, error) {
 		switch object {
@@ -51,6 +52,9 @@ func TestBizprocDataIsRunnable(t *testing.T) {
 				names[n.ID] = n
 				if !supported[n.Type] {
 					where("type %s", n.Type)
+				}
+				if n.Type == "document" && !slices.Contains(robotDocuments, n.Key) {
+					where("document template %s isn't in robotDocuments (read in at start)", n.Key)
 				}
 				if n.Type == "email" && robotEmailByKey(n.Key) == nil {
 					where("e-mail %s isn't in robots.json", n.Key)

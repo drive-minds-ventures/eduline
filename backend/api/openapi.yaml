@@ -4108,6 +4108,47 @@ paths:
         '403': { description: forbidden }
         '404': { description: no such file for this student }
         '503': { description: storage_unavailable }
+  /admin/v1/crm/record/{et}/{id}/made-documents:
+    get:
+      summary: "The documents robots made for this record (and, for a deal, for its student's other items), newest first"
+      tags: [admin, crm]
+      parameters:
+        - { name: et, in: path, required: true, schema: { type: integer } }
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        '200':
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, entityTypeId, itemId, templateId, title, madeAt]
+                      properties:
+                        id: { type: integer }
+                        entityTypeId: { type: integer }
+                        itemId: { type: integer }
+                        templateId: { type: string }
+                        title: { type: string }
+                        madeAt: { type: string, format: date-time }
+        '403': { description: forbidden }
+        '404': { description: no such record }
+  /admin/v1/crm/documents/{docID}/pdf:
+    get:
+      summary: "A document a robot made: redirects to the PDF (a link that works for 5 minutes). For whoever may open its record; every opening is logged"
+      tags: [admin, crm]
+      parameters:
+        - { name: docID, in: path, required: true, schema: { type: integer } }
+      responses:
+        '302': { description: Redirect to the PDF }
+        '403': { description: forbidden }
+        '404': { description: no such document }
+        '503': { description: storage_unavailable }
   /admin/v1/crm/record/{et}/{id}/file/{field}:
     post:
       summary: "Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead"

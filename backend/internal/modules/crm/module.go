@@ -121,6 +121,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/approve", httpx.H(m.approveSchoolChoice))
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/decline", httpx.H(m.declineSchoolChoice))
 		r.Get("/record/{et}/{id}/documents/{docID}/file", httpx.H(m.documentFile))
+		r.Get("/record/{et}/{id}/made-documents", httpx.H(m.madeDocuments))
+		r.Get("/documents/{docID}/pdf", httpx.H(m.madeDocumentPDF))
 		r.With(write).Post("/bitrix/disconnect", httpx.H(m.disconnect))
 		r.Get("/app/access", httpx.H(m.appAccess))
 		r.Get("/app/status", httpx.H(m.appStatus))

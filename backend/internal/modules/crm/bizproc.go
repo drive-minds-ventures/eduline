@@ -358,6 +358,8 @@ func (r *bpRun) act(n bpNode) error {
 		return r.read(n)
 	case "update":
 		return r.update(n)
+	case "document":
+		return r.document(n)
 	}
 	change, note, err := r.plan(n)
 	if err != nil {

@@ -44,8 +44,8 @@ const contractFilePath = "/v1/contract/file/"
 // KindContractTemplates copies the contract templates from Bitrix24 into app.contract_templates, once. Payload: {}.
 const KindContractTemplates = "crm.contract.templates"
 
-// templateText is the template's paragraphs from our database. Only a template we don't have yet is read from
-// Bitrix24, once (the job below does it at start, so a move doesn't have to).
+// templateText is the template's paragraphs from our database, else from our own file (data/documents). Only a
+// template we have neither of is read from Bitrix24, once (the job below does it at start, so a move doesn't have to).
 func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Para, error) {
 	var paras []contractdoc.Para
 	err := m.d.DB.QueryRow(ctx, `select paras from app.contract_templates where template_id = $1`, id).Scan(&paras)
@@ -54,6 +54,13 @@ func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Par
 	}
 	if !db.IsNoRows(err) {
 		return nil, err
+	}
+	paras, ours, err := embeddedTemplate(id)
+	if err != nil {
+		return nil, err
+	}
+	if ours {
+		return paras, nil
 	}
 	if paras, err = m.bitrixTemplate(ctx, id); err != nil {
 		return nil, fmt.Errorf("contract template %s isn't in our database yet and Bitrix24 didn't give it: %w", id, err)
@@ -67,6 +74,11 @@ func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Par
 // loadTemplates is the KindContractTemplates job: every pipeline's template we don't have yet.
 func (m *Module) loadTemplates(ctx context.Context, _ json.RawMessage) error {
 	for _, id := range contractTemplate {
+		if _, err := m.templateText(ctx, id); err != nil {
+			return err
+		}
+	}
+	for _, id := range robotDocuments {
 		if _, err := m.templateText(ctx, id); err != nil {
 			return err
 		}

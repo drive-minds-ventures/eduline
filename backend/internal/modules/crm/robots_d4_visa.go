@@ -1,7 +1,8 @@
 package crm
 
 // D4 language students, "2. VISA" (SPA 1042 Хэлний бэлтгэл, pipeline 21): the visa documents, the filing and the
-// ticket. Replaces Bitrix24 robot templates 477, 483, 485, 487, 511 and 647; 479 and 481 stay in Bitrix24.
+// ticket. Replaces Bitrix24 robot templates 477, 481, 483, 485, 487, 511 and 647; 479 stays in
+// Bitrix24.
 // The SPA 1042 fields below are shared with robots_d4_going.go and robots_d4_in_korea.go.
 
 // SPA 1042 fields.
@@ -115,7 +116,8 @@ var d4Visa = codePipeline{EntityTypeID: 1042, CategoryID: 21, Name: "2. VISA", S
 		}
 		return nil
 	}},
+	// 2.2.1. ЦАХИМ БУС - ҮЛ ХӨДЛӨХ: the training contract and the property pledge to print (as at 1.6.2).
+	{Stage: "DT1042_21:CLIENT", Template: 481, Run: d4PrintContracts},
 }, Stays: []codeStay{
 	{Stage: "DT1042_21:PREPARATION", Template: 479, Why: "CRM_INVOICES makes its invoice; adds product rows; removes product rows"},
-	{Stage: "DT1042_21:CLIENT", Template: 481, Why: "makes a Bitrix24 document"},
 }}

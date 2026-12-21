@@ -172,3 +172,33 @@ func TestCodePipelineD4InKorea(t *testing.T) {
 		t.Errorf("degree deal: %v", made)
 	}
 }
+
+// 2.2.1. ЦАХИМ БУС - ҮЛ ХӨДЛӨХ (and 1.6.2): our app makes the training contract and the property pledge from our own
+// templates, once; staff see them on the card and open them by link.
+func TestCodePipelineD4Documents(t *testing.T) {
+	d := openD4(t, "1042-21", 21, "DT1042_21:FAIL", map[string]any{"UF_CRM_9_1788075919": "D4-77"})
+	d.s.Exec(t, `delete from app.crm_documents where entity_type_id = 1042 and item_id = $1`, d.id)
+	d.update(t, map[string]any{"stageId": "DT1042_21:CLIENT"})
+	d.sweep(t)
+	if n := get[int](t, d.s.env, `select count(*) from app.crm_documents where entity_type_id = 1042 and item_id = $1`, d.id); n != 2 {
+		t.Fatalf("documents at 2.2.1: %d, want 2 (made once)", n)
+	}
+	var list struct {
+		Items []struct {
+			ID         int64  `json:"id"`
+			TemplateID string `json:"templateId"`
+			Title      string `json:"title"`
+		} `json:"items"`
+	}
+	d.s.json(t, "GET", fmt.Sprintf("/admin/v1/crm/record/1042/%d/made-documents", d.id), nil, &list)
+	if len(list.Items) != 2 {
+		t.Fatalf("made-documents: %+v", list.Items)
+	}
+	w := d.s.Do(t, "GET", fmt.Sprintf("/admin/v1/crm/documents/%d/pdf", list.Items[0].ID), d.s.tok, nil)
+	if w.Code != 302 || w.Header().Get("Location") == "" {
+		t.Errorf("open: %d %s", w.Code, w.Body.String())
+	}
+	if w := d.s.Do(t, "GET", "/admin/v1/crm/documents/999999999/pdf", d.s.tok, nil); w.Code != 404 {
+		t.Errorf("no such document: %d", w.Code)
+	}
+}

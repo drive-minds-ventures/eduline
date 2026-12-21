@@ -2,7 +2,7 @@ package crm
 
 // D4 language students, "1. СУРГУУЛЬ" (SPA 1042 Хэлний бэлтгэл, pipeline 19): the language school, from the
 // contract to admission, tuition and the dormitory. Replaces Bitrix24 robot templates 361, 363, 365, 367, 369, 371,
-// 373, 375, 493, 497, 591, 593, 643 and 645; 529 stays in Bitrix24.
+// 373, 375, 493, 497, 591, 593, 529, 643 and 645.
 //
 // What differs per school is in three tables: d4sSchools (what 1.0–1.3 set and where they go), d4sOnlineLinks (the
 // school's online registration page) and d4sUniversityIDs (the D4 UNIVERSITY ID for a school and intake).
@@ -493,6 +493,17 @@ var d4School = codePipeline{EntityTypeID: 1042, CategoryID: 19, Name: "1. СУР
 		}
 		return nil
 	}},
-}, Stays: []codeStay{
-	{Stage: "DT1042_19:UC_IVPHZN", Template: 529, Why: "makes a Bitrix24 document"},
+	// 1.6.2 САЙН ЦАХИМ - ҮЛ ХӨДЛӨХ: the property pledge and the training contract, for staff to print (Bitrix24
+	// templates 35 and 21).
+	{Stage: "DT1042_19:UC_IVPHZN", Template: 529, Run: d4PrintContracts},
 }}
+
+// d4PrintContracts makes the D4 training contract and the property pledge (Bitrix24 templates 21 and 35), for staff to
+// print and sign with the student. Stages 1.6.2 (529) and 2.2.1 (481) make both.
+func d4PrintContracts(x *robot) error {
+	if _, err := x.Document("property-pledge", "35", "Үл хөдлөх хөрөнгийн барьцаа, баталгааны гэрээ"); err != nil {
+		return err
+	}
+	_, err := x.Document("training-contract", "21", "Хэлний бэлтгэлийн элсэлт, сургалтын гэрээ")
+	return err
+}
