@@ -1,0 +1,302 @@
+{
+ "pipeline": "1050-33",
+ "entityTypeId": 1050,
+ "categoryId": 33,
+ "name": "1. МОНГОЛ",
+ "templates": [
+  {
+   "id": 453,
+   "stage": "DT1050_33:SUCCESS",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A60070_93071_83932_62222",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A24285_51113_97621_74379",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A81695_57666_85286_21730",
+           "title": "Create task",
+           "type": "todo",
+           "to": "user_1233",
+           "text": "{=Document:TITLE} - Материал хүлээн авах\n",
+           "due": "=dateadd({=System:Now},\"5d\")"
+          }
+         ]
+        },
+        {
+         "id": "A13088_51574_62398_92493",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A59099_67673_96331_77571",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A86119_43129_87115_19192",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_13_1786430297",
+                "op": "!empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A39341_64058_8792_39542",
+               "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 1)",
+               "type": "unsupported",
+               "step": "CrmUpdateDynamicActivity"
+              }
+             ]
+            },
+            {
+             "id": "A32177_61513_81026_97125",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A10917_55983_84692_90514",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A79118_75392_78811_59528",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A54668_25849_27210_69729",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_13_1786430324",
+                "op": "!empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A117_11020_63335_49689",
+               "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 2)",
+               "type": "unsupported",
+               "step": "CrmUpdateDynamicActivity"
+              }
+             ]
+            },
+            {
+             "id": "A58461_86039_21187_27347",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A49910_43125_76093_45522",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A79313_32309_55024_82754",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A46743_77507_62277_52333",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_13_1786430340",
+                "op": "!empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A93860_38625_43594_61228",
+               "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 3)",
+               "type": "unsupported",
+               "step": "CrmUpdateDynamicActivity"
+              }
+             ]
+            },
+            {
+             "id": "A76926_19568_50831_61342",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A85621_96868_71512_21588",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A58370_89910_32247_23375",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A82824_16351_52950_73604",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_13_1786430379",
+                "op": "!empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A81967_64407_18107_24040",
+               "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 4)",
+               "type": "unsupported",
+               "step": "CrmUpdateDynamicActivity"
+              }
+             ]
+            },
+            {
+             "id": "A24744_62263_16748_77631",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A29411_39378_60366_96314",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A13798_56331_92588_23462",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A20680_60902_75002_39839",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_13_1786430399",
+                "op": "!empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A95627_25861_68448_86387",
+               "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 5)",
+               "type": "unsupported",
+               "step": "CrmUpdateDynamicActivity"
+              }
+             ]
+            },
+            {
+             "id": "A99887_42118_67293_87728",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "changes another item"
+   ]
+  },
+  {
+   "id": 605,
+   "stage": "DT1050_33:NEW",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A39791_90815_91464_44400",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A69101_88109_60469_73690",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A19221_69205_40826_72975",
+           "title": "Change responsible person",
+           "type": "responsible",
+           "to": [
+            "user_53"
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A37454_61366_28663_50592",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
