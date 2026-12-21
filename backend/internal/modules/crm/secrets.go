@@ -19,7 +19,9 @@ import (
 func SecretsBox(key string) (*sealbox.Box, error) { return sealbox.New(key, "crm-secrets") }
 
 // SecretAD binds a sealed value to its record and field.
-func SecretAD(et int, id int64, field string) []byte { return fmt.Appendf(nil, "%d/%d/%s", et, id, field) }
+func SecretAD(et int, id int64, field string) []byte {
+	return fmt.Appendf(nil, "%d/%d/%s", et, id, field)
+}
 
 // secrets: the record's sealed fields, opened (nil when we keep none: no key, or none on the record).
 func (m *Module) secrets(ctx context.Context, et int, id int64) (map[string]any, error) {
