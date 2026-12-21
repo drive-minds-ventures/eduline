@@ -70,7 +70,7 @@ export const DEMO_STAFF: { id: number; name: string; last: string; email: string
 ];
 
 /** Students each person sees at least: in every ready-made view and hand-off list, and in each single-stage view. */
-export const DEMO_MIN_PER_VIEW = 5;
+export const DEMO_MIN_PER_VIEW = 2;
 export const DEMO_MIN_PER_STAGE = 2;
 
 const DAY = 86_400_000;
@@ -203,10 +203,9 @@ export class FakeBitrix {
   }
 
   // ---------------------------------------------------------------------------------------------------------
-  // More students, so every team member has enough to look at: each consultant and manager gets at least
-  // DEMO_MIN_PER_VIEW students in every ready-made view and hand-off list of their team (PRESETS, LISTS) and
-  // DEMO_MIN_PER_STAGE in every stage, and every stage a queue team (accounting, documents, KT) works on holds at
-  // least DEMO_MIN_PER_VIEW students. Students in a smart-process stage have a signed (won) deal behind them.
+  // More students, so there is something to look at everywhere: each team has at least DEMO_MIN_PER_VIEW students in
+  // every ready-made view and hand-off list (PRESETS, LISTS) and DEMO_MIN_PER_STAGE in every stage, shared out over
+  // its people. Students in a smart-process stage have a signed (won) deal behind them.
   // ---------------------------------------------------------------------------------------------------------
   private keepEmpty = new Map<number, string[]>();
   private made = 0;
@@ -214,22 +213,18 @@ export class FakeBitrix {
   private seedTeams() {
     const people = (team: string) => DEMO_STAFF.filter((u) => u.team === team || (team === 'cc' && u.id === 33)).map((u) => u.id);
     const consultants = TEAMS.filter((t) => t.kind === 'consultant');
-    // 1. The ready-made views and lists, per person
+    // 1. The ready-made views and lists
     for (const team of consultants) {
-      for (const owner of people(team.id)) {
-        for (const p of [...(PRESETS[team.id] || []), ...(LISTS[team.id] || [])]) {
-          const b = this.bucketOf(team, p.dataset, p.filters);
-          if (b) this.ensure(team, owner, b, DEMO_MIN_PER_VIEW);
-        }
+      for (const p of [...(PRESETS[team.id] || []), ...(LISTS[team.id] || [])]) {
+        const b = this.bucketOf(team, p.dataset, p.filters);
+        if (b) this.ensure(team, people(team.id), b, DEMO_MIN_PER_VIEW);
       }
     }
-    // 2. Every stage of the team's own pipelines, per person
+    // 2. Every stage of the team's own pipelines
     for (const team of consultants) {
-      for (const owner of people(team.id)) {
-        for (const s of team.scopes) {
-          for (const st of this.processStages(s.entityTypeId, s.categoryId)) {
-            this.ensure(team, owner, { et: s.entityTypeId, stages: [st], conds: [] }, DEMO_MIN_PER_STAGE);
-          }
+      for (const s of team.scopes) {
+        for (const st of this.processStages(s.entityTypeId, s.categoryId)) {
+          this.ensure(team, people(team.id), { et: s.entityTypeId, stages: [st], conds: [] }, DEMO_MIN_PER_STAGE);
         }
       }
     }
@@ -240,7 +235,7 @@ export class FakeBitrix {
         if (!team) continue;
         const owners = people(team.id);
         for (const st of s.stages || this.processStages(s.entityTypeId, s.categoryId)) {
-          this.ensure(team, owners, { et: s.entityTypeId, stages: [st], conds: [] }, DEMO_MIN_PER_VIEW);
+          this.ensure(team, owners, { et: s.entityTypeId, stages: [st], conds: [] }, DEMO_MIN_PER_STAGE);
         }
       }
     }
@@ -353,11 +348,9 @@ export class FakeBitrix {
     });
   }
 
-  private ensure(team: Team, owner: number | number[], b: { et: number; stages: string[]; conds: Cond[] }, min: number) {
-    const owners = [owner].flat();
-    const mine = (it: Item) => owners.length > 1 || Number(it.assignedById) === owners[0];
-    let have = [...this.table(b.et).values()].filter((it) => b.stages.includes(String(it.stageId)) && mine(it) && this.fits(it, b.conds)).length;
-    for (let j = 0; have < min; have++, j++) this.student(team, owners[j % owners.length], b.et, b.stages[(this.made + j) % b.stages.length], b.conds, j);
+  private ensure(team: Team, owners: number[], b: { et: number; stages: string[]; conds: Cond[] }, min: number) {
+    let have = [...this.table(b.et).values()].filter((it) => b.stages.includes(String(it.stageId)) && this.fits(it, b.conds)).length;
+    for (let j = 0; have < min; have++, j++) this.student(team, owners[this.made % owners.length], b.et, b.stages[(this.made + j) % b.stages.length], b.conds, j);
   }
 
   /** One student: a contact and a deal, plus the smart-process items their journey has reached when the stage is a
