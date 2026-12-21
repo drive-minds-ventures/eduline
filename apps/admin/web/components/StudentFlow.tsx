@@ -22,7 +22,8 @@ import { useFin } from '../financeText';
 import { PAY_METHODS } from '../finance';
 import { todayIn } from '../../shared/dates';
 import { useT } from '../i18n';
-import { usePortal, fieldDef, stageInfo, useLocalState, type Me } from '../lib';
+import { usePortal, fieldDef, stageInfo, useLocalState, daysSince, type Me } from '../lib';
+import { useTask, isWaitStage } from '../taskText';
 import { Badge, Callout, Modal, Popover, Progress, Segmented, Skeleton, useToast, useMode } from './ui';
 import { FieldInput, FieldLabel, FieldValue, useSuggestions } from './Field';
 import { EditableField, Choices, choiceLayout, useRefresh, useOpenRecord, type Rec } from './RecordView';
@@ -119,8 +120,10 @@ export function KrDealFlow({ r, me }: { r: Rec; me: Me }) {
       <ContractCard r={r} me={me} phase={phase} ex={ex} />
     </div>
   );
+  const spa = <KrSpaSection r={r} me={me} ex={ex} />;
   return (
     <div className="sflow">
+      {phase === 'done' && spa}
       {phase === 'done' ? (
         <section className="sflow-done">
           <button className="sflow-done-head" onClick={() => setShowDeal(!showDeal)} aria-expanded={showDeal}>
@@ -132,7 +135,7 @@ export function KrDealFlow({ r, me }: { r: Rec; me: Me }) {
           {showDeal && cards}
         </section>
       ) : cards}
-      <KrSpaSection r={r} me={me} ex={ex} />
+      {phase !== 'done' && spa}
     </div>
   );
 }
@@ -462,6 +465,9 @@ function KrSpaSection({ r, me, ex }: { r: Rec; me: Me; ex?: Extras }) {
   const [pref, setPref] = useLocalState<number>('et_kr_spa_view', KR_SPA.KR);
   const view = cats.includes(pref as 27 | 33) ? pref : cats[0];
   const items = kids.filter((k) => k.categoryId === view);
+  const live = (k: Kid) => stageInfo(portal, k.stageId).stage?.semantics === 'process';
+  const [unfolded, setUnfolded] = useState<number | null | undefined>(undefined);
+  const openId = unfolded === undefined ? (items.find(live) || items[0])?.id ?? null : unfolded;
   const others = kids.filter((k) => k.categoryId !== KR_SPA.KR && k.categoryId !== KR_SPA.MN);
   const [plan, setPlan] = useState(false);
   const [notNow, setNotNow] = useState(false);
@@ -503,7 +509,8 @@ function KrSpaSection({ r, me, ex }: { r: Rec; me: Me; ex?: Extras }) {
       {ex?.fee?.deferred && r.stageId === KR.WON && <Callout tone="danger" icon={<Wallet size={18} />} title={ft.unpaid}>{ft.unpaidSince(ex.fee.since || '', ex.fee.due)}{ex.fee.note ? ` · ${ex.fee.note}` : ''}</Callout>}
       {!cats.length ? <p className="muted">{ft.spaEmpty}</p> : (
         <div className="uni-list">
-          {items.map((k) => <UniCardLoader key={k.id} id={k.id} me={me} siblings={kids} />)}
+          {items.map((k) => <UniCardLoader key={k.id} id={k.id} me={me} siblings={kids}
+            open={openId === k.id} onToggle={() => setUnfolded(openId === k.id ? null : k.id)} />)}
         </div>
       )}
       {others.length > 0 && (
@@ -636,23 +643,41 @@ function PlanModal({ r, kids, onClose, onDone }: { r: Rec; kids: Kid[]; onClose:
   );
 }
 
-function UniCardLoader({ id, me, siblings }: { id: number; me: Me; siblings: Kid[] }) {
+function UniCardLoader({ id, me, siblings, open, onToggle }: { id: number; me: Me; siblings: Kid[]; open?: boolean; onToggle?: () => void }) {
   const [q] = useQueries({ queries: [{ queryKey: ['record', KR_SPA.ET, id], queryFn: () => api.get<Rec>(`/api/record/${KR_SPA.ET}/${id}`) }] });
-  if (q.isLoading) return <Skeleton lines={1} height={150} />;
+  if (q.isLoading) return <Skeleton lines={1} height={open === false ? 56 : 150} />;
   if (!q.data) return null;
-  return <UniCard rec={q.data} me={me} siblings={siblings} />;
+  return <UniCard rec={q.data} me={me} siblings={siblings} open={open} onToggle={onToggle} />;
 }
 
-/** A university item opened on its own: the same long card, then the usual record below. */
+/** A university item opened on its own: the student's other schools on the same side (Seoul or Mongolia) stacked
+ *  with it, folded to their name and step; this one starts open. */
 export function KrItemCard({ r, me }: { r: Rec; me: Me }) {
+  const ft = useFT();
   const siblings: Kid[] = [{ entityTypeId: r.entityTypeId, id: r.id, title: r.title, stageId: r.stageId, categoryId: r.categoryId },
     ...r.siblings.filter((s) => s.canRead)];
-  return <UniCard rec={r} me={me} siblings={siblings} standalone />;
+  const same = siblings.filter((s) => s.categoryId === r.categoryId);
+  const [openId, setOpenId] = useState<number | null>(r.id);
+  const toggle = (id: number) => () => setOpenId(openId === id ? null : id);
+  if (same.length < 2) return <UniCard rec={r} me={me} siblings={siblings} standalone />;
+  return (
+    <section className="spa-section">
+      <header className="spa-head"><h2>{ft.spaSection}</h2></header>
+      <div className="uni-list">
+        {same.map((k) => k.id === r.id
+          ? <UniCard key={k.id} rec={r} me={me} siblings={siblings} standalone open={openId === k.id} onToggle={toggle(k.id)} />
+          : <UniCardLoader key={k.id} id={k.id} me={me} siblings={siblings} open={openId === k.id} onToggle={toggle(k.id)} />)}
+      </div>
+    </section>
+  );
 }
 
 interface FlowStep extends Step { label: string }
 
-function UniCard({ rec, me, siblings, standalone }: { rec: Rec; me: Me; siblings: Kid[]; standalone?: boolean }) {
+const otherNameShort = (rec: Rec) => { const o = String(rec.values[OTHER_NAME] || ''); return o ? ` · ${o}` : ''; };
+
+/** `onToggle` makes the card foldable: folded, it is only the school and the step it is at. */
+function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggle }: { rec: Rec; me: Me; siblings: Kid[]; standalone?: boolean; open?: boolean; onToggle?: () => void }) {
   const ft = useFT();
   const { t, lang } = useT();
   const portal = usePortal().data;
@@ -676,6 +701,12 @@ function UniCard({ rec, me, siblings, standalone }: { rec: Rec; me: Me; siblings
   const [busy, setBusy] = useState(false);
   const [reorder, setReorder] = useState(false);
   const [modal, setModal] = useState<null | 'materials' | 'admissions'>(null);
+  const task = useTask();
+  // Simple view on a stacked card: the school, whose turn it is, the task and one button; nothing else
+  const plain = useMode().mode === 'simple' && !!onToggle;
+  const live = !failed && stageInfo(portal, rec.stageId).stage?.semantics === 'process';
+  const days = live ? daysSince(rec.movedTime) : null;
+  const mood = !live ? (failed ? 'failed' : 'done') : days !== null && days >= 7 ? 'late' : isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
 
   const go = async (s: FlowStep) => {
     setBusy(true);
@@ -697,10 +728,25 @@ function UniCard({ rec, me, siblings, standalone }: { rec: Rec; me: Me; siblings
   const programCode = 'UF_CRM_13_1788612651';
 
   return (
-    <article className={`uni ${failed ? 'uni-closed' : ''}`}>
-      <header className="uni-head">
+    <article className={`uni ${failed ? 'uni-closed' : ''} ${onToggle ? `uni-foldable unistack-${mood}` : ''} ${unfolded ? '' : 'uni-folded'}`}>
+      {onToggle && (
+        <button className="unistack-row uni-fold" onClick={onToggle} aria-expanded={unfolded}>
+          <ChevronRight size={16} className="unistack-chev" />
+          <span className="unistack-name">
+            <span className="unistack-school">{isEmpty(rec.values[SCHOOL_FIELD]) ? ft.schoolUnknown : <FieldValue def={fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD)} value={rec.values[SCHOOL_FIELD]} />}{otherNameShort(rec)}</span>
+            {!plain && <span className="muted small">{[here >= 0 && t.stepXofY(here + 1, steps.length), standalone && siblings.length > 1 && t.thisRecord].filter(Boolean).join(' · ')}</span>}
+          </span>
+          {plain ? (live && <span className={`unistack-dot dot-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>) : <>
+          {here >= 0 && <span className="unistack-mini" aria-hidden><i style={{ width: `${Math.round(((here + 1) / steps.length) * 100)}%` }} /></span>}
+          {failed ? <Badge tone="danger">{nice(failed.name)}</Badge> : here >= 0 ? <Badge tone={next ? 'brand' : 'success'}>{steps[here].label}</Badge> : null}
+          {live && <span className={`unistack-tag tag-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>}
+          {days !== null && <span className={`small unistack-days ${mood === 'late' ? 'text-warning' : 'muted'}`}>{t.daysShort(days)}</span>}</>}
+        </button>
+      )}
+      {unfolded && <>
+      {!plain && <header className="uni-head">
         <div className="uni-name">
-          <h3>{isEmpty(rec.values[SCHOOL_FIELD]) ? <span className="muted">{ft.schoolUnknown}</span> : <FieldValue def={schoolDef} value={rec.values[SCHOOL_FIELD]} />}{otherName && <span> · {otherName}</span>}</h3>
+          {!onToggle && <h3>{isEmpty(rec.values[SCHOOL_FIELD]) ? <span className="muted">{ft.schoolUnknown}</span> : <FieldValue def={schoolDef} value={rec.values[SCHOOL_FIELD]} />}{otherName && <span> · {otherName}</span>}</h3>}
           <div className="uni-sub muted small">
             {!isEmpty(rec.values[majorCode]) && <span>{String(rec.values[majorCode])}</span>}
             {!isEmpty(rec.values[programCode]) && <span><FieldValue def={fieldDef(portal, KR_SPA.ET, programCode)} value={rec.values[programCode]} /></span>}
@@ -716,10 +762,16 @@ function UniCard({ rec, me, siblings, standalone }: { rec: Rec; me: Me; siblings
           </details>
           {!standalone && <button className="icon-btn" onClick={() => open(rec)} title={t.open} aria-label={t.open}><ExternalLink size={16} /></button>}
         </div>
-      </header>
+      </header>}
 
-      {reorder && key ? <Reorder schoolKey={key} prefs={prefs} onDone={() => setReorder(false)} /> : (
-        <ol className="caps" aria-label={ft.spaSection}>
+      {!reorder && rec.canEdit && next && !failed && (
+        <div className="uni-task">
+          {!plain && <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>}
+          <h3>{(next.stage && task(next.stage)) || next.label}</h3>
+        </div>
+      )}
+      {plain ? null : reorder && key ? <Reorder schoolKey={key} prefs={prefs} onDone={() => setReorder(false)} /> : (
+        <ol className={`caps ${onToggle ? 'caps-quiet' : ''}`} aria-label={ft.spaSection}>
           {steps.map((s, i) => {
             const st = failed ? 'todo' : i < here ? 'done' : i === here ? 'now' : 'todo';
             return (
@@ -736,10 +788,10 @@ function UniCard({ rec, me, siblings, standalone }: { rec: Rec; me: Me; siblings
       {!reorder && (
         <footer className="uni-foot">
           {rec.canEdit && next && !failed && (
-            <button className="btn btn-primary" disabled={busy} onClick={() => setTarget(next)}>{ft.nextStepBtn(next.label)} <ArrowRight size={15} /></button>
+            <button className={`btn btn-primary ${onToggle ? 'btn-lg nextstep-cta' : ''}`} disabled={busy} onClick={() => setTarget(next)}>{ft.nextStepBtn(next.label)} <ArrowRight size={15} /></button>
           )}
           {!next && !failed && here >= 0 && <Badge tone="success"><CircleCheck size={12} /> {ft.finished}</Badge>}
-          {isKr && rec.canEdit && key && (
+          {isKr && rec.canEdit && key && !plain && (
             <button className="btn btn-sm btn-ghost uni-reorder" onClick={() => setReorder(true)} title={ft.reorderHint}>
               <ListOrdered size={15} /> {ft.reorder}{school?.custom && <span className="muted small"> · {ft.savedForSchool}</span>}
             </button>
@@ -754,6 +806,7 @@ function UniCard({ rec, me, siblings, standalone }: { rec: Rec; me: Me; siblings
       )}
       {modal === 'materials' && <MaterialsModal rec={rec} schoolKey={key} custom={school?.materials || []} ex={ex} onClose={() => setModal(null)} />}
       {modal === 'admissions' && <AdmissionsModal rec={rec} me={me} siblings={siblings} ex={ex} onClose={() => setModal(null)} />}
+      </>}
     </article>
   );
 }
