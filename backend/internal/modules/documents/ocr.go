@@ -26,12 +26,13 @@ import (
 )
 
 type scanner struct {
-	db    *pgxpool.Pool
-	store storage.Store
+	observe func(time.Duration, bool)
+	db      *pgxpool.Pool
+	store   storage.Store
 }
 
-func OCRQueue(pool *pgxpool.Pool, store storage.Store) *jobs.Queue {
-	worker := scanner{db: pool, store: store}
+func OCRQueue(pool *pgxpool.Pool, store storage.Store, observe func(time.Duration, bool)) *jobs.Queue {
+	worker := scanner{db: pool, store: store, observe: observe}
 	return jobs.NewOCR(pool, worker.checkUpload)
 }
 
@@ -48,6 +49,8 @@ func (m scanner) checkUpload(ctx context.Context, payload json.RawMessage) error
 	if err != nil {
 		return err
 	}
+	start := time.Now()
+	readable := false
 	scanCtx, cancel := context.WithTimeout(ctx, 80*time.Second)
 	defer cancel()
 	data, err := m.store.Get(scanCtx, key, MaxSize)
@@ -55,6 +58,7 @@ func (m scanner) checkUpload(ctx context.Context, payload json.RawMessage) error
 	if err == nil {
 		lines, ok := scanFile(scanCtx, data)
 		if ok {
+			readable = true
 			zone, err := time.LoadLocation("Asia/Ulaanbaatar")
 			if err != nil {
 				return err
@@ -65,6 +69,9 @@ func (m scanner) checkUpload(ctx context.Context, payload json.RawMessage) error
 	// Leave an interrupted scan pending for the next worker.
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if m.observe != nil {
+		m.observe(time.Since(start), readable)
 	}
 	return pgx.BeginFunc(ctx, m.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `update app.student_documents set ocr_reason=$2,ocr_issued_on=$3,ocr_expires_on=$4,ocr_checked_at=now()`+guard, id, result.reason, result.issued, result.expires)

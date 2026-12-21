@@ -5,16 +5,20 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/documents"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/telemetry"
 )
 
 func main() {
@@ -55,7 +59,21 @@ func run(ctx context.Context) error {
 	if err := pool.Ping(ctx); err != nil {
 		return errors.New("cannot connect to OCR database")
 	}
+	metrics := telemetry.NewOCR()
+	if addr := os.Getenv("METRICS_ADDR"); addr != "" {
+		listener, err := net.Listen("tcp", addr)
+		if err != nil {
+			return err
+		}
+		srv := &http.Server{Handler: metrics.Handler(), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
+		defer srv.Close() //nolint:errcheck // Private scrape listener closes on worker shutdown.
+		go func() {
+			if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("OCR metrics stopped", "error", err)
+			}
+		}()
+	}
 	slog.Info("OCR worker started", "concurrency", 1)
-	documents.OCRQueue(pool, store).Run(ctx, 1)
+	documents.OCRQueue(pool, store, metrics.ObserveScan).Run(ctx, 1)
 	return nil
 }

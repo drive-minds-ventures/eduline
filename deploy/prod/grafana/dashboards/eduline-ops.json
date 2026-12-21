@@ -3,7 +3,7 @@
   "title": "Eduline operations",
   "description": "API, host and database health from Prometheus.",
   "schemaVersion": 40,
-  "version": 3,
+  "version": 4,
   "tags": [
     "eduline"
   ],
@@ -581,6 +581,571 @@
           "instant": false
         }
       ]
+    },
+    {
+      "id": 20,
+      "title": "Student app · Active students over 30 days",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 1
+      },
+      "type": "row",
+      "description": "Each student counts once by their most recent iOS or Android sign-in or token refresh over the past 30 days. Web sessions are excluded. Other groups builds beyond the top 20 per platform.",
+      "targets": [],
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 21,
+      "title": "Active students",
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 5,
+        "h": 7
+      },
+      "type": "stat",
+      "description": "Each student counts once by their most recent iOS or Android sign-in or token refresh over the past 30 days. Web sessions are excluded. Other groups builds beyond the top 20 per platform.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(max by (platform,version) (eduline_mobile_active_students{job=\"eduline\"}))",
+          "legendFormat": "Students",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "textMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No telemetry",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 22,
+      "title": "iOS vs Android",
+      "gridPos": {
+        "x": 5,
+        "y": 37,
+        "w": 8,
+        "h": 7
+      },
+      "type": "piechart",
+      "description": "Each student counts once by their most recent iOS or Android sign-in or token refresh over the past 30 days. Web sessions are excluded. Other groups builds beyond the top 20 per platform.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (platform) (max by (platform,version) (eduline_mobile_active_students{job=\"eduline\"}))",
+          "legendFormat": "{{platform}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "pieType": "donut",
+        "legend": {
+          "showLegend": true,
+          "placement": "right",
+          "displayMode": "table",
+          "values": [
+            "value",
+            "percent"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No telemetry",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 23,
+      "title": "App version adoption · students",
+      "gridPos": {
+        "x": 13,
+        "y": 37,
+        "w": 11,
+        "h": 7
+      },
+      "type": "bargauge",
+      "description": "Each student counts once by their most recent iOS or Android sign-in or token refresh over the past 30 days. Web sessions are excluded. Other groups builds beyond the top 20 per platform.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(sum by (version) (max by (platform,version) (eduline_mobile_active_students{job=\"eduline\"})))",
+          "legendFormat": "{{version}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "pieType": "donut",
+        "legend": {
+          "showLegend": true,
+          "placement": "right",
+          "displayMode": "table",
+          "values": [
+            "value",
+            "percent"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No telemetry",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 0,
+          "min": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 24,
+      "title": "Document screening · OCR",
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 24,
+        "h": 1
+      },
+      "type": "row",
+      "description": "Scan quality, manual review and worker resources.",
+      "targets": [],
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 25,
+      "title": "Queued for scanning",
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 6,
+        "h": 5
+      },
+      "type": "stat",
+      "description": "Jobs ready to start now. Excludes in-progress scans and retries waiting for their scheduled time.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(eduline_ocr_queue_ready{job=\"eduline\"})",
+          "legendFormat": "Waiting",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "textMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No telemetry",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 26,
+      "title": "Awaiting manual review",
+      "gridPos": {
+        "x": 6,
+        "y": 45,
+        "w": 6,
+        "h": 5
+      },
+      "type": "stat",
+      "description": "Flagged documents across all students, including delayed and expired scans. Counts documents, not people.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(eduline_ocr_review_documents{job=\"eduline\"})",
+          "legendFormat": "Documents",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "textMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No telemetry",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 27,
+      "title": "Readable scans · selected period",
+      "gridPos": {
+        "x": 12,
+        "y": 45,
+        "w": 6,
+        "h": 5
+      },
+      "type": "stat",
+      "description": "Percentage of attempts in the selected period. A readable document can still be expired. Failure covers storage, timeout, decoder and recognition problems. No percentage is shown without measured attempts.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(eduline_ocr_scans_total{job=\"ocr\",outcome=\"readable\"}[$__range])) / sum(increase(eduline_ocr_scans_total{job=\"ocr\"}[$__range]))",
+          "legendFormat": "Readable scans",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "textMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No measured scans",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 28,
+      "title": "Failed scans · selected period",
+      "gridPos": {
+        "x": 18,
+        "y": 45,
+        "w": 6,
+        "h": 5
+      },
+      "type": "stat",
+      "description": "Percentage of attempts in the selected period. A readable document can still be expired. Failure covers storage, timeout, decoder and recognition problems. No percentage is shown without measured attempts.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(eduline_ocr_scans_total{job=\"ocr\",outcome=\"failed\"}[$__range])) / sum(increase(eduline_ocr_scans_total{job=\"ocr\"}[$__range]))",
+          "legendFormat": "Failed scans",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "textMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "colorMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "No measured scans",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 29,
+      "title": "Scan duration · average and p95",
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 10,
+        "h": 8
+      },
+      "type": "timeseries",
+      "description": "Includes downloading, decoding and text recognition. Excludes queue time. The p95 estimates how long 95% of attempts took.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(eduline_ocr_scan_duration_seconds_sum{job=\"ocr\"}[$__rate_interval])) / sum(rate(eduline_ocr_scan_duration_seconds_count{job=\"ocr\"}[$__rate_interval]))",
+          "legendFormat": "Average",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(eduline_ocr_scan_duration_seconds_bucket{job=\"ocr\"}[$__rate_interval])))",
+          "legendFormat": "p95",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "No telemetry",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "decimals": 2,
+          "min": 0,
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 30,
+      "title": "OCR CPU · cores used",
+      "gridPos": {
+        "x": 10,
+        "y": 50,
+        "w": 7,
+        "h": 8
+      },
+      "type": "timeseries",
+      "description": "CPU used by each worker container, including Tesseract and converters. 1.0 means one fully used core.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(eduline_ocr_container_cpu_seconds_total{job=\"ocr\"}[$__rate_interval])",
+          "legendFormat": "{{instance}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "cores",
+          "noValue": "No telemetry",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 31,
+      "title": "OCR memory · per container",
+      "gridPos": {
+        "x": 17,
+        "y": 50,
+        "w": 7,
+        "h": 8
+      },
+      "type": "timeseries",
+      "description": "Current container memory including child processes and file cache. Requires private cgroup v2.",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "eduline_ocr_container_memory_bytes{job=\"ocr\"}",
+          "legendFormat": "{{instance}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "datasource": {
+        "type": "prometheus",
+        "uid": "eduline-prometheus"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "No telemetry",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "fillOpacity": 12,
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      }
     }
   ]
 }

@@ -58,7 +58,7 @@ docker build -f backend/Dockerfile -t eduline-api .
 
 The default API image serves the dashboard. Only the OCR target installs
 the document tools and language models. Its entrypoint runs one scan at a
-time as UID 10001, with one Postgres connection and no HTTP port.
+time as UID 10001, with one Postgres connection and an optional private metrics port.
 Provide DATABASE_URL, S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_USE_SSL,
 S3_ACCESS_KEY and S3_SECRET_KEY for the same database and object store.
 Give the worker read access to the existing upload objects. It does not
@@ -102,3 +102,27 @@ filesystem and size the worker for decoder memory peaks.
 The worker limits processing time to 80 seconds per file. Run document
 parsers in an isolated worker with resource limits and validate accuracy
 on approved representative samples before rollout.
+
+## Grafana operations
+
+The API's existing private metrics listener reports ready OCR jobs and flagged
+documents using the same database view as the consultant queue. Mobile adoption
+counts each active student once using their latest mobile sign-in or token
+refresh over 30 days. It excludes web sessions and deleted accounts.
+The top 20 versions per platform are shown separately. These totals describe
+current database state, independent of the dashboard time selector.
+
+For the separate worker set METRICS_ADDR=:9091 on the private monitoring
+network. Prometheus expects the service name ocr at port 9091. Do not expose
+this port publicly. Use a private cgroup v2 namespace for CPU and memory
+metrics. The worker reads cpu.stat and memory.current so native tools count
+toward usage. No host mounts or Docker socket are needed.
+
+Scan time includes download and decoding, excluding queue wait. Readability
+and failure percentages cover attempts in the selected Grafana interval.
+A readable expired passport still requires staff review. An idle worker
+has no percentage until scans occur. Missing telemetry is never filled with
+zero. After deploying the API and OCR images, regenerate the Prometheus
+Cloud configuration with deploy/prod/prepare-grafana-cloud.sh using the
+migrated stack's write endpoint and metrics instance ID. Reload Prometheus
+and verify up{job="ocr",environment="production"} and the eduline_ocr_ series.

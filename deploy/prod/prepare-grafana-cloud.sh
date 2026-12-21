@@ -19,7 +19,7 @@ cat >> "$config" <<'YAML'
       max_samples_per_send: 1000
     write_relabel_configs:
       - source_labels: [__name__]
-        regex: '(up|ALERTS|eduline_(http_request_duration_seconds_(bucket|count)|database_up|chat_fanout_up|database_pool_(acquired|max)_connections|job_attempts_total|client_failures_total)|node_(load[0-9]+|memory_(MemAvailable_bytes|free_bytes)|filesystem_(avail|size)_bytes)|prometheus_remote_storage_samples_(pending|failed_total))'
+        regex: '(up|ALERTS|eduline_(http_request_duration_seconds_(bucket|count)|database_up|chat_fanout_up|database_pool_(acquired|max)_connections|mobile_active_students|ocr_(queue_ready|review_documents|scans_total|scan_duration_seconds_(bucket|sum|count)|container_cpu_seconds_total|container_memory_bytes)|job_attempts_total|client_failures_total)|node_(load[0-9]+|memory_(MemAvailable_bytes|free_bytes)|filesystem_(avail|size)_bytes)|prometheus_remote_storage_samples_(pending|failed_total))'
         action: keep
       - source_labels: [__name__, mountpoint]
         regex: 'node_filesystem_(avail|size)_bytes;[^/].*|node_filesystem_(avail|size)_bytes;/.+'
