@@ -366,7 +366,7 @@ func (m *Module) downloadFile(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Disposition", mimeAttachment(name))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, no-store")
-	_, err = w.Write(data)
+	_, err = w.Write(data) //nolint:gosec // G705: sent as an attachment with nosniff, never shown as a page
 	return err
 }
 
