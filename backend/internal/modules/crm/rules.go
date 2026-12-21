@@ -137,11 +137,14 @@ type dealSlot struct {
 
 // admissionsField is one field of the Seoul admissions form (apps/admin/shared/admissions.ts).
 type admissionsField struct {
-	Key       string `json:"key"`
-	Type      string `json:"type"`
-	Label     string `json:"label"` // Mongolian, for the change log
-	Sensitive string `json:"sensitive"`
-	PerItem   bool   `json:"perItem"` // differs per university: not copied to the student's other items
+	Section   string   `json:"section"`
+	Title     string   `json:"title"`
+	Options   []string `json:"options"`
+	Key       string   `json:"key"`
+	Type      string   `json:"type"`
+	Label     string   `json:"label"` // Mongolian, for the change log
+	Sensitive string   `json:"sensitive"`
+	PerItem   bool     `json:"perItem"` // differs per university: not copied to the student's other items
 }
 
 type groupPattern struct {

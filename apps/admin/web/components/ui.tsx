@@ -44,12 +44,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export const useToast = () => useContext(ToastCtx);
 
 // ---------- Overlays
-function useEscape(onClose: () => void) {
+function useEscape(box: RefObject<HTMLElement | null>, onClose: () => void) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // A checklist modal can sit above the student drawer. Close only the top dialog.
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogs[dialogs.length - 1] !== box.current) return;
+      e.preventDefault();
+      onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [box, onClose]);
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -82,7 +89,7 @@ export function Modal({ title, onClose, children, footer, size = 'md' }: { title
   const { t } = useT();
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
-  useEscape(onClose);
+  useEscape(box, onClose);
   useDialogFocus(box);
   // In a portal: a list row or an animated card around it would otherwise trap the fixed overlay inside itself
   return createPortal(
@@ -102,7 +109,7 @@ export function Modal({ title, onClose, children, footer, size = 'md' }: { title
 
 export function Drawer({ onClose, children, label }: { onClose: () => void; children: ReactNode; label: string }) {
   const box = useRef<HTMLElement>(null);
-  useEscape(onClose);
+  useEscape(box, onClose);
   useDialogFocus(box);
   return (
     <div className="overlay overlay-drawer" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>

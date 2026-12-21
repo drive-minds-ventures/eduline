@@ -38,3 +38,25 @@ func TestTicked(t *testing.T) {
 		}
 	}
 }
+
+func TestStaffProgressAcrossStages(t *testing.T) {
+	ix := loadIndex()
+	items := []bxItem{
+		{EntityTypeID: 1046, CategoryID: 31, ID: 81, StageID: "DT1046_31:NEW"},
+		{EntityTypeID: 1046, CategoryID: 31, ID: 82, StageID: "DT1046_31:FAIL"},
+	}
+	before := ix.checklist(items, true)
+	items[0].StageID = "DT1046_31:SUCCESS"
+	after := ix.checklist(items, true)
+	if len(before) != 1 || len(after) != 1 || len(after[0].Lines) != 10 {
+		t.Fatal("expected only the successful visa checklist to persist")
+	}
+	for i, l := range before[0].Lines {
+		if after[0].Lines[i].ID != l.ID {
+			t.Fatal("progress lost requirement identity")
+		}
+	}
+	if len(ix.checklist(items, false)) != 0 {
+		t.Fatal("closed items must not become upload targets")
+	}
+}

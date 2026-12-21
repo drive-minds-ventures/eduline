@@ -51,7 +51,10 @@ func TestStaffAndStudentChatSockets(t *testing.T) {
 		t.Helper()
 		opts := &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}}
 		if path == "/v1/chat/ws" {
-			opts = &websocket.DialOptions{Subprotocols: []string{"eduline-chat", "eduline-auth." + token}}
+			opts = &websocket.DialOptions{
+				Subprotocols: []string{"eduline-chat", "eduline-auth." + token},
+				HTTPHeader:   http.Header{"Cookie": {auth.StaffCookie + "=" + consultantToken}},
+			}
 		}
 		c, _, err := websocket.Dial(ctx, strings.Replace(base, "http", "ws", 1)+path, opts)
 		if err != nil {

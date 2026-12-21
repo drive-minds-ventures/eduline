@@ -7,7 +7,7 @@ import test, { beforeEach } from 'node:test';
 
 // '@/…' → src/…; the API, the university data (native storage) and the theme (fonts) are stubbed.
 const stubs = {
-  '@/lib/api': 'export const api = (...a) => globalThis.api(...a);',
+  '@/lib/api': 'export class ApiError extends Error {} export const api = (...a) => globalThis.api(...a);',
   '@/data/universityData': 'export const findProgram = () => null;',
   '@/theme': 'export const palette = {};',
   '@/features/universities/logic': 'export const programName = () => "";',

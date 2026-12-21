@@ -2,16 +2,18 @@
 // whether the student uses the mobile app and lets their consultant chat with them there.
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Construction, ExternalLink, FileText, Paperclip, PlugZap, Send, Smartphone, X } from 'lucide-react';
+import { ClipboardList, Check, Construction, ExternalLink, FileText, Paperclip, PlugZap, Send, Smartphone, X } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { goPath } from '../backend';
+import { AdvisorForms } from './AdvisorForms';
+import { materialCards, studentBase } from '../studentActions';
 import { useChatSocket } from '../useChatSocket';
 import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Skeleton, useToast } from './ui';
-import type { DocumentBox, SchoolChoice, StudentForm } from '@eduline/api';
-import type { AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, KtLine, Page } from '../../shared/appapi';
+import type { Checklist, StudentChecklists, DocumentBox, SchoolChoice, StudentForm } from '@eduline/api';
+import type { AppStudent, AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, KtLine, Page } from '../../shared/appapi';
 import { useKtT } from '../ktText';
 import { localNumber, visitText } from '../kt';
 
@@ -53,9 +55,39 @@ const chatDownloadPath = (base: string, id: string) => {
 
 const chatLinkPattern = /(https?:\/\/[^\s<>]+)/gi;
 
-export function ChatThread({ messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName }: {
+type ActionCard = (typeof materialCards)[number];
+
+export function useChecklists(et: number, id: number, studentId?: string) {
+  return useQuery({
+    queryKey: ['checklists', et, id, studentId], enabled: !!studentId, retry: false, refetchInterval: 15000,
+    queryFn: () => api.get<StudentChecklists>(`/api/record/${et}/${id}/checklists`),
+  });
+}
+
+type ChatRecord = { et: number; id: number; studentId: string; canWrite: boolean };
+
+function SentChecklist({ title, list, failed }: { title: string; list?: Checklist; failed: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const rows = list?.rows;
+  return <section className="sent-checklist">
+    <small>Зөвлөхийн хүсэлт</small>
+    <strong className="sent-action"><ClipboardList size={16}/>{title}
+      {list && <span>{list.done}/{list.total}</span>}
+    </strong>
+    {failed ? <small>Жагсаалт харах боломжгүй</small> : !rows ? <small>Уншиж байна…</small>
+      : !rows.length ? <small>Одоогоор шаардлагатай зүйл алга</small>
+      : <>
+        <ul>{rows.slice(0, expanded ? rows.length : 3).map(row =>
+          <li key={row.id}><span>{row.done ? '✓' : '○'}</span>{row.title}</li>)}</ul>
+        {rows.length > 3 && <button type="button" className="btn btn-sm" aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}>{expanded ? 'Хураах' : `Бүгдийг харах (${rows.length})`}</button>}
+      </>}
+  </section>;
+}
+
+export function ChatThread({ record, studentId, messages, canWrite, onSend, sending, emptyText, basePath, nextCursor, studentName }: {
   messages: AppMessage[]; canWrite: boolean; onSend: (body: string, file: File | undefined, clientMessageId: string) => Promise<unknown>; sending: boolean; emptyText: string; basePath: string; nextCursor?: string | null;
-  studentName?: string;
+  studentName?: string; record?: ChatRecord; studentId?: string;
 }) {
   const a = useAppT();
   const { lang } = useT();
@@ -64,6 +96,7 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState('');
   const [file, setFile] = useState<File>();
+  const disabled = sending || (!draft.trim() && !file) || draft.trim().length > 4000;
   const [fileError, setFileError] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -73,6 +106,18 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
   const earlierCursor = older ? older.nextCursor : nextCursor;
   const allMessages = [...new Map([...(older?.items ?? []), ...messages].map((message) => [message.id, message])).values()]
     .sort((a, b) => a.id - b.id);
+
+  const inboxStudent = useQuery({
+    queryKey: ['app', 'chat-student', studentId], enabled: !!studentId && !record, retry: false,
+    queryFn: () => api.get<AppStudent>(`/api/app/students/${encodeURIComponent(studentId!)}`),
+  });
+  const et = record?.et ?? 2;
+  const id = record?.id ?? inboxStudent.data?.bitrixDealId ?? 0;
+  const link = useAppLink(et, id, !record && !!id);
+  const matched = record || (!!studentId && link.data?.student?.id === studentId);
+  const allowForms = record?.canWrite ?? !!link.data?.canWrite;
+  const lists = useChecklists(et, id, matched && allowForms ? record?.studentId ?? studentId : undefined);
+  const unavailable = !matched && !inboxStudent.isLoading && !link.isLoading;
 
   const loadOlder = async () => {
     if (!earlierCursor || loadingOlder) return;
@@ -95,21 +140,24 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
   useEffect(() => {
     const list = thread.current;
     if (list && follow.current) list.scrollTop = list.scrollHeight;
-  }, [latest]);
+  }, [latest, lists.data]);
 
-  const send = async () => {
-    const body = draft.trim();
-    if ((!body && !file) || sending || pending.current) return;
+  const send = async (card?: ActionCard) => {
+    if (pending.current || sending || (!card && disabled)) return;
+    const body = card ? [card.title, card.url].join('\n') : draft.trim();
+    const attachment = card ? undefined : file;
     pending.current = true;
     follow.current = true;
-    if (!attempt.current || attempt.current.body !== body || attempt.current.file !== file) {
-      attempt.current = { body, file, id: `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}` };
+    if (!attempt.current || attempt.current.body !== body || attempt.current.file !== attachment) {
+      attempt.current = { body, file: attachment, id: `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}` };
     }
     try {
-      await onSend(body, file, attempt.current.id);
+      await onSend(body, attachment, attempt.current.id);
       attempt.current = undefined;
-      setFile(undefined);
-      setDraft((current) => current === draft ? '' : current);
+      if (!card) {
+        setFile(undefined);
+        setDraft((current) => current === draft ? '' : current);
+      }
     } catch {
       // The mutation displays the error. Keep the draft available for retry.
     } finally {
@@ -128,15 +176,29 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
         {allMessages.map((m, index) => {
           const name = m.senderName?.trim() || (m.fromStudent ? studentName || a.chatStudent : a.chatStaff);
           const previous = allMessages[index - 1];
+          const parts = m.body?.split('\n') ?? [];
+          const destination = parts.at(-1) ?? '';
+          const sentCard = !m.fromStudent && destination?.startsWith(studentBase + '/')
+            && /^(?:advisor-forms|advisor-form[?]key=[a-z0-9_-]+|step3\/documents|documents(?:[?]requirement=[^&\s]+)?|step3\/form(?:[?]part=visa)?|training\/register|choose|my-schools)$/.test(destination.slice(studentBase.length + 1));
+          const isMaterial = sentCard && destination.includes('/documents');
+          const isForm = sentCard && (destination.includes('/advisor-form') || destination.includes('/step3/form'));
+          const messageText = sentCard ? parts.slice(0, -2).join('\n') : m.body;
           const startsGroup = !previous || previous.senderId !== m.senderId || previous.fromStudent !== m.fromStudent
             || Date.parse(m.createdAt) - Date.parse(previous.createdAt) >= 5 * 60_000;
           return (
             <div key={m.id} className={`app-msg ${m.fromStudent ? 'them' : 'us'}`}>
               {startsGroup && <div className="app-msg-sender"><Avatar name={name} size={26} /><span>{name}</span></div>}
-              {!!m.body && <div className="app-bubble" dir="auto">
-                {m.body.split(chatLinkPattern).map((part, index) => index % 2 === 0 ? part : (
+              {!!m.body && <div className={isMaterial || isForm ? "app-bubble action-bubble" : "app-bubble"} dir="auto">
+                {messageText.split(chatLinkPattern).map((part, index) => index % 2 === 0 ? part : (
                   <a key={index} href={part} target="_blank" rel="noopener noreferrer">{part}</a>
                 ))}
+                {isMaterial || isForm ? <SentChecklist
+                  title={parts.at(-2) || (isMaterial ? 'Материал бөглөх' : 'Форм бөглөх')}
+                  list={matched && allowForms ? (isMaterial ? lists.data?.materials : lists.data?.forms) : undefined}
+                  failed={unavailable || (!!matched && !allowForms) || lists.isError}
+                /> : sentCard && <strong className="sent-action"><ClipboardList size={16}/>
+                  {parts.at(-2) || (destination.endsWith('/choose') ? 'Сургууль сонгох'
+                    : destination.endsWith('/my-schools') ? 'Сонголтоо харах' : 'Бүртгүүлэх')}</strong>}
               </div>}
               {m.attachments?.filter((file) => !!file?.id).map((file) => (
                 <a className="app-chat-file" key={file.id} href={chatDownloadPath(basePath, file.id)} target="_blank" rel="noopener noreferrer">
@@ -150,6 +212,10 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
       </div>
       {canWrite ? (
         <form className="app-reply" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+          <div className="app-reply-status chat-actions">
+            {materialCards.map(card => <button type="button" className="btn btn-sm" key={card.url}
+              disabled={sending} onClick={() => void send(card)}>{card.title}</button>)}
+          </div>
           {fileError && <small className="app-reply-status" role="alert">{a.chatAttachmentError}</small>}
           {file && <div className="app-chat-file app-reply-status"><FileText size={16} /><span>{file.name}</span>
             <button type="button" className="btn btn-ghost" disabled={sending}
@@ -175,7 +241,7 @@ export function ChatThread({ messages, canWrite, onSend, sending, emptyText, bas
               event.preventDefault();
               if (!event.repeat) void send();
             }} />
-          <button type="submit" className="btn btn-primary" disabled={sending || (!draft.trim() && !file)}><Send size={15} /> {a.send}</button>
+          <button type="submit" className="btn btn-primary" disabled={disabled}><Send size={15} /> {a.send}</button>
           <small className="muted app-reply-hint">{a.chatKeyboardHint}</small>
         </form>
       ) : <p className="muted small">{a.readOnlyChat}</p>}
@@ -210,14 +276,14 @@ export function useAppLink(et: number, id: number, enabled = true) {
 }
 
 /** The "Апп" tab of a student card. */
-export function AppPanel({ et, id, inline = false }: { et: number; id: number; inline?: boolean }) {
+export function AppPanel({ et, id, inline = false, hideChat, paused }: { et: number; id: number; inline?: boolean; hideChat?: boolean; paused?: boolean }) {
   const a = useAppT();
   const { lang } = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const link = useAppLink(et, id);
-  const hasStudent = !!link.data?.student;
-  const live = useChatSocket(link.data?.conversation?.id ?? null, et, id);
+  const hasStudent = !paused && !hideChat && !!link.data?.student;
+  const live = useChatSocket(paused || hideChat ? null : link.data?.conversation?.id ?? null, et, id);
   const msgs = useQuery({
     queryKey: ['app', 'cardmsgs', et, id], enabled: hasStudent, refetchInterval: live ? false : 5_000,
     queryFn: () => api.get<Page<AppMessage>>(`/api/app/record/${et}/${id}/messages`),
@@ -245,12 +311,13 @@ export function AppPanel({ et, id, inline = false }: { et: number; id: number; i
       {!inline && <StudentSchoolChoices et={et} id={id} />}
       {!inline && <StudentFormAnswers et={et} id={id} />}
       {!inline && <StudentDocuments et={et} id={id} />}
-      <div className="app-panel-chat">
-        <div className="app-chat-label"><span className="form-label">{a.chatTitle}</span>{live && <Badge tone="success">{a.chatLive}</Badge>}</div>
+      {!inline && d.canWrite && <AdvisorForms et={et} id={id} studentId={s.id} />}
+      {!hideChat && <div className="app-panel-chat">
+        <div className="app-chat-label"><span className="form-label">{inline && d.conversation?.studentName || a.chatTitle}</span>{live && <Badge tone="success">{a.chatLive}</Badge>}</div>
         {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={2} /> : (
-          <ChatThread key={`${et}/${id}`} messages={msgs.data?.items || []} nextCursor={msgs.data?.nextCursor} canWrite={!!d.canWrite} sending={send.isPending} emptyText={a.noMessages} basePath={`/api/app/record/${et}/${id}`} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} />
+          <ChatThread record={{ et, id, studentId: s.id, canWrite: !!d.canWrite }} key={`${et}/${id}`} messages={msgs.data?.items || []} nextCursor={msgs.data?.nextCursor} canWrite={!!d.canWrite} sending={send.isPending} emptyText={a.noMessages} basePath={`/api/app/record/${et}/${id}`} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} />
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -315,16 +382,27 @@ interface StudentDoc { id: string; requirement: string; label: string; filename:
 
 const kb = (n: number | null) => (n == null ? '' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
+function useStudentDocs(et: number, id: number) {
+  return useQuery({
+    queryKey: ['app', 'docs', et, id], retry: false, refetchInterval: 15000,
+    queryFn: () => api.get<{ inApp: boolean; items: StudentDoc[]; box?: DocumentBox | null }>(`/api/record/${et}/${id}/documents`),
+  });
+}
+
 /** The student's document box as they see it in the app (groups, what each line is for, its status), with the
  *  files under their lines. Each "Open" asks the API for a fresh 5-minute link. Without the box (Bitrix24 down)
  *  the files alone. */
-function StudentDocuments({ et, id }: { et: number; id: number }) {
+export function StudentDocuments({ et, id }: { et: number; id: number }) {
   const a = useAppT();
   const { lang } = useT();
   const toast = useToast();
-  const q = useQuery({
-    queryKey: ['app', 'docs', et, id], staleTime: 30_000,
-    queryFn: () => api.get<{ inApp: boolean; items: StudentDoc[]; box?: DocumentBox | null }>(`/api/record/${et}/${id}/documents`),
+  const q = useStudentDocs(et, id);
+  const link = useAppLink(et, id);
+  const qc = useQueryClient();
+  const verify = useMutation({
+    mutationFn: (docId: string) => api.post(`/api/record/${et}/${id}/documents/${docId}/verify`, {}),
+    onSuccess: () => Promise.all([['app', 'docs'], ['checklists']].map(queryKey => qc.invalidateQueries({ queryKey }))),
+    onError: (e: Error) => toast(e.message, 'error'),
   });
   const open = async (docId: string) => {
     // Open the tab first (a pop-up blocker allows it only straight from the click), then point it at the file.
@@ -337,10 +415,12 @@ function StudentDocuments({ et, id }: { et: number; id: number }) {
       toast((e as Error).message, 'error');
     }
   };
-  const fileRow = (f: { id: string; filename: string; sizeBytes: number | null; uploadedAt: string | null }, label?: string) => (
+  const fileRow = (f: { verified?: boolean; id: string; filename: string; sizeBytes: number | null; uploadedAt: string | null }, label?: string) => (
     <li key={f.id}>
       <FileText size={16} aria-hidden />
       <span className="doc-name">{label && <b>{label}</b>}<small className="muted">{f.filename}{f.sizeBytes != null ? ` · ${kb(f.sizeBytes)}` : ''}{f.uploadedAt ? ` · ${shortDate(f.uploadedAt, lang)}` : ''}</small></span>
+      {f.verified === false && link.data?.canWrite && <button className="btn btn-sm" disabled={verify.isPending}
+        onClick={() => verify.mutate(f.id)}><Check size={14}/> {{ mn: 'Батлах', en: 'Verify', ko: '확인' }[lang]}</button>}
       <button className="btn btn-sm" onClick={() => void open(f.id)}><ExternalLink size={14} /> {a.openDoc}</button>
     </li>
   );
@@ -356,12 +436,13 @@ function StudentDocuments({ et, id }: { et: number; id: number }) {
       </div>
     );
   }
+  const progress = box.checklist;
   const onList = new Set(box.groups.flatMap((g) => g.items.flatMap((l) => l.files.map((f) => f.id))));
   const other = items.filter((d) => !onList.has(d.id));
   return (
     <div className="app-panel-docs">
       <div className="form-label">
-        {a.box.title} · {box.outstanding ? <Badge tone="warning">{a.box.missing(box.outstanding)}</Badge> : box.groups.length ? <Badge tone="success">{a.box.allIn}</Badge> : null}
+        {a.box.title} <Badge>{progress.done}/{progress.total}</Badge>
       </div>
       {!box.groups.length && !other.length && <p className="muted small">{a.box.none}</p>}
       {box.groups.map((g) => (
@@ -413,7 +494,11 @@ function StudentSchoolChoices({ et, id }: { et: number; id: number }) {
   const q = useQuery({ queryKey: key, staleTime: 30_000, queryFn: () => api.get<CardChoices>(`/api/record/${et}/${id}/school-choices`) });
   const [declining, setDeclining] = useState<string>();
   const [reason, setReason] = useState('');
-  const done = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['record', et, id] }); };
+  const done = () => {
+    for (const queryKey of [key, ['record', et, id], ['app', 'docs'], ['checklists'], ['advisor-forms']]) {
+      void qc.invalidateQueries({ queryKey });
+    }
+  };
   const approve = useMutation({
     mutationFn: (c: SchoolChoice) => api.post<{ slot: number }>(`/api/record/${et}/${id}/school-choices/${c.id}/approve`),
     onSuccess: (r) => { toast(a.approved(r.slot), 'ok'); done(); },

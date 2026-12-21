@@ -6,6 +6,8 @@ import type { components } from './schema';
  */
 type Schemas = components['schemas'];
 
+export type Checklist = Schemas['Checklist'];
+export type StudentChecklists = Schemas['StudentChecklists'];
 export type Tokens = Schemas['Tokens'];
 export type AppVersionStatus = Schemas['AppVersionStatus'];
 export type Profile = Schemas['Profile'];
@@ -130,6 +132,10 @@ export type StaffHours = Schemas['StaffHours'];
 export type StaffDay = Schemas['StaffDay'];
 export type PriceRow = Schemas['PriceRow'];
 export type PriceTable = Schemas['PriceTable'];
+export type AdvisorFormSummary = Schemas['AdvisorFormSummary'];
+export type AdvisorForm = Schemas['AdvisorForm'];
+export type AdvisorReview = Schemas['AdvisorReview'];
+export type AdvisorAnswers = Schemas['AdvisorAnswers'];
 
 // KT (the student's KT screen, /v1/kt, and the KT workspace, /admin/v1/kt)
 export type KtStudentHome = Schemas['KtStudentHome'];

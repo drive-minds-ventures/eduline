@@ -219,10 +219,32 @@ components:
         body: { type: string }
         attachments: { type: array, items: { $ref: '#/components/schemas/ChatAttachment' } }
         createdAt: { type: string, format: date-time }
+    Checklist:
+      type: object
+      required: [done, total, rows]
+      properties:
+        done: { type: integer }
+        total: { type: integer }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [id, title, done]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              done: { type: boolean }
+    StudentChecklists:
+      type: object
+      required: [materials, forms]
+      properties:
+        materials: { $ref: '#/components/schemas/Checklist' }
+        forms: { $ref: '#/components/schemas/Checklist' }
     DocumentBox:
       type: object
-      required: [linked, groups, outstanding]
+      required: [linked, groups, outstanding, checklist]
       properties:
+        checklist: { $ref: '#/components/schemas/Checklist' }
         linked: { type: boolean, description: 'false until the student has a Bitrix24 deal' }
         outstanding: { type: integer }
         groups: { type: array, items: { $ref: '#/components/schemas/DocumentGroup' } }
@@ -243,15 +265,16 @@ components:
         id: { type: string, description: "'<entityTypeId>:<itemId>:<field code>', 'app:<docId>' or 'school:<code>'" }
         label: { type: string }
         section: { type: string }
-        received: { type: boolean, description: Staff ticked it in Bitrix24 }
+        received: { type: boolean, description: Staff confirmed receipt or verified all active uploads }
         files: { type: array, items: { $ref: '#/components/schemas/DocumentFile' } }
         detail: { type: string, description: "The line's explanation and parts, one per line; '' when none" }
         neededFor: { type: array, items: { type: string }, description: 'The chosen universities that ask for it (school lines); empty otherwise' }
         optional: { type: boolean, description: Only in some cases; not counted in outstanding }
     DocumentFile:
       type: object
-      required: [id, filename, sizeBytes, uploadedAt]
+      required: [id, filename, sizeBytes, uploadedAt, verified]
       properties:
+        verified: { type: boolean }
         id: { type: string, format: uuid }
         filename: { type: string }
         sizeBytes: { type: [integer, 'null'], format: int64 }
@@ -264,6 +287,61 @@ components:
         name: { type: string }
         mime: { type: string, enum: [application/pdf, image/jpeg, image/png, image/gif, image/webp] }
         size: { type: integer, maximum: 10485760 }
+    AdvisorReview:
+      type: object
+      required: [studentId, key, action, revision]
+      properties:
+        studentId: { type: string, format: uuid }
+        key: { type: string }
+        action: { type: string, enum: [request, resend, approve, correct] }
+        revision: { type: integer }
+        feedback: { type: string, maxLength: 500 }
+    AdvisorAnswers:
+      type: object
+      required: [revision, answers, submit]
+      properties:
+        revision: { type: integer }
+        submit: { type: boolean }
+        answers: { type: object, additionalProperties: { type: array, items: { type: string, maxLength: 1000 } } }
+    AdvisorFormSummary:
+      type: object
+      required: [key, title, status, filled, total]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [new, requested, draft, submitted, correction, approved] }
+        feedback: { type: string }
+        filled: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+    AdvisorForm:
+      type: object
+      required: [key, title, status, revision, feedback, fields, answers, canReview]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [new, requested, draft, submitted, correction, approved] }
+        revision: { type: integer }
+        feedback: { type: string }
+        canReview: { type: boolean }
+        answers: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [code, label, type, format, options]
+            properties:
+              showIf:
+                type: object
+                required: [code, value]
+                properties:
+                  code: { type: string }
+                  value: { type: string, enum: ['yes', 'no'] }
+              required: { type: boolean }
+              code: { type: string }
+              label: { type: string }
+              type: { type: string }
+              format: { type: string }
+              options: { type: array, items: { type: string } }
     StudentChatMessage:
       type: object
       required: [id, conversationId, senderId, body, attachments, createdAt]
@@ -2677,6 +2755,86 @@ paths:
           content: { application/json: { schema: { type: object, required: [linked, tracks], properties: { linked: { type: boolean }, tracks: { type: array, items: { $ref: '#/components/schemas/ApplicationTrack' } } } } } }
         '403': { description: not a student }
         '502': { description: Bitrix24 unavailable }
+
+  /v1/checklists:
+    get:
+      summary: Current required materials and form submissions
+      tags: [crm]
+      responses:
+        '200': { description: Progress, content: { application/json: { schema: { $ref: '#/components/schemas/StudentChecklists' } } } }
+        '403': { description: No access }
+  /admin/v1/crm/record/{et}/{id}/checklists:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Current required materials and form submissions
+      tags: [crm]
+      responses:
+        '200': { description: Progress, content: { application/json: { schema: { $ref: '#/components/schemas/StudentChecklists' } } } }
+        '403': { description: No access }
+  /admin/v1/crm/record/{et}/{id}/documents/{docID}/verify:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: docID, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Verify one active upload belonging to the linked student
+      tags: [admin, crm]
+      responses:
+        '204': { description: Verified }
+        '403': { description: No edit permission }
+  /v1/advisor-forms:
+    get:
+      summary: List the signed-in student's available questionnaires with progress and correction feedback
+      tags: [crm]
+      responses:
+        '200': { description: Available forms, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdvisorFormSummary' } } } } }
+        '403': { description: Student account required }
+  /v1/advisor-forms/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Open one available form for the signed-in student
+      tags: [crm]
+      responses:
+        '200': { description: Form, content: { application/json: { schema: { $ref: '#/components/schemas/AdvisorForm' } } } }
+        '404': { description: Form unavailable }
+    put:
+      summary: Save a private draft or submit a form for review
+      tags: [crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdvisorAnswers' }
+      responses:
+        '200': { description: Updated form, content: { application/json: { schema: { $ref: '#/components/schemas/AdvisorForm' } } } }
+        '404': { description: Not requested }
+        '409': { description: Stale revision or locked form }
+        '422': { description: Invalid answer }
+  /admin/v1/crm/record/{et}/{id}/advisor-forms:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: List form requests and permitted submitted answers for a linked student
+      tags: [admin, crm]
+      responses:
+        '200': { description: Forms, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdvisorForm' } } } } }
+        '403': { description: No edit permission }
+    post:
+      summary: Send a form request or review a submission and deliver its chat card
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdvisorReview' }
+      responses:
+        '200': { description: Sent, content: { application/json: { schema: { type: object, required: [sent], properties: { sent: { type: boolean } } } } } }
+        '403': { description: Insufficient access }
+        '409': { description: Stale revision or student link }
   /v1/school-choices:
     get:
       summary: The universities the student chose, in their order of preference, with the consultant's decision on each
@@ -3646,6 +3804,10 @@ paths:
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
+        - name: cumulative
+          in: query
+          description: Include application and school requirements across stages plus successful CRM items for staff progress. Does not change upload eligibility.
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: Documents

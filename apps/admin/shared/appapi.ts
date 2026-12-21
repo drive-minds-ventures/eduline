@@ -113,7 +113,7 @@ export interface Page<T> { items: T[]; nextCursor?: string | null }
 
 /** What the dashboard knows about one Bitrix24 student in the app. */
 export interface AppLink {
-  student: Pick<AppStudent, 'id' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt' | 'appPlatform' | 'appVersion'> | null;
+  student: Pick<AppStudent, 'id' | 'group' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt' | 'appPlatform' | 'appVersion'> | null;
   conversation: AppConversation | null;
   /** The student's KT line (read-only), null when they have no KT number or bill. Older servers leave it out. */
   kt?: KtLine | null;

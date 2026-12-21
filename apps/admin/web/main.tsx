@@ -1,3 +1,4 @@
+import { ActiveTeam } from './components/StudentWorkspace';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router';
@@ -72,6 +73,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
       : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
         : <QueueHome key={team.id} me={me} team={team} />;
   return (
+    <ActiveTeam.Provider value={team}>
     <Layout me={me} team={team} setTeam={setTeam}>
       <Routes>
         <Route path="/" element={homeEl} />
@@ -94,6 +96,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
       </Routes>
       <FirstVisitTour />
     </Layout>
+    </ActiveTeam.Provider>
   );
 }
 

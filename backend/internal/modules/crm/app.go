@@ -237,7 +237,7 @@ func (m *Module) documents(w http.ResponseWriter, r *http.Request) error {
 	// say) the card still lists the files.
 	var box any
 	if m.docs != nil {
-		if box, err = m.docs.Box(ctx, s.ID); err != nil {
+		if box, err = m.docs.Box(ctx, s.ID, r.URL.Query().Get("cumulative") == "true"); err != nil {
 			slog.WarnContext(ctx, "crm: student document box", "student", s.ID, "err", err)
 			box = nil
 		}

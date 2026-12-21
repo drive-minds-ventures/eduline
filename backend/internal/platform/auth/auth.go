@@ -150,7 +150,10 @@ func Middleware(v *Verifier, pool *pgxpool.Pool) func(http.Handler) http.Handler
 			raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if !ok || raw == "" {
 				raw = ""
-				if c, err := r.Cookie(StaffCookie); err == nil && c.Value != "" {
+				// A browser running both apps can send the dashboard cookie on the
+				// student socket. That route uses its explicit student credentials.
+				studentSocket := r.URL.Path == "/v1/chat/ws" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
+				if c, err := r.Cookie(StaffCookie); !studentSocket && err == nil && c.Value != "" {
 					// The staff dashboard signs in with a cookie. A write must also carry CSRFHeader, which
 					// another site can't send without CORS (and we never allow credentials cross-site).
 					if !SafeMethod(r.Method) && r.Header.Get("X-Requested-With") != CSRFHeader {
@@ -158,7 +161,7 @@ func Middleware(v *Verifier, pool *pgxpool.Pool) func(http.Handler) http.Handler
 						return
 					}
 					raw = c.Value
-				} else if r.URL.Path == "/v1/chat/ws" && strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+				} else if studentSocket {
 					for _, value := range r.Header.Values("Sec-WebSocket-Protocol") {
 						for protocol := range strings.SplitSeq(value, ",") {
 							if token, ok := strings.CutPrefix(strings.TrimSpace(protocol), "eduline-auth."); ok {
