@@ -1,0 +1,119 @@
+{
+ "pipeline": "1042-47",
+ "entityTypeId": 1042,
+ "categoryId": 47,
+ "name": "5. СОЛОНГОС ДУГААР",
+ "templates": [
+  {
+   "id": 703,
+   "stage": "DT1042_47:NEW",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A67159_12730_21096_33535",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A52922_59209_20990_33605",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A1795553710709",
+           "title": "Дугаар холбох сануулга (хариуцагчид)",
+           "type": "todo",
+           "to": [
+            "{=Document:ASSIGNED_BY_ID}"
+           ],
+           "text": "Солонгос дугаар: [url={=Document:URL}]{=Document:TITLE}[/url] — оюутан Солонгос дугаар авахыг хүссэн. Нислэг: {=Document:UF_CRM_9_1788082672} ({=Document:UF_CRM_9_1788082690}). SIM карт холбож, \"Солонгос дугаар\", \"Оператор\", \"Холболтын төлбөр\", \"Холбосон огноо\"-г бөглөнө үү. Дугаар болон төлбөр бөглөгдөхөд ТӨЛСӨН шат руу автоматаар шилжинэ."
+          }
+         ]
+        },
+        {
+         "id": "A61399_51492_69094_35936",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 705,
+   "stage": "DT1042_47:SUCCESS",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A92533_63072_47423_57547",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A89719_49922_29187_38055",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A11641_52033_40649_93815",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A20581_81538_62521_98053",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_KR_NUMBER",
+                "op": "!empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795553710713",
+               "title": "Send email - Солонгос дугаар холбогдлоо",
+               "type": "email",
+               "key": "1042-705-0"
+              }
+             ]
+            },
+            {
+             "id": "A93220_70454_39869_45830",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A52025_16219_30856_47388",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
