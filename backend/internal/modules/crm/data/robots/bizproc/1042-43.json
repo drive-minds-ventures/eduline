@@ -1,0 +1,189 @@
+{
+ "pipeline": "1042-43",
+ "entityTypeId": 1042,
+ "categoryId": 43,
+ "name": "4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД",
+ "templates": [
+  {
+   "id": 517,
+   "stage": "DT1042_43:NEW",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A40606_76281_61546_49170",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A91564_92664_61324_63281",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A22634_27887_85090_88625",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A55560_49579_92093_60133",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788077676",
+                "op": "=",
+                "value": "1733"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A41119_51982_3932_41141",
+               "title": "Modify item",
+               "type": "set",
+               "fields": {
+                "UF_CRM_9_1790892501690": "2185"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A88325_83656_52164_69743",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A22619_22311_9311_55521",
+           "title": "Modify item",
+           "type": "set",
+           "fields": {
+            "UF_CRM_9_1790892467346": "2177"
+           }
+          }
+         ]
+        },
+        {
+         "id": "A70794_43900_65316_78014",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 519,
+   "stage": "DT1042_43:UC_95DQXS",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A55182_60347_66535_35946",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A14406_54570_10263_40612",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A1795553903470",
+           "title": "Автомат: анхаарах шаардлагатай - зөвлөхөд мэдэгдэх",
+           "type": "todo",
+           "to": [
+            "{=Document:ASSIGNED_BY_ID}"
+           ],
+           "text": "Анхаарах шаардлагатай оюутан: [url={=Document:URL}]{=Document:TITLE}[/url]. Оюутантай холбогдож нөхцөл байдлыг тодруулна уу. Асуудал шийдэгдвэл картыг тухайн улирлын шат руу буцааж, \"ОЮУТНЫ СТАТУС\"-ыг шинэчилнэ үү."
+          }
+         ]
+        },
+        {
+         "id": "A88779_31202_51249_74820",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 539,
+   "stage": "DT1042_43:UC_B2PLD6",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A90406_58700_35762_91505",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A92739_67299_18662_15028",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A9883_54871_4996_48092",
+           "title": "Create CRM item - Хэлний бэлтгэлийн оюутан",
+           "type": "create",
+           "entityTypeId": 2,
+           "fields": {
+            "TITLE": "{=Document:CONTACT_ID > printable} - Эдүлайн оюутан",
+            "ASSIGNED_BY_ID": "user_47",
+            "CREATED_BY_ID": "user_11",
+            "CATEGORY_ID": "9",
+            "STAGE_ID": "C9:UC_GUHVWY",
+            "COMMENTS": "Оюутны одоогийн статус : {=Document:UF_CRM_9_1790892467346_PRINTABLE}\n\nХэлний бэлтгэлийн түвшин : {=Document:UF_CRM_9_1790892350930_PRINTABLE}",
+            "CONTACT_ID": "{=Document:CONTACT_ID}",
+            "CONTACT_IDS": [
+             "{=Document:CONTACT_IDS}"
+            ],
+            "COMPANY_ID": "{=Document:COMPANY_ID}",
+            "UF_CRM_1792221807": "{=Document:UF_CRM_9_1787655637}",
+            "UF_CRM_1779886499": "101",
+            "UF_CRM_1782214266": "791",
+            "UF_CRM_1785635263": "1503",
+            "UF_CRM_1785635679": "{=Document:UF_CRM_9_1787655637}",
+            "UF_CRM_1785138229": "1037",
+            "UF_CRM_1779951119": "{=Document:UF_CRM_9_1790892350930}",
+            "UF_CRM_1779951164": "1833"
+           }
+          }
+         ]
+        },
+        {
+         "id": "A90909_51584_48230_16731",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
