@@ -1,0 +1,438 @@
+{
+ "slug": "seoul",
+ "title": "Сөүл салбар — бүртгэл",
+ "subtitle": "Солонгост хэлний бэлтгэлд сурч буй оюутнуудад",
+ "steps": [
+  {
+   "id": "personal",
+   "title": "Хувийн мэдээлэл",
+   "questions": [
+    {
+     "id": "lastName",
+     "type": "name",
+     "label": "Овог (латинаар)",
+     "hint": "Эцэг/эхийн бүтэн нэр, паспорт дээрхтэй адил. Жишээ: Tumurbaatar",
+     "autocomplete": "family-name",
+     "required": true
+    },
+    {
+     "id": "firstName",
+     "type": "name",
+     "label": "Нэр (латинаар)",
+     "hint": "Зөвхөн өөрийн нэр, паспорт дээрхтэй адил. Жишээ: Oyun-Erdene",
+     "autocomplete": "given-name",
+     "required": true
+    },
+    {
+     "id": "birthdate",
+     "type": "date",
+     "label": "Төрсөн огноо",
+     "birthdate": true,
+     "minAge": 14,
+     "maxAge": 60,
+     "required": true
+    },
+    {
+     "id": "gender",
+     "type": "choice",
+     "layout": "row",
+     "label": "Хүйс",
+     "required": true,
+     "options": [
+      {
+       "value": "male",
+       "label": "Эрэгтэй",
+       "b24": "1759"
+      },
+      {
+       "value": "female",
+       "label": "Эмэгтэй",
+       "b24": "1761"
+      }
+     ]
+    },
+    {
+     "id": "phone",
+     "type": "phone",
+     "label": "Утасны дугаар",
+     "hint": "Солонгос дугаар: 010-1234-5678",
+     "defaultCc": "82",
+     "required": true
+    },
+    {
+     "id": "email",
+     "type": "email",
+     "label": "И-мэйл",
+     "hint": "Байнга ашигладаг хаягаа бичнэ үү. Гэрээ, мэдэгдэл энэ хаяг руу очно.",
+     "autocomplete": "email",
+     "required": true
+    }
+   ]
+  },
+  {
+   "id": "langschool",
+   "title": "Хэлний бэлтгэл",
+   "questions": [
+    {
+     "id": "agency",
+     "type": "select",
+     "label": "Солонгост анх ямар компаниар дамжуулж ирсэн бэ?",
+     "required": true,
+     "options": [
+      {
+       "value": "eduline",
+       "label": "Эдүлайн",
+       "b24": "1833"
+      },
+      {
+       "value": "self",
+       "label": "Хувиараа",
+       "b24": "245"
+      },
+      {
+       "value": "next",
+       "label": "Next Education",
+       "b24": "231"
+      },
+      {
+       "value": "itop",
+       "label": "ITOP Edu",
+       "b24": "233"
+      },
+      {
+       "value": "setsoyu",
+       "label": "Sets Oyu",
+       "b24": "235"
+      },
+      {
+       "value": "edupia",
+       "label": "World Edupia",
+       "b24": "237"
+      },
+      {
+       "value": "kjc",
+       "label": "KJC",
+       "b24": "239"
+      },
+      {
+       "value": "kline",
+       "label": "K line",
+       "b24": "241"
+      },
+      {
+       "value": "worldkorea",
+       "label": "World Korea",
+       "b24": "243"
+      },
+      {
+       "value": "ace",
+       "label": "Ace education",
+       "b24": "247"
+      },
+      {
+       "value": "elite",
+       "label": "Elite garnet",
+       "b24": "249"
+      },
+      {
+       "value": "ido",
+       "label": "Ido class",
+       "b24": "251"
+      },
+      {
+       "value": "nariin",
+       "label": "Nariin garts",
+       "b24": "253"
+      },
+      {
+       "value": "sr",
+       "label": "SR consulting",
+       "b24": "255"
+      },
+      {
+       "value": "lumo",
+       "label": "Lumo tour llc",
+       "b24": "257"
+      },
+      {
+       "value": "hikorea",
+       "label": "Hi korea",
+       "b24": "259"
+      },
+      {
+       "value": "oneroad",
+       "label": "Oneroad llc",
+       "b24": "261"
+      },
+      {
+       "value": "other",
+       "label": "Бусад",
+       "b24": "263"
+      }
+     ]
+    },
+    {
+     "id": "langSchool",
+     "type": "datalist",
+     "label": "Одоо сурч буй хэлний бэлтгэлийн сургууль",
+     "hint": "Бичиж эхлэхэд жагсаалтаас санал болгоно. Байхгүй бол бүтэн нэрээр нь бичнэ үү.",
+     "maxLength": 120,
+     "required": true,
+     "suggestions": [
+      "LANG_SCHOOLS"
+     ]
+    },
+    {
+     "id": "langLevel",
+     "type": "choice",
+     "layout": "row",
+     "label": "Хэлний бэлтгэлийн одоогийн түвшин (лэвэл)",
+     "required": true,
+     "options": [
+      {
+       "value": "1",
+       "label": "1",
+       "b24": "217"
+      },
+      {
+       "value": "2",
+       "label": "2",
+       "b24": "219"
+      },
+      {
+       "value": "3",
+       "label": "3",
+       "b24": "221"
+      },
+      {
+       "value": "4",
+       "label": "4",
+       "b24": "223"
+      },
+      {
+       "value": "5",
+       "label": "5",
+       "b24": "225"
+      },
+      {
+       "value": "6",
+       "label": "6",
+       "b24": "227"
+      },
+      {
+       "value": "other",
+       "label": "Бусад",
+       "b24": "229"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "plans",
+   "title": "Хэл ба хөтөлбөр",
+   "questions": [
+    {
+     "id": "program",
+     "type": "choice",
+     "layout": "row",
+     "label": "Ямар хөтөлбөрт элсэх вэ?",
+     "required": true,
+     "options": [
+      {
+       "value": "ba",
+       "label": "Бакалавр"
+      },
+      {
+       "value": "ma",
+       "label": "Магистр"
+      }
+     ]
+    },
+    {
+     "id": "langTests",
+     "type": "multi",
+     "label": "Танд ямар хэлний оноо байна вэ?",
+     "hint": "Хэд хэдийг сонгож болно.",
+     "required": true,
+     "options": [
+      {
+       "value": "TOPIK",
+       "label": "TOPIK (солонгос хэл)"
+      },
+      {
+       "value": "IELTS",
+       "label": "IELTS (англи хэл)"
+      },
+      {
+       "value": "TOEFL",
+       "label": "TOEFL (англи хэл)"
+      },
+      {
+       "value": "NONE",
+       "label": "Одоогоор оноо байхгүй",
+       "exclusive": true
+      }
+     ]
+    },
+    {
+     "id": "topikLevel",
+     "type": "choice",
+     "layout": "row",
+     "label": "TOPIK түвшин",
+     "required": true,
+     "showIf": {
+      "q": "langTests",
+      "in": [
+       "TOPIK"
+      ]
+     },
+     "options": [
+      {
+       "value": "1",
+       "label": "1"
+      },
+      {
+       "value": "2",
+       "label": "2"
+      },
+      {
+       "value": "3",
+       "label": "3"
+      },
+      {
+       "value": "4",
+       "label": "4"
+      },
+      {
+       "value": "5",
+       "label": "5"
+      },
+      {
+       "value": "6",
+       "label": "6"
+      }
+     ]
+    },
+    {
+     "id": "ieltsScore",
+     "type": "select",
+     "label": "IELTS оноо",
+     "required": true,
+     "showIf": {
+      "q": "langTests",
+      "in": [
+       "IELTS"
+      ]
+     },
+     "options": [
+      {
+       "value": "4.0",
+       "label": "4.0"
+      },
+      {
+       "value": "4.5",
+       "label": "4.5"
+      },
+      {
+       "value": "5.0",
+       "label": "5.0"
+      },
+      {
+       "value": "5.5",
+       "label": "5.5"
+      },
+      {
+       "value": "6.0",
+       "label": "6.0"
+      },
+      {
+       "value": "6.5",
+       "label": "6.5"
+      },
+      {
+       "value": "7.0",
+       "label": "7.0"
+      },
+      {
+       "value": "7.5",
+       "label": "7.5"
+      },
+      {
+       "value": "8.0",
+       "label": "8.0"
+      },
+      {
+       "value": "8.5",
+       "label": "8.5"
+      },
+      {
+       "value": "9.0",
+       "label": "9.0"
+      }
+     ]
+    },
+    {
+     "id": "toeflScore",
+     "type": "number",
+     "label": "TOEFL оноо",
+     "hint": "0–120",
+     "integer": true,
+     "min": 0,
+     "max": 120,
+     "required": true,
+     "showIf": {
+      "q": "langTests",
+      "in": [
+       "TOEFL"
+      ]
+     }
+    },
+    {
+     "id": "noScorePlan",
+     "type": "choice",
+     "label": "Оноогүй бол яаж элсэхээр төлөвлөж байна вэ?",
+     "required": true,
+     "showIf": {
+      "q": "langTests",
+      "in": [
+       "NONE"
+      ]
+     },
+     "options": [
+      {
+       "value": "placement",
+       "label": "Сургуулийн түвшин тогтоох шалгалт өгнө",
+       "b24": "1507"
+      },
+      {
+       "value": "waiting",
+       "label": "TOPIK өгсөн, хариу хүлээж байна",
+       "b24": "1509"
+      },
+      {
+       "value": "will_take",
+       "label": "TOPIK шалгалт өгнө",
+       "b24": "1511"
+      },
+      {
+       "value": "lang_level",
+       "label": "Хэлний бэлтгэлийн түвшингээр элсэнэ",
+       "b24": "1513"
+      }
+     ]
+    },
+    {
+     "id": "consent",
+     "type": "consent",
+     "label": "Миний оруулсан мэдээлэл үнэн зөв бөгөөд Эдүлайн ХХК энэ мэдээллийг бүртгэл, зөвлөгөөний зорилгоор ашиглахыг зөвшөөрч байна.",
+     "link": {
+      "href": "PRIVACY_URL",
+      "text": "Нууцлалын бодлого"
+     },
+     "required": true
+    }
+   ]
+  }
+ ]
+}

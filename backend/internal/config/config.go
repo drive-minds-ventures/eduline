@@ -68,6 +68,13 @@ type Config struct {
 	// 90,000,000 at once, and Bitrix24's number is mapped to it once Bitrix24 has made them (crmsync/ids.go).
 	// empty = off (they wait for Bitrix24's number), test = test students' records, all = every record. Needs CRM_MIRROR=1.
 	CRMOwnIDs string
+	// The registration forms (crm/forms.go, /v1/forms/…), in place of eduline-forms. FormsIssueKey is the key
+	// Bitrix24's robot sends to /v1/forms/issue for a deal's personal link (eduline-forms' ISSUE_KEY); empty = that
+	// route refuses everyone. FormsPrivacyURL is linked under the consent box. FormsMinFillSeconds: a form sent
+	// sooner is taken for a bot.
+	FormsIssueKey       string
+	FormsPrivacyURL     string
+	FormsMinFillSeconds float64
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -129,6 +136,9 @@ func Load() (Config, error) {
 		CRMInvoices:         os.Getenv("CRM_INVOICES"),
 		CRMRules:            os.Getenv("CRM_RULES"),
 		CRMOwnIDs:           os.Getenv("CRM_OWN_IDS"),
+		FormsIssueKey:       os.Getenv("FORMS_ISSUE_KEY"),
+		FormsPrivacyURL:     os.Getenv("FORMS_PRIVACY_URL"),
+		FormsMinFillSeconds: getFloat("FORMS_MIN_FILL_SECONDS", 8),
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),

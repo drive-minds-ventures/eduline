@@ -195,6 +195,12 @@ func (x *robot) Document(name, template, title string) (string, error) {
 	return "", nil
 }
 
+// FormLink makes the deal's personal link to a registration form (forms.go) and saves it on the deal
+// (UF_CRM_1795011715), as Bitrix24's robots did by calling eduline-forms.
+func (x *robot) FormLink(name, form string) error {
+	return x.do(name, bpNode{Type: "formlink", Key: form})
+}
+
 // Update changes items of another type that match.
 func (x *robot) Update(name string, et int, filter [][]emailCond, fields map[string]any) error {
 	return x.do(name, bpNode{Type: "update", EntityTypeID: et, Filter: filter, Fields: fields})

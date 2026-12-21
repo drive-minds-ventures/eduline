@@ -54,6 +54,15 @@ var publicRoutes = map[string]bool{
 	// the random token in the address is the key.
 	"GET /v1/contract/confirm/{token}":  true,
 	"POST /v1/contract/confirm/{token}": true,
+	// The registration forms (crm/forms.go, replacing eduline-forms): public pages a student fills without an
+	// account. A personal link's token and a consultant link's tag are random keys; issue needs FORMS_ISSUE_KEY.
+	"GET /v1/forms":                true,
+	"GET /v1/forms/assets/{file}":  true,
+	"GET /v1/forms/issue":          true,
+	"POST /v1/forms/issue":         true,
+	"GET /v1/forms/{slug}":         true,
+	"GET /v1/forms/{slug}/{ref}":   true,
+	"POST /v1/forms/{slug}/submit": true,
 	// Staff dashboard sign-in (authn/staffweb.go): the way in, so no token yet. refresh and logout use the
 	// httpOnly refresh cookie plus the X-Requested-With CSRF header instead of a bearer token.
 	"GET /v1/auth/staff/methods":         true, // which sign-in buttons to show; two booleans, no data

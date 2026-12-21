@@ -213,6 +213,9 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 		}
 	}
 	if v, ok := fields[crm.FieldNewItem]; ok {
+		if spec, _ := v.(map[string]any); spec[selfKey] == true {
+			return 0, "", s.makeOwn(ctx, token, u, spec, retry)
+		}
 		return 0, "", s.makeItem(ctx, token, u, v, retry)
 	}
 	if to, moves := fields["stageId"]; moves && retry {

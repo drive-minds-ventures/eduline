@@ -1116,6 +1116,39 @@ components:
         text: { type: string }
         dueAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
+    FormIssued:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        deal: { type: integer }
+        form: { type: string }
+        saved: { type: boolean }
+    FormFailed:
+      type: object
+      required: [ok, error]
+      properties:
+        ok: { type: boolean }
+        error: { type: string }
+        message: { type: string }
+        errors: { type: object, additionalProperties: { type: string }, description: 'invalid: the message per question id' }
+    FormConsultant:
+      type: object
+      required: [code, name, userId, forms, active, links]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        userId: { type: integer, description: Bitrix24 user }
+        forms: { type: array, items: { type: string } }
+        active: { type: boolean }
+        links: { type: object, additionalProperties: { type: string }, description: form → link }
+    FormLinks:
+      type: object
+      required: [forms, consultants, general]
+      properties:
+        forms: { type: array, items: { type: object, required: [slug, title], properties: { slug: { type: string }, title: { type: string } } } }
+        consultants: { type: array, items: { $ref: '#/components/schemas/FormConsultant' } }
+        general: { type: object, additionalProperties: { type: string }, description: form → its general link }
     PriceTable:
       type: object
       required: [categoryId, currency, rows, schools, programs]
@@ -3589,6 +3622,107 @@ paths:
         '400': { description: 'Not agreed, or a bad form', content: { text/html: { schema: { type: string } } } }
         '404': { description: 'Unknown token', content: { text/html: { schema: { type: string } } } }
         '410': { description: 'The link expired', content: { text/html: { schema: { type: string } } } }
+  /v1/forms:
+    get:
+      summary: "The registration forms, for staff (an HTML page; no bearer token)"
+      tags: [forms]
+      security: []
+      responses:
+        '200': { description: 'The page', content: { text/html: { schema: { type: string } } } }
+  /v1/forms/assets/{file}:
+    get:
+      summary: "The forms' browser code and style (eduline-forms' own)"
+      tags: [forms]
+      security: []
+      parameters:
+        - { name: file, in: path, required: true, schema: { type: string, enum: [form.js, form.css] } }
+      responses:
+        '200': { description: 'The file', content: { text/javascript: { schema: { type: string } }, text/css: { schema: { type: string } } } }
+        '404': { description: 'No such file' }
+  /v1/forms/issue:
+    get:
+      summary: "Bitrix24's robot asks for a deal's personal form link (key: FORMS_ISSUE_KEY); it is saved on the deal (UF_CRM_1795011715)"
+      tags: [forms]
+      security: []
+      parameters:
+        - { name: deal, in: query, required: true, schema: { type: string } }
+        - { name: form, in: query, required: true, schema: { type: string, enum: [undsen, seoul, d4] } }
+        - { name: key, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: 'Made and saved', content: { application/json: { schema: { $ref: '#/components/schemas/FormIssued' } } } }
+        '400': { description: 'unknown_form or invalid_deal', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '403': { description: 'Wrong key', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '404': { description: 'deal_not_found', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+    post:
+      summary: "The same, with deal, form and key in the query or a form body (or the key in X-Issue-Key)"
+      tags: [forms]
+      security: []
+      parameters:
+        - { name: deal, in: query, required: false, schema: { type: string } }
+        - { name: form, in: query, required: false, schema: { type: string } }
+        - { name: key, in: query, required: false, schema: { type: string } }
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema: { type: object, properties: { deal: { type: string }, form: { type: string }, key: { type: string } } }
+      responses:
+        '200': { description: 'Made and saved', content: { application/json: { schema: { $ref: '#/components/schemas/FormIssued' } } } }
+        '400': { description: 'unknown_form or invalid_deal', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '403': { description: 'Wrong key', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '404': { description: 'deal_not_found', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+  /v1/forms/{slug}:
+    get:
+      summary: "A registration form (an HTML page; no bearer token). ?t= is a deal's personal link: pre-filled, saved onto that deal"
+      tags: [forms]
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string, enum: [undsen, seoul, d4] } }
+        - { name: t, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: 'The form', content: { text/html: { schema: { type: string } } } }
+        '404': { description: 'No such form', content: { text/html: { schema: { type: string } } } }
+  /v1/forms/{slug}/{ref}:
+    get:
+      summary: "A consultant's link to a form (code.tag): a new deal is theirs. A wrong or retired one still shows the form"
+      tags: [forms]
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string, enum: [undsen, seoul, d4] } }
+        - { name: ref, in: path, required: true, schema: { type: string } }
+        - { name: t, in: query, required: false, schema: { type: string } }
+      responses:
+        '200': { description: 'The form', content: { text/html: { schema: { type: string } } } }
+        '404': { description: 'No such form', content: { text/html: { schema: { type: string } } } }
+  /v1/forms/{slug}/submit:
+    post:
+      summary: "A form's answers: checked again, then the contact and deal are saved here first (our own numbers) and sent to Bitrix24"
+      tags: [forms]
+      security: []
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string, enum: [undsen, seoul, d4] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                answers: { type: object, additionalProperties: true }
+                token: { type: [string, 'null'], description: "A personal link's token" }
+                consultant: { type: [string, 'null'], description: "A consultant link's code.tag" }
+                hp: { type: string, description: 'The hidden field: filled by bots only' }
+                elapsed: { type: number, description: 'Milliseconds the form was open' }
+                turnstile: { type: [string, 'null'] }
+      responses:
+        '200': { description: 'Saved', content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean }, action: { type: string, enum: [created, updated] } } } } } }
+        '400': { description: 'bad_request', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '403': { description: 'forbidden (another site)', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '404': { description: 'unknown_form', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '413': { description: 'too_large', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '415': { description: 'Not JSON', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '422': { description: 'invalid: errors per question', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '429': { description: 'too_fast or too_many', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
+        '503': { description: 'server_error: try again', content: { application/json: { schema: { $ref: '#/components/schemas/FormFailed' } } } }
   /v1/uploads:
     post:
       summary: Presigned upload URL under the caller's own folder
@@ -4754,6 +4888,35 @@ paths:
       responses:
         '204': { description: Done }
         '404': { description: not the person's open to-do }
+  /admin/v1/crm/form-links:
+    get:
+      summary: "Consultants' own registration-form links, and each form's general link (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Links, content: { application/json: { schema: { $ref: '#/components/schemas/FormLinks' } } } }
+    post:
+      summary: "Give a person from Bitrix24 their own form links (dashboard admin)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [userId, forms], properties: { userId: { type: integer }, name: { type: string }, forms: { type: array, items: { type: string, enum: [undsen, seoul, d4] } } } } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/FormConsultant' } } } }
+        '400': { description: bad_request }
+        '409': { description: consultant_exists }
+  /admin/v1/crm/form-links/{code}:
+    parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+    patch:
+      summary: "Change a consultant's forms or name, switch them off or on, or make new links (rotate: the old ones stop assigning) (dashboard admin)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { forms: { type: array, items: { type: string } }, active: { type: boolean }, name: { type: string }, rotate: { type: boolean } } } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/FormConsultant' } } } }
+        '404': { description: not_found }
+    delete:
+      summary: "Remove a consultant added by mistake (someone who leaves is switched off instead) (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '204': { description: Removed }
+        '404': { description: not_found }
   /admin/v1/crm/prices:
     get:
       summary: "The contract fee table of one pipeline, with the schools and programs for a new row (dashboard admin)"

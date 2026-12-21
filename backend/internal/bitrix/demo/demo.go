@@ -80,6 +80,7 @@ type Portal struct {
 	users       []record
 	items       map[int]map[int64]record
 	contacts    map[int64]record
+	companies   map[int64]record
 	comments    []comment
 	pipelines   []pipeline
 	fields      map[string]map[string]fieldDef
@@ -121,7 +122,7 @@ func newAt(now func() time.Time) *Portal {
 		panic(fmt.Sprintf("demo: portal.json.gz: %v", err))
 	}
 	shift := now().Sub(s.Anchor)
-	p := &Portal{seq: s.Seq, users: s.Users, items: map[int]map[int64]record{}, contacts: map[int64]record{},
+	p := &Portal{seq: s.Seq, users: s.Users, items: map[int]map[int64]record{}, contacts: map[int64]record{}, companies: map[int64]record{},
 		pipelines: s.Pipelines, fields: s.Fields, lists: map[int][]string{}, schoolLists: s.SchoolLists, now: now}
 	for et, list := range s.Items {
 		n, _ := strconv.Atoi(et)
@@ -595,6 +596,42 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 	case "crm.contact.delete":
 		delete(p.contacts, toInt(q["id"]))
 		return ok(true), nil
+	case "crm.company.add": // a registration form's parent phone (crm/forms.go)
+		p.seq++
+		c := record{"ID": strconv.FormatInt(p.seq, 10), "DATE_CREATE": p.nowISO(), "DATE_MODIFY": p.nowISO()}
+		for k, v := range asMap(q["fields"]) {
+			c[k] = v
+		}
+		p.companies[p.seq] = c
+		return ok(p.seq), nil
+	case "crm.company.get":
+		c := p.companies[toInt(q["id"])]
+		if c == nil {
+			return nil, fmt.Errorf("Not found")
+		}
+		return ok(c), nil
+	case "crm.company.update":
+		c := p.companies[toInt(q["id"])]
+		if c == nil {
+			return nil, fmt.Errorf("Not found")
+		}
+		for k, v := range asMap(q["fields"]) {
+			if k == "PHONE" {
+				old, _ := c[k].([]any)
+				c[k] = append(old, asList(v)...)
+				continue
+			}
+			c[k] = v
+		}
+		return ok(true), nil
+	case "crm.company.list":
+		all := []record{}
+		for _, id := range sortedIDs(p.companies) {
+			if c := p.companies[id]; match(c, asMap(q["filter"])) {
+				all = append(all, c)
+			}
+		}
+		return response{"result": all[:min(50, len(all))], "total": len(all)}, nil
 	case "crm.duplicate.findbycomm":
 		return ok(p.findByComm(jsStr(q["type"]), asList(q["values"]))), nil
 	case "crm.timeline.comment.add":
@@ -810,7 +847,7 @@ func (p *Portal) list(iblock int) []string {
 
 func (p *Portal) addContact(fields map[string]any) int64 {
 	p.seq++
-	c := record{"ID": strconv.FormatInt(p.seq, 10), "DATE_MODIFY": p.nowISO()}
+	c := record{"ID": strconv.FormatInt(p.seq, 10), "DATE_CREATE": p.nowISO(), "DATE_MODIFY": p.nowISO()}
 	for k, v := range fields {
 		c[k] = v
 	}

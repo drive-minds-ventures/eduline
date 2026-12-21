@@ -206,10 +206,14 @@ func (s *Sync) outChange(ctx context.Context, u *unsent) (*unsent, error) {
 			return nil, err
 		}
 		b, ok := m[u.item]
-		if !ok {
+		switch {
+		case ok:
+			out.item, out.local = b, u.item
+		case makesItself(u.fields, u.item): // the record's own making: nothing in Bitrix24 to point at yet
+			out.local = u.item
+		default:
 			return nil, errNotMade
 		}
-		out.item, out.local = b, u.item
 	}
 	fields, err := s.outFields(ctx, u.fields)
 	if err != nil {

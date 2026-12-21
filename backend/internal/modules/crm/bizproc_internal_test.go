@@ -12,7 +12,7 @@ import (
 // they ask about, so every branch is reached.
 func TestBizprocDataIsRunnable(t *testing.T) {
 	supported := map[string]bool{"set": true, "move": true, "email": true, "wait": true, "create": true, "todo": true,
-		"responsible": true, "copy": true, "observers": true, "read": true, "update": true, "document": true}
+		"responsible": true, "copy": true, "observers": true, "read": true, "update": true, "document": true, "formlink": true}
 	now := time.Date(2026, 12, 21, 10, 0, 0, 0, ruleZone)
 	ref := func(object, path string, _ bool) (any, error) {
 		switch object {
@@ -55,6 +55,9 @@ func TestBizprocDataIsRunnable(t *testing.T) {
 				}
 				if n.Type == "document" && !slices.Contains(robotDocuments, n.Key) {
 					where("document template %s isn't in robotDocuments (read in at start)", n.Key)
+				}
+				if n.Type == "formlink" && regForms[n.Key] == nil {
+					where("form %s isn't one of ours (forms_schema.go)", n.Key)
 				}
 				if n.Type == "email" && robotEmailByKey(n.Key) == nil {
 					where("e-mail %s isn't in robots.json", n.Key)

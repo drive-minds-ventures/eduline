@@ -244,6 +244,14 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   (`deal-727-0/1`) is ours. The student's answer is saved here first, then Bitrix24 gets the status field (2757
   confirmed, 2759 declined) and its time; a decline also moves the deal to `C9:UC_2V8BP4`. Trigger 149 still moves a
   confirmed deal to 4.2. Robot 413's eduline-forms webhook step needs "`UF_CRM_EMAIL_BY_APP` is not `C9:EXECUTING`".
+- Registration forms (in place of eduline-forms; `crm/forms*.go`, public `/v1/forms/{undsen|seoul|d4}`): the same
+  questions, checks and browser code (`crm/data/forms/form.js`, eduline-forms' own; `forms_internal_test.go` checks
+  the Go port against its output in `testdata/forms`). A submission saves the contact (and the parent's company) and
+  the deal here first with our own numbers (`crmsync.Create`: a waiting change that makes the record, mapped in
+  `app.crm_ids` once Bitrix24 has it), matching by personal link, then phone, then e-mail, as eduline-forms did.
+  Personal links (`app.form_links`) come from `/v1/forms/issue` (Bitrix24's robot 237, `FORMS_ISSUE_KEY`) or a
+  robot's `FormLink` (C9 1.1, 407). Consultants' own links (`app.form_consultants`) are managed in Settings → Form
+  links. Needs `CRM_MIRROR`.
 - Robot rules (`CRM_RULES`: empty, `test`, `all`; `crm/stage_rules.go`, rules in `crm/data/robots/*.json`): the
   robot engine, Bitrix24 automation run by our app. A rule belongs to a stage and runs once per entry into it, on
   entry or at a time from a date field (Ulaanbaatar time), when its conditions hold then: it sets fields, moves the

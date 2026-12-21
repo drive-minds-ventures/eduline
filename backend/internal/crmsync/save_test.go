@@ -84,7 +84,7 @@ func openSaver(t *testing.T, mode string, more ...func(*config.Config)) saver {
 		}
 	})
 	// app.crm_ids too: a fresh demo portal hands out the same Bitrix24 numbers again.
-	base.Exec(t, `truncate app.crm_records, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.crm_unsent, app.jobs, app.crm_ids`)
+	base.Exec(t, `truncate app.crm_records, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.crm_unsent, app.jobs, app.crm_ids, app.form_links, app.form_submissions`)
 	base.Exec(t, `delete from app.audit_log where target like 'crm:%'`) // earlier runs on this database
 	bx := &moody{portal: demo.New()}
 	base.Deps.Bitrix = bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, WriteEnabled: true, Transport: bx})
