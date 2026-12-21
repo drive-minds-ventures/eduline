@@ -2385,8 +2385,10 @@
           {
            "id": "A69874_10486_45151_31826",
            "title": "Copy SPA",
-           "type": "unsupported",
-           "step": "CrmCopyDynamicActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE}",
+           "category": 21,
+           "stage": "DT1042_21:NEW"
           }
          ]
         }
@@ -2394,9 +2396,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the item"
    ]
   },
   {
@@ -4517,8 +4516,35 @@
           {
            "id": "A96455_4667_54432_80392",
            "title": "Get SPA item information",
-           "type": "unsupported",
-           "step": "CrmGetDynamicInfoActivity"
+           "type": "read",
+           "entityTypeId": 1056,
+           "filter": [
+            [
+             {
+              "field": "UF_CRM_15_1789390262",
+              "op": "=",
+              "value": "{=Document:UF_CRM_9_1789392827330}"
+             }
+            ]
+           ],
+           "read": [
+            "UF_CRM_15_1789390262",
+            "UF_CRM_15_1789391269517",
+            "UF_CRM_15_1789395974",
+            "UF_CRM_15_1789396007",
+            "UF_CRM_15_1789396053",
+            "UF_CRM_15_1789396116",
+            "UF_CRM_15_1789396234",
+            "UF_CRM_15_1789396257",
+            "UF_CRM_15_1789396295",
+            "UF_CRM_15_1789396423129",
+            "UF_CRM_15_1789396461676",
+            "UF_CRM_15_1790555038561",
+            "UF_CRM_15_1790555098245",
+            "UF_CRM_15_1790555118749",
+            "UF_CRM_15_1789390878",
+            "UF_CRM_15_1789390971"
+           ]
           },
           {
            "id": "A77246_61225_30871_19354",
@@ -4603,9 +4629,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "reads another item's fields"
    ]
   },
   {
@@ -6228,8 +6251,34 @@
           {
            "id": "A43064_58802_55368_86888",
            "title": "Get SPA item information  (Copy)",
-           "type": "unsupported",
-           "step": "CrmGetDynamicInfoActivity"
+           "type": "read",
+           "entityTypeId": 1056,
+           "filter": [
+            [
+             {
+              "field": "UF_CRM_15_1789390262",
+              "op": "=",
+              "value": "{=Document:UF_CRM_9_1789392827330}"
+             }
+            ]
+           ],
+           "read": [
+            "UF_CRM_15_1789391269517",
+            "UF_CRM_15_1789395974",
+            "UF_CRM_15_1789396007",
+            "UF_CRM_15_1789396053",
+            "UF_CRM_15_1789396116",
+            "UF_CRM_15_1789396234",
+            "UF_CRM_15_1789396257",
+            "UF_CRM_15_1789396295",
+            "UF_CRM_15_1789396423129",
+            "UF_CRM_15_1789396461676",
+            "UF_CRM_15_1790555038561",
+            "UF_CRM_15_1790555098245",
+            "UF_CRM_15_1790555118749",
+            "UF_CRM_15_1789390878",
+            "UF_CRM_15_1789390971"
+           ]
           },
           {
            "id": "A8945_17045_73772_10945",
@@ -6260,9 +6309,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "reads another item's fields"
    ]
   },
   {

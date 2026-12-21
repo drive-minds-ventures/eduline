@@ -63,8 +63,30 @@
               {
                "id": "A39341_64058_8792_39542",
                "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 1)",
-               "type": "unsupported",
-               "step": "CrmUpdateDynamicActivity"
+               "type": "update",
+               "entityTypeId": 1050,
+               "fields": {
+                "UF_CRM_13_MN_DOCS_SENT": "{=System:Date}"
+               },
+               "filter": [
+                [
+                 {
+                  "field": "CATEGORY_ID",
+                  "op": "=",
+                  "value": "27"
+                 },
+                 {
+                  "field": "CONTACT_ID",
+                  "op": "=",
+                  "value": "{=Document:CONTACT_ID}"
+                 },
+                 {
+                  "field": "UF_CRM_13_1786430297",
+                  "op": "=",
+                  "value": "{=Document:UF_CRM_13_1786430297}"
+                 }
+                ]
+               ]
               }
              ]
             },
@@ -106,8 +128,30 @@
               {
                "id": "A117_11020_63335_49689",
                "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 2)",
-               "type": "unsupported",
-               "step": "CrmUpdateDynamicActivity"
+               "type": "update",
+               "entityTypeId": 1050,
+               "fields": {
+                "UF_CRM_13_MN_DOCS_SENT": "{=System:Date}"
+               },
+               "filter": [
+                [
+                 {
+                  "field": "CATEGORY_ID",
+                  "op": "=",
+                  "value": "27"
+                 },
+                 {
+                  "field": "CONTACT_ID",
+                  "op": "=",
+                  "value": "{=Document:CONTACT_ID}"
+                 },
+                 {
+                  "field": "UF_CRM_13_1786430324",
+                  "op": "=",
+                  "value": "{=Document:UF_CRM_13_1786430324}"
+                 }
+                ]
+               ]
               }
              ]
             },
@@ -149,8 +193,30 @@
               {
                "id": "A93860_38625_43594_61228",
                "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 3)",
-               "type": "unsupported",
-               "step": "CrmUpdateDynamicActivity"
+               "type": "update",
+               "entityTypeId": 1050,
+               "fields": {
+                "UF_CRM_13_MN_DOCS_SENT": "{=System:Date}"
+               },
+               "filter": [
+                [
+                 {
+                  "field": "CATEGORY_ID",
+                  "op": "=",
+                  "value": "27"
+                 },
+                 {
+                  "field": "CONTACT_ID",
+                  "op": "=",
+                  "value": "{=Document:CONTACT_ID}"
+                 },
+                 {
+                  "field": "UF_CRM_13_1786430340",
+                  "op": "=",
+                  "value": "{=Document:UF_CRM_13_1786430340}"
+                 }
+                ]
+               ]
               }
              ]
             },
@@ -192,8 +258,30 @@
               {
                "id": "A81967_64407_18107_24040",
                "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 4)",
-               "type": "unsupported",
-               "step": "CrmUpdateDynamicActivity"
+               "type": "update",
+               "entityTypeId": 1050,
+               "fields": {
+                "UF_CRM_13_MN_DOCS_SENT": "{=System:Date}"
+               },
+               "filter": [
+                [
+                 {
+                  "field": "CATEGORY_ID",
+                  "op": "=",
+                  "value": "27"
+                 },
+                 {
+                  "field": "CONTACT_ID",
+                  "op": "=",
+                  "value": "{=Document:CONTACT_ID}"
+                 },
+                 {
+                  "field": "UF_CRM_13_1786430379",
+                  "op": "=",
+                  "value": "{=Document:UF_CRM_13_1786430379}"
+                 }
+                ]
+               ]
               }
              ]
             },
@@ -235,8 +323,30 @@
               {
                "id": "A95627_25861_68448_86387",
                "title": "Солонгос item-д Монгол материал илгээсэн огноо (сургууль 5)",
-               "type": "unsupported",
-               "step": "CrmUpdateDynamicActivity"
+               "type": "update",
+               "entityTypeId": 1050,
+               "fields": {
+                "UF_CRM_13_MN_DOCS_SENT": "{=System:Date}"
+               },
+               "filter": [
+                [
+                 {
+                  "field": "CATEGORY_ID",
+                  "op": "=",
+                  "value": "27"
+                 },
+                 {
+                  "field": "CONTACT_ID",
+                  "op": "=",
+                  "value": "{=Document:CONTACT_ID}"
+                 },
+                 {
+                  "field": "UF_CRM_13_1786430399",
+                  "op": "=",
+                  "value": "{=Document:UF_CRM_13_1786430399}"
+                 }
+                ]
+               ]
               }
              ]
             },
@@ -255,9 +365,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "changes another item"
    ]
   },
   {

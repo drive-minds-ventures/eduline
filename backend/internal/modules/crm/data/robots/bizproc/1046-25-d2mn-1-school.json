@@ -9068,8 +9068,10 @@
           {
            "id": "A32968_34433_64997_33779",
            "title": "Copy SPA",
-           "type": "unsupported",
-           "step": "CrmCopyDynamicActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE} - {=Document:UF_CRM_11_1792010235851_PRINTABLE}",
+           "category": 31,
+           "stage": "DT1046_31:NEW"
           }
          ]
         },
@@ -9083,9 +9085,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the item"
    ]
   },
   {

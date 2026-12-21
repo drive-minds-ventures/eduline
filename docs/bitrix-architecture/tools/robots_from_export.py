@@ -74,12 +74,7 @@ ELSEWHERE = {
 
 UNSUPPORTED = {
     'CrmGenerateEntityDocumentActivity': 'makes a Bitrix24 document',
-    'CrmCopyDynamicActivity': 'copies the item', 'CrmCopyDealActivity': 'copies the deal',
-    'CrmChangeDynamicCategoryActivity': 'moves the item to another pipeline',
-    'CrmChangeDealCategoryActivity': 'moves the deal to another pipeline',
-    'CrmConvertDocumentActivity': 'converts the deal (smart invoice)', 'CrmCreateCallActivity': 'plans a call',
-    'CrmSetObserverField': 'sets observers', 'CrmControlNotifyActivity': "notifies the responsible person's head",
-    'CrmGetDynamicInfoActivity': "reads another item's fields", 'CrmUpdateDynamicActivity': 'changes another item',
+    'CrmConvertDocumentActivity': 'converts the deal (smart invoice)',
     'WebHookActivity': 'calls a webhook', 'CrmSetContactField': "changes the contact's fields",
     'CrmAddProductRow': 'adds product rows', 'CrmRemoveProductRow': 'removes product rows',
 }
@@ -91,6 +86,31 @@ def option_id(et, field, v):
         return [option_id(et, field, x) for x in v]
     if isinstance(v, str):
         return XML_IDS.get((et, field, v), v)
+    return v
+
+
+def item_filter(raw, et):
+    """A robot's filter for other items ({"items": [[condition, "AND"|"OR"], ...]}) → groups (OR) of conditions (AND)
+    on the other item's fields; values may read the record the robot runs for ({=Document:…})."""
+    if isinstance(raw, str):
+        raw = json.loads(raw)
+    groups = []
+    for i, (c, joiner) in enumerate((raw or {}).get('items') or []):
+        if i == 0 or str(joiner).upper() == 'OR':
+            groups.append([])
+        groups[-1].append({'field': c['field'], 'op': c['operator'],
+                           'value': option_id(et, c['field'], str(c.get('value') or ''))})
+    return groups
+
+
+def people(v):
+    """A robot's "who": a list or one, empty = nobody."""
+    if isinstance(v, str):
+        v = v.strip()
+        if v.startswith('['):
+            v = json.loads(v)
+    if v in (None, '', [], 'null'):
+        return None
     return v
 
 
@@ -182,6 +202,46 @@ class Template:
                     (p.get('Description') or ''), 'due': p.get('Deadline') or ''}
         if t == 'CrmChangeResponsibleActivity':
             return {**out, 'type': 'responsible', 'to': p['Responsible']}
+        if t in ('CrmCopyDealActivity', 'CrmCopyDynamicActivity'):
+            # A copy of the record in another pipeline (its stage's robots then run there).
+            c = {**out, 'type': 'copy', 'name': p.get('DealTitle') or p.get('ItemTitle') or '{=Document:TITLE}',
+                 'category': int(str(p['CategoryId']).strip('"')), 'stage': p['StageId']}
+            if people(p.get('Responsible')):
+                c['to'] = people(p['Responsible'])
+            return c
+        if t in ('CrmChangeDealCategoryActivity', 'CrmChangeDynamicCategoryActivity'):
+            return {**out, 'type': 'move', 'stage': p['StageId'], 'category': int(str(p['CategoryId']).strip('"'))}
+        if t == 'CrmCreateCallActivity':
+            # A planned call becomes a staff to-do at the call's time.
+            return {**out, 'type': 'todo', 'to': p['Responsible'], 'text': 'Call: ' + (p.get('Subject') or '') + '\n' +
+                    (p.get('Description') or ''), 'due': p.get('StartTime') or ''}
+        if t == 'CrmControlNotifyActivity':
+            # To the responsible person's head (or the person, when ToHead is N).
+            to = 'head' if p.get('ToHead', 'Y') != 'N' else '{=Document:ASSIGNED_BY_ID}'
+            return {**out, 'type': 'todo', 'to': to, 'text': p.get('MessageText') or ''}
+        if t == 'CrmSetObserverField':
+            return {**out, 'type': 'observers', 'to': people(p.get('Observers')) or [],
+                    'action': p.get('ActionOnObservers') or 'add'}
+        if t == 'CrmGetDynamicInfoActivity':
+            # Reads the first other item that matches; later steps read its fields as {=<this step's id>:FIELD}.
+            et = int(str(p['DynamicTypeId']).strip('"'))
+            fields = p.get('ReturnFields') or []
+            if isinstance(fields, str):
+                fields = json.loads(fields)
+            return {**out, 'type': 'read', 'entityTypeId': et, 'filter': item_filter(p.get('DynamicFilterFields'), et),
+                    'read': fields}
+        if t == 'CrmUpdateDynamicActivity':
+            et = int(str(p['DynamicTypeId']).strip('"'))
+            raw = p['DynamicEntitiesFields']
+            fields = json.loads(raw) if isinstance(raw, str) else raw
+            pre = f'{et}_'
+            fields = {k[len(pre):] if k.startswith(pre) else k: option_id(et, k, v) for k, v in fields.items()}
+            u = {**out, 'type': 'update', 'entityTypeId': et, 'fields': fields}
+            if str(p.get('DynamicId') or '').strip('"'):
+                u['itemId'] = str(p['DynamicId']).strip('"')
+            else:
+                u['filter'] = item_filter(p.get('DynamicFilterFields'), et)
+            return u
         self.why.add(UNSUPPORTED.get(t, 'a step the engine does not do (' + t + ')'))
         return {**out, 'type': 'unsupported', 'step': t}
 
@@ -319,7 +379,9 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
     (groups of conditions: any group, all conditions in it; none = otherwise);
   - `set` fields; `move` to a stage; `email` (its `key` in `crm/data/emails/robots.json`); `wait` (`after` a length
     or `until` a time); `create` a new item; `todo` for staff (Bitrix24's notify, task and to-do robots);
-    `responsible` person.
+    `responsible` person; `copy` the record into another pipeline (`category`, `stage`); `observers` added;
+    `read` another item (first match of `filter`; later steps read `{=<its id>:FIELD}`); `update` other items.
+    A planned call and a "notify the head" robot are `todo`s (`to: "head"` is the responsible person's head).
   - Values may hold `{=Document:FIELD}` (the record's field), `{=Document:CONTACT.NAME}` and formulas
     (`=dateadd(...)`, `=settime(...)`, `=if(...)`). List values are option ids (`enum-options.csv`).
 

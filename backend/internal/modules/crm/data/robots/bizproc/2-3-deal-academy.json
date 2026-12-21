@@ -29,8 +29,28 @@
           {
            "id": "A17308_81258_14121_56043",
            "title": "Мэдээллээ SPA-с авах хэсэг",
-           "type": "unsupported",
-           "step": "CrmGetDynamicInfoActivity"
+           "type": "read",
+           "entityTypeId": 1062,
+           "filter": [
+            [
+             {
+              "field": "UF_CRM_17_1791221970",
+              "op": "=",
+              "value": "{=Document:UF_CRM_1791257294968}"
+             }
+            ]
+           ],
+           "read": [
+            "UF_CRM_17_1791221970",
+            "UF_CRM_17_1791221996_PRINTABLE",
+            "UF_CRM_17_1791222185_PRINTABLE",
+            "UF_CRM_17_1791222294_PRINTABLE",
+            "UF_CRM_17_1791222366_PRINTABLE",
+            "UF_CRM_17_1791222445",
+            "UF_CRM_17_1791222477",
+            "UF_CRM_17_1791222503_PRINTABLE",
+            "UF_CRM_17_1791223004"
+           ]
           },
           {
            "id": "A21327_7461_59141_31441",
@@ -901,9 +921,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "reads another item's fields"
    ]
   },
   {
@@ -929,8 +946,20 @@
           {
            "id": "A65264_77914_29_24085",
            "title": "Get SPA item information",
-           "type": "unsupported",
-           "step": "CrmGetDynamicInfoActivity"
+           "type": "read",
+           "entityTypeId": 1062,
+           "filter": [
+            [
+             {
+              "field": "UF_CRM_17_1791221970",
+              "op": "=",
+              "value": "{=Document:UF_CRM_1791257294968}"
+             }
+            ]
+           ],
+           "read": [
+            "UF_CRM_17_1791222955"
+           ]
           },
           {
            "id": "A79697_93951_68393_18292",
@@ -954,8 +983,20 @@
               {
                "id": "A49906_44813_20229_42589",
                "title": "Edit SPA item - Бүртгэлийн тоо нэмэх",
-               "type": "unsupported",
-               "step": "CrmUpdateDynamicActivity"
+               "type": "update",
+               "entityTypeId": 1062,
+               "fields": {
+                "UF_CRM_17_1791222955": "={=A65264_77914_29_24085:UF_CRM_17_1791222955}+1"
+               },
+               "filter": [
+                [
+                 {
+                  "field": "UF_CRM_17_1791221970",
+                  "op": "=",
+                  "value": "{=Document:UF_CRM_1791257294968}"
+                 }
+                ]
+               ]
               }
              ]
             },
@@ -1506,9 +1547,7 @@
     }
    ],
    "stays": [
-    "CRM_WON_ITEMS makes its course items",
-    "changes another item",
-    "reads another item's fields"
+    "CRM_WON_ITEMS makes its course items"
    ]
   },
   {

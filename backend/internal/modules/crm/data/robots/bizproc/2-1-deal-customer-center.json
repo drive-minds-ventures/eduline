@@ -244,8 +244,10 @@
           {
            "id": "A77293_30884_86852_52606",
            "title": "Copy deal",
-           "type": "unsupported",
-           "step": "CrmCopyDealActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE}",
+           "category": 9,
+           "stage": "C9:PREPARATION"
           }
          ]
         },
@@ -259,9 +261,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the deal"
    ]
   },
   {
@@ -287,8 +286,10 @@
           {
            "id": "A28737_84086_22055_62349",
            "title": "Copy deal",
-           "type": "unsupported",
-           "step": "CrmCopyDealActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE}",
+           "category": 5,
+           "stage": "C5:NEW"
           }
          ]
         },
@@ -302,9 +303,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the deal"
    ]
   },
   {
@@ -330,8 +328,10 @@
           {
            "id": "A22802_55200_77682_14520",
            "title": "Copy deal → Үндсэн анги (mn)",
-           "type": "unsupported",
-           "step": "CrmCopyDealActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE}",
+           "category": 7,
+           "stage": "C7:NEW"
           }
          ]
         },
@@ -345,9 +345,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the deal"
    ]
   }
  ]

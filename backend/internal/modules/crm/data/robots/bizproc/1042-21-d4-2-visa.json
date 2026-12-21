@@ -802,8 +802,10 @@
           {
            "id": "A43993_39111_45975_55974",
            "title": "Copy SPA",
-           "type": "unsupported",
-           "step": "CrmCopyDynamicActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE}",
+           "category": 41,
+           "stage": "DT1042_41:PREPARATION"
           }
          ]
         },
@@ -817,9 +819,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the item"
    ]
   },
   {

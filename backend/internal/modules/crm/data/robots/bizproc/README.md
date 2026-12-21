@@ -22,7 +22,9 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
     (groups of conditions: any group, all conditions in it; none = otherwise);
   - `set` fields; `move` to a stage; `email` (its `key` in `crm/data/emails/robots.json`); `wait` (`after` a length
     or `until` a time); `create` a new item; `todo` for staff (Bitrix24's notify, task and to-do robots);
-    `responsible` person.
+    `responsible` person; `copy` the record into another pipeline (`category`, `stage`); `observers` added;
+    `read` another item (first match of `filter`; later steps read `{=<its id>:FIELD}`); `update` other items.
+    A planned call and a "notify the head" robot are `todo`s (`to: "head"` is the responsible person's head).
   - Values may hold `{=Document:FIELD}` (the record's field), `{=Document:CONTACT.NAME}` and formulas
     (`=dateadd(...)`, `=settime(...)`, `=if(...)`). List values are option ids (`enum-options.csv`).
 
@@ -31,22 +33,22 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 
 | File | Bitrix24 | What it is | Stages here |
 |---|---|---|---|
-| `2-0-deal-default.json` | Deal · Default pipeline | Deals, Default pipeline: unused (Bitrix24's own English demo robots). | 0 of 6 |
-| `2-1-deal-customer-center.json` | Deal · CUSTOMER CENTER | Deals, C1 CUSTOMER CENTER: every inquiry starts here (Customer Center team). | 1 of 5 |
-| `2-3-deal-academy.json` | Deal · СУРГАЛТ | Deals, C3 СУРГАЛТ: Сургалт (academy) course sales; won → a course item (SPA 1038). | 0 of 3 |
-| `2-5-deal-d4-language.json` | Deal · ХЭЛНИЙ БЭЛТГЭЛ | Deals, C5 ХЭЛНИЙ БЭЛТГЭЛ: D4 language-course sales (D4 Mongolia team); won → SPA 1042. | 3 of 7 |
-| `2-7-deal-d2-mn.json` | Deal · ҮНДСЭН АНГИ (mn) | Deals, C7 ҮНДСЭН АНГИ (mn): D2 degree sales in Mongolia (D2 Mongolia team); won → SPA 1046. | 3 of 8 |
+| `2-0-deal-default.json` | Deal · Default pipeline | Deals, Default pipeline: unused (Bitrix24's own English demo robots). | 6 of 6 |
+| `2-1-deal-customer-center.json` | Deal · CUSTOMER CENTER | Deals, C1 CUSTOMER CENTER: every inquiry starts here (Customer Center team). | 4 of 5 |
+| `2-3-deal-academy.json` | Deal · СУРГАЛТ | Deals, C3 СУРГАЛТ: Сургалт (academy) course sales; won → a course item (SPA 1038). | 1 of 3 |
+| `2-5-deal-d4-language.json` | Deal · ХЭЛНИЙ БЭЛТГЭЛ | Deals, C5 ХЭЛНИЙ БЭЛТГЭЛ: D4 language-course sales (D4 Mongolia team); won → SPA 1042. | 4 of 7 |
+| `2-7-deal-d2-mn.json` | Deal · ҮНДСЭН АНГИ (mn) | Deals, C7 ҮНДСЭН АНГИ (mn): D2 degree sales in Mongolia (D2 Mongolia team); won → SPA 1046. | 5 of 8 |
 | `2-9-deal-d2-kr.json` | Deal · ҮНДСЭН АНГИ (kr) | Deals, C9 ҮНДСЭН АНГИ (kr): D2 degree sales via Seoul (D2 Korea team); won → SPA 1050. | 5 of 8 |
-| `1042-19-d4-1-school.json` | SPA 1042 Хэлний бэлтгэл · 1. СУРГУУЛЬ | SPA 1042 Хэлний бэлтгэл (D4 students), 1. СУРГУУЛЬ: school application and admission. | 11 of 15 |
-| `1042-21-d4-2-visa.json` | SPA 1042 Хэлний бэлтгэл · 2. VISA | SPA 1042 Хэлний бэлтгэл, 2. VISA: visa documents and filing. | 5 of 8 |
-| `1042-41-d4-3-going.json` | SPA 1042 Хэлний бэлтгэл · 3. СОЛОНГОС ЯВАХ | SPA 1042 Хэлний бэлтгэл, 3. СОЛОНГОС ЯВАХ: tickets and departure. | 3 of 5 |
+| `1042-19-d4-1-school.json` | SPA 1042 Хэлний бэлтгэл · 1. СУРГУУЛЬ | SPA 1042 Хэлний бэлтгэл (D4 students), 1. СУРГУУЛЬ: school application and admission. | 14 of 15 |
+| `1042-21-d4-2-visa.json` | SPA 1042 Хэлний бэлтгэл · 2. VISA | SPA 1042 Хэлний бэлтгэл, 2. VISA: visa documents and filing. | 6 of 8 |
+| `1042-41-d4-3-going.json` | SPA 1042 Хэлний бэлтгэл · 3. СОЛОНГОС ЯВАХ | SPA 1042 Хэлний бэлтгэл, 3. СОЛОНГОС ЯВАХ: tickets and departure. | 5 of 5 |
 | `1042-43-d4-4-in-korea.json` | SPA 1042 Хэлний бэлтгэл · 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД | SPA 1042 Хэлний бэлтгэл, 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД: students in Korea. | 3 of 3 |
 | `1042-47-d4-5-phone.json` | SPA 1042 Хэлний бэлтгэл · 5. СОЛОНГОС ДУГААР | SPA 1042 Хэлний бэлтгэл, 5. СОЛОНГОС ДУГААР: Korean phone number (KT team). | 2 of 2 |
-| `1046-25-d2mn-1-school.json` | SPA 1046 Үндсэн анги (mn) · 1. СУРГУУЛЬ | SPA 1046 Үндсэн анги (mn, D2 students from Mongolia), 1. СУРГУУЛЬ: applications and admission. | 11 of 13 |
+| `1046-25-d2mn-1-school.json` | SPA 1046 Үндсэн анги (mn) · 1. СУРГУУЛЬ | SPA 1046 Үндсэн анги (mn, D2 students from Mongolia), 1. СУРГУУЛЬ: applications and admission. | 12 of 13 |
 | `1046-31-d2mn-2-visa.json` | SPA 1046 Үндсэн анги (mn) · 2. ВИЗ МЭДҮҮЛЭХ | SPA 1046 Үндсэн анги (mn), 2. ВИЗ МЭДҮҮЛЭХ: visa filing. | 6 of 6 |
 | `1046-37-d2mn-3-phone.json` | SPA 1046 Үндсэн анги (mn) · 3. СОЛОНГОС ДУГААР | SPA 1046 Үндсэн анги (mn), 3. СОЛОНГОС ДУГААР: Korean phone number (KT team). | 1 of 1 |
-| `1050-27-d2kr-2-korea.json` | SPA 1050 Үндсэн анги (kr) · 2. СОЛОНГОС | SPA 1050 Үндсэн анги (kr, D2 via Seoul), 2. СОЛОНГОС: the Seoul side of each application. | 7 of 8 |
-| `1050-33-d2kr-1-mongolia.json` | SPA 1050 Үндсэн анги (kr) · 1. МОНГОЛ | SPA 1050 Үндсэн анги (kr), 1. МОНГОЛ: the Mongolia side of each application. | 1 of 2 |
+| `1050-27-d2kr-2-korea.json` | SPA 1050 Үндсэн анги (kr) · 2. СОЛОНГОС | SPA 1050 Үндсэн анги (kr, D2 via Seoul), 2. СОЛОНГОС: the Seoul side of each application. | 8 of 8 |
+| `1050-33-d2kr-1-mongolia.json` | SPA 1050 Үндсэн анги (kr) · 1. МОНГОЛ | SPA 1050 Үндсэн анги (kr), 1. МОНГОЛ: the Mongolia side of each application. | 2 of 2 |
 | `1050-35-d2kr-3-chosen-school.json` | SPA 1050 Үндсэн анги (kr) · 3. СОНГОСОН СУРГУУЛЬ | SPA 1050 Үндсэн анги (kr), 3. СОНГОСОН СУРГУУЛЬ: the school the student chose. | 3 of 3 |
 | `1062-59-academy-classes.json` | SPA 1062 СУРГАЛТЫН АНГИ · Default pipeline | SPA 1062 СУРГАЛТЫН АНГИ: academy classes and their seat counts. | 3 of 3 |
 | `1080-71-refunds.json` | SPA 1080 Буцаалт, цуцлалт · Буцаалт | SPA 1080 Буцаалт, цуцлалт: refund and cancellation requests (manager and accountant to-dos). | 2 of 2 |
@@ -57,12 +59,12 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 
 | Template | Stage | Where it runs |
 |---|---|---|
-| 1 | New (`NEW`) | Bitrix24: moves the deal to another pipeline; notifies the responsible person's head |
-| 3 | Deal lost (`LOSE`) | Bitrix24: notifies the responsible person's head |
-| 5 | Create papers (`PREPARATION`) | Bitrix24: notifies the responsible person's head |
-| 7 | Invoice (`PREPAYMENT_INVOICE`) | Bitrix24: notifies the responsible person's head; plans a call |
-| 9 | In progress (`EXECUTING`) | Bitrix24: notifies the responsible person's head |
-| 11 | Final invoice (`FINAL_INVOICE`) | Bitrix24: plans a call |
+| 1 | New (`NEW`) | Our app |
+| 3 | Deal lost (`LOSE`) | Our app |
+| 5 | Create papers (`PREPARATION`) | Our app |
+| 7 | Invoice (`PREPAYMENT_INVOICE`) | Our app |
+| 9 | In progress (`EXECUTING`) | Our app |
+| 11 | Final invoice (`FINAL_INVOICE`) | Our app |
 
 ### `2-1-deal-customer-center.json`
 
@@ -70,16 +72,16 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 |---|---|---|
 | 235 | ШИНЭ ДУУДЛАГА (`C1:NEW`) | Our app |
 | 237 | ШИНЭ ЧАТ (`C1:PREPARATION`) | Bitrix24: calls a webhook |
-| 463 | KR ШИЛЖҮҮЛЭХ (`C1:UC_VYB9IX`) | Bitrix24: copies the deal |
-| 635 | D4 (`C1:UC_Z57UA5`) | Bitrix24: copies the deal |
-| 637 | D2 (`C1:UC_FIUPZ1`) | Bitrix24: copies the deal |
+| 463 | KR ШИЛЖҮҮЛЭХ (`C1:UC_VYB9IX`) | Our app |
+| 635 | D4 (`C1:UC_Z57UA5`) | Our app |
+| 637 | D2 (`C1:UC_FIUPZ1`) | Our app |
 
 ### `2-3-deal-academy.json`
 
 | Template | Stage | Where it runs |
 |---|---|---|
-| 249 | ШИНЭ ЭЛСЭЛТ (`C3:NEW`) | Bitrix24: reads another item's fields |
-| 255 | ГЭРЭЭ БАЙГУУЛСАН (`C3:WON`) | Bitrix24: CRM_WON_ITEMS makes its course items; changes another item; reads another item's fields |
+| 249 | ШИНЭ ЭЛСЭЛТ (`C3:NEW`) | Our app |
+| 255 | ГЭРЭЭ БАЙГУУЛСАН (`C3:WON`) | Bitrix24: CRM_WON_ITEMS makes its course items |
 | 555 | ТӨЛБӨР НЭХЭМЖЛЭХ (`C3:UC_OQQN2T`) | Bitrix24: CRM_CONTRACTS and CRM_INVOICES make its contract, fee rows and invoice; adds product rows; converts the deal (smart invoice); makes a Bitrix24 document |
 
 ### `2-5-deal-d4-language.json`
@@ -92,18 +94,18 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 | 267 | ДАРАА БҮРТГЭХ БОЛОМЖТОЙ (`C5:LOSE`) | Our app |
 | 327 | 3. БҮРТГЭХ БОЛОМЖТОЙ (`C5:UC_ACIQ3T`) | Our app |
 | 495 | 2. ЗӨВЛӨГӨӨ МЭДЭЭЛЭЛ АВАХ (`C5:UC_8O3XVR`) | Our app |
-| 595 | ҮНДСЭН АНГИД ШИЛЖҮҮЛЭХ (`C5:UC_EZBU1X`) | Bitrix24: copies the deal; sets observers |
+| 595 | ҮНДСЭН АНГИД ШИЛЖҮҮЛЭХ (`C5:UC_EZBU1X`) | Our app |
 
 ### `2-7-deal-d2-mn.json`
 
 | Template | Stage | Where it runs |
 |---|---|---|
-| 345 | 1.1 ШИНЭ БҮРТГЭЛ (`C7:NEW`) | Bitrix24: moves the deal to another pipeline |
+| 345 | 1.1 ШИНЭ БҮРТГЭЛ (`C7:NEW`) | Our app |
 | 347 | 2. ЗӨВЛӨГӨӨ МЭДЭЭЛЭЛ ӨГӨХ (`C7:PREPARATION`) | Our app |
 | 349 | 4.1 ГЭРЭЭ БАЙГУУЛАХ (`C7:PREPAYMENT_INVOICE`) | Bitrix24: CRM_CONTRACTS makes its contract and fee rows; adds product rows; makes a Bitrix24 document; removes product rows |
 | 351 | 4.2 ХУРААМЖ ТӨЛӨХ (`C7:EXECUTING`) | Bitrix24: CRM_INVOICES makes its invoice; converts the deal (smart invoice) |
 | 355 | БАТАЛГААЖСАН (`C7:WON`) | Bitrix24: CRM_WON_ITEMS makes its school items |
-| 357 | ХЭЛНИЙ БЭЛТГЭЛД ШИЛЖҮҮЛЭХ (`C7:LOSE`) | Bitrix24: copies the deal; sets observers |
+| 357 | ХЭЛНИЙ БЭЛТГЭЛД ШИЛЖҮҮЛЭХ (`C7:LOSE`) | Our app |
 | 557 | 3. БҮРТГЭХ БОЛОМЖТОЙ (`C7:UC_5TDJ46`) | Our app |
 | 587 | 1.2 EDULINE- СУРАГЧ (`C7:UC_CRYD6T`) | Our app |
 
@@ -131,13 +133,13 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 | 369 | 1.8. ТҮВШИН ТОГТООХ ШАЛГАЛТ (`DT1042_19:UC_0NQF10`) | Our app |
 | 371 | 1.5. СУРГАЛТЫН ТӨЛБӨР ТӨЛӨХ (`DT1042_19:UC_SA20MK`) | Our app |
 | 373 | 1.9. ДОТУУР БАЙРНЫ ТӨЛБӨР (`DT1042_19:UC_C8L9ZE`) | Our app |
-| 375 | АМЖИЛТТАЙ (`DT1042_19:SUCCESS`) | Bitrix24: copies the item |
+| 375 | АМЖИЛТТАЙ (`DT1042_19:SUCCESS`) | Our app |
 | 493 | 1.4. СУРГУУЛИЙН ХАРИУ (`DT1042_19:UC_T9JOE9`) | Our app |
 | 497 | ТЭНЦЭЭГҮЙ (`DT1042_19:UC_NNSZ2P`) | Our app |
 | 529 | 1.6.2 САЙН ЦАХИМ - ҮЛ ХӨДЛӨХ (`DT1042_19:UC_IVPHZN`) | Bitrix24: makes a Bitrix24 document |
 | 591 | 1.4.1 ТЭНЦСЭН (`DT1042_19:UC_4C7R12`) | Our app |
-| 593 | 1.1 МАТЕРИАЛ БҮРДҮҮЛЭЛТ (`DT1042_19:UC_RSS1BZ`) | Bitrix24: reads another item's fields |
-| 643 | ХУГАЦАА ЗАСВАРЛАХ (`DT1042_19:UC_ZEAZOL`) | Bitrix24: reads another item's fields |
+| 593 | 1.1 МАТЕРИАЛ БҮРДҮҮЛЭЛТ (`DT1042_19:UC_RSS1BZ`) | Our app |
+| 643 | ХУГАЦАА ЗАСВАРЛАХ (`DT1042_19:UC_ZEAZOL`) | Our app |
 | 645 | 1.6.1 ҮЛ ХӨДЛӨХ ХҮЛЭЭГДЭЖ БАЙГАА (`DT1042_19:UC_JJ0W19`) | Our app |
 
 ### `1042-21-d4-2-visa.json`
@@ -148,7 +150,7 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 | 479 | 2.3. ЗУУЧЛАЛЫН ХӨЛС (`DT1042_21:PREPARATION`) | Bitrix24: CRM_INVOICES makes its invoice; adds product rows; removes product rows |
 | 481 | 2.2.1. ЦАХИМ БУС - ҮЛ ХӨДЛӨХ (`DT1042_21:CLIENT`) | Bitrix24: makes a Bitrix24 document |
 | 483 | 2.4. ВИЗ МЭДҮҮЛЭХ (`DT1042_21:UC_DKSYXZ`) | Our app |
-| 485 | ВИЗ ГАРСАН (`DT1042_21:SUCCESS`) | Bitrix24: copies the item |
+| 485 | ВИЗ ГАРСАН (`DT1042_21:SUCCESS`) | Our app |
 | 487 | ВИЗ ГАРААГҮЙ (`DT1042_21:FAIL`) | Our app |
 | 511 | 2.5. ОНГОЦНЫ ТИЙЗ ЗАХИАЛГА (`DT1042_21:UC_PPYECO`) | Our app |
 | 647 | 2.2. ҮЛ ХӨДЛӨХ ГЭРЭЭ ХҮЛЭЭГДЭЖ БАЙГАА (`DT1042_21:UC_41LF8J`) | Our app |
@@ -157,9 +159,9 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 
 | Template | Stage | Where it runs |
 |---|---|---|
-| 515 | Солонгос явсан (`DT1042_41:SUCCESS`) | Bitrix24: copies the item |
+| 515 | Солонгос явсан (`DT1042_41:SUCCESS`) | Our app |
 | 531 | 3.1. НИСЛЭГИЙН ӨДӨР (`DT1042_41:PREPARATION`) | Our app |
-| 533 | 3.2.2. СИМ КАРТ ХОЛБОХ (`DT1042_41:CLIENT`) | Bitrix24: copies the item |
+| 533 | 3.2.2. СИМ КАРТ ХОЛБОХ (`DT1042_41:CLIENT`) | Our app |
 | 535 | 3.3. ТОСОХ ҮЙЛЧИЛГЭЭНД ХАМРАГДАХ (`DT1042_41:NEW`) | Our app |
 | 649 | 3.2.1 ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ (`DT1042_41:UC_605N4R`) | Our app |
 
@@ -185,7 +187,7 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 | 379 | 1.0. ГЭРЭЭ БАЙГУУЛСАН ОЮУТНУУД (`DT1046_25:NEW`) | Our app |
 | 381 | 1.2.1 ОНЛАЙН БҮРТГЭЛ МЭДЭЭЛЭЛ (`DT1046_25:PREPARATION`) | Our app |
 | 383 | 1.4. ЯРИЛЦЛАГАД ОРОХ (`DT1046_25:CLIENT`) | Our app |
-| 385 | СОНГОСОН СУРГУУЛЬ (`DT1046_25:SUCCESS`) | Bitrix24: copies the item |
+| 385 | СОНГОСОН СУРГУУЛЬ (`DT1046_25:SUCCESS`) | Our app |
 | 387 | АМЖИЛТГҮЙ (`DT1046_25:FAIL`) | Our app |
 | 443 | 1.7. ДОТУУР БАЙРНЫ БҮРТГЭЛ (`DT1046_25:UC_3V444Z`) | Our app |
 | 447 | 1.5. СУРГУУЛИЙН ХАРИУ ХҮЛЭЭХ (`DT1046_25:UC_EP0QW9`) | Our app |
@@ -220,7 +222,7 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 | 419 | 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ (`DT1050_27:NEW`) | Our app |
 | 421 | 2.2.2. ONLINE БҮРТГЭЛ (`DT1050_27:PREPARATION`) | Our app |
 | 423 | 2.3.1 ЯРИЛЦЛАГАД ОРОХ (`DT1050_27:CLIENT`) | Our app |
-| 437 | СОНГОСОН СУРГУУЛЬ (`DT1050_27:SUCCESS`) | Bitrix24: copies the item |
+| 437 | СОНГОСОН СУРГУУЛЬ (`DT1050_27:SUCCESS`) | Our app |
 | 439 | ТЭНЦЭЭГҮЙ (`DT1050_27:FAIL`) | Our app |
 | 601 | 2.2.1. ОНЛАЙН БҮРТГЭЛИЙН МЭДЭЭЛЭЛ (`DT1050_27:UC_LCDFHV`) | Our app |
 | 623 | 2.4.1. ТЭНЦСЭН СУРГУУЛЬ (`DT1050_27:UC_ME3XE2`) | Our app |
@@ -230,7 +232,7 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 
 | Template | Stage | Where it runs |
 |---|---|---|
-| 453 | МАТЕРИАЛ ИЛГЭЭСЭН (`DT1050_33:SUCCESS`) | Bitrix24: changes another item |
+| 453 | МАТЕРИАЛ ИЛГЭЭСЭН (`DT1050_33:SUCCESS`) | Our app |
 | 605 | МАТЕРИАЛ БҮРДҮҮЛЭЛТ (`DT1050_33:NEW`) | Our app |
 
 ### `1050-35-d2kr-3-chosen-school.json`

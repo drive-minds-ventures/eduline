@@ -651,14 +651,19 @@
           {
            "id": "A13047_95353_98087_80451",
            "title": "Change observers",
-           "type": "unsupported",
-           "step": "CrmSetObserverField"
+           "type": "observers",
+           "to": [
+            "{=Document:ASSIGNED_BY_ID}"
+           ],
+           "action": "add"
           },
           {
            "id": "A17341_63951_21203_16274",
            "title": "Copy deal",
-           "type": "unsupported",
-           "step": "CrmCopyDealActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE}",
+           "category": 7,
+           "stage": "C7:NEW"
           }
          ]
         },
@@ -672,10 +677,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the deal",
-    "sets observers"
    ]
   }
  ]

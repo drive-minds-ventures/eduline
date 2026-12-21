@@ -29,8 +29,10 @@
           {
            "id": "A94955_18513_78311_92122",
            "title": "Copy SPA",
-           "type": "unsupported",
-           "step": "CrmCopyDynamicActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE}",
+           "category": 43,
+           "stage": "DT1042_43:NEW"
           }
          ]
         },
@@ -44,9 +46,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the item"
    ]
   },
   {
@@ -243,8 +242,10 @@
           {
            "id": "A21926_27293_20091_23742",
            "title": "Copy SPA",
-           "type": "unsupported",
-           "step": "CrmCopyDynamicActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE}",
+           "category": 47,
+           "stage": "DT1042_47:NEW"
           }
          ]
         },
@@ -352,9 +353,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the item"
    ]
   },
   {

@@ -48,8 +48,9 @@
               {
                "id": "A21330_45723_51926_18669",
                "title": "Move deal - Form KR",
-               "type": "unsupported",
-               "step": "CrmChangeDealCategoryActivity"
+               "type": "move",
+               "stage": "C9:NEW",
+               "category": 9
               }
              ]
             },
@@ -74,9 +75,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "moves the deal to another pipeline"
    ]
   },
   {
@@ -1352,14 +1350,19 @@
           {
            "id": "A28429_52544_22218_3878",
            "title": "Change observers",
-           "type": "unsupported",
-           "step": "CrmSetObserverField"
+           "type": "observers",
+           "to": [
+            "{=Document:ASSIGNED_BY_ID}"
+           ],
+           "action": "add"
           },
           {
            "id": "A18448_23621_75824_28808",
            "title": "Copy deal",
-           "type": "unsupported",
-           "step": "CrmCopyDealActivity"
+           "type": "copy",
+           "name": "{=Document:TITLE}",
+           "category": 5,
+           "stage": "C5:NEW"
           }
          ]
         },
@@ -1373,10 +1376,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "copies the deal",
-    "sets observers"
    ]
   },
   {

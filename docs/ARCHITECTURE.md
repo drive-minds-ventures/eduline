@@ -268,8 +268,10 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   transaction as its change; a pause waits there until its time; a condition keeps the branch it took), and what is
   left is dropped when the record moves on. Actions: set fields and move (our copy first), e-mails (the keys in
   `data/emails/robots.json`, sent once per entry; `CRM_EMAILS` leaves a stage run here to the engine), new items
-  (`newItem`, own numbers with `CRM_OWN_IDS`), the responsible person, and staff to-dos (`app.staff_todos`, on the
-  person's home page) for the robots' messages, tasks and to-dos.
+  (`newItem`, own numbers with `CRM_OWN_IDS`), copies into another pipeline and moves to another pipeline, the
+  responsible person and observers, reading and changing other items (found in our copy, `crm/bizproc_items.go`), and
+  staff to-dos (`app.staff_todos`, on the person's home page) for the robots' messages, tasks, to-dos, planned calls
+  and notices to the responsible person's head. Bitrix24 documents and webhooks stay with Bitrix24's robots.
 - Our own record numbers (`CRM_OWN_IDS`: empty, `test`, `all`; needs `CRM_MIRROR`; `crmsync/ids.go`, migration
   00069): a record our app makes (a school item, a smart invoice: a `crm.FieldNewItem` change) gets a number from
   90,000,000 up (`app.crm_own_id_seq`) when it is saved, and is in our copy under it at once, even while Bitrix24 is

@@ -9,14 +9,32 @@ import (
 // Every stage our app can run has only steps the engine does, e-mails it has, and values and pauses it can work out.
 func TestBizprocDataIsRunnable(t *testing.T) {
 	supported := map[string]bool{"seq": true, "par": true, "if": true, "branch": true, "set": true, "move": true, "email": true,
-		"wait": true, "create": true, "todo": true, "responsible": true}
+		"wait": true, "create": true, "todo": true, "responsible": true, "copy": true, "observers": true, "read": true, "update": true}
 	now := time.Date(2026, 12, 21, 10, 0, 0, 0, ruleZone)
+	reads := map[string]bool{} // read steps' ids: later steps read their results
+	var collect func([]bpNode)
+	collect = func(nodes []bpNode) {
+		for _, n := range nodes {
+			if n.Type == "read" {
+				reads[n.ID] = true
+			}
+			collect(n.Do)
+			collect(n.Branches)
+		}
+	}
+	for _, p := range bizprocPipelines() {
+		for _, tpl := range p.Templates {
+			collect(tpl.Tree)
+		}
+	}
 	ref := func(object, path string, _ bool) (any, error) {
-		switch object {
-		case "System":
+		switch {
+		case object == "System":
 			return now, nil
-		case "Document":
+		case object == "Document":
 			return "2026-12-24T10:00:00+03:00", nil // a date, so pauses and dateadd can be worked out
+		case reads[object]:
+			return "x", nil
 		}
 		t.Errorf("{=%s:%s}", object, path)
 		return nil, nil
@@ -73,9 +91,29 @@ func TestBizprocDataIsRunnable(t *testing.T) {
 							where("after: %v", err)
 						}
 					}
-					if n.Type == "todo" || n.Type == "responsible" {
+					if (n.Type == "todo" || n.Type == "responsible" || n.Type == "observers" || n.Type == "copy") && n.To != "head" {
 						if _, err := bpValue(n.To, ref); err != nil {
 							where("to: %v", err)
+						}
+					}
+					if n.Type == "copy" || n.Type == "move" {
+						if n.Stage == "" || (n.Type == "copy" && n.Category == 0) {
+							where("no pipeline or stage")
+						}
+						if _, err := bpValue(n.Name, ref); err != nil {
+							where("title: %v", err)
+						}
+					}
+					if n.Type == "read" || n.Type == "update" {
+						if n.EntityTypeID == 0 || (n.Type == "update" && n.ItemID == "" && len(n.Filter) == 0) {
+							where("no items to %s", n.Type)
+						}
+						for _, g := range n.Filter {
+							for _, c := range g {
+								if _, err := bpValue(c.Value, ref); err != nil {
+									where("filter %s: %v", c.Field, err)
+								}
+							}
 						}
 					}
 					walk(n.Do)
@@ -165,5 +203,19 @@ func TestBizprocFieldValues(t *testing.T) {
 	}
 	if got := bpFieldFor("TITLE", "user_47"); got != "user_47" {
 		t.Errorf("a title stays text: %#v", got)
+	}
+}
+
+// Other items are found by groups (any) of conditions (all), lists included.
+func TestBizprocMatches(t *testing.T) {
+	it := item{"categoryId": "27", "contactId": "12", "UF_CRM_13_1786430297": []any{"155", "157"}}
+	if !matches(it, [][]emailCond{{{Field: "CATEGORY_ID", Op: "=", Value: "27"}, {Field: "CONTACT_ID", Op: "=", Value: "12"}}}) {
+		t.Error("all hold, no match")
+	}
+	if matches(it, [][]emailCond{{{Field: "CATEGORY_ID", Op: "=", Value: "27"}, {Field: "CONTACT_ID", Op: "=", Value: "13"}}}) {
+		t.Error("another contact matched")
+	}
+	if !matches(it, [][]emailCond{{{Field: "CONTACT_ID", Op: "=", Value: "13"}}, {{Field: "UF_CRM_13_1786430297", Op: "=", Value: "157"}}}) {
+		t.Error("the second group holds, no match")
 	}
 }

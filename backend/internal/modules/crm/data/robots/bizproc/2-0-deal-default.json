@@ -48,8 +48,9 @@
               {
                "id": "A57468_94084_42774_58806",
                "title": "Move deal",
-               "type": "unsupported",
-               "step": "CrmChangeDealCategoryActivity"
+               "type": "move",
+               "stage": "C1:NEW",
+               "category": 1
               }
              ]
             },
@@ -105,8 +106,9 @@
           {
            "id": "A43681_96121_49224_5177",
            "title": "Control",
-           "type": "unsupported",
-           "step": "CrmControlNotifyActivity"
+           "type": "todo",
+           "to": "head",
+           "text": "Attention! The deal {=Document:ID} {=Document:TITLE} has already been three days into stage {=Document:STAGE_ID_PRINTABLE} \n\nResponsible person has been notified accordingly, however no action was taken.\n\nResponsible person: {=Document:ASSIGNED_BY_PRINTABLE}"
           }
          ]
         }
@@ -114,10 +116,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "moves the deal to another pipeline",
-    "notifies the responsible person's head"
    ]
   },
   {
@@ -143,8 +141,9 @@
           {
            "id": "A72347_45258_84718_96743",
            "title": "Control",
-           "type": "unsupported",
-           "step": "CrmControlNotifyActivity"
+           "type": "todo",
+           "to": "head",
+           "text": "The deal {=Document:ID} {=Document:TITLE} for {=Document:OPPORTUNITY_ACCOUNT} has failed.\n\nResponsible person: {=Document:ASSIGNED_BY_PRINTABLE}"
           }
          ]
         },
@@ -158,9 +157,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "notifies the responsible person's head"
    ]
   },
   {
@@ -226,8 +222,9 @@
           {
            "id": "A1071_37131_72289_5010",
            "title": "Control",
-           "type": "unsupported",
-           "step": "CrmControlNotifyActivity"
+           "type": "todo",
+           "to": "head",
+           "text": "Attention! The deal {=Document:ID} {=Document:TITLE} has already been three days into stage {=Document:STAGE_ID_PRINTABLE} \n\nResponsible person has been notified accordingly, however no action was taken.\n\nResponsible person: {=Document:ASSIGNED_BY_PRINTABLE}"
           }
          ]
         }
@@ -235,9 +232,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "notifies the responsible person's head"
    ]
   },
   {
@@ -283,8 +277,10 @@
           {
            "id": "A95123_55448_52897_4285",
            "title": "Schedule a call",
-           "type": "unsupported",
-           "step": "CrmCreateCallActivity"
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "Call: Remind about invoice\n",
+           "due": "=dateadd({=System:Date},\"12h\")"
           },
           {
            "id": "A84579_65221_73488_18887",
@@ -295,8 +291,9 @@
           {
            "id": "A46965_67429_31101_13033",
            "title": "Control",
-           "type": "unsupported",
-           "step": "CrmControlNotifyActivity"
+           "type": "todo",
+           "to": "head",
+           "text": "Attention! The deal {=Document:ID} {=Document:TITLE} has already been five days into stage {=Document:STAGE_ID_PRINTABLE} \n\nResponsible person has been notified accordingly, however no action was taken.\n\nResponsible person: {=Document:ASSIGNED_BY_PRINTABLE}"
           }
          ]
         }
@@ -304,10 +301,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "notifies the responsible person's head",
-    "plans a call"
    ]
   },
   {
@@ -353,8 +346,9 @@
           {
            "id": "A47783_37796_13345_67547",
            "title": "Control",
-           "type": "unsupported",
-           "step": "CrmControlNotifyActivity"
+           "type": "todo",
+           "to": "head",
+           "text": "Attention! The deal {=Document:ID} {=Document:TITLE} has already been four days into stage {=Document:STAGE_ID_PRINTABLE} \n\nResponsible person has been notified accordingly, however no action was taken.\n\nResponsible person: {=Document:ASSIGNED_BY_PRINTABLE}"
           }
          ]
         }
@@ -362,9 +356,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "notifies the responsible person's head"
    ]
   },
   {
@@ -410,8 +401,10 @@
           {
            "id": "A36005_50238_19111_65974",
            "title": "Schedule a call",
-           "type": "unsupported",
-           "step": "CrmCreateCallActivity"
+           "type": "todo",
+           "to": "{=Document:ASSIGNED_BY_ID}",
+           "text": "Call: Remind about invoice\nRemind the client to pay an invoice for the deal {=Document:ID} {=Document:TITLE}.\n\nIf the invoice has already been paid, mark it as paid and complete the deal.",
+           "due": "=dateadd({=System:Date},\"12h\")"
           },
           {
            "id": "A41023_53505_80540_39496",
@@ -432,9 +425,6 @@
       }
      ]
     }
-   ],
-   "stays": [
-    "plans a call"
    ]
   }
  ]

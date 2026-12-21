@@ -57,8 +57,18 @@ type bpNode struct {
 	// set, create: field → value (text with {=…}, or a formula). create: the new item's type.
 	Fields       map[string]any `json:"fields"`
 	EntityTypeID int            `json:"entityTypeId"`
-	// move: the stage.
-	Stage string `json:"stage"`
+	// move: the stage (and, for a move to another pipeline, its category). copy: the copy's stage and category.
+	Stage    string `json:"stage"`
+	Category int    `json:"category"`
+	// copy: the copy's title.
+	Name string `json:"name"`
+	// read, update: the other items (groups (any) of conditions (all) on their fields), or update's one item.
+	Filter [][]emailCond `json:"filter"`
+	ItemID string        `json:"itemId"`
+	// read: the fields later steps read as {=<this step's id>:FIELD}.
+	Read []string `json:"read"`
+	// observers: add or remove.
+	Action string `json:"action"`
 	// email: its key in data/emails/robots.json.
 	Key string `json:"key"`
 	// wait: a length ("3d") or a time (a formula).
@@ -256,6 +266,7 @@ type bpRun struct {
 	now     time.Time
 	steps   map[string]bpStep
 	contact map[string]any
+	reads   map[string]map[string]any // read steps' results, by step id
 	portal  *Portal
 	moved   bool
 }
@@ -442,6 +453,12 @@ func (r *bpRun) waitUntil(n bpNode) (time.Time, string) {
 
 // act does one action (or, in preview, writes down what it would do).
 func (r *bpRun) act(n bpNode) error {
+	switch n.Type {
+	case "read":
+		return r.read(n)
+	case "update":
+		return r.update(n)
+	}
 	change, note, err := r.plan(n)
 	if err != nil {
 		return r.mark(r.m.d.DB, n, "failed", nil, err.Error())
@@ -496,7 +513,58 @@ func (r *bpRun) plan(n bpNode) (map[string]any, string, error) {
 		}
 		return out, "set " + describe(out), nil
 	case "move":
+		if n.Category != 0 {
+			return map[string]any{"stageId": n.Stage, "categoryId": n.Category}, fmt.Sprintf("move → pipeline %d, %s", n.Category, n.Stage), nil
+		}
 		return map[string]any{"stageId": n.Stage}, "move → " + n.Stage, nil
+	case "copy":
+		fields := r.copyFields()
+		title, err := bpValue(n.Name, r.ref)
+		if err != nil {
+			return nil, "", fmt.Errorf("title: %w", err)
+		}
+		fields["title"], fields["categoryId"], fields["stageId"] = bpText(title), n.Category, n.Stage
+		if n.To != nil {
+			users, err := r.users(n.To)
+			if err != nil {
+				return nil, "", fmt.Errorf("responsible: %w", err)
+			}
+			if len(users) > 0 {
+				fields["assignedById"] = users[0]
+			}
+		}
+		spec := map[string]any{"entityTypeId": r.e.ET, "fields": fields}
+		return map[string]any{FieldNewItem: spec}, fmt.Sprintf("copy %q → pipeline %d, %s", fields["title"], n.Category, n.Stage), nil
+	case "observers":
+		users, err := r.users(n.To)
+		if err != nil {
+			return nil, "", err
+		}
+		var now []int64
+		if l, ok := r.e.Item["observers"].([]any); ok {
+			for _, x := range l {
+				if id := num(x); id > 0 {
+					now = append(now, id)
+				}
+			}
+		}
+		out := []any{}
+		for _, id := range now {
+			if n.Action != "remove" || !slices.Contains(users, id) {
+				out = append(out, id)
+			}
+		}
+		if n.Action != "remove" {
+			for _, id := range users {
+				if !slices.Contains(now, id) {
+					out = append(out, id)
+				}
+			}
+		}
+		if len(out) == len(now) {
+			return nil, "observers: nothing to change", nil
+		}
+		return map[string]any{"observers": out}, fmt.Sprintf("observers %s %v", n.Action, users), nil
 	case "responsible":
 		users, err := r.users(n.To)
 		if err != nil {
@@ -643,6 +711,10 @@ func (r *bpRun) ref(object, path string, printable bool) (any, error) {
 		}
 		return r.m.printableIn(r.ctx, r.portal, r.e.ET, path, v), nil
 	}
+	if got, ok := r.readResult(object); ok {
+		// A read step's result ({=<its id>:FIELD}).
+		return got[path], nil
+	}
 	return nil, fmt.Errorf("the engine doesn't read {=%s:%s}", object, path)
 }
 
@@ -661,6 +733,9 @@ func (r *bpRun) loadContact() (map[string]any, error) {
 
 // users: Bitrix24 user ids from a robot's "who" ("user_11", {=Document:ASSIGNED_BY_ID}, a list of them).
 func (r *bpRun) users(v any) ([]int64, error) {
+	if v == "head" {
+		return r.head(), nil
+	}
 	got, err := bpValue(v, r.ref)
 	if err != nil {
 		return nil, err

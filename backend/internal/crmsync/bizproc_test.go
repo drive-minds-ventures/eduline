@@ -116,3 +116,46 @@ func TestPipelineRobotsRunHere(t *testing.T) {
 		t.Error("automation log is empty")
 	}
 }
+
+// Robots that reach past their record: C7 "ХЭЛНИЙ БЭЛТГЭЛД ШИЛЖҮҮЛЭХ" (template 357) adds the responsible person as
+// an observer and copies the deal into C5 at its first stage, which reaches Bitrix24 as a new deal.
+func TestPipelineRobotsCopyTheDeal(t *testing.T) {
+	s := openSaver(t, "", func(c *config.Config) { c.CRMRules = "all" })
+	s.Exec(t, `truncate app.crm_rule_entries, app.crm_rule_runs, app.crm_rule_state, app.crm_rule_pipelines, app.crm_bizproc_steps, app.staff_todos`)
+	ctx := context.Background()
+	made := struct {
+		ID int64 `json:"id"`
+	}{}
+	s.json(t, "POST", "/admin/v1/crm/test/records", map[string]any{"categoryId": 7, "email": "pipeline.copy@example.com", "phone": "99112256"}, &made)
+	t.Cleanup(func() { s.Exec(t, `delete from app.crm_test_records where item_id = $1`, made.ID) })
+	s.run(t)
+	s.rules(t)
+	s.json(t, "PUT", "/admin/v1/crm/automation/2-7", map[string]any{"mode": "on"}, nil)
+	s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
+	s.call(t, "crm.item.update", map[string]any{"entityTypeId": 2, "id": made.ID, "fields": map[string]any{"stageId": "C7:LOSE", "assignedById": 5}})
+	s.run(t)
+	s.rules(t)
+	s.rules(t) // nothing twice
+	if got := get[string](t, s.env, `select coalesce(fields->>'observers', '') from app.crm_records where entity_type_id = 2 and id = $1`, made.ID); got != "[5]" {
+		t.Errorf("observers: %s, want [5]", got)
+	}
+	s.work(t)
+	var orig, list struct {
+		Item  map[string]any   `json:"item"`
+		Items []map[string]any `json:"items"`
+	}
+	if err := s.Deps.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": made.ID}, &orig); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Deps.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": 2,
+		"filter": map[string]any{"categoryId": 5, "title": orig.Item["title"]}}, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Items) != 1 {
+		t.Fatalf("copies in C5: %d, want 1", len(list.Items))
+	}
+	c := list.Items[0]
+	if fmt.Sprint(c["stageId"]) != "C5:NEW" || fmt.Sprint(c["contactId"]) != fmt.Sprint(orig.Item["contactId"]) {
+		t.Errorf("copy: stage %v, contact %v (deal's contact %v)", c["stageId"], c["contactId"], orig.Item["contactId"])
+	}
+}
