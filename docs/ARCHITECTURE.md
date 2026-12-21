@@ -157,7 +157,8 @@ it within about a second.
 - `CRM_SAVE_FIRST=off` stops new ones; what already waits is still sent. Health shows both as `unsent`.
 
 **Robots moving here** (step 5 of the sync plan). Each Bitrix24 robot we take over stays switched on in Bitrix24 at
-first, so emptying the switch gives it its job back.
+first, so emptying the switch gives it its job back. On the demo portal (`BITRIX_DEMO=1`) an empty `CRM_WON_ITEMS`,
+`CRM_CONTRACTS` or `CRM_EMAILS` means `test`.
 
 - School items on БАТАЛГААЖСАН (`CRM_WON_ITEMS`: empty, `test` = students whose contact e-mail ends in `@example.com`, `all`; `crm/won_items.go`). A
   dashboard move of a D2 deal to `C7:WON` or `C9:WON` first makes the school items robots 355 and 415 would (one

@@ -139,6 +139,9 @@ func linkDemoStudents(ctx context.Context, d *deps.Deps) error {
 				}
 			}
 		}
+		if err := markDemoDeal(ctx, d, id); err != nil {
+			return err
+		}
 		if _, err := d.DB.Exec(ctx, `
 			with c as (insert into app.conversations (student_id, program, consultant_id)
 			           -- dashboard@ is their consultant, so they can book meetings (calendar) without the CRM copy
@@ -157,6 +160,29 @@ func linkDemoStudents(ctx context.Context, d *deps.Deps) error {
 		}
 	}
 	return nil
+}
+
+// markDemoDeal puts [ТЕСТ] before the title of the student's demo deal, as a test account's sign-up does. The demo
+// portal starts over with the server, so every start does it again.
+func markDemoDeal(ctx context.Context, d *deps.Deps, studentID string) error {
+	var deal *int64
+	if err := d.DB.QueryRow(ctx, `select bitrix_deal_id from app.students where account_id = $1`, studentID).Scan(&deal); err != nil || deal == nil {
+		return err
+	}
+	var page struct {
+		Items []struct {
+			Title string `json:"title"`
+		} `json:"items"`
+	}
+	if err := d.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": 2, "filter": map[string]any{"id": *deal}}, &page); err != nil {
+		return fmt.Errorf("demo portal deal: %w", err)
+	}
+	// None: the database was linked to another portal before.
+	if len(page.Items) == 0 || strings.HasPrefix(page.Items[0].Title, "[ТЕСТ]") {
+		return nil
+	}
+	return d.Bitrix.Call(ctx, "crm.item.update", map[string]any{"entityTypeId": 2, "id": *deal,
+		"fields": map[string]any{"title": "[ТЕСТ] " + page.Items[0].Title}}, nil)
 }
 
 // TestStudents creates the test students seed-demo does (the 3 demo students and the step accounts), and

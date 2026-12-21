@@ -24,3 +24,47 @@ func TestSaveFirstDefault(t *testing.T) {
 		}
 	}
 }
+
+// On the demo portal our app makes test students' contracts, school items and e-mails by default; on a real portal
+// that stays off until someone turns it on (Bitrix24's robots would do it too).
+func TestDemoTakesOverRobots(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("AUTH_JWT_SECRET", "0123456789abcdef0123456789abcdef")
+	for _, c := range []struct{ demo, mode, want string }{
+		{"1", "", "test"}, {"1", "all", "all"}, {"0", "", ""}, {"0", "all", "all"},
+	} {
+		t.Setenv("BITRIX_DEMO", c.demo)
+		for _, k := range []string{"CRM_WON_ITEMS", "CRM_CONTRACTS", "CRM_EMAILS"} {
+			t.Setenv(k, c.mode)
+		}
+		got, err := config.Load()
+		if err != nil {
+			t.Fatalf("BITRIX_DEMO=%q mode %q: %v", c.demo, c.mode, err)
+		}
+		if got.CRMWonItems != c.want || got.CRMContracts != c.want || got.CRMEmails != c.want {
+			t.Errorf("BITRIX_DEMO=%q mode %q: %q %q %q, want %q", c.demo, c.mode, got.CRMWonItems, got.CRMContracts, got.CRMEmails, c.want)
+		}
+	}
+}
+
+// Local development runs on the demo portal unless BITRIX_DEMO=0; no other environment does by default.
+func TestDemoDefault(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("AUTH_JWT_SECRET", "0123456789abcdef0123456789abcdef")
+	for _, c := range []struct {
+		env, demo string
+		want      bool
+	}{
+		{"", "", true}, {"dev", "", true}, {"dev", "0", false}, {"staging", "", false}, {"staging", "1", true}, {"prod", "", false},
+	} {
+		t.Setenv("APP_ENV", c.env)
+		t.Setenv("BITRIX_DEMO", c.demo)
+		got, err := config.Load()
+		if err != nil {
+			t.Fatalf("APP_ENV=%q BITRIX_DEMO=%q: %v", c.env, c.demo, err)
+		}
+		if got.BitrixDemo != c.want {
+			t.Errorf("APP_ENV=%q BITRIX_DEMO=%q: demo %v, want %v", c.env, c.demo, got.BitrixDemo, c.want)
+		}
+	}
+}

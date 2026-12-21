@@ -33,7 +33,7 @@ type Config struct {
 	BitrixCacheTTL    time.Duration
 	BitrixWriteEnable bool // false = never create contacts/deals (safe default outside prod)
 	// BitrixDemo answers every Bitrix24 call from a made-up portal (internal/bitrix/demo) instead of the real one.
-	// Refused in prod: the student app shares this API.
+	// On by default in dev (BITRIX_DEMO=0 turns it off). Refused in prod: the student app shares this API.
 	BitrixDemo bool
 	// CRMMirror keeps a copy of the CRM (without the Customer Center) in our database (internal/crmsync). Off by default: the copy is every
 	// real student, so a developer's computer with the live webhook shouldn't make one.
@@ -107,7 +107,6 @@ func Load() (Config, error) {
 		BitrixRatePerSec:    getFloat("BITRIX_RATE_PER_SEC", 2),
 		BitrixCacheTTL:      getDuration("BITRIX_CACHE_TTL", 60*time.Second),
 		BitrixWriteEnable:   get("BITRIX_WRITE_ENABLED", "false") == "true",
-		BitrixDemo:          get("BITRIX_DEMO", "") == "1",
 		CRMMirror:           get("CRM_MIRROR", "") == "1",
 		CRMSaveFirst:        os.Getenv("CRM_SAVE_FIRST"),
 		CRMWonItems:         os.Getenv("CRM_WON_ITEMS"),
@@ -148,8 +147,20 @@ func Load() (Config, error) {
 		c.ChatServiceEmail = "dashboard@example.com"
 	}
 	c.StaffPasswordLogin = !c.IsProd() && get("STAFF_PASSWORD_LOGIN", "true") == "true"
+	demoDefault := "0"
+	if c.Env == "dev" { // a developer's computer reaches the real portal only when asked to
+		demoDefault = "1"
+	}
+	c.BitrixDemo = get("BITRIX_DEMO", demoDefault) == "1"
 	if c.BitrixDemo && c.IsProd() {
 		return c, fmt.Errorf("BITRIX_DEMO=1 is not allowed in prod: the student app would see made-up students")
+	}
+	if c.BitrixDemo { // no robots there: our app makes test students' contracts, school items and e-mails
+		for _, mode := range []*string{&c.CRMWonItems, &c.CRMContracts, &c.CRMEmails} {
+			if *mode == "" {
+				*mode = "test"
+			}
+		}
 	}
 	// Our database is where changes are made: with the copy on, everything is saved here first unless told otherwise.
 	switch {
