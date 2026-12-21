@@ -1,0 +1,1032 @@
+{
+ "pipeline": "1046-31",
+ "entityTypeId": 1046,
+ "categoryId": 31,
+ "name": "2. ВИЗ МЭДҮҮЛЭХ",
+ "templates": [
+  {
+   "id": 465,
+   "stage": "DT1046_31:NEW",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A70101_11685_25326_99043",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A87372_93908_47009_92590",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A60914_40735_27347_35311",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A51046_13190_31749_51209",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2481"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2483"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2487"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2497"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2499"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2505"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2509"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2513"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2519"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2521"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2525"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2527"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2533"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2537"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2545"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2547"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2555"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2559"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2561"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2563"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2565"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2569"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A5082_43885_79971_51886",
+               "title": "Modify item - Шилдэг магадлан",
+               "type": "set",
+               "fields": {
+                "UF_CRM_11_1792015721520": "2591"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A73586_69116_59389_61883",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A55726_13162_68503_83605",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A15462_29054_80260_27488",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2501"
+               },
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "719"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2491"
+               },
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "719"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2491"
+               },
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "721"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2553"
+               },
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "719"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2567"
+               },
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "719"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1792010235851",
+                "op": "=",
+                "value": "2557"
+               },
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "719"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A76767_30838_92512_82940",
+               "title": "Modify item",
+               "type": "set",
+               "fields": {
+                "UF_CRM_11_1792015721520": "2595"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A87122_86877_36420_52181",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A97818_63016_43087_21994",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A85413_47039_85617_75589",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1792015721520",
+                "op": "empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A89998_32237_16798_45892",
+               "title": "Modify item",
+               "type": "set",
+               "fields": {
+                "UF_CRM_11_1792015721520": "2593"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A27472_94612_64408_72058",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A45802_17120_83280_96661",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A93200_64853_46591_95553",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A92439_25615_67153_83203",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1792015721520",
+                "op": "=",
+                "value": "2591"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A71955_49441_67283_44167",
+               "title": "Send email - Шилдэг магадлан",
+               "type": "email",
+               "key": "1046-465-0"
+              }
+             ]
+            },
+            {
+             "id": "A62343_44629_89422_49370",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A95643_31562_51269_20971",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A26333_41673_33082_96744",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1792015721520",
+                "op": "=",
+                "value": "2595"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A46591_80622_15704_96685",
+               "title": "Send email  - Е виз",
+               "type": "email",
+               "key": "1046-465-1"
+              }
+             ]
+            },
+            {
+             "id": "A86513_49397_11272_27991",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A37055_47130_49232_27553",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A72093_63216_33776_34506",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1792015721520",
+                "op": "=",
+                "value": "2593"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A22173_25537_62069_60220",
+               "title": "Send email  - Цахим бус",
+               "type": "email",
+               "key": "1046-465-2"
+              }
+             ]
+            },
+            {
+             "id": "A37108_25322_82205_63365",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 467,
+   "stage": "DT1046_31:PREPARATION",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A76314_24067_74363_11139",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A87591_52761_39305_10152",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A68000_12673_30942_88625",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A31296_99826_44977_52137",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1792015603677",
+                "op": "empty",
+                "value": ""
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A21860_63165_73918_64805",
+               "title": "Plan activity",
+               "type": "todo",
+               "to": "{=Document:ASSIGNED_BY_ID}",
+               "text": "Виз гарсан: зуучлалын төлбөр нэхэмжлэх\nВиз гарлаа. Зуучлалын төлбөрийг нэхэмжилж, төлөгдсөний дараа \"Зуучлалын төлбөрийн төрөл\", \"Зуучлалын төлбөр төлсөн өдөр\"-ийг бөглөнө үү. Сөүлээр зуучлуулсан (100,000₩ урьдчилж төлсөн) бол зөвхөн огноог шалгана.",
+               "due": "=workdateadd({=System:Now}, \"2d\")"
+              }
+             ]
+            },
+            {
+             "id": "A79094_56603_31231_97100",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A68536_14425_34403_84023",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 469,
+   "stage": "DT1046_31:UC_N7DNTQ",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A85583_74546_89150_54038",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A57033_84928_15900_60482",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A44104_60881_70684_59395",
+           "title": "Send email",
+           "type": "email",
+           "key": "1046-469-0"
+          }
+         ]
+        },
+        {
+         "id": "A61945_15956_37678_30043",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 471,
+   "stage": "DT1046_31:UC_1U747V",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A10799_91775_57922_43733",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A75050_13420_39954_72945",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A27413_77574_34537_32730",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A38598_28749_70092_24838",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1792016967010",
+                "op": "=",
+                "value": "2601"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A62969_15915_64102_77808",
+               "title": "Send email",
+               "type": "email",
+               "key": "1046-471-0"
+              }
+             ]
+            },
+            {
+             "id": "A91384_41269_62989_89484",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A76954_84129_60765_88484",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A80165_45873_52451_49117",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1792017834774",
+                "op": "=",
+                "value": "2605"
+               },
+               {
+                "field": "UF_CRM_11_1792015603677",
+                "op": "!empty",
+                "value": ""
+               },
+               {
+                "field": "UF_CRM_11_1792016967010",
+                "op": "=",
+                "value": "2603"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A76968_8590_26653_90775",
+               "title": "Виз аль хэдийн гарсан бол → ВИЗ ГАРСАН",
+               "type": "move",
+               "stage": "DT1046_31:SUCCESS"
+              }
+             ]
+            },
+            {
+             "id": "A80199_44303_76479_10731",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A80637_87589_62023_96673",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 473,
+   "stage": "DT1046_31:SUCCESS",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A63799_90791_38413_21227",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A36306_71839_64499_36010",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A25186_8083_47409_43729",
+           "title": "Modify item",
+           "type": "set",
+           "fields": {
+            "UF_CRM_11_1792214877851": "{=Document:MOVED_TIME}"
+           }
+          },
+          {
+           "id": "A35779_76459_56381_87863",
+           "title": "Modify item  (Copy)",
+           "type": "set",
+           "fields": {
+            "UF_CRM_11_1792215336595": "2641"
+           }
+          },
+          {
+           "id": "A91025_3011_35389_99685",
+           "title": "Send email",
+           "type": "email",
+           "key": "1046-473-0"
+          },
+          {
+           "id": "A60979_54557_70559_96265",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A86694_67427_61488_17122",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "717"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "725"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A85616_64089_30719_95431",
+               "title": "Create SPA - Бакалавр",
+               "type": "create",
+               "entityTypeId": 1068,
+               "fields": {
+                "TITLE": "{=Document:UF_CRM_11_1792010235851 > printable} - {=Document:UF_CRM_11_1785659473 > printable} {=Document:UF_CRM_11_1785659504 > printable} - {=Document:CONTACT_ID > printable}",
+                "ASSIGNED_BY_ID": "{=Document:ASSIGNED_BY_ID}",
+                "OPENED": "Y",
+                "COMPANY_ID": "{=Document:COMPANY_ID}",
+                "CONTACT_ID": "{=Document:CONTACT_ID}",
+                "CONTACT_IDS": [
+                 "{=Document:CONTACT_IDS}"
+                ],
+                "CATEGORY_ID": "63",
+                "STAGE_ID": "DT1068_63:NEW",
+                "UF_CRM_19_1792215449": "2645",
+                "UF_CRM_19_1792215608": "{=Document:UF_CRM_11_1792010235851_PRINTABLE}",
+                "UF_CRM_19_1792215662": "{=Document:UF_CRM_11_1792009717768}",
+                "UF_CRM_19_1792215697": "{=Document:UF_CRM_11_1792214877851}",
+                "UF_CRM_19_1792217812": "{=Document:UF_CRM_11_1785659473}",
+                "UF_CRM_19_1792217838": "{=Document:UF_CRM_11_1785659504}"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A55981_69836_58965_11435",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A74928_44894_25933_56984",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A46676_65206_98912_33659",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "719"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "727"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A78275_59136_2701_45656",
+               "title": "Create SPA - Магистр",
+               "type": "create",
+               "entityTypeId": 1068,
+               "fields": {
+                "TITLE": "{=Document:UF_CRM_11_1792010235851 > printable} - {=Document:UF_CRM_11_1785659473 > printable} {=Document:UF_CRM_11_1785659504 > printable} - {=Document:CONTACT_ID > printable}",
+                "ASSIGNED_BY_ID": "{=Document:ASSIGNED_BY_ID}",
+                "OPENED": "Y",
+                "COMPANY_ID": "{=Document:COMPANY_ID}",
+                "CONTACT_ID": "{=Document:CONTACT_ID}",
+                "CONTACT_IDS": [
+                 "{=Document:CONTACT_IDS}"
+                ],
+                "CATEGORY_ID": "65",
+                "STAGE_ID": "DT1068_65:NEW",
+                "UF_CRM_19_1792215449": "2645",
+                "UF_CRM_19_1792215608": "{=Document:UF_CRM_11_1792010235851_PRINTABLE}",
+                "UF_CRM_19_1792215662": "{=Document:UF_CRM_11_1792009717768}",
+                "UF_CRM_19_1792215697": "{=Document:UF_CRM_11_1792214877851}",
+                "UF_CRM_19_1792217812": "{=Document:UF_CRM_11_1785659473}",
+                "UF_CRM_19_1792217838": "{=Document:UF_CRM_11_1785659504}"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A86261_67173_90991_20164",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A93463_39105_22367_87417",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A53329_58835_64845_72512",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "723"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A90859_84661_65192_36506",
+               "title": "Create SPA - Коллеж",
+               "type": "create",
+               "entityTypeId": 1068,
+               "fields": {
+                "TITLE": "{=Document:UF_CRM_11_1792010235851 > printable} - {=Document:UF_CRM_11_1785659473 > printable} {=Document:UF_CRM_11_1785659504 > printable} - {=Document:CONTACT_ID > printable}",
+                "ASSIGNED_BY_ID": "{=Document:ASSIGNED_BY_ID}",
+                "OPENED": "Y",
+                "COMPANY_ID": "{=Document:COMPANY_ID}",
+                "CONTACT_ID": "{=Document:CONTACT_ID}",
+                "CONTACT_IDS": [
+                 "{=Document:CONTACT_IDS}"
+                ],
+                "CATEGORY_ID": "61",
+                "STAGE_ID": "DT1068_61:NEW",
+                "UF_CRM_19_1792215449": "2645",
+                "UF_CRM_19_1792215608": "{=Document:UF_CRM_11_1792010235851_PRINTABLE}",
+                "UF_CRM_19_1792215662": "{=Document:UF_CRM_11_1792009717768}",
+                "UF_CRM_19_1792215697": "{=Document:UF_CRM_11_1792214877851}",
+                "UF_CRM_19_1792217812": "{=Document:UF_CRM_11_1785659473}",
+                "UF_CRM_19_1792217838": "{=Document:UF_CRM_11_1785659504}"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A22539_93947_42576_70108",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A68252_45620_61002_88757",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A36814_75107_61263_16006",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "721"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_11_1788612375",
+                "op": "=",
+                "value": "729"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A98852_49888_48398_68011",
+               "title": "Create SPA - Доктор",
+               "type": "create",
+               "entityTypeId": 1068,
+               "fields": {
+                "TITLE": "{=Document:UF_CRM_11_1792010235851 > printable} - {=Document:UF_CRM_11_1785659473 > printable} {=Document:UF_CRM_11_1785659504 > printable} - {=Document:CONTACT_ID > printable}",
+                "ASSIGNED_BY_ID": "{=Document:ASSIGNED_BY_ID}",
+                "OPENED": "Y",
+                "COMPANY_ID": "{=Document:COMPANY_ID}",
+                "CONTACT_ID": "{=Document:CONTACT_ID}",
+                "CONTACT_IDS": [
+                 "{=Document:CONTACT_IDS}"
+                ],
+                "CATEGORY_ID": "67",
+                "STAGE_ID": "DT1068_67:NEW",
+                "UF_CRM_19_1792215449": "2645",
+                "UF_CRM_19_1792215608": "{=Document:UF_CRM_11_1792010235851_PRINTABLE}",
+                "UF_CRM_19_1792215662": "{=Document:UF_CRM_11_1792009717768}",
+                "UF_CRM_19_1792215697": "{=Document:UF_CRM_11_1792214877851}",
+                "UF_CRM_19_1792217812": "{=Document:UF_CRM_11_1785659473}",
+                "UF_CRM_19_1792217838": "{=Document:UF_CRM_11_1785659504}"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A44428_86193_85900_22265",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A80611_28876_67401_86505",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 475,
+   "stage": "DT1046_31:FAIL",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A23335_69327_10573_51770",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A33400_49125_89281_18272",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A46031_5091_55143_67186",
+           "title": "Send email",
+           "type": "email",
+           "key": "1046-475-0"
+          }
+         ]
+        },
+        {
+         "id": "A54006_93145_83082_92831",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
