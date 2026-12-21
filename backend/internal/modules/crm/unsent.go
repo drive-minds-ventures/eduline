@@ -6,6 +6,7 @@ package crm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -31,7 +32,13 @@ type Unsent struct {
 	Via          string // person | webhook
 	Action       string
 	Log          LogData // for the log, if Bitrix24 refuses
+	// IfStage: save only while the record is still at this stage (robots stop when their record leaves the stage);
+	// ErrLeftStage otherwise.
+	IfStage string
 }
+
+// ErrLeftStage: the record left the stage the change was meant for, so nothing was saved.
+var ErrLeftStage = errors.New("crm: the record has left the stage")
 
 // UnsentChange is how the dashboard shows one.
 type UnsentChange struct {

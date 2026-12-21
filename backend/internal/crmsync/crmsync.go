@@ -322,10 +322,14 @@ func differing(live, ours map[int64]time.Time) []int64 {
 // ours: the update time of each record in our copy (nil ids = all), deleted ones left out, by Bitrix24's numbers:
 // a record of ours under the number Bitrix24 gave it, and left out while Bitrix24 hasn't made it (ids.go).
 func (s *Sync) ours(ctx context.Context, et int, ids []int64) (map[int64]time.Time, error) {
-	rows, err := s.d.DB.Query(ctx, `select coalesce(m.bitrix_id, r.id), r.updated_at from app.crm_records r
-		left join app.crm_ids m on r.id >= $3 and m.own_id = r.id
-		where r.entity_type_id = $1 and r.deleted_at is null and (r.id < $3 or m.bitrix_id is not null)
-			and ($2::bigint[] is null or coalesce(m.bitrix_id, r.id) = any($2))`, et, ids, ownFrom)
+	// Two halves so each keeps its index: Bitrix24's own numbers on the primary key, ours through the map.
+	rows, err := s.d.DB.Query(ctx, `select r.id, r.updated_at from app.crm_records r
+		where r.entity_type_id = $1 and r.deleted_at is null and r.id < $3 and ($2::bigint[] is null or r.id = any($2))
+		union all
+		select m.bitrix_id, r.updated_at from app.crm_ids m
+		join app.crm_records r on r.entity_type_id = m.entity_type_id and r.id = m.own_id
+		where m.entity_type_id = $1 and r.deleted_at is null and m.bitrix_id is not null
+			and ($2::bigint[] is null or m.bitrix_id = any($2))`, et, ids, ownFrom)
 	if err != nil {
 		return nil, err
 	}

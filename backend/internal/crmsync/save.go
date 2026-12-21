@@ -81,6 +81,9 @@ func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) 
 	if err != nil {
 		return false, err
 	}
+	if want := changes[0].IfStage; want != "" && (stage == nil || *stage != want) {
+		return false, crm.ErrLeftStage
+	}
 	for _, c := range changes {
 		fields, keys := map[string]any{}, []string{}
 		for k, v := range c.Fields {

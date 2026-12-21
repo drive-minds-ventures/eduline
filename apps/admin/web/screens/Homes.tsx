@@ -359,6 +359,26 @@ function StageBars({ rows, portal, onPick, title, count, actions, className }: {
 // =====================================================================================
 // Manager: "how is my team doing, and who needs help?"
 // =====================================================================================
+// What robots asked of the person, on the home pages that have no "today" list of their own (Settings → Automation).
+// Nothing shows while there is none.
+function RobotTodos({ me }: { me: Me }) {
+  const at = useAutomationText();
+  const qc = useQueryClient();
+  const open = useOpenRecord();
+  const todos = useQuery({ queryKey: ['todos', me.persona.bitrixUserId], enabled: !!me.persona.bitrixUserId, queryFn: () => api.get<StaffTodo[]>('/api/todos'), refetchInterval: 300_000 });
+  const tick = useMutation({ mutationFn: (id: string) => api.post(`/api/todos/${encodeURIComponent(id)}/done`), onSettled: () => qc.invalidateQueries({ queryKey: ['todos'] }) });
+  const list = todos.data || [];
+  if (!list.length) return null;
+  return (
+    <Card title={at.todoDo} count={list.length} flush>
+      <ul className="today-list today-list-plain">
+        {list.map((x) => <TodayRow key={x.id} item={{ key: x.id, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: x.dueAt?.slice(0, 10), rank: 9, urgency: 0,
+          open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } }} onOpen={() => {}} />)}
+      </ul>
+    </Card>
+  );
+}
+
 export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const { t, lang } = useT();
   const ux = useUX();
@@ -392,6 +412,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={t.overview} subtitle={team.name[lang]} help={ux.tips.manager} />
       <ConnectCallout me={me} />
+      <RobotTodos me={me} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
       <WeekStats rows={rows} loading={q.isLoading} />
       <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
@@ -648,6 +669,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={META.title} subtitle={META.lead} help={ux.tips[ws as keyof typeof ux.tips]} />
       <ConnectCallout me={me} />
+      <RobotTodos me={me} />
       {ws === 'phones' && <KtHomeHint />}
       <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
         actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>

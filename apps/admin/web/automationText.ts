@@ -19,8 +19,8 @@ interface AutomationText {
 const mn: AutomationText = {
   nav: 'Автомат',
   intro: 'Bitrix24-ийн роботуудыг манай апп шат бүрээр ажиллуулна. Урсгал бүрийг тусад нь асаана: эхлээд «Туршиж харах» горимд юу хийхийг нь шалгаад, дараа нь асаана.',
-  engineOff: 'Сервер дээр CRM_RULES унтраастай тул одоохондоо юу ч ажиллахгүй.',
-  engineTest: 'Сервер дээр CRM_RULES=test: асаасан урсгал зөвхөн туршилтын сурагчдад ажиллана, бусдыг нь туршиж харна.',
+  engineOff: 'Сервер дээр CRM_RULES унтраастай тул одоохондоо юу ч ажиллахгүй. Асаахын тулд CRM_RULES=all хэрэгтэй.',
+  engineTest: 'Сервер дээр CRM_RULES=test: урсгалуудыг зөвхөн «Туршиж харах» горимд ажиллуулна. Асаахын тулд CRM_RULES=all хэрэгтэй, тэр болтол Bitrix24-ийн роботууд ажилласаар байна.',
   off: 'Унтраастай', preview: 'Туршиж харах', on: 'Асаастай',
   offHint: 'Bitrix24-ийн роботууд ажиллана.',
   previewHint: 'Юу хийхийг нь бичиж авна, юу ч өөрчлөхгүй.',
@@ -39,8 +39,8 @@ const mn: AutomationText = {
 const en: AutomationText = {
   nav: 'Automation',
   intro: "Bitrix24's robots, run by our app stage by stage. Switch each pipeline on by itself: first preview what it would do, then turn it on.",
-  engineOff: 'CRM_RULES is off on the server, so nothing runs yet.',
-  engineTest: 'CRM_RULES=test on the server: a pipeline that is on runs only for test students; the others are previewed.',
+  engineOff: 'CRM_RULES is off on the server, so nothing runs yet. Switching a pipeline on needs CRM_RULES=all.',
+  engineTest: "CRM_RULES=test on the server: pipelines can only be previewed. Switching one on needs CRM_RULES=all; until then Bitrix24's robots keep running.",
   off: 'Off', preview: 'Preview', on: 'On',
   offHint: "Bitrix24's robots run it.",
   previewHint: 'Writes down what it would do and changes nothing.',

@@ -31,8 +31,10 @@ import (
 //
 // Each pipeline has a switch (app.crm_rule_pipelines, Settings → Automation): off, preview (work out and write down
 // what the robots would do, change nothing) or on (do it; Cyberio switches that pipeline's robots off on the portal
-// the same day). CRM_RULES is the engine's own switch: empty runs nothing, test runs "on" pipelines for test students
-// only (the others are previewed).
+// the same day). CRM_RULES is the engine's own switch: empty runs nothing, test only previews, and a pipeline can be
+// switched on only with all (otherwise its students would be left with no robots once the portal's are off). A record
+// stays with whoever had its pipeline when it entered the stage: switching later neither hands it over nor stops it,
+// except that preview never changes anything.
 //
 // Like a robot, a stage's tree runs once each time a record enters the stage, and what is left of it is dropped when
 // the record moves on. Every step reached is written to app.crm_bizproc_steps, an action in the same transaction as
@@ -162,15 +164,15 @@ func (m *Module) pipelineSwitches(ctx context.Context) (map[string]pipelineSwitc
 }
 
 // bizprocRuns: our app runs (not only previews) this stage's robots for this record now.
-func (m *Module) bizprocRuns(ctx context.Context, et int, it item, stage string) bool {
-	if m.d.Config.CRMRules == "" || bpTemplateAt(et, stage) == nil {
+func (m *Module) bizprocRuns(ctx context.Context, et int, _ item, stage string) bool {
+	if m.d.Config.CRMRules != "all" || bpTemplateAt(et, stage) == nil {
 		return false
 	}
 	var mode string
 	if err := m.d.DB.QueryRow(ctx, `select mode from app.crm_rule_pipelines where pipeline = $1`, pipelineKey(et, stage)).Scan(&mode); err != nil || mode != "on" {
 		return false
 	}
-	return m.d.Config.CRMRules == "all" || m.isTestStudent(ctx, it)
+	return true
 }
 
 // runBizproc finds new entries into stages of switched-on pipelines and runs their robot trees.
@@ -195,11 +197,7 @@ func (m *Module) runBizproc(ctx context.Context) error {
 			if (s.Mode != "preview" && s.Mode != "on") || !enteredAfter(e.at, s.Since) || bpTemplateAt(et, e.stage) == nil {
 				return false, false
 			}
-			if s.Mode == "preview" || m.d.Config.CRMRules == "all" {
-				return true, s.Mode == "preview"
-			}
-			it, _, err := m.pageItem(ctx, et, e.id)
-			return true, err != nil || !m.isTestStudent(ctx, it)
+			return true, s.Mode == "preview" || m.d.Config.CRMRules != "all"
 		})
 		if err != nil {
 			errs = append(errs, err)
@@ -211,9 +209,14 @@ func (m *Module) runBizproc(ctx context.Context) error {
 			continue
 		}
 		for _, e := range entries {
-			if s := switches[pipelineKey(et, e.Stage)]; s.Mode == "off" || s.Mode == "" {
-				continue // switched off since: Bitrix24's robots are back
+			s := switches[pipelineKey(et, e.Stage)]
+			if s.Mode == "off" || s.Mode == "" || !enteredAfter(e.Entered, s.Since) {
+				// Switched off since (Bitrix24's robots are back), or entered under an earlier setting: a record
+				// stays with whoever had it when it entered its stage.
+				continue
 			}
+			// Preview means preview, also for a record that entered while the pipeline was on.
+			e.Preview = e.Preview || s.Mode != "on" || m.d.Config.CRMRules != "all"
 			t := bpTemplateAt(et, e.Stage)
 			if t == nil {
 				continue
@@ -290,6 +293,12 @@ func (r *bpRun) mark(q ruleExec, n bpNode, status string, due *time.Time, note s
 		return err
 	}
 	if tag.RowsAffected() == 0 {
+		// Another run got there first: go on the way it did (the branch it took, the pause it set).
+		var s bpStep
+		if err := r.m.d.DB.QueryRow(r.ctx, `select status, due_at, note from app.crm_bizproc_steps where entry_id = $1 and step = $2`,
+			r.e.EntryID, r.key(n)).Scan(&s.Status, &s.Due, &s.Note); err == nil {
+			r.steps[r.key(n)] = s
+		}
 		return errRuleRan
 	}
 	r.steps[r.key(n)] = bpStep{Status: status, Due: due, Note: note}
@@ -483,7 +492,7 @@ func (r *bpRun) plan(n bpNode) (map[string]any, string, error) {
 			if err != nil {
 				return nil, "", fmt.Errorf("%s: %w", code, err)
 			}
-			out[writeCode(code)] = bpFieldValue(v)
+			out[writeCode(code)] = bpFieldFor(code, v)
 		}
 		return out, "set " + describe(out), nil
 	case "move":
@@ -509,7 +518,7 @@ func (r *bpRun) plan(n bpNode) (map[string]any, string, error) {
 			if err != nil {
 				return nil, "", fmt.Errorf("%s: %w", code, err)
 			}
-			if v = bpFieldValue(v); !bxEmpty(v) {
+			if v = bpFieldFor(code, v); !bxEmpty(v) {
 				fields[writeCode(code)] = v
 			}
 		}
@@ -551,12 +560,17 @@ func (r *bpRun) save(n bpNode, fields map[string]any, note string) error {
 	d := LogData{Title: str(r.e.Item["title"]), Changes: changes, Via: "webhook"}
 	action := "robot:" + r.key(n)
 	saved, err := r.m.copy.Save(r.ctx, []Unsent{{EntityTypeID: r.e.ET, ItemID: r.e.ID, ContactID: num(r.e.Item["contactId"]), Fields: fields,
-		Via: "webhook", Action: action, Log: d}}, func(tx pgx.Tx) error {
+		Via: "webhook", Action: action, Log: d, IfStage: r.e.Stage}}, func(tx pgx.Tx) error {
 		if err := r.mark(tx, n, "done", nil, note); err != nil {
 			return err
 		}
 		return r.m.logTx(r.ctx, tx, action, r.e.ET, r.e.ID, d)
 	})
+	if errors.Is(err, ErrLeftStage) {
+		// Moved by someone else since this sweep read it: like Bitrix24, the stage's robots stop here.
+		r.moved = true
+		return r.mark(r.m.d.DB, n, "skipped", nil, "left the stage")
+	}
 	if err != nil {
 		return err
 	}
@@ -615,6 +629,14 @@ func (r *bpRun) ref(object, path string, printable bool) (any, error) {
 		}
 		if path == "ASSIGNED_BY_ID" {
 			return r.m.staffUser(r.ctx, num(first(v))).Name, nil
+		}
+		if path == "CONTACT_ID" {
+			// Bitrix24 prints the contact's name.
+			contact, err := r.loadContact()
+			if err != nil {
+				return nil, err
+			}
+			return strings.TrimSpace(bpText(contact["NAME"]) + " " + bpText(contact["LAST_NAME"])), nil
 		}
 		if r.portal == nil {
 			r.portal = r.m.portalNow(r.ctx, false).Portal
@@ -680,7 +702,43 @@ func writeCode(code string) string {
 	if strings.HasPrefix(code, "UF_") {
 		return code
 	}
+	switch code {
+	case "CREATED_BY_ID":
+		return "createdBy"
+	case "MODIFY_BY_ID":
+		return "updatedBy"
+	}
 	return camelCode(code)
+}
+
+// bpFieldFor: a worked-out value as the field takes it: people as numbers ("user_47" → 47), lists flat
+// ({=Document:CONTACT_IDS} inside a list is a list itself).
+func bpFieldFor(code string, v any) any {
+	if strings.HasSuffix(code, "_BY_ID") || strings.HasSuffix(code, "_BY") {
+		if s, ok := v.(string); ok {
+			if id, err := strconv.ParseInt(strings.TrimPrefix(strings.TrimSpace(s), "user_"), 10, 64); err == nil {
+				return id
+			}
+		}
+	}
+	if l, ok := v.([]any); ok {
+		var flat []any
+		var walk func(any)
+		walk = func(x any) {
+			if l, ok := x.([]any); ok {
+				for _, e := range l {
+					walk(e)
+				}
+				return
+			}
+			if !bxEmpty(x) {
+				flat = append(flat, bpFieldValue(x))
+			}
+		}
+		walk(l)
+		return flat
+	}
+	return bpFieldValue(v)
 }
 
 // camelCode: ASSIGNED_BY_ID → assignedById.

@@ -29,14 +29,14 @@ export function AutomationScreen() {
       {engine === 'test' && <Callout>{a.engineTest}</Callout>}
       <Card flush>
         <ul className="wlist">
-          {pipelines.map((p) => <PipelineRow key={p.pipeline} p={p} open={open === p.pipeline} onToggle={() => setOpen(open === p.pipeline ? null : p.pipeline)} />)}
+          {pipelines.map((p) => <PipelineRow key={p.pipeline} p={p} canOn={engine === 'all'} open={open === p.pipeline} onToggle={() => setOpen(open === p.pipeline ? null : p.pipeline)} />)}
         </ul>
       </Card>
     </div>
   );
 }
 
-function PipelineRow({ p, open, onToggle }: { p: Pipeline; open: boolean; onToggle: () => void }) {
+function PipelineRow({ p, canOn, open, onToggle }: { p: Pipeline; canOn: boolean; open: boolean; onToggle: () => void }) {
   const a = useAutomationText();
   const { lang } = useT();
   const toast = useToast();
@@ -69,7 +69,8 @@ function PipelineRow({ p, open, onToggle }: { p: Pipeline; open: boolean; onTogg
         <div className="wrow-stage" title={hint}>
           {here === 0 ? <Badge>{a.stays}</Badge> : (
             <Segmented<Mode> size="sm" value={p.mode} onChange={pick}
-              options={[{ value: 'off', label: a.off, title: a.offHint }, { value: 'preview', label: a.preview, title: a.previewHint }, { value: 'on', label: a.on, title: a.onHint }]} />
+              options={[{ value: 'off' as Mode, label: a.off, title: a.offHint }, { value: 'preview' as Mode, label: a.preview, title: a.previewHint },
+                ...(canOn || p.mode === 'on' ? [{ value: 'on' as Mode, label: a.on, title: a.onHint }] : [])]} />
           )}
         </div>
       </div>

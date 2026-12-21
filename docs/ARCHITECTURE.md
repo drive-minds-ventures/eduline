@@ -261,8 +261,10 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   pauses, formulas such as `dateadd`/`settime`/`if`) and whether it runs here or stays in Bitrix24 (a step the engine
   doesn't do: a Bitrix24 document, a copy, a webhook…, or a contract, invoice or school items another switch makes on
   dashboard moves). Each pipeline has a switch in Settings → Automation (`app.crm_rule_pipelines`): off, preview
-  (writes down what it would do) or on (Cyberio switches that pipeline's robots off on the portal the same day). A
-  stage's tree runs once per entry: every step reached is a row in `app.crm_bizproc_steps` (an action in the same
+  (writes down what it would do) or on (Cyberio switches that pipeline's robots off on the portal the same day; only
+  with `CRM_RULES=all`, test only previews). A record stays with whoever had its pipeline when it entered the stage.
+  One sweep runs at a time (an advisory lock), and a change is saved only while the record is still at the stage
+  (`Unsent.IfStage`). A stage's tree runs once per entry: every step reached is a row in `app.crm_bizproc_steps` (an action in the same
   transaction as its change; a pause waits there until its time; a condition keeps the branch it took), and what is
   left is dropped when the record moves on. Actions: set fields and move (our copy first), e-mails (the keys in
   `data/emails/robots.json`, sent once per entry; `CRM_EMAILS` leaves a stage run here to the engine), new items

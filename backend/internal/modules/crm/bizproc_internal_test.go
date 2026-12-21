@@ -147,3 +147,23 @@ func TestBizprocFormulas(t *testing.T) {
 		t.Error("pipeline keys")
 	}
 }
+
+// A new item's fields as crm.item.add takes them: people as numbers, Bitrix24's own names, flat lists.
+func TestBizprocFieldValues(t *testing.T) {
+	if got := writeCode("CREATED_BY_ID"); got != "createdBy" {
+		t.Errorf("CREATED_BY_ID → %q", got)
+	}
+	if got := writeCode("ASSIGNED_BY_ID"); got != "assignedById" {
+		t.Errorf("ASSIGNED_BY_ID → %q", got)
+	}
+	if got := bpFieldFor("ASSIGNED_BY_ID", "user_47"); got != int64(47) {
+		t.Errorf("user_47 → %#v", got)
+	}
+	got, ok := bpFieldFor("CONTACT_IDS", []any{[]any{"12", "13"}, ""}).([]any)
+	if !ok || len(got) != 2 || got[0] != "12" || got[1] != "13" {
+		t.Errorf("CONTACT_IDS → %#v", got)
+	}
+	if got := bpFieldFor("TITLE", "user_47"); got != "user_47" {
+		t.Errorf("a title stays text: %#v", got)
+	}
+}

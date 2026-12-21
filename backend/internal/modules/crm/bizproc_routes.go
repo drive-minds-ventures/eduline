@@ -204,6 +204,11 @@ func (m *Module) switchAutomation(w http.ResponseWriter, r *http.Request) error 
 	if in.Mode != "off" && in.Mode != "preview" && in.Mode != "on" {
 		return httpx.BadRequest("mode must be off, preview or on")
 	}
+	if in.Mode == "on" && m.d.Config.CRMRules != "all" {
+		// With CRM_RULES off or test, an "on" pipeline would run for nobody (or test students only) while Bitrix24's
+		// robots are being switched off: preview only until the engine runs for everyone.
+		return httpx.NewError(http.StatusConflict, "engine_not_all", "Set CRM_RULES=all on the server before switching a pipeline on.")
+	}
 	ctx := r.Context()
 	who := actualFrom(ctx)
 	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
@@ -263,19 +268,20 @@ func (m *Module) todos(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, append(out, list...))
 }
 
-// todoDone ticks off one of the person's own to-dos.
+// todoDone ticks off one of the to-dos of the person shown.
 func (m *Module) todoDone(w http.ResponseWriter, r *http.Request) error {
 	id := chi.URLParam(r, "id")
 	ctx := r.Context()
-	who := actualFrom(ctx)
-	if who.BitrixUserID == nil {
+	// The to-dos of the person shown (an admin viewing as someone ticks theirs), done by the one signed in.
+	who, p := actualFrom(ctx), personaFrom(ctx)
+	if p.BitrixUserID == nil {
 		return httpx.ErrNotFound
 	}
 	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
 		var et int
 		var item int64
 		err := tx.QueryRow(ctx, `update app.staff_todos set done_at = now(), done_by = $3
-			where id::text = $1 and bitrix_user_id = $2 and done_at is null returning entity_type_id, item_id`, id, *who.BitrixUserID, who.Email).Scan(&et, &item)
+			where id::text = $1 and bitrix_user_id = $2 and done_at is null returning entity_type_id, item_id`, id, *p.BitrixUserID, who.Email).Scan(&et, &item)
 		if db.IsNoRows(err) {
 			return httpx.ErrNotFound
 		}

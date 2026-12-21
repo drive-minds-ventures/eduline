@@ -210,6 +210,27 @@ func (m *Module) queueRules(ctx context.Context, q *jobs.Queue, at time.Time) {
 	}
 }
 
+// lockSweep takes the rules' session lock on its own connection; false when another sweep holds it.
+func (m *Module) lockSweep(ctx context.Context) (func(), bool) {
+	conn, err := m.d.DB.Acquire(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "crm: rules: no connection", "err", err)
+		return nil, false
+	}
+	var got bool
+	if err := conn.QueryRow(ctx, `select pg_try_advisory_lock(hashtext('crm-rules'))`).Scan(&got); err != nil || !got {
+		conn.Release()
+		return nil, false
+	}
+	return func() {
+		bg := context.WithoutCancel(ctx)
+		if _, err := conn.Exec(bg, `select pg_advisory_unlock(hashtext('crm-rules'))`); err != nil {
+			_ = conn.Conn().Close(bg) // a connection that may still hold the lock isn't given back
+		}
+		conn.Release()
+	}, true
+}
+
 // runRules finds new entries and runs the rules that are due. A rule that fails for now (Bitrix24 or the mail
 // provider can't be reached) is tried again on the next run; the others go on.
 func (m *Module) runRules(ctx context.Context) error {
@@ -459,12 +480,15 @@ func (m *Module) ruleChange(ctx context.Context, e ruleEntry, r stageRule) error
 	d := LogData{Title: str(e.Item["title"]), Changes: changes, Via: "webhook"}
 	action := "rule:" + r.Key
 	saved, err := m.copy.Save(ctx, []Unsent{{EntityTypeID: e.ET, ItemID: e.ID, ContactID: num(e.Item["contactId"]), Fields: fields,
-		Via: "webhook", Action: action, Log: d}}, func(tx pgx.Tx) error {
+		Via: "webhook", Action: action, Log: d, IfStage: e.Stage}}, func(tx pgx.Tx) error {
 		if err := m.markRule(ctx, tx, e, r.Key, "done", ""); err != nil {
 			return err
 		}
 		return m.logTx(ctx, tx, action, e.ET, e.ID, d)
 	})
+	if errors.Is(err, ErrLeftStage) {
+		return m.markRule(ctx, m.d.DB, e, r.Key, "skipped", "left the stage")
+	}
 	if err != nil {
 		return err
 	}

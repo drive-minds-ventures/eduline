@@ -100,10 +100,15 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 	m.queueTemplates(q)
 	q.Handle(KindStageRules, func(ctx context.Context, _ json.RawMessage) error {
 		// Never retried: the next run is the retry (queueRules counts only runs not yet started).
-		if err := m.runRules(ctx); err != nil {
-			slog.WarnContext(ctx, "crm: rules", "err", err)
+		// One sweep at a time: during a deploy the old server's run and the new one's can overlap.
+		if unlock, ok := m.lockSweep(ctx); ok {
+			if err := m.runRules(ctx); err != nil {
+				slog.WarnContext(ctx, "crm: rules", "err", err)
+			}
+			unlock()
 		}
-		m.queueRules(ctx, q, time.Now().Add(ruleSweepEvery))
+		// The handler's own time limit may have run out during a long sweep: the next run is queued regardless.
+		m.queueRules(context.WithoutCancel(ctx), q, time.Now().Add(ruleSweepEvery))
 		return nil
 	})
 	m.startRules(q)
