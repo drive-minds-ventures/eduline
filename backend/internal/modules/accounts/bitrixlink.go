@@ -93,7 +93,7 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 	if contactID != nil {
 		res.ContactID = *contactID
 	} else {
-		cID, status, cErr := ensureContact(ctx, bx, linkInput{
+		cID, status, cErr := ensureContact(ctx, m.crm, bx, linkInput{
 			email: deref(email), phone: deref(phone), first: first, last: last,
 		})
 		if cErr != nil {
@@ -130,7 +130,7 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 		if tgt.group == "higher" && curApplyFrom != "" {
 			applyFrom = curApplyFrom
 		}
-		dealID, dErr := ensureDeal(ctx, bx, res.ContactID, tgt.group, applyFrom, firstNonEmpty(name, deref(email)), tgt.dealID)
+		dealID, dErr := ensureDeal(ctx, m.crm, res.ContactID, tgt.group, applyFrom, firstNonEmpty(name, deref(email)), tgt.dealID)
 		if dErr != nil {
 			return m.recordLinkError(ctx, conn, accountID, tgt.group, dErr)
 		}
@@ -277,14 +277,24 @@ type linkInput struct {
 	email, phone, first, last string
 }
 
-func ensureContact(ctx context.Context, bx *bitrix.Client, in linkInput) (int64, string, error) {
-	var contactID int64
-	var err error
-	if in.phone != "" {
-		contactID, err = findContact(ctx, bx, "PHONE", phoneVariants(in.phone))
+// ensureContact finds the student's contact by phone, then e-mail, in our copy first. The copy only holds contacts
+// with a deal outside the Customer Center, so a number it doesn't know is asked of Bitrix24 before a contact is made:
+// people who only called or wrote are contacts there too.
+func ensureContact(ctx context.Context, crm CRM, bx *bitrix.Client, in linkInput) (int64, string, error) {
+	find := func(c CRM) (int64, error) {
+		var contactID int64
+		var err error
+		if in.phone != "" {
+			contactID, err = findContact(ctx, c, "PHONE", phoneVariants(in.phone))
+		}
+		if err == nil && contactID == 0 && in.email != "" {
+			contactID, err = findContact(ctx, c, "EMAIL", []string{in.email})
+		}
+		return contactID, err
 	}
-	if err == nil && contactID == 0 && in.email != "" {
-		contactID, err = findContact(ctx, bx, "EMAIL", []string{in.email})
+	contactID, err := find(crm)
+	if err == nil && contactID == 0 && CRM(bx) != crm {
+		contactID, err = find(bx)
 	}
 	if err != nil {
 		return 0, "matched", err
@@ -307,27 +317,31 @@ func ensureContact(ctx context.Context, bx *bitrix.Client, in linkInput) (int64,
 		fields["EMAIL"] = []map[string]string{{"VALUE": in.email, "VALUE_TYPE": "HOME"}}
 	}
 	var id json64
-	if err := bx.Call(ctx, "crm.contact.add", map[string]any{"fields": fields}, &id); err != nil {
+	if err := crm.Call(ctx, "crm.contact.add", map[string]any{"fields": fields}, &id); err != nil {
 		return 0, "error", err
 	}
 	return int64(id), "created", nil
 }
 
-func ensureDeal(ctx context.Context, bx *bitrix.Client, contactID int64, group, applyFrom, label string, existingDealID *int64) (int64, error) {
+// ensureDeal reuses the contact's open deal in the program's pipeline, or its WON one, or makes one. The reads are
+// answered from our copy, which holds every deal outside the Customer Center; a new deal is read back into it.
+func ensureDeal(ctx context.Context, crm CRM, contactID int64, group, applyFrom, label string, existingDealID *int64) (int64, error) {
 	category := bitrix.DealPipeline(group, applyFrom)
-	var open []struct {
-		ID string `json:"ID"`
+	var open struct {
+		Items []struct {
+			ID json64 `json:"id"`
+		} `json:"items"`
 	}
-	if err := bx.Call(ctx, "crm.deal.list", map[string]any{
-		"filter": map[string]any{"CONTACT_ID": contactID, "CATEGORY_ID": category, "CLOSED": "N"},
-		"select": []string{"ID"},
-		"order":  map[string]string{"ID": "DESC"},
+	if err := crm.Call(ctx, "crm.item.list", map[string]any{
+		"entityTypeId": 2, "useOriginalUfNames": "Y",
+		"filter": map[string]any{"contactId": contactID, "categoryId": category, "closed": "N"},
+		"select": []string{"id"},
+		"order":  map[string]string{"id": "desc"},
 	}, &open); err != nil {
 		return 0, err
 	}
-	if len(open) > 0 {
-		id, _ := strconv.ParseInt(open[0].ID, 10, 64)
-		return id, nil
+	if len(open.Items) > 0 {
+		return int64(open.Items[0].ID), nil
 	}
 	// Preserve an already-WON deal in the same contact+pipeline (CLOSED="Y" in Bitrix24) instead of duplicating it.
 	if existingDealID != nil && *existingDealID > 0 {
@@ -339,7 +353,7 @@ func ensureDeal(ctx context.Context, bx *bitrix.Client, contactID int64, group, 
 				StageID    string `json:"stageId"`
 			} `json:"item"`
 		}
-		err := bx.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": *existingDealID}, &got)
+		err := crm.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": *existingDealID, "useOriginalUfNames": "Y"}, &got)
 		if err != nil {
 			var apiErr *bitrix.APIError
 			if !errors.As(err, &apiErr) || (apiErr.Status != http.StatusNotFound && apiErr.Code != "NOT_FOUND") {
@@ -350,18 +364,22 @@ func ensureDeal(ctx context.Context, bx *bitrix.Client, contactID int64, group, 
 			return *existingDealID, nil
 		}
 	}
-	var deal json64
-	err := bx.Call(ctx, "crm.deal.add", map[string]any{"fields": map[string]any{
-		"TITLE":              "Апп бүртгэл: " + label,
-		"CATEGORY_ID":        category,
-		"CONTACT_ID":         contactID,
-		"SOURCE_DESCRIPTION": "Eduline student app",
-		"COMMENTS":           "Eduline оюутны аппаас бүртгүүлсэн.",
-	}}, &deal)
-	return int64(deal), err
+	var made struct {
+		Item struct {
+			ID json64 `json:"id"`
+		} `json:"item"`
+	}
+	err := crm.Call(ctx, "crm.item.add", map[string]any{"entityTypeId": 2, "useOriginalUfNames": "Y", "fields": map[string]any{
+		"title":             "Апп бүртгэл: " + label,
+		"categoryId":        category,
+		"contactId":         contactID,
+		"sourceDescription": "Eduline student app",
+		"comments":          "Eduline оюутны аппаас бүртгүүлсэн.",
+	}}, &made)
+	return int64(made.Item.ID), err
 }
 
-func findContact(ctx context.Context, bx *bitrix.Client, typ string, values []string) (int64, error) {
+func findContact(ctx context.Context, bx CRM, typ string, values []string) (int64, error) {
 	// Bitrix returns [] when nothing matches and {"CONTACT":[ids]} otherwise.
 	var raw json.RawMessage
 	if err := bx.Call(ctx, "crm.duplicate.findbycomm", map[string]any{"entity_type": "CONTACT", "type": typ, "values": values}, &raw); err != nil {

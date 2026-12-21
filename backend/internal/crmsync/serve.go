@@ -280,6 +280,16 @@ func changed(method string, params any, result json.RawMessage) (et int, id int6
 		return int(toInt(p["entityTypeId"])), r.Item.ID, true
 	case "crm.contact.update":
 		return contact, toInt(p["id"]), true
+	case "crm.contact.add": // sign-up linking: the new contact's id is the whole answer
+		var id json.Number
+		_ = json.Unmarshal(result, &id)
+		n, _ := id.Int64()
+		if n == 0 {
+			var s string
+			_ = json.Unmarshal(result, &s)
+			n, _ = strconv.ParseInt(s, 10, 64)
+		}
+		return contact, n, true
 	case "crm.timeline.comment.add":
 		f, _ := p["fields"].(map[string]any)
 		return timelineEntity(fmt.Sprint(f["ENTITY_TYPE"])), toInt(f["ENTITY_ID"]), true

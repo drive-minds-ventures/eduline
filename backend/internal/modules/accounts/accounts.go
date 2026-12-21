@@ -27,10 +27,22 @@ import (
 
 type Module struct {
 	d                  *deps.Deps
+	crm                CRM
 	countClientFailure func(operation, platform string)
 }
 
-func New(d *deps.Deps) *Module { return &Module{d: d} }
+// CRM is Bitrix24 as sign-up linking reads and writes it: our copy of the CRM (crmsync) where it has the answer,
+// Bitrix24 itself where it doesn't. *bitrix.Client is one too (no copy).
+type CRM interface {
+	Call(ctx context.Context, method string, params, out any) error
+}
+
+func New(d *deps.Deps, crm CRM) *Module {
+	if crm == nil {
+		crm = d.Bitrix
+	}
+	return &Module{d: d, crm: crm}
+}
 
 func (m *Module) ObserveClientFailures(count func(operation, platform string)) {
 	m.countClientFailure = count

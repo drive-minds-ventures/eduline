@@ -70,7 +70,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif := notifications.New(d)
 	mirror := crmsync.New(d) // student-facing reads go through our copy of the CRM too
 	jour := journey.New(d, notif, mirror)
-	acc := accounts.New(d)
+	acc := accounts.New(d, mirror)
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)

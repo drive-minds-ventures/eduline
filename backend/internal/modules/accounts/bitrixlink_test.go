@@ -28,7 +28,7 @@ type portalDeal struct {
 }
 
 // linkPortal is a Bitrix24 portal for the link: contacts found by exact phone or e-mail (as staff typed them),
-// deals listed by contact/category/closed, crm.item.get for WON checks, and new contacts and deals.
+// deals listed by contact/category/closed (crm.item.list), crm.item.get for WON checks, and new contacts and deals.
 type linkPortal struct {
 	mu          sync.Mutex
 	seq         int64
@@ -79,13 +79,13 @@ func newLinkPortal(t *testing.T) (*linkPortal, string) {
 			p.seq++
 			p.contacts++
 			out = p.seq
-		case "crm.deal.list":
+		case "crm.item.list":
 			filter := in["filter"].(map[string]any)
-			contact, _ := strconv.ParseInt(jsonStr(filter["CONTACT_ID"]), 10, 64)
-			catFilter, hasCat := filter["CATEGORY_ID"]
+			contact, _ := strconv.ParseInt(jsonStr(filter["contactId"]), 10, 64)
+			catFilter, hasCat := filter["categoryId"]
 			wantCat, _ := strconv.ParseInt(jsonStr(catFilter), 10, 64)
-			closedFilter, hasClosed := filter["CLOSED"]
-			var ids []map[string]string
+			closedFilter, hasClosed := filter["closed"]
+			ids := []map[string]int64{}
 			for _, d := range p.deals {
 				if d.contactID != contact {
 					continue
@@ -96,12 +96,9 @@ func newLinkPortal(t *testing.T) (*linkPortal, string) {
 				if hasClosed && ((closedFilter == "N" && d.closed) || (closedFilter == "Y" && !d.closed)) {
 					continue
 				}
-				ids = append(ids, map[string]string{"ID": strconv.FormatInt(d.id, 10)})
+				ids = append(ids, map[string]int64{"id": d.id})
 			}
-			out = ids
-			if ids == nil {
-				out = []any{}
-			}
+			out = map[string]any{"items": ids}
 		case "crm.item.get":
 			if p.failItemGet {
 				w.WriteHeader(http.StatusServiceUnavailable)
@@ -118,15 +115,15 @@ func newLinkPortal(t *testing.T) (*linkPortal, string) {
 			out = map[string]any{"item": map[string]any{
 				"id": d.id, "contactId": d.contactID, "categoryId": d.categoryID, "stageId": d.stageID,
 			}}
-		case "crm.deal.add":
+		case "crm.item.add":
 			p.seq++
 			p.dealAdds++
 			fields := in["fields"].(map[string]any)
-			contact, _ := strconv.ParseInt(jsonStr(fields["CONTACT_ID"]), 10, 64)
-			cat, _ := strconv.ParseInt(jsonStr(fields["CATEGORY_ID"]), 10, 64)
+			contact, _ := strconv.ParseInt(jsonStr(fields["contactId"]), 10, 64)
+			cat, _ := strconv.ParseInt(jsonStr(fields["categoryId"]), 10, 64)
 			p.catDealAdds[cat]++
 			p.deals[p.seq] = portalDeal{id: p.seq, contactID: contact, categoryID: cat, stageID: "NEW", closed: false}
-			out = p.seq
+			out = map[string]any{"item": map[string]any{"id": p.seq}}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"result": out})
 	}))
@@ -168,7 +165,7 @@ func jsonStr(v any) string {
 func TestLinkBitrix(t *testing.T) {
 	portal, url := newLinkPortal(t)
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
-	m := accounts.New(e.Deps)
+	m := accounts.New(e.Deps, nil)
 
 	student := func(phone string) (id, email string) {
 		id, email = e.SeedStudent(t, "test", "Link")
@@ -224,7 +221,7 @@ func TestLinkBitrixConcurrentProgramsCreateSingleContact(t *testing.T) {
 	portal, url := newLinkPortal(t)
 	portal.addDelay = 80 * time.Millisecond
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
-	m := accounts.New(e.Deps)
+	m := accounts.New(e.Deps, nil)
 
 	id, _ := e.SeedStudent(t, "test", "Concurrent")
 	e.Exec(t, `update app.accounts set phone = $2 where id = $1`, id, "+976"+strconv.FormatUint(uint64(uuid.New().ID())%90_000_000+10_000_000, 10))
@@ -272,7 +269,7 @@ func TestLinkBitrixConcurrentProgramsCreateSingleContact(t *testing.T) {
 func TestRelinkRepairsLostDealAndPreservesWonDeal(t *testing.T) {
 	portal, url := newLinkPortal(t)
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
-	m := accounts.New(e.Deps)
+	m := accounts.New(e.Deps, nil)
 
 	id, email := e.SeedStudent(t, "test", "RelinkWon")
 	contactID := portal.contact("", email, 0)
@@ -317,7 +314,7 @@ func TestRelinkRepairsLostDealAndPreservesWonDeal(t *testing.T) {
 func TestLinkBitrixEdgeCases(t *testing.T) {
 	portal, url := newLinkPortal(t)
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
-	m := accounts.New(e.Deps)
+	m := accounts.New(e.Deps, nil)
 
 	t.Run("deleted account makes zero Bitrix calls", func(t *testing.T) {
 		id, _ := e.SeedStudent(t, "test", "Deleted")
@@ -414,7 +411,7 @@ func TestLinkBitrixEdgeCases(t *testing.T) {
 
 	t.Run("writes disabled resolves pending status even when primary deal exists", func(t *testing.T) {
 		noWrite := testutil.Open(t)
-		mw := accounts.New(noWrite.Deps)
+		mw := accounts.New(noWrite.Deps, nil)
 		id, _ := noWrite.SeedStudent(t, "test", "PendingSkip")
 		noWrite.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 830201 or bitrix_deal_id = 830202`)
 		noWrite.Exec(t, `update app.students set group_id = 'language', bitrix_contact_id = 830201, bitrix_deal_id = 830202, bitrix_status = 'pending' where account_id = $1`, id)

@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"mime"
 	"net/http"
@@ -439,7 +440,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			return nil, fmt.Errorf("Document not found")
 		}
 		return ok(map[string]any{"document": d}), nil
-	case "crm.deal.list": // the app's sign-up link (accounts/bitrixlink.go) looks for the contact's open deal
+	case "crm.deal.list": // older servers' sign-up link looked for the contact's open deal this way
 		f := asMap(q["filter"])
 		var out []map[string]string
 		ids := sortedIDs(p.table(2))
@@ -454,7 +455,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			out = append(out, map[string]string{"ID": strconv.FormatInt(id, 10)})
 		}
 		return response{"result": out, "total": len(out)}, nil
-	case "crm.deal.add": // the deal the sign-up link makes, as crm.item.add would
+	case "crm.deal.add": // the deal older servers' sign-up link made, as crm.item.add would
 		fields := map[string]any{}
 		for k, name := range map[string]string{"TITLE": "title", "CATEGORY_ID": "categoryId", "CONTACT_ID": "contactId",
 			"COMMENTS": "comments", "SOURCE_DESCRIPTION": "sourceDescription"} {
@@ -676,7 +677,18 @@ func (p *Portal) statuses(entityID string) []map[string]any {
 }
 
 func (p *Portal) itemList(q map[string]any) response {
-	return listOf(p.table(int(toInt(q["entityTypeId"]))), q)
+	et := int(toInt(q["entityTypeId"]))
+	t := p.table(et)
+	if et == 2 { // a deal's closed, as Bitrix24 keeps it: Y once it is in a won or lost stage
+		with := make(map[int64]record, len(t))
+		for id, d := range t {
+			c := maps.Clone(d)
+			c["closed"] = map[bool]string{true: "N", false: "Y"}[p.open(d)]
+			with[id] = c
+		}
+		t = with
+	}
+	return listOf(t, q)
 }
 
 func listOf(t map[int64]record, q map[string]any) response {
