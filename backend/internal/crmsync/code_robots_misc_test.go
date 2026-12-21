@@ -41,6 +41,9 @@ func (l robotLab) add(t *testing.T, et int, fields map[string]any) int64 {
 func (l robotLab) on(t *testing.T, key string) {
 	t.Helper()
 	l.s.json(t, "PUT", "/admin/v1/crm/automation/"+key, map[string]any{"mode": "on"}, nil)
+	if err := l.s.Deps.Bitrix.Call(t.Context(), "demo.copyRobots.off", map[string]any{}, nil); err != nil { // Bitrix24's copy robots are off
+		t.Fatal(err)
+	}
 	l.s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
 }
 

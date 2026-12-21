@@ -48,6 +48,9 @@ func TestPipelineRobotsRunHere(t *testing.T) {
 	s.run(t)
 	s.rules(t)
 	s.json(t, "PUT", "/admin/v1/crm/automation/2-7", map[string]any{"mode": "on"}, nil)
+	if err := s.Deps.Bitrix.Call(t.Context(), "demo.copyRobots.off", map[string]any{}, nil); err != nil { // Bitrix24's copy robots are off
+		t.Fatal(err)
+	}
 	s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
 	enter(on)
 	if got := field(on, "assignedById"); got != "5" {
@@ -132,6 +135,9 @@ func TestPipelineRobotsCopyTheDeal(t *testing.T) {
 	s.run(t)
 	s.rules(t)
 	s.json(t, "PUT", "/admin/v1/crm/automation/2-7", map[string]any{"mode": "on"}, nil)
+	if err := s.Deps.Bitrix.Call(t.Context(), "demo.copyRobots.off", map[string]any{}, nil); err != nil { // Bitrix24's copy robots are off
+		t.Fatal(err)
+	}
 	s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
 	s.call(t, "crm.item.update", map[string]any{"entityTypeId": 2, "id": made.ID, "fields": map[string]any{"stageId": "C7:LOSE", "assignedById": 5}})
 	s.run(t)
@@ -182,6 +188,9 @@ func TestCodePipelineD2MNVisa(t *testing.T) {
 	s.run(t)
 	s.rules(t)
 	s.json(t, "PUT", "/admin/v1/crm/automation/1046-31", map[string]any{"mode": "on"}, nil)
+	if err := s.Deps.Bitrix.Call(t.Context(), "demo.copyRobots.off", map[string]any{}, nil); err != nil { // Bitrix24's copy robots are off
+		t.Fatal(err)
+	}
 	s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
 	enter := func(stage string) {
 		s.call(t, "crm.item.update", map[string]any{"entityTypeId": 1046, "id": id, "fields": map[string]any{"stageId": stage}})

@@ -38,6 +38,9 @@ func TestCodePipelineD4School(t *testing.T) {
 	s.run(t)
 	s.rules(t)
 	s.json(t, "PUT", "/admin/v1/crm/automation/1042-19", map[string]any{"mode": "on"}, nil)
+	if err := s.Deps.Bitrix.Call(t.Context(), "demo.copyRobots.off", map[string]any{}, nil); err != nil { // Bitrix24's copy robots are off
+		t.Fatal(err)
+	}
 	s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
 	for _, id := range []int64{sungshin, other} {
 		s.call(t, "crm.item.update", map[string]any{"entityTypeId": 1042, "id": id, "fields": map[string]any{"stageId": "DT1042_19:NEW"}})
@@ -113,6 +116,9 @@ func TestCodePipelineD4Phone(t *testing.T) {
 	s.run(t)
 	s.rules(t)
 	s.json(t, "PUT", "/admin/v1/crm/automation/1042-47", map[string]any{"mode": "on"}, nil)
+	if err := s.Deps.Bitrix.Call(t.Context(), "demo.copyRobots.off", map[string]any{}, nil); err != nil { // Bitrix24's copy robots are off
+		t.Fatal(err)
+	}
 	s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
 	enter := func(fields map[string]any) {
 		s.call(t, "crm.item.update", map[string]any{"entityTypeId": 1042, "id": id, "fields": fields})

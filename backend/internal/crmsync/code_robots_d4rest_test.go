@@ -34,6 +34,9 @@ func openD4(t *testing.T, pipeline string, category int, stage string, fields ma
 	s.run(t)
 	s.rules(t)
 	s.json(t, "PUT", "/admin/v1/crm/automation/"+pipeline, map[string]any{"mode": "on"}, nil)
+	if err := s.Deps.Bitrix.Call(t.Context(), "demo.copyRobots.off", map[string]any{}, nil); err != nil { // Bitrix24's copy robots are off
+		t.Fatal(err)
+	}
 	s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
 	return d4{s: s, id: made.Item.ID}
 }

@@ -88,6 +88,9 @@ type Portal struct {
 	Workflows   [][2]int64 // business processes started: [template id, deal id]
 	files       map[int64]demoFile
 	now         func() time.Time
+	// copyRobotsOff: the "Copy SPA"/"Move SPA" robots are switched off, as Bitrix24's are on a pipeline whose
+	// robots our app runs (tests turn it on with the demo-only method demo.copyRobots.off).
+	copyRobotsOff bool
 }
 
 type seed struct {
@@ -370,6 +373,9 @@ func ok(result any) response { return response{"result": result} }
 
 func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 	switch method {
+	case "demo.copyRobots.off":
+		p.copyRobotsOff = true
+		return ok(true), nil
 	case "server.time":
 		return ok(p.nowISO()), nil
 	case "profile", "user.current":
@@ -911,6 +917,9 @@ var moveTo = map[string]string{
 }
 
 func (p *Portal) nextPipeline(et int, it record) {
+	if p.copyRobotsOff {
+		return
+	}
 	stage := jsStr(it["stageId"])
 	to, isCopy := copyTo[stage]
 	if !isCopy {
