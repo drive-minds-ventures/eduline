@@ -64,6 +64,7 @@ type appStudent struct {
 	LastName         string     `json:"lastName"`
 	BirthDate        *string    `json:"birthDate"`
 	Group            *string    `json:"group"`
+	Programs         []string   `json:"programs"`
 	PackageID        *string    `json:"packageId"`
 	ApplyFrom        string     `json:"applyFrom"`
 	Degree           string     `json:"degree"`
@@ -127,15 +128,24 @@ func (m *Module) studentByContact(ctx context.Context, contactID int64) (*appStu
 	var s appStudent
 	err := m.d.DB.QueryRow(ctx, `
 		select s.account_id::text, a.email, a.phone, s.first_name, s.last_name, to_char(s.birth_date, 'YYYY-MM-DD'),
-		       s.group_id, s.package_id::text, s.apply_from, s.degree, s.bitrix_status, s.bitrix_contact_id, s.bitrix_deal_id,
+		       s.group_id,
+		       coalesce((select array_agg(sp.group_id order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc)
+		                 from app.student_programs sp where sp.student_id = s.account_id and sp.status = 'active'), '{}'),
+		       s.package_id::text, s.apply_from, s.degree, s.bitrix_status, s.bitrix_contact_id, s.bitrix_deal_id,
 		       s.bitrix_error, s.bitrix_linked_at, s.contract_signed_at, s.created_at, i.platform, i.version, i.seen_at
 		from app.students s join app.accounts a on a.id = s.account_id
 		left join lateral (select platform, version, seen_at from app.app_installs
 		                   where account_id = s.account_id order by seen_at desc limit 1) i on true
 		where s.bitrix_contact_id = $1 and a.deleted_at is null`, contactID).Scan(
-		&s.ID, &s.Email, &s.Phone, &s.FirstName, &s.LastName, &s.BirthDate, &s.Group, &s.PackageID, &s.ApplyFrom, &s.Degree,
+		&s.ID, &s.Email, &s.Phone, &s.FirstName, &s.LastName, &s.BirthDate, &s.Group, &s.Programs, &s.PackageID, &s.ApplyFrom, &s.Degree,
 		&s.BitrixStatus, &s.BitrixContactID, &s.BitrixDealID, &s.BitrixError, &s.BitrixLinkedAt, &s.ContractSignedAt, &s.CreatedAt,
 		&s.AppPlatform, &s.AppVersion, &s.LastSeenAt)
+	if s.Programs == nil {
+		s.Programs = []string{}
+	}
+	if len(s.Programs) == 0 && s.Group != nil && *s.Group != "" {
+		s.Programs = []string{*s.Group}
+	}
 	if db.IsNoRows(err) {
 		return nil, nil
 	}

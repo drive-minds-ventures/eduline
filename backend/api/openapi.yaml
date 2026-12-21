@@ -11,7 +11,8 @@ info:
     (ios, android, web) and `X-App-Update` (the over-the-air update's id, if any). A build below the platform's
     minimum gets `426` with `{"error": {"code": "update_required", "minVersion", "storeUrl"}}` on every /v1 route
     except GET /v1/app/version. Callers that send no version are never refused. Older builds keep calling this
-    API for months: /v1 changes must be additive (AGENTS.md, "Old app versions").
+    API for months: /v1 changes must be additive (AGENTS.md, "Old app versions"). /v1 routes ignore a request
+    field they don't know; /admin/v1 routes answer 400.
 servers:
   - url: http://localhost:8080
 security:
@@ -152,6 +153,7 @@ components:
       description: Sent with the push as well. The app opens route when tapped (its inbox when there is none or the app doesn't know it).
       properties:
         route: { type: string, example: /journey }
+        group: { type: [string, 'null'], enum: [academy, language, higher, null], description: 'Program this notification belongs to; app switches view when tapped' }
         notificationId: { type: integer, format: int64, description: In the push only }
         announcementId: { type: string, format: uuid }
       additionalProperties: true
@@ -357,6 +359,7 @@ components:
         signerName: { type: string, minLength: 3, maxLength: 120 }
         agreed: { type: boolean, enum: [true] }
         classId: { type: string, format: uuid, description: 'Optional training class ID when signing a Module 9 training contract' }
+        scope: { type: string, enum: [training, deal], description: 'Optional contract scope (training or deal)' }
         signature:
           type: object
           required: [path, width, height]
@@ -390,6 +393,50 @@ components:
       type: object
       required: [email, password]
       properties: { email: { type: string, format: email }, password: { type: string, minLength: 8, maxLength: 72 } }
+    StatusOnly:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, description: 'A fixed word for what happened (sent_if_exists, deletion_scheduled). Not for display.' }
+    BitrixLinkResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, description: 'matched, created, skipped or error. Show unknown values as not linked.' }
+        contactId: { type: integer, format: int64 }
+        dealId: { type: integer, format: int64 }
+    Consent:
+      type: object
+      required: [kind, version, granted, at]
+      properties:
+        kind: { type: string }
+        version: { type: string }
+        granted: { type: boolean }
+        at: { type: string, format: date-time }
+    SchoolSummary:
+      type: object
+      required: [id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        city: { type: string }
+        kind: { type: string }
+        degrees: { type: array, items: { type: string } }
+        languages: { type: array, items: { type: string } }
+        hasScholarship: { type: boolean }
+        hasDorm: { type: boolean }
+    SchoolDetail:
+      allOf:
+        - $ref: '#/components/schemas/SchoolSummary'
+        - type: object
+          properties:
+            nameKo: { type: [string, 'null'] }
+            tuition: { type: object, additionalProperties: true }
+            requirements: { type: object, additionalProperties: true }
+            scholarships: { type: array, items: {} }
+            majors: { type: array, items: {} }
+            details: { type: object, additionalProperties: true }
     Tokens:
       type: object
       required: [accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, accountId]
@@ -472,7 +519,7 @@ components:
           additionalProperties: true
     Profile:
       type: object
-      required: [id, kind, email, phone, firstName, lastName, birthDate, group, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, hasProfile, createdAt, isMinor]
+      required: [id, kind, email, phone, firstName, lastName, birthDate, group, programs, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, hasProfile, createdAt, isMinor]
       properties:
         id: { type: string, format: uuid }
         kind: { type: string, enum: ['', student, guardian, staff], description: "'' = no profile yet" }
@@ -482,6 +529,7 @@ components:
         lastName: { type: string }
         birthDate: { type: [string, 'null'], format: date-time }
         group: { type: [string, 'null'], enum: [academy, language, higher, null] }
+        programs: { type: array, items: { type: string, enum: [academy, language, higher] }, description: 'Active enrolled programs (study-abroad first, then academy)' }
         packageId: { type: [string, 'null'] }
         applyFrom: { type: string, enum: [mn, kr] }
         degree: { type: string, enum: [ba, ma, phd] }
@@ -1003,12 +1051,13 @@ components:
     GuardianChild:
       type: object
       description: A student as their guardian sees them, with what the app needs to draw the child's journey.
-      required: [studentId, firstName, lastName, group, applyFrom, degree, isMinor, demoJourneyStep, createdAt, relation, acceptedAt]
+      required: [studentId, firstName, lastName, group, programs, applyFrom, degree, isMinor, demoJourneyStep, createdAt, relation, acceptedAt]
       properties:
         studentId: { type: string, format: uuid }
         firstName: { type: string }
         lastName: { type: string }
         group: { type: string, description: "academy, language or higher; '' before the child picked one" }
+        programs: { type: array, items: { type: string, enum: [academy, language, higher] }, description: 'Active enrolled programs (study-abroad first, then academy)' }
         applyFrom: { type: string, enum: [mn, kr] }
         degree: { type: string, enum: [ba, ma, phd] }
         isMinor: { type: boolean, description: under 18 today (the guardian co-signs the contract) }
@@ -1043,7 +1092,7 @@ components:
     AppStudent:
       type: object
       description: A student's app account and its link to Bitrix24, for the staff dashboard. Student information itself is in Bitrix24.
-      required: [id, email, phone, firstName, lastName, birthDate, group, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, bitrixError, bitrixLinkedAt, contractSignedAt, appContract, createdAt, isMinor, lastSeenAt, devices]
+      required: [id, email, phone, firstName, lastName, birthDate, group, programs, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, bitrixError, bitrixLinkedAt, contractSignedAt, appContract, createdAt, isMinor, lastSeenAt, devices]
       properties:
         id: { type: string, format: uuid }
         email: { type: [string, 'null'] }
@@ -1052,6 +1101,7 @@ components:
         lastName: { type: string }
         birthDate: { type: [string, 'null'], format: date }
         group: { type: [string, 'null'] }
+        programs: { type: array, items: { type: string }, description: 'Active enrolled programs (study-abroad first, then academy)' }
         packageId: { type: [string, 'null'], format: uuid }
         applyFrom: { type: string, enum: [mn, kr] }
         degree: { type: string, enum: [ba, ma, phd] }
@@ -1884,7 +1934,7 @@ paths:
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { refreshToken: { type: string } } } } } }
-      responses: { '200': { description: Tokens }, '401': { description: "expired, revoked or reused" } }
+      responses: { '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '401': { description: "expired, revoked or reused" } }
   /v1/auth/logout:
     post: { summary: End this sign-in, security: [], tags: [auth], responses: { '204': { description: done } } }
   /v1/auth/staff/methods:
@@ -1944,14 +1994,14 @@ paths:
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string } } } } } }
-      responses: { '202': { description: sent if the account exists } }
+      responses: { '202': { description: sent if the account exists, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } } }
   /v1/auth/password/reset:
     post:
       summary: Set a new password with the code; signs out every device and returns tokens
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string }, code: { type: string }, password: { type: string } } } } } }
-      responses: { '200': { description: Tokens }, '400': { description: invalid_code / weak_password } }
+      responses: { '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '400': { description: invalid_code / weak_password } }
   /v1/auth/password:
     post: { summary: Change password (signed in); signs out other devices, tags: [auth], responses: { '204': { description: changed }, '401': { description: wrong current password } } }
   /healthz:
@@ -1985,7 +2035,7 @@ paths:
     delete:
       summary: Request account deletion (30-day grace period)
       tags: [accounts]
-      responses: { '202': { description: Deletion scheduled } }
+      responses: { '202': { description: Deletion scheduled, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } } }
   /v1/me/profile:
     put:
       summary: Create or update the student profile; queues the Bitrix link
@@ -2039,9 +2089,9 @@ paths:
     post:
       summary: Link to Bitrix24 now (match contact by phone/email, else create; reuse or create the deal)
       tags: [accounts]
-      responses: { '200': { description: '{status, contactId, dealId}' } }
+      responses: { '200': { description: Link result, content: { application/json: { schema: { $ref: '#/components/schemas/BitrixLinkResult' } } } } }
   /v1/me/consents:
-    get: { summary: Latest consent per kind, tags: [accounts], responses: { '200': { description: ok } } }
+    get: { summary: Latest consent per kind, tags: [accounts], responses: { '200': { description: ok, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Consent' } } } } } } }
     post: { summary: Record a consent decision (append-only), tags: [accounts], responses: { '201': { description: created } } }
   /v1/me/diagnostics:
     post:
@@ -2081,13 +2131,13 @@ paths:
         - { name: degree, in: query, schema: { type: string } }
         - { name: language, in: query, schema: { type: string } }
         - { name: scholarship, in: query, schema: { type: boolean } }
-      responses: { '200': { description: '{items}' } }
+      responses: { '200': { description: Schools, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/SchoolSummary' } } } } } } } }
   /v1/schools/{slug}:
     get:
       summary: One published school
       tags: [schools]
       parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
-      responses: { '200': { description: School detail }, '404': { description: Not found } }
+      responses: { '200': { description: School detail, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDetail' } } } }, '404': { description: Not found } }
   /v1/universities:
     get:
       summary: The student app's university pages (summaries), from the database
@@ -2284,6 +2334,7 @@ paths:
       parameters:
         - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
       responses:
         '200': { description: Contract state, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
         '403': { description: guardian accounts only }
@@ -2295,6 +2346,7 @@ paths:
       parameters:
         - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
       responses:
         '200': { description: Co-signed, content: { application/json: { schema: { $ref: '#/components/schemas/GuardianContractState' } } } }
@@ -2698,7 +2750,7 @@ paths:
       tags: [documents]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
-        '200': { description: '{id, status}' }
+        '200': { description: The document line, content: { application/json: { schema: { type: object, required: [id, status], properties: { id: { type: string, format: uuid }, status: { type: string, enum: [uploaded] } } } } } }
         '404': { description: Not found }
         '409': { description: The file hasn't reached storage }
   /v1/documents/{id}/file:
@@ -2721,6 +2773,7 @@ paths:
       tags: [contracts]
       parameters:
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
       responses:
         '200': { description: Contract state, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
         '502': { description: Bitrix24 unavailable }
@@ -2730,6 +2783,7 @@ paths:
       tags: [contracts]
       parameters:
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ContractSignInput' } } } }
       responses:
         '200': { description: Signed, content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
@@ -2763,7 +2817,10 @@ paths:
     post:
       summary: Presigned upload URL under the caller's own folder
       tags: [files]
-      responses: { '200': { description: '{key, url}' } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { scope: { type: string, enum: [students, chat] }, filename: { type: string } } } } } }
+      responses:
+        '200': { description: Where to PUT the file, content: { application/json: { schema: { type: object, required: [key, url], properties: { key: { type: string }, url: { type: string } } } } } }
+        '503': { description: 'storage_unavailable' }
   /v1/training/schedule-types:
     get:
       summary: Active dynamic class schedule types (e.g., 3-day, 5-day, evening, coming-soon online)
@@ -4010,6 +4067,41 @@ paths:
       responses:
         '200': { description: Student, content: { application/json: { schema: { $ref: '#/components/schemas/AppStudent' } } } }
         '404': { description: Not found }
+  /admin/v1/students/{id}/programs:
+    post:
+      summary: 'Enroll a student in an additional program (manager or admin; academy + at most one study-abroad program)'
+      tags: [admin]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group]
+              properties:
+                group: { type: string, enum: [academy, language, higher] }
+                applyFrom: { type: string, enum: [mn, kr] }
+                degree: { type: string, enum: [ba, ma, phd] }
+      responses:
+        '200': { description: Student, content: { application/json: { schema: { $ref: '#/components/schemas/AppStudent' } } } }
+        '400': { description: Invalid group or option }
+        '403': { description: 'Manager or admin only' }
+        '404': { description: Not found }
+        '409': { description: 'study_abroad_conflict: student already has another active study-abroad program' }
+  /admin/v1/students/{id}/programs/{group}:
+    delete:
+      summary: 'Withdraw a student from a program (manager or admin; keeps at least one active program and blocks academy removal with open enrollments)'
+      tags: [admin]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: group, in: path, required: true, schema: { type: string, enum: [academy, language, higher] } }
+      responses:
+        '200': { description: Student, content: { application/json: { schema: { $ref: '#/components/schemas/AppStudent' } } } }
+        '400': { description: Invalid group }
+        '403': { description: 'Manager or admin only' }
+        '404': { description: Not found }
+        '409': { description: 'last_active_program or active_training_enrollment' }
   /admin/v1/schools:
     get:
       summary: Every school, hidden ones too (staff)
@@ -4061,6 +4153,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
       responses:
         '200': { description: Signed copy, content: { application/json: { schema: { $ref: '#/components/schemas/SignedContract' } } } }
         '404': { description: Not signed }
@@ -4071,6 +4164,7 @@ paths:
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
       responses: { '204': { description: Voided }, '404': { description: Not signed } }
   /admin/v1/announcements:
     get:
