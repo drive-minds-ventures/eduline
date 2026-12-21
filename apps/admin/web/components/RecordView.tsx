@@ -31,6 +31,7 @@ import { StudentDocuments, useChecklists, AppPanel, useAppAccess, useAppLink } f
 import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
 import { useTask, isWaitStage } from '../taskText';
+import { useQuestion } from '../questionText';
 
 export interface Rec {
   entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; assignedById: number | null;
@@ -476,6 +477,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const [showFilled, setShowFilled] = useState(false);
   const [step, setStep] = useState(0);
   const task = useTask();
+  const question = useQuestion();
   const typeOf = (code: string) => fieldDef(portal, r.entityTypeId, code)?.type;
   const valueOf = (code: string) => (code in draft ? draft[code] : r.values[code]);
   const req = next ? r.required[next.id] || [] : [];
@@ -538,7 +540,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
         {code && def ? (
           <div className="guided-q" key={code}>
             {questions.length > 1 && <div className="guided-count">{t.questionOf(qi + 1, questions.length)}</div>}
-            <label className="guided-label" htmlFor={`gq-${code}`}>{nice(def.label)}</label>
+            <label className="guided-label" htmlFor={`gq-${code}`} title={nice(def.label)}>{question(r.entityTypeId, code, def.label)}</label>
             <div className="guided-input">
               {canFill(code) ? <FieldInput at={fieldAt(r, code)} id={`gq-${code}`} def={def} value={valueOf(code)} autoFocus
                 onChange={(v) => { setDraft({ ...draft, [code]: v }); if (picks && !isEmpty(v, def.type)) setStep(qi + 1); }} />
