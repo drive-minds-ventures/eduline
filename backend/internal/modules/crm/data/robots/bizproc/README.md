@@ -45,7 +45,6 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 | `1042-43-d4-4-in-korea.json` | SPA 1042 Хэлний бэлтгэл · 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД | SPA 1042 Хэлний бэлтгэл, 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД: students in Korea. | 3 of 3 |
 | `1042-47-d4-5-phone.json` | SPA 1042 Хэлний бэлтгэл · 5. СОЛОНГОС ДУГААР | SPA 1042 Хэлний бэлтгэл, 5. СОЛОНГОС ДУГААР: Korean phone number (KT team). | 2 of 2 |
 | `1046-25-d2mn-1-school.json` | SPA 1046 Үндсэн анги (mn) · 1. СУРГУУЛЬ | SPA 1046 Үндсэн анги (mn, D2 students from Mongolia), 1. СУРГУУЛЬ: applications and admission. | 12 of 13 |
-| `1046-31-d2mn-2-visa.json` | SPA 1046 Үндсэн анги (mn) · 2. ВИЗ МЭДҮҮЛЭХ | SPA 1046 Үндсэн анги (mn), 2. ВИЗ МЭДҮҮЛЭХ: visa filing. | 6 of 6 |
 | `1046-37-d2mn-3-phone.json` | SPA 1046 Үндсэн анги (mn) · 3. СОЛОНГОС ДУГААР | SPA 1046 Үндсэн анги (mn), 3. СОЛОНГОС ДУГААР: Korean phone number (KT team). | 1 of 1 |
 | `1050-27-d2kr-2-korea.json` | SPA 1050 Үндсэн анги (kr) · 2. СОЛОНГОС | SPA 1050 Үндсэн анги (kr, D2 via Seoul), 2. СОЛОНГОС: the Seoul side of each application. | 8 of 8 |
 | `1050-33-d2kr-1-mongolia.json` | SPA 1050 Үндсэн анги (kr) · 1. МОНГОЛ | SPA 1050 Үндсэн анги (kr), 1. МОНГОЛ: the Mongolia side of each application. | 2 of 2 |
@@ -197,17 +196,6 @@ Settings → Automation), the name is from `PIPELINES` in the script. Deals are 
 | 665 | 1.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ (`DT1046_25:UC_DGBEVJ`) | Our app |
 | 675 | 1.5.1. ТЭНЦСЭН (`DT1046_25:UC_1NFBPZ`) | Our app |
 | 677 | 1.6.1. SOONGSIL ҮЛ ХӨДЛӨХ (`DT1046_25:UC_BKCXGD`) | Our app |
-
-### `1046-31-d2mn-2-visa.json`
-
-| Template | Stage | Where it runs |
-|---|---|---|
-| 465 | 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ (`DT1046_31:NEW`) | Our app |
-| 467 | 2.3. ВИЗ ГАРСАН: ЗУУЧЛАЛЫН ТӨЛБӨР (`DT1046_31:PREPARATION`) | Our app |
-| 469 | 2.2. ВИЗ МЭДҮҮЛЭХ (`DT1046_31:UC_N7DNTQ`) | Our app |
-| 471 | 2.4. ТИКЕТ, ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ (`DT1046_31:UC_1U747V`) | Our app |
-| 473 | ВИЗ ГАРСАН (`DT1046_31:SUCCESS`) | Our app |
-| 475 | ВИЗ ТАТГАЛЗСАН (`DT1046_31:FAIL`) | Our app |
 
 ### `1046-37-d2mn-3-phone.json`
 

@@ -63,7 +63,7 @@ const (
 // Records already at their stage when the rules were switched on stay with Bitrix24's robots.
 func TestCourseRulesRunHere(t *testing.T) {
 	s := openSaver(t, "", func(c *config.Config) { c.CRMRules = "test" })
-	s.Exec(t, `truncate app.crm_rule_entries, app.crm_rule_runs, app.crm_rule_state`)
+	s.Exec(t, `truncate app.crm_rule_entries, app.crm_rule_runs, app.crm_rule_state, app.crm_rule_pipelines`)
 	box := &outbox{}
 	s.Deps.Mail = box
 	ulat := time.FixedZone("", 8*3600)

@@ -3,6 +3,7 @@ package crmsync_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
@@ -157,5 +158,65 @@ func TestPipelineRobotsCopyTheDeal(t *testing.T) {
 	c := list.Items[0]
 	if fmt.Sprint(c["stageId"]) != "C5:NEW" || fmt.Sprint(c["contactId"]) != fmt.Sprint(orig.Item["contactId"]) {
 		t.Errorf("copy: stage %v, contact %v (deal's contact %v)", c["stageId"], c["contactId"], orig.Item["contactId"])
+	}
+}
+
+// A pipeline written as code (crm/robots_d2mn_visa.go) runs like the converted ones: entering 2.1 at an accredited
+// university sets the visa class and sends that class's e-mail once; ВИЗ ГАРСАН for a master's student makes the
+// ЭДҮЛАЙН ОЮУТНУУД item in the master's pipeline.
+func TestCodePipelineD2MNVisa(t *testing.T) {
+	s := openSaver(t, "", func(c *config.Config) { c.CRMRules = "all" })
+	s.Exec(t, `truncate app.crm_rule_entries, app.crm_rule_runs, app.crm_rule_state, app.crm_rule_pipelines, app.crm_bizproc_steps, app.staff_todos`)
+	ctx := context.Background()
+	var made struct {
+		Item struct {
+			ID int64 `json:"id"`
+		} `json:"item"`
+	}
+	if err := s.Deps.Bitrix.Call(ctx, "crm.item.add", map[string]any{"entityTypeId": 1046, "useOriginalUfNames": "Y", "fields": map[string]any{
+		"title": "test Claude visa", "categoryId": 31, "stageId": "DT1046_31:UC_N7DNTQ", "assignedById": 5,
+		"UF_CRM_11_1792010235851": "2481", "UF_CRM_11_1788612375": "719"}}, &made); err != nil {
+		t.Fatal(err)
+	}
+	id := made.Item.ID
+	s.run(t)
+	s.rules(t)
+	s.json(t, "PUT", "/admin/v1/crm/automation/1046-31", map[string]any{"mode": "on"}, nil)
+	s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)
+	enter := func(stage string) {
+		s.call(t, "crm.item.update", map[string]any{"entityTypeId": 1046, "id": id, "fields": map[string]any{"stageId": stage}})
+		s.run(t)
+		s.rules(t)
+		s.rules(t) // nothing twice
+	}
+	emails := func(key string) int {
+		return get[int](t, s.env, `select count(*) from app.jobs where kind = 'crm.email' and payload->>'key' = $1 and (payload->>'dealId')::bigint = $2`, key, id)
+	}
+	enter("DT1046_31:NEW")
+	if got := get[string](t, s.env, `select coalesce(fields->>'UF_CRM_11_1792015721520', '') from app.crm_records where entity_type_id = 1046 and id = $1`, id); got != "2591" {
+		t.Errorf("visa class %q, want 2591 Шилдэг магадлан", got)
+	}
+	if emails("1046-465-0") != 1 || emails("1046-465-2") != 0 {
+		t.Errorf("documents e-mails: top %d, paper %d; want 1 and 0", emails("1046-465-0"), emails("1046-465-2"))
+	}
+	enter("DT1046_31:SUCCESS")
+	if emails("1046-473-0") != 1 {
+		t.Errorf("congratulations e-mails: %d", emails("1046-473-0"))
+	}
+	s.work(t)
+	var list struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := s.Deps.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": 1068, "filter": map[string]any{"categoryId": 65}}, &list); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, it := range list.Items {
+		if strings.HasPrefix(fmt.Sprint(it["title"]), "Ajou") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("ЭДҮЛАЙН ОЮУТНУУД master's items for the student: %d, want 1", n)
 	}
 }

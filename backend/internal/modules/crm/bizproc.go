@@ -81,6 +81,8 @@ type bpNode struct {
 }
 
 type bpTemplate struct {
+	// code: the stage's robots in Go (robots_code.go), instead of a tree.
+	code  *codeStage
 	ID    int      `json:"id"`
 	Stage string   `json:"stage"`
 	Tree  []bpNode `json:"tree"`
@@ -111,6 +113,17 @@ var bizprocPipelines = sync.OnceValue(func() []bpPipeline {
 		dec.UseNumber()
 		if err := dec.Decode(&p); err != nil {
 			panic(fmt.Sprintf("crm: data/robots/bizproc/%s: %v", n.Name(), err))
+		}
+		out = append(out, p)
+	}
+	for _, c := range codePipelines {
+		p := bpPipeline{Pipeline: fmt.Sprintf("%d-%d", c.EntityTypeID, c.CategoryID), EntityTypeID: c.EntityTypeID,
+			CategoryID: c.CategoryID, Name: c.Name}
+		for i := range c.Stages {
+			p.Templates = append(p.Templates, bpTemplate{ID: c.Stages[i].Template, Stage: c.Stages[i].Stage, code: &c.Stages[i]})
+		}
+		if slices.ContainsFunc(out, func(x bpPipeline) bool { return x.Pipeline == p.Pipeline }) {
+			panic("crm: pipeline " + p.Pipeline + " is both code and a converted file")
 		}
 		out = append(out, p)
 	}
@@ -289,6 +302,9 @@ func (m *Module) runTemplate(ctx context.Context, e ruleEntry, t *bpTemplate, no
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if t.code != nil {
+		return m.runCode(r, t.code)
 	}
 	_, err = r.seq(t.Tree)
 	return err

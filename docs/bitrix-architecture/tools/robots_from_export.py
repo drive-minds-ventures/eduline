@@ -34,6 +34,9 @@ ROBOTS_CSV = os.path.join(ROOT, 'docs/bitrix-architecture/automation-robots.csv'
 ENUMS_CSV = os.path.join(ROOT, 'docs/bitrix-architecture/enum-options.csv')
 STAGES_CSV = os.path.join(ROOT, 'docs/bitrix-architecture/stages.csv')
 
+# Pipelines whose robots are Go code (backend/internal/modules/crm/robots_*.go): no file is written for them.
+CODE = {'1046-31': 'robots_d2mn_visa.go'}
+
 # Each pipeline's file name and what it is, so the files can be told apart later. A pipeline not listed here gets
 # "unnamed" and a line in the output: add it.
 PIPELINES = {
@@ -303,6 +306,8 @@ def main():
             continue
         if et == 1038:
             continue  # course.json
+        if f'{et}-{cat}' in CODE:
+            continue  # written as Go code
         t = Template(d, email_keys).build()
         if not has_steps(t['tree']):
             continue
