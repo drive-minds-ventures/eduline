@@ -2,6 +2,7 @@ package crmsync
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -154,6 +155,7 @@ type row struct {
 	updated  time.Time
 	fields   []byte
 	comments []byte
+	secrets  map[string][]byte // the Never fields' values (JSON), kept sealed apart (app.crm_secrets)
 }
 
 func decodeRows(et int, raw json.RawMessage) ([]row, error) {
@@ -190,9 +192,16 @@ func decodeRows(et int, raw json.RawMessage) ([]row, error) {
 				return nil, fmt.Errorf("read %d: contact: %w", r.id, err)
 			}
 		}
-		// Passport and registration numbers never leave the API, so we don't keep them either.
-		for k := range it {
+		// Passport and registration numbers never leave the API: they aren't in the copy, only sealed apart for the
+		// contracts we make.
+		for k, v := range it {
 			if bitrix.Never(entity, k) {
+				if keepSecret(v) {
+					if r.secrets == nil {
+						r.secrets = map[string][]byte{}
+					}
+					r.secrets[k] = v
+				}
 				delete(it, k)
 			}
 		}
@@ -244,6 +253,7 @@ func (s *Sync) readComments(ctx context.Context, et int, rows []row) error {
 }
 
 func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) error {
+	slices.SortFunc(rows, func(a, b row) int { return cmp.Compare(a.id, b.id) }) // the same lock order in every save
 	ids, at := make([]int64, len(rows)), make([]time.Time, len(rows))
 	fields, comments := make([]string, len(rows)), make([]string, len(rows))
 	for i, r := range rows {
@@ -251,12 +261,19 @@ func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) er
 	}
 	// Together with what waits to be sent, so a page never shows the value from before someone's save.
 	err := pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, comments, updated_at)
+		var saved []int64 // the rows this read changed: an older read loses to a newer one, its secrets too
+		if err := tx.QueryRow(ctx, `with up as (insert into app.crm_records (entity_type_id, id, fields, comments, updated_at)
 		select $1, r.id, r.fields::jsonb, r.comments::jsonb, r.at
 		from unnest($2::bigint[], $3::text[], $4::text[], $5::timestamptz[]) as r (id, fields, comments, at)
 		on conflict (entity_type_id, id) do update set fields = excluded.fields, comments = excluded.comments,
 		  updated_at = excluded.updated_at, deleted_at = null, synced_at = now()
-		where excluded.updated_at >= app.crm_records.updated_at`, et, ids, fields, comments, at); err != nil {
+		where excluded.updated_at >= app.crm_records.updated_at
+		returning id) select coalesce(array_agg(id), '{}') from up`, et, ids, fields, comments, at).Scan(&saved); err != nil {
+			return err
+		}
+		slices.Sort(saved)
+		kept := slices.DeleteFunc(slices.Clone(rows), func(r row) bool { _, found := slices.BinarySearch(saved, r.id); return !found })
+		if err := s.saveSecrets(ctx, tx, et, kept, missing); err != nil {
 			return err
 		}
 		return overlay(ctx, tx, et, ids)
@@ -388,4 +405,34 @@ func joinPages(key string, first, rest bitrix.BatchResult) (json.RawMessage, err
 		}
 	}
 	return json.Marshal(all)
+}
+
+// saveSecrets keeps the records' Never fields sealed (app.crm_secrets): what Bitrix24 has now replaces what we had,
+// and a record that's gone takes its own along.
+func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, missing []int64) error {
+	var ids, sealedIDs []int64
+	var codes []string
+	var sealed [][]byte
+	for _, r := range rows {
+		ids = append(ids, r.id)
+		if s.secrets == nil {
+			continue
+		}
+		for code, v := range r.secrets {
+			sealedIDs, codes = append(sealedIDs, r.id), append(codes, code)
+			sealed = append(sealed, s.secrets.Seal(v, crm.SecretAD(et, r.id, code)))
+		}
+	}
+	ids = append(ids, missing...)
+	if _, err := tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = $1 and id = any($2)`, et, ids); err != nil {
+		return err
+	}
+	if len(sealed) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `insert into app.crm_secrets (entity_type_id, id, field, sealed)
+		select $1, r.id, r.field, r.sealed from unnest($2::bigint[], $3::text[], $4::bytea[]) as r (id, field, sealed)
+		on conflict (entity_type_id, id, field) do update set sealed = excluded.sealed, updated_at = now()`,
+		et, sealedIDs, codes, sealed)
+	return err
 }

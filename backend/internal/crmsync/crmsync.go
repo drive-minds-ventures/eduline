@@ -27,6 +27,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/sealbox"
 )
 
 const (
@@ -59,10 +60,16 @@ type Sync struct {
 	mu      sync.Mutex
 	own     map[[2]int64]bool    // records changed in the dashboard and not read again yet (type, id)
 	noScope map[string]time.Time // methods the webhook may not use, until when we don't ask again
+
+	secrets *sealbox.Box // seals the Never fields we keep for contracts (nil: they're dropped)
 }
 
 func New(d *deps.Deps) *Sync {
-	return &Sync{d: d, on: d.Config.CRMMirror && d.Bitrix.Configured(), own: map[[2]int64]bool{}, noScope: map[string]time.Time{}}
+	box, err := crm.SecretsBox(d.Config.CRMTokenKey)
+	if err != nil {
+		slog.Warn("crmsync: register and passport numbers aren't kept", "err", err)
+	}
+	return &Sync{d: d, on: d.Config.CRMMirror && d.Bitrix.Configured(), own: map[[2]int64]bool{}, noScope: map[string]time.Time{}, secrets: box}
 }
 
 // RegisterJobs starts the schedule: each run books the next one.
@@ -139,6 +146,10 @@ func (s *Sync) Run(ctx context.Context, budget time.Duration) (done bool, err er
 		recent = append(recent, et)
 	}
 	errs = append(errs, s.changed(ctx, recent, states))
+	if states[contact].full.IsZero() {
+		return true, errors.Join(errs...) // the contacts' first import reads their numbers itself
+	}
+	errs = append(errs, s.backfillSecrets(ctx, deadline))
 	return true, errors.Join(errs...)
 }
 

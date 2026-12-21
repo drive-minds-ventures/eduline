@@ -158,3 +158,62 @@ func TestWonMoveDoesNotWaitForBitrix(t *testing.T) {
 		t.Fatalf("in Bitrix24: %v %v %v", it["stageId"], it["UF_CRM_AUTO_SLOT1_ITEMS"], it["UF_CRM_AUTO_SLOT2_ITEMS"])
 	}
 }
+
+// A move where a robot makes a smart invoice (CRM_INVOICES) is saved here at once too. The invoice is made in
+// Bitrix24 once it answers, linked to the deal and with the deal's product rows, before the move, which carries the
+// robot's own "invoice made" flag; a lost answer doesn't make a second one.
+func TestInvoiceMoveDoesNotWaitForBitrix(t *testing.T) {
+	s := openSaver(t, "", func(c *config.Config) { c.CRMInvoices = "test" })
+	made := struct {
+		ID int64 `json:"id"`
+	}{}
+	s.json(t, "POST", "/admin/v1/crm/test/records", map[string]any{"categoryId": 7, "email": "invoice.first@example.com", "phone": "99112233"}, &made)
+	t.Cleanup(func() { s.Exec(t, `delete from app.crm_test_records where item_id = $1`, made.ID) })
+	var fill struct {
+		Values map[string]any `json:"values"`
+	}
+	s.json(t, "POST", fmt.Sprintf("/admin/v1/crm/test/fill/2/%d", made.ID), map[string]any{"stageId": "C7:EXECUTING"}, &fill)
+	s.json(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), map[string]any{"fields": fill.Values}, nil)
+	s.id = made.ID
+	// The fee's rows, as the contract step left them at 4.1.
+	if err := s.Deps.Bitrix.Call(t.Context(), "crm.item.productrow.set", map[string]any{"ownerType": "D", "ownerId": s.id,
+		"productRows": []any{map[string]any{"productId": 7, "price": 770000, "quantity": 1}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	s.run(t)
+	contact := get[int64](t, s.env, `select (fields->>'contactId')::bigint from app.crm_records where entity_type_id = 2 and id = $1`, s.id)
+	invoices := func() []map[string]any {
+		var out struct {
+			Items []map[string]any `json:"items"`
+		}
+		if err := s.Deps.Bitrix.Call(t.Context(), "crm.item.list", map[string]any{"entityTypeId": 31, "filter": map[string]any{"contactId": contact}}, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Items
+	}
+
+	s.bx.set("down")
+	if w := s.Do(t, "POST", s.path()+"/stage", s.tok, map[string]any{"stageId": "C7:EXECUTING"}); w.Code != 200 {
+		t.Fatalf("move with Bitrix24 down: %d %s", w.Code, w.Body)
+	}
+	if c := s.card(t); c.StageID != "C7:EXECUTING" || len(c.Unsent) != 2 {
+		t.Fatalf("right after the move: stage %s, %d unsent (want the invoice and the move)", c.StageID, len(c.Unsent))
+	}
+	s.bx.set("lost")
+	s.work(t)
+	s.bx.set("")
+	s.due(t)
+	s.work(t)
+	list := invoices()
+	if len(list) != 1 || s.waiting(t) != 0 {
+		t.Fatalf("%d invoices in Bitrix24, %d changes waiting; want 1 and 0", len(list), s.waiting(t))
+	}
+	inv := list[0]
+	if fmt.Sprint(inv["categoryId"]) != "11" || inv["stageId"] != "DT31_11:N" || fmt.Sprint(inv["opportunity"]) != "770000" ||
+		fmt.Sprint(inv["parentId2"]) != fmt.Sprint(s.id) {
+		t.Fatalf("the invoice: %v %v amount %v deal %v", inv["categoryId"], inv["stageId"], inv["opportunity"], inv["parentId2"])
+	}
+	if it := s.inBitrix(t); it["stageId"] != "C7:EXECUTING" || it["UF_CRM_AUTO_INVOICE_RAN"] != "C7:EXECUTING" {
+		t.Fatalf("in Bitrix24: %v %v", it["stageId"], it["UF_CRM_AUTO_INVOICE_RAN"])
+	}
+}

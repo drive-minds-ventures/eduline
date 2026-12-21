@@ -187,6 +187,7 @@ func (m *Module) contractValues(ctx context.Context, p *Portal, deal item, fee c
 	if id := num(deal["contactId"]); id > 0 {
 		var c map[string]any
 		if m.copy.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &c) == nil {
+			m.withNever(ctx, id, c)
 			addParty(v, "Contact", c)
 		}
 	}

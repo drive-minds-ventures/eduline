@@ -3487,6 +3487,38 @@ paths:
       responses:
         '302': { description: 'The PDF in storage (a five-minute link)' }
         '404': { description: 'Unknown token' }
+  /v1/contract/confirm/{token}:
+    get:
+      summary: "The Seoul (C9) contract's confirmation page, linked from the contract e-mail (an HTML page; no bearer token: the random token is the key). Opening it never answers"
+      tags: [contracts]
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+        - { name: decline, in: query, required: false, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: 'The page (or a message: already answered, no longer at 4.1)', content: { text/html: { schema: { type: string } } } }
+        '404': { description: 'Unknown token', content: { text/html: { schema: { type: string } } } }
+        '410': { description: 'The link expired (14 days)', content: { text/html: { schema: { type: string } } } }
+    post:
+      summary: "The student's answer: confirm (with agree=yes) or decline (with an optional reason). Kept here, then sent to Bitrix24 (UF_CRM_1795160621745 and the time; a decline also moves the deal to 3. БҮРТГЭХ БОЛОМЖТОЙ)"
+      tags: [contracts]
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                action: { type: string, enum: [confirm, decline] }
+                agree: { type: string, enum: ['yes'] }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: 'A message page saying what happened', content: { text/html: { schema: { type: string } } } }
+        '400': { description: 'Not agreed, or a bad form', content: { text/html: { schema: { type: string } } } }
+        '404': { description: 'Unknown token', content: { text/html: { schema: { type: string } } } }
+        '410': { description: 'The link expired', content: { text/html: { schema: { type: string } } } }
   /v1/uploads:
     post:
       summary: Presigned upload URL under the caller's own folder

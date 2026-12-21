@@ -219,7 +219,9 @@ func (m *Module) emailsTakenOver(ctx context.Context, et int, it item, stageID s
 		return false
 	}
 	// The contract e-mails link our contract: only ours when we made it.
-	if et == 2 && (stageID == "C7:PREPAYMENT_INVOICE" || stageID == "C5:PREPARATION" || stageID == "C3:UC_OQQN2T") && !madeContract {
+	// Seoul's 4.1 e-mails (727's contract e-mail and 413's reminder) carry our confirmation link, which goes with our
+	// contract (confirm.go).
+	if et == 2 && (stageID == "C7:PREPAYMENT_INVOICE" || stageID == "C5:PREPARATION" || stageID == "C3:UC_OQQN2T" || stageID == confirmStage) && !madeContract {
 		return false
 	}
 	switch m.d.Config.CRMEmails {
@@ -346,17 +348,17 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 }
 
 // emailAttachments reads the files the robot attaches from the record's file fields: a file uploaded on the dashboard
-// from here, any other from Bitrix24 (a fresh read for its link: they expire). An empty field sends the e-mail
+// from here, any other from Bitrix24 the first time (a fresh read for its link: they expire), then from here. An empty field sends the e-mail
 // without it, as the robot does, and says so on the timeline. A failed read or download is returned, so the job
 // tries again.
 func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail) ([]mail.Attachment, error) {
 	if len(e.Attach) == 0 {
 		return nil, nil
 	}
-	var got struct {
-		Item item `json:"item"`
-	}
-	if err := m.d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": j.ET, "id": j.DealID, "useOriginalUfNames": "Y"}, &got); err != nil {
+	// The files on the record now, from Bitrix24 (staff may have just replaced one there); each file's bytes come
+	// from here once it has been read before (bitrixFile).
+	rec, _, err := loadItemFrom(ctx, m.d.Bitrix, j.ET, j.DealID)
+	if err != nil {
 		return nil, err
 	}
 	ours, err := recordFiles(ctx, m.d.DB, j.ET, j.DealID)
@@ -366,17 +368,8 @@ func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail
 	var out []mail.Attachment
 	total := 0
 	for _, code := range e.Attach {
-		v := got.Item[code]
-		list, multiple := v.([]any)
-		if !multiple {
-			list = []any{v}
-		}
-		links := map[string]string{}
-		for _, x := range list {
-			if f, _ := x.(map[string]any); f != nil {
-				links["bx:"+jsString(f["id"])] = str(f["urlMachine"])
-			}
-		}
+		v := rec[code]
+		_, multiple := v.([]any)
 		for i, fv := range fileViews(multiple, v, ours[code]) {
 			var b []byte
 			var name string
@@ -388,8 +381,9 @@ func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail
 						b, err = m.d.Storage.Get(ctx, f.Key, maxCRMFile)
 					}
 				}
-			} else if link := links[fv.ID]; link != "" {
-				b, name, err = m.portalFile(ctx, link)
+			} else if bx, ok := strings.CutPrefix(fv.ID, "bx:"); ok {
+				n, _ := strconv.ParseInt(bx, 10, 64)
+				b, name, _, err = m.bitrixFile(ctx, j.ET, j.DealID, code, n)
 			} else {
 				continue
 			}

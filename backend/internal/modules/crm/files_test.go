@@ -2,6 +2,7 @@ package crm_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"mime/multipart"
 	"net/http/httptest"
@@ -123,5 +124,49 @@ func TestUploadKeepsOtherFiles(t *testing.T) {
 	files, _ := rec.Values["UF_CRM_9_1788082864"].([]any)
 	if len(files) != 2 || files[0].(map[string]any)["name"] != "ticket-1.pdf" || files[1].(map[string]any)["name"] != "ticket-2.pdf" {
 		t.Fatalf("tickets: %v", rec.Values["UF_CRM_9_1788082864"])
+	}
+}
+
+// A file Bitrix24 already had (staff added it there) is read from Bitrix24 the first time it is opened, then kept
+// here: the next open doesn't ask Bitrix24.
+func TestBitrixFileKeptOnFirstOpen(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo())}
+	e.Deps.Storage = storage.NewMemory()
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	id := e.itemForEmail(t, 1042, 19, "kept.file@example.com", nil)
+	base := fmt.Sprintf("/admin/v1/crm/record/1042/%d", id)
+	e.Exec(t, `delete from app.crm_files where entity_type_id = 1042 and item_id = $1`, id)
+	pdf := []byte("%PDF-1.4 from Bitrix24")
+	if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.update", map[string]any{"entityTypeId": 1042, "id": id, "useOriginalUfNames": "Y",
+		"fields": map[string]any{"UF_CRM_9_1787827666520": []any{"invoice.pdf", base64.StdEncoding.EncodeToString(pdf)}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	rec := decode[struct {
+		Values map[string]any `json:"values"`
+	}](t, e.do(t, "GET", base, admin, nil), 200)
+	files, _ := rec.Values["UF_CRM_9_1787827666520"].([]any)
+	if len(files) != 1 || !strings.HasPrefix(fmt.Sprint(files[0].(map[string]any)["id"]), "bx:") {
+		t.Fatalf("card files: %v", rec.Values["UF_CRM_9_1787827666520"])
+	}
+	bx := fmt.Sprint(files[0].(map[string]any)["id"])
+	if open := e.do(t, "GET", base+"/file/UF_CRM_9_1787827666520/"+bx, admin, nil); open.Code != 200 || open.Body.String() != string(pdf) {
+		t.Fatalf("first open: %d %s", open.Code, open.Body)
+	}
+	var n int
+	if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.crm_files where entity_type_id = 1042 and item_id = $1
+		and bitrix_file_id is not null and sent_at is not null`, id).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d files kept, %v", n, err)
+	}
+	// Bitrix24's link no longer works (it expired, or Bitrix24 is down): the file still opens, from here.
+	e.Exec(t, `update app.crm_files set filename = 'kept.pdf' where entity_type_id = 1042 and item_id = $1`, id)
+	open := e.do(t, "GET", base+"/file/UF_CRM_9_1787827666520/"+bx, admin, nil)
+	if open.Code != 200 || open.Body.String() != string(pdf) || !strings.Contains(open.Header().Get("Content-Disposition"), "kept.pdf") {
+		t.Fatalf("second open: %d %q", open.Code, open.Header().Get("Content-Disposition"))
+	}
+	card := decode[struct {
+		Values map[string]any `json:"values"`
+	}](t, e.do(t, "GET", base, admin, nil), 200)
+	if files, _ := card.Values["UF_CRM_9_1787827666520"].([]any); len(files) != 1 || !strings.HasPrefix(fmt.Sprint(files[0].(map[string]any)["id"]), "app:") {
+		t.Fatalf("card after the first open: %v", card.Values["UF_CRM_9_1787827666520"])
 	}
 }

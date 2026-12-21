@@ -254,15 +254,28 @@ func (s *Sync) makeItem(ctx context.Context, token string, u *unsent, v any, ret
 			Items []struct {
 				ID        int64  `json:"id"`
 				CreatedAt string `json:"createdTime"`
+				ParentID2 any    `json:"parentId2"`
 			} `json:"items"`
 		}
-		err := s.d.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": et, "select": []string{"id", "createdTime"},
-			"filter": map[string]any{"categoryId": fields["categoryId"], "contactId": fields["contactId"], "title": fields["title"]}}, &found)
+		filter := map[string]any{"categoryId": fields["categoryId"], "contactId": fields["contactId"]}
+		if v, ok := fields["title"]; ok { // an invoice has no title of ours: Bitrix24 numbers it
+			filter["title"] = v
+		}
+		// The deal an invoice was made from is compared here: Bitrix24 may refuse parentId2 in a filter.
+		err := s.d.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": et, "select": []string{"id", "createdTime", "parentId2"},
+			"filter": filter}, &found)
 		if err != nil {
 			return err
 		}
 		for _, it := range found.Items {
+			// Ours has the deal as parent, or none (a 1042 item's invoice): a deal's invoice made meanwhile is another.
+			if parent := toInt(fields["parentId2"]); parent != toInt(it.ParentID2) {
+				continue
+			}
 			if at, err := time.Parse(time.RFC3339, it.CreatedAt); err == nil && at.After(u.createdAt.Add(-time.Minute)) {
+				if err := crm.CopyProductRows(ctx, s.d.Bitrix, token, spec, it.ID); err != nil {
+					return err
+				}
 				return s.mark(ctx, et, it.ID, "sent")
 			}
 		}
@@ -273,6 +286,11 @@ func (s *Sync) makeItem(ctx context.Context, token string, u *unsent, v any, ret
 		} `json:"item"`
 	}
 	if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.add", map[string]any{"entityTypeId": et, "fields": fields, "useOriginalUfNames": "Y"}, &out); err != nil {
+		return err
+	}
+	// A smart invoice gets the deal's product rows, as Bitrix24's "Create using source" does. If that fails the
+	// invoice stays (a retry finds it and copies them then).
+	if err := crm.CopyProductRows(ctx, s.d.Bitrix, token, spec, out.Item.ID); err != nil {
 		return err
 	}
 	if out.Item.ID > 0 {
