@@ -1,7 +1,7 @@
 package crm
 
 // The school applications the seeded test accounts past the contract see (test.<profile>.6@example.com,
-// app.students.demo_after_contract): never from Bitrix24, so they work on any server, production included,
+// app.students.demo_after_contract) where they have no Bitrix24 link: any server but the demo portal, production included,
 // and show each kind of card (accepted, waiting on the school, the student's turn, chosen, another school chosen).
 
 import "fmt"

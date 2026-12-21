@@ -56,7 +56,7 @@ whenever something looks off.
 
 | Who | E-mail |
 |---|---|
-| Student at journey step N (2–5) | `test.<academy\|language\|university-mn\|university-kr>.<N>@example.com` |
+| Student at journey step N (2–5; 6 = after the contract), each linked to a demo student at that stage | `test.<academy\|language\|university-mn\|university-kr>.<N>@example.com` |
 | Main demo students | `test.academy@`, `test.language@`, `test.higher@example.com` |
 | Guardian / under-18 student | `test.guardian@example.com`, `test.minor@example.com` |
 | Staff (dashboard, admin role) | `dashboard@example.com` |
@@ -67,7 +67,7 @@ Signing is once per account: after the contract recipe, `test.minor@` stays sign
 can show a blank page or `Bundling... <route file>` for up to about 15 s: wait, then read the page. Sign in with the test-profile picker: pick the
 tab named `<N>-р алхам` in the tablist `Аяллын алхам`, then the button
 `<profile label>, <N>-р алхам: тест профайлаар нэвтрэх` (the tab `Гэрээний дараа` is the accounts past the contract,
-`test.<slug>.6@example.com`: fixed school applications from `GET /v1/applications`, no Bitrix24) (labels: `Сургалтын төв`, `Хэлний бэлтгэл`,
+`test.<slug>.6@example.com`: `GET /v1/applications` shows the linked demo student's items, `[ТЕСТ] <slug>.6` in the dashboard) (labels: `Сургалтын төв`, `Хэлний бэлтгэл`,
 `Үндсэн анги · Монголоос`, `Үндсэн анги · Солонгосоос`). Or fill `Имэйл` and `Нууц үг` and press `Нэвтрэх`.
 Find elements by their accessible names (`find`, `read_page`). `document.body.innerText` via `javascript_tool` is a
 quick way to read a screen's text. After signing in you can navigate straight to a route, such as `/documents`.

@@ -78,6 +78,9 @@ func Demo(ctx context.Context, d *deps.Deps) error {
 		if err := linkDemoStudents(ctx, d); err != nil {
 			return err
 		}
+		if err := linkStageAccounts(ctx, d); err != nil {
+			return err
+		}
 	}
 	if err := seedKT(ctx, d); err != nil {
 		return err
@@ -106,37 +109,8 @@ func linkDemoStudents(ctx context.Context, d *deps.Deps) error {
 			return err
 		}
 		if linked == nil {
-			var page struct {
-				Items []struct {
-					ID        int64  `json:"id"`
-					ContactID *int64 `json:"contactId"`
-					StageID   string `json:"stageId"`
-				} `json:"items"`
-			}
-			if err := d.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": 2,
-				"filter": map[string]any{"categoryId": u.category}, "order": map[string]any{"id": "asc"}}, &page); err != nil {
-				return fmt.Errorf("demo portal deals: %w", err)
-			}
-			for _, it := range page.Items {
-				if it.ContactID == nil || strings.HasSuffix(it.StageID, ":WON") || strings.HasSuffix(it.StageID, ":LOSE") {
-					continue
-				}
-				tag, err := d.DB.Exec(ctx, `update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3,
-					bitrix_status = 'matched', bitrix_linked_at = now(), bitrix_error = null
-					where account_id = $1 and bitrix_contact_id is null
-					  and not exists (select 1 from app.students where bitrix_contact_id = $2)`, id, *it.ContactID, it.ID)
-				if err != nil {
-					return err
-				}
-				if tag.RowsAffected() == 1 {
-					if _, err := d.DB.Exec(ctx, `
-						update app.student_programs set bitrix_deal_id = $2, updated_at = now()
-						where student_id = $1 and group_id = (select group_id from app.students where account_id = $1)`, id, it.ID); err != nil {
-						return err
-					}
-					fmt.Printf("%-28s linked to demo deal %d (contact %d)\n", u.email, it.ID, *it.ContactID)
-					break
-				}
+			if err := linkDemoDeal(ctx, d, id, u.email, u.category, 2, map[string]any{"categoryId": u.category}); err != nil {
+				return err
 			}
 		}
 		if err := markDemoDeal(ctx, d, id); err != nil {
@@ -157,6 +131,154 @@ func linkDemoStudents(ctx context.Context, d *deps.Deps) error {
 		if _, err := d.DB.Exec(ctx, `update app.conversations set last_message_at = coalesce(last_message_at, now())
 			where student_id = $1`, id); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+type demoRecord struct {
+	ID        int64  `json:"id"`
+	ContactID *int64 `json:"contactId"`
+	StageID   string `json:"stageId"`
+	Title     string `json:"title"`
+}
+
+func demoRecords(ctx context.Context, d *deps.Deps, et int, filter map[string]any) ([]demoRecord, error) {
+	var page struct {
+		Items []demoRecord `json:"items"`
+	}
+	if err := d.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": et, "filter": filter,
+		"order": map[string]any{"id": "asc"}}, &page); err != nil {
+		return nil, fmt.Errorf("demo portal records: %w", err)
+	}
+	return page.Items, nil
+}
+
+// linkDemoDeal ties the student to the first demo student nobody has yet with a record (a deal, or a smart-process
+// item after the contract) that matches filter, and to that student's deal in the pipeline.
+func linkDemoDeal(ctx context.Context, d *deps.Deps, id, email string, category, et int, filter map[string]any) error {
+	items, err := demoRecords(ctx, d, et, filter)
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		if it.ContactID == nil {
+			continue
+		}
+		deal := it.ID
+		if et != 2 {
+			deals, err := demoRecords(ctx, d, 2, map[string]any{"contactId": *it.ContactID, "categoryId": category})
+			if err != nil {
+				return err
+			}
+			if len(deals) == 0 {
+				continue
+			}
+			deal = deals[0].ID
+		} else if strings.HasSuffix(it.StageID, ":WON") || strings.HasSuffix(it.StageID, ":LOSE") {
+			continue
+		}
+		tag, err := d.DB.Exec(ctx, `update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3,
+			bitrix_status = 'matched', bitrix_linked_at = now(), bitrix_error = null
+			where account_id = $1 and bitrix_contact_id is null
+			  and not exists (select 1 from app.students where bitrix_contact_id = $2)`, id, *it.ContactID, deal)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 1 {
+			if _, err := d.DB.Exec(ctx, `
+				update app.student_programs set bitrix_deal_id = $2, updated_at = now()
+				where student_id = $1 and group_id = (select group_id from app.students where account_id = $1)`, id, deal); err != nil {
+				return err
+			}
+			fmt.Printf("%-36s linked to demo deal %d (contact %d)\n", email, deal, *it.ContactID)
+			return nil
+		}
+	}
+	return fmt.Errorf("no free demo student for %s", email)
+}
+
+func unlinkDemo(ctx context.Context, d *deps.Deps, id string) error {
+	_, err := d.DB.Exec(ctx, `with s as (update app.students set bitrix_contact_id = null, bitrix_deal_id = null,
+			bitrix_status = 'skipped', bitrix_linked_at = null where account_id = $1)
+		update app.student_programs set bitrix_deal_id = null where student_id = $1`, id)
+	return err
+}
+
+// stageRecords: where each step account's demo student is in Bitrix24. Steps 2–5 are the deal's stage (5 is the
+// contract); after the contract it is a smart-process item. Сургалт has fewer deal stages than the app has steps.
+var stageRecords = map[string]struct {
+	category int
+	deals    [4]string // steps 2, 3, 4, 5
+	et       int
+	item     string
+}{
+	"academy":       {3, [4]string{"C3:NEW", "C3:NEW", "C3:NEW", "C3:UC_OQQN2T"}, 1038, "DT1038_29:UC_0UIEOA"},
+	"language":      {5, [4]string{"C5:UC_8O3XVR", "C5:UC_ACIQ3T", "C5:UC_ACIQ3T", "C5:PREPARATION"}, 1042, "DT1042_21:PREPARATION"},
+	"university-mn": {7, [4]string{"C7:PREPARATION", "C7:UC_5TDJ46", "C7:UC_5TDJ46", "C7:PREPAYMENT_INVOICE"}, 1046, "DT1046_25:UC_1NFBPZ"},
+	"university-kr": {9, [4]string{"C9:PREPARATION", "C9:UC_2V8BP4", "C9:UC_2V8BP4", "C9:EXECUTING"}, 1050, "DT1050_35:NEW"},
+}
+
+// linkStageAccounts ties each step account to a demo student at its stage and names that student after the account,
+// so staff find it by name or e-mail. The link stays in our database; the demo portal starts over with the server,
+// so every start names them again.
+func linkStageAccounts(ctx context.Context, d *deps.Deps) error {
+	for _, p := range stageProfiles {
+		at := stageRecords[p.slug]
+		for step := 2; step <= afterContractStep; step++ {
+			email := fmt.Sprintf("test.%s.%d@example.com", p.slug, step)
+			var id string
+			var contact *int64
+			read := func() error {
+				return d.DB.QueryRow(ctx, `select s.account_id::text, s.bitrix_contact_id from app.students s
+					join app.accounts a on a.id = s.account_id where lower(a.email) = $1 and a.deleted_at is null`, email).Scan(&id, &contact)
+			}
+			if err := read(); err != nil {
+				return err
+			}
+			et, stage := at.et, at.item
+			if step < afterContractStep {
+				et, stage = 2, at.deals[step-2]
+			}
+			// The portal starts over with the server, so a link that isn't at its stage now is from other demo data.
+			if contact != nil {
+				still, err := demoRecords(ctx, d, et, map[string]any{"contactId": *contact, "stageId": stage})
+				if err != nil {
+					return err
+				}
+				if len(still) == 0 {
+					if err := unlinkDemo(ctx, d, id); err != nil {
+						return err
+					}
+					contact = nil
+				}
+			}
+			if contact == nil {
+				if err := linkDemoDeal(ctx, d, id, email, at.category, et, map[string]any{"stageId": stage}); err != nil {
+					return err
+				}
+				if err := read(); err != nil {
+					return err
+				}
+			}
+			if err := d.Bitrix.Call(ctx, "crm.contact.update", map[string]any{"id": *contact, "fields": map[string]any{
+				"NAME": p.first, "LAST_NAME": fmt.Sprintf("Алхам%d", step),
+				"EMAIL": []map[string]string{{"VALUE": email, "VALUE_TYPE": "HOME"}}}}, nil); err != nil {
+				return fmt.Errorf("demo portal contact of %s: %w", email, err)
+			}
+			for _, et := range []int{2, at.et} {
+				items, err := demoRecords(ctx, d, et, map[string]any{"contactId": *contact})
+				if err != nil {
+					return err
+				}
+				for _, it := range items {
+					_, what, _ := strings.Cut(it.Title, " — ")
+					if err := d.Bitrix.Call(ctx, "crm.item.update", map[string]any{"entityTypeId": et, "id": it.ID,
+						"fields": map[string]any{"title": fmt.Sprintf("[ТЕСТ] %s.%d — %s", p.slug, step, what)}}, nil); err != nil {
+						return err
+					}
+				}
+			}
 		}
 	}
 	return nil
@@ -187,7 +309,7 @@ func markDemoDeal(ctx context.Context, d *deps.Deps, studentID string) error {
 
 // TestStudents creates the test students seed-demo does (the 3 demo students and the step accounts), and
 // nothing else: no staff (a staff account with a known password would get an admin token from /v1/auth/login),
-// no posts, no training data. They are never linked to Bitrix24 (bitrix_status 'skipped'), so production's
+// no posts, no training data. Off the demo portal they are never linked to Bitrix24 (bitrix_status 'skipped'), so production's
 // Bitrix24 writes don't create contacts or deals for them. Allowed in prod, by hand:
 // `docker compose exec backend /eduline seed-test-students`. Safe to re-run.
 func TestStudents(ctx context.Context, d *deps.Deps) error {
@@ -252,13 +374,13 @@ var stageProfiles = []struct{ slug, first, group, applyFrom string }{
 }
 
 // afterContractStep is the "step" of the accounts past the contract (test.<slug>.6@example.com): journey step 5
-// done, with the fixed school applications of crm/applications_demo.go.
+// done, with the demo portal's applications, or the fixed ones of crm/applications_demo.go when not linked.
 const afterContractStep = 6
 
 // stageAccounts creates the stage test accounts (steps 2–5, and 6 past the contract) with
-// app.students.demo_journey_step set. They
-// get no Bitrix24 link: screens that read Bitrix24 show their "not linked yet" state, except the contract,
-// which opens for a step-5 account without a deal (modules/contracts). Safe to re-run (`serve` runs it on
+// app.students.demo_journey_step set. On the demo portal linkStageAccounts ties each to a made-up student at
+// its stage. Elsewhere they get no Bitrix24 link: screens that read Bitrix24 show their "not linked yet" state,
+// except the contract, which opens for a step-5 account without a deal (modules/contracts). Safe to re-run (`serve` runs it on
 // every start when SEED_DEMO=true): it resets the step but keeps what was done, a signed contract included.
 func stageAccounts(ctx context.Context, d *deps.Deps, passwordHash string) error {
 	for _, p := range stageProfiles {
@@ -289,6 +411,12 @@ func stageAccounts(ctx context.Context, d *deps.Deps, passwordHash string) error
 			if _, err := d.DB.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')
 				on conflict (student_id, group_id) do nothing`, id, p.group); err != nil {
 				return err
+			}
+			// A demo portal link names a made-up student: on any other portal that id is a real person's.
+			if !d.Config.BitrixDemo {
+				if err := unlinkDemo(ctx, d, id); err != nil {
+					return err
+				}
 			}
 			// From step 3 the universities are chosen: the guide's first two bachelor pages, first programme each; the
 			// first is the app's demoChoice (apps/student/src/data/mock/users.ts). Only into an empty list, so the

@@ -56,7 +56,7 @@ export default function HomeScreen() {
           <Button label="Дахин ачаалах" variant="outline" size="sm" onPress={training.reload} />
         </Card>
       ) : (
-        <JourneyCard user={user} trainingMe={training.data} loading={trainingPending} />
+        <JourneyCard user={user} trainingMe={training.data} loading={trainingPending} tracks={after.tracks} />
       )}
       <HomeQuickActions user={user} />
       <GroupSections user={user} trainingMe={training.data} />

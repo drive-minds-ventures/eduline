@@ -2980,6 +2980,19 @@ paths:
         '200': { description: Status, content: { application/json: { schema: { $ref: '#/components/schemas/ApplicationStatus' } } } }
         '403': { description: guardian accounts only }
         '404': { description: not one of the caller's active children }
+  /v1/guardian/children/{studentID}/applications:
+    get:
+      summary: A child's journey after the contract, as the child sees it on /v1/applications (guardian, read-only)
+      tags: [guardians]
+      parameters:
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Tracks
+          content: { application/json: { schema: { type: object, required: [linked, tracks], properties: { linked: { type: boolean }, tracks: { type: array, items: { $ref: '#/components/schemas/ApplicationTrack' } } } } } }
+        '403': { description: guardian accounts only }
+        '404': { description: not one of the caller's active children }
+        '502': { description: Bitrix24 unavailable }
   /v1/guardian/children/{studentID}/contract:
     get:
       summary: "A child's contract and both signatures (guardian, read-only)"

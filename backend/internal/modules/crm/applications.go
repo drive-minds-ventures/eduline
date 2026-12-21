@@ -57,26 +57,34 @@ type spaItem struct {
 
 // GET /v1/applications → {linked, tracks}
 func (m *Module) studentApplications(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
+	res, err := m.Applications(r.Context(), auth.MustFrom(r.Context()).AccountID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, res)
+}
+
+// Applications is what GET /v1/applications answers for the student. Guardians read their child's (modules/guardians).
+func (m *Module) Applications(ctx context.Context, studentID string) (map[string]any, error) {
 	var contactID, dealID *int64
 	var demo bool
 	var group, applyFrom *string
 	err := m.d.DB.QueryRow(ctx, `select bitrix_contact_id, bitrix_deal_id, demo_after_contract, group_id, apply_from
-		from app.students where account_id = $1`, auth.MustFrom(ctx).AccountID).Scan(&contactID, &dealID, &demo, &group, &applyFrom)
-	if err == nil && demo { // a seeded test account: the fixture, never Bitrix24 (applications_demo.go)
-		return httpx.OK(w, map[string]any{"linked": true, "tracks": buildTracks(demoSPAItems(deref(group), deref(applyFrom)))})
+		from app.students where account_id = $1`, studentID).Scan(&contactID, &dealID, &demo, &group, &applyFrom)
+	if err == nil && demo && contactID == nil { // a seeded test account off the demo portal: the fixture (applications_demo.go)
+		return map[string]any{"linked": true, "tracks": buildTracks(demoSPAItems(deref(group), deref(applyFrom)))}, nil
 	}
 	if db.IsNoRows(err) || (err == nil && contactID == nil) || !m.d.Bitrix.Configured() {
-		return httpx.OK(w, map[string]any{"linked": false, "tracks": []appTrack{}})
+		return map[string]any{"linked": false, "tracks": []appTrack{}}, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	items, err := m.spaItems(ctx, *contactID, dealID)
 	if err != nil {
-		return bitrixUnavailable(err)
+		return nil, bitrixUnavailable(err)
 	}
-	return httpx.OK(w, map[string]any{"linked": true, "tracks": buildTracks(items)})
+	return map[string]any{"linked": true, "tracks": buildTracks(items)}, nil
 }
 
 // spaItems reads the contact's smart-process items (one batch) and names each one's school.

@@ -23,12 +23,20 @@ type StatusReader interface {
 	Status(ctx context.Context, studentID string) (map[string]any, error)
 }
 
+// ApplicationsReader is crm.Module.Applications: the child's school applications after the contract.
+type ApplicationsReader interface {
+	Applications(ctx context.Context, studentID string) (map[string]any, error)
+}
+
 type Module struct {
 	d      *deps.Deps
 	status StatusReader
+	apps   ApplicationsReader
 }
 
-func New(d *deps.Deps, s StatusReader) *Module { return &Module{d: d, status: s} }
+func New(d *deps.Deps, s StatusReader, a ApplicationsReader) *Module {
+	return &Module{d: d, status: s, apps: a}
+}
 
 func (m *Module) Routes(r chi.Router) {
 	// Student manages their guardians.
@@ -44,7 +52,8 @@ func (m *Module) Routes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindGuardian))
 		r.Get("/guardian/children", httpx.H(m.myChildren))
-		r.Get("/guardian/children/{studentID}/status", httpx.H(m.childStatus))
+		r.Get("/guardian/children/{studentID}/status", httpx.H(m.childRead(m.status.Status)))
+		r.Get("/guardian/children/{studentID}/applications", httpx.H(m.childRead(m.apps.Applications)))
 	})
 }
 
@@ -83,19 +92,22 @@ func (m *Module) CheckContractWall(ctx context.Context, studentID string) error 
 	return nil
 }
 
-func (m *Module) childStatus(w http.ResponseWriter, r *http.Request) error {
-	p := auth.MustFrom(r.Context())
-	studentID := chi.URLParam(r, "studentID")
-	ok, err := m.CanRead(r.Context(), p.AccountID, studentID)
-	if err != nil {
-		return err
+// childRead answers with what read gives for the child in the path, to a guardian linked to them.
+func (m *Module) childRead(read func(ctx context.Context, studentID string) (map[string]any, error)) func(http.ResponseWriter, *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		p := auth.MustFrom(r.Context())
+		studentID := chi.URLParam(r, "studentID")
+		ok, err := m.CanRead(r.Context(), p.AccountID, studentID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return httpx.ErrNotFound // don't reveal that the student exists
+		}
+		res, err := read(r.Context(), studentID)
+		if err != nil {
+			return err
+		}
+		return httpx.OK(w, res)
 	}
-	if !ok {
-		return httpx.ErrNotFound // don't reveal that the student exists
-	}
-	res, err := m.status.Status(r.Context(), studentID)
-	if err != nil {
-		return err
-	}
-	return httpx.OK(w, res)
 }

@@ -317,6 +317,7 @@ func TestStudentsCannotReachEachOther(t *testing.T) {
 		env.LinkGuardian(t, bobsMum, bob)
 		for _, path := range []string{
 			"/v1/guardian/children/" + alice + "/status",
+			"/v1/guardian/children/" + alice + "/applications",
 			"/v1/guardian/children/" + alice + "/training",
 			"/v1/guardian/children/" + alice + "/training/attendance",
 		} {

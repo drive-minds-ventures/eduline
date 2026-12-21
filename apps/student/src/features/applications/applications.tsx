@@ -25,6 +25,9 @@ export function useApplications(user: User | null) {
   return { tracks: data?.tracks ?? [], reload, refreshing };
 }
 
+/** The track's milestone in progress, 1-based; one past the last when the track is finished. */
+export const trackStep = (t: ApplicationTrack) => (t.finished ? t.milestones.length + 1 : Math.max(t.current, 0) + 1);
+
 const failed = (a: Application) => a.outcome === 'not_chosen' || a.outcome === 'rejected' || a.outcome === 'stopped';
 
 /** Documents of this application still to send: lines of its items' box groups with no tick and no file. */
@@ -38,7 +41,7 @@ function useMissingDocs(a: Application) {
   return n;
 }
 
-function statusTag(a: Application): { label: string; tone: TagTone } {
+function statusTag(a: Application, forParent: boolean): { label: string; tone: TagTone } {
   switch (a.outcome) {
     case 'accepted':
       return { label: 'Тэнцсэн 🎉', tone: 'success' };
@@ -52,7 +55,7 @@ function statusTag(a: Application): { label: string; tone: TagTone } {
     case 'stopped':
       return { label: 'Зогссон', tone: 'neutral' };
   }
-  if (a.waitingOn === 'you') return { label: 'Таны ээлж', tone: 'warning' };
+  if (a.waitingOn === 'you') return { label: forParent ? 'Хүүхдийн ээлж' : 'Таны ээлж', tone: 'warning' };
   if (a.waitingOn === 'them') return { label: 'Хариу хүлээж байна', tone: 'info' };
   return { label: 'Eduline ажиллаж байна', tone: 'info' };
 }
@@ -69,9 +72,9 @@ function StepDots({ index, total }: { index: number; total: number }) {
 }
 
 /** One university's application: its step, a few dots for how far it got, and what to do. */
-export function ApplicationRow({ a, title }: { a: Application; title: string }) {
+export function ApplicationRow({ a, title, forParent = false }: { a: Application; title: string; forParent?: boolean }) {
   const missing = useMissingDocs(a);
-  const tag = statusTag(a);
+  const tag = statusTag(a, forParent);
   const muted = failed(a);
   // Only when the box has lines for this school: some stages ask for papers Bitrix24 has no checklist for.
   const toDocs = missing > 0 && !muted;
@@ -112,7 +115,7 @@ function milestoneState(track: ApplicationTrack, i: number): StepState {
 }
 
 /** A track's milestones; the current one lists its schools, done ones name the school that went on. */
-export function TrackTimeline({ track }: { track: ApplicationTrack }) {
+export function TrackTimeline({ track, forParent }: { track: ApplicationTrack; forParent?: boolean }) {
   const [othersOpen, setOthersOpen] = useState(false);
   const active = track.applications.filter((a) => !failed(a));
   const others = track.applications.filter(failed);
@@ -134,7 +137,7 @@ export function TrackTimeline({ track }: { track: ApplicationTrack }) {
         state === 'now' && here.length > 0 ? (
           <View style={{ gap: 8, marginTop: 4 }}>
             {here.map((a) => (
-              <ApplicationRow key={a.key} a={a} title={schoolTitle(a, track)} />
+              <ApplicationRow key={a.key} a={a} title={schoolTitle(a, track)} forParent={forParent} />
             ))}
           </View>
         ) : undefined,
@@ -151,15 +154,15 @@ export function TrackTimeline({ track }: { track: ApplicationTrack }) {
             </Text>
             <Icon icon={othersOpen ? ChevronUp : ChevronDown} size={18} color="textMuted" />
           </Pressable>
-          {othersOpen && others.map((a) => <ApplicationRow key={a.key} a={a} title={schoolTitle(a, track)} />)}
+          {othersOpen && others.map((a) => <ApplicationRow key={a.key} a={a} title={schoolTitle(a, track)} forParent={forParent} />)}
         </Card>
       )}
     </View>
   );
 }
 
-/** Journey tab after the contract: the contract step done, then each track's milestones. */
-export function AfterContractJourney({ tracks }: { tracks: ApplicationTrack[] }) {
+/** Journey tab after the contract: the contract step done, then each track's milestones. Also the parent's Явц tab. */
+export function AfterContractJourney({ tracks, forParent }: { tracks: ApplicationTrack[]; forParent?: boolean }) {
   return (
     <View style={{ gap: 16 }}>
       <Card padding={14} style={styles.contractDone}>
@@ -174,7 +177,7 @@ export function AfterContractJourney({ tracks }: { tracks: ApplicationTrack[] })
       {tracks.map((t) => (
         <View key={t.process} style={{ gap: 10 }}>
           {tracks.length > 1 && <Text variant="h3">{t.title}</Text>}
-          <TrackTimeline track={t} />
+          <TrackTimeline track={t} forParent={forParent} />
         </View>
       ))}
     </View>
