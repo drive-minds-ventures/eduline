@@ -201,7 +201,11 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 		"order": map[string]string{"CREATED": "DESC"}}}
 	res, err := m.copy.Batch(ctx, cmds)
 	if err != nil {
-		return nil, bitrixUnavailable(err)
+		// Our copy holds the student; what only Bitrix24 has (the open-channel chat) is left out until it answers.
+		if !m.copy.Holds(ctx, et) {
+			return nil, bitrixUnavailable(err)
+		}
+		logWarn(ctx, "crm: card opened without Bitrix24", err)
 	}
 
 	rec := &Record{EntityTypeID: et, ID: id, Title: it["title"], StageID: str(it["stageId"]), CategoryID: ref.CategoryID,

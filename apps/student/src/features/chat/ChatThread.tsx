@@ -1,7 +1,11 @@
-import type { StudentChatMessage } from '@eduline/api';
+import { router, useFocusEffect } from 'expo-router';
+import { useSession } from '@/state/session';
+import { studentAction } from './studentAction';
+import { useGet, useReloadOnFocus } from '@/lib/useGet';
+import type { StudentChecklists, StudentChatMessage } from '@eduline/api';
 import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { FileText, MessageSquareText, Paperclip, Send, X } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, StyleSheet, View } from 'react-native';
 
 import { colors, palette, radius, size, space } from '@/theme';
@@ -19,7 +23,33 @@ const urlPattern = /(https?:\/\/[^\s<>]+)/gi;
 const attachmentTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const attachmentHint = '10 МБ хүртэлх PDF, JPG, PNG, GIF эсвэл WebP файл сонгоно уу.';
 
-function ChatBubble({ message, mine, startsGroup, program }: { message: StudentChatMessage; mine: boolean; startsGroup: boolean; program: ChatProgram }) {
+type Checklist = { list?: StudentChecklists['forms']; error: string | null };
+
+function ActionChecklist({ list, error }: Checklist) {
+  const [expanded, setExpanded] = useState(false);
+  if (error) return <Text variant="caption" color="danger">{error}</Text>;
+  if (!list) return <ActivityIndicator color={colors.primary} />;
+  const { rows, done, total } = list;
+  if (!rows.length) return <Text variant="caption">Одоогоор шаардлагатай зүйл алга</Text>;
+  return <>
+    <Text variant="smallStrong" color="primary">{done}/{total}</Text>
+    {rows.slice(0, expanded ? rows.length : 3).map(row => (
+      <View key={row.id} style={{ flexDirection: 'row', gap: space[2] }}>
+        <Text color="primary">{row.done ? '✓' : '○'}</Text>
+        <Text variant="small" style={{ flex: 1 }}>{row.title}</Text>
+      </View>
+    ))}
+    {rows.length > 3 && <Button size="sm" variant="ghost" onPress={() => setExpanded(!expanded)}
+      label={expanded ? 'Хураах' : `Бүгдийг харах (${rows.length})`} />}
+  </>;
+}
+
+function ChatBubble({ message, mine, startsGroup, docs, forms, program }: { docs: Checklist; forms: Checklist; message: StudentChatMessage; mine: boolean; startsGroup: boolean; program: ChatProgram }) {
+  const group = useSession(s => s.user?.group);
+  const action = studentAction(message.body, !mine && !!message.senderId, group);
+  const checklist = action?.href === '/documents' ? docs
+    : action?.href === '/advisor-forms' || action?.href === '/step3/form' || typeof action?.href === 'object' ? forms : undefined;
+  const text = action?.text ?? message.body;
   const [linkError, setLinkError] = useState(false);
   const time = dateTime.format(new Date(message.createdAt));
   const name = message.senderName?.trim() || (mine ? 'Та' : 'Зөвлөх');
@@ -32,9 +62,9 @@ function ChatBubble({ message, mine, startsGroup, program }: { message: StudentC
           <Text variant="smallStrong" color="textMuted" numberOfLines={1} style={styles.senderName}>{name}</Text>
         </View>
       )}
-      <View style={[styles.bubble, mine ? styles.bubbleSent : styles.bubbleReceived]}>
-        {!!message.body && <Text color={mine ? 'onPrimary' : 'text'} style={styles.messageText} selectable>
-          {message.body.split(urlPattern).map((part, index) =>
+      <View style={[styles.bubble, mine ? styles.bubbleSent : styles.bubbleReceived, checklist && styles.actionBubble]}>
+        {!!text && <Text color={mine ? 'onPrimary' : 'text'} style={styles.messageText} selectable>
+          {text.split(urlPattern).map((part, index) =>
             index % 2 === 0 ? part : (
               <Text
                 key={index}
@@ -47,6 +77,12 @@ function ChatBubble({ message, mine, startsGroup, program }: { message: StudentC
             ),
           )}
         </Text>}
+        {action && <View style={{ gap: space[2], paddingVertical: space[2], borderLeftWidth: 3, borderLeftColor: colors.primary, paddingLeft: space[3] }}>
+          <Text variant="kicker" color="primary">Зөвлөхийн хүсэлт</Text>
+          {!!action.title && action.title !== action.label && <Text variant="bodyBold">{action.title}</Text>}
+          {checklist && <ActionChecklist {...checklist} />}
+          <Button size="sm" label={action.label} onPress={() => router.push(action.href)} />
+        </View>}
         {message.attachments.filter((file) => !!file?.id).map((file) => (
           <Button
             key={file.id}
@@ -69,6 +105,17 @@ function ChatBubble({ message, mine, startsGroup, program }: { message: StudentC
 /** One program's chat. program is set only for a student in two programs (each has its own chat and consultant). */
 export function ChatThread({ accountId, program }: { accountId: string; program?: ChatProgram }) {
   const { messages, loading, error, live, hasOlder, loadingOlder, loadOlder, send, retry } = useChat(program);
+  const hasRequests = messages.some(m => m.senderId && m.senderId !== accountId && m.body.includes('https://student.eduline.mn/'));
+  const { data, error: listError, reload } = useGet<StudentChecklists>(hasRequests ? '/v1/checklists' : null);
+  useReloadOnFocus(reload);
+  useFocusEffect(useCallback(() => {
+    if (!hasRequests) return;
+    const timer = setInterval(reload, 15000);
+    return () => clearInterval(timer);
+  }, [hasRequests, reload]));
+  const docs = { error: listError, list: data?.materials };
+  const forms = { error: listError, list: data?.forms };
+
   const [draft, setDraft] = useState('');
   const [file, setFile] = useState<DocumentPickerAsset | File>();
   const [fileError, setFileError] = useState('');
@@ -199,7 +246,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.list}
           renderItem={({ item, index }) => (
-            <ChatBubble message={item} mine={item.senderId === accountId} program={program} startsGroup={
+            <ChatBubble docs={docs} forms={forms} message={item} mine={item.senderId === accountId} program={program} startsGroup={
               !messages[index + 1] || item.senderId !== messages[index + 1].senderId
               || Date.parse(item.createdAt) - Date.parse(messages[index + 1].createdAt) >= 5 * 60_000
             } />
@@ -286,6 +333,7 @@ const styles = StyleSheet.create({
   sender: { flexDirection: 'row', alignItems: 'center', gap: space[2], maxWidth: '100%' },
   senderName: { flexShrink: 1 },
   bubble: { borderRadius: radius.lgCard, paddingVertical: space[2], paddingHorizontal: space[3] },
+  actionBubble: { width: 320, maxWidth: '100%' },
   bubbleSent: { backgroundColor: colors.primary, borderBottomRightRadius: radius.xs },
   bubbleReceived: { backgroundColor: palette.white, borderColor: colors.border, borderWidth: 1, borderBottomLeftRadius: radius.xs },
   messageText: { textAlign: 'left', flexShrink: 1 },

@@ -1,3 +1,4 @@
+import { ActiveTeam } from './components/StudentWorkspace';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router';
@@ -23,6 +24,7 @@ import { OverviewScreen } from './screens/Overview';
 import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen, FirstVisitTour } from './screens/Help';
 import { FinanceScreen } from './screens/Finance';
+import { KtScreen } from './screens/Kt';
 import { TrainingScreen } from './screens/Training';
 import { initErrorReporting } from './errorReporting';
 import './styles.css';
@@ -71,6 +73,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
       : home === 'consultant' ? <ConsultantHome key={team.id} me={me} team={team} />
         : <QueueHome key={team.id} me={me} team={team} />;
   return (
+    <ActiveTeam.Provider value={team}>
     <Layout me={me} team={team} setTeam={setTeam}>
       <Routes>
         <Route path="/" element={homeEl} />
@@ -88,10 +91,12 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/app/*" element={<MobileAppScreen me={me} />} />
         <Route path="/training/*" element={<TrainingScreen me={me} />} />
         <Route path="/finance/*" element={<FinanceScreen />} />
+        <Route path="/kt/*" element={<KtScreen />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>
       <FirstVisitTour />
     </Layout>
+    </ActiveTeam.Provider>
   );
 }
 

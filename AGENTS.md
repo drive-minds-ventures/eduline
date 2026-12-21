@@ -65,6 +65,13 @@ This applies to the student app's routes: `/v1` without `/v1/auth/staff`. `/admi
   base branch and with the contract of every supported app build in `backend/api/released/`. It can only see what
   the contract describes, so give every student route a response schema.
 - **An intended break needs Temuulen's yes** and a line in `backend/api/compat/approved-breaks.txt` saying why.
+- **The server ignores request fields it does not know on the app's routes**, so after a rollback a newer build
+  still works (`httpx.Decode`; the dashboard's `/admin` routes still answer 400). Don't add
+  `DisallowUnknownFields` or `additionalProperties: false` to a `/v1` request (the one exception is
+  `POST /v1/me/diagnostics`, `httpx.DecodeStrict`).
+- **`backend/internal/server/oldbuild_test.go` replays the launch build's requests** (sign-in, profile, journey,
+  document box, upload, token refresh) and checks the fields that build reads. When it fails, the change breaks a
+  build on phones: don't edit the test to pass. Add a new build's requests when it goes to the stores.
 - **The app shows values it does not know.** A status, kind or stage the server adds later must not crash an older
   build: read label tables with `metaFor(table, value, fallback)` (`apps/student/src/lib/known.ts`), never
   `table[value].label`. A screen that crashes anyway shows "try again" instead of going blank
@@ -78,7 +85,8 @@ This applies to the student app's routes: `/v1` without `/v1/auth/staff`. `/admi
 - **Database migrations add first and remove in a later release**, so the previous server still starts on the new
   database and a rollback stays possible.
 - **Deploy the server first, then the app.** Never send a build to the stores that needs a route production doesn't
-  have yet.
+  have yet. The release order, the smoke check after a deploy and how to go back are in
+  `deploy/prod/README.md`, "Every deploy"; over-the-air updates are in `apps/student/AGENTS.md`.
 - **When a build goes to the stores**, copy the contract to `backend/api/released/<version>.yaml`
   (`backend/api/released/README.md`). A build is supported for one month after a newer one is in the stores.
 

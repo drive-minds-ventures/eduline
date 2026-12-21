@@ -140,8 +140,8 @@ type Group struct {
 }
 
 // checklist turns the student's items into groups. Only items in a working stage count: a closed school
-// application (success or failure) asks for nothing any more.
-func (ix *checklistIndex) checklist(items []bxItem) []Group {
+// application asks for nothing. Staff progress also retains successful items.
+func (ix *checklistIndex) checklist(items []bxItem, cumulative bool) []Group {
 	var out []Group
 	for _, it := range items {
 		key := fmt.Sprintf("%d:%d", it.EntityTypeID, it.CategoryID)
@@ -150,7 +150,7 @@ func (ix *checklistIndex) checklist(items []bxItem) []Group {
 			continue
 		}
 		st := ix.portal.StageOf(it.StageID)
-		if st == nil || st.Semantics != "process" {
+		if st == nil || (st.Semantics != "process" && !(cumulative && st.Semantics == "success")) {
 			continue
 		}
 		title := groupTitles[key]

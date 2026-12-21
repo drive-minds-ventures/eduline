@@ -100,6 +100,8 @@ src/app/
   quiz/index.tsx              M21
   quiz/[step].tsx             M22
   quiz/results.tsx            M23
+  advisor-forms.tsx           Миний анкетууд, shared forms and selected-school requirements
+  advisor-form.tsx            Self-service questionnaires and advisor reminders
   step3/form.tsx              M25 | M26 | M27 by group
   step3/documents.tsx         M28
   step3/submitted.tsx         M29
@@ -116,7 +118,8 @@ src/app/
   news/index.tsx              M40
   news/[id].tsx               M41
   partners/kt/index.tsx       M42
-  partners/kt/[offerId].tsx   M43
+  partners/kt/[planId].tsx    M43
+  partners/kt/request.tsx     M43b
   jobs.tsx                    M44
   profile/switch-group.tsx    M46
   profile/personal-info.tsx   M47
@@ -206,6 +209,8 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 - [x] M24 Journey tab: progress ring hero + JourneyTimeline per group (`src/features/journey.ts`); now-step action → step 2 opens Choose, step 3 opens the form, step 4+ opens `/soon`
 - [x] M25 / M26 / M27 (`/step3/form`): sections declared as data in `src/features/step3/definitions.ts`; one open section, done = summary + "Засах", 4-bar progress, prefilled from profile + step 2 choice; Journey shows "n/4 хэсэг". Store: `src/state/step3.ts`. No validation yet
 - [x] M28 Documents (`/step3/documents`): per-group checklist (D-2 / D-4 / from Korea), statuses, real file pick via `expo-document-picker`, **upload is simulated** (progress → Шалгаж байна) until the backend exists. Academy skips M28; under the checklist, a program choice's university list ("Таны сонгосон сургууль", the same `GET /v1/school-documents` list as its page's Бичиг баримт tab, reference only; hidden when the university has none)
+- [x] Миний анкетууд from Home and Profile. Reopen drafts, read correction feedback and check submitted forms.
+- [x] Chat action cards open materials (`/documents`) and the form list (`/advisor-forms`). Private drafts, review, correction and approval for reusable student answers.
 - [x] M29 Submitted (`/step3/submitted`): `completeStep3()` → journey step 4; advisor card, next step, chat / journey buttons
 - [x] Journey advances: choosing a program sets step 2 done (dated) and step 3 now; Home "next step" card follows `currentStep(user)`. `session.choose(choice)` covers all three groups (`Choice` union in types.ts); `completeStep3()` moves to step 4
 
@@ -213,8 +218,9 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 - [x] M39 Notifications: segmented filters, grouped by day, unread dot, each item deep-links. Push: `features/notifications` (token → `PUT /v1/devices` after sign-in, tap opens `data.route`); sources so far: staff announcements, consultant chat
 - [x] M40 News list (`/news`): newest "news" post as the navy ЗАРЛАЛ banner, kind chips (Бүгд · Мэдээ · Блог · KT — the backend has kinds, not the artboard's topics), featured card, ArticleRow list, pull to refresh. Live from `GET /v1/feed`; Home news row shows the newest post. No cover images yet (placeholders)
 - [x] M41 Article (`/news/[id]`): hero placeholder, kind tag, byline with reading time, markdown body (headings, numbered points, bullets, paragraphs), share, CTA card → schools tab. Live from `GET /v1/posts/{id}`
-- [x] M42 KT partner (`/partners/kt`): offer cards with pills, "KT сайт" opens `expo-web-browser`. **Demo content** in `src/data/partners/kt.ts`: no prices, all links → KT Global Shop until Eduline gives the partner link. Home KT banners (language, higher) open it. Tap counting (A08) not done
-- [x] M43 KT offer detail (`/partners/kt/[offerId]`): fact tiles, required docs, numbered how-to steps, external CTA
+- [x] M42 KT home (`/partners/kt`): live from `GET /v1/kt` (the demo data is gone). The open request or number with its steps, this month's bill with the pay-to account, copy and "I paid" (with undo and a receipt), earlier months, offers from the KT agent (with a switch to turn them off), plans on sale and the agent's contacts. The home KT banner is live and hidden until the student has a contract (design: Eduline KT section)
+- [x] M43 KT plan page (`/partners/kt/[planId]`): price, what's included, documents to bring, numbered steps, and "Ask for this plan" when requests are open
+- [x] M43b KT request form (`/partners/kt/request`): plan, SIM or eSIM, note, the consent text saved with the request; cancel from the KT home while not yet signed
 - [ ] M44 Jobs (coming soon): feature list + "notify me" button
 
 ### Phase 7 — Profile & settings (MVP) — M45–M47, M49

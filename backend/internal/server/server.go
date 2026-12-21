@@ -38,6 +38,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/groups"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/guardians"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/journey"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/kt"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/notifications"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/schools"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/staff"
@@ -61,6 +62,7 @@ type App struct {
 	Chat    *chat.Module
 	Finance *finance.Module // tests swap its Bitrix24 contract feed (SetFeed)
 	Journey *journey.Module // tests hand it Bitrix24 events directly (OnBitrixEvent)
+	KT      *kt.Module      // tests swap its Bitrix24 feed and clock (SetFeed, SetClock)
 }
 
 // New builds every module, registers their job handlers on d.Jobs, and returns the router.
@@ -79,6 +81,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	guard := guardians.New(d, jour)
 	trainingMod := training.New(d, guard)
 	contractsMod := contracts.New(d, mirror, trainingMod)
+	ktMod := kt.New(d, notif, crmMod)
 
 	mods := []module{
 		authMod,
@@ -98,6 +101,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		calendar.New(d, notif),
 		crmMod, // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		fin,    // the staff dashboard's accounting, under /admin/v1/finance
+		ktMod,  // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
 		dev,    // registers nothing unless DEV_TOOLS_ENABLED
 	}
 
@@ -108,6 +112,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	crmMod.RegisterJobs(d.Jobs)
 	contractsMod.RegisterJobs(d.Jobs)
 	mirror.RegisterJobs(d.Jobs)
+	ktMod.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()
 	var metrics *telemetry.Metrics
@@ -191,7 +196,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		}
 	})
 
-	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour}
+	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod}
 }
 
 // accounts has no admin routes of its own (staff read students through modules/staff).
@@ -254,8 +259,13 @@ const docsHTML = `<!doctype html><html><head><meta charset="utf-8"><title>Edulin
 // documentBoxes gives the dashboard (crm) the student's document box; documents imports crm, so crm can't name it.
 type documentBoxes struct{ m *documents.Module }
 
-func (b documentBoxes) Box(ctx context.Context, studentID string) (any, error) {
-	return b.m.Box(ctx, studentID)
+func (b documentBoxes) Box(ctx context.Context, studentID string, cumulative bool) (any, error) {
+	return b.m.StaffBox(ctx, studentID, cumulative)
+}
+
+func (b documentBoxes) Checklist(ctx context.Context, studentID string) (crm.Checklist, error) {
+	box, err := b.m.Box(ctx, studentID)
+	return box.Checklist, err
 }
 
 // Outstanding: the required documents the student hasn't sent yet, for forms' submit check.

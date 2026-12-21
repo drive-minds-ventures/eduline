@@ -31,8 +31,9 @@ type Module struct {
 }
 
 // Bitrix is how pages reach the CRM: bitrix.Client's calls, answered from our own copy where it can be
-// (internal/crmsync). A read that decides a change (loadItem, studentItems) goes to m.d.Bitrix: straight to Bitrix24.
-// Changes go through here as well, so the copy knows about them.
+// (internal/crmsync). A read that decides a change (ownItem, studentItems) is answered from the copy too wherever it
+// holds the record, with every change saved here on it; only where the copy is off or stale does it go to m.d.Bitrix,
+// straight to Bitrix24. Changes go through here as well, so the copy knows about them.
 type Bitrix interface {
 	Call(ctx context.Context, method string, params, out any) error
 	CallFull(ctx context.Context, method string, params any) (bitrix.Response, error)
@@ -59,7 +60,8 @@ type Bitrix interface {
 // DocumentBoxes builds a student's document box as the app shows it (documents.Module.Box, through an adapter
 // in server.go: documents imports this package for the portal snapshot). The box is passed on as JSON.
 type DocumentBoxes interface {
-	Box(ctx context.Context, studentID string) (any, error)
+	Checklist(ctx context.Context, studentID string) (Checklist, error)
+	Box(ctx context.Context, studentID string, cumulative bool) (any, error)
 }
 
 // New builds the module. chat (the app chat, so consultants answer from the student card), notify (alerts to
@@ -76,6 +78,10 @@ func (m *Module) Routes(r chi.Router) {
 	r.Get("/school-documents", httpx.H(m.studentSchoolDocuments))
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
+		r.Get("/checklists", httpx.H(m.studentChecklists))
+		r.Get("/advisor-forms", httpx.H(m.studentFormList))
+		r.Get("/advisor-forms/{key}", httpx.H(m.studentAdvisorForm))
+		r.Put("/advisor-forms/{key}", httpx.H(m.studentAdvisorForm))
 		r.Get("/school-choices", httpx.H(m.studentSchoolChoices))
 		r.Put("/school-choices", httpx.H(m.putStudentSchoolChoices))
 		r.Get("/key-dates", httpx.H(m.studentKeyDates))
@@ -102,6 +108,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.Get("/record/{et}/{id}/documents", httpx.H(m.documents))
 		r.With(write).Post("/record/{et}/{id}/file/{field}", httpx.H(m.uploadFile))
 		r.Get("/record/{et}/{id}/file/{field}/{fileID}", httpx.H(m.downloadFile))
+		r.With(write).Get("/record/{et}/{id}/checklists", httpx.H(m.recordChecklists))
+		r.With(write).Post("/record/{et}/{id}/documents/{docID}/verify", httpx.H(m.recordChecklists))
+		r.With(write).Get("/record/{et}/{id}/advisor-forms", httpx.H(m.staffForms))
+		r.With(write).Post("/record/{et}/{id}/advisor-forms", httpx.H(m.staffForms))
 		r.Get("/record/{et}/{id}/form", httpx.H(m.studentForm))
 		r.Get("/record/{et}/{id}/school-choices", httpx.H(m.recordSchoolChoices))
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/approve", httpx.H(m.approveSchoolChoice))

@@ -53,7 +53,7 @@ first drive it.
 | Student | Document box | 3–4 | `/documents`, `/step3/documents` | [student/document-box.md](./student/document-box.md) |
 | Student + parent | Contract signing | 5 | `/contract`, `/guardian/contract/<id>` | [student/contract.md](./student/contract.md) |
 | Student | Meetings (booking) | any | `/meetings` | [student/meetings.md](./student/meetings.md) |
-| Student | Chat with the consultant | any | `/chat` | — |
+| Student + staff | Chat requests and shared checklists | any | `/chat`, `/documents`, `/advisor-forms`, `/admin/r/2/<id>` | [student/chat-requests.md](./student/chat-requests.md) |
 | Student | Training (placement, enroll, attendance) | academy | `/choose`, `/training/attendance` | [student/training.md](./student/training.md) |
 | Student + guardian + staff | Multi-program enrollment & switcher | any | `/`, `/profile`, `/guardian`, `/admin/app/users` | [student/program-switcher.md](./student/program-switcher.md) |
 | Student | News and notifications | any | `/news`, `/notifications` | — |

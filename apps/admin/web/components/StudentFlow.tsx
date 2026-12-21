@@ -6,6 +6,9 @@
 // Bitrix24 stays the source of truth: every button is a stage move or a field change through the API, and robots
 // still send the e-mails. What Bitrix24 has no field for (exam step, extra documents, admissions details, an unpaid
 // fee reminder) is kept by the dashboard (backend/internal/modules/crm/flow.go).
+import { admissionAdditions } from '../admissionAnswers';
+import type { AdvisorForm } from '@eduline/api';
+import { useAppLink } from './AppPanel';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -29,7 +32,7 @@ import {
   ITEM, ONLINE_DONE, MN_DOCS_SENT, beforeSubmit, isOpen27, needsDecision,
   type Step, type StepPrefs, type CustomMaterial,
 } from '../../shared/krflow';
-import { ADMISSIONS, admissionsProgress, type AdmissionsField } from '../../shared/admissions';
+import { ADMISSIONS, type AdmissionsField } from '../../shared/admissions';
 import { canConfirmFeeOn as mayConfirmFee, sensitiveGroupsFor } from '../../shared/perms';
 import { isEmpty, pipelineOf } from '../../shared/portal';
 import { isHiddenField } from '../../shared/fieldmeta';
@@ -651,7 +654,7 @@ interface FlowStep extends Step { label: string }
 
 function UniCard({ rec, me, siblings, standalone }: { rec: Rec; me: Me; siblings: Kid[]; standalone?: boolean }) {
   const ft = useFT();
-  const { t } = useT();
+  const { t, lang } = useT();
   const portal = usePortal().data;
   const toast = useToast();
   const open = useOpenRecord();
@@ -688,10 +691,6 @@ function UniCard({ rec, me, siblings, standalone }: { rec: Rec; me: Me; siblings
     setBusy(false);
   };
 
-  // Progress counters on the two buttons
-  const matCount = useMaterialCount(rec, school?.materials || [], ex);
-  const allowed = sensitiveGroupsFor(me.persona);
-  const adm = admissionsProgress(ex?.admissions, allowed);
   const schoolDef = fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD);
   const otherName = String(rec.values[OTHER_NAME] || '');
   const majorCode = 'UF_CRM_13_1789723148';
@@ -710,8 +709,11 @@ function UniCard({ rec, me, siblings, standalone }: { rec: Rec; me: Me; siblings
           </div>
         </div>
         <div className="uni-tools">
-          <button className="btn btn-sm" onClick={() => setModal('materials')}><ClipboardList size={15} /> {ft.materials} <span className={`fsection-count ${matCount.total && matCount.done === matCount.total ? 'complete' : ''}`}>{ft.filledN(matCount.done, matCount.total)}</span></button>
-          <button className="btn btn-sm" onClick={() => setModal('admissions')}><FileCheck2 size={15} /> {ft.admissions} <span className={`fsection-count ${adm.done === adm.total ? 'complete' : ''}`}>{ft.filledN(adm.done, adm.total)}</span></button>
+          <details>
+            <summary>{lang === 'en' ? 'Staff tools' : lang === 'ko' ? '직원 도구' : 'Ажилтны хэрэгсэл'}</summary>
+            <button className="btn btn-sm" onClick={() => setModal('materials')}><ClipboardList size={15} /> {ft.materials}</button>
+            <button className="btn btn-sm" onClick={() => setModal('admissions')}><FileCheck2 size={15} /> {ft.admissions}</button>
+          </details>
           {!standalone && <button className="icon-btn" onClick={() => open(rec)} title={t.open} aria-label={t.open}><ExternalLink size={16} /></button>}
         </div>
       </header>
@@ -980,6 +982,14 @@ function AdmissionsModal({ rec, me, siblings, ex, onClose }: { rec: Rec; me: Me;
     setBusy(false);
   };
   const close = () => { if (!dirty || window.confirm(ft.unsaved)) onClose(); };
+  const linked = useAppLink(KR_SPA.ET, rec.id, rec.canEdit).data?.student;
+  const requests = useQuery({
+    queryKey: ['advisor-forms', KR_SPA.ET, rec.id, linked?.id], gcTime: 0, retry: false,
+    enabled: rec.canEdit && !!linked,
+    queryFn: () => api.get<AdvisorForm[]>(`/api/record/${KR_SPA.ET}/${rec.id}/advisor-forms`),
+  });
+  const additions = admissionAdditions(sec, requests.data ?? [], val);
+  const additionCount = Object.keys(additions).length;
   const input = (f: AdmissionsField) => {
     const id = `adm-${rec.id}-${f.key}`;
     const common = { id, disabled: !rec.canEdit, value: val(f.key), onChange: (e: { target: { value: string } }) => setDraft({ ...draft, [f.key]: e.target.value }) };
@@ -1039,6 +1049,12 @@ function AdmissionsModal({ rec, me, siblings, ex, onClose }: { rec: Rec; me: Me;
                 {!isEmpty(rec.values.UF_CRM_13_1789723148) && <> · {String(rec.values.UF_CRM_13_1789723148)}</>}</p>
             )}
           </div>
+          {rec.canEdit && linked && additionCount > 0 && !requests.isError && (
+            <button className="btn btn-sm" disabled={busy || requests.isFetching}
+              onClick={() => setDraft({ ...draft, ...additions })}>
+              {({mn: 'Баталсан анкетаас нөхөх', en: 'Fill blanks from approved form', ko: '승인된 신청서로 빈칸 채우기'})[lang]} ({additionCount})
+            </button>
+          )}
           <div className="adm-grid">
             {sec.fields.map((f) => (
               <label key={f.key} className={`form-row ${f.half ? '' : 'adm-wide'}`} htmlFor={`adm-${rec.id}-${f.key}`}>

@@ -11,7 +11,8 @@ info:
     (ios, android, web) and `X-App-Update` (the over-the-air update's id, if any). A build below the platform's
     minimum gets `426` with `{"error": {"code": "update_required", "minVersion", "storeUrl"}}` on every /v1 route
     except GET /v1/app/version. Callers that send no version are never refused. Older builds keep calling this
-    API for months: /v1 changes must be additive (AGENTS.md, "Old app versions").
+    API for months: /v1 changes must be additive (AGENTS.md, "Old app versions"). /v1 routes ignore a request
+    field they don't know; /admin/v1 routes answer 400.
 servers:
   - url: http://localhost:8080
 security:
@@ -181,6 +182,7 @@ components:
               id: { type: string, format: uuid }
               name: { type: string }
         data: { type: object, properties: { route: { type: string } } }
+        ktPlanIds: { type: [array, 'null'], items: { type: string, format: uuid }, description: 'Set on a KT plan offer (sent from the KT workspace): every student with a KT number when empty, else those on these plans. Null on every other announcement.' }
         recipients: { type: integer, description: Students it was sent to }
         read: { type: integer, description: Recipients who have opened it }
         sentBy: { type: [string, 'null'], description: The sender's display name }
@@ -217,10 +219,32 @@ components:
         body: { type: string }
         attachments: { type: array, items: { $ref: '#/components/schemas/ChatAttachment' } }
         createdAt: { type: string, format: date-time }
+    Checklist:
+      type: object
+      required: [done, total, rows]
+      properties:
+        done: { type: integer }
+        total: { type: integer }
+        rows:
+          type: array
+          items:
+            type: object
+            required: [id, title, done]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              done: { type: boolean }
+    StudentChecklists:
+      type: object
+      required: [materials, forms]
+      properties:
+        materials: { $ref: '#/components/schemas/Checklist' }
+        forms: { $ref: '#/components/schemas/Checklist' }
     DocumentBox:
       type: object
-      required: [linked, groups, outstanding]
+      required: [linked, groups, outstanding, checklist]
       properties:
+        checklist: { $ref: '#/components/schemas/Checklist' }
         linked: { type: boolean, description: 'false until the student has a Bitrix24 deal' }
         outstanding: { type: integer }
         groups: { type: array, items: { $ref: '#/components/schemas/DocumentGroup' } }
@@ -241,15 +265,16 @@ components:
         id: { type: string, description: "'<entityTypeId>:<itemId>:<field code>', 'app:<docId>' or 'school:<code>'" }
         label: { type: string }
         section: { type: string }
-        received: { type: boolean, description: Staff ticked it in Bitrix24 }
+        received: { type: boolean, description: Staff confirmed receipt or verified all active uploads }
         files: { type: array, items: { $ref: '#/components/schemas/DocumentFile' } }
         detail: { type: string, description: "The line's explanation and parts, one per line; '' when none" }
         neededFor: { type: array, items: { type: string }, description: 'The chosen universities that ask for it (school lines); empty otherwise' }
         optional: { type: boolean, description: Only in some cases; not counted in outstanding }
     DocumentFile:
       type: object
-      required: [id, filename, sizeBytes, uploadedAt]
+      required: [id, filename, sizeBytes, uploadedAt, verified]
       properties:
+        verified: { type: boolean }
         id: { type: string, format: uuid }
         filename: { type: string }
         sizeBytes: { type: [integer, 'null'], format: int64 }
@@ -262,6 +287,61 @@ components:
         name: { type: string }
         mime: { type: string, enum: [application/pdf, image/jpeg, image/png, image/gif, image/webp] }
         size: { type: integer, maximum: 10485760 }
+    AdvisorReview:
+      type: object
+      required: [studentId, key, action, revision]
+      properties:
+        studentId: { type: string, format: uuid }
+        key: { type: string }
+        action: { type: string, enum: [request, resend, approve, correct] }
+        revision: { type: integer }
+        feedback: { type: string, maxLength: 500 }
+    AdvisorAnswers:
+      type: object
+      required: [revision, answers, submit]
+      properties:
+        revision: { type: integer }
+        submit: { type: boolean }
+        answers: { type: object, additionalProperties: { type: array, items: { type: string, maxLength: 1000 } } }
+    AdvisorFormSummary:
+      type: object
+      required: [key, title, status, filled, total]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [new, requested, draft, submitted, correction, approved] }
+        feedback: { type: string }
+        filled: { type: integer, minimum: 0 }
+        total: { type: integer, minimum: 0 }
+    AdvisorForm:
+      type: object
+      required: [key, title, status, revision, feedback, fields, answers, canReview]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [new, requested, draft, submitted, correction, approved] }
+        revision: { type: integer }
+        feedback: { type: string }
+        canReview: { type: boolean }
+        answers: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [code, label, type, format, options]
+            properties:
+              showIf:
+                type: object
+                required: [code, value]
+                properties:
+                  code: { type: string }
+                  value: { type: string, enum: ['yes', 'no'] }
+              required: { type: boolean }
+              code: { type: string }
+              label: { type: string }
+              type: { type: string }
+              format: { type: string }
+              options: { type: array, items: { type: string } }
     StudentChatMessage:
       type: object
       required: [id, conversationId, senderId, body, attachments, createdAt]
@@ -393,6 +473,50 @@ components:
       type: object
       required: [email, password]
       properties: { email: { type: string, format: email }, password: { type: string, minLength: 8, maxLength: 72 } }
+    StatusOnly:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, description: 'A fixed word for what happened (sent_if_exists, deletion_scheduled). Not for display.' }
+    BitrixLinkResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, description: 'matched, created, skipped or error. Show unknown values as not linked.' }
+        contactId: { type: integer, format: int64 }
+        dealId: { type: integer, format: int64 }
+    Consent:
+      type: object
+      required: [kind, version, granted, at]
+      properties:
+        kind: { type: string }
+        version: { type: string }
+        granted: { type: boolean }
+        at: { type: string, format: date-time }
+    SchoolSummary:
+      type: object
+      required: [id, slug, name, city, kind, degrees, languages, hasScholarship, hasDorm]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        city: { type: string }
+        kind: { type: string }
+        degrees: { type: array, items: { type: string } }
+        languages: { type: array, items: { type: string } }
+        hasScholarship: { type: boolean }
+        hasDorm: { type: boolean }
+    SchoolDetail:
+      allOf:
+        - $ref: '#/components/schemas/SchoolSummary'
+        - type: object
+          properties:
+            nameKo: { type: [string, 'null'] }
+            tuition: { type: object, additionalProperties: true }
+            requirements: { type: object, additionalProperties: true }
+            scholarships: { type: array, items: {} }
+            majors: { type: array, items: {} }
+            details: { type: object, additionalProperties: true }
     Tokens:
       type: object
       required: [accessToken, accessExpiresAt, refreshToken, refreshExpiresAt, accountId]
@@ -1863,6 +1987,466 @@ components:
         expense: { type: number }
         net: { type: number }
         byCategory: { type: object, additionalProperties: { type: number }, description: "direction:category → total" }
+    KtPayTo:
+      type: object
+      description: Where students send KT's money. Changes only through POST /admin/v1/kt/pay-to/changes.
+      required: [bank, accountName, accountNumber, note]
+      properties:
+        bank: { type: string }
+        accountName: { type: string }
+        accountNumber: { type: string }
+        note: { type: string, description: 'What to write as the payment note, e.g. "your phone number"' }
+    KtHelp:
+      type: object
+      description: The KT agent's contacts, shown to students
+      required: [agentName, phone, facebook, kakao, note]
+      properties:
+        agentName: { type: string }
+        phone: { type: string }
+        facebook: { type: string }
+        kakao: { type: string }
+        note: { type: string }
+    KtReminders:
+      type: object
+      required: [daysBefore, onDueDay, hour]
+      properties:
+        daysBefore: { type: integer, minimum: 0, maximum: 14, description: '0 = no reminder before the due day' }
+        onDueDay: { type: boolean }
+        hour: { type: integer, minimum: 0, maximum: 21, description: Seoul time }
+        renewalDays: { type: integer, minimum: 0, maximum: 120, default: 30, description: 'Days before a contract ends that the student is told to talk to the agent about renewing, and the deal shows in Ending soon. 0 = no message (Ending soon then uses 30).' }
+    KtBillRules:
+      type: object
+      required: [earlierUnpaid, markPaidUndoHours]
+      properties:
+        earlierUnpaid: { type: string, enum: [hide, show], description: 'show: an earlier month still due stays on the student''s KT screen. hide (default): KT''s sheet already carries what is owed.' }
+        markPaidUndoHours: { type: integer, minimum: 0, maximum: 72, description: '0 = until midnight Seoul time on the day it was marked' }
+    KtColumnMap:
+      type: object
+      description: Which column of the sheet holds what (0-based; -1 = none)
+      required: [sheet, headerRow, phone, amount, dueDate, name]
+      properties:
+        sheet: { type: string, description: '"" = the first visible sheet' }
+        headerRow: { type: integer, description: 'Rows 1..headerRow are headings (0 = none)' }
+        phone: { type: integer }
+        amount: { type: integer }
+        dueDate: { type: integer }
+        name: { type: integer }
+        fixedDueOn: { type: string, format: date, description: The due date of every row when the sheet has none }
+    KtRequestRules:
+      type: object
+      description: Who can ask for a KT number in the app
+      required: [open, requireContract, stageIds, fromKorea, consentText, cancelReasons, flightWarnDays]
+      properties:
+        open: { type: boolean, description: 'false: students read plans but can''t ask' }
+        requireContract: { type: boolean, description: Only students whose Eduline contract is signed }
+        stageIds: { type: array, items: { type: string }, maxItems: 50, description: 'When not empty, only students whose Bitrix24 deal is at one of these stages' }
+        fromKorea: { type: boolean, description: Students applying from Korea can ask too }
+        consentText: { type: string, maxLength: 2000, description: What the student agrees to before their details go to KT; saved with each request }
+        cancelReasons: { type: array, items: { type: string, maxLength: 100 }, minItems: 1, maxItems: 20, description: The list the agent picks from when cancelling }
+        flightWarnDays: { type: integer, minimum: 0, maximum: 30, description: 'A request with no visit this close to the flight is flagged; 0 = off' }
+    KtBitrixSync:
+      type: object
+      required: [write]
+      properties:
+        write: { type: boolean, description: 'Write requests and numbers to Bitrix24. Off until the Bitrix24 stage and field changes are made; reading is always on.' }
+    KtSettings:
+      type: object
+      required: [help, reminders, bills, sheet, requests, bitrix]
+      properties:
+        help: { $ref: '#/components/schemas/KtHelp' }
+        reminders: { $ref: '#/components/schemas/KtReminders' }
+        bills: { $ref: '#/components/schemas/KtBillRules' }
+        sheet: { $ref: '#/components/schemas/KtColumnMap' }
+        requests: { $ref: '#/components/schemas/KtRequestRules' }
+        bitrix: { $ref: '#/components/schemas/KtBitrixSync' }
+    KtAccess:
+      type: object
+      required: [accountId, name, admin, agent, accounting, readOnly]
+      properties:
+        accountId: { type: string, format: uuid }
+        name: { type: string }
+        admin: { type: boolean }
+        agent: { type: boolean, description: 'The KT agent: team kt with dashboard role staff or manager' }
+        accounting: { type: boolean, description: Reads bills only }
+        readOnly: { type: boolean, description: App role viewer }
+    KtRules:
+      type: object
+      description: What the dashboard may show and do in KT. Mirrors ktAccess in apps/admin/shared/perms.ts.
+      required: [workspace, deals, work, bills, commissionRead, commissionEnter, settings, payToChange]
+      properties:
+        workspace: { type: boolean, description: The KT workspace at all }
+        deals: { type: boolean, description: 'The queue, deal drawer, numbers, plans and offers sent' }
+        work: { type: boolean, description: 'Move deals, edit plans, upload and publish sheets, edit bills, send offers' }
+        bills: { type: boolean, description: Every student's bills and paid marks }
+        commissionRead: { type: boolean, description: Commission across deals (admins and accounting) }
+        commissionEnter: { type: boolean, description: Enter commission on a deal (admins and the KT agent) }
+        settings: { type: boolean, description: Change the KT settings (admins) }
+        payToChange: { type: boolean, description: Ask for and approve a pay-to change (admins) }
+    KtMe:
+      type: object
+      required: [access, can, canWork, canSeeDeals, canEditSettings]
+      properties:
+        access: { $ref: '#/components/schemas/KtAccess' }
+        can: { $ref: '#/components/schemas/KtRules' }
+        canWork: { type: boolean, description: 'Numbers, sheets, bills, settings (admin or agent, not viewer)' }
+        canSeeDeals: { type: boolean, description: The number list and sheets (admin or agent) }
+        canEditSettings: { type: boolean, description: Admins (not viewers) }
+        pendingPayToChange: { type: [string, 'null'], format: uuid, description: A pay-to change waiting to go live (show a banner) }
+        newRequests: { type: integer, description: Requests not yet booked (the queue badge) }
+    KtBill:
+      type: object
+      required: [id, studentId, studentName, dealId, billMonth, amountKrw, dueOn, phone, state, overdue, nothingToPay, markedPaidAt, hasReceipt, manual, importId, importRowNo, editReason, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        dealId: { type: [string, 'null'], format: uuid }
+        billMonth: { type: string, example: '2026-12' }
+        amountKrw: { type: integer, format: int64, description: 'Whole won; 0 or below = nothing to pay' }
+        dueOn: { type: [string, 'null'], format: date }
+        phone: { type: [string, 'null'], example: '+821012345678' }
+        state: { type: string, enum: [due, marked_paid, withdrawn] }
+        overdue: { type: boolean }
+        nothingToPay: { type: boolean }
+        markedPaidAt: { type: [string, 'null'], format: date-time }
+        hasReceipt: { type: boolean }
+        manual: { type: boolean, description: 'Added by hand, not from a sheet' }
+        importId: { type: [string, 'null'], format: uuid }
+        importRowNo: { type: [integer, 'null'] }
+        editReason: { type: string }
+        updatedAt: { type: string, format: date-time }
+    KtStudentHome:
+      type: object
+      description: The student's KT screen. The pay-to account comes only with a bill.
+      required: [deal, plans, request, bill, earlier, earlierUnpaid, payTo, payToChangedOn, help, canUndoPaid, offers, offersMuted]
+      properties:
+        deal: { oneOf: [{ $ref: '#/components/schemas/KtStudentDeal' }, { type: 'null' }], description: 'The open request or number, else the latest one' }
+        plans: { type: array, items: { $ref: '#/components/schemas/KtPlan' }, description: Plans on sale today }
+        request: { $ref: '#/components/schemas/KtRequestInfo' }
+        bill: { oneOf: [{ $ref: '#/components/schemas/KtBill' }, { type: 'null' }], description: This month's bill (the newest) }
+        earlier: { type: array, items: { $ref: '#/components/schemas/KtBill' }, description: 'Earlier months, newest first (up to 12)' }
+        earlierUnpaid: { type: array, items: { $ref: '#/components/schemas/KtBill' }, description: 'Earlier months still due (empty unless settings say show)' }
+        payTo: { oneOf: [{ $ref: '#/components/schemas/KtPayTo' }, { type: 'null' }] }
+        payToChangedOn: { type: [string, 'null'], format: date, description: Set for 30 days after the account changed }
+        help: { $ref: '#/components/schemas/KtHelp' }
+        canUndoPaid: { type: boolean }
+        offers: { type: array, items: { $ref: '#/components/schemas/KtStudentOffer' }, description: 'Plan offers this student got that still show, newest first (up to 5)' }
+        offersMuted: { type: boolean, description: The student turned plan offers off }
+    KtStudentOffer:
+      type: object
+      required: [id, title, body, planId, showUntil, sentAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+        planId: { type: [string, 'null'], format: uuid, description: The plan the offer opens }
+        showUntil: { type: string, format: date }
+        sentAt: { type: string, format: date-time }
+    KtOffer:
+      type: object
+      required: [id, title, body, planIds, plans, planId, planName, showUntil, recipients, read, sentBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+        planIds: { type: array, items: { type: string, format: uuid }, description: 'Empty: every student with a KT number' }
+        plans: { type: array, items: { type: string }, description: The audience plans' names }
+        planId: { type: [string, 'null'], format: uuid }
+        planName: { type: [string, 'null'] }
+        showUntil: { type: [string, 'null'], format: date }
+        recipients: { type: integer }
+        read: { type: integer, description: Recipients who opened it }
+        sentBy: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    KtLine:
+      type: object
+      description: "The KT line on a student's page: read-only, with no bank details, amounts or commission"
+      required: [status, plan, koreanNumber, requestedAt, visitAt, simHandedOn, contractEndsOn, bill]
+      properties:
+        status: { type: string, enum: [requested, visit_booked, signed, sim_handed, cancelled, ended] }
+        plan: { type: [string, 'null'] }
+        koreanNumber: { type: [string, 'null'] }
+        requestedAt: { type: string, format: date-time }
+        visitAt: { type: [string, 'null'], format: date-time }
+        simHandedOn: { type: [string, 'null'], format: date }
+        contractEndsOn: { type: [string, 'null'], format: date }
+        bill:
+          type: [object, 'null']
+          required: [month, state, dueOn]
+          properties:
+            month: { type: string, example: '2026-12' }
+            state: { type: string, enum: [due, marked_paid] }
+            dueOn: { type: [string, 'null'], format: date }
+    KtPlanSnapshot:
+      type: object
+      description: A plan as it was when the student asked (the price they saw)
+      required: [id, nameMn, nameOriginal, kind, monthlyKrw, connectionFee, connectionFeeCurrency, contractMonths, includesMn]
+      properties:
+        id: { type: string, format: uuid }
+        nameMn: { type: string }
+        nameOriginal: { type: string }
+        kind: { type: string, enum: [sim, esim, rental, purchase] }
+        monthlyKrw: { type: [integer, 'null'] }
+        connectionFee: { type: [number, 'null'] }
+        connectionFeeCurrency: { type: string, enum: [KRW, MNT] }
+        contractMonths: { type: [integer, 'null'] }
+        includesMn: { type: string }
+    KtPlan:
+      type: object
+      description: 'A KT plan. Never deleted: switched off, or given an availableUntil day. updatedBy and deals are staff only.'
+      required: [id, nameMn, nameOriginal, kind, monthlyKrw, connectionFee, connectionFeeCurrency, includesMn, contractMonths, docsMn, stepsMn, active, availableUntil, sort, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        nameMn: { type: string, maxLength: 120 }
+        nameOriginal: { type: string, maxLength: 120, description: KT's own name for it }
+        kind: { type: string, enum: [sim, esim, rental, purchase] }
+        monthlyKrw: { type: [integer, 'null'], minimum: 0 }
+        connectionFee: { type: [number, 'null'], minimum: 0 }
+        connectionFeeCurrency: { type: string, enum: [KRW, MNT] }
+        includesMn: { type: string, maxLength: 2000, description: 'Data, calls, texts' }
+        contractMonths: { type: [integer, 'null'], minimum: 1, maximum: 60 }
+        docsMn: { type: string, maxLength: 2000, description: What to bring to the office }
+        stepsMn: { type: string, maxLength: 4000, description: How getting it works }
+        active: { type: boolean }
+        availableUntil: { type: [string, 'null'], format: date, description: 'Last day on sale (Seoul)' }
+        sort: { type: integer, minimum: -10000, maximum: 10000 }
+        updatedBy: { type: string }
+        updatedAt: { type: string, format: date-time }
+        deals: { type: integer, description: Requests and numbers that use it }
+    KtPlanInput:
+      type: object
+      description: In a PATCH, a field left out stays as it is and null clears it
+      additionalProperties: false
+      properties:
+        nameMn: { type: string }
+        nameOriginal: { type: string }
+        kind: { type: string, enum: [sim, esim, rental, purchase] }
+        monthlyKrw: { type: [integer, 'null'] }
+        connectionFee: { type: [number, 'null'] }
+        connectionFeeCurrency: { type: string, enum: [KRW, MNT] }
+        includesMn: { type: string }
+        contractMonths: { type: [integer, 'null'] }
+        docsMn: { type: string }
+        stepsMn: { type: string }
+        active: { type: boolean }
+        availableUntil: { type: [string, 'null'], format: date }
+        sort: { type: integer }
+    KtRequestInfo:
+      type: object
+      required: [canRequest, consentText]
+      properties:
+        canRequest: { type: boolean }
+        reason:
+          type: string
+          enum: [open_request, closed, no_contract, stage, from_korea, ask_agent]
+          description: 'Why not: one in progress; requests are off; Eduline contract not signed; not at the stage requests open; applying from Korea; cancelled twice already (the agent helps from here)'
+        consentText: { type: string, description: The words the consent tick agrees to }
+    KtStudentDeal:
+      type: object
+      description: The student's own request or number, without staff notes, commission or Bitrix24 details
+      required: [id, status, plan, planName, simType, koreanNumber, requestedAt, requestNote, visitAt, visitPlace, signedOn, simHandedOn, esimSentOn, contractEndsOn, cancelReason, cancelledBy, canCancel, flightSoon]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [requested, visit_booked, signed, sim_handed, cancelled, ended] }
+        plan: { oneOf: [{ $ref: '#/components/schemas/KtPlanSnapshot' }, { type: 'null' }] }
+        planName: { type: [string, 'null'] }
+        simType: { type: [string, 'null'], enum: [sim, esim, null] }
+        koreanNumber: { type: [string, 'null'] }
+        requestedAt: { type: string, format: date-time }
+        requestNote: { type: string }
+        visitAt: { type: [string, 'null'], format: date-time }
+        visitPlace: { type: string }
+        signedOn: { type: [string, 'null'], format: date }
+        simHandedOn: { type: [string, 'null'], format: date }
+        esimSentOn: { type: [string, 'null'], format: date }
+        contractEndsOn: { type: [string, 'null'], format: date }
+        cancelReason: { type: string }
+        cancelledBy: { type: [string, 'null'], enum: [student, staff, system, null] }
+        canCancel: { type: boolean, description: Only while nothing is booked }
+        flightSoon: { type: boolean, description: 'The flight is near and no visit is booked: "contact the KT agent"' }
+    KtQueueRow:
+      allOf:
+        - { $ref: '#/components/schemas/KtDeal' }
+        - type: object
+          required: [flightSoon, planNow, consultant]
+          properties:
+            flightSoon: { type: boolean, description: 'Flight within the warning days and no visit booked: show in red' }
+            planNow: { oneOf: [{ $ref: '#/components/schemas/KtPlanSnapshot' }, { type: 'null' }], description: "Today's price, when it differs from the one the student saw" }
+            consultant: { type: string, description: Who answers the student's chat }
+    KtPastNumber:
+      type: object
+      required: [number]
+      properties:
+        number: { type: string }
+        fromOn: { type: [string, 'null'], format: date }
+        toOn: { type: [string, 'null'], format: date }
+    KtDeal:
+      type: object
+      description: 'A student''s KT number (one open at a time). commissionAmount and commissionCurrency are sent to admins only.'
+      required: [id, studentId, studentName, status, planId, planSnapshot, simType, visitAt, visitPlace, koreanNumber, connectionFee, connectionFeeCurrency, feeWaived, signedOn, simHandedOn, esimSentOn, contractMonths, contractEndsOn, hasCommission, bitrixEntityType, bitrixItemId, source, note, requestNote, consentAt, cancelReason, cancelledBy, flightAt, bitrixSync, bitrixError, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        status: { type: string, enum: [requested, visit_booked, signed, sim_handed, cancelled, ended] }
+        planId: { type: [string, 'null'], format: uuid }
+        planSnapshot: { oneOf: [{ $ref: '#/components/schemas/KtPlanSnapshot' }, { type: 'null' }], description: The plan as the student chose it }
+        simType: { type: [string, 'null'], enum: [sim, esim, null] }
+        visitAt: { type: [string, 'null'], format: date-time }
+        visitPlace: { type: string }
+        koreanNumber: { type: [string, 'null'], example: '+821012345678' }
+        connectionFee: { type: [number, 'null'] }
+        connectionFeeCurrency: { type: [string, 'null'], enum: [KRW, MNT, null] }
+        feeWaived: { type: boolean }
+        signedOn: { type: [string, 'null'], format: date }
+        simHandedOn: { type: [string, 'null'], format: date }
+        esimSentOn: { type: [string, 'null'], format: date }
+        contractMonths: { type: [integer, 'null'] }
+        contractEndsOn: { type: [string, 'null'], format: date }
+        commissionAmount: { type: [number, 'null'] }
+        commissionCurrency: { type: [string, 'null'], enum: [KRW, MNT, USD, null] }
+        hasCommission: { type: boolean }
+        bitrixEntityType: { type: [integer, 'null'], enum: [1042, 1046, null] }
+        bitrixItemId: { type: [integer, 'null'], format: int64 }
+        source: { type: string, enum: [app, consultant, backfill] }
+        note: { type: string, description: Staff's note }
+        requestNote: { type: string, description: The student's note to the agent }
+        consentAt: { type: [string, 'null'], format: date-time, description: When the student agreed to their details going to KT }
+        cancelReason: { type: string }
+        cancelledBy: { type: [string, 'null'], enum: [student, staff, system, null] }
+        flightAt: { type: [string, 'null'], format: date-time, description: From the student's D4 travel item in Bitrix24 }
+        bitrixSync: { type: string, enum: [none, pending, done, failed], description: Writing the request or number to Bitrix24 }
+        bitrixError: { type: string }
+        version: { type: integer, description: Send it back with PATCH and the queue steps }
+        pastNumbers: { type: array, items: { $ref: '#/components/schemas/KtPastNumber' } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    KtDealRef:
+      type: object
+      required: [id, studentId, firstName, lastName, status, number]
+      properties:
+        id: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        status: { type: string }
+        number: { type: string }
+    KtImport:
+      type: object
+      required: [id, billMonth, fileName, fileSha256, fileSize, fileDeleted, columnMap, status, rowsTotal, rowsMatched, uploadedBy, uploadedAt, publishedBy, publishedAt, withdrawnAt, withdrawReason, replacesId]
+      properties:
+        id: { type: string, format: uuid }
+        billMonth: { type: string, example: '2026-12' }
+        fileName: { type: string }
+        fileSha256: { type: string }
+        fileSize: { type: integer, format: int64 }
+        fileDeleted: { type: boolean, description: The file is deleted 13 months after its month; the rows stay }
+        sheets: { type: array, items: { type: string } }
+        columnMap: { $ref: '#/components/schemas/KtColumnMap' }
+        status: { type: string, enum: [draft, published, withdrawn, replaced] }
+        rowsTotal: { type: integer }
+        rowsMatched: { type: integer }
+        uploadedBy: { type: [string, 'null'] }
+        uploadedAt: { type: string, format: date-time }
+        publishedBy: { type: [string, 'null'] }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        withdrawnAt: { type: [string, 'null'], format: date-time }
+        withdrawReason: { type: string }
+        replacesId: { type: [string, 'null'], format: uuid }
+    KtRow:
+      type: object
+      required: [rowNo, raw, phoneRaw, amountKrw, dueOn, nameRaw, match, deal, warnings, linked, ignored]
+      properties:
+        rowNo: { type: integer, description: '1-based, as in the spreadsheet' }
+        raw: { type: array, items: { type: string } }
+        phoneRaw: { type: string }
+        phone: { type: string }
+        amountKrw: { type: [integer, 'null'], format: int64 }
+        dueOn: { type: [string, 'null'], format: date }
+        nameRaw: { type: string }
+        match: { type: string, enum: [header, matched, unmatched, duplicate, ignored, skipped] }
+        deal: { oneOf: [{ $ref: '#/components/schemas/KtDealRef' }, { type: 'null' }] }
+        warnings:
+          type: array
+          description: 'Blocking until decided: amount_unreadable, due_unreadable, deal_cancelled, same_student_twice (and every unmatched or duplicate row)'
+          items: { type: string, enum: [phone_unreadable, not_found, duplicate_number, same_student_twice, old_number, deal_ended, deal_cancelled, name_mismatch, amount_unreadable, nothing_to_pay, due_unreadable, due_outside_month, due_passed] }
+        linked: { type: boolean, description: The KT agent chose the student }
+        ignored: { type: boolean }
+    KtBillChange:
+      type: object
+      required: [studentId, name, kind, oldAmountKrw, newAmountKrw, oldDueOn, newDueOn, losesPaidMark]
+      properties:
+        studentId: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [added, removed, amount, due] }
+        oldAmountKrw: { type: [integer, 'null'], format: int64 }
+        newAmountKrw: { type: [integer, 'null'], format: int64 }
+        oldDueOn: { type: [string, 'null'], format: date }
+        newDueOn: { type: [string, 'null'], format: date }
+        losesPaidMark: { type: boolean, description: The student marked the old bill paid and the amount changed }
+    KtReview:
+      type: object
+      required: [import, rows, counts, needsDecision, missing, published, changes, sameFileAs, columns]
+      properties:
+        import: { $ref: '#/components/schemas/KtImport' }
+        rows: { type: array, items: { $ref: '#/components/schemas/KtRow' } }
+        counts: { type: object, additionalProperties: { type: integer } }
+        needsDecision: { type: array, items: { type: integer }, description: Row numbers to link or ignore before publishing }
+        missing: { type: array, items: { $ref: '#/components/schemas/KtDealRef' }, description: Students with a KT number who are not on the sheet }
+        published: { oneOf: [{ $ref: '#/components/schemas/KtImport' }, { type: 'null' }], description: The sheet already published for this month }
+        changes: { type: array, items: { $ref: '#/components/schemas/KtBillChange' }, description: What publishing changes against it }
+        sameFileAs: { oneOf: [{ $ref: '#/components/schemas/KtImport' }, { type: 'null' }], description: The same file was published before }
+        columns:
+          type: array
+          items:
+            type: object
+            required: [index, letter, heading, samples]
+            properties:
+              index: { type: integer }
+              letter: { type: string }
+              heading: { type: string }
+              samples: { type: array, items: { type: string } }
+    KtPayToChange:
+      type: object
+      required: [id, old, new, reason, status, needsApproval, requestedBy, requestedById, requestedAt, approvedBy, approvedAt, effectiveAt, liveAt, cancelledBy, cancelledAt]
+      properties:
+        id: { type: string, format: uuid }
+        old: { oneOf: [{ $ref: '#/components/schemas/KtPayTo' }, { type: 'null' }] }
+        new: { $ref: '#/components/schemas/KtPayTo' }
+        reason: { type: string }
+        status: { type: string, enum: [pending, live, cancelled] }
+        needsApproval: { type: boolean, description: Two or more admins when it was asked for }
+        requestedBy: { type: string }
+        requestedById: { type: string, format: uuid }
+        requestedAt: { type: string, format: date-time }
+        approvedBy: { type: [string, 'null'] }
+        approvedAt: { type: [string, 'null'], format: date-time }
+        effectiveAt: { type: string, format: date-time, description: 24 hours after it was asked for }
+        liveAt: { type: [string, 'null'], format: date-time }
+        cancelledBy: { type: [string, 'null'] }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+    KtBackfillResult:
+      type: object
+      required: [created, linked, existing, noStudent, noNumber, notPaid, problems]
+      properties:
+        created: { type: integer }
+        linked: { type: integer }
+        existing: { type: integer }
+        noStudent: { type: integer }
+        noNumber: { type: integer }
+        notPaid: { type: integer }
+        problems:
+          type: array
+          items:
+            type: object
+            required: [entityType, itemId, title, number, problem]
+            properties:
+              entityType: { type: integer }
+              itemId: { type: integer, format: int64 }
+              title: { type: string }
+              number: { type: string }
+              problem: { type: string, enum: [bad_number, number_taken, student_has_other_number, other_carrier] }
+              studentId: { type: string, format: uuid }
 paths:
   /v1/auth/signup:
     post:
@@ -1890,7 +2474,7 @@ paths:
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { refreshToken: { type: string } } } } } }
-      responses: { '200': { description: Tokens }, '401': { description: "expired, revoked or reused" } }
+      responses: { '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '401': { description: "expired, revoked or reused" } }
   /v1/auth/logout:
     post: { summary: End this sign-in, security: [], tags: [auth], responses: { '204': { description: done } } }
   /v1/auth/staff/methods:
@@ -1950,14 +2534,14 @@ paths:
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string } } } } } }
-      responses: { '202': { description: sent if the account exists } }
+      responses: { '202': { description: sent if the account exists, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } } }
   /v1/auth/password/reset:
     post:
       summary: Set a new password with the code; signs out every device and returns tokens
       security: []
       tags: [auth]
       requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string }, code: { type: string }, password: { type: string } } } } } }
-      responses: { '200': { description: Tokens }, '400': { description: invalid_code / weak_password } }
+      responses: { '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '400': { description: invalid_code / weak_password } }
   /v1/auth/password:
     post: { summary: Change password (signed in); signs out other devices, tags: [auth], responses: { '204': { description: changed }, '401': { description: wrong current password } } }
   /healthz:
@@ -1991,7 +2575,7 @@ paths:
     delete:
       summary: Request account deletion (30-day grace period)
       tags: [accounts]
-      responses: { '202': { description: Deletion scheduled } }
+      responses: { '202': { description: Deletion scheduled, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } } }
   /v1/me/profile:
     put:
       summary: Create or update the student profile; queues the Bitrix link
@@ -2045,9 +2629,9 @@ paths:
     post:
       summary: Link to Bitrix24 now (match contact by phone/email, else create; reuse or create the deal)
       tags: [accounts]
-      responses: { '200': { description: '{status, contactId, dealId}' } }
+      responses: { '200': { description: Link result, content: { application/json: { schema: { $ref: '#/components/schemas/BitrixLinkResult' } } } } }
   /v1/me/consents:
-    get: { summary: Latest consent per kind, tags: [accounts], responses: { '200': { description: ok } } }
+    get: { summary: Latest consent per kind, tags: [accounts], responses: { '200': { description: ok, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Consent' } } } } } } }
     post: { summary: Record a consent decision (append-only), tags: [accounts], responses: { '201': { description: created } } }
   /v1/me/diagnostics:
     post:
@@ -2087,13 +2671,13 @@ paths:
         - { name: degree, in: query, schema: { type: string } }
         - { name: language, in: query, schema: { type: string } }
         - { name: scholarship, in: query, schema: { type: boolean } }
-      responses: { '200': { description: '{items}' } }
+      responses: { '200': { description: Schools, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/SchoolSummary' } } } } } } } }
   /v1/schools/{slug}:
     get:
       summary: One published school
       tags: [schools]
       parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
-      responses: { '200': { description: School detail }, '404': { description: Not found } }
+      responses: { '200': { description: School detail, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolDetail' } } } }, '404': { description: Not found } }
   /v1/universities:
     get:
       summary: The student app's university pages (summaries), from the database
@@ -2172,6 +2756,86 @@ paths:
           content: { application/json: { schema: { type: object, required: [linked, tracks], properties: { linked: { type: boolean }, tracks: { type: array, items: { $ref: '#/components/schemas/ApplicationTrack' } } } } } }
         '403': { description: not a student }
         '502': { description: Bitrix24 unavailable }
+
+  /v1/checklists:
+    get:
+      summary: Current required materials and form submissions
+      tags: [crm]
+      responses:
+        '200': { description: Progress, content: { application/json: { schema: { $ref: '#/components/schemas/StudentChecklists' } } } }
+        '403': { description: No access }
+  /admin/v1/crm/record/{et}/{id}/checklists:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Current required materials and form submissions
+      tags: [crm]
+      responses:
+        '200': { description: Progress, content: { application/json: { schema: { $ref: '#/components/schemas/StudentChecklists' } } } }
+        '403': { description: No access }
+  /admin/v1/crm/record/{et}/{id}/documents/{docID}/verify:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: docID, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Verify one active upload belonging to the linked student
+      tags: [admin, crm]
+      responses:
+        '204': { description: Verified }
+        '403': { description: No edit permission }
+  /v1/advisor-forms:
+    get:
+      summary: List the signed-in student's available questionnaires with progress and correction feedback
+      tags: [crm]
+      responses:
+        '200': { description: Available forms, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdvisorFormSummary' } } } } }
+        '403': { description: Student account required }
+  /v1/advisor-forms/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Open one available form for the signed-in student
+      tags: [crm]
+      responses:
+        '200': { description: Form, content: { application/json: { schema: { $ref: '#/components/schemas/AdvisorForm' } } } }
+        '404': { description: Form unavailable }
+    put:
+      summary: Save a private draft or submit a form for review
+      tags: [crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdvisorAnswers' }
+      responses:
+        '200': { description: Updated form, content: { application/json: { schema: { $ref: '#/components/schemas/AdvisorForm' } } } }
+        '404': { description: Not requested }
+        '409': { description: Stale revision or locked form }
+        '422': { description: Invalid answer }
+  /admin/v1/crm/record/{et}/{id}/advisor-forms:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: List form requests and permitted submitted answers for a linked student
+      tags: [admin, crm]
+      responses:
+        '200': { description: Forms, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AdvisorForm' } } } } }
+        '403': { description: No edit permission }
+    post:
+      summary: Send a form request or review a submission and deliver its chat card
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdvisorReview' }
+      responses:
+        '200': { description: Sent, content: { application/json: { schema: { type: object, required: [sent], properties: { sent: { type: boolean } } } } } }
+        '403': { description: Insufficient access }
+        '409': { description: Stale revision or student link }
   /v1/school-choices:
     get:
       summary: The universities the student chose, in their order of preference, with the consultant's decision on each
@@ -2727,7 +3391,7 @@ paths:
       tags: [documents]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
-        '200': { description: '{id, status}' }
+        '200': { description: The document line, content: { application/json: { schema: { type: object, required: [id, status], properties: { id: { type: string, format: uuid }, status: { type: string, enum: [uploaded] } } } } } }
         '404': { description: Not found }
         '409': { description: The file hasn't reached storage }
   /v1/documents/{id}/file:
@@ -2794,7 +3458,10 @@ paths:
     post:
       summary: Presigned upload URL under the caller's own folder
       tags: [files]
-      responses: { '200': { description: '{key, url}' } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { scope: { type: string, enum: [students, chat] }, filename: { type: string } } } } } }
+      responses:
+        '200': { description: Where to PUT the file, content: { application/json: { schema: { type: object, required: [key, url], properties: { key: { type: string }, url: { type: string } } } } } }
+        '503': { description: 'storage_unavailable' }
   /v1/training/schedule-types:
     get:
       summary: Active dynamic class schedule types (e.g., 3-day, 5-day, evening, coming-soon online)
@@ -3159,6 +3826,10 @@ paths:
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
+        - name: cumulative
+          in: query
+          description: Include application and school requirements across stages plus successful CRM items for staff progress. Does not change upload eligibility.
+          schema: { type: boolean, default: false }
       responses:
         '200':
           description: Documents
@@ -3396,7 +4067,7 @@ paths:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
       responses:
-        '200': { description: Link, content: { application/json: { schema: { type: object, required: [student, conversation, configured, canWrite], properties: { student: { type: [object, 'null'], additionalProperties: true }, conversation: { type: [object, 'null'], properties: { id: { type: string }, studentId: { type: string }, studentName: { type: string }, bitrixContactId: { type: [integer, 'null'] }, consultantId: { type: [string, 'null'] }, lastMessageAt: { type: [string, 'null'], format: date-time }, lastMessage: { type: [string, 'null'] }, unread: { type: integer } } }, configured: { type: boolean }, canWrite: { type: boolean } } } } } }
+        '200': { description: Link, content: { application/json: { schema: { type: object, required: [student, conversation, configured, canWrite, kt], properties: { kt: { oneOf: [{ $ref: '#/components/schemas/KtLine' }, { type: 'null' }], description: "The student's KT line, null with no KT number or bill" }, student: { type: [object, 'null'], additionalProperties: true }, conversation: { type: [object, 'null'], properties: { id: { type: string }, studentId: { type: string }, studentName: { type: string }, bitrixContactId: { type: [integer, 'null'] }, consultantId: { type: [string, 'null'] }, lastMessageAt: { type: [string, 'null'], format: date-time }, lastMessage: { type: [string, 'null'] }, unread: { type: integer } } }, configured: { type: boolean }, canWrite: { type: boolean } } } } } }
         '403': { description: forbidden }
   /admin/v1/crm/app/record/{et}/{id}/messages:
     get:
@@ -3880,9 +4551,9 @@ paths:
         '400': { description: not_test }
   /admin/v1/crm/prices:
     get:
-      summary: "The D2 registration fee table of one pipeline, with the schools and programs for a new row (dashboard admin)"
+      summary: "The contract fee table of one pipeline, with the schools and programs for a new row (dashboard admin)"
       tags: [admin, crm]
-      parameters: [{ name: categoryId, in: query, description: "7 (Mongolia) or 9 (Korea, the default)", schema: { type: integer, enum: [7, 9] } }]
+      parameters: [{ name: categoryId, in: query, description: "3 (academy), 5 (language course), 7 (Mongolia) or 9 (Korea; the default)", schema: { type: integer, enum: [3, 5, 7, 9] } }]
       responses:
         '200': { description: Prices, content: { application/json: { schema: { $ref: '#/components/schemas/PriceTable' } } } }
     post:
@@ -5246,3 +5917,469 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, dealId], properties: { email: { type: string }, dealId: { type: string } } } } } }
       responses:
         '200': { description: Linked, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+  /v1/kt:
+    get:
+      summary: The student's KT screen. Their number, this month's bill, earlier bills, where to pay and the agent's contacts.
+      tags: [kt]
+      responses:
+        '200': { description: KT home, content: { application/json: { schema: { $ref: '#/components/schemas/KtStudentHome' } } } }
+        '403': { description: not a student }
+  /v1/kt/bills/{id}/paid:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: '"I paid". Stops that bill''s reminders; KT''s next sheet is what counts.'
+      tags: [kt]
+      responses:
+        '200': { description: KT home, content: { application/json: { schema: { $ref: '#/components/schemas/KtStudentHome' } } } }
+        '404': { description: not their bill }
+        '409': { description: nothing_to_pay }
+    delete:
+      summary: Take back "I paid" (the same day in Seoul, unless settings allow longer)
+      tags: [kt]
+      responses:
+        '200': { description: KT home, content: { application/json: { schema: { $ref: '#/components/schemas/KtStudentHome' } } } }
+        '404': { description: not their bill }
+        '409': { description: undo_closed }
+  /v1/kt/bills/{id}/receipt:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: A photo or PDF of the transfer (JPG, PNG, HEIC, WebP or PDF, up to 20 MB). Marks the bill paid; a second file replaces the first.
+      tags: [kt]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { description: KT home, content: { application/json: { schema: { $ref: '#/components/schemas/KtStudentHome' } } } }
+        '404': { description: not their bill }
+        '409': { description: nothing_to_pay }
+        '413': { description: file_too_large }
+        '415': { description: unsupported_file }
+  /v1/kt/plans/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: One plan on sale, or the one the student already asked for
+      tags: [kt]
+      responses:
+        '200': { description: Plan, content: { application/json: { schema: { $ref: '#/components/schemas/KtPlan' } } } }
+        '404': { description: not on sale }
+  /v1/kt/requests:
+    post:
+      summary: Ask for a KT number. consent is the student's own agreement to the consent text, saved with the request along with the plan's price at that moment.
+      tags: [kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [planId, consent], properties: { planId: { type: string, format: uuid }, simType: { type: string, enum: [sim, esim], description: 'Rentals and purchases: the student''s pick. SIM and eSIM plans set it.' }, note: { type: string, maxLength: 500 }, consent: { type: boolean } } } } } }
+      responses:
+        '200': { description: KT home, content: { application/json: { schema: { $ref: '#/components/schemas/KtStudentHome' } } } }
+        '400': { description: 'consent_needed, plan_unavailable, bad simType' }
+        '409': { description: 'cannot_request (reason: see KtRequestInfo)' }
+  /v1/kt/requests/current:
+    delete:
+      summary: Cancel the request while it is only requested. After a visit is booked the agent cancels.
+      tags: [kt]
+      responses:
+        '200': { description: KT home, content: { application/json: { schema: { $ref: '#/components/schemas/KtStudentHome' } } } }
+        '409': { description: 'no_request, ask_agent' }
+  /v1/kt/preferences:
+    put:
+      summary: Turn plan offers off or on. Bill and request messages can't be turned off.
+      tags: [kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [offersMuted], properties: { offersMuted: { type: boolean } } } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { type: object, required: [offersMuted], properties: { offersMuted: { type: boolean } } } } } }
+  /admin/v1/kt/me:
+    get:
+      summary: What the caller may do in KT (admin, the KT agent, accounting)
+      tags: [admin, kt]
+      responses:
+        '200': { description: Me, content: { application/json: { schema: { $ref: '#/components/schemas/KtMe' } } } }
+        '403': { description: 'not admin, the KT agent or accounting' }
+  /admin/v1/kt/settings:
+    get:
+      summary: Help contacts, reminder times, bill rules and the sheet's last column map
+      tags: [admin, kt]
+      responses:
+        '200': { description: Settings, content: { application/json: { schema: { $ref: '#/components/schemas/KtSettings' } } } }
+    put:
+      summary: Change help, reminders, bills, requests or Bitrix24 writing (admins). Parts left out stay. Logged.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { help: { $ref: '#/components/schemas/KtHelp' }, reminders: { $ref: '#/components/schemas/KtReminders' }, bills: { $ref: '#/components/schemas/KtBillRules' }, requests: { $ref: '#/components/schemas/KtRequestRules' }, bitrix: { $ref: '#/components/schemas/KtBitrixSync' } } } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/KtSettings' } } } }
+        '403': { description: not an admin }
+  /admin/v1/kt/pay-to:
+    get:
+      summary: The pay-to account, a change waiting, and earlier changes (admin and the KT agent)
+      tags: [admin, kt]
+      responses:
+        '200':
+          description: Pay-to
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [current, changedAt, pending, history, admins, canRequest, canCancel, canApprove]
+                properties:
+                  current: { oneOf: [{ $ref: '#/components/schemas/KtPayTo' }, { type: 'null' }] }
+                  changedAt: { type: [string, 'null'], format: date-time }
+                  pending: { oneOf: [{ $ref: '#/components/schemas/KtPayToChange' }, { type: 'null' }] }
+                  history: { type: array, items: { $ref: '#/components/schemas/KtPayToChange' } }
+                  admins: { type: integer, description: 'Active admins; two or more means a change needs a second admin' }
+                  canRequest: { type: boolean }
+                  canCancel: { type: boolean }
+                  canApprove: { type: boolean, description: 'An admin other than the one who asked, while the change waits for approval' }
+  /admin/v1/kt/pay-to/changes:
+    post:
+      summary: Ask to change the pay-to account (admins). Goes live 24 hours later, and only after another admin approves when there are two or more. Admins and the KT agent are e-mailed.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [bank, accountName, accountNumber, reason], properties: { bank: { type: string }, accountName: { type: string }, accountNumber: { type: string }, note: { type: string }, reason: { type: string } } } } } }
+      responses:
+        '201': { description: Waiting, content: { application/json: { schema: { $ref: '#/components/schemas/KtPayToChange' } } } }
+        '403': { description: not an admin }
+        '409': { description: change_pending }
+  /admin/v1/kt/pay-to/changes/{id}/approve:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Approve a waiting change (an admin other than the one who asked). It still waits for its 24 hours.
+      tags: [admin, kt]
+      responses:
+        '200': { description: Approved, content: { application/json: { schema: { $ref: '#/components/schemas/KtPayToChange' } } } }
+        '403': { description: 'own_change, or not an admin' }
+        '409': { description: not_pending }
+  /admin/v1/kt/pay-to/changes/{id}/cancel:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Cancel a waiting change (any admin or the KT agent)
+      tags: [admin, kt]
+      responses:
+        '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/KtPayToChange' } } } }
+        '409': { description: not_pending }
+  /admin/v1/kt/plans:
+    get:
+      summary: Every plan, on and off, with how many deals use it (admin and the KT agent)
+      tags: [admin, kt]
+      responses:
+        '200': { description: Plans, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/KtPlan' } } } } } } }
+    post:
+      summary: Add a plan. Logged.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { allOf: [{ $ref: '#/components/schemas/KtPlanInput' }, { type: object, required: [nameMn, kind] }] } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/KtPlan' } } } }
+  /admin/v1/kt/plans/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Change a plan. Requests already made keep the plan as it was. Logged.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/KtPlanInput' } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/KtPlan' } } } }
+  /admin/v1/kt/offers:
+    get:
+      summary: Plan offers sent, newest first (the last 200), with how many students opened each (admin and the KT agent)
+      tags: [admin, kt]
+      responses:
+        '200': { description: Offers, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/KtOffer' } } } } } } }
+    post:
+      summary: "Send a plan offer: an inbox message and a push to every student with a KT number (signed or SIM handed over), or those on planIds, who hasn't turned offers off. All or nothing. Logged."
+      tags: [admin, kt]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, body, showUntil]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+                body: { type: string, minLength: 1, maxLength: 1000 }
+                planIds: { type: array, items: { type: string, format: uuid }, description: 'Empty: every student with a KT number' }
+                planId: { type: [string, 'null'], format: uuid, description: 'The plan the offer opens (must be on sale)' }
+                showUntil: { type: string, format: date, description: 'The last day it shows on the KT screen: today to a year from now' }
+      responses:
+        '201': { description: Sent, content: { application/json: { schema: { type: object, required: [id, recipients, muted, createdAt], properties: { id: { type: string, format: uuid }, recipients: { type: integer }, muted: { type: integer, description: Students left out because they turned offers off }, createdAt: { type: string, format: date-time } } } } } }
+        '400': { description: 'bad title, body, showUntil or plan' }
+        '409': { description: 'no_recipients, plan_unavailable' }
+  /admin/v1/kt/offers/preview:
+    post:
+      summary: How many students an offer to these plans would reach (the count shown before Send)
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { planIds: { type: array, items: { type: string, format: uuid } } } } } } }
+      responses:
+        '200': { description: Count, content: { application/json: { schema: { type: object, required: [recipients, muted], properties: { recipients: { type: integer }, muted: { type: integer } } } } } }
+  /admin/v1/kt/commission:
+    get:
+      summary: "Commission on deals signed from..to (this month by default; at most 400 days), with totals per currency (admins and accounting). Cancelled deals only if commission was entered on them."
+      tags: [admin, kt]
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: Report
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, items, totals, missing]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [dealId, student, koreanNumber, plan, status, signedOn, amount, currency]
+                      properties:
+                        dealId: { type: string, format: uuid }
+                        student: { type: string }
+                        koreanNumber: { type: [string, 'null'] }
+                        plan: { type: [string, 'null'] }
+                        status: { type: string }
+                        signedOn: { type: string, format: date }
+                        amount: { type: [number, 'null'], description: Null until entered }
+                        currency: { type: [string, 'null'], enum: [KRW, MNT, USD, null] }
+                  totals:
+                    type: array
+                    items: { type: object, required: [currency, amount, deals], properties: { currency: { type: string }, amount: { type: number }, deals: { type: integer } } }
+                  missing: { type: integer, description: Deals in the period with no commission entered }
+        '403': { description: not admin or accounting }
+  /admin/v1/kt/queue:
+    get:
+      summary: The request queue, one tab at a time, soonest flight first (admin and the KT agent)
+      tags: [admin, kt]
+      parameters:
+        - { name: tab, in: query, schema: { type: string, enum: [requested, visit_booked, signed, sim_handed, cancelled, ending_soon], default: requested }, description: 'cancelled: the last 90 days. ending_soon: contracts ending within the renewal days (30 by default).' }
+        - { name: q, in: query, description: Name or number, schema: { type: string } }
+      responses:
+        '200':
+          description: Queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [counts, items]
+                properties:
+                  counts: { type: object, additionalProperties: { type: integer }, description: Per tab }
+                  items: { type: array, items: { $ref: '#/components/schemas/KtQueueRow' } }
+  /admin/v1/kt/deals/{id}/visit:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Book or move the office visit (Ulaanbaatar time). The student is told each time and reminded the day before.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version, visitAt, place], properties: { version: { type: integer }, visitAt: { type: string, format: date-time }, place: { type: string, maxLength: 300 } } } } } }
+      responses:
+        '200': { description: The deal now, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
+        '409': { description: 'stale (someone changed it first), wrong_step' }
+  /admin/v1/kt/deals/{id}/sign:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: 'Signed with KT and paid: the number and fee (or feeWaived). handOver records the SIM handover in the same form. The contract runs from the handover, or the signing day until then.'
+      tags: [admin, kt]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, koreanNumber]
+              properties:
+                version: { type: integer }
+                koreanNumber: { type: string }
+                connectionFee: { type: [number, 'null'] }
+                connectionFeeCurrency: { type: string, enum: [KRW, MNT], default: KRW }
+                feeWaived: { type: boolean }
+                signedOn: { type: [string, 'null'], format: date, description: Default today (Seoul) }
+                contractMonths: { type: [integer, 'null'], description: "Default: the plan's, as the student saw it" }
+                simType: { type: string, enum: [sim, esim] }
+                handOver: { type: boolean }
+                handedOn: { type: [string, 'null'], format: date }
+      responses:
+        '200': { description: The deal now, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
+        '409': { description: 'stale, wrong_step, number_taken (student: whose it is)' }
+  /admin/v1/kt/deals/{id}/handover:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: The SIM was handed over, or the eSIM sent (only its day is kept). The student is told.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version], properties: { version: { type: integer }, simType: { type: string, enum: [sim, esim] }, handedOn: { type: [string, 'null'], format: date } } } } } }
+      responses:
+        '200': { description: The deal now, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
+        '409': { description: 'stale (someone changed it first), wrong_step' }
+  /admin/v1/kt/deals/{id}/cancel:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Cancel a request (not a handed-over number). The reason is one from KT settings; the student is told.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version, reason], properties: { version: { type: integer }, reason: { type: string }, note: { type: string, maxLength: 500 } } } } } }
+      responses:
+        '200': { description: The deal now, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
+        '409': { description: 'stale (someone changed it first), wrong_step' }
+  /admin/v1/kt/deals/{id}/bitrix:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Write this deal to Bitrix24 again (after a failure)
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version], properties: { version: { type: integer } } } } } }
+      responses:
+        '200': { description: The deal now, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
+        '409': { description: 'stale, wrong_step, bitrix_write_off' }
+  /admin/v1/kt/deals/{id}/bitrix-item:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Link the deal to its KT item in Bitrix24 by hand
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version, entityType, itemId], properties: { version: { type: integer }, entityType: { type: integer, enum: [1042, 1046] }, itemId: { type: integer, format: int64 } } } } } }
+      responses:
+        '200': { description: The deal now, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
+        '409': { description: 'stale, bitrix_item_taken' }
+  /admin/v1/kt/deals:
+    get:
+      summary: Students' KT numbers (admin and the KT agent)
+      tags: [admin, kt]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [open, requested, visit_booked, signed, sim_handed, cancelled, ended] } }
+        - { name: q, in: query, description: Name or number (any format), schema: { type: string } }
+      responses:
+        '200': { description: Numbers, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/KtDeal' } } } } } } }
+    post:
+      summary: Add a student's KT number by hand
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [studentId], properties: { studentId: { type: string, format: uuid }, koreanNumber: { type: string }, status: { type: string, enum: [requested, visit_booked, signed, sim_handed] }, simType: { type: [string, 'null'], enum: [sim, esim, null] }, signedOn: { type: [string, 'null'], format: date }, simHandedOn: { type: [string, 'null'], format: date }, note: { type: string } } } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
+        '409': { description: 'student_has_open_deal, number_taken' }
+  /admin/v1/kt/deals/backfill:
+    post:
+      summary: Copy the numbers already in Bitrix24 (D4 pipeline 47, D2 Mongolia pipeline 37). Safe to run again; items already copied are skipped.
+      tags: [admin, kt]
+      responses:
+        '200': { description: Result, content: { application/json: { schema: { $ref: '#/components/schemas/KtBackfillResult' } } } }
+        '502': { description: Bitrix24 didn't answer }
+  /admin/v1/kt/deals/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: One KT number, with the numbers it had before
+      tags: [admin, kt]
+      responses:
+        '200': { description: Number, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
+    patch:
+      summary: Change status, number, dates, fee or note (commission is admin only). Send the version you read; a changed number keeps the old one in pastNumbers. Logged.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [version], properties: { version: { type: integer } }, additionalProperties: true } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/KtDeal' } } } }
+        '409': { description: 'stale (someone changed it first), number_taken, student_has_open_deal' }
+  /admin/v1/kt/imports:
+    get:
+      summary: KT sheets uploaded (newest first)
+      tags: [admin, kt]
+      parameters: [{ name: month, in: query, description: YYYY-MM, schema: { type: string } }]
+      responses:
+        '200': { description: Sheets, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/KtImport' } } } } } } }
+    post:
+      summary: Upload KT's monthly sheet (xlsx or csv, up to 20 MB) for a month. Nothing reaches students until it is published.
+      tags: [admin, kt]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, month]
+              properties:
+                file: { type: string, format: binary }
+                month: { type: string, example: '2026-12' }
+      responses:
+        '201': { description: Draft with its rows matched, content: { application/json: { schema: { $ref: '#/components/schemas/KtReview' } } } }
+        '422': { description: unreadable_sheet }
+  /admin/v1/kt/imports/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: A sheet's review. Every row with its match, what needs a decision, students missing from it, and what publishing changes.
+      tags: [admin, kt]
+      responses:
+        '200': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/KtReview' } } } }
+  /admin/v1/kt/imports/{id}/file:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: A link to download the original file (10 minutes)
+      tags: [admin, kt]
+      responses:
+        '200': { description: Link, content: { application/json: { schema: { type: object, required: [url, fileName], properties: { url: { type: string }, fileName: { type: string } } } } } }
+        '410': { description: file_deleted (13 months after its month) }
+  /admin/v1/kt/imports/{id}/columns:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Choose the sheet and which column holds the phone, amount, due date and name (draft only). The rows are matched again.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/KtColumnMap' } } } }
+      responses:
+        '200': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/KtReview' } } } }
+        '409': { description: not_draft }
+  /admin/v1/kt/imports/{id}/rows/{row}/decision:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: row, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: 'Decide a row: link it to a student''s number, ignore it (with a note), or clear the decision (draft only)'
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [link, ignore, clear] }, dealId: { type: string, format: uuid }, note: { type: string } } } } } }
+      responses:
+        '200': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/KtReview' } } } }
+        '409': { description: 'not_draft, deal_cancelled' }
+  /admin/v1/kt/imports/{id}/publish:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Publish the month. Bills are made and students told; a sheet already published for the month is replaced (students no longer on it lose their bill).
+      tags: [admin, kt]
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { confirmSameFile: { type: boolean } } } } } }
+      responses:
+        '200': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/KtReview' } } } }
+        '409': { description: 'rows_need_decision, same_file (send confirmSameFile), no_rows, not_draft' }
+  /admin/v1/kt/imports/{id}/withdraw:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Withdraw a sheet (draft or published). Its bills are hidden and reminders stop; messages already sent stay sent.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses:
+        '200': { description: Review, content: { application/json: { schema: { $ref: '#/components/schemas/KtReview' } } } }
+        '409': { description: not_withdrawable }
+  /admin/v1/kt/bills:
+    get:
+      summary: A month's bills, paid and unpaid (admin, the KT agent, accounting)
+      tags: [admin, kt]
+      parameters:
+        - { name: month, in: query, required: true, description: YYYY-MM, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string, enum: [due, marked_paid, withdrawn, overdue] } }
+        - { name: q, in: query, description: Name or phone, schema: { type: string } }
+      responses:
+        '200': { description: Bills, content: { application/json: { schema: { type: object, required: [items, totals], properties: { items: { type: array, items: { $ref: '#/components/schemas/KtBill' } }, totals: { type: object, description: 'Won due, marked_paid and overdue, and count', additionalProperties: { type: integer, format: int64 } } } } } } }
+    post:
+      summary: Add a bill by hand for a student the sheet missed (with a reason). The student is told.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [studentId, month, amountKrw, dueOn, reason], properties: { studentId: { type: string, format: uuid }, month: { type: string }, amountKrw: { type: integer, format: int64 }, dueOn: { type: string, format: date }, reason: { type: string } } } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/KtBill' } } } }
+        '409': { description: bill_exists }
+  /admin/v1/kt/bills/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Fix a bill's amount, due date or state (with a reason). A new amount clears "I paid" and tells the student. Logged.
+      tags: [admin, kt]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { amountKrw: { type: integer, format: int64 }, dueOn: { type: string, format: date }, state: { type: string, enum: [due, marked_paid, withdrawn] }, reason: { type: string } } } } } }
+      responses:
+        '200': { description: Fixed, content: { application/json: { schema: { $ref: '#/components/schemas/KtBill' } } } }
+  /admin/v1/kt/bills/{id}/receipt:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: A link to the student's receipt (10 minutes)
+      tags: [admin, kt]
+      responses:
+        '200': { description: Link, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string } } } } } }
+        '404': { description: no receipt }

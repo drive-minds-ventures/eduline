@@ -11,13 +11,13 @@
 import type {
   AdminPost, AdminTrainingClass, AdminTrainingClassDetail, Announcement, AnnouncementInput, AttendanceDayItem,
   BulkProgressResult, ClassSessionItem, CourseStepsResult, PlacementAssessment, SessionAttendance,
-  StaffChatConversation, StaffChatMessage, TrainingClass, TrainingCourse, TrainingCourseDetail,
+  KtLine, StaffChatConversation, StaffChatMessage, TrainingClass, TrainingCourse, TrainingCourseDetail,
   TrainingEnrollmentItem, TrainingScheduleType, TrainingStudentOption, TrainingTeacher,
 } from '@eduline/api';
 
 export type {
   AdminTrainingClass, AdminTrainingClassDetail,
-  BulkProgressResult, ClassSessionItem, CourseStepsResult, PlacementAssessment, SessionAttendance,
+  BulkProgressResult, ClassSessionItem, CourseStepsResult, KtLine, PlacementAssessment, SessionAttendance,
   StaffMe, TrainingClass, TrainingCourse,
   TrainingScheduleType, TrainingStudentOption, TrainingTeacher,
 } from '@eduline/api';
@@ -113,9 +113,12 @@ export interface Page<T> { items: T[]; nextCursor?: string | null }
 
 /** What the dashboard knows about one Bitrix24 student in the app. */
 export interface AppLink {
-  student: Pick<AppStudent, 'id' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt' | 'appPlatform' | 'appVersion'> | null;
+  student: Pick<AppStudent, 'id' | 'group' | 'bitrixStatus' | 'createdAt' | 'lastSeenAt' | 'appPlatform' | 'appVersion'> | null;
   conversation: AppConversation | null;
+  /** The student's KT line (read-only), null when they have no KT number or bill. Older servers leave it out. */
+  kt?: KtLine | null;
 }
+
 
 export interface AppStatus {
   configured: boolean;

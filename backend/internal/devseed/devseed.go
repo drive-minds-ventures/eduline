@@ -79,6 +79,9 @@ func Demo(ctx context.Context, d *deps.Deps) error {
 			return err
 		}
 	}
+	if err := seedKT(ctx, d); err != nil {
+		return err
+	}
 	return seedContent(ctx, d, string(hash))
 }
 

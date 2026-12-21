@@ -101,7 +101,7 @@ func (m *Module) putExtraRoute(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	persona := personaFrom(ctx)
-	it, ref, err := m.loadItem(ctx, et, id)
+	it, ref, err := m.ownItem(ctx, et, id)
 	if err != nil {
 		return err
 	}
@@ -215,7 +215,7 @@ func (m *Module) copyAdmissions(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	persona := personaFrom(ctx)
-	it, ref, err := m.loadItem(ctx, spa(), id)
+	it, ref, err := m.ownItem(ctx, spa(), id)
 	if err != nil {
 		return err
 	}
@@ -246,7 +246,7 @@ func (m *Module) copyAdmissions(w http.ResponseWriter, r *http.Request) error {
 			continue
 		}
 		seen[target] = true
-		t, tref, err := m.loadItem(ctx, spa(), target)
+		t, tref, err := m.ownItem(ctx, spa(), target)
 		if err != nil {
 			return err
 		}
