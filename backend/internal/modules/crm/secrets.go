@@ -73,7 +73,7 @@ func (m *Module) secretsBox() (*sealbox.Box, error) {
 }
 
 // withNever adds the contact's Never fields to c when it came from our copy: from the sealed values, or from Bitrix24
-// itself when we keep none (no CRM_TOKEN_KEY). Bitrix24's own answer already has them.
+// itself when we keep none for them. Bitrix24's own answer already has them.
 func (m *Module) withNever(ctx context.Context, id int64, c map[string]any) {
 	missing := false
 	for _, code := range neverContactFields {
@@ -84,15 +84,13 @@ func (m *Module) withNever(ctx context.Context, id int64, c map[string]any) {
 	if !missing {
 		return
 	}
-	box, err := m.secretsBox()
-	var got map[string]any
-	if box != nil && err == nil {
-		// The copy keeps them: none here means the contact has none.
-		if got, err = m.secrets(ctx, 3, id); err != nil {
-			logWarn(ctx, "crm: register and passport numbers not read", err)
-			return
-		}
-	} else {
+	// The sealed copy first. None there may mean the contact has none, or that the backfill hasn't reached them (or
+	// the key changed): Bitrix24 is asked then, so a contract never prints blank numbers it could have had.
+	got, err := m.secrets(ctx, 3, id)
+	if err != nil {
+		logWarn(ctx, "crm: sealed register and passport numbers not read, asking Bitrix24", err)
+	}
+	if len(got) == 0 {
 		var live map[string]any
 		if err := m.d.Bitrix.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &live); err != nil {
 			logWarn(ctx, "crm: register and passport numbers not read from Bitrix24", err)

@@ -337,7 +337,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 	}
 	// The smart invoice: ours, made in Bitrix24 before the move, which carries the robot's own "invoice made" flag.
-	makesInv := invoiceMove && m.makesInvoice(ctx, et, it, merged(it, fields), stageID)
+	makesInv := invoiceMove && m.makesInvoice(ctx, et, it, merged(it, fields), stageID, madeContract, sendsEmails)
 	if makesInv {
 		flag, value := invoiceFlag(et, stageID)
 		fields[flag] = value

@@ -216,7 +216,8 @@ first, so emptying the switch gives it its job back.
   module's fees). Each robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
 - Smart invoices (`CRM_INVOICES`: empty, `test`, `all`; `crm/invoices.go`). A dashboard move to a stage where a robot
   makes the accounting invoice (smart process 31, category 11, stage `DT31_11:N`) makes it here first: robot 555
-  (`C3:UC_OQQN2T`), 263 (`C5:PREPAYMENT_INVOICE`, once the "fee added" flag is Y), 351 (`C7:EXECUTING`) set
+  (`C3:UC_OQQN2T`, only when the contract and e-mail are ours too: 555's flag also skips its rows, document and
+  e-mail), 263 (`C5:PREPAYMENT_INVOICE`, once the "fee added" flag is Y), 351 (`C7:EXECUTING`) set
   `UF_CRM_AUTO_INVOICE_RAN` = the stage, 479 (1042 `DT1042_21:PREPARATION`) `UF_CRM_9_MEDIATION_INV_RAN` = Y. Those
   robots already skip when their flag is set, so Bitrix24 needs no change. The invoice is a `newItem` change in
   `app.crm_unsent`; once Bitrix24 makes it, the deal's product rows are copied onto it (`copyRowsFrom`,

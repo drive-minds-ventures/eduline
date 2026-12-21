@@ -110,12 +110,14 @@ func (s *Sync) readSecrets(ctx context.Context, ids []int64) error {
 			}
 		}
 	}
+	slices.Sort(gotIDs)
 	return pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = $1 and id = any($2)`, contact, gotIDs); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `insert into app.crm_secrets (entity_type_id, id, field, sealed)
-			select $1, r.id, r.field, r.sealed from unnest($2::bigint[], $3::text[], $4::bytea[]) as r (id, field, sealed)`,
+			select $1, r.id, r.field, r.sealed from unnest($2::bigint[], $3::text[], $4::bytea[]) as r (id, field, sealed)
+			on conflict (entity_type_id, id, field) do update set sealed = excluded.sealed, updated_at = now()`,
 			contact, sealedIDs, codes, sealed)
 		return err
 	})

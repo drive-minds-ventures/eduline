@@ -2,6 +2,7 @@ package crmsync
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -252,6 +253,7 @@ func (s *Sync) readComments(ctx context.Context, et int, rows []row) error {
 }
 
 func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) error {
+	slices.SortFunc(rows, func(a, b row) int { return cmp.Compare(a.id, b.id) }) // the same lock order in every save
 	ids, at := make([]int64, len(rows)), make([]time.Time, len(rows))
 	fields, comments := make([]string, len(rows)), make([]string, len(rows))
 	for i, r := range rows {
@@ -259,15 +261,19 @@ func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) er
 	}
 	// Together with what waits to be sent, so a page never shows the value from before someone's save.
 	err := pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, comments, updated_at)
+		var saved []int64 // the rows this read changed: an older read loses to a newer one, its secrets too
+		if err := tx.QueryRow(ctx, `with up as (insert into app.crm_records (entity_type_id, id, fields, comments, updated_at)
 		select $1, r.id, r.fields::jsonb, r.comments::jsonb, r.at
 		from unnest($2::bigint[], $3::text[], $4::text[], $5::timestamptz[]) as r (id, fields, comments, at)
 		on conflict (entity_type_id, id) do update set fields = excluded.fields, comments = excluded.comments,
 		  updated_at = excluded.updated_at, deleted_at = null, synced_at = now()
-		where excluded.updated_at >= app.crm_records.updated_at`, et, ids, fields, comments, at); err != nil {
+		where excluded.updated_at >= app.crm_records.updated_at
+		returning id) select coalesce(array_agg(id), '{}') from up`, et, ids, fields, comments, at).Scan(&saved); err != nil {
 			return err
 		}
-		if err := s.saveSecrets(ctx, tx, et, rows, missing); err != nil {
+		slices.Sort(saved)
+		kept := slices.DeleteFunc(slices.Clone(rows), func(r row) bool { _, found := slices.BinarySearch(saved, r.id); return !found })
+		if err := s.saveSecrets(ctx, tx, et, kept, missing); err != nil {
 			return err
 		}
 		return overlay(ctx, tx, et, ids)
@@ -425,7 +431,8 @@ func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, m
 		return nil
 	}
 	_, err := tx.Exec(ctx, `insert into app.crm_secrets (entity_type_id, id, field, sealed)
-		select $1, r.id, r.field, r.sealed from unnest($2::bigint[], $3::text[], $4::bytea[]) as r (id, field, sealed)`,
+		select $1, r.id, r.field, r.sealed from unnest($2::bigint[], $3::text[], $4::bytea[]) as r (id, field, sealed)
+		on conflict (entity_type_id, id, field) do update set sealed = excluded.sealed, updated_at = now()`,
 		et, sealedIDs, codes, sealed)
 	return err
 }

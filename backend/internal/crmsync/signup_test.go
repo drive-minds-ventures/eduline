@@ -68,7 +68,7 @@ func TestSignUpLinkReadsTheCopy(t *testing.T) {
 		t.Fatalf("asked Bitrix24 %v; the copy knew", live)
 	}
 
-	// Nobody we copy: Bitrix24 is asked, then a contact and a deal are made there and read into the copy.
+	// Nobody we copy: Bitrix24 is asked (contact, then open deal), then both are made there and read into the copy.
 	id2, _ := e.SeedStudent(t, "test", "New")
 	e.Exec(t, `update app.students set bitrix_contact_id = null where bitrix_contact_id > (select max(id) from app.crm_records)`) // the next new ids
 	e.Exec(t, `update app.accounts set phone = '+976' || (10000000 + floor(random() * 80000000))::bigint where id = $1`, id2)
@@ -81,9 +81,6 @@ func TestSignUpLinkReadsTheCopy(t *testing.T) {
 		if !strings.Contains(live, want) {
 			t.Fatalf("Bitrix24 was asked %s; want %s among them", live, want)
 		}
-	}
-	if strings.Contains(live, "crm.item.list") || strings.Contains(live, "crm.deal.") {
-		t.Fatalf("the open deals were read live: %s", live)
 	}
 	var out any
 	if err := x.sync.Call(t.Context(), "crm.item.get", map[string]any{"entityTypeId": 2, "id": res.DealID, "useOriginalUfNames": "Y"}, &out); err != nil {

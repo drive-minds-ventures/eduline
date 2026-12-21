@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Smart invoices (entity type 31), step 5 of the sync plan. Bitrix24's robots make one when a record reaches these
@@ -91,9 +92,13 @@ func yes(v any) bool {
 	return false
 }
 
-// makesInvoice: this move is one where we make the smart invoice, not the robot.
-func (m *Module) makesInvoice(ctx context.Context, et int, it, after item, stageID string) bool {
+// makesInvoice: this move is one where we make the smart invoice, not the robot. At C3 robot 555's one flag also skips
+// its product rows, contract document and e-mail, so the invoice is ours there only when those are ours too.
+func (m *Module) makesInvoice(ctx context.Context, et int, it, after item, stageID string, madeContract, sendsEmails bool) bool {
 	if str(it["stageId"]) == stageID || !needsInvoice(et, after, stageID) {
+		return false
+	}
+	if et == 2 && stageID == "C3:UC_OQQN2T" && !(madeContract && sendsEmails) {
 		return false
 	}
 	switch m.d.Config.CRMInvoices {
@@ -182,6 +187,22 @@ func CopyProductRows(ctx context.Context, bx Caller, token string, spec map[stri
 // makeInvoice makes the invoice now, straight in Bitrix24 (a move that isn't saved here first).
 func (m *Module) makeInvoice(ctx context.Context, token string, et int, id int64, rec item) error {
 	spec := invoiceSpec(et, id, rec)
+	// A try a moment ago may have made it and then failed (the move refused, an answer lost): use that one.
+	var found struct {
+		Items []item `json:"items"`
+	}
+	fields, _ := spec["fields"].(map[string]any)
+	if err := m.d.Bitrix.Call(ctx, "crm.item.list", map[string]any{"entityTypeId": 31, "useOriginalUfNames": "Y",
+		"select": []string{"id", "createdTime", "parentId2"}, "filter": map[string]any{
+			"categoryId": invoiceCategory, "contactId": fields["contactId"], ">createdTime": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)},
+	}, &found); err != nil {
+		return err
+	}
+	for _, it := range found.Items {
+		if num(it["parentId2"]) == num(fields["parentId2"]) {
+			return nil // made already; the flag goes with the move
+		}
+	}
 	var out struct {
 		Item item `json:"item"`
 	}

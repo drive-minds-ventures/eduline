@@ -268,7 +268,8 @@ func (s *Sync) makeItem(ctx context.Context, token string, u *unsent, v any, ret
 			return err
 		}
 		for _, it := range found.Items {
-			if parent, ok := fields["parentId2"]; ok && toInt(parent) != toInt(it.ParentID2) {
+			// Ours has the deal as parent, or none (a 1042 item's invoice): a deal's invoice made meanwhile is another.
+			if parent := toInt(fields["parentId2"]); parent != toInt(it.ParentID2) {
 				continue
 			}
 			if at, err := time.Parse(time.RFC3339, it.CreatedAt); err == nil && at.After(u.createdAt.Add(-time.Minute)) {

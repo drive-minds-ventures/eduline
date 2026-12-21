@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -117,13 +118,14 @@ func confirmState(c *confirmation, deal item, now time.Time) string {
 	return "open"
 }
 
-// confirmDeal: the deal as our copy has it (with every change saved here), else Bitrix24.
-func (m *Module) confirmDeal(ctx context.Context, id int64) item {
+// confirmDeal: the deal as our copy has it (with every change saved here), else Bitrix24. A deal that is gone is nil;
+// Bitrix24 not answering is an error, so the student is asked to try later rather than told the link is wrong.
+func (m *Module) confirmDeal(ctx context.Context, id int64) (item, error) {
 	it, _, err := m.ownItem(ctx, 2, id)
-	if err != nil {
-		return nil
+	if errors.Is(err, httpx.ErrNotFound) {
+		return nil, nil
 	}
-	return it
+	return it, err
 }
 
 // GET /v1/contract/confirm/{token}: the student's page. Opening it never answers: mail scanners open links.
@@ -136,7 +138,10 @@ func (m *Module) confirmPage(w http.ResponseWriter, r *http.Request) error {
 	}
 	var deal item
 	if c != nil {
-		deal = m.confirmDeal(ctx, c.DealID)
+		if deal, err = m.confirmDeal(ctx, c.DealID); err != nil {
+			logWarn(ctx, "crm: contract confirmation: deal not read", err)
+			return confirmMessage(w, "unavailable", http.StatusServiceUnavailable, "")
+		}
 	}
 	st := confirmState(c, deal, time.Now())
 	if st != "open" {
@@ -149,7 +154,7 @@ func (m *Module) confirmPage(w http.ResponseWriter, r *http.Request) error {
 	return renderConfirm(w, http.StatusOK, "confirm", confirmView{
 		Token: token, Number: contractPrefix + jsString(deal["id"]),
 		Fee: money(amount, str(deal["currencyId"])), Paid: amount > 0,
-		ContractURL: safeLink(jsString(deal[fContractLinkKR]), m.d.Config.PublicURL),
+		ContractURL: safeLink(jsString(deal[fContractLinkKR]), m.d.Config.PublicURL, m.d.Bitrix.PortalURL()),
 		Expires:     c.ExpiresAt.In(confirmZone).Format("2006-01-02 15:04") + " (Asia/Seoul)",
 	})
 }
@@ -169,7 +174,10 @@ func (m *Module) confirmAnswer(w http.ResponseWriter, r *http.Request) error {
 	}
 	var deal item
 	if c != nil {
-		deal = m.confirmDeal(ctx, c.DealID)
+		if deal, err = m.confirmDeal(ctx, c.DealID); err != nil {
+			logWarn(ctx, "crm: contract confirmation: deal not read", err)
+			return confirmMessage(w, "unavailable", http.StatusServiceUnavailable, "")
+		}
 	}
 	now := time.Now()
 	st := confirmState(c, deal, now)
@@ -215,8 +223,14 @@ func (m *Module) confirmAnswer(w http.ResponseWriter, r *http.Request) error {
 		return confirmMessage(w, "already_declined", http.StatusOK, "")
 	}
 	if err := m.tellBitrix(ctx, deal, fields, note, "contract."+answer); err != nil {
-		// Our answer stands: staff see the failed change on the card and send it again.
+		// Neither queued nor sent (our copy doesn't hold the deal and Bitrix24 didn't take it): the answer is taken
+		// back, so the link stays open and the student tries again, rather than one Bitrix24 never hears of.
 		logWarn(ctx, "crm: contract answer not sent to Bitrix24", err)
+		if _, uerr := m.d.DB.Exec(context.WithoutCancel(ctx), `update app.contract_confirmations
+			set answer = null, reason = null, answered_at = null, ip = null, user_agent = null where token = $1`, token); uerr != nil {
+			return uerr
+		}
+		return confirmMessage(w, "unavailable", http.StatusServiceUnavailable, confirmPath+token)
 	}
 	switch {
 	case answer == "declined":
@@ -278,14 +292,14 @@ func cleanReason(s string) string {
 	return s
 }
 
-// safeLink: the contract link is shown only when it is ours or Bitrix24's.
-func safeLink(link, publicURL string) string {
-	if strings.HasPrefix(link, publicURL+"/") {
-		return link
+// safeLink: the contract link is shown only when it is ours or on our Bitrix24 portal.
+func safeLink(link, publicURL, portalURL string) string {
+	u, err := url.Parse(link)
+	if err != nil || u.User != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
 	}
-	if strings.HasPrefix(link, "https://") {
-		host := strings.SplitN(strings.TrimPrefix(link, "https://"), "/", 2)[0]
-		if strings.Contains(host, ".bitrix24.") {
+	for _, own := range []string{publicURL, portalURL} {
+		if o, err := url.Parse(own); err == nil && o.Host != "" && strings.EqualFold(o.Host, u.Host) && o.Scheme == u.Scheme {
 			return link
 		}
 	}
@@ -329,6 +343,7 @@ var confirmMessages = map[string][3]string{
 	"inactive":          {"", "Холбоос хүчингүй", "Энэ гэрээ одоо баталгаажуулах шатанд байхгүй байна. Зөвлөхтэйгөө холбогдоорой."},
 	"expired":           {"", "Холбоосын хугацаа дууссан", "Зөвлөхтэйгөө холбогдож шинэ холбоос аваарай."},
 	"invalid":           {"", "Холбоос буруу байна", "Имэйл дэх холбоосыг бүтнээр нь нээгээрэй. Асуудал гарвал зөвлөхтэйгөө холбогдоорой."},
+	"unavailable":       {"", "Түр саатал гарлаа", "Одоогоор хариуг хүлээн авах боломжгүй байна. Хэдэн минутын дараа дахин оролдоно уу."},
 	"need_agree":        {"", "Нөхцөлийг зөвшөөрнө үү", "Баталгаажуулахын өмнө \"Танилцаж, зөвшөөрч байна\" хэсгийг сонгоно уу."},
 }
 

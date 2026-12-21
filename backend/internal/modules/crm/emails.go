@@ -348,30 +348,22 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 }
 
 // emailAttachments reads the files the robot attaches from the record's file fields: a file uploaded on the dashboard
-// from here, any other from Bitrix24 (a fresh read for its link: they expire). An empty field sends the e-mail
+// from here, any other from Bitrix24 the first time (a fresh read for its link: they expire), then from here. An empty field sends the e-mail
 // without it, as the robot does, and says so on the timeline. A failed read or download is returned, so the job
 // tries again.
 func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail) ([]mail.Attachment, error) {
 	if len(e.Attach) == 0 {
 		return nil, nil
 	}
-	rec, _, err := m.pageItem(ctx, j.ET, j.DealID) // our copy; Bitrix24 is asked only for a file not kept here yet
+	// The files on the record now, from Bitrix24 (staff may have just replaced one there); each file's bytes come
+	// from here once it has been read before (bitrixFile).
+	rec, _, err := loadItemFrom(ctx, m.d.Bitrix, j.ET, j.DealID)
 	if err != nil {
 		return nil, err
 	}
 	ours, err := recordFiles(ctx, m.d.DB, j.ET, j.DealID)
 	if err != nil {
 		return nil, err
-	}
-	for _, code := range e.Attach {
-		if len(bitrixFileIDs(rec[code])) == 0 && len(ours[code]) == 0 {
-			// Empty in our copy: a file staff just added in Bitrix24 may not be copied yet, so ask it before
-			// sending without one.
-			if rec, _, err = loadItemFrom(ctx, m.d.Bitrix, j.ET, j.DealID); err != nil {
-				return nil, err
-			}
-			break
-		}
 	}
 	var out []mail.Attachment
 	total := 0
