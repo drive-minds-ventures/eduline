@@ -154,6 +154,7 @@ type row struct {
 	updated  time.Time
 	fields   []byte
 	comments []byte
+	secrets  map[string][]byte // the Never fields' values (JSON), kept sealed apart (app.crm_secrets)
 }
 
 func decodeRows(et int, raw json.RawMessage) ([]row, error) {
@@ -190,9 +191,16 @@ func decodeRows(et int, raw json.RawMessage) ([]row, error) {
 				return nil, fmt.Errorf("read %d: contact: %w", r.id, err)
 			}
 		}
-		// Passport and registration numbers never leave the API, so we don't keep them either.
-		for k := range it {
+		// Passport and registration numbers never leave the API: they aren't in the copy, only sealed apart for the
+		// contracts we make.
+		for k, v := range it {
 			if bitrix.Never(entity, k) {
+				if keepSecret(v) {
+					if r.secrets == nil {
+						r.secrets = map[string][]byte{}
+					}
+					r.secrets[k] = v
+				}
 				delete(it, k)
 			}
 		}
@@ -257,6 +265,9 @@ func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) er
 		on conflict (entity_type_id, id) do update set fields = excluded.fields, comments = excluded.comments,
 		  updated_at = excluded.updated_at, deleted_at = null, synced_at = now()
 		where excluded.updated_at >= app.crm_records.updated_at`, et, ids, fields, comments, at); err != nil {
+			return err
+		}
+		if err := s.saveSecrets(ctx, tx, et, rows, missing); err != nil {
 			return err
 		}
 		return overlay(ctx, tx, et, ids)
@@ -388,4 +399,33 @@ func joinPages(key string, first, rest bitrix.BatchResult) (json.RawMessage, err
 		}
 	}
 	return json.Marshal(all)
+}
+
+// saveSecrets keeps the records' Never fields sealed (app.crm_secrets): what Bitrix24 has now replaces what we had,
+// and a record that's gone takes its own along.
+func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, missing []int64) error {
+	var ids, sealedIDs []int64
+	var codes []string
+	var sealed [][]byte
+	for _, r := range rows {
+		ids = append(ids, r.id)
+		if s.secrets == nil {
+			continue
+		}
+		for code, v := range r.secrets {
+			sealedIDs, codes = append(sealedIDs, r.id), append(codes, code)
+			sealed = append(sealed, s.secrets.Seal(v, crm.SecretAD(et, r.id, code)))
+		}
+	}
+	ids = append(ids, missing...)
+	if _, err := tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = $1 and id = any($2)`, et, ids); err != nil {
+		return err
+	}
+	if len(sealed) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `insert into app.crm_secrets (entity_type_id, id, field, sealed)
+		select $1, r.id, r.field, r.sealed from unnest($2::bigint[], $3::text[], $4::bytea[]) as r (id, field, sealed)`,
+		et, sealedIDs, codes, sealed)
+	return err
 }
