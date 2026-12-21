@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -40,7 +42,10 @@ func (m *Module) readExtras(ctx context.Context, et int, id int64) (extras, erro
 		v["_by"], v["_at"] = by, at.UTC().Format(d1Time)
 		out[key] = v
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, m.withSealedAdmissions(ctx, et, id, out["admissions"])
 }
 
 // stripMeta drops _by and _at.
@@ -56,8 +61,17 @@ func stripMeta(x map[string]any) map[string]any {
 
 // putExtra saves one extra (nil deletes it).
 func (m *Module) putExtra(ctx context.Context, et int, id int64, key string, value any) error {
+	return putExtraQ(ctx, m.d.DB, et, id, key, value)
+}
+
+// execer: the pool or a transaction.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+func putExtraQ(ctx context.Context, q execer, et int, id int64, key string, value any) error {
 	if value == nil {
-		_, err := m.d.DB.Exec(ctx, `delete from app.crm_extras where entity_type_id = $1 and item_id = $2 and key = $3`, et, id, key)
+		_, err := q.Exec(ctx, `delete from app.crm_extras where entity_type_id = $1 and item_id = $2 and key = $3`, et, id, key)
 		return err
 	}
 	a := actualFrom(ctx)
@@ -69,7 +83,7 @@ func (m *Module) putExtra(ctx context.Context, et int, id int64, key string, val
 	if err != nil {
 		return err
 	}
-	_, err = m.d.DB.Exec(ctx, `insert into app.crm_extras (entity_type_id, item_id, key, value, updated_by) values ($1, $2, $3, $4, $5)
+	_, err = q.Exec(ctx, `insert into app.crm_extras (entity_type_id, item_id, key, value, updated_by) values ($1, $2, $3, $4, $5)
 		on conflict (entity_type_id, item_id, key) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`,
 		et, id, key, raw, by)
 	return err
@@ -153,7 +167,19 @@ func (m *Module) putExtraRoute(w http.ResponseWriter, r *http.Request) error {
 	if raw, _ := json.Marshal(value); len(raw) > 20000 {
 		return httpx.NewError(http.StatusBadRequest, "too_big", "That is too much text to save.")
 	}
-	if err := m.putExtra(ctx, et, id, key, value); err != nil {
+	// The register and passport numbers typed here are also the student's own (the contact's Never fields): they go
+	// sealed into app.crm_secrets for the contracts, and on to Bitrix24 (secret_writes.go), in the same transaction.
+	var never map[string]string
+	if key == "admissions" {
+		never = neverFromAdmissions(before["admissions"], cleanAdmissions(obj, SensitiveGroupsFor(persona)))
+	}
+	if err := m.saveWithNever(ctx, num(it["contactId"]), never, func(tx pgx.Tx) error {
+		if key == "admissions" {
+			adm, _ := value.(map[string]any)
+			return m.putAdmissions(ctx, tx, et, id, adm)
+		}
+		return putExtraQ(ctx, tx, et, id, key, value)
+	}); err != nil {
 		return err
 	}
 	labels := map[string]string{"exam": "Шалгалтын шат", "materials": "Нэмэлт материал", "admissions": "Элсэлтийн мэдээлэл", "later": "Эргэн холбогдох шалтгаан"}
@@ -262,7 +288,7 @@ func (m *Module) copyAdmissions(w http.ResponseWriter, r *http.Request) error {
 		for k, v := range shared {
 			next[k] = v
 		}
-		if err := m.putExtra(ctx, spa(), target, "admissions", next); err != nil {
+		if err := m.putAdmissions(ctx, m.d.DB, spa(), target, next); err != nil {
 			return err
 		}
 		m.logAction(ctx, "extra", spa(), target, LogData{Title: str(t["title"]), Via: "person",

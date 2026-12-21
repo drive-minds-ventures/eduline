@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"mime"
 	"net/http"
@@ -354,16 +355,8 @@ func (m *Module) downloadFile(w http.ResponseWriter, r *http.Request) error {
 		if want <= 0 || !slices.Contains(bitrixFileIDs(it[field]), want) {
 			return httpx.ErrNotFound
 		}
-		link, err := m.bitrixFileLink(ctx, et, id, field, want)
-		if err != nil {
+		if data, name, contentType, err = m.bitrixFile(ctx, et, id, field, want); err != nil {
 			return bitrixUnavailable(err)
-		}
-		if data, name, err = m.portalFile(ctx, link); err != nil {
-			return bitrixUnavailable(err)
-		}
-		contentType = http.DetectContentType(data)
-		if name == "" {
-			name = "file-" + strconv.FormatInt(want, 10)
 		}
 	default:
 		return httpx.ErrNotFound
@@ -373,8 +366,60 @@ func (m *Module) downloadFile(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Disposition", mimeAttachment(name))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, no-store")
-	_, err = w.Write(data)
+	_, err = w.Write(data) //nolint:gosec // G705: sent as an attachment with nosniff, never shown as a page
 	return err
+}
+
+// bitrixFile is a file Bitrix24 has on the record's field. The first time it is opened (or attached to an e-mail) it
+// is read from Bitrix24 and kept here (app.crm_files, sent: Bitrix24 has it), so later opens don't ask Bitrix24.
+func (m *Module) bitrixFile(ctx context.Context, et int, id int64, field string, bxID int64) (data []byte, name, contentType string, err error) {
+	var key string
+	err = m.d.DB.QueryRow(ctx, `select object_key, filename, content_type from app.crm_files
+		where entity_type_id = $1 and item_id = $2 and field = $3 and bitrix_file_id = $4 and sent_at is not null
+		order by uploaded_at desc limit 1`, et, id, field, bxID).Scan(&key, &name, &contentType)
+	if err == nil {
+		if data, err = m.d.Storage.Get(ctx, key, maxCRMFile); err == nil {
+			return data, name, contentType, nil
+		}
+		slog.WarnContext(ctx, "crm: kept file unreadable, asking Bitrix24", "et", et, "id", id, "err", err)
+	} else if !db.IsNoRows(err) {
+		return nil, "", "", err
+	}
+	link, err := m.bitrixFileLink(ctx, et, id, field, bxID)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if data, name, err = m.portalFile(ctx, link); err != nil {
+		return nil, "", "", err
+	}
+	contentType = http.DetectContentType(data)
+	if name = cleanFileName(name); name == "" || name == "file" {
+		name = "file-" + strconv.FormatInt(bxID, 10)
+	}
+	m.keepBitrixFile(ctx, et, id, field, bxID, data, name, contentType)
+	return data, name, contentType, nil
+}
+
+// keepBitrixFile stores a file read from Bitrix24. Best effort: without it the next open asks Bitrix24 again.
+func (m *Module) keepBitrixFile(ctx context.Context, et int, id int64, field string, bxID int64, data []byte, name, contentType string) {
+	if m.d.Storage == nil {
+		return
+	}
+	key := storage.Key("crm-files", fmt.Sprintf("%d-%d", et, id), name)
+	if err := m.d.Storage.Put(ctx, key, bytes.NewReader(data), int64(len(data)), contentType); err != nil {
+		slog.WarnContext(ctx, "crm: Bitrix24 file not kept", "et", et, "id", id, "err", err)
+		return
+	}
+	tag, err := m.d.DB.Exec(ctx, `insert into app.crm_files (id, entity_type_id, item_id, field, filename, content_type, size, object_key, sent_at, bitrix_file_id)
+		select $1, $2, $3, $4, $5, $6, $7, $8, now(), $9
+		where not exists (select 1 from app.crm_files where entity_type_id = $2 and item_id = $3 and field = $4 and bitrix_file_id = $9)`,
+		uuid.NewString(), et, id, field, name, contentType, len(data), key, bxID)
+	if err != nil || tag.RowsAffected() == 0 {
+		_ = m.d.Storage.Delete(ctx, key) // kept already (another open got there first), or not recorded
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "crm: Bitrix24 file not recorded", "et", et, "id", id, "err", err)
+	}
 }
 
 // bitrixFileLink reads the field's file link from Bitrix24 now (its links expire).

@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"mime"
 	"net/http"
@@ -439,7 +440,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			return nil, fmt.Errorf("Document not found")
 		}
 		return ok(map[string]any{"document": d}), nil
-	case "crm.deal.list": // the app's sign-up link (accounts/bitrixlink.go) looks for the contact's open deal
+	case "crm.deal.list": // older servers' sign-up link looked for the contact's open deal this way
 		f := asMap(q["filter"])
 		var out []map[string]string
 		ids := sortedIDs(p.table(2))
@@ -454,7 +455,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			out = append(out, map[string]string{"ID": strconv.FormatInt(id, 10)})
 		}
 		return response{"result": out, "total": len(out)}, nil
-	case "crm.deal.add": // the deal the sign-up link makes, as crm.item.add would
+	case "crm.deal.add": // the deal older servers' sign-up link made, as crm.item.add would
 		fields := map[string]any{}
 		for k, name := range map[string]string{"TITLE": "title", "CATEGORY_ID": "categoryId", "CONTACT_ID": "contactId",
 			"COMMENTS": "comments", "SOURCE_DESCRIPTION": "sourceDescription"} {
@@ -515,12 +516,13 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		}
 		return ok(map[string]any{"item": it}), nil
 	case "crm.item.productrow.set":
-		// Deals only: the rows replace the deal's, and the amount follows them as on the portal. A row's price is the
-		// price after its discount; a percentage discount of 100% needs discountSum, as on the portal.
-		if jsStr(q["ownerType"]) != "D" {
-			return nil, fmt.Errorf("ownerType must be D")
+		// Deals and smart invoices: the rows replace the record's, and the amount follows them as on the portal. A
+		// row's price is the price after its discount; a percentage discount of 100% needs discountSum, as on the portal.
+		owner := rowOwner(jsStr(q["ownerType"]))
+		if owner == 0 {
+			return nil, fmt.Errorf("ownerType must be D or SI")
 		}
-		it := p.table(2)[toInt(q["ownerId"])]
+		it := p.table(owner)[toInt(q["ownerId"])]
 		if it == nil {
 			return nil, fmt.Errorf("Not found")
 		}
@@ -537,7 +539,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		return ok(map[string]any{"productRows": rows}), nil
 	case "crm.item.productrow.list":
 		f := asMap(q["filter"])
-		it := p.table(2)[toInt(f["=ownerId"])]
+		it := p.table(max(rowOwner(jsStr(f["=ownerType"])), 2))[toInt(f["=ownerId"])]
 		if it == nil {
 			return ok(map[string]any{"productRows": []any{}}), nil
 		}
@@ -675,7 +677,18 @@ func (p *Portal) statuses(entityID string) []map[string]any {
 }
 
 func (p *Portal) itemList(q map[string]any) response {
-	return listOf(p.table(int(toInt(q["entityTypeId"]))), q)
+	et := int(toInt(q["entityTypeId"]))
+	t := p.table(et)
+	if et == 2 { // a deal's closed, as Bitrix24 keeps it: Y once it is in a won or lost stage
+		with := make(map[int64]record, len(t))
+		for id, d := range t {
+			c := maps.Clone(d)
+			c["closed"] = map[bool]string{true: "N", false: "Y"}[p.open(d)]
+			with[id] = c
+		}
+		t = with
+	}
+	return listOf(t, q)
 }
 
 func listOf(t map[int64]record, q map[string]any) response {
@@ -836,7 +849,8 @@ func (p *Portal) robots(et int, it record) {
 	if et != 2 || toInt(it["categoryId"]) != 9 {
 		return
 	}
-	if it["stageId"] == "C9:EXECUTING" {
+	// 413's eduline-forms step skips a deal whose 4.1 e-mails (and so its confirmation link) are our app's.
+	if it["stageId"] == "C9:EXECUTING" && jsStr(it["UF_CRM_EMAIL_BY_APP"]) != "C9:EXECUTING" {
 		it["UF_CRM_1795160647816"] = fmt.Sprintf("https://eduline-forms.example/contract/%d", toInt(it["id"]))
 		it["UF_CRM_1795160621745"] = nil
 	}
@@ -1099,4 +1113,15 @@ func (p *Portal) fileValue(et int, it record, code string, v any) any {
 		return []any{one(v)}
 	}
 	return one(v)
+}
+
+// rowOwner: the entity type a product row owner type names (D = deal, SI = smart invoice), 0 if neither.
+func rowOwner(t string) int {
+	switch t {
+	case "D":
+		return 2
+	case "SI":
+		return 31
+	}
+	return 0
 }

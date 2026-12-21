@@ -152,8 +152,13 @@ it within about a second.
   (`crmsync/flows_test.go`). A student's card opens without Bitrix24 too (only the open-channel chat is missing), and
   signing a contract goes by our copy's deal. The "payment confirmed" e-mail of a deal that went ahead unpaid is ours
   where `CRM_EMAILS` covers the student.
-- Still waiting for Bitrix24: `Never` fields (not kept here), files' download links, and anything while the copy is off
-  or stale (`Holds` is false): those send the student's waiting changes first (`Settle`), then read Bitrix24 itself.
+- Still waiting for Bitrix24: the open-channel chat on the card (chats stay in Bitrix24's Customer Center), a file
+  Bitrix24 has the first time it is opened (then it is kept here, below), making a new contact or deal at sign-up
+  (Bitrix24 gives the id), and anything while the copy is off or stale (`Holds` is false): those send the student's
+  waiting changes first (`Settle`), then read Bitrix24 itself.
+- Sign-up linking (`accounts/bitrixlink.go`) looks for the student's contact by phone, then e-mail, in our copy; a
+  number the copy doesn't know is asked of Bitrix24 before a contact is made, since people who only called or wrote are
+  contacts there and not here. The open or WON deal is read from the copy; a new contact or deal is read back into it.
 - `CRM_SAVE_FIRST=off` stops new ones; what already waits is still sent. Health shows both as `unsent`.
 
 **Robots moving here** (step 5 of the sync plan). Each Bitrix24 robot we take over stays switched on in Bitrix24 at
@@ -174,7 +179,7 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
 - Fee and contract at 4.1 (`CRM_CONTRACTS`: empty, `test`, `all`; `crm/contract_fee.go`, `crm/contract_doc.go`). A
   dashboard move of a deal to `C5:PREPARATION` (robot 261, template 55, fee by type plus the deal's discount and the
   "fee added" flag robot 263 checks), `C3:UC_OQQN2T` (the academy's ТӨЛБӨР НЭХЭМЖЛЭХ: robot 555, template 63, the
-  class type's fee for a month, e-mail `deal-555-0`; the robot keeps making the smart invoice),
+  class type's fee for a month, e-mail `deal-555-0`; the smart invoice is ours with `CRM_INVOICES`, below),
   `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
   `app.contract_prices` (seeded from robots 349 and 413 on 19 Dec; for C9 the first paid school costs its price and
   every later paid school half, the deal's discount % applies to all), the KR fee type and the contract's school text.
@@ -208,9 +213,35 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   record saves first) and sent to Bitrix24 as the file itself (`ResolveAppFiles`; a multiple field keeps its other
   files); Bitrix24's answer gives each its id there (`NoteFilesSent`), so the card and the e-mails read our files from
   here. The card shows file fields as `CrmFile` lists and opens them through the API: Bitrix24's file links hold a
-  token and never reach the browser. Left with the robots: course (1038) e-mails, the C3 contract e-mail and 727
-  (eduline-forms). Each robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
-- `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS` and `CRM_EMAILS` means a student whose contact has an e-mail ending in
+  token and never reach the browser. Left with the robots: course (1038) e-mails (they wait on the training
+  module's fees). Each robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
+- Smart invoices (`CRM_INVOICES`: empty, `test`, `all`; `crm/invoices.go`). A dashboard move to a stage where a robot
+  makes the accounting invoice (smart process 31, category 11, stage `DT31_11:N`) makes it here first: robot 555
+  (`C3:UC_OQQN2T`, only when the contract and e-mail are ours too: 555's flag also skips its rows, document and
+  e-mail), 263 (`C5:PREPAYMENT_INVOICE`, once the "fee added" flag is Y), 351 (`C7:EXECUTING`) set
+  `UF_CRM_AUTO_INVOICE_RAN` = the stage, 479 (1042 `DT1042_21:PREPARATION`) `UF_CRM_9_MEDIATION_INV_RAN` = Y. Those
+  robots already skip when their flag is set, so Bitrix24 needs no change. The invoice is a `newItem` change in
+  `app.crm_unsent`; once Bitrix24 makes it, the deal's product rows are copied onto it (`copyRowsFrom`,
+  `crm.item.productrow.list` then `.set` with owner type `SI`).
+- Contracts print the student's register and passport numbers (`Never` fields). The sync keeps them sealed
+  (AES-GCM, key from `CRM_TOKEN_KEY`) in `app.crm_secrets`, never in `app.crm_records`; only the contract maker opens
+  them (`crm/secrets.go`). The first contacts import is followed by a backfill. The one place staff type them is the
+  Seoul admissions details (`passportNo`, `registrationNo`, also filled from a student's approved answers): a changed
+  number goes sealed into `app.crm_secrets` and on to the Bitrix24 contact by a `crm.secret` job whose payload is
+  sealed too (`crm/secret_writes.go`).
+- Identity numbers typed in our app (the admissions details' passport, register and residence card numbers and the
+  passport's expiry; the same answers in a student's forms) are kept sealed apart from the plain answers
+  (`app.crm_extras_sealed`, `app.advisor_forms_sealed`; `crm/sealed_answers.go`) and read back for whoever saw them
+  before. Values saved before are moved once at start (`crm.seal_backlog` job). Without `CRM_TOKEN_KEY` they stay plain.
+- Seoul contract confirmation (C9 4.1, in place of eduline-forms and workflow 727): where we make the C9 contract and
+  its e-mails, the move issues our own link (`app.contract_confirmations`, `GET/POST /v1/contract/confirm/{token}`,
+  14 days, only the newest link at 4.1 counts) in `UF_CRM_1795160647816`, and 727's paid or free e-mail
+  (`deal-727-0/1`) is ours. The student's answer is saved here first, then Bitrix24 gets the status field (2757
+  confirmed, 2759 declined) and its time; a decline also moves the deal to `C9:UC_2V8BP4`. Trigger 149 still moves a
+  confirmed deal to 4.2. Robot 413's eduline-forms webhook step needs "`UF_CRM_EMAIL_BY_APP` is not `C9:EXECUTING`".
+- Files Bitrix24 has (added on the portal): the first time one is opened on the card or attached to an e-mail it is
+  read from Bitrix24 and kept here (`app.crm_files` with its Bitrix24 id), so later opens don't ask Bitrix24.
+- `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS` and `CRM_INVOICES` means a student whose contact has an e-mail ending in
   `@example.com` (`isTestStudent`, read live from Bitrix24). Mail to `@example.com`/`.org`/`.net` never goes to Resend
   (it would bounce): `mail.Undeliverable` sends it to the log. `CRM_SAVE_FIRST=test` still means `[ТЕСТ]` titles.
 
@@ -232,7 +263,8 @@ On with `CRM_MIRROR=1`. What keeps it current, each catching what the one before
 The first import is that nightly comparison against an empty copy. It stops after 70 seconds and goes on in the next
 job, so a restart costs nothing. An older version of a record never replaces a newer one. If more than 10 % (and over
 100) of a type's records vanish at once, nothing is marked deleted and Health shows the error: that is a webhook user
-who lost rights, not a clean-up. `Never` fields (passport, registration number) are not stored.
+who lost rights, not a clean-up. `Never` fields (passport, registration number) are not stored in the copy; contacts'
+register and passport numbers are kept sealed beside it for contracts (`app.crm_secrets`).
 
 Admin → Health shows it as `mirror`: records, last check, what is waiting, the last error, and how many records the
 nightly comparison found wrong. That last number should be close to 0 when the webhook works.

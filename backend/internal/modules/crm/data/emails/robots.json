@@ -1,5 +1,5 @@
 {
- "source": "Bitrix24 robot e-mail steps, read from the live portal 19 Dec 2026 (bodies checked by SHA-256 against it). deal-261-0 (C5 4.1) added 19 Dec: live body, its generated-document links replaced by UF_CRM_CONTRACT_PDF_URL (our contract). deal-555-0 (C3 ТӨЛБӨР НЭХЭМЖЛЭХ, the academy contract) added 20 Dec from the 18 Dec export, its two generated-document links replaced the same way. The e-mails with a file attached (1042-371-0/2/3/4 invoice, 1042-531-0 ticket, 1046-675-0 admission letter) added 19 Dec: live bodies, attach = the file fields the robot attaches",
+ "source": "Bitrix24 robot e-mail steps, read from the live portal 19 Dec 2026 (bodies checked by SHA-256 against it). deal-261-0 (C5 4.1) added 19 Dec: live body, its generated-document links replaced by UF_CRM_CONTRACT_PDF_URL (our contract). deal-555-0 (C3 ТӨЛБӨР НЭХЭМЖЛЭХ, the academy contract) added 20 Dec from the 18 Dec export, its two generated-document links replaced the same way. The e-mails with a file attached (1042-371-0/2/3/4 invoice, 1042-531-0 ticket, 1046-675-0 admission letter) added 19 Dec: live bodies, attach = the file fields the robot attaches. deal-727-0/1 (C9 4.1, the contract and its confirmation link; workflow 727, which eduline-forms started) added 21 Dec from the 17 Dec export: ours only where our app also makes the contract and its confirmation link (crm/confirm.go)",
  "emails": [
   {
    "key": "deal-255-0",
@@ -1052,6 +1052,42 @@
        "field": "UF_CRM_9_KR_NUMBER",
        "op": "!empty",
        "value": ""
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "deal-727-0",
+   "entityTypeId": 2,
+   "stage": "C9:EXECUTING",
+   "subject": "Эдүлайн Сөүл салбар - Таны бүртгэлийн гэрээ",
+   "when": [
+    [
+     [
+      {
+       "field": "OPPORTUNITY",
+       "op": ">",
+       "value": "0"
+      }
+     ]
+    ]
+   ],
+   "pauses": []
+  },
+  {
+   "key": "deal-727-1",
+   "entityTypeId": 2,
+   "stage": "C9:EXECUTING",
+   "subject": "Эдүлайн Сөүл салбар - Таны бүртгэлийн гэрээ",
+   "when": [
+    [
+     [
+      {
+       "field": "OPPORTUNITY",
+       "op": "=",
+       "value": "0"
       }
      ]
     ]
