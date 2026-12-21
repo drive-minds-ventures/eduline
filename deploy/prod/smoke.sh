@@ -18,7 +18,13 @@ cd "$(dirname "$(readlink -f "$0")")/../.."
 setting() {
 	local v="${!1:-}"
 	if [[ -z "$v" && -f .env ]]; then
-		v=$(grep -E "^$1=" .env | tail -1 | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$//; s/^"(.*)"$/\1/; s/^'"'"'(.*)'"'"'$/\1/')
+		v=$(grep -E "^$1=" .env | tail -1 | cut -d= -f2-)
+		# A quoted value is taken whole (it may hold " #"); only an unquoted one can have a comment after it.
+		if [[ "$v" =~ ^\"([^\"]*)\" || "$v" =~ ^\'([^\']*)\' ]]; then
+			v="${BASH_REMATCH[1]}"
+		else
+			v=$(printf '%s' "$v" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//')
+		fi
 	fi
 	printf '%s' "$v"
 }
@@ -49,6 +55,7 @@ trap 'rm -f "$body"' EXIT
 call() {
 	local args=(-sS -o "$body" -w '%{http_code}' --max-time 20 -X "$1" "$url$2"
 		-H "X-App-Version: $version" -H 'X-App-Platform: ios')
+	: >"$body" # never show the answer of the request before
 	[[ -n "${3:-}" ]] && args+=(-H "Authorization: Bearer $3")
 	[[ -n "${4:-}" ]] && args+=(-H 'Content-Type: application/json' --data "$4")
 	status=$(curl "${args[@]}" 2>/dev/null) || status=000
@@ -57,7 +64,7 @@ call() {
 # check NAME WANT-STATUS [TEXT-IN-ANSWER]: what the answer must be. Tokens are never printed.
 check() {
 	if [[ "$status" != "$2" ]]; then
-		echo "FAIL  $1: status $status, want $2  $(head -c 200 "$body" | tr -d '\n' | sed -E 's/"(access|refresh)Token":"[^"]*"/"\1Token":"…"/g')"
+		echo "FAIL  $1: status $status, want $2  $(tr -d '\n' <"$body" | sed -E 's/"(access|refresh)Token":"[^"]*"/"\1Token":"…"/g' | head -c 200)"
 		failed=1
 	elif [[ -n "${3:-}" ]] && ! grep -q -- "$3" "$body"; then
 		echo "FAIL  $1: the answer has no $3"
@@ -98,7 +105,9 @@ else
 		check "document box" 200 '"groups"'
 		call POST /v1/auth/refresh "" "{\"refreshToken\":\"$refresh\"}"
 		check "token refresh" 200 '"accessToken"'
-		refresh=$(field refreshToken)
+		# If the refresh failed, sign out with the token from the sign-in, so the session doesn't stay open.
+		renewed=$(field refreshToken)
+		refresh="${renewed:-$refresh}"
 		call POST /v1/auth/logout "" "{\"refreshToken\":\"$refresh\"}"
 		check "sign out" 204
 	fi

@@ -34,7 +34,7 @@ main() {
 	echo "$target $(date -Is)" >>.git/eduline-deploys
 	echo "deployed $(git rev-parse --short HEAD)"
 	if ! deploy/prod/smoke.sh; then
-		echo "The new version is running, but the smoke check failed. To go back: deploy/prod/deploy.sh previous backend" >&2
+		echo "The new version is running, but the smoke check failed. To go back: deploy/prod/deploy.sh previous${service:+ $service}" >&2
 		exit 1
 	fi
 }

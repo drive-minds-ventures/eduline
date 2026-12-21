@@ -116,12 +116,12 @@ func decode(r *http.Request, dst any, strict bool) error {
 
 // StrictBody: should a field the server doesn't know fail the request?
 //
-// Yes on the dashboard's routes (/admin/...): the dashboard is served by this API and deployed with it, so an
+// Yes on the dashboard's routes (/admin/... and its sign-in, /v1/auth/staff/...): the dashboard is served by this API and deployed with it, so an
 // unknown field there is a bug worth a 400. No on the app's routes: phones run builds older and newer than this
 // server. After a rollback the server is older than the newest app, and a field that build sends must be ignored,
 // not turn "save" into an error ("Old app versions" in AGENTS.md). Wrong types and broken JSON are a 400 everywhere.
 func StrictBody(r *http.Request) bool {
-	return strings.HasPrefix(r.URL.Path, "/admin/")
+	return strings.HasPrefix(r.URL.Path, "/admin/") || strings.HasPrefix(r.URL.Path, "/v1/auth/staff/")
 }
 
 // NotImplemented marks a route that exists in the contract but has no implementation yet.
