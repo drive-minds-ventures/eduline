@@ -92,7 +92,7 @@ func (m *Module) withNever(ctx context.Context, id int64, c map[string]any) {
 	}
 	if len(got) == 0 {
 		var live map[string]any
-		if err := m.d.Bitrix.Call(ctx, "crm.contact.get", map[string]any{"id": id}, &live); err != nil {
+		if err := m.live().Call(ctx, "crm.contact.get", map[string]any{"id": id}, &live); err != nil {
 			logWarn(ctx, "crm: register and passport numbers not read from Bitrix24", err)
 			return
 		}

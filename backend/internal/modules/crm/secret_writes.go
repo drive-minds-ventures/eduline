@@ -75,7 +75,7 @@ func (m *Module) saveWithNever(ctx context.Context, contactID int64, never map[s
 		for code, v := range never {
 			fields[code] = v
 		}
-		if err := m.d.Bitrix.Call(ctx, "crm.contact.update", map[string]any{"id": contactID, "fields": fields}, nil); err != nil {
+		if err := m.live().Call(ctx, "crm.contact.update", map[string]any{"id": contactID, "fields": fields}, nil); err != nil {
 			return bitrixErr(err)
 		}
 		return pgx.BeginFunc(ctx, m.d.DB, save)
@@ -148,5 +148,5 @@ func (m *Module) sendSecret(ctx context.Context, payload json.RawMessage) error 
 	if err := json.Unmarshal(plain, &v); err != nil {
 		return err
 	}
-	return m.d.Bitrix.Call(ctx, "crm.contact.update", map[string]any{"id": j.ContactID, "fields": map[string]any{j.Field: v}}, nil)
+	return m.live().Call(ctx, "crm.contact.update", map[string]any{"id": j.ContactID, "fields": map[string]any{j.Field: v}}, nil)
 }

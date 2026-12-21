@@ -293,7 +293,11 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   numbers, and a change for a record not made yet waits; records coming in are saved under ours; the nightly compare
   lists by Bitrix24's numbers. Reads that must go to Bitrix24 itself use `Sync.Live` (in crm: `m.live()`), never
   `d.Bitrix` with a record number. The card's "Open in Bitrix24" uses `bitrixId`. Records Bitrix24 made keep their
-  number and have no map row. Sign-up still makes the contact and deal in Bitrix24 first (not yet ours).
+  number and have no map row. Sign-up linking (`accounts/bitrixlink.go`) makes a new student's contact and deal here
+  first too (`Sync.OwnsSignUp`: `CRM_OWN_IDS` all, or @example.com students in test, and the copy holds deals and
+  contacts): it looks in our copy, then asks Bitrix24, and when Bitrix24 can't answer it makes them here anyway
+  (`Sync.Create`); the send job makes them in Bitrix24 later. Guardians' company writes and the sealed passport
+  numbers go through `Sync.LiveReader` / `m.live()` so these numbers reach Bitrix24 as its own.
 - Files Bitrix24 has (added on the portal): the first time one is opened on the card or attached to an e-mail it is
   read from Bitrix24 and kept here (`app.crm_files` with its Bitrix24 id), so later opens don't ask Bitrix24.
 - `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS`, `CRM_INVOICES`, `CRM_RULES` and `CRM_OWN_IDS` means a student whose contact has an e-mail ending in

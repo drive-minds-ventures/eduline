@@ -11,6 +11,7 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -52,6 +53,11 @@ func (s *Sync) Create(ctx context.Context, et int, fields, find map[string]any, 
 	} else {
 		rec["id"], rec["entityTypeId"], rec["createdTime"], rec["updatedTime"], rec["movedTime"] = id, et, now, now, now
 	}
+	if et == deal {
+		if err := newDealStage(ctx, tx, rec); err != nil {
+			return 0, err
+		}
+	}
 	if _, err := tx.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, comments, updated_at, synced_at)
 		values ($1, $2, $3, '[]', now(), now())`, et, id, rec); err != nil {
 		return 0, err
@@ -73,6 +79,48 @@ func (s *Sync) Create(ctx context.Context, et int, fields, find map[string]any, 
 		return 0, err
 	}
 	return id, tx.Commit(ctx)
+}
+
+// newDealStage gives a deal made here what Bitrix24 would: the pipeline's first stage when none is given, and
+// "closed" from the stage's kind, so lists of open deals (sign-up linking's) find it before Bitrix24 has made it.
+func newDealStage(ctx context.Context, tx pgx.Tx, rec map[string]any) error {
+	cat := toInt(rec["categoryId"])
+	stage, _ := rec["stageId"].(string)
+	if stage == "" {
+		stage = "NEW"
+		if cat != 0 {
+			stage = "C" + strconv.FormatInt(cat, 10) + ":NEW"
+		}
+		rec["stageId"] = stage
+	}
+	list := "DEAL_STAGE"
+	if cat != 0 {
+		list += "_" + strconv.FormatInt(cat, 10)
+	}
+	var closed bool
+	err := tx.QueryRow(ctx, `select coalesce(bool_or(s->>'SEMANTICS' in ('S', 'F')), false)
+		from app.crm_reference r, jsonb_array_elements(r.data) s where r.key = 'stages:' || $1 and s->>'STATUS_ID' = $2`,
+		list, stage).Scan(&closed)
+	if err != nil {
+		return err
+	}
+	rec["closed"] = map[bool]string{true: "Y", false: "N"}[closed]
+	return nil
+}
+
+// OwnsSignUp: a student signing up in the app gets their contact and deal made here first, with our own numbers
+// (CRM_OWN_IDS: all, or students with an @example.com e-mail in test), when our copy holds deals and contacts.
+func (s *Sync) OwnsSignUp(ctx context.Context, email string) bool {
+	switch s.d.Config.CRMOwnIDs {
+	case "all":
+	case "test":
+		if !strings.HasSuffix(strings.ToLower(strings.TrimSpace(email)), "@example.com") {
+			return false
+		}
+	default:
+		return false
+	}
+	return s.Holds(ctx, deal) && s.Holds(ctx, contact)
 }
 
 // upperFields: Bitrix24's contacts and companies are kept (and made) with their own upper-case field names.

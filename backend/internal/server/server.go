@@ -78,7 +78,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	docs := documents.New(d, mirror)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	fin := finance.New(d, crmMod)
-	guard := guardians.New(d, jour, crmMod)
+	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
 	trainingMod := training.New(d, guard)
 	contractsMod := contracts.New(d, mirror, trainingMod, notif)
 	contentMod := content.New(d, notif)
