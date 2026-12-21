@@ -3,10 +3,13 @@
  "entityTypeId": 1042,
  "categoryId": 43,
  "name": "4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД",
+ "entity": "SPA 1042 Хэлний бэлтгэл",
+ "about": "SPA 1042 Хэлний бэлтгэл, 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД: students in Korea.",
  "templates": [
   {
    "id": 517,
    "stage": "DT1042_43:NEW",
+   "stageName": "1-р улирал",
    "tree": [
     {
      "id": "Template",
@@ -86,6 +89,7 @@
   {
    "id": 519,
    "stage": "DT1042_43:UC_95DQXS",
+   "stageName": "Анхаарах шаардлагатай",
    "tree": [
     {
      "id": "Template",
@@ -128,6 +132,7 @@
   {
    "id": 539,
    "stage": "DT1042_43:UC_B2PLD6",
+   "stageName": "2-р улирал",
    "tree": [
     {
      "id": "Template",

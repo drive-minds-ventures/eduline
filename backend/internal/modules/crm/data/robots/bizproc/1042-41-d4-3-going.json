@@ -3,10 +3,13 @@
  "entityTypeId": 1042,
  "categoryId": 41,
  "name": "3. СОЛОНГОС ЯВАХ",
+ "entity": "SPA 1042 Хэлний бэлтгэл",
+ "about": "SPA 1042 Хэлний бэлтгэл, 3. СОЛОНГОС ЯВАХ: tickets and departure.",
  "templates": [
   {
    "id": 515,
    "stage": "DT1042_41:SUCCESS",
+   "stageName": "Солонгос явсан",
    "tree": [
     {
      "id": "Template",
@@ -49,6 +52,7 @@
   {
    "id": 531,
    "stage": "DT1042_41:PREPARATION",
+   "stageName": "3.1. НИСЛЭГИЙН ӨДӨР",
    "tree": [
     {
      "id": "Template",
@@ -219,6 +223,7 @@
   {
    "id": 533,
    "stage": "DT1042_41:CLIENT",
+   "stageName": "3.2.2. СИМ КАРТ ХОЛБОХ",
    "tree": [
     {
      "id": "Template",
@@ -355,6 +360,7 @@
   {
    "id": 535,
    "stage": "DT1042_41:NEW",
+   "stageName": "3.3. ТОСОХ ҮЙЛЧИЛГЭЭНД ХАМРАГДАХ",
    "tree": [
     {
      "id": "Template",
@@ -481,6 +487,7 @@
   {
    "id": 649,
    "stage": "DT1042_41:UC_605N4R",
+   "stageName": "3.2.1 ХИЛЭЭР ГАРАХ ЗӨВЛӨГӨӨ",
    "tree": [
     {
      "id": "Template",

@@ -3,10 +3,13 @@
  "entityTypeId": 2,
  "categoryId": 7,
  "name": "ҮНДСЭН АНГИ (mn)",
+ "entity": "Deal",
+ "about": "Deals, C7 ҮНДСЭН АНГИ (mn): D2 degree sales in Mongolia (D2 Mongolia team); won → SPA 1046.",
  "templates": [
   {
    "id": 345,
    "stage": "C7:NEW",
+   "stageName": "1.1 ШИНЭ БҮРТГЭЛ",
    "tree": [
     {
      "id": "Template",
@@ -79,6 +82,7 @@
   {
    "id": 347,
    "stage": "C7:PREPARATION",
+   "stageName": "2. ЗӨВЛӨГӨӨ МЭДЭЭЛЭЛ ӨГӨХ",
    "tree": [
     {
      "id": "Template",
@@ -305,6 +309,7 @@
   {
    "id": 349,
    "stage": "C7:PREPAYMENT_INVOICE",
+   "stageName": "4.1 ГЭРЭЭ БАЙГУУЛАХ",
    "tree": [
     {
      "id": "Template",
@@ -715,6 +720,7 @@
   {
    "id": 351,
    "stage": "C7:EXECUTING",
+   "stageName": "4.2 ХУРААМЖ ТӨЛӨХ",
    "tree": [
     {
      "id": "Template",
@@ -850,6 +856,7 @@
   {
    "id": 355,
    "stage": "C7:WON",
+   "stageName": "БАТАЛГААЖСАН",
    "tree": [
     {
      "id": "Template",
@@ -1325,6 +1332,7 @@
   {
    "id": 357,
    "stage": "C7:LOSE",
+   "stageName": "ХЭЛНИЙ БЭЛТГЭЛД ШИЛЖҮҮЛЭХ",
    "tree": [
     {
      "id": "Template",
@@ -1374,6 +1382,7 @@
   {
    "id": 557,
    "stage": "C7:UC_5TDJ46",
+   "stageName": "3. БҮРТГЭХ БОЛОМЖТОЙ",
    "tree": [
     {
      "id": "Template",
@@ -1433,6 +1442,7 @@
   {
    "id": 587,
    "stage": "C7:UC_CRYD6T",
+   "stageName": "1.2 EDULINE- СУРАГЧ",
    "tree": [
     {
      "id": "Template",

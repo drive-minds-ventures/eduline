@@ -3,10 +3,13 @@
  "entityTypeId": 1050,
  "categoryId": 27,
  "name": "2. СОЛОНГОС",
+ "entity": "SPA 1050 Үндсэн анги (kr)",
+ "about": "SPA 1050 Үндсэн анги (kr, D2 via Seoul), 2. СОЛОНГОС: the Seoul side of each application.",
  "templates": [
   {
    "id": 419,
    "stage": "DT1050_27:NEW",
+   "stageName": "2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "tree": [
     {
      "id": "Template",
@@ -46,6 +49,7 @@
   {
    "id": 421,
    "stage": "DT1050_27:PREPARATION",
+   "stageName": "2.2.2. ONLINE БҮРТГЭЛ",
    "tree": [
     {
      "id": "Template",
@@ -5082,6 +5086,7 @@
   {
    "id": 423,
    "stage": "DT1050_27:CLIENT",
+   "stageName": "2.3.1 ЯРИЛЦЛАГАД ОРОХ",
    "tree": [
     {
      "id": "Template",
@@ -7388,6 +7393,7 @@
   {
    "id": 437,
    "stage": "DT1050_27:SUCCESS",
+   "stageName": "СОНГОСОН СУРГУУЛЬ",
    "tree": [
     {
      "id": "Template",
@@ -11565,6 +11571,7 @@
   {
    "id": 439,
    "stage": "DT1050_27:FAIL",
+   "stageName": "ТЭНЦЭЭГҮЙ",
    "tree": [
     {
      "id": "Template",
@@ -11604,6 +11611,7 @@
   {
    "id": 601,
    "stage": "DT1050_27:UC_LCDFHV",
+   "stageName": "2.2.1. ОНЛАЙН БҮРТГЭЛИЙН МЭДЭЭЛЭЛ",
    "tree": [
     {
      "id": "Template",
@@ -11643,6 +11651,7 @@
   {
    "id": 623,
    "stage": "DT1050_27:UC_ME3XE2",
+   "stageName": "2.4.1. ТЭНЦСЭН СУРГУУЛЬ",
    "tree": [
     {
      "id": "Template",
@@ -11682,6 +11691,7 @@
   {
    "id": 671,
    "stage": "DT1050_27:UC_658QFR",
+   "stageName": "2.4. СУРГУУЛИЙН ХАРИУ ХҮЛЭЭХ",
    "tree": [
     {
      "id": "Template",

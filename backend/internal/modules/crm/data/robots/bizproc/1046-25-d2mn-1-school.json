@@ -3,10 +3,13 @@
  "entityTypeId": 1046,
  "categoryId": 25,
  "name": "1. СУРГУУЛЬ",
+ "entity": "SPA 1046 Үндсэн анги (mn)",
+ "about": "SPA 1046 Үндсэн анги (mn, D2 students from Mongolia), 1. СУРГУУЛЬ: applications and admission.",
  "templates": [
   {
    "id": 379,
    "stage": "DT1046_25:NEW",
+   "stageName": "1.0. ГЭРЭЭ БАЙГУУЛСАН ОЮУТНУУД",
    "tree": [
     {
      "id": "Template",
@@ -1678,6 +1681,7 @@
   {
    "id": 381,
    "stage": "DT1046_25:PREPARATION",
+   "stageName": "1.2.1 ОНЛАЙН БҮРТГЭЛ МЭДЭЭЛЭЛ",
    "tree": [
     {
      "id": "Template",
@@ -6722,6 +6726,7 @@
   {
    "id": 383,
    "stage": "DT1046_25:CLIENT",
+   "stageName": "1.4. ЯРИЛЦЛАГАД ОРОХ",
    "tree": [
     {
      "id": "Template",
@@ -9043,6 +9048,7 @@
   {
    "id": 385,
    "stage": "DT1046_25:SUCCESS",
+   "stageName": "СОНГОСОН СУРГУУЛЬ",
    "tree": [
     {
      "id": "Template",
@@ -9085,6 +9091,7 @@
   {
    "id": 387,
    "stage": "DT1046_25:FAIL",
+   "stageName": "АМЖИЛТГҮЙ",
    "tree": [
     {
      "id": "Template",
@@ -9133,6 +9140,7 @@
   {
    "id": 443,
    "stage": "DT1046_25:UC_3V444Z",
+   "stageName": "1.7. ДОТУУР БАЙРНЫ БҮРТГЭЛ",
    "tree": [
     {
      "id": "Template",
@@ -9202,6 +9210,7 @@
   {
    "id": 447,
    "stage": "DT1046_25:UC_EP0QW9",
+   "stageName": "1.5. СУРГУУЛИЙН ХАРИУ ХҮЛЭЭХ",
    "tree": [
     {
      "id": "Template",
@@ -9250,6 +9259,7 @@
   {
    "id": 449,
    "stage": "DT1046_25:UC_N5RWDO",
+   "stageName": "1.6. СУРГАЛТЫН ТӨЛБӨР ТӨЛӨХ",
    "tree": [
     {
      "id": "Template",
@@ -12486,6 +12496,7 @@
   {
    "id": 489,
    "stage": "DT1046_25:UC_D3WEKG",
+   "stageName": "1.3. ШУУДАНД ИЛГЭЭСЭН",
    "tree": [
     {
      "id": "Template",
@@ -12548,6 +12559,7 @@
   {
    "id": 589,
    "stage": "DT1046_25:UC_67QD00",
+   "stageName": "1.2.2. ОНЛАЙН БҮРТГЭЛ",
    "tree": [
     {
      "id": "Template",
@@ -12587,6 +12599,7 @@
   {
    "id": 665,
    "stage": "DT1046_25:UC_DGBEVJ",
+   "stageName": "1.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "tree": [
     {
      "id": "Template",
@@ -12626,6 +12639,7 @@
   {
    "id": 675,
    "stage": "DT1046_25:UC_1NFBPZ",
+   "stageName": "1.5.1. ТЭНЦСЭН",
    "tree": [
     {
      "id": "Template",
@@ -12756,6 +12770,7 @@
   {
    "id": 677,
    "stage": "DT1046_25:UC_BKCXGD",
+   "stageName": "1.6.1. SOONGSIL ҮЛ ХӨДЛӨХ",
    "tree": [
     {
      "id": "Template",

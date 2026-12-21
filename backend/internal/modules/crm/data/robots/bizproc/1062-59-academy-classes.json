@@ -3,10 +3,13 @@
  "entityTypeId": 1062,
  "categoryId": 59,
  "name": "Default pipeline",
+ "entity": "SPA 1062 СУРГАЛТЫН АНГИ",
+ "about": "SPA 1062 СУРГАЛТЫН АНГИ: academy classes and their seat counts.",
  "templates": [
   {
    "id": 653,
    "stage": "DT1062_59:NEW",
+   "stageName": "Бэлтгэл",
    "tree": [
     {
      "id": "Template",
@@ -76,6 +79,7 @@
   {
    "id": 655,
    "stage": "DT1062_59:PREPARATION",
+   "stageName": "Дүүрсэн",
    "tree": [
     {
      "id": "Template",
@@ -118,6 +122,7 @@
   {
    "id": 663,
    "stage": "DT1062_59:UC_EX0C6B",
+   "stageName": "Элсэлт явагдаж байна",
    "tree": [
     {
      "id": "Template",

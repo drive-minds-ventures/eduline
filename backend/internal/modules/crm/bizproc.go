@@ -24,7 +24,7 @@ import (
 // The robot engine, part 2: Bitrix24's robots as they are on the portal, run by our app pipeline by pipeline.
 //
 // docs/bitrix-architecture/tools/robots_from_export.py turns the portal's robot templates (one per stage) into
-// data/robots/bizproc/<entity type>-<category>.json: each stage's tree of steps (conditions, parallel lines, pauses,
+// data/robots/bizproc/<entity type>-<category>-<name>.json (README.md there says which is which): each stage's tree of steps (conditions, parallel lines, pauses,
 // and the actions: set fields, move, e-mail, new item, staff to-do, responsible person). A stage whose robots do
 // something the engine doesn't (a Bitrix24 document, a copy of the deal, a webhook…), or whose contract, invoice or
 // school items another switch makes, "stays": Bitrix24 keeps running it.
@@ -108,7 +108,7 @@ var bizprocPipelines = sync.OnceValue(func() []bpPipeline {
 	return out
 })
 
-// pipelineKey: "<entity type>-<category>", as the files are named.
+// pipelineKey: "<entity type>-<category>", as the files are named (before their name).
 func pipelineKey(et int, stage string) string {
 	cat := 0
 	if et == 2 {

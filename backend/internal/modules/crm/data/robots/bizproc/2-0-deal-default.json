@@ -3,10 +3,13 @@
  "entityTypeId": 2,
  "categoryId": 0,
  "name": "Default pipeline",
+ "entity": "Deal",
+ "about": "Deals, Default pipeline: unused (Bitrix24's own English demo robots).",
  "templates": [
   {
    "id": 1,
    "stage": "NEW",
+   "stageName": "New",
    "tree": [
     {
      "id": "Template",
@@ -120,6 +123,7 @@
   {
    "id": 3,
    "stage": "LOSE",
+   "stageName": "Deal lost",
    "tree": [
     {
      "id": "Template",
@@ -162,6 +166,7 @@
   {
    "id": 5,
    "stage": "PREPARATION",
+   "stageName": "Create papers",
    "tree": [
     {
      "id": "Template",
@@ -238,6 +243,7 @@
   {
    "id": 7,
    "stage": "PREPAYMENT_INVOICE",
+   "stageName": "Invoice",
    "tree": [
     {
      "id": "Template",
@@ -307,6 +313,7 @@
   {
    "id": 9,
    "stage": "EXECUTING",
+   "stageName": "In progress",
    "tree": [
     {
      "id": "Template",
@@ -363,6 +370,7 @@
   {
    "id": 11,
    "stage": "FINAL_INVOICE",
+   "stageName": "Final invoice",
    "tree": [
     {
      "id": "Template",

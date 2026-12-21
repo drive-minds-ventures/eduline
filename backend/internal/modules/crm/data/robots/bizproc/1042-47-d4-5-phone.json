@@ -3,10 +3,13 @@
  "entityTypeId": 1042,
  "categoryId": 47,
  "name": "5. СОЛОНГОС ДУГААР",
+ "entity": "SPA 1042 Хэлний бэлтгэл",
+ "about": "SPA 1042 Хэлний бэлтгэл, 5. СОЛОНГОС ДУГААР: Korean phone number (KT team).",
  "templates": [
   {
    "id": 703,
    "stage": "DT1042_47:NEW",
+   "stageName": "5.1. ШИНЭ ДУГААР",
    "tree": [
     {
      "id": "Template",
@@ -49,6 +52,7 @@
   {
    "id": 705,
    "stage": "DT1042_47:SUCCESS",
+   "stageName": "ТӨЛСӨН",
    "tree": [
     {
      "id": "Template",

@@ -3,10 +3,13 @@
  "entityTypeId": 1050,
  "categoryId": 33,
  "name": "1. МОНГОЛ",
+ "entity": "SPA 1050 Үндсэн анги (kr)",
+ "about": "SPA 1050 Үндсэн анги (kr), 1. МОНГОЛ: the Mongolia side of each application.",
  "templates": [
   {
    "id": 453,
    "stage": "DT1050_33:SUCCESS",
+   "stageName": "МАТЕРИАЛ ИЛГЭЭСЭН",
    "tree": [
     {
      "id": "Template",
@@ -260,6 +263,7 @@
   {
    "id": 605,
    "stage": "DT1050_33:NEW",
+   "stageName": "МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "tree": [
     {
      "id": "Template",

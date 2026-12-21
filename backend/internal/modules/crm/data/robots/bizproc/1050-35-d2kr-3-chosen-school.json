@@ -3,10 +3,13 @@
  "entityTypeId": 1050,
  "categoryId": 35,
  "name": "3. СОНГОСОН СУРГУУЛЬ",
+ "entity": "SPA 1050 Үндсэн анги (kr)",
+ "about": "SPA 1050 Үндсэн анги (kr), 3. СОНГОСОН СУРГУУЛЬ: the school the student chose.",
  "templates": [
   {
    "id": 613,
    "stage": "DT1050_35:NEW",
+   "stageName": "3.1. ТӨЛБӨР ТӨЛӨХ",
    "tree": [
     {
      "id": "Template",
@@ -46,6 +49,7 @@
   {
    "id": 617,
    "stage": "DT1050_35:CLIENT",
+   "stageName": "3.2. ВИЗ АНГИЛАЛ ӨӨРЧЛӨХ",
    "tree": [
     {
      "id": "Template",
@@ -85,6 +89,7 @@
   {
    "id": 619,
    "stage": "DT1050_35:SUCCESS",
+   "stageName": "АМЖИЛТТАЙ",
    "tree": [
     {
      "id": "Template",

@@ -3,10 +3,13 @@
  "entityTypeId": 2,
  "categoryId": 9,
  "name": "ҮНДСЭН АНГИ (kr)",
+ "entity": "Deal",
+ "about": "Deals, C9 ҮНДСЭН АНГИ (kr): D2 degree sales via Seoul (D2 Korea team); won → SPA 1050.",
  "templates": [
   {
    "id": 407,
    "stage": "C9:NEW",
+   "stageName": "1.1. ШИНЭ БҮРТГЭЛ",
    "tree": [
     {
      "id": "Template",
@@ -151,6 +154,7 @@
   {
    "id": 409,
    "stage": "C9:PREPARATION",
+   "stageName": "2. ЗӨВЛӨГӨӨ МЭДЭЭЛЭЛ ӨГӨХ",
    "tree": [
     {
      "id": "Template",
@@ -192,6 +196,7 @@
   {
    "id": 411,
    "stage": "C9:PREPAYMENT_INVOICE",
+   "stageName": "4.2. ХУРААМЖ ТӨЛӨХ",
    "tree": [
     {
      "id": "Template",
@@ -276,6 +281,7 @@
   {
    "id": 413,
    "stage": "C9:EXECUTING",
+   "stageName": "4.1. ГЭРЭЭ БАЙГУУЛАХ ШАТ",
    "tree": [
     {
      "id": "Template",
@@ -10534,6 +10540,7 @@
   {
    "id": 415,
    "stage": "C9:WON",
+   "stageName": "БАТАЛГААЖСАН",
    "tree": [
     {
      "id": "Template",
@@ -11623,6 +11630,7 @@
   {
    "id": 417,
    "stage": "C9:LOSE",
+   "stageName": "ЭРГЭН ХОЛБОГДОХ",
    "tree": [
     {
      "id": "Template",
@@ -11741,6 +11749,7 @@
   {
    "id": 597,
    "stage": "C9:UC_GUHVWY",
+   "stageName": "1.2. ЭДҮЛАЙН ХЭЛНИЙ БЭЛТГЭЛИЙН ОЮУТНУУД",
    "tree": [
     {
      "id": "Template",
@@ -11782,6 +11791,7 @@
   {
    "id": 603,
    "stage": "C9:UC_2V8BP4",
+   "stageName": "3. БҮРТГЭХ БОЛОМЖТОЙ",
    "tree": [
     {
      "id": "Template",

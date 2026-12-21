@@ -3,10 +3,13 @@
  "entityTypeId": 1046,
  "categoryId": 37,
  "name": "3. СОЛОНГОС ДУГААР",
+ "entity": "SPA 1046 Үндсэн анги (mn)",
+ "about": "SPA 1046 Үндсэн анги (mn), 3. СОЛОНГОС ДУГААР: Korean phone number (KT team).",
  "templates": [
   {
    "id": 717,
    "stage": "DT1046_37:NEW",
+   "stageName": "ШИНЭ ДУГААР",
    "tree": [
     {
      "id": "Template",

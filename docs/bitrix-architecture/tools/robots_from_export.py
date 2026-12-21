@@ -6,7 +6,8 @@ Usage (from the repo root; the export is the unzipped portal configuration, see 
     python3 -I docs/bitrix-architecture/tools/robots_from_export.py docs/bitrix-exports
 
 It reads every robot template (BIZPROC_MAIN/*.json: one per stage) and writes one file per pipeline to
-backend/internal/modules/crm/data/robots/bizproc/<entity type>-<category>.json. Each template keeps its tree
+backend/internal/modules/crm/data/robots/bizproc/<entity type>-<category>-<name>.json (names in PIPELINES below),
+plus README.md there: which file is which pipeline and team, and how to read one. Each template keeps its tree
 (conditions, parallel lines, pauses) with only what the engine needs, and says whether our app can run it:
 
   - "runs": every active step is one the engine does (set fields, move, e-mail, pause, new item, staff to-do,
@@ -31,6 +32,31 @@ OUT = os.path.join(ROOT, 'backend/internal/modules/crm/data/robots/bizproc')
 EMAILS = os.path.join(ROOT, 'backend/internal/modules/crm/data/emails/robots.json')
 ROBOTS_CSV = os.path.join(ROOT, 'docs/bitrix-architecture/automation-robots.csv')
 ENUMS_CSV = os.path.join(ROOT, 'docs/bitrix-architecture/enum-options.csv')
+STAGES_CSV = os.path.join(ROOT, 'docs/bitrix-architecture/stages.csv')
+
+# Each pipeline's file name and what it is, so the files can be told apart later. A pipeline not listed here gets
+# "unnamed" and a line in the output: add it.
+PIPELINES = {
+    '2-0': ('deal-default', 'Deals, Default pipeline: unused (Bitrix24\'s own English demo robots).'),
+    '2-1': ('deal-customer-center', 'Deals, C1 CUSTOMER CENTER: every inquiry starts here (Customer Center team).'),
+    '2-3': ('deal-academy', 'Deals, C3 СУРГАЛТ: Сургалт (academy) course sales; won → a course item (SPA 1038).'),
+    '2-5': ('deal-d4-language', 'Deals, C5 ХЭЛНИЙ БЭЛТГЭЛ: D4 language-course sales (D4 Mongolia team); won → SPA 1042.'),
+    '2-7': ('deal-d2-mn', 'Deals, C7 ҮНДСЭН АНГИ (mn): D2 degree sales in Mongolia (D2 Mongolia team); won → SPA 1046.'),
+    '2-9': ('deal-d2-kr', 'Deals, C9 ҮНДСЭН АНГИ (kr): D2 degree sales via Seoul (D2 Korea team); won → SPA 1050.'),
+    '1042-19': ('d4-1-school', 'SPA 1042 Хэлний бэлтгэл (D4 students), 1. СУРГУУЛЬ: school application and admission.'),
+    '1042-21': ('d4-2-visa', 'SPA 1042 Хэлний бэлтгэл, 2. VISA: visa documents and filing.'),
+    '1042-41': ('d4-3-going', 'SPA 1042 Хэлний бэлтгэл, 3. СОЛОНГОС ЯВАХ: tickets and departure.'),
+    '1042-43': ('d4-4-in-korea', 'SPA 1042 Хэлний бэлтгэл, 4. СОЛОНГОСТ БАЙГАА ОЮУТНУУД: students in Korea.'),
+    '1042-47': ('d4-5-phone', 'SPA 1042 Хэлний бэлтгэл, 5. СОЛОНГОС ДУГААР: Korean phone number (KT team).'),
+    '1046-25': ('d2mn-1-school', 'SPA 1046 Үндсэн анги (mn, D2 students from Mongolia), 1. СУРГУУЛЬ: applications and admission.'),
+    '1046-31': ('d2mn-2-visa', 'SPA 1046 Үндсэн анги (mn), 2. ВИЗ МЭДҮҮЛЭХ: visa filing.'),
+    '1046-37': ('d2mn-3-phone', 'SPA 1046 Үндсэн анги (mn), 3. СОЛОНГОС ДУГААР: Korean phone number (KT team).'),
+    '1050-27': ('d2kr-2-korea', 'SPA 1050 Үндсэн анги (kr, D2 via Seoul), 2. СОЛОНГОС: the Seoul side of each application.'),
+    '1050-33': ('d2kr-1-mongolia', 'SPA 1050 Үндсэн анги (kr), 1. МОНГОЛ: the Mongolia side of each application.'),
+    '1050-35': ('d2kr-3-chosen-school', 'SPA 1050 Үндсэн анги (kr), 3. СОНГОСОН СУРГУУЛЬ: the school the student chose.'),
+    '1062-59': ('academy-classes', 'SPA 1062 СУРГАЛТЫН АНГИ: academy classes and their seat counts.'),
+    '1080-71': ('refunds', 'SPA 1080 Буцаалт, цуцлалт: refund and cancellation requests (manager and accountant to-dos).'),
+}
 
 # List options: robots name them by XML_ID, our copy and REST by option id. (entity type, field, xml_id) → id.
 XML_IDS = {}
@@ -189,6 +215,13 @@ def main():
     with open(ROBOTS_CSV, encoding='utf-8-sig') as f:
         for r in csv.DictReader(f):
             names[int(r['template_id'])] = (r['entity'], r['category'])
+    stage_names = {}
+    with open(STAGES_CSV, encoding='utf-8-sig') as f:
+        for r in csv.DictReader(f):
+            sid = r['stage_id']
+            if r['entityTypeId'] == '2':
+                sid = sid if r['categoryId'] == '0' or ':' in sid else f"C{r['categoryId']}:{sid}"
+            stage_names[sid] = r['stage_name']
     pipelines = {}
     for path in sorted(glob.glob(os.path.join(export, 'BIZPROC_MAIN', '*.json'))):
         with open(path, encoding='utf-8') as f:
@@ -216,18 +249,84 @@ def main():
         key = f'{et}-{cat}'
         entity, category = names.get(d['ID'], ('', ''))
         p = pipelines.setdefault(key, {'pipeline': key, 'entityTypeId': et, 'categoryId': cat,
-                                       'name': (category or entity or key).strip(), 'templates': []})
+                                       'name': (category or entity or key).strip(), 'entity': entity,
+                                       'about': PIPELINES.get(key, ('', ''))[1], 'templates': []})
+        stage = stage_names.get(t['stage'])
+        t = {'id': t['id'], 'stage': t['stage'], 'stageName': stage or '', **{k: v for k, v in t.items() if k not in ('id', 'stage')}}
         p['templates'].append(t)
     os.makedirs(OUT, exist_ok=True)
     for old in glob.glob(os.path.join(OUT, '*.json')):
         os.remove(old)
-    for key, p in sorted(pipelines.items()):
+    rows = []
+    for key, p in sorted(pipelines.items(), key=lambda kv: (kv[1]['entityTypeId'], kv[1]['categoryId'])):
         p['templates'].sort(key=lambda t: t['id'])
-        with open(os.path.join(OUT, key + '.json'), 'w', encoding='utf-8') as f:
+        if key not in PIPELINES:
+            print(f'{key}: not in PIPELINES, named "unnamed": add a name and a line saying what it is')
+        name = f"{key}-{PIPELINES.get(key, ('unnamed', ''))[0]}.json"
+        with open(os.path.join(OUT, name), 'w', encoding='utf-8') as f:
             json.dump(p, f, ensure_ascii=False, indent=1)
             f.write('\n')
         runs = sum(1 for t in p['templates'] if 'stays' not in t)
+        rows.append((name, p, runs))
         print(f"{key:10} {p['name'][:30]:30} {runs}/{len(p['templates'])} stages run here")
+    write_readme(rows)
+
+
+def write_readme(rows):
+    out = [README_HEAD]
+    out.append('| File | Bitrix24 | What it is | Stages here |')
+    out.append('|---|---|---|---|')
+    for name, p, runs in rows:
+        where = f"{p['entity'] or 'Deal'} · {p['name']}"
+        out.append(f"| `{name}` | {where} | {p['about']} | {runs} of {len(p['templates'])} |")
+    out.append('')
+    out.append('## Stage by stage')
+    out.append('')
+    for name, p, _ in rows:
+        out.append(f'### `{name}`')
+        out.append('')
+        out.append('| Template | Stage | Where it runs |')
+        out.append('|---|---|---|')
+        for t in p['templates']:
+            where = 'Our app' if 'stays' not in t else 'Bitrix24: ' + '; '.join(t['stays'])
+            out.append(f"| {t['id']} | {t['stageName'] or t['stage']} (`{t['stage']}`) | {where} |")
+        out.append('')
+    with open(os.path.join(OUT, 'README.md'), 'w', encoding='utf-8') as f:
+        f.write('\n'.join(out))
+
+
+README_HEAD = """# Pipeline robots
+
+Bitrix24's automation robots, one file per pipeline, run by our app's robot engine (`../../../bizproc.go`).
+**Generated: don't edit by hand.** Rebuild from a fresh portal export (see `AGENTS.md`, Bitrix24):
+
+```
+python3 -I docs/bitrix-architecture/tools/robots_from_export.py docs/bitrix-exports
+```
+
+File names are `<entity type>-<category>-<name>.json`: the first two numbers are the pipeline's key (the switch in
+Settings → Automation), the name is from `PIPELINES` in the script. Deals are entity type 2, smart processes (SPA)
+1042 and up. The Сургалт course (SPA 1038) is `../course.json`, written by hand.
+
+## Reading a file
+
+- `pipeline`, `entityTypeId`, `categoryId`: which pipeline. `entity`, `name`: as Bitrix24 shows them. `about`: what it is.
+- `templates`: one per stage that has robots. `id` is the Bitrix24 robot template (`template_id` in
+  `docs/bitrix-architecture/automation-robots.csv`), `stage`/`stageName` the stage it belongs to.
+- `stays`: the stage keeps running in Bitrix24, and why. Without it, our app can run the stage once its pipeline is On.
+- `tree`: the robots, in order. Each step has its Bitrix24 `title` and a `type`:
+  - `seq` steps one after another; `par` parallel lines (run in order here); `if` with `branches`, each with `when`
+    (groups of conditions: any group, all conditions in it; none = otherwise);
+  - `set` fields; `move` to a stage; `email` (its `key` in `crm/data/emails/robots.json`); `wait` (`after` a length
+    or `until` a time); `create` a new item; `todo` for staff (Bitrix24's notify, task and to-do robots);
+    `responsible` person.
+  - Values may hold `{=Document:FIELD}` (the record's field), `{=Document:CONTACT.NAME}` and formulas
+    (`=dateadd(...)`, `=settime(...)`, `=if(...)`). List values are option ids (`enum-options.csv`).
+
+## Pipelines
+
+"""
+
 
 
 if __name__ == '__main__':

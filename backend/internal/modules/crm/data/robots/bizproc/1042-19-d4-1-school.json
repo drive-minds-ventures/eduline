@@ -3,10 +3,13 @@
  "entityTypeId": 1042,
  "categoryId": 19,
  "name": "1. СУРГУУЛЬ",
+ "entity": "SPA 1042 Хэлний бэлтгэл",
+ "about": "SPA 1042 Хэлний бэлтгэл (D4 students), 1. СУРГУУЛЬ: school application and admission.",
  "templates": [
   {
    "id": 361,
    "stage": "DT1042_19:NEW",
+   "stageName": "1.0. ГЭРЭЭ БАЙГУУЛСАН ОЮУТАН",
    "tree": [
     {
      "id": "Template",
@@ -765,6 +768,7 @@
   {
    "id": 363,
    "stage": "DT1042_19:PREPARATION",
+   "stageName": "1.2. СУРГУУЛИЙН ОNLINE БҮРТГЭЛ",
    "tree": [
     {
      "id": "Template",
@@ -1618,6 +1622,7 @@
   {
    "id": 365,
    "stage": "DT1042_19:CLIENT",
+   "stageName": "1.3. ЯРИЛЦЛАГАД ОРОХ",
    "tree": [
     {
      "id": "Template",
@@ -1718,6 +1723,7 @@
   {
    "id": 367,
    "stage": "DT1042_19:UC_0CK6X6",
+   "stageName": "1.7. ДОТУУР БАЙРНЫ БҮРТГЭЛ",
    "tree": [
     {
      "id": "Template",
@@ -1823,6 +1829,7 @@
   {
    "id": 369,
    "stage": "DT1042_19:UC_0NQF10",
+   "stageName": "1.8. ТҮВШИН ТОГТООХ ШАЛГАЛТ",
    "tree": [
     {
      "id": "Template",
@@ -1985,6 +1992,7 @@
   {
    "id": 371,
    "stage": "DT1042_19:UC_SA20MK",
+   "stageName": "1.5. СУРГАЛТЫН ТӨЛБӨР ТӨЛӨХ",
    "tree": [
     {
      "id": "Template",
@@ -2205,6 +2213,7 @@
   {
    "id": 373,
    "stage": "DT1042_19:UC_C8L9ZE",
+   "stageName": "1.9. ДОТУУР БАЙРНЫ ТӨЛБӨР",
    "tree": [
     {
      "id": "Template",
@@ -2314,6 +2323,7 @@
   {
    "id": 375,
    "stage": "DT1042_19:SUCCESS",
+   "stageName": "АМЖИЛТТАЙ",
    "tree": [
     {
      "id": "Template",
@@ -2392,6 +2402,7 @@
   {
    "id": 493,
    "stage": "DT1042_19:UC_T9JOE9",
+   "stageName": "1.4. СУРГУУЛИЙН ХАРИУ",
    "tree": [
     {
      "id": "Template",
@@ -2468,6 +2479,7 @@
   {
    "id": 497,
    "stage": "DT1042_19:UC_NNSZ2P",
+   "stageName": "ТЭНЦЭЭГҮЙ",
    "tree": [
     {
      "id": "Template",
@@ -2523,6 +2535,7 @@
   {
    "id": 529,
    "stage": "DT1042_19:UC_IVPHZN",
+   "stageName": "1.6.2 САЙН ЦАХИМ - ҮЛ ХӨДЛӨХ",
    "tree": [
     {
      "id": "Template",
@@ -2571,6 +2584,7 @@
   {
    "id": 591,
    "stage": "DT1042_19:UC_4C7R12",
+   "stageName": "1.4.1 ТЭНЦСЭН",
    "tree": [
     {
      "id": "Template",
@@ -2848,6 +2862,7 @@
   {
    "id": 593,
    "stage": "DT1042_19:UC_RSS1BZ",
+   "stageName": "1.1 МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "tree": [
     {
      "id": "Template",
@@ -4596,6 +4611,7 @@
   {
    "id": 643,
    "stage": "DT1042_19:UC_ZEAZOL",
+   "stageName": "ХУГАЦАА ЗАСВАРЛАХ",
    "tree": [
     {
      "id": "Template",
@@ -6252,6 +6268,7 @@
   {
    "id": 645,
    "stage": "DT1042_19:UC_JJ0W19",
+   "stageName": "1.6.1 ҮЛ ХӨДЛӨХ ХҮЛЭЭГДЭЖ БАЙГАА",
    "tree": [
     {
      "id": "Template",

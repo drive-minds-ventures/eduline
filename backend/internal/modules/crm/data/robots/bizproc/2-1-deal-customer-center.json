@@ -3,10 +3,13 @@
  "entityTypeId": 2,
  "categoryId": 1,
  "name": "CUSTOMER CENTER",
+ "entity": "Deal",
+ "about": "Deals, C1 CUSTOMER CENTER: every inquiry starts here (Customer Center team).",
  "templates": [
   {
    "id": 235,
    "stage": "C1:NEW",
+   "stageName": "ШИНЭ ДУУДЛАГА",
    "tree": [
     {
      "id": "Template",
@@ -111,6 +114,7 @@
   {
    "id": 237,
    "stage": "C1:PREPARATION",
+   "stageName": "ШИНЭ ЧАТ",
    "tree": [
     {
      "id": "Template",
@@ -220,6 +224,7 @@
   {
    "id": 463,
    "stage": "C1:UC_VYB9IX",
+   "stageName": "KR ШИЛЖҮҮЛЭХ",
    "tree": [
     {
      "id": "Template",
@@ -262,6 +267,7 @@
   {
    "id": 635,
    "stage": "C1:UC_Z57UA5",
+   "stageName": "D4",
    "tree": [
     {
      "id": "Template",
@@ -304,6 +310,7 @@
   {
    "id": 637,
    "stage": "C1:UC_FIUPZ1",
+   "stageName": "D2",
    "tree": [
     {
      "id": "Template",

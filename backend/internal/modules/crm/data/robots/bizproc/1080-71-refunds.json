@@ -3,10 +3,13 @@
  "entityTypeId": 1080,
  "categoryId": 71,
  "name": "Буцаалт",
+ "entity": "SPA 1080 Буцаалт, цуцлалт",
+ "about": "SPA 1080 Буцаалт, цуцлалт: refund and cancellation requests (manager and accountant to-dos).",
  "templates": [
   {
    "id": 733,
    "stage": "DT1080_71:CLIENT",
+   "stageName": "3. Менежер батлах",
    "tree": [
     {
      "id": "Template",
@@ -117,6 +120,7 @@
   {
    "id": 735,
    "stage": "DT1080_71:UC_ACCOUNT",
+   "stageName": "4. Нягтлан буцаах",
    "tree": [
     {
      "id": "Template",

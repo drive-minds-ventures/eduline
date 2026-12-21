@@ -3,10 +3,13 @@
  "entityTypeId": 1042,
  "categoryId": 21,
  "name": "2. VISA",
+ "entity": "SPA 1042 Хэлний бэлтгэл",
+ "about": "SPA 1042 Хэлний бэлтгэл, 2. VISA: visa documents and filing.",
  "templates": [
   {
    "id": 477,
    "stage": "DT1042_21:NEW",
+   "stageName": "2.1. ВИЗИЙН МАТЕРИАЛ БҮРДҮҮЛЭЛТ",
    "tree": [
     {
      "id": "Template",
@@ -232,6 +235,7 @@
   {
    "id": 479,
    "stage": "DT1042_21:PREPARATION",
+   "stageName": "2.3. ЗУУЧЛАЛЫН ХӨЛС",
    "tree": [
     {
      "id": "Template",
@@ -593,6 +597,7 @@
   {
    "id": 481,
    "stage": "DT1042_21:CLIENT",
+   "stageName": "2.2.1. ЦАХИМ БУС - ҮЛ ХӨДЛӨХ",
    "tree": [
     {
      "id": "Template",
@@ -641,6 +646,7 @@
   {
    "id": 483,
    "stage": "DT1042_21:UC_DKSYXZ",
+   "stageName": "2.4. ВИЗ МЭДҮҮЛЭХ",
    "tree": [
     {
      "id": "Template",
@@ -688,6 +694,7 @@
   {
    "id": 485,
    "stage": "DT1042_21:SUCCESS",
+   "stageName": "ВИЗ ГАРСАН",
    "tree": [
     {
      "id": "Template",
@@ -818,6 +825,7 @@
   {
    "id": 487,
    "stage": "DT1042_21:FAIL",
+   "stageName": "ВИЗ ГАРААГҮЙ",
    "tree": [
     {
      "id": "Template",
@@ -857,6 +865,7 @@
   {
    "id": 511,
    "stage": "DT1042_21:UC_PPYECO",
+   "stageName": "2.5. ОНГОЦНЫ ТИЙЗ ЗАХИАЛГА",
    "tree": [
     {
      "id": "Template",
@@ -964,6 +973,7 @@
   {
    "id": 647,
    "stage": "DT1042_21:UC_41LF8J",
+   "stageName": "2.2. ҮЛ ХӨДЛӨХ ГЭРЭЭ ХҮЛЭЭГДЭЖ БАЙГАА",
    "tree": [
     {
      "id": "Template",

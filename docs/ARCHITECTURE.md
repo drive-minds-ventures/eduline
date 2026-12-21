@@ -255,7 +255,7 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   First rules: the Сургалт course, levels 1–6 (`course.json`: wait for the start date, reset the paid flag and set
   the level, the invoice e-mail at start + 21 days 11:00, unpaid at + 28 → the inactive stage, paid at + 30 → the
   next half or the exam with the start date + 30).
-- Pipeline robots (`crm/bizproc.go`, `crm/data/robots/bizproc/<entity type>-<category>.json`, migration 00070): the
+- Pipeline robots (`crm/bizproc.go`, `crm/data/robots/bizproc/<entity type>-<category>-<name>.json`, listed in its README.md, migration 00070): the
   engine also runs Bitrix24's robot trees as they are on the portal. `docs/bitrix-architecture/tools/robots_from_export.py`
   writes the files from an export: each stage's tree (conditions with list options as option ids, parallel lines,
   pauses, formulas such as `dateadd`/`settime`/`if`) and whether it runs here or stays in Bitrix24 (a step the engine

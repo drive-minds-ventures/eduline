@@ -3,10 +3,13 @@
  "entityTypeId": 2,
  "categoryId": 5,
  "name": "ХЭЛНИЙ БЭЛТГЭЛ",
+ "entity": "Deal",
+ "about": "Deals, C5 ХЭЛНИЙ БЭЛТГЭЛ: D4 language-course sales (D4 Mongolia team); won → SPA 1042.",
  "templates": [
   {
    "id": 261,
    "stage": "C5:PREPARATION",
+   "stageName": "4.1. ГЭРЭЭНИЙ ШАТ",
    "tree": [
     {
      "id": "Template",
@@ -158,6 +161,7 @@
   {
    "id": 263,
    "stage": "C5:PREPAYMENT_INVOICE",
+   "stageName": "4.2. ҮЙЛЧИЛГЭЭНИЙ ХУРААМЖ НЭХЭМЖЛЭХ",
    "tree": [
     {
      "id": "Template",
@@ -311,6 +315,7 @@
   {
    "id": 265,
    "stage": "C5:WON",
+   "stageName": "БАТАЛГААЖСАН",
    "tree": [
     {
      "id": "Template",
@@ -411,6 +416,7 @@
   {
    "id": 267,
    "stage": "C5:LOSE",
+   "stageName": "ДАРАА БҮРТГЭХ БОЛОМЖТОЙ",
    "tree": [
     {
      "id": "Template",
@@ -529,6 +535,7 @@
   {
    "id": 327,
    "stage": "C5:UC_ACIQ3T",
+   "stageName": "3. БҮРТГЭХ БОЛОМЖТОЙ",
    "tree": [
     {
      "id": "Template",
@@ -576,6 +583,7 @@
   {
    "id": 495,
    "stage": "C5:UC_8O3XVR",
+   "stageName": "2. ЗӨВЛӨГӨӨ МЭДЭЭЛЭЛ АВАХ",
    "tree": [
     {
      "id": "Template",
@@ -623,6 +631,7 @@
   {
    "id": 595,
    "stage": "C5:UC_EZBU1X",
+   "stageName": "ҮНДСЭН АНГИД ШИЛЖҮҮЛЭХ",
    "tree": [
     {
      "id": "Template",
