@@ -197,6 +197,12 @@ func TestReviewRegressionsRBACSessionAttendanceAndConcurrency(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `update app.students set group_id = 'higher' where account_id = $1`, higherStuID); err != nil {
 		t.Fatalf("set higher group: %v", err)
 	}
+	if _, err := e.pool.Exec(ctx, `delete from app.student_programs where student_id = $1`, higherStuID); err != nil {
+		t.Fatalf("clear higher student programs: %v", err)
+	}
+	if _, err := e.pool.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, 'higher', 'active')`, higherStuID); err != nil {
+		t.Fatalf("set higher student program: %v", err)
+	}
 	tokAcad := e.token(t, acadStuID, acadStuEmail)
 	e.placeStudent(t, acadStuID, courseID)
 

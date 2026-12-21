@@ -78,7 +78,11 @@ func (m *Module) guardianSignature(ctx context.Context, contractID string) (*gua
 }
 
 // guardianState builds what the guardian sees. ok=false: not the caller's child (answer 404, as for anyone).
-func (m *Module) guardianState(ctx context.Context, guardianID, studentID, explicitClassID string) (out guardianStateOut, contractID, relation string, ok bool, err error) {
+func (m *Module) guardianState(ctx context.Context, guardianID, studentID, explicitClassID, rawScope string) (out guardianStateOut, contractID, relation string, ok bool, err error) {
+	scope, err := parseContractScope(rawScope)
+	if err != nil {
+		return out, "", "", true, err
+	}
 	relation, err = m.relation(ctx, guardianID, studentID)
 	if err != nil || relation == "" {
 		return out, "", "", false, err
@@ -87,20 +91,29 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID, expli
 	if err != nil {
 		return out, "", "", false, err
 	}
-	classID, isTraining, err := m.resolveScope(ctx, s, explicitClassID)
+	classID, isTraining, available, err := m.resolveScope(ctx, s, explicitClassID, scope)
 	if err != nil {
 		return out, "", relation, true, err
 	}
 	out = guardianStateOut{Status: "waiting_child", ClassID: classID, GuardianRequired: minor(s.party.BirthDate, m.now())}
+	if !available {
+		if scope == "" && strings.TrimSpace(explicitClassID) == "" {
+			return m.guardianTrainingFallback(ctx, s, out, relation)
+		}
+		return out, "", relation, true, nil
+	}
 	if isTraining && classID == nil {
-		return m.guardianTrainingFallback(ctx, s, out, relation)
+		if scope == "" {
+			return m.guardianTrainingFallback(ctx, s, out, relation)
+		}
+		return out, "", relation, true, nil
 	}
 	done, err := m.live(ctx, studentID, classID)
 	if err != nil {
 		return out, "", relation, true, err
 	}
 	if done == nil {
-		if !isTraining && strings.TrimSpace(explicitClassID) == "" {
+		if !isTraining && scope == "" && strings.TrimSpace(explicitClassID) == "" {
 			return m.guardianTrainingFallback(ctx, s, out, relation)
 		}
 		return out, "", relation, true, nil
@@ -118,7 +131,7 @@ func (m *Module) guardianState(ctx context.Context, guardianID, studentID, expli
 	if out.GuardianSignature != nil {
 		out.Status = "signed"
 	}
-	if !isTraining && strings.TrimSpace(explicitClassID) == "" && (out.Status != "ready" || !out.GuardianRequired) {
+	if !isTraining && scope == "" && strings.TrimSpace(explicitClassID) == "" && (out.Status != "ready" || !out.GuardianRequired) {
 		if trOut, trCID, _, trOK, trErr := m.guardianTrainingFallback(ctx, s, out, relation); trErr != nil {
 			return out, contractID, relation, true, trErr
 		} else if trOK && trOut.Status == "ready" && trOut.GuardianRequired {
@@ -162,7 +175,7 @@ func (m *Module) guardianTrainingFallback(ctx context.Context, s student, base g
 
 // GET /v1/guardian/children/{studentID}/contract
 func (m *Module) guardianGet(w http.ResponseWriter, r *http.Request) error {
-	out, _, _, ok, err := m.guardianState(r.Context(), auth.MustFrom(r.Context()).AccountID, chi.URLParam(r, "studentID"), r.URL.Query().Get("classId"))
+	out, _, _, ok, err := m.guardianState(r.Context(), auth.MustFrom(r.Context()).AccountID, chi.URLParam(r, "studentID"), r.URL.Query().Get("classId"), r.URL.Query().Get("scope"))
 	if err != nil {
 		return err
 	}
@@ -184,11 +197,15 @@ func (m *Module) guardianSign(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(); err != nil {
 		return err
 	}
-	explicitClassID := strings.TrimSpace(r.URL.Query().Get("classId"))
-	if explicitClassID == "" {
-		explicitClassID = strings.TrimSpace(in.ClassID)
+	explicitClassID, err := mergeContractParam(r.URL.Query().Get("classId"), in.ClassID, "classId")
+	if err != nil {
+		return err
 	}
-	out, contractID, relation, ok, err := m.guardianState(r.Context(), p.AccountID, studentID, explicitClassID)
+	scope, err := mergeContractParam(r.URL.Query().Get("scope"), in.Scope, "scope")
+	if err != nil {
+		return err
+	}
+	out, contractID, relation, ok, err := m.guardianState(r.Context(), p.AccountID, studentID, explicitClassID, scope)
 	if err != nil {
 		return err
 	}

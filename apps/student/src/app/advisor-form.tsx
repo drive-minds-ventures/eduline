@@ -3,9 +3,10 @@ import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { formPages, profileAnswers } from '@/features/chat/advisorFields';
+import { advisorState, formPages, profileAnswers } from '@/features/chat/advisorFields';
 import { goBack } from '@/features/navigation';
 import { api, ApiError } from '@/lib/api';
+import { metaFor, unknownTag } from '@/lib/known';
 import { useSession } from '@/state/session';
 import { colors, palette, radius, space } from '@/theme';
 import { Button, Card, Screen, ScreenHeader, Text, TextField } from '@/ui';
@@ -58,7 +59,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
       if (!active) return;
       setForm(data);
       setAnswers(data.answers);
-      if (data.key.startsWith('admission_') && ['new', 'requested', 'draft', 'correction'].includes(data.status)) {
+      if (data.key.startsWith('admission_') && advisorState(data.status).editable) {
         void api<StudentForm>('/v1/me/form').then(saved => {
           if (active) setPrior(saved.answers);
         }).catch(() => { /* Optional prefill. The requested form remains usable offline after loading. */ });
@@ -73,7 +74,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
       {error ? <><Text>{error}</Text><Button label="Дахин оролдох" onPress={() => { setError(''); setReload(n => n + 1); }} /></> : <ActivityIndicator />}
     </Screen>
   );
-  const locked = form.status === 'approved' || form.status === 'submitted';
+  const locked = !advisorState(form.status).editable;
   const topik = formKey === 'topik';
   const pages = formPages(form, answers);
   const fields = pages.flatMap(p => p.fields);
@@ -140,7 +141,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
     }>
       <Card variant="soft" style={{ gap: space[3], borderLeftWidth: 4, borderLeftColor: colors.primary }}>
         <Text variant="h3">{topik ? 'TOPIK шалгалт' : form.title}</Text>
-        <Text variant="smallStrong" color="primary">{confirm ? 'Хариултаа шалгана уу' : dirty ? 'Хадгалаагүй' : status[form.status]} · {filled}/{fields.length} бөглөсөн</Text>
+        <Text variant="smallStrong" color="primary">{confirm ? 'Хариултаа шалгана уу' : dirty ? 'Хадгалаагүй' : metaFor(status, form.status, unknownTag.label)} · {filled}/{fields.length} бөглөсөн</Text>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.white }}>
           <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.primary, width: `${100 * filled / fields.length}%` }} />
         </View>
@@ -161,10 +162,10 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
             setDirty(true);
             setError('');
           }} />}
-      {(locked || confirm ? fields : current.fields).map(field => {
+      {(locked || confirm ? fields : current?.fields ?? []).map(field => {
         const index = fields.indexOf(field);
         const values = answers[field.code] ?? [];
-        const label = (index + 1) + '. ' + ((topik && questions[field.code]) || field.label.replace(/^if (yes|no) *[/] */i, '')) + (field.required ? ' *' : '');
+        const label = (index + 1) + '. ' + ((topik && metaFor(questions, field.code, '')) || field.label.replace(/^if (yes|no) *[/] */i, '')) + (field.required ? ' *' : '');
         const display = (value: string) => field.type !== 'yesno' ? value :
           value.toLowerCase() === 'yes' ? 'Тийм' : value.toLowerCase() === 'no' ? 'Үгүй' : value;
         if (locked || confirm) return (
@@ -178,7 +179,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
           <Card key={field.code} style={{ gap: space[2] }}>
           <TextField label={label} accessibilityLabel={label}
             keyboardType={date ? 'number-pad' : 'default'} placeholder={date ? 'ЖЖЖЖ-СС-ӨӨ' : undefined} editable={!busy} maxLength={1000}
-            hint={date ? 'Он, сар, өдөр · 8 орон' : examples[field.format || field.type]} value={values[0] ?? ''} autoCapitalize="none" autoCorrect={false}
+            hint={date ? 'Он, сар, өдөр · 8 орон' : metaFor<string | undefined>(examples, field.format || field.type, undefined)} value={values[0] ?? ''} autoCapitalize="none" autoCorrect={false}
             onChangeText={value => change(field.code, [date ? formatDate(value) : value])} />
           {topik && field.code === level && <View style={{ flexDirection: 'row', gap: space[2] }}>
             {['TOPIK I', 'TOPIK II'].map(choice => (
@@ -216,3 +217,5 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
     </Screen>
   );
 }
+
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

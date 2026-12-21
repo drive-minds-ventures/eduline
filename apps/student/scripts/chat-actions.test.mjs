@@ -1,8 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { registerHooks } from 'node:module';
 
 import { studentAction } from '../src/features/chat/studentAction.ts';
-import { formPages, profileAnswers } from '../src/features/chat/advisorFields.ts';
+// Node's test runner doesn't read Expo's @/ path alias.
+const hooks = registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '@/lib/known') return { url: new URL('../src/lib/known.ts', import.meta.url).href, shortCircuit: true };
+    return next(specifier, context);
+  },
+});
+const { advisorState, formPages, profileAnswers } = await import('../src/features/chat/advisorFields.ts');
+hooks.deregister();
+
+test('future advisor statuses remain visible and read-only on older builds', () => {
+  for (const status of ['future', 'constructor', '__proto__', null, undefined]) {
+    const state = advisorState(status);
+    assert.equal(state.label, 'Бусад');
+    assert.equal(state.editable, false);
+    assert.equal(state.unknown, true);
+  }
+  assert.equal(advisorState('draft').editable, true);
+  assert.equal(advisorState('submitted').editable, false);
+  assert.equal(advisorState('approved').unknown, false);
+  assert.equal(formPages({ key: 'constructor', fields: [{ code: 'test' }] }, {})[0].fields.length, 1);
+});
 
 for (const [team, group] of [['D2 MN', 'higher'], ['D2 KR', 'higher'], ['D4 MN', 'language'], ['Surgalt', 'academy']]) {
   test(team + ' opens advisor requests inside the student app', () => {

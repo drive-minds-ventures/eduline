@@ -602,7 +602,9 @@ func decodeOptionalJSON(r *http.Request, dst any) error {
 		return nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
+	if httpx.StrictBody(r) {
+		dec.DisallowUnknownFields()
+	}
 	if err := dec.Decode(dst); err != nil {
 		return httpx.BadRequest("invalid JSON body: " + err.Error())
 	}

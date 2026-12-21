@@ -136,9 +136,16 @@ export function routeOf(data: NotificationData | Record<string, unknown> | undef
   return (known ? route : '/notifications') as Href;
 }
 
-/** Opens what a notification points at and marks it read. */
+// Registered by session.ts on init to avoid a circular import (session → notifications → session).
+let programSwitcher: ((group: string) => void) | null = null;
+export function registerProgramSwitcher(fn: (group: string) => void) {
+  programSwitcher = fn;
+}
+
+/** Opens what a notification points at, switching program view first when targeted, and marks it read. */
 export function openNotification(n: Pick<Notification, 'id' | 'data'>) {
   if (n.id) useNotifications.getState().markRead(n.id);
+  if (typeof n.data?.group === 'string' && n.data.group) programSwitcher?.(n.data.group);
   router.push(routeOf(n.data));
 }
 

@@ -31,8 +31,9 @@ type Module struct {
 }
 
 // Bitrix is how pages reach the CRM: bitrix.Client's calls, answered from our own copy where it can be
-// (internal/crmsync). A read that decides a change (loadItem, studentItems) goes to m.d.Bitrix: straight to Bitrix24.
-// Changes go through here as well, so the copy knows about them.
+// (internal/crmsync). A read that decides a change (ownItem, studentItems) is answered from the copy too wherever it
+// holds the record, with every change saved here on it; only where the copy is off or stale does it go to m.d.Bitrix,
+// straight to Bitrix24. Changes go through here as well, so the copy knows about them.
 type Bitrix interface {
 	Call(ctx context.Context, method string, params, out any) error
 	CallFull(ctx context.Context, method string, params any) (bitrix.Response, error)

@@ -53,6 +53,38 @@ Run lint and typecheck before declaring any task done.
 Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
 Docs: https://docs.expo.dev/eas/index.md
 
+## Over-the-air updates
+
+An over-the-air (OTA) update replaces the app's JavaScript on phones without store review. Use it for a fix that
+can't wait a review; a normal release goes through the stores.
+
+- **What it can carry:** JavaScript, texts and images. Nothing native: no new library with native code, no
+  permission, no `app.json` plugin, no Expo SDK upgrade. Those need a store build.
+- **Who gets it:** builds on the same channel with the same runtime version. Ours is the app version
+  (`runtimeVersion.policy: appVersion` in `app.json`), so an update published from version 1.3.0's code reaches
+  only 1.3.0 builds. **Raise `version` in `app.json` for every store build**; two store builds with the same
+  version and different native code would share updates, and the older one can crash on them.
+- **Publish from the commit that build was made from** (its `app-v<version>` tag) plus the fix, never from `main`:
+  `main` may already call routes or use native modules that build doesn't have.
+
+  ```bash
+  git checkout -b hotfix/1.3.0 app-v1.3.0      # then make the fix and check it in a preview build
+  npx eas-cli@latest update --channel preview --message "what it fixes"
+  npx eas-cli@latest update --channel production --rollout-percentage 10 --message "what it fixes"
+  npx eas-cli@latest update:edit                # raise the percentage once it looks right
+  npx eas-cli@latest update:rollback            # go back to the previous update, or to the build's own code
+  ```
+
+- **The server rules still apply.** An update is new app code talking to the same server: deploy the server
+  first if the fix needs it, and the fix goes into `main` too.
+- **It does not change the app's version.** The app still reports its store version (`X-App-Version`), with the
+  update's id beside it (`X-App-Update`). A build below `APP_MIN_VERSION_*` stays blocked whatever update it has;
+  only a store update lifts that.
+- A phone downloads an update when the app starts and runs it on the *next* start, so a fix reaches most
+  students over a day or two, not at once.
+
+Docs: https://docs.expo.dev/eas-update/deployment.md, https://docs.expo.dev/eas-update/rollbacks/
+
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.

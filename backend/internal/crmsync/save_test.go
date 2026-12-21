@@ -25,7 +25,7 @@ import (
 type moody struct {
 	mu     sync.Mutex
 	portal http.RoundTripper
-	mood   string // "" | down: never arrives | lost: arrives, but the answer doesn't | refuse
+	mood   string // "" | down: never arrives | lost: arrives, but the answer doesn't | refuse | dead: reads fail too
 	calls  int    // changes that arrived
 }
 
@@ -41,6 +41,12 @@ func (m *moody) arrived() int {
 
 func (m *moody) RoundTrip(r *http.Request) (*http.Response, error) {
 	method := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	m.mu.Lock()
+	dead := m.mood == "dead"
+	m.mu.Unlock()
+	if dead {
+		return nil, errors.New("connection refused")
+	}
 	if !strings.Contains(method, ".update") && !strings.Contains(method, ".add") && !strings.HasSuffix(method, "productrow.set") {
 		return m.portal.RoundTrip(r)
 	}
@@ -147,7 +153,7 @@ func (s saver) work(t *testing.T) {
 func (s saver) failing() bool {
 	s.bx.mu.Lock()
 	defer s.bx.mu.Unlock()
-	return s.bx.mood == "down" || s.bx.mood == "lost"
+	return s.bx.mood == "down" || s.bx.mood == "lost" || s.bx.mood == "dead"
 }
 
 // due makes the waiting changes due now.

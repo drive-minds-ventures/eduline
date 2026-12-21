@@ -4,23 +4,15 @@ import { ChevronRight, ClipboardList, MessageCircle, RefreshCw } from 'lucide-re
 import { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
+import { advisorState } from '@/features/chat/advisorFields';
 import { goBack } from '@/features/navigation';
 import { useGet, useReloadOnFocus } from '@/lib/useGet';
 import { useSession } from '@/state/session';
 import { colors, palette, radius, space } from '@/theme';
 import { Button, Card, Icon, IconButton, IconTile, Screen, ScreenHeader, Tag, Text } from '@/ui';
 
-const states = {
-  correction: { label: 'Засвар шаардлагатай', tone: 'danger', rank: 0 },
-  draft: { label: 'Ноорог', tone: 'info', rank: 1 },
-  new: { label: 'Эхлээгүй', tone: 'neutral', rank: 3 },
-  requested: { label: 'Зөвлөх сануулсан', tone: 'warning', rank: 2 },
-  submitted: { label: 'Шалгаж байна', tone: 'neutral', rank: 4 },
-  approved: { label: 'Баталсан', tone: 'success', rank: 5 },
-} as const;
-
 function FormRow({ item }: { item: AdvisorFormSummary }) {
-  const state = states[item.status];
+  const state = advisorState(item.status);
   const count = `${item.filled}/${item.total} бөглөсөн`;
   return (
     <Card
@@ -35,7 +27,7 @@ function FormRow({ item }: { item: AdvisorFormSummary }) {
         <Tag label={state.label} tone={state.tone} />
         <Text variant="small" color="textMuted">{count}</Text>
       </View>
-      {state.rank < states.submitted.rank && <View style={{ height: space[1], backgroundColor: palette.divider, borderRadius: radius.lg }}>
+      {state.editable && <View style={{ height: space[1], backgroundColor: palette.divider, borderRadius: radius.lg }}>
         <View style={{ height: '100%', borderRadius: radius.lg, backgroundColor: colors.primary,
           width: `${100 * item.filled / Math.max(1, item.total)}%` }} />
       </View>}
@@ -59,7 +51,7 @@ function FormList({ connected }: { connected: boolean }) {
   useReloadOnFocus(reloadForms);
   useReloadOnFocus(lists.reload);
   const reload = () => { reloadForms(); lists.reload(); };
-  const ordered = [...(data ?? [])].sort((a, b) => states[a.status].rank - states[b.status].rank);
+  const ordered = [...(data ?? [])].sort((a, b) => advisorState(a.status).rank - advisorState(b.status).rank);
   const [expanded, setExpanded] = useState(false);
   const schools = ordered.filter(item => item.key.startsWith('admission_portal'));
   const grouped = schools.length > 1;
@@ -69,13 +61,17 @@ function FormList({ connected }: { connected: boolean }) {
       <Card onPress={() => setExpanded(!expanded)} accessibilityLabel="Сургуулийн онлайн бүртгэл" style={{ gap: space[2] }}>
         <Text variant="bodyBold">Сургуулийн онлайн бүртгэл</Text>
         <Text color="primary">{schools.length} анкет · {expanded ? 'Хураах' : 'Дэлгэх'}</Text>
-        <Tag label={states[item.status].label} tone={states[item.status].tone} />
+        <Tag label={advisorState(item.status).label} tone={advisorState(item.status).tone} />
       </Card>
       {expanded && schools.map(school => <FormRow key={school.key} item={school} />)}
     </View>
   ) : <FormRow key={item.key} item={item} />;
-  const todo = visible.filter(item => states[item.status].rank < states.submitted.rank);
-  const sent = visible.filter(item => states[item.status].rank >= states.submitted.rank);
+  const todo = visible.filter(item => advisorState(item.status).editable);
+  const sent = visible.filter(item => {
+    const state = advisorState(item.status);
+    return !state.editable && !state.unknown;
+  });
+  const other = visible.filter(item => advisorState(item.status).unknown);
   return (
     <Screen gap={space[4]} onRefresh={connected ? reload : undefined} refreshing={refreshing}
       header={<ScreenHeader title="Миний анкетууд" onBack={() => goBack('/')}
@@ -100,6 +96,10 @@ function FormList({ connected }: { connected: boolean }) {
         <Text variant="h4">Илгээсэн анкетууд</Text>
         {sent.map(row)}
       </View>}
+      {other.length > 0 && <View style={{ gap: space[3] }}>
+        <Text variant="h4">Бусад анкетууд</Text>
+        {other.map(row)}
+      </View>}
       {!!ordered.length && <Card variant="soft" onPress={() => router.navigate('/chat')} accessibilityLabel="Зөвлөхтэй чатлах"
         style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
         <Icon icon={MessageCircle} />
@@ -109,3 +109,5 @@ function FormList({ connected }: { connected: boolean }) {
     </Screen>
   );
 }
+
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';

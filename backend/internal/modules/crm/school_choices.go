@@ -453,7 +453,7 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 	}
 	dealID := c.info.dealID
 	defer lockDeal(dealID)()
-	deal, _, err := m.itemToChange(ctx, 2, dealID, false) // again, now that no other approval runs on it
+	deal, _, err := m.ownItem(ctx, 2, dealID) // again, now that no other approval runs on it
 	if err != nil {
 		return err
 	}
@@ -526,7 +526,7 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 		input[slot.Major] = program
 	}
 	if len(input) > 0 {
-		if _, err := m.writeRecord(ctx, portal, 2, dealID, input, "", writeOpts{}); err != nil {
+		if _, err := m.writeRecord(ctx, portal, 2, dealID, input, "", ours); err != nil {
 			return err
 		}
 	}

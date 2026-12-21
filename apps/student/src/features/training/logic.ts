@@ -39,6 +39,8 @@ export function mapTrainingErrorCode(code: string): string {
       return 'Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу.';
     case 'forbidden':
       return 'Танд энэ үйлдлийг хийх эрх байхгүй байна.';
+    case 'program_not_enrolled':
+      return 'Сургалтын төвийн хөтөлбөрт бүртгэлгүй байна. Зөвлөхтэй холбогдоно уу.';
     case 'not_found':
       return 'Хайсан мэдээлэл олдсонгүй.';
     case 'bad_request':

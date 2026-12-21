@@ -54,6 +54,31 @@ func TestContractMoveDoesNotWaitForBitrix(t *testing.T) {
 		t.Fatal("Bitrix24 is down: it can't have the move yet")
 	}
 
+	// The student signs it in the app while Bitrix24 can't even be read: the deal and the contract are ours.
+	contact := get[int64](t, s.env, `select (fields->>'contactId')::bigint from app.crm_records where entity_type_id = 2 and id = $1`, s.id)
+	student, _ := s.SeedStudent(t, "test", "signs")
+	s.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = $1 or bitrix_deal_id = $2`, contact, s.id)
+	s.Exec(t, `update app.students set bitrix_deal_id = $2, bitrix_contact_id = $3, group_id = 'higher', birth_date = '2000-01-01'
+		where account_id = $1`, student, s.id, contact)
+	t.Cleanup(func() { s.Exec(t, `delete from app.student_contracts where student_id = $1`, student) })
+	stok := s.Token(t, student)
+	s.bx.set("dead")
+	var offer struct {
+		Status   string `json:"status"`
+		Contract *struct {
+			Version string `json:"version"`
+			Hash    string `json:"hash"`
+		} `json:"contract"`
+	}
+	if w := s.Do(t, "GET", "/v1/contract", stok, nil); w.Code != 200 || encjson.Unmarshal(w.Body.Bytes(), &offer) != nil || offer.Contract == nil {
+		t.Fatalf("the student's contract with Bitrix24 unreachable: %d %s", w.Code, w.Body)
+	}
+	sign := map[string]any{"version": offer.Contract.Version, "hash": offer.Contract.Hash, "signerName": "test signs", "agreed": true,
+		"signature": map[string]any{"path": "M10 20 L12.5 21 L14 23", "width": 320, "height": 160}}
+	if w := s.Do(t, "POST", "/v1/contract/sign", stok, sign); w.Code != 200 {
+		t.Fatalf("signing with Bitrix24 unreachable: %d %s", w.Code, w.Body)
+	}
+
 	s.bx.set("")
 	s.due(t)
 	s.work(t)

@@ -189,6 +189,9 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 			where account_id = $1`, studentID, *placedCourseID); err != nil {
 			return err
 		}
+		if err := ensureAcademyProgramTx(r.Context(), tx, studentID); err != nil {
+			return err
+		}
 	} else {
 		if _, err := tx.Exec(r.Context(), `
 			update app.placement_assessments
