@@ -1,0 +1,371 @@
+{
+ "pipeline": "1050-35",
+ "entityTypeId": 1050,
+ "categoryId": 35,
+ "name": "3. СОНГОСОН СУРГУУЛЬ",
+ "templates": [
+  {
+   "id": 613,
+   "stage": "DT1050_35:NEW",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A94411_86553_51173_23766",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A96000_52418_96533_61112",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A79390_73033_87457_10779",
+           "title": "Send email - Төлбөр",
+           "type": "email",
+           "key": "1050-613-0"
+          }
+         ]
+        },
+        {
+         "id": "A69060_19244_43274_12742",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 617,
+   "stage": "DT1050_35:CLIENT",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A64245_42091_25584_85943",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A66603_59015_43262_59067",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A46489_98458_64508_78794",
+           "title": "Send email",
+           "type": "email",
+           "key": "1050-617-0"
+          }
+         ]
+        },
+        {
+         "id": "A41451_52758_74693_79933",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 619,
+   "stage": "DT1050_35:SUCCESS",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A95741_28279_39258_62214",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A80685_22774_30353_87142",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A11818_48390_87392_57004",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A29033_68198_71445_62657",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_13_1788612651",
+                "op": "=",
+                "value": "717"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_13_1788612651",
+                "op": "=",
+                "value": "725"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A44387_34967_87730_21727",
+               "title": "Create SPA - Бакалавр",
+               "type": "create",
+               "entityTypeId": 1068,
+               "fields": {
+                "TITLE": "{=Document:UF_CRM_13_1791997308_PRINTABLE} - {=Document:UF_CRM_13_1788959711} {=Document:UF_CRM_13_1786430257} - {=Document:CONTACT_ID}",
+                "ASSIGNED_BY_ID": "{=Document:ASSIGNED_BY_ID}",
+                "OPENED": "Y",
+                "COMPANY_ID": "{=Document:COMPANY_ID}",
+                "CONTACT_ID": "{=Document:CONTACT_ID}",
+                "CONTACT_IDS": [
+                 "{=Document:CONTACT_IDS}"
+                ],
+                "CATEGORY_ID": "63",
+                "STAGE_ID": "DT1068_63:NEW",
+                "UF_CRM_19_1792215449": "2647",
+                "UF_CRM_19_1792215608": "{=Document:UF_CRM_13_1791997308_PRINTABLE}",
+                "UF_CRM_19_1792215662": "{=Document:UF_CRM_13_1791997173450}",
+                "UF_CRM_19_1792215697": "{=Document:MOVED_TIME}",
+                "UF_CRM_19_1792217812": "{=Document:UF_CRM_13_1788959711}",
+                "UF_CRM_19_1792217838": "{=Document:UF_CRM_13_1786430257}"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A27175_16390_47759_40920",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A88774_28676_60006_43658",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A59818_11850_48839_87987",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A14022_83300_78722_50989",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_13_1788612651",
+                "op": "=",
+                "value": "727"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_13_1788612651",
+                "op": "=",
+                "value": "719"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A57697_77529_38603_78291",
+               "title": "Create SPA - Магистр",
+               "type": "create",
+               "entityTypeId": 1068,
+               "fields": {
+                "TITLE": "{=Document:UF_CRM_13_1791997308_PRINTABLE} - {=Document:UF_CRM_13_1788959711} {=Document:UF_CRM_13_1786430257} - {=Document:CONTACT_ID}",
+                "ASSIGNED_BY_ID": "{=Document:ASSIGNED_BY_ID}",
+                "OPENED": "Y",
+                "COMPANY_ID": "{=Document:COMPANY_ID}",
+                "CONTACT_ID": "{=Document:CONTACT_ID}",
+                "CONTACT_IDS": [
+                 "{=Document:CONTACT_IDS}"
+                ],
+                "CATEGORY_ID": "65",
+                "STAGE_ID": "DT1068_65:NEW",
+                "UF_CRM_19_1792215449": "2647",
+                "UF_CRM_19_1792215608": "{=Document:UF_CRM_13_1791997308_PRINTABLE}",
+                "UF_CRM_19_1792215662": "{=Document:UF_CRM_13_1791997173450}",
+                "UF_CRM_19_1792215697": "{=Document:MOVED_TIME}",
+                "UF_CRM_19_1792217812": "{=Document:UF_CRM_13_1788959711}",
+                "UF_CRM_19_1792217838": "{=Document:UF_CRM_13_1786430257}"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A30693_18933_25709_82160",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A51508_20652_13118_14409",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A91960_74118_52913_54380",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A39143_26097_37906_35889",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_13_1788612651",
+                "op": "=",
+                "value": "729"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_13_1788612651",
+                "op": "=",
+                "value": "721"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A95263_31999_13445_70572",
+               "title": "Create SPA - Доктор",
+               "type": "create",
+               "entityTypeId": 1068,
+               "fields": {
+                "TITLE": "{=Document:UF_CRM_13_1791997308_PRINTABLE} - {=Document:UF_CRM_13_1788959711} {=Document:UF_CRM_13_1786430257} - {=Document:CONTACT_ID}",
+                "ASSIGNED_BY_ID": "{=Document:ASSIGNED_BY_ID}",
+                "OPENED": "Y",
+                "COMPANY_ID": "{=Document:COMPANY_ID}",
+                "CONTACT_ID": "{=Document:CONTACT_ID}",
+                "CONTACT_IDS": [
+                 "{=Document:CONTACT_IDS}"
+                ],
+                "CATEGORY_ID": "67",
+                "STAGE_ID": "DT1068_67:NEW",
+                "UF_CRM_19_1792215449": "2647",
+                "UF_CRM_19_1792215608": "{=Document:UF_CRM_13_1791997308_PRINTABLE}",
+                "UF_CRM_19_1792215662": "{=Document:UF_CRM_13_1791997173450}",
+                "UF_CRM_19_1792215697": "{=Document:MOVED_TIME}",
+                "UF_CRM_19_1792217812": "{=Document:UF_CRM_13_1788959711}",
+                "UF_CRM_19_1792217838": "{=Document:UF_CRM_13_1786430257}"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A93864_25913_68279_29094",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A72536_80464_55181_94788",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A60404_14149_13402_13548",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A80226_67394_87390_23835",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_13_1788612651",
+                "op": "=",
+                "value": "723"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A78426_77724_91049_23422",
+               "title": "Create SPA - Коллеж",
+               "type": "create",
+               "entityTypeId": 1068,
+               "fields": {
+                "TITLE": "{=Document:UF_CRM_13_1791997308_PRINTABLE} - {=Document:UF_CRM_13_1788959711} {=Document:UF_CRM_13_1786430257} - {=Document:CONTACT_ID}",
+                "ASSIGNED_BY_ID": "{=Document:ASSIGNED_BY_ID}",
+                "OPENED": "Y",
+                "COMPANY_ID": "{=Document:COMPANY_ID}",
+                "CONTACT_ID": "{=Document:CONTACT_ID}",
+                "CONTACT_IDS": [
+                 "{=Document:CONTACT_IDS}"
+                ],
+                "CATEGORY_ID": "61",
+                "STAGE_ID": "DT1068_61:NEW",
+                "UF_CRM_19_1792215449": "2647",
+                "UF_CRM_19_1792215608": "{=Document:UF_CRM_13_1791997308_PRINTABLE}",
+                "UF_CRM_19_1792215662": "{=Document:UF_CRM_13_1791997173450}",
+                "UF_CRM_19_1792215697": "{=Document:MOVED_TIME}",
+                "UF_CRM_19_1792217812": "{=Document:UF_CRM_13_1788959711}",
+                "UF_CRM_19_1792217838": "{=Document:UF_CRM_13_1786430257}"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A92360_74856_47029_13290",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
