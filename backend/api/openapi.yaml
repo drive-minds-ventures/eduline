@@ -237,6 +237,22 @@ components:
       properties:
         materials: { $ref: '#/components/schemas/Checklist' }
         forms: { $ref: '#/components/schemas/Checklist' }
+        reviewCount: { type: integer, description: Files awaiting manual OCR review on editable staff records }
+    StaffDocument:
+      type: object
+      required: [id, requirement, label, filename, contentType, sizeBytes, uploadedAt]
+      properties:
+        id: { type: string, format: uuid }
+        requirement: { type: string, description: "<entityTypeId>:<itemId>:<field code>" }
+        label: { type: string }
+        filename: { type: string }
+        contentType: { type: string }
+        sizeBytes: { type: [integer, 'null'] }
+        uploadedAt: { type: [string, 'null'], format: date-time }
+        verified: { type: boolean }
+        ocrReason: { type: string, description: Advisory date screening result for reviewers }
+        issuedOn: { type: string, format: date }
+        expiresOn: { type: string, format: date }
     DocumentBox:
       type: object
       required: [linked, groups, outstanding, checklist]
@@ -944,6 +960,7 @@ components:
       type: object
       required: [key, entityTypeId, id, title, stageId, categoryId, assignedById, updatedTime, contactId, canEdit]
       properties:
+        reviewCount: { type: integer, description: Open document reviews for editable student records }
         key: { type: string, description: "<entityTypeId>:<id>" }
         entityTypeId: { type: integer }
         id: { type: integer }
@@ -3185,6 +3202,7 @@ paths:
       summary: Records across the persona's pipelines, newest first (at most 1,000 per pipeline). Consultants get only their own students; sensitive and Never fields are left out
       tags: [admin, crm]
       parameters:
+        - { name: reviews, in: query, schema: { type: string, enum: ['1'] }, description: Include review counts for editable records }
         - { name: team, in: query, schema: { type: string } }
         - { name: mine, in: query, schema: { type: string, enum: ['1'] } }
         - { name: entityTypeId, in: query, schema: { type: integer } }
@@ -3308,16 +3326,7 @@ paths:
                   items:
                     type: array
                     items:
-                      type: object
-                      required: [id, requirement, label, filename, contentType, sizeBytes, uploadedAt]
-                      properties:
-                        id: { type: string, format: uuid }
-                        requirement: { type: string, description: "<entityTypeId>:<itemId>:<field code>" }
-                        label: { type: string }
-                        filename: { type: string }
-                        contentType: { type: string }
-                        sizeBytes: { type: [integer, 'null'] }
-                        uploadedAt: { type: [string, 'null'], format: date-time }
+                      $ref: '#/components/schemas/StaffDocument'
         '403': { description: forbidden }
   /admin/v1/crm/record/{et}/{id}/form:
     get:

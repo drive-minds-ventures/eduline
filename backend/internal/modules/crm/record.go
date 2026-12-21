@@ -317,7 +317,50 @@ func (m *Module) records(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return bitrixUnavailable(err)
 	}
+	if r.URL.Query().Get("reviews") == "1" && canWriteApp(actualFrom(r.Context())) {
+		w.Header().Set("Cache-Control", "no-store")
+		if err := m.addReviewCounts(r.Context(), res.Rows); err != nil {
+			return err
+		}
+	}
 	return httpx.OK(w, res)
+}
+
+// Only enrich records already filtered for this persona. Never expose counts on read-only rows.
+func (m *Module) addReviewCounts(ctx context.Context, rows []*Row) error {
+	byContact := map[int64][]*Row{}
+	var ids []int64
+	for _, row := range rows {
+		if !row.CanEdit || row.ContactID == nil || *row.ContactID <= 0 {
+			continue
+		}
+		id := *row.ContactID
+		if len(byContact[id]) == 0 {
+			ids = append(ids, id)
+		}
+		byContact[id] = append(byContact[id], row)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	result, err := m.d.DB.Query(ctx, `select s.bitrix_contact_id,c.review_count from app.document_review_counts c
+ join app.students s on s.account_id=c.student_id join app.accounts a on a.id=s.account_id
+ where a.deleted_at is null and s.bitrix_contact_id=any($1::bigint[])`, ids)
+	if err != nil {
+		return err
+	}
+	defer result.Close()
+	for result.Next() {
+		var id int64
+		var count int
+		if err := result.Scan(&id, &count); err != nil {
+			return err
+		}
+		for _, row := range byContact[id] {
+			row.ReviewCount = count
+		}
+	}
+	return result.Err()
 }
 
 // GET /admin/v1/crm/record/{et}/{id}: one record with its student, parent, children, comments and log.

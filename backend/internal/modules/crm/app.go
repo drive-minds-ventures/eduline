@@ -171,6 +171,10 @@ func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
 /* ───────────── The student's documents (PR 19's document box) ───────────── */
 
 type studentDoc struct {
+	Verified    *bool      `json:"verified,omitempty"`
+	OCRReason   string     `json:"ocrReason,omitempty"`
+	IssuedOn    string     `json:"issuedOn,omitempty"`
+	ExpiresOn   string     `json:"expiresOn,omitempty"`
 	ID          string     `json:"id"`
 	Requirement string     `json:"requirement"`
 	Label       string     `json:"label"`
@@ -188,7 +192,7 @@ func (m *Module) documents(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	contactID, _, _, err := m.recordContact(ctx, et, id)
+	contactID, edit, _, err := m.recordContact(ctx, et, id)
 	if err != nil {
 		return err
 	}
@@ -200,8 +204,9 @@ func (m *Module) documents(w http.ResponseWriter, r *http.Request) error {
 	if s == nil {
 		return httpx.OK(w, map[string]any{"inApp": false, "items": items})
 	}
-	rows, err := m.d.DB.Query(ctx, `select id::text, requirement, label, filename, content_type, size_bytes, uploaded_at
-		from app.student_documents where student_id = $1 and status = 'uploaded' and deleted_at is null
+	rows, err := m.d.DB.Query(ctx, `select id::text, requirement, label, filename, content_type, size_bytes, uploaded_at,
+ verified,coalesce(reason,''),coalesce(to_char(ocr_issued_on,'YYYY-MM-DD'),''),coalesce(to_char(ocr_expires_on,'YYYY-MM-DD'),'')
+ from app.document_ocr_reviews v where student_id=$1
 		order by uploaded_at desc, id`, s.ID)
 	if err != nil {
 		return err
@@ -209,8 +214,14 @@ func (m *Module) documents(w http.ResponseWriter, r *http.Request) error {
 	defer rows.Close()
 	for rows.Next() {
 		var d studentDoc
-		if err := rows.Scan(&d.ID, &d.Requirement, &d.Label, &d.Filename, &d.ContentType, &d.SizeBytes, &d.UploadedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.Requirement, &d.Label, &d.Filename, &d.ContentType, &d.SizeBytes, &d.UploadedAt, &d.Verified, &d.OCRReason, &d.IssuedOn, &d.ExpiresOn); err != nil {
 			return err
+		}
+		if !edit || !canWriteApp(actualFrom(ctx)) {
+			d.Verified = nil
+			d.OCRReason = ""
+			d.IssuedOn = ""
+			d.ExpiresOn = ""
 		}
 		items = append(items, d)
 	}

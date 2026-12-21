@@ -362,6 +362,7 @@ func scopesForQuery(p Persona, q ListQuery) []Scope {
 
 // Row is one record in a list.
 type Row struct {
+	ReviewCount  int            `json:"reviewCount,omitempty"`
 	Key          string         `json:"key"`
 	EntityTypeID int            `json:"entityTypeId"`
 	ID           int64          `json:"id"`

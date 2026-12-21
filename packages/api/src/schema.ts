@@ -5311,6 +5311,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Include review counts for editable records */
+                    reviews?: "1";
                     team?: string;
                     mine?: "1";
                     entityTypeId?: number;
@@ -5724,18 +5726,7 @@ export interface paths {
                             inApp: boolean;
                             /** @description The student's document box as the app shows it (GET /v1/documents): groups, what each line is for, what is missing. null when it couldn't be read (Bitrix24 down) */
                             box?: components["schemas"]["DocumentBox"] | null;
-                            items: {
-                                /** Format: uuid */
-                                id: string;
-                                /** @description <entityTypeId>:<itemId>:<field code> */
-                                requirement: string;
-                                label: string;
-                                filename: string;
-                                contentType: string;
-                                sizeBytes: number | null;
-                                /** Format: date-time */
-                                uploadedAt: string | null;
-                            }[];
+                            items: components["schemas"]["StaffDocument"][];
                         };
                     };
                 };
@@ -14043,6 +14034,27 @@ export interface components {
         StudentChecklists: {
             materials: components["schemas"]["Checklist"];
             forms: components["schemas"]["Checklist"];
+            /** @description Files awaiting manual OCR review on editable staff records */
+            reviewCount?: number;
+        };
+        StaffDocument: {
+            /** Format: uuid */
+            id: string;
+            /** @description <entityTypeId>:<itemId>:<field code> */
+            requirement: string;
+            label: string;
+            filename: string;
+            contentType: string;
+            sizeBytes: number | null;
+            /** Format: date-time */
+            uploadedAt: string | null;
+            verified?: boolean;
+            /** @description Advisory date screening result for reviewers */
+            ocrReason?: string;
+            /** Format: date */
+            issuedOn?: string;
+            /** Format: date */
+            expiresOn?: string;
         };
         DocumentBox: {
             checklist: components["schemas"]["Checklist"];
@@ -14828,6 +14840,8 @@ export interface components {
             value: string;
         };
         CrmRow: {
+            /** @description Open document reviews for editable student records */
+            reviewCount?: number;
             /** @description <entityTypeId>:<id> */
             key: string;
             entityTypeId: number;

@@ -104,6 +104,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	chatMod.RegisterJobs(d.Jobs)
 	acc.RegisterJobs(d.Jobs)
 	jour.RegisterJobs(d.Jobs)
+	docs.RegisterJobs(d.Jobs)
 	notif.RegisterJobs(d.Jobs)
 	crmMod.RegisterJobs(d.Jobs)
 	contractsMod.RegisterJobs(d.Jobs)

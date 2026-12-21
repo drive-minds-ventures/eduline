@@ -19,8 +19,12 @@ RUN go mod download
 COPY backend ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /eduline ./cmd/eduline
 
-FROM alpine:3.23
-RUN apk add --no-cache ca-certificates
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget poppler-utils libheif-examples \
+    tesseract-ocr tesseract-ocr-eng tesseract-ocr-mon tesseract-ocr-kor \
+    && command -v wget && command -v pdfinfo && command -v pdftoppm && command -v heif-convert \
+    && for lang in eng mon kor; do tesseract --list-langs | grep -qx "$lang" || exit 1; done \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /eduline /eduline
 COPY --from=web /app/apps/admin/dist /admin-web
 ENV ADMIN_WEB_DIR=/admin-web
