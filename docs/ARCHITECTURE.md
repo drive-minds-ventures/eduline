@@ -234,6 +234,10 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   Seoul admissions details (`passportNo`, `registrationNo`, also filled from a student's approved answers): a changed
   number goes sealed into `app.crm_secrets` and on to the Bitrix24 contact by a `crm.secret` job whose payload is
   sealed too (`crm/secret_writes.go`).
+- Identity numbers typed in our app (the admissions details' passport, register and residence card numbers and the
+  passport's expiry; the same answers in a student's forms) are kept sealed apart from the plain answers
+  (`app.crm_extras_sealed`, `app.advisor_forms_sealed`; `crm/sealed_answers.go`) and read back for whoever saw them
+  before. Values saved before are moved once at start (`crm.seal_backlog` job). Without `CRM_TOKEN_KEY` they stay plain.
 - Seoul contract confirmation (C9 4.1, in place of eduline-forms and workflow 727): where we make the C9 contract and
   its e-mails, the move issues our own link (`app.contract_confirmations`, `GET/POST /v1/contract/confirm/{token}`,
   14 days, only the newest link at 4.1 counts) in `UF_CRM_1795160647816`, and 727's paid or free e-mail

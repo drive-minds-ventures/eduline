@@ -60,6 +60,9 @@ func (m *Module) extras(w http.ResponseWriter, r *http.Request) error {
 			continue // not an object: skip, as the Worker did with a broken row
 		}
 		if key == "admissions" {
+			if err := m.withSealedAdmissions(ctx, et, id, v); err != nil {
+				return err
+			}
 			clean := map[string]any{}
 			for k, s := range cleanAdmissions(v, allowed) {
 				clean[k] = s
