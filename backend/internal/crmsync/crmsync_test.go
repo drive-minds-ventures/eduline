@@ -98,7 +98,7 @@ func (e env) webhook(t *testing.T, event string, id int64, et int) {
 
 func TestImport(t *testing.T) {
 	e := open(t)
-	for et, want := range map[int]int{2: 963, 3: 957, 1038: 192, 1042: 625, 1046: 300, 1050: 529, 1062: 33, 1080: 96} {
+	for et, want := range map[int]int{2: 293, 3: 287, 1038: 72, 1042: 225, 1046: 93, 1050: 141, 1062: 8, 1080: 8} {
 		if got := get[int](t, e, `select count(*) from app.crm_records where entity_type_id = $1`, et); got != want {
 			t.Errorf("type %d: %d records, want %d", et, got, want)
 		}
@@ -132,8 +132,8 @@ func TestImportContinuesWhereItStopped(t *testing.T) {
 		t.Fatalf("out of time: done %v, err %v; want to go on later", done, err)
 	}
 	e.run(t)
-	if n := get[int](t, e, `select count(*) from app.crm_records where entity_type_id = 2`); n != 963 {
-		t.Fatalf("%d deals after going on, want 963", n)
+	if n := get[int](t, e, `select count(*) from app.crm_records where entity_type_id = 2`); n != 293 {
+		t.Fatalf("%d deals after going on, want 293", n)
 	}
 }
 

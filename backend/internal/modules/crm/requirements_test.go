@@ -57,7 +57,7 @@ type itemReqOut struct {
 
 func TestRequirementRoutes(t *testing.T) {
 	e := openDemo(t)
-	e.Exec(t, `delete from app.crm_requirement_status where entity_type_id = 1050 and item_id = 1521`) // from an earlier run
+	e.Exec(t, `delete from app.crm_requirement_status where entity_type_id = 1050 and item_id = 1137`) // from an earlier run
 	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
 	_, _, cc := e.staff(t, auth.RoleConsultant, "staff", "cc")
 	_, _, viewer := e.staff(t, auth.RoleViewer, "admin")
@@ -135,34 +135,34 @@ func TestRequirementRoutes(t *testing.T) {
 		t.Fatalf("formats: %+v", forms.Formats)
 	}
 
-	// Demo item 1521: Seoul pipeline, Korea University (list 37), Бакалавр.
-	got := decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1521", admin, nil), 200)
+	// Demo item 1137: Seoul pipeline, Korea University (list 37), Бакалавр.
+	got := decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1137", admin, nil), 200)
 	if got.School == nil || got.School.Slug != "korea-university" || got.Degree == nil || *got.Degree != "ba" || got.Item.Part != "KR" {
-		t.Fatalf("item 1521: %+v", got)
+		t.Fatalf("item 1137: %+v", got)
 	}
 	if got.Summary == nil || got.Summary.Documents == 0 || got.Summary.ByStatus["required"] != got.Summary.Documents {
-		t.Fatalf("item 1521 summary: %+v", got.Summary)
+		t.Fatalf("item 1137 summary: %+v", got.Summary)
 	}
-	if rec := e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1521", cc, nil); rec.Code != 403 {
+	if rec := e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1137", cc, nil); rec.Code != 403 {
 		t.Fatalf("call centre reads a Seoul item: %d", rec.Code)
 	}
 	// Hongik has a row but no list: the school is found, with no documents.
-	hongik := decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1515", admin, nil), 200)
+	hongik := decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1131", admin, nil), 200)
 	if hongik.School == nil || hongik.School.Slug != "hongik-university" || hongik.BitrixSchool != "Hongik University" || len(hongik.Documents) != 0 {
 		t.Fatalf("Hongik: %+v", hongik)
 	}
 	// …and a chosen university and programme override it.
-	chosen := decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1515?school=korea-university&degree=ma", admin, nil), 200)
+	chosen := decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1131?school=korea-university&degree=ma", admin, nil), 200)
 	if chosen.School == nil || chosen.School.Slug != "korea-university" || *chosen.Degree != "ma" || chosen.SchoolFrom != "chosen" || len(chosen.Documents) == 0 {
 		t.Fatalf("chosen: %+v", chosen)
 	}
-	if rec := e.do(t, "GET", "/admin/v1/crm/flow/requirements/2/1513", admin, nil); rec.Code != 400 {
+	if rec := e.do(t, "GET", "/admin/v1/crm/flow/requirements/2/1129", admin, nil); rec.Code != 400 {
 		t.Fatalf("a deal has no list: %d", rec.Code)
 	}
 
 	put := func(tok string, body map[string]any) int {
 		t.Helper()
-		return e.do(t, "PUT", "/admin/v1/crm/flow/requirements/1050/1521", tok, body).Code
+		return e.do(t, "PUT", "/admin/v1/crm/flow/requirements/1050/1137", tok, body).Code
 	}
 	first := got.Documents[0]
 	bundle := ""
@@ -196,7 +196,7 @@ func TestRequirementRoutes(t *testing.T) {
 	if c := put(admin, base(bundle, "checked", "")); c != 200 {
 		t.Fatalf("bundle paper: %d", c)
 	}
-	got = decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1521", admin, nil), 200)
+	got = decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1137", admin, nil), 200)
 	if s := got.Documents[0].Status; s == nil || s.Status != "returned" || s.Note != "Тамга дутуу" || s.By == "" {
 		t.Fatalf("status: %+v", s)
 	}
@@ -218,7 +218,7 @@ func TestRequirementRoutes(t *testing.T) {
 	if c := put(admin, base(first.Code, "required", "")); c != 200 {
 		t.Fatalf("clear: %d", c)
 	}
-	got = decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1521", admin, nil), 200)
+	got = decode[itemReqOut](t, e.do(t, "GET", "/admin/v1/crm/flow/requirements/1050/1137", admin, nil), 200)
 	if got.Documents[0].Status != nil {
 		t.Fatal("not cleared")
 	}
