@@ -837,7 +837,8 @@ func (p *Portal) robots(et int, it record) {
 	if et != 2 || toInt(it["categoryId"]) != 9 {
 		return
 	}
-	if it["stageId"] == "C9:EXECUTING" {
+	// 413's eduline-forms step skips a deal whose 4.1 e-mails (and so its confirmation link) are our app's.
+	if it["stageId"] == "C9:EXECUTING" && jsStr(it["UF_CRM_EMAIL_BY_APP"]) != "C9:EXECUTING" {
 		it["UF_CRM_1795160647816"] = fmt.Sprintf("https://eduline-forms.example/contract/%d", toInt(it["id"]))
 		it["UF_CRM_1795160621745"] = nil
 	}

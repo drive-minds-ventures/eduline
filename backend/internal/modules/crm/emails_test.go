@@ -97,13 +97,26 @@ func TestDealEmailsSentHere(t *testing.T) {
 		t.Fatalf("sent %d times", n)
 	}
 
-	// C9 4.1: robot 413's reminder waits 3 days.
-	kr := e.contractDeal(t, admin, 9, "C9:EXECUTING", nil)
+	// C9 4.1 without our contract: the e-mails (and eduline-forms' link) stay with the robots.
+	plain := e.contractDeal(t, admin, 9, "C9:EXECUTING", nil)
 	before := len(box.to("contract@example.com"))
-	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", kr), admin, map[string]any{"stageId": "C9:EXECUTING"}), 200)
+	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", plain), admin, map[string]any{"stageId": "C9:EXECUTING"}), 200)
 	e.runJobs(t)
 	if n := len(box.to("contract@example.com")); n != before {
-		t.Fatalf("the reminder went out at once")
+		t.Fatalf("a C9 4.1 e-mail went out without our contract")
+	}
+
+	// With it, 727's contract e-mail (with our confirmation link) goes at once and robot 413's reminder waits 3 days.
+	e.Deps.Config.CRMContracts = "test"
+	e.Deps.Storage = storage.NewMemory()
+	kr := e.contractDeal(t, admin, 9, "C9:EXECUTING", map[string]any{"UF_CRM_1785657202": "719", "UF_CRM_1785406192": "149",
+		"UF_CRM_1785639619": "263", "UF_CRM_1795152770637": ""})
+	e.Exec(t, `delete from app.contract_app_documents where deal_id = $1`, kr)
+	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", kr), admin, map[string]any{"stageId": "C9:EXECUTING"}), 200)
+	e.runJobs(t)
+	sent := box.to("contract@example.com")
+	if len(sent) != before+1 || !strings.Contains(sent[len(sent)-1].HTML, "/v1/contract/confirm/") || strings.Contains(sent[len(sent)-1].HTML, "{=") {
+		t.Fatalf("727's e-mail: %d sent", len(sent)-before)
 	}
 	var later bool
 	if err := e.Deps.DB.QueryRow(t.Context(), `select exists (select 1 from app.jobs where kind = 'crm.email' and payload->>'dealId' = $1

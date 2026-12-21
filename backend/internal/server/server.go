@@ -177,6 +177,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		authMod.PublicRoutes(r)
 		grp.PublicRoutes(r)
 		contractsMod.PublicRoutes(r) // the contract PDF link is its own key (contracts/doclink.go)
+		crmMod.PublicRoutes(r)       // so is the Seoul contract's confirmation link (crm/confirm.go)
 		r.Group(func(r chi.Router) {
 			r.Use(auth.Middleware(verifier, d.DB))
 			for _, m := range mods {

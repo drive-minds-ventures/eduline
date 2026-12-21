@@ -329,6 +329,13 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	if sendsEmails {
 		fields[emailByApp[et]] = stageID
 	}
+	// Seoul's contract: its confirmation link is ours too, in place of eduline-forms (confirm.go).
+	if issuesConfirmation(stageID, madeContract, sendsEmails) {
+		if err := m.issueConfirmation(ctx, id, fields); err != nil {
+			m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: "contract link: " + err.Error()})
+			return nil, err
+		}
+	}
 	// The smart invoice: ours, made in Bitrix24 before the move, which carries the robot's own "invoice made" flag.
 	makesInv := invoiceMove && m.makesInvoice(ctx, et, it, merged(it, fields), stageID)
 	if makesInv {
@@ -385,7 +392,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		if saved {
 			m.Bump(et)
 			if sendsEmails {
-				m.queueEmails(ctx, et, merged(it, fields), stageID)
+				m.queueEmails(ctx, et, withFee(merged(it, fields), fee), stageID)
 			}
 			return &writeResult{Item: merged(it, fields), Changes: changes, Via: via}, nil
 		}
@@ -397,7 +404,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		m.Bump(2)
 	}
-	emailView := merged(it, fields) // before the robots' "ran" flag, which robot 255's e-mail condition reads
+	emailView := withFee(merged(it, fields), fee) // before the robots' "ran" flag, which robot 255's e-mail condition reads
 	if makesItems {
 		flags, err := m.makeWonItems(ctx, portal, merged(it, fields), stageID, token)
 		if err != nil {
@@ -775,4 +782,12 @@ func sameAmount(a, b any) bool {
 		return jsString(a) == jsString(b)
 	}
 	return math.Abs(x-y) < 0.005
+}
+
+// withFee: the record with the contract's amount, which Bitrix24 works out from the fee's rows (727's e-mails depend on it).
+func withFee(it item, fee *contractFee) item {
+	if fee != nil {
+		it["opportunity"] = fee.total()
+	}
+	return it
 }

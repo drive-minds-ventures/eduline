@@ -50,6 +50,10 @@ var publicRoutes = map[string]bool{
 	// A contract our app made: the robots' e-mails and eduline-forms link to it, as they did to Bitrix24's public
 	// document link. The token is 24 random bytes and names one PDF (contracts/doclink.go serveAppFile).
 	"GET /v1/contract/file/{token}": true,
+	// The Seoul contract's confirmation link from the contract e-mail (crm/confirm.go, replacing eduline-forms' /c/<token>):
+	// the random token in the address is the key.
+	"GET /v1/contract/confirm/{token}":  true,
+	"POST /v1/contract/confirm/{token}": true,
 	// Staff dashboard sign-in (authn/staffweb.go): the way in, so no token yet. refresh and logout use the
 	// httpOnly refresh cookie plus the X-Requested-With CSRF header instead of a bearer token.
 	"GET /v1/auth/staff/methods":         true, // which sign-in buttons to show; two booleans, no data
