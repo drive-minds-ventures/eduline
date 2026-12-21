@@ -1865,6 +1865,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .today-list-plain .today-row:hover { border-color: var(--border); }
 .today-list-plain .today-name { font-size: 15px; }
 .today-list-plain .today-do { font-size: 13.5px; }
+.students-list .today-do { white-space: normal; overflow-wrap: anywhere; }
 
 /* Folds: one line each until opened */
 .folds { display: grid; gap: 8px; }

@@ -69,14 +69,7 @@ type Config struct {
 	StaffPasswordLogin  bool   // e-mail + password staff sign-in (dev and demo only; never in prod)
 
 	// S3-compatible storage (R2, S3…; off while S3_ENDPOINT is empty).
-	S3Endpoint  string
-	S3Region    string
-	S3Bucket    string
-	S3AccessKey string
-	S3SecretKey string
-	S3UseSSL    bool
-	// S3PublicEndpoint: host:port clients reach the bucket on, if not S3Endpoint (local Docker + phone).
-	S3PublicEndpoint string
+	StorageConfig
 
 	// Push: "log" (dev) or "expo" (Expo Push Service → APNs/FCM).
 	PushDriver     string
@@ -128,13 +121,7 @@ func Load() (Config, error) {
 		PublicURL:           strings.TrimRight(get("PUBLIC_URL", "http://localhost:8080"), "/"),
 		AdminPath:           get("ADMIN_PATH", "/admin"),
 		AdminWebDir:         os.Getenv("ADMIN_WEB_DIR"),
-		S3Endpoint:          os.Getenv("S3_ENDPOINT"),
-		S3Region:            get("S3_REGION", "ap-northeast-1"),
-		S3Bucket:            get("S3_BUCKET", "eduline"),
-		S3AccessKey:         os.Getenv("S3_ACCESS_KEY"),
-		S3SecretKey:         os.Getenv("S3_SECRET_KEY"),
-		S3UseSSL:            get("S3_USE_SSL", "true") == "true",
-		S3PublicEndpoint:    os.Getenv("S3_PUBLIC_ENDPOINT"),
+		StorageConfig:       LoadStorage(),
 		PushDriver:          get("PUSH_DRIVER", "log"),
 		ExpoPushToken:       os.Getenv("EXPO_ACCESS_TOKEN"),
 		SentryDSN:           os.Getenv("SENTRY_DSN"),
@@ -240,4 +227,28 @@ func split(s string) []string {
 		}
 	}
 	return out
+}
+
+type StorageConfig struct {
+	S3Endpoint  string
+	S3Region    string
+	S3Bucket    string
+	S3AccessKey string
+	S3SecretKey string
+	S3UseSSL    bool
+	// S3PublicEndpoint: host:port clients reach the bucket on, if not S3Endpoint (local Docker + phone).
+	S3PublicEndpoint string
+}
+
+// LoadStorage also serves the OCR process, which needs no API signing keys.
+func LoadStorage() StorageConfig {
+	return StorageConfig{
+		S3Endpoint:       os.Getenv("S3_ENDPOINT"),
+		S3Region:         get("S3_REGION", "ap-northeast-1"),
+		S3Bucket:         get("S3_BUCKET", "eduline"),
+		S3AccessKey:      os.Getenv("S3_ACCESS_KEY"),
+		S3SecretKey:      os.Getenv("S3_SECRET_KEY"),
+		S3UseSSL:         get("S3_USE_SSL", "true") == "true",
+		S3PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"),
+	}
 }

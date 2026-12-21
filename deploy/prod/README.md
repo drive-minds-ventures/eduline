@@ -162,8 +162,18 @@ The phone app and API send scrubbed exceptions separately through Sentry.
    bash deploy/prod/prepare-grafana-cloud.sh https://prometheus-REGION.grafana.net/api/prom/push METRICS_INSTANCE_ID
    ```
 
-3. In the server's existing `.env`, set `COMPOSE_FILE=compose.prod.yaml:compose.telemetry-cloud.yaml` and set
-   `GRAFANA_CLOUD_METRICS_TOKEN`. The generated file contains only the endpoint and instance ID.
+3. In the server's root `.env`, set the following and keep the existing
+   `GRAFANA_CLOUD_METRICS_TOKEN` or supply the new metrics-write token.
+
+   ```dotenv
+   COMPOSE_FILE=compose.prod.yaml
+   PROMETHEUS_CONFIG=./.telemetry/prometheus.yml
+   ```
+
+   When upgrading from the two-file setup, save the old `COMPOSE_FILE` value for rollback.
+   The old checkout needs both files for forwarding. Switch the setting during the release
+   before Compose runs on the new checkout. Regenerate the file in step 2 when scrape targets
+   change. Only Prometheus mounts the token. The generated file contains no token.
 4. Validate the Compose model and Prometheus config from that same checkout before restarting services:
 
    ```bash
@@ -176,8 +186,8 @@ The phone app and API send scrubbed exceptions separately through Sentry.
    Open both dashboards and check that the newest sample is recent. Then verify the phone with a preview build
    and confirm the Sentry alert destination before relying on alerts outside the dashboards.
 
-If forwarding fails, use the local Prometheus targets and logs. To pause cloud forwarding, restore
-`COMPOSE_FILE=compose.prod.yaml` and run `docker compose up -d --no-deps prometheus`. This restores the
+If forwarding fails, use the local Prometheus targets and logs. To pause cloud forwarding, remove
+`PROMETHEUS_CONFIG` from `.env`, keep the token variable defined and run `docker compose up -d --no-deps prometheus`. This restores the
 local configuration while keeping the stored metrics.
 
 ### Dashboard metrics

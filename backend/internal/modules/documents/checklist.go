@@ -158,6 +158,9 @@ func (ix *checklistIndex) checklist(items []bxItem, cumulative bool) []Group {
 			title = strings.TrimSpace(it.Title)
 		}
 		g := Group{ID: fmt.Sprintf("%d:%d", it.EntityTypeID, it.ID), Title: title, Stage: st.Name}
+		if key == "1046:31" {
+			g.Hint = "Виз мэдүүлэхээс өмнөх 10 хоногт бүх материалаа бүрдүүлнэ үү. Огноог зөвлөхтэйгөө нягтлаарай."
+		}
 		for _, l := range lines {
 			g.Lines = append(g.Lines, Requirement{
 				ID: fmt.Sprintf("%s:%s", g.ID, l.Code), Label: l.Label, Section: l.Section, Received: ticked(it.Values[l.Code]),

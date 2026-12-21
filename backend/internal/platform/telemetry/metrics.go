@@ -43,7 +43,7 @@ func New(pool *pgxpool.Pool, fanoutReady func() bool) *Metrics {
 		Name: "eduline_app_requests_total",
 		Help: "Requests to the app API (/v1) by the app build that made them; none = the caller did not say.",
 	}, []string{"platform", "version"})
-	registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+	registry.MustRegister(operations{pool}, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		requests, jobAttempts, clientFailures, appRequests)
 	registry.MustRegister(
 		gauge("eduline_database_up", "Whether the API can ping Postgres.", func() float64 {

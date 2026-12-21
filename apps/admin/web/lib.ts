@@ -17,6 +17,7 @@ export interface Me {
 }
 
 export interface Row {
+  reviewCount?: number;
   key: string; entityTypeId: number; id: number; title: string; stageId: string; categoryId: number;
   assignedById: number | null; updatedTime: string; createdTime?: string; movedTime?: string;
   contactId: number | null; parentId2?: number | null; opportunity?: number | null; currencyId?: string;

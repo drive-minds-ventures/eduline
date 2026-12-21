@@ -7,6 +7,7 @@ import type { components } from './schema';
 type Schemas = components['schemas'];
 
 export type Checklist = Schemas['Checklist'];
+export type StaffDocument = Schemas['StaffDocument'];
 export type StudentChecklists = Schemas['StudentChecklists'];
 export type Tokens = Schemas['Tokens'];
 export type AppVersionStatus = Schemas['AppVersionStatus'];
