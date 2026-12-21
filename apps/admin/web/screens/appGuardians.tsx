@@ -38,7 +38,13 @@ function GuardianItem({ g, studentId }: { g: GuardianLink; studentId: string }) 
   const toast = useToast();
   const qc = useQueryClient();
   const [edit, setEdit] = useState(false);
-  const [f, setF] = useState({ fullName: g.fullName, relation: g.relation, phone: g.phone, email: g.email ?? '' });
+  const fromLink = () => ({ fullName: g.fullName, relation: g.relation, phone: g.phone, email: g.email ?? '' });
+  const [f, setF] = useState(fromLink);
+  // Each edit starts from the guardian as saved (the server tidies phones and e-mails), not from a cancelled draft.
+  const open = () => {
+    setF(fromLink());
+    setEdit(true);
+  };
   const save = useMutation({
     mutationFn: () => api.patch<AdminGuardianLink>(`/api/app/guardians/${g.id}`, f),
     onSuccess: (r) => {
@@ -58,7 +64,7 @@ function GuardianItem({ g, studentId }: { g: GuardianLink; studentId: string }) 
           <span className="muted small">{[g.phone, g.email].filter(Boolean).join(' · ')}</span>
         </span>
         <span className={`xtag ${g.status === 'active' ? 'xtag-ok' : 'xtag-warn'}`}>{status}</span>
-        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEdit(true)}><Pencil size={14} /> {a.edit}</button>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={open}><Pencil size={14} /> {a.edit}</button>
       </div>
     );
   }

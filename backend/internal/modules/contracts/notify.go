@@ -10,6 +10,7 @@ package contracts
 
 import (
 	"context"
+	"net/url"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -20,8 +21,13 @@ type Notifier interface {
 	NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, title, body string, data map[string]any) error
 }
 
-// SetNotifier turns the pushes on; without it (tests, tools) signing sends none.
-func (m *Module) SetNotifier(n Notifier) { m.notify = n }
+// withClass: a training contract (one per class) opens with its class, else the screen shows the service contract.
+func withClass(route string, classID *string) string {
+	if classID == nil || *classID == "" {
+		return route
+	}
+	return route + "?classId=" + url.QueryEscape(*classID)
+}
 
 // shortName drops the "test " prefix of demo accounts, so a push says "Сарнай", not "test Сарнай".
 func shortName(first string) string {
@@ -36,7 +42,7 @@ func shortName(first string) string {
 }
 
 // notifyGuardians: the child signed and a guardian's signature is needed.
-func (m *Module) notifyGuardians(ctx context.Context, tx pgx.Tx, studentID, firstName string) error {
+func (m *Module) notifyGuardians(ctx context.Context, tx pgx.Tx, studentID, firstName string, classID *string) error {
 	if m.notify == nil {
 		return nil
 	}
@@ -53,7 +59,7 @@ func (m *Module) notifyGuardians(ctx context.Context, tx pgx.Tx, studentID, firs
 	for _, id := range ids {
 		if err := m.notify.NotifyTx(ctx, tx, id, "app", "Таны гарын үсэг хэрэгтэй",
 			name+" гэрээндээ гарын үсэг зурлаа. Гэрээг уншаад хамт баталгаажуулна уу.",
-			map[string]any{"route": "/guardian/contract/" + studentID, "studentId": studentID}); err != nil {
+			map[string]any{"route": withClass("/guardian/contract/"+studentID, classID), "studentId": studentID}); err != nil {
 			return err
 		}
 	}
@@ -61,7 +67,7 @@ func (m *Module) notifyGuardians(ctx context.Context, tx pgx.Tx, studentID, firs
 }
 
 // notifyChild: a guardian co-signed, so the child's contract is complete.
-func (m *Module) notifyChild(ctx context.Context, tx pgx.Tx, studentID, relation string) error {
+func (m *Module) notifyChild(ctx context.Context, tx pgx.Tx, studentID, relation string, classID *string) error {
 	if m.notify == nil {
 		return nil
 	}
@@ -70,5 +76,5 @@ func (m *Module) notifyChild(ctx context.Context, tx pgx.Tx, studentID, relation
 		who = "Асран хамгаалагч тань"
 	}
 	return m.notify.NotifyTx(ctx, tx, studentID, "app", "Гэрээ бүрэн баталгаажлаа",
-		who+" гэрээнд гарын үсэг зурлаа.", map[string]any{"route": "/contract"})
+		who+" гэрээнд гарын үсэг зурлаа.", map[string]any{"route": withClass("/contract", classID)})
 }

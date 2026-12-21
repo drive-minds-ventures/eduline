@@ -128,6 +128,7 @@ async function fromPdf(file: File, onProgress?: Progress): Promise<Imported> {
       const placed: { rect: Rect; key: string }[] = [];
       for (const [k, blob] of blobs.entries()) {
         onProgress?.('upload', sent++, total);
+        if (!blob) continue;
         const key = await uploadPostFile(blob, `picture-${i + 1}-${k + 1}.jpg`);
         files[key] = URL.createObjectURL(blob);
         placed.push({ rect: keep[i][k], key });
@@ -164,7 +165,11 @@ async function textOf(page: PdfPage): Promise<PdfItem[]> {
   }
 }
 
-async function cropImages(page: PdfPage, rects: Rect[]): Promise<Blob[]> {
+/**
+ * Each picture cut from the page drawn at up to 2.5×; null for one that, kept inside the page, is under 2 pixels
+ * across (a picture clipped off the page): there is nothing to show, and the canvas can't make an image of it.
+ */
+async function cropImages(page: PdfPage, rects: Rect[]): Promise<(Blob | null)[]> {
   const view = page.getViewport({ scale: 1 });
   const viewport = page.getViewport({ scale: Math.min(2.5, 2000 / view.width) });
   const canvas = document.createElement('canvas');
@@ -177,6 +182,7 @@ async function cropImages(page: PdfPage, rects: Rect[]): Promise<Blob[]> {
     const y = Math.max(0, Math.floor(Math.min(ay, by)));
     const w = Math.min(canvas.width - x, Math.ceil(Math.abs(bx - ax)));
     const h = Math.min(canvas.height - y, Math.ceil(Math.abs(by - ay)));
+    if (w < 2 || h < 2) return Promise.resolve(null);
     const out = document.createElement('canvas');
     out.width = w;
     out.height = h;
@@ -258,8 +264,9 @@ function inline(el: Node): string {
     else if (tag === 's' || tag === 'del') s += wrap(inner, '~~');
     else if (tag === 'br') s += '  \n';
     else if (tag === 'a') {
-      const href = c.getAttribute('href') || '';
-      s += href && !href.startsWith('#') ? `[${inner.trim() || href}](${href})` : inner;
+      // Only links the app can open safely: web, e-mail, phone. Anything else (javascript:, file:, …) stays text.
+      const href = (c.getAttribute('href') || '').trim();
+      s += /^(https?:\/\/|mailto:|tel:)/i.test(href) ? `[${inner.trim() || href}](${href})` : inner;
     } else if (tag === 'img') {
       const src = c.getAttribute('src');
       if (src) s += `\n\n![${(c.getAttribute('alt') || '').replace(/[[\]]/g, '')}](${src})\n\n`;

@@ -5842,7 +5842,7 @@ paths:
         '200': { description: The link as it is now, content: { application/json: { schema: { $ref: '#/components/schemas/AdminGuardianLink' } } } }
         '400': { description: "invalid_phone, invalid_email, a bad relation or name" }
         '404': { description: no such guardian link }
-        '409': { description: "phone_taken: another guardian of the student has the phone" }
+        '409': { description: "phone_taken: another guardian of the student has the phone; link_revoked: the student removed this guardian" }
   /admin/v1/chat/conversations/{id}/assign:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:

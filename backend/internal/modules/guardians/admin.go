@@ -35,8 +35,17 @@ type companyJob struct {
 
 func (m *Module) RegisterJobs(q *jobs.Queue) { q.Handle(KindCompanySync, m.companySync) }
 
-// companyTypes: our relation → the company's COMPANY_TYPE (dictionary: SUPPLIER Ээж, UC_VFSHM0 Аав, CUSTOMER Бусад).
+// companyTypes: our relation → the company's COMPANY_TYPE (dictionary §6: SUPPLIER Ээж, UC_VFSHM0 Аав, CUSTOMER Бусад).
 var companyTypes = map[string]string{"mother": "SUPPLIER", "father": "UC_VFSHM0", "other": "CUSTOMER"}
+
+// companyTypeFor: the COMPANY_TYPE to write, "" to leave it. Our "other" is coarser than Bitrix24's (Ах, Эгч, Өвөө,
+// Эмээ, Найз, Төрөл садан …), so a company already marked as one of those keeps it.
+func companyTypeFor(relation, current string) string {
+	if relation == "other" && current != "" && current != companyTypes["mother"] && current != companyTypes["father"] {
+		return ""
+	}
+	return companyTypes[relation]
+}
 
 // AdminLink is a link as staff see it: with the Bitrix24 company it is written to.
 type AdminLink struct {
@@ -68,14 +77,18 @@ func (m *Module) adminPatchGuardian(w http.ResponseWriter, r *http.Request) erro
 
 	var studentID string
 	var companyID *int64
-	before, err := scanLink(tx.QueryRow(ctx, `select `+linkCols+` from app.guardian_links l where l.id::text = $1 for update`, id))
+	before, err := scanLink(tx.QueryRow(ctx, `select `+linkCols+` from app.guardian_links l where l.id = $1 for update`, id))
 	if db.IsNoRows(err) || isBadUUID(err) {
 		return httpx.ErrNotFound
 	}
 	if err != nil {
 		return err
 	}
-	if err := tx.QueryRow(ctx, `select student_id::text, bitrix_company_id from app.guardian_links where id::text = $1`, id).
+	if before.Status == "revoked" {
+		// The student removed this guardian: their company in Bitrix24 is no longer ours to write.
+		return httpx.NewError(http.StatusConflict, "link_revoked", "This guardian was removed by the student; it can't be edited.")
+	}
+	if err := tx.QueryRow(ctx, `select student_id::text, bitrix_company_id from app.guardian_links where id = $1`, id).
 		Scan(&studentID, &companyID); err != nil {
 		return err
 	}
@@ -98,7 +111,7 @@ func (m *Module) adminPatchGuardian(w http.ResponseWriter, r *http.Request) erro
 	}
 	if next.Phone != before.Phone {
 		var taken bool
-		if err := tx.QueryRow(ctx, `select exists (select 1 from app.guardian_links where student_id = $1 and phone = $2 and id::text <> $3)`,
+		if err := tx.QueryRow(ctx, `select exists (select 1 from app.guardian_links where student_id = $1 and phone = $2 and id <> $3)`,
 			studentID, next.Phone, id).Scan(&taken); err != nil {
 			return err
 		}
@@ -107,7 +120,7 @@ func (m *Module) adminPatchGuardian(w http.ResponseWriter, r *http.Request) erro
 		}
 	}
 	after, err := scanLink(tx.QueryRow(ctx, `update app.guardian_links l set relation = $2, full_name = $3, phone = $4, email = $5
-		where l.id::text = $1 returning `+linkCols, id, next.Relation, next.FullName, next.Phone, next.Email))
+		where l.id = $1 returning `+linkCols, id, next.Relation, next.FullName, next.Phone, next.Email))
 	if err != nil {
 		return err
 	}
@@ -144,14 +157,14 @@ func (m *Module) companySync(ctx context.Context, payload json.RawMessage) error
 		return nil
 	}
 	var l struct {
-		studentID, relation, name, phone string
-		email                            *string
-		companyID, dealID                *int64
+		studentID, relation, name, phone, status string
+		email                                    *string
+		companyID, dealID                        *int64
 	}
-	err := m.d.DB.QueryRow(ctx, `select g.student_id::text, g.relation, g.full_name, g.phone, g.email, g.bitrix_company_id, s.bitrix_deal_id
-		from app.guardian_links g join app.students s on s.account_id = g.student_id where g.id::text = $1`, j.LinkID).
-		Scan(&l.studentID, &l.relation, &l.name, &l.phone, &l.email, &l.companyID, &l.dealID)
-	if db.IsNoRows(err) {
+	err := m.d.DB.QueryRow(ctx, `select g.student_id::text, g.relation, g.full_name, g.phone, g.status, g.email, g.bitrix_company_id, s.bitrix_deal_id
+		from app.guardian_links g join app.students s on s.account_id = g.student_id where g.id = $1`, j.LinkID).
+		Scan(&l.studentID, &l.relation, &l.name, &l.phone, &l.status, &l.email, &l.companyID, &l.dealID)
+	if db.IsNoRows(err) || (err == nil && l.status == "revoked") {
 		return nil
 	}
 	if err != nil {
@@ -163,6 +176,7 @@ func (m *Module) companySync(ctx context.Context, payload json.RawMessage) error
 	}
 	// Multi-fields (PHONE, EMAIL) add a value unless it carries the ID of the one it replaces.
 	var cur struct {
+		Type  string       `json:"COMPANY_TYPE"`
 		Phone []multiField `json:"PHONE"`
 		Email []multiField `json:"EMAIL"`
 	}
@@ -170,12 +184,18 @@ func (m *Module) companySync(ctx context.Context, payload json.RawMessage) error
 		return err
 	}
 	fields := map[string]any{
-		"TITLE":        l.name,
-		"COMPANY_TYPE": companyTypes[l.relation],
-		"PHONE":        []map[string]any{replace(cur.Phone, l.phone, "MOBILE")},
+		"TITLE": l.name,
+		"PHONE": []map[string]any{replace(cur.Phone, l.phone, "MOBILE")},
 	}
-	if l.email != nil {
+	if t := companyTypeFor(l.relation, cur.Type); t != "" {
+		fields["COMPANY_TYPE"] = t
+	}
+	switch {
+	case l.email != nil:
 		fields["EMAIL"] = []map[string]any{replace(cur.Email, *l.email, "HOME")}
+	case len(cur.Email) > 0 && cur.Email[0].ID != "":
+		// Staff removed the e-mail: an empty VALUE with its ID deletes it from the company.
+		fields["EMAIL"] = []map[string]any{{"ID": cur.Email[0].ID.String(), "VALUE": ""}}
 	}
 	if err := m.d.Bitrix.Call(ctx, "crm.company.update", map[string]any{"id": companyID, "fields": fields}, nil); err != nil {
 		return err
@@ -219,7 +239,7 @@ func (m *Module) companyFor(ctx context.Context, linkID, studentID string, linke
 		slog.InfoContext(ctx, "guardian: the deal has no company, not written", "link", linkID, "deal", *dealID)
 		return 0, nil
 	}
-	tag, err := m.d.DB.Exec(ctx, `update app.guardian_links g set bitrix_company_id = $2 where g.id::text = $1 and not exists (
+	tag, err := m.d.DB.Exec(ctx, `update app.guardian_links g set bitrix_company_id = $2 where g.id = $1 and not exists (
 		select 1 from app.guardian_links o where o.student_id = $3 and o.bitrix_company_id = $2 and o.id <> g.id)`, linkID, id, studentID)
 	if err != nil {
 		return 0, err

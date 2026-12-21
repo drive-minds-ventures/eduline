@@ -78,7 +78,12 @@ function useInAppPopup(userId: string | null) {
       try {
         const { items } = await api<NotificationPage>('/v1/notifications?limit=1');
         const n = items[0];
-        if (!alive || !n) return;
+        if (!alive) return;
+        if (!n) {
+          // An empty inbox is a starting point too: the very first notification then shows.
+          if (newest.current?.userId !== userId) newest.current = { userId, id: 0 };
+          return;
+        }
         const before = newest.current?.userId === userId ? newest.current.id : null;
         newest.current = { userId, id: Math.max(n.id, before ?? 0) };
         // The first look only notes where we are: what came before opening the app is in the inbox already.

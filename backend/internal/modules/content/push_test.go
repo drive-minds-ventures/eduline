@@ -2,7 +2,10 @@ package content_test
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -190,5 +193,54 @@ func TestShowTo(t *testing.T) {
 	t.Cleanup(func() { env.Exec(t, `delete from app.posts where id = $1`, p.ID) })
 	if after := decode[content.AdminPost](t, env.Do(t, "PATCH", "/admin/v1/posts/"+p.ID, editor, map[string]any{"showTo": "all"}).Body.Bytes()); after.ShowTo != "all" {
 		t.Fatalf("patched showTo = %q", after.ShowTo)
+	}
+}
+
+// Publishing with an empty body sent chunked (ContentLength -1, as some proxies do) publishes now, not a 400.
+func TestPublishEmptyChunkedBody(t *testing.T) {
+	env := testutil.Open(t)
+	editorID, _ := env.SeedStaff(t, auth.RoleEditor)
+	editor := env.Token(t, editorID)
+	p := decode[content.AdminPost](t, env.Do(t, "POST", "/admin/v1/posts", editor, map[string]any{"kind": "news", "title": "test chunked"}).Body.Bytes())
+	t.Cleanup(func() { env.Exec(t, `delete from app.posts where id = $1`, p.ID) })
+
+	req := httptest.NewRequest("POST", "/admin/v1/posts/"+p.ID+"/publish", io.NopCloser(strings.NewReader("")))
+	req.ContentLength = -1
+	req.Header.Set("Authorization", "Bearer "+editor)
+	rec := httptest.NewRecorder()
+	env.Router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || decode[content.AdminPost](t, rec.Body.Bytes()).Status != "published" {
+		t.Fatalf("publish: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A post planned without a push, then edited to push: the push is booked for when it goes live.
+func TestScheduledPostNotifyTurnedOnLater(t *testing.T) {
+	env := testutil.Open(t)
+	editorID, _ := env.SeedStaff(t, auth.RoleEditor)
+	editor := env.Token(t, editorID)
+	studentID, _ := env.SeedStudent(t, "Bat", "NotifyLater")
+	p := decode[content.AdminPost](t, env.Do(t, "POST", "/admin/v1/posts", editor, map[string]any{"kind": "news", "title": "test notify later"}).Body.Bytes())
+	t.Cleanup(func() { env.Exec(t, `delete from app.posts where id = $1`, p.ID) })
+
+	at := time.Now().Add(2 * time.Hour)
+	if rec := env.Do(t, "POST", "/admin/v1/posts/"+p.ID+"/publish", editor, map[string]any{"publishAt": at}); rec.Code != http.StatusOK {
+		t.Fatalf("schedule: %d %s", rec.Code, rec.Body)
+	}
+	if rec := env.Do(t, "PATCH", "/admin/v1/posts/"+p.ID, editor, map[string]any{"notify": true}); rec.Code != http.StatusOK {
+		t.Fatalf("patch: %d %s", rec.Code, rec.Body)
+	}
+	var booked int
+	if err := env.Pool.QueryRow(context.Background(), `select count(*) from app.jobs where kind = $1 and payload->>'postId' = $2`,
+		content.KindNotify, p.ID).Scan(&booked); err != nil || booked != 1 {
+		t.Fatalf("booked pushes = %d (%v), want 1", booked, err)
+	}
+
+	// Its time comes: the student gets it once.
+	env.Exec(t, `update app.posts set published_at = now() - interval '1 minute' where id = $1`, p.ID)
+	env.Exec(t, `update app.jobs set run_at = now() where kind = $1 and payload->>'postId' = $2`, content.KindNotify, p.ID)
+	runJobs(t, env)
+	if inbox(t, env, studentID, p.ID) != 1 {
+		t.Fatal("the push turned on later didn't go out")
 	}
 }

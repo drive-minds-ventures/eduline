@@ -53,7 +53,7 @@ type AdminPost struct {
 
 const adminPostCols = `p.id::text, p.kind, p.title, p.summary, p.body, p.cover_key, p.group_ids, p.requires_contract,
 	p.show_to, p.status, p.published_at, p.updated_at, p.status = 'published' and p.published_at > now(), p.notify, p.notified_at,
-	(select count(*) from app.post_reads r where r.post_id = p.id)::int, (select count(*) from (` + audienceOf + `) x)::int`
+	(select count(*) from app.post_reads r where r.post_id = p.id)::int, case when p.status = 'archived' then 0 else (select count(*) from (` + audienceOf + `) x)::int end`
 
 func scanAdminPost(row pgx.Row) (AdminPost, error) {
 	var p AdminPost
@@ -244,7 +244,9 @@ func (m *Module) adminPatchPost(w http.ResponseWriter, r *http.Request) error {
 	if err := in.validate(ctx, m.d.DB, false); err != nil {
 		return err
 	}
-	after, err := m.changePost(r, "post.update", `
+	// Turning the push on for a post planned for later books it, as publishing would (scheduleNotify does nothing
+	// for a draft, a post already live without one, or one already sent).
+	after, err := m.changePostThen(r, "post.update", `
 		kind              = coalesce($2, kind),
 		title             = coalesce($3, title),
 		summary           = coalesce($4, summary),
@@ -255,6 +257,12 @@ func (m *Module) adminPatchPost(w http.ResponseWriter, r *http.Request) error {
 		cover_key         = case when $9 then nullif($10, '') else cover_key end,
 		notify            = coalesce($11, notify),
 		show_to           = coalesce($12, show_to)`,
+		func(tx pgx.Tx, p AdminPost) error {
+			if in.Notify == nil || !*in.Notify || !p.Scheduled {
+				return nil
+			}
+			return scheduleNotify(r.Context(), tx, p)
+		},
 		in.Kind, in.Title, in.Summary, in.Body, in.GroupIDs, in.RequiresContract, in.Status, in.CoverKey != nil, in.CoverKey, in.Notify,
 		in.ShowTo)
 	if err != nil {
@@ -272,10 +280,8 @@ func (m *Module) adminPublishPost(w http.ResponseWriter, r *http.Request) error 
 		PublishAt *time.Time `json:"publishAt"`
 		Notify    *bool      `json:"notify"`
 	}
-	if r.ContentLength != 0 {
-		if err := httpx.Decode(r, &in); err != nil {
-			return err
-		}
+	if err := httpx.DecodeOptional(r, &in); err != nil {
+		return err
 	}
 	if in.PublishAt != nil {
 		switch until := time.Until(*in.PublishAt); {

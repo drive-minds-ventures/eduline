@@ -26,7 +26,8 @@ type notifyJob struct {
 
 // Notifier is notifications.Module (an interface, so content doesn't import it).
 type Notifier interface {
-	NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, title, body string, data map[string]any) error
+	// NotifyManyTx writes one inbox row and one push job for every account the select returns, in one statement.
+	NotifyManyTx(ctx context.Context, tx pgx.Tx, accounts string, args []any, source, title, body string, data map[string]any) error
 }
 
 func (m *Module) RegisterJobs(q *jobs.Queue) { q.Handle(KindNotify, m.notifyJob) }
@@ -98,23 +99,9 @@ func (m *Module) notifyJob(ctx context.Context, payload json.RawMessage) error {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `select x.account_id::text from app.posts p, lateral (`+audienceOf+`) x(account_id)
-			where p.id::text = $1`, id)
-		if err != nil {
-			return err
-		}
-		accounts, err := pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			return err
-		}
-		data := map[string]any{"route": "/news/" + id, "postId": id}
-		body := pushBody(kind, summary)
-		for _, a := range accounts {
-			if err := m.notify.NotifyTx(ctx, tx, a, "app", title, body, data); err != nil {
-				return err
-			}
-		}
-		return nil
+		return m.notify.NotifyManyTx(ctx, tx,
+			`select x.account_id from app.posts p, lateral (`+audienceOf+`) x(account_id) where p.id::text = $1`, []any{id},
+			"app", title, pushBody(kind, summary), map[string]any{"route": "/news/" + id, "postId": id})
 	})
 }
 

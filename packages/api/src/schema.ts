@@ -13586,7 +13586,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description phone_taken: another guardian of the student has the phone */
+                /** @description phone_taken: another guardian of the student has the phone; link_revoked: the student removed this guardian */
                 409: {
                     headers: {
                         [name: string]: unknown;
