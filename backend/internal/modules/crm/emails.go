@@ -355,30 +355,29 @@ func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail
 	if len(e.Attach) == 0 {
 		return nil, nil
 	}
-	var got struct {
-		Item item `json:"item"`
-	}
-	if err := m.d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": j.ET, "id": j.DealID, "useOriginalUfNames": "Y"}, &got); err != nil {
+	rec, _, err := m.pageItem(ctx, j.ET, j.DealID) // our copy; Bitrix24 is asked only for a file not kept here yet
+	if err != nil {
 		return nil, err
 	}
 	ours, err := recordFiles(ctx, m.d.DB, j.ET, j.DealID)
 	if err != nil {
 		return nil, err
 	}
+	for _, code := range e.Attach {
+		if len(bitrixFileIDs(rec[code])) == 0 && len(ours[code]) == 0 {
+			// Empty in our copy: a file staff just added in Bitrix24 may not be copied yet, so ask it before
+			// sending without one.
+			if rec, _, err = loadItemFrom(ctx, m.d.Bitrix, j.ET, j.DealID); err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
 	var out []mail.Attachment
 	total := 0
 	for _, code := range e.Attach {
-		v := got.Item[code]
-		list, multiple := v.([]any)
-		if !multiple {
-			list = []any{v}
-		}
-		links := map[string]string{}
-		for _, x := range list {
-			if f, _ := x.(map[string]any); f != nil {
-				links["bx:"+jsString(f["id"])] = str(f["urlMachine"])
-			}
-		}
+		v := rec[code]
+		_, multiple := v.([]any)
 		for i, fv := range fileViews(multiple, v, ours[code]) {
 			var b []byte
 			var name string
@@ -390,8 +389,9 @@ func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail
 						b, err = m.d.Storage.Get(ctx, f.Key, maxCRMFile)
 					}
 				}
-			} else if link := links[fv.ID]; link != "" {
-				b, name, err = m.portalFile(ctx, link)
+			} else if bx, ok := strings.CutPrefix(fv.ID, "bx:"); ok {
+				n, _ := strconv.ParseInt(bx, 10, 64)
+				b, name, _, err = m.bitrixFile(ctx, j.ET, j.DealID, code, n)
 			} else {
 				continue
 			}
