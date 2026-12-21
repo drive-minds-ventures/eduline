@@ -48,6 +48,7 @@ export interface AppStudent {
   lastName: string;
   birthDate: string | null;
   group: AppGroupId | null;
+  programs?: AppGroupId[];
   packageId: string | null;
   applyFrom: 'mn' | 'kr';
   degree: 'ba' | 'ma' | 'phd';

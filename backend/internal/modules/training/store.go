@@ -10,6 +10,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
 func (m *Module) queryScheduleTypes(ctx context.Context, activeOnly bool) ([]TrainingScheduleType, error) {
@@ -251,6 +252,15 @@ func (m *Module) createPlacementAssessment(ctx context.Context, studentID, forma
 	}
 	if trainingStatus == "withdrawn" {
 		return PlacementAssessment{}, httpx.NewError(http.StatusConflict, "student_not_active", "withdrawn students cannot request assessments")
+	}
+	var inAcademy bool
+	if err := tx.QueryRow(ctx, `
+		select exists (select 1 from app.student_programs where student_id = $1 and group_id = 'academy' and status = 'active')`,
+		studentID).Scan(&inAcademy); err != nil {
+		return PlacementAssessment{}, err
+	}
+	if !inAcademy {
+		return PlacementAssessment{}, httpx.NewError(http.StatusForbidden, "program_not_enrolled", "student is not enrolled in the training program")
 	}
 	if settled, err := placementSettled(ctx, tx, studentID, eligibilitySource); err != nil {
 		return PlacementAssessment{}, err
@@ -632,6 +642,15 @@ func (m *Module) createPendingEnrollment(ctx context.Context, studentID, classID
 	if trainingStatus == "withdrawn" {
 		return EnrolledClass{}, httpx.NewError(http.StatusConflict, "student_not_active", "withdrawn students cannot enroll in classes")
 	}
+	var inAcademy bool
+	if err := tx.QueryRow(ctx, `
+		select exists (select 1 from app.student_programs where student_id = $1 and group_id = 'academy' and status = 'active')`,
+		studentID).Scan(&inAcademy); err != nil {
+		return EnrolledClass{}, err
+	}
+	if !inAcademy {
+		return EnrolledClass{}, httpx.NewError(http.StatusForbidden, "program_not_enrolled", "student is not enrolled in the training program")
+	}
 	if eligibleCourseID == nil {
 		return EnrolledClass{}, httpx.NewError(http.StatusForbidden, "assessment_required", "complete a placement assessment before enrolling in a class")
 	}
@@ -790,4 +809,23 @@ func syncStudentProgress(ctx context.Context, tx pgx.Tx, studentID, courseID str
 		returning status`,
 		studentID, courseID, stepID, nextStatus, updatedBy).Scan(&outStatus)
 	return outStatus, err
+}
+
+// ensureAcademyProgramTx upserts an active 'academy' program row, clearing any stale deal when
+// reactivating a non-active row, and enqueues a Bitrix link job if the deal is null.
+func ensureAcademyProgramTx(ctx context.Context, tx pgx.Tx, studentID string) error {
+	var needsLink bool
+	if err := tx.QueryRow(ctx, `
+		insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active')
+		on conflict (student_id, group_id) do update
+		  set status = 'active',
+		      bitrix_deal_id = case when app.student_programs.status <> 'active' then null else app.student_programs.bitrix_deal_id end,
+		      updated_at = now()
+		returning (bitrix_deal_id is null)`, studentID).Scan(&needsLink); err != nil {
+		return err
+	}
+	if needsLink {
+		return jobs.EnqueueTx(ctx, tx, jobs.KindBitrixLink, map[string]string{"accountId": studentID, "group": "academy"})
+	}
+	return nil
 }

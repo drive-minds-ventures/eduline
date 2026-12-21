@@ -239,6 +239,7 @@ type Child struct {
 	FirstName       string     `json:"firstName"`
 	LastName        string     `json:"lastName"`
 	Group           string     `json:"group"`
+	Programs        []string   `json:"programs"`
 	ApplyFrom       string     `json:"applyFrom"`
 	Degree          string     `json:"degree"`
 	IsMinor         bool       `json:"isMinor"`
@@ -248,14 +249,23 @@ type Child struct {
 	AcceptedAt      *time.Time `json:"acceptedAt"`
 }
 
-const childCols = `s.account_id::text, s.first_name, s.last_name, coalesce(s.group_id, ''), s.apply_from, s.degree,
+const childCols = `s.account_id::text, s.first_name, s.last_name, coalesce(s.group_id, ''),
+	coalesce((select array_agg(sp.group_id order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc)
+	          from app.student_programs sp where sp.student_id = s.account_id and sp.status = 'active'), '{}'),
+	s.apply_from, s.degree,
 	coalesce(s.birth_date > current_date - interval '18 years', false), s.demo_journey_step,
 	s.created_at, l.relation, l.accepted_at`
 
 func scanChild(row pgx.Row) (Child, error) {
 	var c Child
-	err := row.Scan(&c.StudentID, &c.FirstName, &c.LastName, &c.Group, &c.ApplyFrom, &c.Degree, &c.IsMinor,
+	err := row.Scan(&c.StudentID, &c.FirstName, &c.LastName, &c.Group, &c.Programs, &c.ApplyFrom, &c.Degree, &c.IsMinor,
 		&c.DemoJourneyStep, &c.CreatedAt, &c.Relation, &c.AcceptedAt)
+	if c.Programs == nil {
+		c.Programs = []string{}
+	}
+	if len(c.Programs) == 0 && c.Group != "" {
+		c.Programs = []string{c.Group}
+	}
 	return c, err
 }
 

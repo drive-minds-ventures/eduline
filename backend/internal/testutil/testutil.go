@@ -163,7 +163,23 @@ func (e *Env) SeedStudent(t *testing.T, first, last string) (id, email string) {
 	t.Helper()
 	id, email = e.SeedAccount(t, "student")
 	e.Exec(t, `insert into app.students (account_id, first_name, last_name, group_id) values ($1, $2, $3, 'academy')`, id, first, last)
+	e.Exec(t, `insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active')`, id)
 	return id, email
+}
+
+// SetStudentGroup replaces a student's active program membership with group and updates app.students.group_id.
+func (e *Env) SetStudentGroup(t *testing.T, studentID, group string) {
+	t.Helper()
+	e.Exec(t, `delete from app.student_programs where student_id = $1`, studentID)
+	e.Exec(t, `insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')`, studentID, group)
+	e.Exec(t, `update app.students set group_id = $2 where account_id = $1`, studentID, group)
+}
+
+// AddStudentProgram enrolls a student in an additional active program.
+func (e *Env) AddStudentProgram(t *testing.T, studentID, group string) {
+	t.Helper()
+	e.Exec(t, `insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')
+		on conflict (student_id, group_id) do update set status = 'active', updated_at = now()`, studentID, group)
 }
 
 // SeedGuardian inserts a guardian account linked to no student.

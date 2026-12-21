@@ -324,6 +324,7 @@ func TestMinorTrainingContractGuardianAndVoid(t *testing.T) {
 	t.Cleanup(func() { e.Exec(t, `delete from app.student_contracts where student_id = $1`, higher) })
 	e.Exec(t, `update app.students set group_id = 'higher', birth_date = $2, eligible_course_id = $3, eligibility_source = 'assessment' where account_id = $1`,
 		higher, time.Now().AddDate(-20, 0, 0), f.course1ID)
+	e.AddStudentProgram(t, higher, "higher")
 	htok := e.Token(t, higher)
 	hd := decode(t, e.Do(t, "GET", "/v1/contract", htok, nil))
 	if res := e.Do(t, "POST", "/v1/contract/sign", htok, signBody(hd.Contract.Version, hd.Contract.Hash)); res.Code != http.StatusOK {
@@ -440,6 +441,7 @@ func TestTrainingContractReviewRegressions(t *testing.T) {
 	t.Cleanup(func() { e.Exec(t, `delete from app.student_contracts where student_id = $1`, hMinor) })
 	e.Exec(t, `update app.students set group_id = 'higher', birth_date = $2, eligible_course_id = $3, eligibility_source = 'assessment' where account_id = $1`,
 		hMinor, time.Now().AddDate(-16, 0, 0), f.course1ID)
+	e.AddStudentProgram(t, hMinor, "higher")
 	hmTok := e.Token(t, hMinor)
 	guardian, _ := e.SeedGuardian(t)
 	e.LinkGuardian(t, guardian, hMinor)
@@ -605,6 +607,7 @@ func TestTrainingContractReviewRegressions(t *testing.T) {
 	t.Cleanup(func() { e.Exec(t, `delete from app.student_contracts where student_id = $1`, dealStu) })
 	e.Exec(t, `update app.students set group_id = 'higher', bitrix_deal_id = 77777, birth_date = $2, eligible_course_id = $3, eligibility_source = 'assessment' where account_id = $1`,
 		dealStu, time.Now().AddDate(-20, 0, 0), f.course1ID)
+	e.AddStudentProgram(t, dealStu, "higher")
 	dealTok := e.Token(t, dealStu)
 	if res := e.Do(t, "POST", "/v1/training/classes/"+f.class1A2+"/enroll", dealTok, map[string]any{}); res.Code != http.StatusCreated {
 		t.Fatalf("enroll higher deal student: %d %s", res.Code, res.Body)

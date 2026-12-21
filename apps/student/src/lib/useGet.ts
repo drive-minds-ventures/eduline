@@ -56,16 +56,20 @@ export function useGet<T>(
   return { data: current?.data ?? null, error: current?.error ?? null, loading: !!path && !current, refreshing, reload };
 }
 
-/** Reloads when the screen comes back into focus (eg. after signing), not on the first focus. */
+/** Reloads when the screen comes back into focus (eg. after signing), not on the first focus or path changes. */
 export function useReloadOnFocus(reload: () => void) {
   const first = useRef(true);
+  const reloadRef = useRef(reload);
+  useEffect(() => {
+    reloadRef.current = reload;
+  });
   useFocusEffect(
     useCallback(() => {
       if (first.current) {
         first.current = false;
         return;
       }
-      reload();
-    }, [reload]),
+      reloadRef.current();
+    }, []),
   );
 }

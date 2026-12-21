@@ -55,6 +55,7 @@ first drive it.
 | Student | Meetings (booking) | any | `/meetings` | [student/meetings.md](./student/meetings.md) |
 | Student | Chat with the consultant | any | `/chat` | — |
 | Student | Training (placement, enroll, attendance) | academy | `/choose`, `/training/attendance` | [student/training.md](./student/training.md) |
+| Student + guardian + staff | Multi-program enrollment & switcher | any | `/`, `/profile`, `/guardian`, `/admin/app/users` | [student/program-switcher.md](./student/program-switcher.md) |
 | Student | News and notifications | any | `/news`, `/notifications` | — |
 | Guardian | Guardian app (children, progress) | — | `/guardian` | — |
 | Staff | Sign-in, overview, students, search | — | `/admin/`, `/admin/students`, `/admin/search` | [staff/dashboard.md](./staff/dashboard.md) |

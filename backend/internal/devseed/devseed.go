@@ -45,6 +45,10 @@ func Demo(ctx context.Context, d *deps.Deps) error {
 			on conflict (account_id) do nothing`, id, u.first, u.group); err != nil {
 			return err
 		}
+		if _, err := d.DB.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')
+			on conflict (student_id, group_id) do nothing`, id, u.group); err != nil {
+			return err
+		}
 		fmt.Printf("%-28s %s (%s)\n", u.email, id, u.group)
 	}
 	// The staff dashboard's service account in docker compose (apps/admin signs in as it, see compose.yaml).
@@ -122,6 +126,11 @@ func linkDemoStudents(ctx context.Context, d *deps.Deps) error {
 					return err
 				}
 				if tag.RowsAffected() == 1 {
+					if _, err := d.DB.Exec(ctx, `
+						update app.student_programs set bitrix_deal_id = $2, updated_at = now()
+						where student_id = $1 and group_id = (select group_id from app.students where account_id = $1)`, id, it.ID); err != nil {
+						return err
+					}
 					fmt.Printf("%-28s linked to demo deal %d (contact %d)\n", u.email, it.ID, *it.ContactID)
 					break
 				}
@@ -193,6 +202,10 @@ func TestStudents(ctx context.Context, d *deps.Deps) error {
 			on conflict (account_id) do nothing`, id, u.first, u.group); err != nil {
 			return err
 		}
+		if _, err := d.DB.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')
+			on conflict (student_id, group_id) do nothing`, id, u.group); err != nil {
+			return err
+		}
 		fmt.Printf("%-36s %s (%s)\n", u.email, id, u.group)
 	}
 	return stageAccounts(ctx, d, string(hash))
@@ -241,6 +254,10 @@ func stageAccounts(ctx context.Context, d *deps.Deps, passwordHash string) error
 				on conflict (account_id) do update set group_id = excluded.group_id, apply_from = excluded.apply_from,
 					demo_journey_step = excluded.demo_journey_step, demo_after_contract = excluded.demo_after_contract`,
 				id, p.first, fmt.Sprintf("Алхам%d", step), p.group, p.applyFrom, journeyStep, after); err != nil {
+				return err
+			}
+			if _, err := d.DB.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')
+				on conflict (student_id, group_id) do nothing`, id, p.group); err != nil {
 				return err
 			}
 			// From step 3 the universities are chosen: the guide's first two bachelor pages, first programme each; the
@@ -549,6 +566,12 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 
 	// Demo student 3: test.higher@example.com — placed into 2A, failed 2A final exam, must repeat 2A.
 	if higherStudentID, ok := studentByEmail("test.higher@example.com"); ok {
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.student_programs (student_id, group_id, status)
+			values ($1, 'academy', 'active')
+			on conflict (student_id, group_id) do nothing`, higherStudentID); err != nil {
+			return err
+		}
 		if _, err := d.DB.Exec(ctx, `
 			insert into app.placement_assessments (id, student_id, format, status, placed_course_id, evaluated_by, evaluated_at, note)
 			values ($1, $2, 'in_person', 'completed', $3, $4, now() - interval '55 days', 'Түвшин тогтоох уулзалтаар 2A түвшинд хуваарилав.')

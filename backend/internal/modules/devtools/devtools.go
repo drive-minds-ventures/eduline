@@ -261,9 +261,19 @@ func (m *Module) link(w http.ResponseWriter, r *http.Request) error {
 		where bitrix_contact_id = $1 and account_id <> $2`, contactID, accountID); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(r.Context(), `update app.student_programs set bitrix_deal_id = null
+		where student_id in (select account_id from app.students where bitrix_contact_id is null and bitrix_deal_id is null)
+		  and bitrix_deal_id = $1`, dealID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(r.Context(), `update app.students set bitrix_contact_id = $2, bitrix_deal_id = $3,
 		bitrix_status = 'matched', bitrix_error = null, bitrix_linked_at = now() where account_id = $1`,
 		accountID, contactID, dealID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(r.Context(), `update app.student_programs set bitrix_deal_id = $2, updated_at = now()
+		where student_id = $1 and group_id = (select group_id from app.students where account_id = $1)`,
+		accountID, dealID); err != nil {
 		return err
 	}
 	if err := tx.Commit(r.Context()); err != nil {

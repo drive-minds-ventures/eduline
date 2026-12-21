@@ -45,7 +45,9 @@ const visible = `
 	      select 1 from app.students s
 	      where (s.account_id = $1 or s.account_id in (
 	              select g.student_id from app.guardian_links g where g.guardian_id = $1 and g.status = 'active'))
-	        and (cardinality(p.group_ids) = 0 or s.group_id = any(p.group_ids))
+	        and (cardinality(p.group_ids) = 0 or exists (
+	              select 1 from app.student_programs sp
+	              where sp.student_id = s.account_id and sp.status = 'active' and sp.group_id = any(p.group_ids)))
 	        and (not p.requires_contract or s.contract_signed_at is not null)))`
 
 func (m *Module) feed(w http.ResponseWriter, r *http.Request) error {
