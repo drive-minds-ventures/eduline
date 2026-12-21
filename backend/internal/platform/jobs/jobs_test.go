@@ -216,3 +216,32 @@ func TestExpiredLeaseRunsAgainAndCrashLoopsFail(t *testing.T) {
 		t.Fatalf("state = %+v, want failed", s)
 	}
 }
+
+func TestOCRAndGeneralWorkersClaimOnlyTheirOwnJobs(t *testing.T) {
+	env, general, kind := setup(t)
+	ctx := t.Context()
+	general.Handle(kind, func(context.Context, json.RawMessage) error { return nil })
+	scans := 0
+	ocr := jobs.NewOCR(env.Pool, func(context.Context, json.RawMessage) error { scans++; return nil })
+	if err := general.Enqueue(ctx, jobs.KindDocumentOCR, "doc"); err != nil {
+		t.Fatal(err)
+	}
+	if runOnce(t, general) {
+		t.Fatal("general worker claimed OCR")
+	}
+	if err := general.Enqueue(ctx, kind, "mail"); err != nil {
+		t.Fatal(err)
+	}
+	if !runOnce(t, general) || !read(t, env, kind).Done {
+		t.Fatal("OCR blocked general queue")
+	}
+	if err := general.Enqueue(ctx, kind, "next"); err != nil {
+		t.Fatal(err)
+	}
+	if !runOnce(t, ocr) || scans != 1 || runOnce(t, ocr) {
+		t.Fatal("unexpected OCR claim")
+	}
+	if !runOnce(t, general) {
+		t.Fatal("general job lost")
+	}
+}

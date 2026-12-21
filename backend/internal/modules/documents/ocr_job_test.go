@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/documents"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
@@ -31,7 +32,7 @@ func TestUploadReview(t *testing.T) {
 		t.Fatalf("jobs %d %v", count, err)
 	}
 	e.Exec(t, `update app.jobs set run_at=now()-interval '1 day' where kind='document.ocr' and payload=to_jsonb($1::text)`, id)
-	if worked, err := e.Deps.Jobs.RunOnce(ctx); err != nil || !worked {
+	if worked, err := documents.OCRQueue(e.Pool, e.Deps.Storage).RunOnce(ctx); err != nil || !worked {
 		t.Fatalf("run %v %v", worked, err)
 	}
 	var reason string

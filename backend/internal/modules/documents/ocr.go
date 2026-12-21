@@ -17,21 +17,31 @@ import (
 	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/image/webp"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 )
 
-func (m *Module) RegisterJobs(q *jobs.Queue) { q.Handle(jobs.KindDocumentOCR, m.checkUpload) }
+type scanner struct {
+	db    *pgxpool.Pool
+	store storage.Store
+}
 
-func (m *Module) checkUpload(ctx context.Context, payload json.RawMessage) error {
+func OCRQueue(pool *pgxpool.Pool, store storage.Store) *jobs.Queue {
+	worker := scanner{db: pool, store: store}
+	return jobs.NewOCR(pool, worker.checkUpload)
+}
+
+func (m scanner) checkUpload(ctx context.Context, payload json.RawMessage) error {
 	var id, req, label, key string
 	if err := json.Unmarshal(payload, &id); err != nil {
 		return err
 	}
 	const guard = ` where id=$1 and status='uploaded' and deleted_at is null and verified_at is null and ocr_reason='pending'`
-	err := m.d.DB.QueryRow(ctx, `select requirement,label,object_key from app.student_documents`+guard, id).Scan(&req, &label, &key)
+	err := m.db.QueryRow(ctx, `select requirement,label,object_key from app.student_documents`+guard, id).Scan(&req, &label, &key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -40,7 +50,7 @@ func (m *Module) checkUpload(ctx context.Context, payload json.RawMessage) error
 	}
 	scanCtx, cancel := context.WithTimeout(ctx, 80*time.Second)
 	defer cancel()
-	data, err := m.d.Storage.Get(scanCtx, key, MaxSize)
+	data, err := m.store.Get(scanCtx, key, MaxSize)
 	result := screening{reason: "unreadable"}
 	if err == nil {
 		lines, ok := scanFile(scanCtx, data)
@@ -52,7 +62,11 @@ func (m *Module) checkUpload(ctx context.Context, payload json.RawMessage) error
 			result = screen(req, label, lines, time.Now().In(zone))
 		}
 	}
-	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+	// Leave an interrupted scan pending for the next worker.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, m.db, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `update app.student_documents set ocr_reason=$2,ocr_issued_on=$3,ocr_expires_on=$4,ocr_checked_at=now()`+guard, id, result.reason, result.issued, result.expires)
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
@@ -73,7 +87,7 @@ func (o *limitedOutput) Write(p []byte) (int, error) {
 // Only fixed local commands receive file bytes. Never pass credentials or log OCR output.
 func runOCR(cmd *exec.Cmd, data []byte) ([]byte, bool) {
 	var out limitedOutput
-	cmd.Env = []string{"OMP_THREAD_LIMIT=1", "LC_ALL=C"}
+	cmd.Env = []string{"OMP_THREAD_LIMIT=1", "MALLOC_ARENA_MAX=1", "LC_ALL=C"}
 	if path := os.Getenv("TESSDATA_PREFIX"); path != "" {
 		cmd.Env = append(cmd.Env, "TESSDATA_PREFIX="+path)
 	}

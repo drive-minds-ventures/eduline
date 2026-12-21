@@ -47,10 +47,41 @@ fields. There are no outbound notifications or CRM stage changes.
 - Missing rules, stalled scans after ten minutes, unsupported formats,
   unreadable documents and worker tool failures require manual review.
 
+## Dedicated worker
+
+Build both targets from the repository root with BuildKit.
+
+```sh
+docker build -f backend/Dockerfile --target ocr -t eduline-ocr .
+docker build -f backend/Dockerfile -t eduline-api .
+```
+
+The default API image serves the dashboard. Only the OCR target installs
+the document tools and language models. Its entrypoint runs one scan at a
+time as UID 10001, with one Postgres connection and no HTTP port.
+Provide DATABASE_URL, S3_ENDPOINT, S3_BUCKET, S3_REGION, S3_USE_SSL,
+S3_ACCESS_KEY and S3_SECRET_KEY for the same database and object store.
+Give the worker read access to the existing upload objects. It does not
+create buckets or need JWT, Bitrix, mail or push credentials.
+
+Apply migrations through 00063 before starting the worker. Replace all
+old general workers and API instances that claim jobs without filtering
+by kind. The API and general workers now skip document.ocr jobs, even
+with WORKER_INLINE=true. The OCR process ignores every other job.
+With no OCR process, uploads stay queued and the dashboard flags pending
+scans after ten minutes. Start one replica to limit total concurrency.
+
+GOMAXPROCS=1 and OMP_THREAD_LIMIT=1 keep Go and Tesseract parallelism low.
+GOMEMLIMIT=96MiB is a soft Go heap/runtime target. Native decoders,
+Tesseract and temporary files consume additional memory. Set CPU and
+memory limits separately at deployment and check large scans under load.
+Allow time for worker shutdown. An interrupted scan may be retried.
+Compose wiring is separate from this image build.
+
 ## Local verification
 
-Apply migrations through 00063 and run the API with its worker. The runtime image
-includes wget, heif-convert, Poppler and English, Mongolian and Korean Tesseract models. For a
+Run the API and the dedicated OCR worker with the same test storage. The OCR
+image includes heif-convert, Poppler and English, Mongolian and Korean models. For a
 native worker check all three codes with `tesseract --list-langs`. Set
 `TESSDATA_PREFIX` to the directory containing the models if needed.
 Native fixture creation also requires cwebp, heif-enc and pdfunite.
@@ -58,7 +89,7 @@ Use isolated test storage and a test Postgres database.
 
 ```sh
 cd backend
-TEST_NATIVE_OCR=1 go test ./internal/modules/documents ./internal/modules/crm
+TEST_NATIVE_OCR=1 go test ./internal/modules/documents ./internal/modules/crm ./internal/platform/jobs
 ```
 
 Upload a synthetic English PDF with PASSPORT and Expiry 2000-01-01 on

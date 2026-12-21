@@ -31,6 +31,7 @@ type Store interface {
 }
 
 type Options struct {
+	ExistingBucketOnly                             bool // Workers with read-only object credentials skip provisioning.
 	Endpoint, Region, Bucket, AccessKey, SecretKey string
 	UseSSL                                         bool
 	// PublicEndpoint is the host:port that apps and browsers reach the bucket on, when it differs from
@@ -59,15 +60,17 @@ func New(o Options) (Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Create the bucket on first start (fresh local volumes). Failure isn't fatal: the API still runs.
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	ok, err := c.BucketExists(ctx, o.Bucket)
-	if err == nil && !ok {
-		err = c.MakeBucket(ctx, o.Bucket, minio.MakeBucketOptions{Region: o.Region})
-	}
-	if err != nil {
-		slog.Warn("storage: bucket check failed; uploads may fail", "bucket", o.Bucket, "err", err)
+	if !o.ExistingBucketOnly {
+		// Create the bucket on first start (fresh local volumes). Failure isn't fatal: the API still runs.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		ok, err := c.BucketExists(ctx, o.Bucket)
+		if err == nil && !ok {
+			err = c.MakeBucket(ctx, o.Bucket, minio.MakeBucketOptions{Region: o.Region})
+		}
+		if err != nil {
+			slog.Warn("storage: bucket check failed; uploads may fail", "bucket", o.Bucket, "err", err)
+		}
 	}
 	pc := c
 	pubHost, pubSSL := publicEndpoint(o.PublicEndpoint, o.UseSSL)

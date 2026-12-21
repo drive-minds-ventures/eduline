@@ -35,6 +35,7 @@ const (
 type Handler func(ctx context.Context, payload json.RawMessage) error
 
 type Queue struct {
+	ocrOnly        bool
 	pool           *pgxpool.Pool
 	mu             sync.RWMutex
 	handlers       map[string]Handler
@@ -42,6 +43,15 @@ type Queue struct {
 }
 
 func New(pool *pgxpool.Pool) *Queue { return &Queue{pool: pool, handlers: map[string]Handler{}} }
+
+// NewOCR shares the durable job table but claims only document scans.
+// General workers skip those rows before leasing or incrementing attempts.
+func NewOCR(pool *pgxpool.Pool, scan Handler) *Queue {
+	q := New(pool)
+	q.ocrOnly = true
+	q.Handle(KindDocumentOCR, scan)
+	return q
+}
 
 // ObserveAttempts installs the metrics callback before workers start.
 func (q *Queue) ObserveAttempts(observe func(kind, outcome string)) { q.observeAttempt = observe }
@@ -137,8 +147,9 @@ func (q *Queue) RunOnce(ctx context.Context) (bool, error) {
 		where id = (
 			select id from app.jobs
 			where done_at is null and failed_at is null and run_at <= now()
+			  and (kind = $2) = $3::boolean
 			order by run_at limit 1 for update skip locked)
-		returning id, kind, payload, attempts`, lease.Seconds()).Scan(&id, &kind, &payload, &attempts)
+		returning id, kind, payload, attempts`, lease.Seconds(), KindDocumentOCR, q.ocrOnly).Scan(&id, &kind, &payload, &attempts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
