@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NavLink, Route, Routes, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, FlaskConical, Users, History, Activity, Tag, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle } from 'lucide-react';
+import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, type Me } from '../lib';
@@ -12,6 +12,8 @@ import { nice } from '../../shared/text';
 import { useStaff, needsTeam, APP_ROLES, type StaffRow, type AppRole } from '../staff';
 import { PricesScreen } from './Prices';
 import { usePrices } from '../pricesText';
+import { AutomationScreen } from './Automation';
+import { useAutomationText } from '../automationText';
 
 const Loading = () => <Skeleton lines={4} />;
 const Empty = ({ children }: { children?: React.ReactNode }) => <EmptyState title={children} />;
@@ -20,6 +22,7 @@ export function AdminScreen({ me }: { me: Me }) {
   const { t } = useT();
   const waiting = (useStaff().data?.staff || []).filter(needsTeam).length;
   const prices = usePrices();
+  const automation = useAutomationText();
   return (
     <div className="page">
       <PageHeader title={t.settings} />
@@ -28,6 +31,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <NavLink to="/admin/test"><FlaskConical size={15} /> {t.testStudents}</NavLink>
         <NavLink to="/admin/staff"><Users size={15} /> {t.staff}{waiting > 0 && <> <Badge tone="warning" title={t.noTeamCallout(waiting)}>{waiting}</Badge></>}</NavLink>
         <NavLink to="/admin/prices"><Tag size={15} /> {prices.nav}</NavLink>
+        <NavLink to="/admin/automation"><Bot size={15} /> {automation.nav}</NavLink>
         <NavLink to="/admin/log"><History size={15} /> {t.log}</NavLink>
         <NavLink to="/admin/health"><Activity size={15} /> {t.health}</NavLink>
       </div>
@@ -37,6 +41,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <Route path="test" element={<TestLab me={me} />} />
         <Route path="staff" element={<Staff />} />
         <Route path="prices" element={<PricesScreen />} />
+        <Route path="automation" element={<AutomationScreen />} />
         <Route path="log" element={<Log />} />
         <Route path="health" element={<Health />} />
       </Routes>

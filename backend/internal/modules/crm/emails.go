@@ -207,6 +207,10 @@ func (m *Module) emailsTakenOver(ctx context.Context, et int, it item, stageID s
 	if emailByApp[et] == "" || stageID == "" || str(it["stageId"]) == stageID || !emailStage(et, stageID) {
 		return false
 	}
+	// The robot engine runs this stage's robots, e-mails included (bizproc.go).
+	if m.bizprocRuns(ctx, et, it, stageID) {
+		return false
+	}
 	// The contract e-mails link our contract: only ours when we made it.
 	// Seoul's 4.1 e-mails (727's contract e-mail and 413's reminder) carry our confirmation link, which goes with our
 	// contract (confirm.go).

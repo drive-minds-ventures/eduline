@@ -177,6 +177,14 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(requireActualAdmin, write).Patch("/prices/{id}", httpx.H(m.patchPrice))
 		r.With(requireActualAdmin, write).Delete("/prices/{id}", httpx.H(m.deletePrice))
 
+		// Settings → Automation: the robot engine's pipelines and switches (bizproc.go), dashboard admins only.
+		r.With(requireActualAdmin).Get("/automation", httpx.H(m.automation))
+		r.With(requireActualAdmin).Get("/automation/log", httpx.H(m.automationLog))
+		r.With(requireActualAdmin, write).Put("/automation/{pipeline}", httpx.H(m.switchAutomation))
+		// The person's to-dos from robots (home page).
+		r.Get("/todos", httpx.H(m.todos))
+		r.With(write).Post("/todos/{id}/done", httpx.H(m.todoDone))
+
 		// Admin → Test students (the person's own role, as above).
 		r.Route("/test", func(r chi.Router) {
 			r.Use(requireActualAdmin)

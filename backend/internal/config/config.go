@@ -59,9 +59,10 @@ type Config struct {
 	// made" flag, so the robot skips it (crm/invoices.go). "" = off; test = students with an @example.com contact
 	// e-mail; all = everyone. Needs nothing changed in Bitrix24: the robots already check their flags.
 	CRMInvoices string
-	// CRMRules: the robot rules our app runs itself (modules/crm/stage_rules.go, data/robots): empty = none, test = only
-	// records whose contact e-mail ends in @example.com, all = every record. Bitrix24's own robots for those stages
-	// must skip what we run (see the rules' handoff note).
+	// CRMRules: the robot engine (modules/crm/stage_rules.go, bizproc.go): empty = runs nothing, test = only records
+	// whose contact e-mail ends in @example.com (other records in a pipeline switched on are only previewed), all =
+	// every record. The course rules (data/robots/course.json) follow it alone; Bitrix24's robots for those stages
+	// skip what we run (UF_CRM_7_RULES_BY_APP). The other pipelines also need their switch in Settings → Automation.
 	CRMRules string
 	// CRMOwnIDs: records our app makes (school items, invoices) get our own number from
 	// 90,000,000 at once, and Bitrix24's number is mapped to it once Bitrix24 has made them (crmsync/ids.go).

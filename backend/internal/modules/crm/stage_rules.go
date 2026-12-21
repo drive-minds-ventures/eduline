@@ -184,6 +184,8 @@ type ruleEntry struct {
 	Entered time.Time
 	Item    item
 	Ran     []string
+	// Preview: work out what the robots would do, change nothing (bizproc.go).
+	Preview bool
 }
 
 // startRules queues the first run when CRM_RULES is on.
@@ -225,7 +227,7 @@ func (m *Module) runRules(ctx context.Context) error {
 			// Our copy is behind: what's due waits until it has caught up.
 			continue
 		}
-		if err := m.noteEntries(ctx, et, since, mode); err != nil {
+		if err := m.noteEntries(ctx, et, m.courseEntry(ctx, et, since, mode)); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -240,6 +242,9 @@ func (m *Module) runRules(ctx context.Context) error {
 				errs = append(errs, err)
 			}
 		}
+	}
+	if err := m.runBizproc(ctx); err != nil {
+		errs = append(errs, err)
 	}
 	if len(errs) > 0 {
 		slog.WarnContext(ctx, "crm: rules: some not run, trying again next time", "count", len(errs))
@@ -260,35 +265,34 @@ func (m *Module) rulesSince(ctx context.Context, mode string) (time.Time, error)
 	return since, err
 }
 
-// noteEntries records each record's stage and gives every record that entered a stage with rules since `since` a
-// new entry that our app runs (in test mode, only test students' records).
-func (m *Module) noteEntries(ctx context.Context, et int, since time.Time, mode string) error {
+// ruleEntered: a record that has just entered a stage.
+type ruleEntered struct {
+	id    int64
+	stage string
+	entry string
+	at    time.Time
+}
+
+// noteEntries records each record's stage and gives every record that entered a stage a new entry. decide says
+// whether our app runs it, and whether only as a preview.
+func (m *Module) noteEntries(ctx context.Context, et int, decide func(ruleEntered) (ours, preview bool)) error {
 	rows, err := m.d.DB.Query(ctx, `insert into app.crm_rule_entries (entity_type_id, item_id, stage_id, entry_id, entered_at)
 		select r.entity_type_id, r.id, r.fields->>'stageId', gen_random_uuid(),
 			case when r.fields->>'movedTime' ~ '^\d{4}-\d{2}-\d{2}T' then (r.fields->>'movedTime')::timestamptz else r.updated_at end
 		from app.crm_records r where r.entity_type_id = $1 and r.deleted_at is null and r.fields->>'stageId' <> ''
 		on conflict (entity_type_id, item_id) do update set stage_id = excluded.stage_id, entry_id = excluded.entry_id,
-			entered_at = excluded.entered_at, ours = false
+			entered_at = excluded.entered_at, ours = false, preview = false
 		where app.crm_rule_entries.stage_id <> excluded.stage_id
 		returning item_id, stage_id, entry_id::text, entered_at`, et)
 	if err != nil {
 		return err
 	}
-	type entered struct {
-		id    int64
-		stage string
-		entry string
-		at    time.Time
-	}
-	var news []entered
+	var news []ruleEntered
 	for rows.Next() {
-		var e entered
+		var e ruleEntered
 		if err := rows.Scan(&e.id, &e.stage, &e.entry, &e.at); err != nil {
 			rows.Close()
 			return err
-		}
-		if !enteredAfter(e.at, since) || len(rulesAt(et, e.stage)) == 0 {
-			continue
 		}
 		news = append(news, e)
 	}
@@ -297,23 +301,38 @@ func (m *Module) noteEntries(ctx context.Context, et int, since time.Time, mode 
 		return err
 	}
 	for _, e := range news {
-		if mode == "test" {
-			it, _, err := m.pageItem(ctx, et, e.id)
-			if err != nil || !m.isTestStudent(ctx, it) {
-				continue
-			}
+		ours, preview := decide(e)
+		if !ours {
+			continue
 		}
-		if _, err := m.d.DB.Exec(ctx, `update app.crm_rule_entries set ours = true where entity_type_id = $1 and item_id = $2 and entry_id = $3`,
-			et, e.id, e.entry); err != nil {
+		if _, err := m.d.DB.Exec(ctx, `update app.crm_rule_entries set ours = true, preview = $4
+			where entity_type_id = $1 and item_id = $2 and entry_id = $3`, et, e.id, e.entry, preview); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// courseEntry: the course rules (CRM_RULES) run an entry after the switch-on into a stage with rules (in test mode, a
+// test student's).
+func (m *Module) courseEntry(ctx context.Context, et int, since time.Time, mode string) func(ruleEntered) (bool, bool) {
+	return func(e ruleEntered) (bool, bool) {
+		if !enteredAfter(e.at, since) || len(rulesAt(et, e.stage)) == 0 {
+			return false, false
+		}
+		if mode == "test" {
+			it, _, err := m.pageItem(ctx, et, e.id)
+			if err != nil || !m.isTestStudent(ctx, it) {
+				return false, false
+			}
+		}
+		return true, false
+	}
+}
+
 // ruleEntries: the entries our app runs whose record is still at that stage, with the record and the rules run.
 func (m *Module) ruleEntries(ctx context.Context, et int) ([]ruleEntry, error) {
-	rows, err := m.d.DB.Query(ctx, `select e.item_id, e.stage_id, e.entry_id::text, e.entered_at, r.fields,
+	rows, err := m.d.DB.Query(ctx, `select e.item_id, e.stage_id, e.entry_id::text, e.entered_at, e.preview, r.fields,
 			coalesce((select array_agg(x.rule_key) from app.crm_rule_runs x where x.entry_id = e.entry_id), '{}')
 		from app.crm_rule_entries e
 		join app.crm_records r on r.entity_type_id = e.entity_type_id and r.id = e.item_id and r.deleted_at is null
@@ -327,7 +346,7 @@ func (m *Module) ruleEntries(ctx context.Context, et int) ([]ruleEntry, error) {
 	for rows.Next() {
 		e := ruleEntry{ET: et}
 		var raw []byte
-		if err := rows.Scan(&e.ID, &e.Stage, &e.EntryID, &e.Entered, &raw, &e.Ran); err != nil {
+		if err := rows.Scan(&e.ID, &e.Stage, &e.EntryID, &e.Entered, &e.Preview, &raw, &e.Ran); err != nil {
 			return nil, err
 		}
 		dec := json.NewDecoder(bytes.NewReader(raw))
