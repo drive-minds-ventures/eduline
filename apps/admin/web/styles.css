@@ -431,6 +431,23 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .nowat-item-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .nowat-item-title { display: grid; gap: 2px; min-width: 0; }
 .nowat-item-title h3 { margin: 0; font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.unistack { display: grid; gap: 8px; }
+.unistack-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text-2); }
+.unistack-head h3 { margin: 0; font-size: 14px; font-weight: 650; color: var(--text); }
+.unistack-head .muted { margin-left: auto; }
+.unistack-item { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
+.unistack-open { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+.unistack-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.unistack-row:hover:not(:disabled) { background: var(--hover); }
+.unistack-row:disabled { cursor: default; color: var(--text-2); }
+.unistack-chev { flex: none; color: var(--text-2); transition: transform 0.15s ease; }
+.unistack-open .unistack-chev { transform: rotate(90deg); }
+.unistack-name { display: grid; gap: 1px; min-width: 0; flex: 1; }
+.unistack-school { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.unistack-days { flex: none; white-space: nowrap; }
+.unistack-body { display: grid; gap: 12px; padding: 0 14px 14px; }
+.unistack-ended { justify-self: start; }
+@media (prefers-reduced-motion: reduce) { .unistack-chev { transition: none; } }
 .nextstep-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .nextstep-target { display: flex; align-items: center; gap: 8px; font-size: 19px; line-height: 26px; margin-top: 2px; }
 .nextstep-target svg { color: var(--brand); }

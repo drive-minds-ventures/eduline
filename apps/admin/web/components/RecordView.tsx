@@ -165,12 +165,15 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const [tick, setTick] = useState(0);
   const reveal = () => { setInfoOpen(true); setTick((n) => n + 1); };
   const pipe = portal ? pipelineOf(portal, r.entityTypeId, r.categoryId) : undefined;
+  const done = closedHere(r, portal) && !!journeyEt(r);
+  const stack = done ? [] : stackOf(r);
   const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} /> : (
     <>
       <JourneyStrip r={r} />
-      <StageTrack r={r} pipe={pipe} />
-      {closedHere(r, portal) && journeyEt(r) ? <NowAt r={r} />
-        : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+      {!stack.length && <StageTrack r={r} pipe={pipe} />}
+      {done ? <NowAt r={r} />
+        : stack.length ? <SchoolStack self={r} items={stack} />
+          : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
       <Tabs r={r} me={me} />
     </>
   );
@@ -834,7 +837,6 @@ const closedHere = (r: Rec, portal?: Portal) => portal ? stageInfo(portal, r.sta
 function NowAt({ r }: { r: Rec }) {
   const { t } = useT();
   const portal = usePortal().data;
-  const open = useOpenRecord();
   const qc = useQueryClient();
   const spaEt = journeyEt(r)!;
   const order = spaSteps(spaEt);
@@ -865,8 +867,100 @@ function NowAt({ r }: { r: Rec }) {
   return (
     <section className="nowat">
       <Callout tone="success" title={`${nice(s.name)} → ${t.nowAt(steps)}`}>{t.nowAtHint}</Callout>
-      {active.map((x) => <NowItem key={x.id} et={x.entityTypeId} id={x.id} onOpen={() => open(x)} />)}
+      <SchoolStack items={pool} />
     </section>
+  );
+}
+
+type StackItem = { entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; canRead: boolean };
+
+/** An SPA item's card stacks the student's other items in the same smart process (one per university): none when
+ *  it has no others, so a student with one school keeps the plain card. */
+function stackOf(r: Rec): StackItem[] {
+  if (phaseOf(r.entityTypeId) !== 'spa') return [];
+  const others = r.siblings.filter((x) => x.entityTypeId === r.entityTypeId);
+  if (!others.length) return [];
+  return [{ entityTypeId: r.entityTypeId, id: r.id, title: r.title, stageId: r.stageId, categoryId: r.categoryId, canRead: true }, ...others];
+}
+
+/**
+ * Every university the student applies to, on one card, stacked. Folded, a row is only the school and where it is;
+ * one row is open at a time with its stage bar and next step, so the consultant has one thing to do in front of them.
+ * The record that was opened (or else the first open application) starts open. Finished and stopped ones sit in a
+ * fold at the bottom.
+ */
+function SchoolStack({ self, items }: { self?: Rec; items: StackItem[] }) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const go = useOpenRecord();
+  const order = spaSteps(items[0]?.entityTypeId ?? 0);
+  const live = (x: StackItem) => stageInfo(portal, x.stageId).stage?.semantics === 'process';
+  const rank = (x: StackItem) => { const i = order.indexOf(x.categoryId); return i < 0 ? 99 : i; };
+  const active = items.filter(live).sort((a, b) => (rank(a) - rank(b)) || a.id - b.id);
+  const ended = items.filter((x) => !live(x));
+  const first = active.find((x) => x.id === self?.id) || active.find((x) => x.canRead);
+  const [unfolded, setUnfolded] = useState<number | null>(first?.id ?? null);
+  const [showEnded, setShowEnded] = useState(!active.length);
+  const manySteps = new Set(items.map((x) => x.categoryId)).size > 1;
+  const row = (x: StackItem) => {
+    const props = { item: x, open: unfolded === x.id, manySteps, isSelf: x.id === self?.id,
+      onToggle: () => setUnfolded(unfolded === x.id ? null : x.id), onOpen: () => go(x) };
+    return x.id === self?.id ? <StackRow key={x.id} {...props} rec={self} />
+      : x.canRead ? <StackRowLoader key={x.id} {...props} /> : <StackRow key={x.id} {...props} />;
+  };
+  return (
+    <section className="unistack" aria-label={t.uniStack(active.length)}>
+      <div className="unistack-head">
+        <School size={16} />
+        <h3>{t.uniStack(active.length)}</h3>
+        {active.length > 1 && <span className="muted small">{t.uniStackHint}</span>}
+      </div>
+      {active.map(row)}
+      {ended.length > 0 && (
+        <button className="btn btn-ghost btn-sm unistack-ended" onClick={() => setShowEnded(!showEnded)} aria-expanded={showEnded}>
+          {showEnded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{t.uniStackEnded(ended.length)}
+        </button>
+      )}
+      {showEnded && ended.map(row)}
+    </section>
+  );
+}
+
+type StackRowProps = { item: StackItem; open: boolean; manySteps: boolean; isSelf: boolean; onToggle: () => void; onOpen: () => void };
+
+function StackRowLoader(props: StackRowProps) {
+  const q = useRecord(props.item.entityTypeId, props.item.id);
+  return <StackRow {...props} rec={q.data} loading={q.isLoading} />;
+}
+
+/** One application in the stack: folded = school, step and stage; open = its stage bar and next step. */
+function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpen }: StackRowProps & { rec?: Rec; loading?: boolean }) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const pipe = portal && rec ? pipelineOf(portal, rec.entityTypeId, rec.categoryId) : undefined;
+  const named = !!rec && (ITEM_SCHOOL_FIELDS[rec.entityTypeId] || []).some((c) => !isEmpty(rec.values[c], fieldDef(portal, rec.entityTypeId, c)?.type));
+  const info = stageInfo(portal, rec?.stageId || item.stageId);
+  const d = rec && info.stage?.semantics === 'process' ? daysSince(rec.movedTime) : null;
+  const canOpen = !!rec;
+  return (
+    <div className={`unistack-item${open && canOpen ? ' unistack-open' : ''}${isSelf ? ' unistack-self' : ''}`}>
+      <button className="unistack-row" onClick={onToggle} disabled={!canOpen} aria-expanded={canOpen ? open : undefined}>
+        {canOpen ? <ChevronRight size={16} className="unistack-chev" /> : item.canRead ? <CircleDashed size={16} /> : <Lock size={16} />}
+        <span className="unistack-name">
+          <span className="unistack-school">{named ? <SchoolName it={rec!} /> : rec?.title || (loading ? '…' : item.title)}</span>
+          {(manySteps || isSelf) && <span className="muted small">{manySteps && pipelineShort(portal, item.entityTypeId, item.categoryId)}{manySteps && isSelf && ' · '}{isSelf && t.thisRecord}</span>}
+        </span>
+        <StageBadge info={info} />
+        {d !== null && <span className={`small unistack-days ${d >= 7 ? 'text-warning' : 'muted'}`}>{t.daysShort(d)}</span>}
+      </button>
+      {open && rec && (
+        <div className="unistack-body">
+          <StageTrack r={rec} pipe={pipe} />
+          {rec.canEdit ? <NextStep r={rec} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+          {!isSelf && <div><button className="btn btn-sm btn-ghost" onClick={onOpen}><ExternalLink size={14} />{t.openFull}</button></div>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -885,32 +979,6 @@ function SchoolName({ it }: { it: Rec }) {
   const typed = otherNameFor(code) && it.values[otherNameFor(code)!];
   if (typeof typed === 'string' && typed.trim()) return <>{typed.trim()}</>;
   return <FieldValue def={fieldDef(portal, it.entityTypeId, code)} value={it.values[code]} />;
-}
-
-/** One open SPA item inside its student's card: its school as the title, its stage bar and next step, and a way to
- *  its own card with every field. */
-function NowItem({ et, id, onOpen }: { et: number; id: number; onOpen: () => void }) {
-  const { t } = useT();
-  const portal = usePortal().data;
-  const q = useRecord(et, id);
-  if (q.isLoading) return <Skeleton lines={2} height={48} />;
-  if (q.error || !q.data) return <button className="btn" onClick={onOpen}>{t.open}</button>;
-  const it = q.data;
-  const pipe = portal ? pipelineOf(portal, it.entityTypeId, it.categoryId) : undefined;
-  const school = (ITEM_SCHOOL_FIELDS[et] || []).some((c) => !isEmpty(it.values[c], fieldDef(portal, et, c)?.type));
-  return (
-    <div className="nowat-item">
-      <div className="nowat-item-head">
-        <div className="nowat-item-title">
-          <h3>{school ? <SchoolName it={it} /> : it.title}</h3>
-          <span className="muted small">{pipelineShort(portal, it.entityTypeId, it.categoryId)}</span>
-        </div>
-        <button className="btn btn-sm" onClick={onOpen}>{t.openFull}</button>
-      </div>
-      <StageTrack r={it} pipe={pipe} />
-      {it.canEdit ? <NextStep r={it} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
-    </div>
-  );
 }
 
 function JourneyStrip({ r }: { r: Rec }) {
