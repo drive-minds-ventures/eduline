@@ -9,7 +9,9 @@ import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { ApiError } from '@/lib/api';
 import { Avatar, Button, Card, IconButton, IconTile, Screen, Text, TextField } from '@/ui';
 
-import { getChatAttachmentURL } from './api';
+import { ProgramSwitcher } from '@/features/ProgramSwitcher';
+
+import { getChatAttachmentURL, type ChatProgram } from './api';
 import { useChat } from './useChat';
 
 const dateTime = new Intl.DateTimeFormat('mn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -17,7 +19,7 @@ const urlPattern = /(https?:\/\/[^\s<>]+)/gi;
 const attachmentTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const attachmentHint = '10 МБ хүртэлх PDF, JPG, PNG, GIF эсвэл WebP файл сонгоно уу.';
 
-function ChatBubble({ message, mine, startsGroup }: { message: StudentChatMessage; mine: boolean; startsGroup: boolean }) {
+function ChatBubble({ message, mine, startsGroup, program }: { message: StudentChatMessage; mine: boolean; startsGroup: boolean; program: ChatProgram }) {
   const [linkError, setLinkError] = useState(false);
   const time = dateTime.format(new Date(message.createdAt));
   const name = message.senderName?.trim() || (mine ? 'Та' : 'Зөвлөх');
@@ -53,7 +55,7 @@ function ChatBubble({ message, mine, startsGroup }: { message: StudentChatMessag
             size="sm"
             variant="secondary"
             onPress={() => {
-              void getChatAttachmentURL(file.id).then(({ url }) => Linking.openURL(url)).catch(() => setLinkError(true));
+              void getChatAttachmentURL(program, file.id).then(({ url }) => Linking.openURL(url)).catch(() => setLinkError(true));
             }}
           />
         ))}
@@ -64,8 +66,9 @@ function ChatBubble({ message, mine, startsGroup }: { message: StudentChatMessag
   );
 }
 
-export function ChatThread({ accountId }: { accountId: string }) {
-  const { messages, loading, error, live, hasOlder, loadingOlder, loadOlder, send, retry } = useChat();
+/** One program's chat. program is set only for a student in two programs (each has its own chat and consultant). */
+export function ChatThread({ accountId, program }: { accountId: string; program?: ChatProgram }) {
+  const { messages, loading, error, live, hasOlder, loadingOlder, loadOlder, send, retry } = useChat(program);
   const [draft, setDraft] = useState('');
   const [file, setFile] = useState<DocumentPickerAsset | File>();
   const [fileError, setFileError] = useState('');
@@ -153,6 +156,7 @@ export function ChatThread({ accountId }: { accountId: string }) {
       padding="none"
       contentStyle={styles.content}
       header={
+        <View style={styles.headerWrap}>
         <View style={styles.header}>
           <IconTile icon={MessageSquareText} bg={palette.blueSoft} fg={palette.navy} />
           <View style={styles.title}>
@@ -164,6 +168,9 @@ export function ChatThread({ accountId }: { accountId: string }) {
               {live ? 'Холбогдсон' : 'Холбогдож байна'}
             </Text>
           </View>
+        </View>
+        {/* Each program has its own chat and consultant: the switcher picks which one this is. */}
+        {program && <View style={styles.switcher}><ProgramSwitcher /></View>}
         </View>
       }>
       {error && (
@@ -192,7 +199,7 @@ export function ChatThread({ accountId }: { accountId: string }) {
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.list}
           renderItem={({ item, index }) => (
-            <ChatBubble message={item} mine={item.senderId === accountId} startsGroup={
+            <ChatBubble message={item} mine={item.senderId === accountId} program={program} startsGroup={
               !messages[index + 1] || item.senderId !== messages[index + 1].senderId
               || Date.parse(item.createdAt) - Date.parse(messages[index + 1].createdAt) >= 5 * 60_000
             } />
@@ -263,7 +270,9 @@ export function ChatThread({ accountId }: { accountId: string }) {
 
 const styles = StyleSheet.create({
   content: { paddingTop: 0, paddingBottom: 0, gap: 0 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: space[3], padding: space[4], backgroundColor: palette.white, borderBottomWidth: 1, borderColor: colors.border },
+  headerWrap: { backgroundColor: palette.white, borderBottomWidth: 1, borderColor: colors.border },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space[3], padding: space[4] },
+  switcher: { paddingHorizontal: space[4], paddingBottom: space[3] },
   title: { flex: 1, minWidth: 0 },
   connection: { backgroundColor: colors.background, borderRadius: radius.pill, paddingHorizontal: space[2], paddingVertical: space[1] },
   connectionLive: { backgroundColor: palette.greenSoft },

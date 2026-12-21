@@ -114,3 +114,26 @@ func TestAppChat(t *testing.T) {
 		t.Fatalf("log rows: %d", n)
 	}
 }
+
+// A student in academy and a study-abroad program has a chat per program: a language (C5) deal's card shows the
+// language chat, not the academy one.
+func TestAppChatPerProgram(t *testing.T) {
+	e := openDemo(t)
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	deal := e.find(t, admin, "entityTypeId=2&categoryId=5", func(r rowOut) bool { return r.AssignedByID != nil && r.ContactID != nil })
+	e.Exec(t, `update app.students set bitrix_contact_id = null where bitrix_contact_id = $1`, *deal.ContactID)
+
+	sid, _ := e.SeedStudent(t, "Хоёр", "Хөтөлбөр") // academy
+	e.AddStudentProgram(t, sid, "language")
+	e.Exec(t, `update app.students set bitrix_contact_id = $2, bitrix_status = 'matched' where account_id = $1`, sid, *deal.ContactID)
+	stu := e.Token(t, sid)
+	for program, body := range map[string]string{"academy": "Ангийн тухай", "language": "Визний тухай"} {
+		if r := e.Do(t, "POST", "/v1/chat/messages?program="+program, stu, map[string]string{"body": body}); r.Code != 201 {
+			t.Fatalf("%s send: %d %s", program, r.Code, r.Body)
+		}
+	}
+	l := decode[struct{ Items []chatMsg }](t, e.do(t, "GET", fmt.Sprintf("/admin/v1/crm/app/record/2/%d/messages", deal.ID), admin, nil), 200)
+	if len(l.Items) != 1 || l.Items[0].Body != "Визний тухай" {
+		t.Fatalf("language card's chat: %+v", l.Items)
+	}
+}

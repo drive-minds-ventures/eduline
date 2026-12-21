@@ -58,7 +58,7 @@ func New(d *deps.Deps, n Notifier, crm CRM) *Module {
 	return &Module{d: d, notify: n, hub: NewHub(), instance: uuid.NewString(), crm: crm}
 }
 
-// Student side: one conversation per student, with their consultant.
+// Student side: one conversation per program the student is in, with that program's consultant (programs.go).
 func (m *Module) Routes(r chi.Router) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
@@ -100,20 +100,20 @@ type Message struct {
 	CreatedAt      time.Time `json:"createdAt"`
 }
 
-// conversationFor returns (and lazily creates) the student's conversation.
-func (m *Module) conversationFor(ctx context.Context, studentID string) (string, error) {
+// conversationFor returns (and lazily creates) the student's conversation for a program (programs.go).
+func (m *Module) conversationFor(ctx context.Context, studentID, program string) (string, error) {
 	var id string
 	err := m.d.DB.QueryRow(ctx, `
-		insert into app.conversations (student_id) values ($1)
-		on conflict (student_id) do update set student_id = excluded.student_id returning id`, studentID).Scan(&id)
+		insert into app.conversations (student_id, program) values ($1, $2)
+		on conflict (student_id, program) do update set student_id = excluded.student_id returning id`, studentID, program).Scan(&id)
 	return id, err
 }
 
-// studentConversation: the student's conversation and how many staff messages they haven't read (the chat tab's
-// badge in the app).
+// studentConversation: the student's conversation for ?program= (their main program without it) and how many
+// staff messages they haven't read (the chat tab's badge in the app).
 func (m *Module) studentConversation(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	id, err := m.conversationFor(r.Context(), p.AccountID)
+	id, program, err := m.studentConv(r, p.AccountID)
 	if err != nil {
 		return err
 	}
@@ -125,14 +125,14 @@ func (m *Module) studentConversation(w http.ResponseWriter, r *http.Request) err
 		id, p.AccountID).Scan(&unread); err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"id": id, "unread": unread})
+	return httpx.OK(w, map[string]any{"id": id, "unread": unread, "program": program})
 }
 
 // studentRead: POST /v1/chat/read. The app calls it while the chat screen is in front (on open, and when a
 // message arrives there), so the tab's badge clears. Everything up to the newest message counts as read.
 func (m *Module) studentRead(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	conv, err := m.conversationFor(r.Context(), p.AccountID)
+	conv, _, err := m.studentConv(r, p.AccountID)
 	if err != nil {
 		return err
 	}
@@ -154,7 +154,7 @@ func (m *Module) markRead(ctx context.Context, conv, account string) error {
 
 func (m *Module) studentMessages(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
-	conv, err := m.conversationFor(r.Context(), p.AccountID)
+	conv, _, err := m.studentConv(r, p.AccountID)
 	if err != nil {
 		return err
 	}
@@ -189,7 +189,7 @@ func (m *Module) studentSend(w http.ResponseWriter, r *http.Request) error {
 	if in.Body == "" || utf8.RuneCountInString(in.Body) > 4000 {
 		return httpx.BadRequest("message must have 1–4000 characters")
 	}
-	conv, err := m.conversationFor(r.Context(), p.AccountID)
+	conv, _, err := m.studentConv(r, p.AccountID)
 	if err != nil {
 		return err
 	}
@@ -200,9 +200,14 @@ func (m *Module) studentSend(w http.ResponseWriter, r *http.Request) error {
 	return httpx.JSON(w, http.StatusCreated, msg)
 }
 
-// ConversationFor is the student's one conversation (made on first use). The staff dashboard uses it too.
-func (m *Module) ConversationFor(ctx context.Context, studentID string) (string, error) {
-	return m.conversationFor(ctx, studentID)
+// ConversationFor is the student's conversation for a program (made on first use); "" is their main program.
+// The staff dashboard uses it too.
+func (m *Module) ConversationFor(ctx context.Context, studentID, program string) (string, error) {
+	program, err := m.programFor(ctx, studentID, program)
+	if err != nil {
+		return "", err
+	}
+	return m.conversationFor(ctx, studentID, program)
 }
 
 // Messages: a conversation's messages, newest first, older than before (0 = from the newest).
@@ -252,7 +257,7 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 		attachments = []any{}
 	}
 	msg := Message{ConversationID: conv, SenderID: &senderID, Body: body, Attachments: attachments}
-	var studentID string
+	var studentID, program string
 	var consultantID *string
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
@@ -292,9 +297,9 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 		with ins as (insert into app.messages (conversation_id, sender_id, body, attachments, client_message_id) values ($1, $2, $3, $4, nullif($5, ''))
 		             returning id, created_at)
 		update app.conversations c set last_message_at = ins.created_at from ins where c.id = $1
-		returning ins.id, ins.created_at, c.student_id, c.consultant_id,
+		returning ins.id, ins.created_at, c.student_id, c.program, c.consultant_id,
 		          coalesce((select nullif(trim(display_name), '') from app.staff_members where account_id = $2),
-		                   (select nullif(trim(concat_ws(' ', first_name, last_name)), '') from app.students where account_id = $2))`, conv, senderID, body, attachments, clientMessageID).Scan(&msg.ID, &msg.CreatedAt, &studentID, &consultantID, &msg.SenderName)
+		                   (select nullif(trim(concat_ws(' ', first_name, last_name)), '') from app.students where account_id = $2))`, conv, senderID, body, attachments, clientMessageID).Scan(&msg.ID, &msg.CreatedAt, &studentID, &program, &consultantID, &msg.SenderName)
 	if err != nil {
 		return msg, false, err
 	}
@@ -324,14 +329,18 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 		if preview == "" && len(attachments) > 0 {
 			preview = "Хавсралт илгээсэн"
 		}
-		_ = m.notify.Notify(ctx, recipient, "chat", "Шинэ мессеж", truncate(preview, 120), map[string]any{"route": "/chat", "conversationId": conv})
+		data := map[string]any{"route": "/chat", "conversationId": conv}
+		if program != "" && recipient == studentID {
+			data["group"] = program // the app opens this program's chat
+		}
+		_ = m.notify.Notify(ctx, recipient, "chat", "Шинэ мессеж", truncate(preview, 120), data)
 	}
 	return msg, true, nil
 }
 
 func (m *Module) studentWS(w http.ResponseWriter, r *http.Request) {
 	p := auth.MustFrom(r.Context())
-	conv, err := m.conversationFor(r.Context(), p.AccountID)
+	conv, _, err := m.studentConv(r, p.AccountID)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

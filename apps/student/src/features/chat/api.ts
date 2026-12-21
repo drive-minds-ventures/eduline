@@ -7,20 +7,29 @@ type MessagePage = paths['/v1/chat/messages']['get']['responses'][200]['content'
 
 export const messagePageSize = 30;
 
-export async function getChatMessages(before?: number) {
+/** A student in two programs has a chat per program. undefined = the main program's (as before the switcher). */
+export type ChatProgram = string | undefined;
+
+/** `?program=…` (with its separator) for a chat route, or nothing for the main program's chat. */
+export function programQuery(program: ChatProgram, sep: '?' | '&' = '?') {
+  return program ? `${sep}program=${encodeURIComponent(program)}` : '';
+}
+
+export async function getChatMessages(program: ChatProgram, before?: number) {
   const query = new URLSearchParams({ limit: String(messagePageSize) });
   if (before !== undefined) query.set('cursor', String(before));
+  if (program) query.set('program', program);
   return (await api<MessagePage>(`/v1/chat/messages?${query}`)).items;
 }
 
-export function sendChatMessage(body: string, clientMessageId?: string) {
-  return api<StudentChatMessage>('/v1/chat/messages', { method: 'POST', body: { body, clientMessageId } });
+export function sendChatMessage(program: ChatProgram, body: string, clientMessageId?: string) {
+  return api<StudentChatMessage>(`/v1/chat/messages${programQuery(program)}`, { method: 'POST', body: { body, clientMessageId } });
 }
 
-export function sendChatAttachment(body: FormData) {
-  return api<StudentChatMessage>('/v1/chat/attachments', { method: 'POST', body });
+export function sendChatAttachment(program: ChatProgram, body: FormData) {
+  return api<StudentChatMessage>(`/v1/chat/attachments${programQuery(program)}`, { method: 'POST', body });
 }
 
-export function getChatAttachmentURL(id: string) {
-  return api<{ url: string }>(`/v1/chat/attachments/${encodeURIComponent(id)}`);
+export function getChatAttachmentURL(program: ChatProgram, id: string) {
+  return api<{ url: string }>(`/v1/chat/attachments/${encodeURIComponent(id)}${programQuery(program)}`);
 }

@@ -2577,10 +2577,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The student's conversation and how many staff messages they haven't read (the chat tab's badge) */
+        /**
+         * The student's conversation and how many staff messages they haven't read (the chat tab's badge)
+         * @description A student in two programs has one conversation per program. Every /v1/chat route takes `program`.
+         */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Which program's chat (one per program); without it the main program's */
+                    program?: "academy" | "language" | "higher";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2598,6 +2604,8 @@ export interface paths {
                             id: string;
                             /** @description Staff messages after the student's read marker */
                             unread: number;
+                            /** @description The program this conversation is for ("" when the student had none) */
+                            program?: string;
                         };
                     };
                 };
@@ -2626,7 +2634,10 @@ export interface paths {
          */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Which program's chat (one per program); without it the main program's */
+                    program?: "academy" | "language" | "higher";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2659,6 +2670,8 @@ export interface paths {
         get: {
             parameters: {
                 query?: {
+                    /** @description Which program's chat (one per program); without it the main program's */
+                    program?: "academy" | "language" | "higher";
                     /** @description Return messages older than this ID */
                     cursor?: number;
                     limit?: number;
@@ -2686,7 +2699,10 @@ export interface paths {
         /** Send a message to my consultant */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Which program's chat (one per program); without it the main program's */
+                    program?: "academy" | "language" | "higher";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2730,7 +2746,10 @@ export interface paths {
         /** Send a PDF or supported image as a chat message (up to 10 MiB) */
         post: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Which program's chat (one per program); without it the main program's */
+                    program?: "academy" | "language" | "higher";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2797,7 +2816,10 @@ export interface paths {
         /** Get a short-lived private link to an attachment in an authorized conversation */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Which program's chat (one per program); without it the main program's */
+                    program?: "academy" | "language" | "higher";
+                };
                 header?: never;
                 path: {
                     attachmentID: string;
@@ -2845,7 +2867,10 @@ export interface paths {
         /** WebSocket: live messages (offer eduline-chat and eduline-auth.<access token> as protocols) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Which program's chat (one per program); without it the main program's */
+                    program?: "academy" | "language" | "higher";
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -3018,6 +3043,11 @@ export interface paths {
                         studentId: string;
                         /** Format: int64 */
                         dealId?: number;
+                        /**
+                         * @description Which program's chat; else the program whose deal dealId is, else the main one
+                         * @enum {string}
+                         */
+                        program?: "academy" | "language" | "higher";
                     };
                 };
             };
@@ -13882,6 +13912,8 @@ export interface components {
             /** Format: uuid */
             studentId: string;
             studentName: string;
+            /** @description The program this chat is for: academy, language, higher ("" when the student had none) */
+            program: string;
             bitrixContactId: number | null;
             /** Format: uuid */
             consultantId: string | null;

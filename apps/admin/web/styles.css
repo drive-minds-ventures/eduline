@@ -1699,6 +1699,7 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .app-conv:hover { background: var(--surface-2); }
 .app-conv.on { background: var(--brand-50); }
 .app-conv-main { min-width: 0; display: grid; }
+.app-conv-main .xtag { margin-left: 6px; vertical-align: middle; }
 .app-conv-main small { color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-conv-side { display: grid; justify-items: end; gap: 4px; }
 .app-chat-pane { display: flex; flex-direction: column; min-width: 0; padding: 14px 18px; }

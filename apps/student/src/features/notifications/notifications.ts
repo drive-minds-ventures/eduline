@@ -90,7 +90,7 @@ export const useNotifications = create<State>((set, get) => ({
   refreshChat: async (userId) => {
     if (get().chatOpen) return; // the screen reads them as they come
     try {
-      const { unread } = await api<{ id: string; unread: number }>('/v1/chat');
+      const { unread } = await api<{ id: string; unread: number }>(`/v1/chat${chatProgramQuery()}`);
       if (get().userId === userId || get().userId === null) set({ userId, chat: unread });
       setAppBadge(get().unread + get().chat);
     } catch {
@@ -101,7 +101,7 @@ export const useNotifications = create<State>((set, get) => ({
   chatRead: () => {
     if (get().chat) set({ chat: 0 });
     setAppBadge(get().unread);
-    api('/v1/chat/read', { method: 'POST' }).catch(() => undefined);
+    api(`/v1/chat/read${chatProgramQuery()}`, { method: 'POST' }).catch(() => undefined);
   },
 
   setChatOpen: (open) => set({ chatOpen: open }),
@@ -140,6 +140,17 @@ export function routeOf(data: NotificationData | Record<string, unknown> | undef
 let programSwitcher: ((group: string) => void) | null = null;
 export function registerProgramSwitcher(fn: (group: string) => void) {
   programSwitcher = fn;
+}
+
+// The program whose chat the badge counts: the one being viewed, for a student in two programs (each has its own
+// chat). Registered by session.ts like the switcher.
+let chatProgram: () => string | undefined = () => undefined;
+export function registerChatProgram(fn: () => string | undefined) {
+  chatProgram = fn;
+}
+function chatProgramQuery() {
+  const program = chatProgram();
+  return program ? `?program=${encodeURIComponent(program)}` : '';
 }
 
 /** Opens what a notification points at, switching program view first when targeted, and marks it read. */
