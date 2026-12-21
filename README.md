@@ -96,10 +96,11 @@ Everything secret lives in `backend/.env` (never committed): the JWT secret, the
 webhook. The app holds no secrets. Docker (A, B) also reads `backend/.env` when it exists, but uses its own
 database and JWT settings.
 
-- **Bitrix24** is optional locally. Set `BITRIX_WEBHOOK_URL` and `BITRIX_APP_TOKEN` in `backend/.env` to read live
-  data. Writes (creating contacts and deals) stay off unless `BITRIX_WRITE_ENABLED=true`, because Bitrix robots
-  fire on them. Name test records "test <your name>" so staff can delete them. Without a webhook, `BITRIX_DEMO=1`
-  runs the API on a made-up portal (made-up students from `apps/admin/demo/fake.ts`); it is refused in production.
+- **Bitrix24** is a made-up demo portal locally (made-up students from `apps/admin/demo/fake.ts`; refused in
+  production). For live data set `BITRIX_DEMO=0`, `BITRIX_WEBHOOK_URL` and `BITRIX_APP_TOKEN` in `backend/.env`; in
+  Docker, `BITRIX_DEMO=0` goes on the command line or in the root `.env`. Use a fresh database when you switch: demo
+  accounts keep their demo deal ids, which are other people's deals on the live portal. Writes (creating contacts and deals) stay off unless `BITRIX_WRITE_ENABLED=true`, because Bitrix robots
+  fire on them. Name test records "test <your name>" so staff can delete them.
 - **Production** needs its own random `AUTH_JWT_SECRET` (`openssl rand -hex 32`), never the example value.
 - **File storage** isn't set up yet, so uploads are off.
 
@@ -111,8 +112,7 @@ student information in **Bitrix24** through `/admin/v1/crm`, and everything Bitr
 posts, push notifications, chat, schools, groups) through the other `/admin/v1` routes. Nothing runs on Cloudflare.
 
 Staff sign in with Bitrix24; outside production there is also an e-mail and password form (`dashboard@example.com` /
-`demo1234` with the demo seed, `SEED_DEMO=true`, Docker's default). For made-up students set `BITRIX_DEMO=1` in
-`backend/.env` (`make run`), or in Docker `BITRIX_DEMO=1 docker compose up -d --force-recreate backend`. To work on the screens with hot reload: `docker compose up --build admin` (http://localhost:8082/admin),
+`demo1234` with the demo seed, `SEED_DEMO=true`, Docker's default). The students are the demo portal's (see "Settings and secrets" for live data). To work on the screens with hot reload: `docker compose up --build admin` (http://localhost:8082/admin),
 or without Docker `cd backend && make run`, then `cd apps/admin && npm install && npm run dev`.
 
 Which API routes it uses: [`apps/admin/docs/app-backend-api.md`](./apps/admin/docs/app-backend-api.md).

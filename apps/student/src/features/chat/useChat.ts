@@ -4,9 +4,10 @@ import { useCallback, useRef, useState } from 'react';
 
 import { useNotifications } from '@/features/notifications/notifications';
 
-import { chatSocketConnection, getChatMessages, messagePageSize, sendChatAttachment, sendChatMessage } from './api';
+import { chatSocketConnection, getChatMessages, messagePageSize, sendChatAttachment, sendChatMessage, type ChatProgram } from './api';
 
-export function useChat() {
+/** The chat of one program (the screen is keyed by it, so switching programs starts a fresh thread). */
+export function useChat(program: ChatProgram) {
   const [messages, setMessages] = useState<StudentChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -32,7 +33,7 @@ export function useChat() {
     let before: number | undefined;
     try {
       do {
-        const items = await getChatMessages(before);
+        const items = await getChatMessages(program, before);
         if (!active()) return;
         if (before === undefined && items[0]) upperBound = Math.max(upperBound, items[0].id);
         merge(items);
@@ -48,7 +49,7 @@ export function useChat() {
     } finally {
       if (active()) setLoading(false);
     }
-  }, [merge]);
+  }, [merge, program]);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -65,7 +66,7 @@ export function useChat() {
 
     async function connect() {
       try {
-        const { url, protocols } = await chatSocketConnection();
+        const { url, protocols } = await chatSocketConnection(program);
         if (!active) return;
         socket = new WebSocket(url, protocols);
         socket.onopen = () => {
@@ -106,7 +107,7 @@ export function useChat() {
       clearInterval(refresh);
       socket?.close();
     };
-  }, [merge, sync]));
+  }, [merge, sync, program]));
 
   async function loadOlder() {
     const before = messages.at(-1)?.id;
@@ -114,7 +115,7 @@ export function useChat() {
     readingOlder.current = true;
     setLoadingOlder(true);
     try {
-      const items = await getChatMessages(before);
+      const items = await getChatMessages(program, before);
       merge(items);
       setHasOlder(items.length === messagePageSize);
       setError(false);
@@ -127,7 +128,7 @@ export function useChat() {
   }
 
   async function send(body: string | FormData, clientMessageId?: string) {
-    merge([await (typeof body === 'string' ? sendChatMessage(body, clientMessageId) : sendChatAttachment(body))]);
+    merge([await (typeof body === 'string' ? sendChatMessage(program, body, clientMessageId) : sendChatAttachment(program, body))]);
   }
 
   return { messages, loading, error, live, hasOlder, loadingOlder, loadOlder, send, retry: () => sync(() => true) };

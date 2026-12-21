@@ -90,7 +90,7 @@ docker compose up --build backend     # the API, with this dashboard built in: h
 docker compose up --build admin       # also a hot-reload dev server for working on the screens: http://localhost:8082/admin
 ```
 
-Sign in with `dashboard@example.com` / `demo1234` (seeded by `SEED_DEMO`; password sign-in exists only outside production). Bitrix24 is whatever `backend/.env` says (in Docker, start the backend with `BITRIX_DEMO=1 docker compose up -d --force-recreate backend` instead): `BITRIX_DEMO=1` for the made-up demo portal (the real pipelines, stages and fields, fake people; nothing reaches Bitrix24, and the three demo app students are linked to open deals with a first chat message), or `BITRIX_WEBHOOK_URL=...` for the real portal (never commit that file).
+Sign in with `dashboard@example.com` / `demo1234` (seeded by `SEED_DEMO`; password sign-in exists only outside production). Bitrix24 is the made-up demo portal by default (the real pipelines, stages and fields, fake people; nothing reaches Bitrix24, and the three demo app students are linked to open deals with a first chat message). For the real portal set `BITRIX_DEMO=0` and `BITRIX_WEBHOOK_URL=...` in `backend/.env` (never commit that file); in Docker, start the backend with `BITRIX_DEMO=0 docker compose up -d --force-recreate backend`.
 
 Without Docker: run the API (`cd backend && make run`), then from `apps/admin`:
 

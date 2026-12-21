@@ -255,7 +255,7 @@ func (m *Module) tellBill(ctx context.Context, tx pgx.Tx, billID, studentID stri
 	if err := m.notif.NotifyTx(ctx, tx, studentID, "app", title, body, map[string]any{"route": billRoute, "ktBillId": billID}); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `update app.kt_bills set ready_notified_at = now() where id = $1`, billID)
+	_, err := tx.Exec(ctx, `update app.kt_bills set ready_notified_at = $2 where id = $1`, billID, m.now())
 	return err
 }
 

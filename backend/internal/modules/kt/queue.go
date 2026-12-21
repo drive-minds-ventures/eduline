@@ -141,6 +141,7 @@ func (m *Module) consultantsOf(ctx context.Context, list []deal) (map[string]str
 	rows, err := m.d.DB.Query(ctx, `
 		select c.student_id::text, coalesce(nullif(sm.display_name, ''), split_part(coalesce(ac.email, ''), '@', 1))
 		from app.conversations c join app.accounts ac on ac.id = c.consultant_id
+		join app.students st on st.account_id = c.student_id and c.program = coalesce(st.group_id, '') -- the main program's chat
 		left join app.staff_members sm on sm.account_id = ac.id
 		where c.student_id = any($1::uuid[])`, ids)
 	if err != nil {

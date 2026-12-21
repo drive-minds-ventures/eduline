@@ -28,12 +28,17 @@ func (m *Module) recordChat(ctx context.Context, r *http.Request, write bool) (r
 	if student == nil || m.chat == nil {
 		return recordInfo{}, "", httpx.ErrNotFound
 	}
+	program, err := m.recordProgram(ctx, student.ID, record)
+	if err != nil {
+		return recordInfo{}, "", err
+	}
 	if write {
-		conv, err := m.chat.ConversationFor(ctx, student.ID)
+		conv, err := m.chat.ConversationFor(ctx, student.ID, program)
 		return record, conv, err
 	}
 	var conv string
-	err = m.d.DB.QueryRow(ctx, `select id from app.conversations where student_id = $1`, student.ID).Scan(&conv)
+	err = m.d.DB.QueryRow(ctx, `select c.id from app.conversations c join app.students st on st.account_id = c.student_id
+		where c.student_id = $1 and c.program = coalesce(nullif($2, ''), st.group_id, '')`, student.ID, program).Scan(&conv)
 	if db.IsNoRows(err) {
 		err = httpx.ErrNotFound
 	}

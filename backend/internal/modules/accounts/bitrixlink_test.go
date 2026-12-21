@@ -41,6 +41,7 @@ type linkPortal struct {
 	calls       int
 	catDealAdds map[int64]int
 	failItemGet bool
+	lastTitle   string // title of the last deal added
 }
 
 func newLinkPortal(t *testing.T) (*linkPortal, string) {
@@ -122,6 +123,7 @@ func newLinkPortal(t *testing.T) (*linkPortal, string) {
 			contact, _ := strconv.ParseInt(jsonStr(fields["contactId"]), 10, 64)
 			cat, _ := strconv.ParseInt(jsonStr(fields["categoryId"]), 10, 64)
 			p.catDealAdds[cat]++
+			p.lastTitle, _ = fields["title"].(string)
 			p.deals[p.seq] = portalDeal{id: p.seq, contactID: contact, categoryID: cat, stageID: "NEW", closed: false}
 			out = map[string]any{"item": map[string]any{"id": p.seq}}
 		}
@@ -215,6 +217,25 @@ func TestLinkBitrix(t *testing.T) {
 			t.Fatalf("second run got %+v, %v; want %+v and no new contact", again, err, res)
 		}
 	})
+}
+
+// A test account's deal is titled [ТЕСТ]; a real student's never is.
+func TestLinkBitrixTestTitle(t *testing.T) {
+	portal, url := newLinkPortal(t)
+	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
+	m := accounts.New(e.Deps, nil)
+	for domain, want := range map[string]string{
+		"Example.com": "[ТЕСТ] Апп бүртгэл: Title Bat", "gmail.test": "Апп бүртгэл: Title Bat", "notexample.com": "Апп бүртгэл: Title Bat",
+	} {
+		id, _ := e.SeedStudent(t, "Bat", "Title")
+		e.Exec(t, `update app.accounts set email = $2 where id = $1`, id, uuid.NewString()+"@"+domain)
+		if _, err := m.LinkBitrix(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+		if portal.lastTitle != want {
+			t.Errorf("%s: deal title %q, want %q", domain, portal.lastTitle, want)
+		}
+	}
 }
 
 func TestLinkBitrixConcurrentProgramsCreateSingleContact(t *testing.T) {

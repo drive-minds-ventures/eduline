@@ -371,11 +371,12 @@ components:
         createdAt: { type: string, format: date-time }
     StaffChatConversation:
       type: object
-      required: [id, studentId, studentName, bitrixContactId, consultantId, lastMessageAt, lastMessage, unread]
+      required: [id, studentId, studentName, program, bitrixContactId, consultantId, lastMessageAt, lastMessage, unread]
       properties:
         id: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
         studentName: { type: string }
+        program: { type: string, description: 'The program this chat is for: academy, language, higher ("" when the student had none)' }
         bitrixContactId: { type: [integer, 'null'] }
         consultantId: { type: [string, 'null'], format: uuid }
         lastMessageAt: { type: [string, 'null'], format: date-time }
@@ -3119,7 +3120,10 @@ paths:
   /v1/chat:
     get:
       summary: The student's conversation and how many staff messages they haven't read (the chat tab's badge)
+      description: A student in two programs has one conversation per program. Every /v1/chat route takes `program`.
       tags: [chat]
+      parameters:
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
       responses:
         '200':
           description: Conversation
@@ -3131,11 +3135,14 @@ paths:
                 properties:
                   id: { type: string, format: uuid }
                   unread: { type: integer, description: Staff messages after the student's read marker }
+                  program: { type: string, description: 'The program this conversation is for ("" when the student had none)' }
   /v1/chat/read:
     post:
       summary: Mark the student's chat read up to the newest message (the app calls it while the chat is on screen)
       description: Fetching the newest page of /v1/chat/messages marks it read too.
       tags: [chat]
+      parameters:
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
       responses:
         '204': { description: Read }
   /v1/chat/messages:
@@ -3143,6 +3150,7 @@ paths:
       summary: My conversation's messages, newest first
       tags: [chat]
       parameters:
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
         - { in: query, name: cursor, schema: { type: integer, format: int64 }, description: Return messages older than this ID }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
@@ -3158,6 +3166,8 @@ paths:
     post:
       summary: Send a message to my consultant
       tags: [chat]
+      parameters:
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
       requestBody:
         required: true
         content:
@@ -3173,6 +3183,8 @@ paths:
     post:
       summary: Send a PDF or supported image as a chat message (up to 10 MiB)
       tags: [chat]
+      parameters:
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
       requestBody:
         required: true
         content:
@@ -3195,11 +3207,18 @@ paths:
     get:
       summary: Get a short-lived private link to an attachment in an authorized conversation
       tags: [chat]
+      parameters:
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
       responses:
         '200': { description: Signed URL, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, format: uri } } } } } }
         '404': { description: Attachment unavailable in this conversation }
   /v1/chat/ws:
-    get: { summary: 'WebSocket: live messages (offer eduline-chat and eduline-auth.<access token> as protocols)', tags: [chat], responses: { '101': { description: upgrade } } }
+    get:
+      summary: 'WebSocket: live messages (offer eduline-chat and eduline-auth.<access token> as protocols)'
+      tags: [chat]
+      parameters:
+        - { in: query, name: program, schema: { type: string, enum: [academy, language, higher] }, description: 'Which program''s chat (one per program); without it the main program''s' }
+      responses: { '101': { description: upgrade } }
   /admin/v1/chat/student:
     get:
       summary: Resolve the student app account attached to a contact visible to staff
@@ -3275,7 +3294,10 @@ paths:
             schema:
               type: object
               required: [studentId]
-              properties: { studentId: { type: string, format: uuid }, dealId: { type: integer, format: int64 } }
+              properties:
+                studentId: { type: string, format: uuid }
+                dealId: { type: integer, format: int64 }
+                program: { type: string, enum: [academy, language, higher], description: "Which program's chat; else the program whose deal dealId is, else the main one" }
       responses:
         '200': { description: Conversation identifier, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
   /admin/v1/chat/conversations/{id}/messages:
