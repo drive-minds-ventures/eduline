@@ -171,6 +171,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   // The academy (Сургалт) works in classes, not per-school items: its card keeps the journey strip on top.
   const academy = journeyEt(r) === SP.SURGALT;
   const itemCards = usesItemCards(r);
+  const simpleMode = useMode().mode === 'simple';
   const requirements = showRequirements ? <WorkflowRequirements r={r} access={access} /> : null;
   const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} requirements={requirements} /> : academy || !itemCards ? (
     <>
@@ -186,7 +187,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
         <h4 className="zone-label">{t.doNowZone}</h4>
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
-            : <><StageTrack r={r} pipe={pipe} />{r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
+            : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
       </section>
       <RefZone r={r} me={me} requirements={requirements}
         map={<><JourneyStrip r={r} />{done && <StageTrack r={r} pipe={pipe} />}{done && <NowAt r={r} part="note" />}</>} />
@@ -284,6 +285,12 @@ function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode;
     box.current.focus({ preventScroll: true });
   }, [tick]);
   const notes = r.comments.length + r.log.length;
+  const simple = useMode().mode === 'simple';
+  const [shown, setShown] = useState(false);
+  useEffect(() => { if (tick) setShown(true); }, [tick]);
+  if (simple && !shown) {
+    return <button className="link-btn more-link" onClick={() => setShown(true)}><ChevronRight size={15} /> {t.moreAbout}</button>;
+  }
   return (
     <section className="refzone">
       <h4 className="zone-label">{t.refZone}</h4>
@@ -452,7 +459,7 @@ function useWaiting() {
 }
 
 // ---------------- next step
-function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
+function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boolean }) {
   const { t } = useT();
   const ux = useUX();
   const simple = useMode().mode === 'simple';
@@ -467,13 +474,14 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const [target, setTarget] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [showFilled, setShowFilled] = useState(false);
+  const [step, setStep] = useState(0);
   const task = useTask();
   const typeOf = (code: string) => fieldDef(portal, r.entityTypeId, code)?.type;
   const valueOf = (code: string) => (code in draft ? draft[code] : r.values[code]);
   const req = next ? r.required[next.id] || [] : [];
   // Intake year and season are filled in with the season everyone is applying for, unless someone changes them
   const suggestions = useSuggestions(Object.fromEntries(req.filter((c) => isEmpty(r.values[c], typeOf(c))).map((c) => [c, fieldDef(portal, r.entityTypeId, c)])));
-  useEffect(() => { setDraft({}); setTarget(null); }, [r.stageId, r.id]);
+  useEffect(() => { setDraft({}); setTarget(null); setStep(0); }, [r.stageId, r.id]);
   useEffect(() => { if (Object.keys(suggestions).length) setDraft((d) => ({ ...suggestions, ...d })); }, [JSON.stringify(suggestions)]); // eslint-disable-line react-hooks/exhaustive-deps
   const missingNow = req.filter((c) => isEmpty(r.values[c], typeOf(c)));
   const filledNow = req.filter((c) => !isEmpty(r.values[c], typeOf(c)));
@@ -513,6 +521,50 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   // The fee or the documents are another team's turn: say so plainly instead of offering a move
   const waitingCallout = waiting ? <Callout tone="neutral" icon={<Clock size={18} />}>{waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</Callout> : null;
   if (waiting && simple) return waitingCallout;
+  if (guided) {
+    // One question at a time, like a paper form: choices go on by themselves, typed answers with "Next"
+    const questions = next ? [...missingNow.filter(canFill), ...autoNeeds.map((n) => n.code)] : [];
+    const qi = Math.min(step, questions.length);
+    const code = questions[qi];
+    const def = code ? fieldDef(portal, r.entityTypeId, code) : undefined;
+    const picks = def?.type === 'boolean' || def?.type === 'enumeration';
+    const answered = !!code && !isEmpty(valueOf(code), def?.type);
+    const onlyRobot = req.length === 0 && autoNeeds.length > 0;
+    if (waiting) return <div className="guided"><p className="guided-wait"><Clock size={18} /> {waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</p></div>;
+    if (!next) return <div className="guided"><p className="guided-wait">{t.lastStage}</p></div>;
+    return (
+      <section className="guided">
+        <h2 className="guided-task">{task(next.id) || nice(next.name)}</h2>
+        {code && def ? (
+          <div className="guided-q" key={code}>
+            {questions.length > 1 && <div className="guided-count">{t.questionOf(qi + 1, questions.length)}</div>}
+            <label className="guided-label" htmlFor={`gq-${code}`}>{nice(def.label)}</label>
+            <div className="guided-input">
+              {canFill(code) ? <FieldInput at={fieldAt(r, code)} id={`gq-${code}`} def={def} value={valueOf(code)} autoFocus
+                onChange={(v) => { setDraft({ ...draft, [code]: v }); if (picks && !isEmpty(v, def.type)) setStep(qi + 1); }} />
+                : <span className="muted">{t.fillInBitrix}</span>}
+            </div>
+            <div className="guided-nav">
+              {qi > 0 && <button className="link-btn" onClick={() => setStep(qi - 1)}><ChevronLeft size={15} /> {t.back}</button>}
+              {!picks && <button className="btn btn-primary btn-lg" disabled={!answered} onClick={() => setStep(qi + 1)}>{t.nextQ} <ArrowRight size={16} /></button>}
+            </div>
+          </div>
+        ) : (
+          <div className="guided-q">
+            {questions.length > 0 && <p className="guided-done"><CircleCheck size={18} /> {t.allAnswered}</p>}
+            <div className="guided-nav">
+              {qi > 0 && <button className="link-btn" onClick={() => setStep(qi - 1)}><ChevronLeft size={15} /> {t.back}</button>}
+              {onlyRobot
+                ? <button className="btn btn-primary btn-lg nextstep-cta" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly} <Check size={16} /></button>
+                : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
+            </div>
+          </div>
+        )}
+        {target && <MoveConfirm r={r} stageId={target} draft={draft} setDraft={setDraft} busy={move.isPending}
+          onCancel={() => setTarget(null)} onConfirm={(fields) => move.mutate({ stageId: target, fields })} fillTest={r.isTest ? fillTest : undefined} />}
+      </section>
+    );
+  }
   const process = pipe.stages.filter((s) => s.semantics === 'process' && s.id !== r.stageId && !skips.stages.has(s.id));
   const failures = pipe.stages.filter((s) => s.semantics !== 'process' && s.id !== r.stageId);
 
@@ -1050,6 +1102,7 @@ function StackRowLoader(props: StackRowProps) {
 /** One application in the stack: folded = school, step and stage; open = its stage bar and next step. */
 function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpen }: StackRowProps & { rec?: Rec; loading?: boolean }) {
   const { t } = useT();
+  const simple = useMode().mode === 'simple';
   const portal = usePortal().data;
   const pipe = portal && rec ? pipelineOf(portal, rec.entityTypeId, rec.categoryId) : undefined;
   const named = !!rec && (ITEM_SCHOOL_FIELDS[rec.entityTypeId] || []).some((c) => !isEmpty(rec.values[c], fieldDef(portal, rec.entityTypeId, c)?.type));
@@ -1070,18 +1123,20 @@ function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpe
         {canOpen ? <ChevronRight size={16} className="unistack-chev" /> : item.canRead ? <CircleDashed size={16} /> : <Lock size={16} />}
         <span className="unistack-name">
           <span className="unistack-school">{named ? <SchoolName it={rec!} /> : rec?.title || (loading ? '…' : item.title)}</span>
-          <span className="muted small">{[manySteps && pipelineShort(portal, item.entityTypeId, item.categoryId), at >= 0 && t.stepXofY(at + 1, steps.length), isSelf && t.thisRecord].filter(Boolean).join(' · ')}</span>
+          {!simple && <span className="muted small">{[manySteps && pipelineShort(portal, item.entityTypeId, item.categoryId), at >= 0 && t.stepXofY(at + 1, steps.length), isSelf && t.thisRecord].filter(Boolean).join(' · ')}</span>}
+          {simple && manySteps && <span className="muted small">{pipelineShort(portal, item.entityTypeId, item.categoryId)}</span>}
         </span>
-        {at >= 0 && <span className="unistack-mini" aria-hidden><i style={{ width: `${Math.round(((at + 1) / steps.length) * 100)}%` }} /></span>}
+        {simple ? (live && rec && <span className={`unistack-dot dot-${mood}`} title={mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>)
+          : <>{at >= 0 && <span className="unistack-mini" aria-hidden><i style={{ width: `${Math.round(((at + 1) / steps.length) * 100)}%` }} /></span>}
         <StageBadge info={info} />
         {live && rec && <span className={`unistack-tag tag-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>}
-        {d !== null && <span className={`small unistack-days ${late ? 'text-warning' : 'muted'}`}>{t.daysShort(d)}</span>}
+        {d !== null && <span className={`small unistack-days ${late ? 'text-warning' : 'muted'}`}>{t.daysShort(d)}</span>}</>}
       </button>
       {open && rec && (
         <div className="unistack-body">
-          <StageTrack r={rec} pipe={pipe} />
-          {rec.canEdit ? <NextStep r={rec} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
-          {!isSelf && <div><button className="btn btn-sm btn-ghost" onClick={onOpen}><ExternalLink size={14} />{t.openFull}</button></div>}
+          {!simple && <StageTrack r={rec} pipe={pipe} />}
+          {rec.canEdit ? <NextStep r={rec} pipe={pipe} guided={simple} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+          {!isSelf && !simple && <div><button className="btn btn-sm btn-ghost" onClick={onOpen}><ExternalLink size={14} />{t.openFull}</button></div>}
         </div>
       )}
     </div>

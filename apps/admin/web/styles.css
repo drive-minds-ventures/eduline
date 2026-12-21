@@ -2503,3 +2503,23 @@ button.contact-chat { cursor: pointer; }
 .head-chat { color: var(--phase-spa); background: color-mix(in srgb, var(--phase-spa) 10%, var(--surface)); border-color: color-mix(in srgb, var(--phase-spa) 30%, var(--border)); }
 .head-chat.on { background: var(--phase-spa); color: #fff; }
 .ref-dates { margin: 4px 2px 0; }
+
+/* ---------- simple view: one question at a time ---------- */
+.guided { display: grid; gap: 14px; padding: 18px 20px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--brand); border-radius: var(--r-lg); }
+.guided-task { font-size: 19px; line-height: 26px; margin: 0; }
+.guided-q { display: grid; gap: 12px; }
+.guided-count { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--brand); }
+.guided-label { font-size: 16.5px; font-weight: 600; color: var(--text); }
+.guided-input .choice { gap: 10px; }
+.guided-input .choice-btn { min-height: 46px; padding: 0 22px; font-size: 15.5px; border-radius: 10px; }
+.guided-input input, .guided-input select, .guided-input textarea { min-height: 44px; font-size: 15px; max-width: 420px; }
+.guided-nav { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.guided-nav .btn-primary:not(.nextstep-cta) { min-width: 160px; justify-content: center; }
+.guided-done { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--success); font-weight: 620; }
+.guided-wait { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-2); font-size: 15px; }
+.unistack-body .guided { border-left-width: 1px; border-color: var(--border); padding: 4px 0 0; border: 0; }
+.unistack-dot { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 13px; font-weight: 620; white-space: nowrap; color: var(--text-2); }
+.unistack-dot::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+.dot-turn { color: var(--brand); } .dot-turn::before { background: var(--brand); }
+.dot-late { color: var(--warning); } .dot-late::before { background: var(--warning); }
+.more-link { justify-self: start; margin: 4px 2px; color: var(--text-3); font-size: 14px; }

@@ -702,6 +702,8 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
   const [reorder, setReorder] = useState(false);
   const [modal, setModal] = useState<null | 'materials' | 'admissions'>(null);
   const task = useTask();
+  // Simple view on a stacked card: the school, whose turn it is, the task and one button; nothing else
+  const plain = useMode().mode === 'simple' && !!onToggle;
   const live = !failed && stageInfo(portal, rec.stageId).stage?.semantics === 'process';
   const days = live ? daysSince(rec.movedTime) : null;
   const mood = !live ? (failed ? 'failed' : 'done') : days !== null && days >= 7 ? 'late' : isWaitStage(stageInfo(portal, rec.stageId).stage?.name || '') ? 'wait' : rec.canEdit ? 'turn' : 'wait';
@@ -732,16 +734,17 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
           <ChevronRight size={16} className="unistack-chev" />
           <span className="unistack-name">
             <span className="unistack-school">{isEmpty(rec.values[SCHOOL_FIELD]) ? ft.schoolUnknown : <FieldValue def={fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD)} value={rec.values[SCHOOL_FIELD]} />}{otherNameShort(rec)}</span>
-            <span className="muted small">{[here >= 0 && t.stepXofY(here + 1, steps.length), standalone && siblings.length > 1 && t.thisRecord].filter(Boolean).join(' · ')}</span>
+            {!plain && <span className="muted small">{[here >= 0 && t.stepXofY(here + 1, steps.length), standalone && siblings.length > 1 && t.thisRecord].filter(Boolean).join(' · ')}</span>}
           </span>
+          {plain ? (live && <span className={`unistack-dot dot-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>) : <>
           {here >= 0 && <span className="unistack-mini" aria-hidden><i style={{ width: `${Math.round(((here + 1) / steps.length) * 100)}%` }} /></span>}
           {failed ? <Badge tone="danger">{nice(failed.name)}</Badge> : here >= 0 ? <Badge tone={next ? 'brand' : 'success'}>{steps[here].label}</Badge> : null}
           {live && <span className={`unistack-tag tag-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>}
-          {days !== null && <span className={`small unistack-days ${mood === 'late' ? 'text-warning' : 'muted'}`}>{t.daysShort(days)}</span>}
+          {days !== null && <span className={`small unistack-days ${mood === 'late' ? 'text-warning' : 'muted'}`}>{t.daysShort(days)}</span>}</>}
         </button>
       )}
       {unfolded && <>
-      <header className="uni-head">
+      {!plain && <header className="uni-head">
         <div className="uni-name">
           {!onToggle && <h3>{isEmpty(rec.values[SCHOOL_FIELD]) ? <span className="muted">{ft.schoolUnknown}</span> : <FieldValue def={schoolDef} value={rec.values[SCHOOL_FIELD]} />}{otherName && <span> · {otherName}</span>}</h3>}
           <div className="uni-sub muted small">
@@ -759,15 +762,15 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
           </details>
           {!standalone && <button className="icon-btn" onClick={() => open(rec)} title={t.open} aria-label={t.open}><ExternalLink size={16} /></button>}
         </div>
-      </header>
+      </header>}
 
       {!reorder && rec.canEdit && next && !failed && (
         <div className="uni-task">
-          <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>
+          {!plain && <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>}
           <h3>{(next.stage && task(next.stage)) || next.label}</h3>
         </div>
       )}
-      {reorder && key ? <Reorder schoolKey={key} prefs={prefs} onDone={() => setReorder(false)} /> : (
+      {plain ? null : reorder && key ? <Reorder schoolKey={key} prefs={prefs} onDone={() => setReorder(false)} /> : (
         <ol className={`caps ${onToggle ? 'caps-quiet' : ''}`} aria-label={ft.spaSection}>
           {steps.map((s, i) => {
             const st = failed ? 'todo' : i < here ? 'done' : i === here ? 'now' : 'todo';
@@ -788,7 +791,7 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
             <button className={`btn btn-primary ${onToggle ? 'btn-lg nextstep-cta' : ''}`} disabled={busy} onClick={() => setTarget(next)}>{ft.nextStepBtn(next.label)} <ArrowRight size={15} /></button>
           )}
           {!next && !failed && here >= 0 && <Badge tone="success"><CircleCheck size={12} /> {ft.finished}</Badge>}
-          {isKr && rec.canEdit && key && (
+          {isKr && rec.canEdit && key && !plain && (
             <button className="btn btn-sm btn-ghost uni-reorder" onClick={() => setReorder(true)} title={ft.reorderHint}>
               <ListOrdered size={15} /> {ft.reorder}{school?.custom && <span className="muted small"> · {ft.savedForSchool}</span>}
             </button>
