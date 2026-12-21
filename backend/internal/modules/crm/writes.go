@@ -60,6 +60,24 @@ func (m *Module) loadItem(ctx context.Context, et int, id int64) (item, RecordRe
 	return loadItemFrom(ctx, m.d.Bitrix, et, id)
 }
 
+// ownItem is the record an action decides on: our copy when it holds this kind of record (it shows every change
+// saved here, sent to Bitrix24 or not), else Bitrix24 itself once it has every earlier change. Our database is the
+// main record, so an action never waits for Bitrix24 just to look at a student.
+func (m *Module) ownItem(ctx context.Context, et int, id int64) (item, RecordRef, error) {
+	return m.itemToChange(ctx, et, id, m.copy.Holds(ctx, et))
+}
+
+// own is where an action lists records of this kind from: our copy when it holds them, else Bitrix24 itself.
+func (m *Module) own(ctx context.Context, et int) lister {
+	if m.copy.Holds(ctx, et) {
+		return m.copy
+	}
+	return m.d.Bitrix
+}
+
+// ours: an action's own changes are saved in our database first and sent to Bitrix24 after, like a plain edit.
+var ours = writeOpts{saveFirst: true}
+
 // pageItem is loadItem for pages that only show the record: from our copy when it can be.
 func (m *Module) pageItem(ctx context.Context, et int, id int64) (item, RecordRef, error) {
 	return loadItemFrom(ctx, m.copy, et, id)
@@ -105,8 +123,20 @@ func (m *Module) logAction(ctx context.Context, action string, et int, id int64,
 
 func falsePtr() *bool { f := false; return &f }
 
-// timelineComment adds a comment to a record's Bitrix24 timeline; a missing comment never blocks the change.
+// timelineComment adds a comment to a record's Bitrix24 timeline; a missing comment never blocks the change. Where the
+// record's changes are saved here first, the comment waits in the same queue, behind them: it reaches Bitrix24 in
+// order, and is not lost when Bitrix24 can't be reached. A comment in the person's own name (token) is sent now.
 func (m *Module) timelineComment(ctx context.Context, et int, id int64, text, token string) bool {
+	if token == "" && m.copy.SavesFirst(ctx, et, id, false) {
+		if it, _, err := m.pageItem(ctx, et, id); err == nil {
+			saved, err := m.copy.Save(ctx, []Unsent{{EntityTypeID: et, ItemID: id, ContactID: num(it["contactId"]), Comment: text,
+				Via: "webhook", Action: "note", Log: LogData{Title: str(it["title"]), Via: "webhook",
+					Changes: []Change{{Code: "NOTE", Label: "Тэмдэглэл", After: text}}}}}, func(pgx.Tx) error { return nil })
+			if err == nil && saved {
+				return true
+			}
+		}
+	}
 	err := m.copy.CallAs(ctx, token, "crm.timeline.comment.add", map[string]any{
 		"fields": map[string]any{"ENTITY_ID": id, "ENTITY_TYPE": TimelineType(et), "COMMENT": text}}, nil)
 	return err == nil
@@ -178,7 +208,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	// A move that makes school items (CRM_WON_ITEMS).
 	wonMove := m.d.Config.CRMWonItems != "" && wonItemsStage(et, stageID)
 	// So does a move to the contract stage when we make the contract (CRM_CONTRACTS).
-	contractMove := m.d.Config.CRMContracts != "" && et == 2 && slices.Contains([]string{"C5:PREPARATION", "C7:PREPAYMENT_INVOICE", "C9:EXECUTING"}, stageID)
+	contractMove := m.d.Config.CRMContracts != "" && et == 2 && contractStageID(stageID)
 	// And a move whose student e-mails we send (CRM_EMAILS): they go out once Bitrix24 has the move.
 	emailMove := m.d.Config.CRMEmails != "" && emailStage(et, stageID)
 	// Our database first: a plain change where CRM_SAVE_FIRST says so, and a move whose contract or e-mails we make
@@ -658,9 +688,8 @@ func (m *Module) moveStage(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	portal := m.portalNow(ctx, false).Portal
-	// Choosing a school moves the other offers in Bitrix24 right after, so that one waits for Bitrix24.
 	chosen := et == rules.KR.SPA["ET"] && in.StageID == rules.KR.Item["CHOSEN"]
-	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{reason: in.Reason, saveFirst: !chosen})
+	res, err := m.writeRecord(ctx, portal, et, id, in.Fields, in.StageID, writeOpts{reason: in.Reason, saveFirst: true})
 	if err != nil {
 		return err
 	}
