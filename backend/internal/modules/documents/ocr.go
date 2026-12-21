@@ -50,21 +50,27 @@ func (m scanner) checkUpload(ctx context.Context, payload json.RawMessage) error
 		return err
 	}
 	start := time.Now()
-	readable := false
 	scanCtx, cancel := context.WithTimeout(ctx, 80*time.Second)
 	defer cancel()
 	data, err := m.store.Get(scanCtx, key, MaxSize)
-	result := screening{reason: "unreadable"}
-	if err == nil {
-		lines, ok := scanFile(scanCtx, data)
-		if ok {
-			readable = true
-			zone, err := time.LoadLocation("Asia/Ulaanbaatar")
-			if err != nil {
-				return err
-			}
-			result = screen(req, label, lines, time.Now().In(zone))
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
+		if m.observe != nil {
+			m.observe(time.Since(start), false)
+		}
+		// Queue errors are logged and persisted. Keep storage URLs and keys out.
+		return errors.New("OCR storage read failed")
+	}
+	result := screening{reason: "unreadable"}
+	lines, readable := scanFile(scanCtx, data)
+	if readable {
+		zone, err := time.LoadLocation("Asia/Ulaanbaatar")
+		if err != nil {
+			return err
+		}
+		result = screen(req, label, lines, time.Now().In(zone))
 	}
 	// Leave an interrupted scan pending for the next worker.
 	if err := ctx.Err(); err != nil {
@@ -189,13 +195,9 @@ func scanFile(ctx context.Context, data []byte) ([]scanLine, bool) {
 		if !ok {
 			return nil, false
 		}
-		page := parseTSV(string(tsv))
-		if len(page) == 0 {
-			return nil, false
-		}
-		lines = append(lines, page...)
+		lines = append(lines, parseTSV(string(tsv))...)
 	}
-	return lines, true
+	return lines, len(lines) > 0
 }
 
 func parseTSV(tsv string) []scanLine {
@@ -203,7 +205,11 @@ func parseTSV(tsv string) []scanLine {
 	var last string
 	for row := range strings.SplitSeq(tsv, "\n") {
 		f := strings.SplitN(row, "\t", 12)
-		if len(f) != 12 || f[0] != "5" || f[11] == "" {
+		if len(f) != 12 || f[0] != "5" {
+			continue
+		}
+		word := strings.TrimSpace(f[11])
+		if word == "" {
 			continue
 		}
 		key := strings.Join(f[1:5], ":")
@@ -214,7 +220,7 @@ func parseTSV(tsv string) []scanLine {
 		l := &lines[len(lines)-1]
 		confidence, err := strconv.ParseFloat(f[10], 64)
 		l.uncertain = l.uncertain || err != nil || confidence < 75
-		l.text += " " + f[11]
+		l.text += " " + word
 	}
 	return lines
 }

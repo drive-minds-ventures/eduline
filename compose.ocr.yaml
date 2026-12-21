@@ -7,8 +7,6 @@ services:
       dockerfile: backend/Dockerfile
       target: ocr
     restart: unless-stopped
-    cpus: 1.0
-    mem_limit: 512m
     cgroup: private
     read_only: true
     cap_drop: [ALL]

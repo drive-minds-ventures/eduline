@@ -2,7 +2,10 @@
 
 The API enqueues a document ID when an upload completes. The worker reads the
 original object and runs local Poppler and Tesseract. It stores a reason code,
-issue date, expiry date and check time. The OCR transcript and balance stay
+issue date, expiry date and check time. Failed storage reads retry with backoff.
+An upload still pending after ten minutes requires review.
+Blank pages are skipped if another page contains text.
+The OCR transcript and balance stay
 in memory. Historical uploads have no result. Verifying or deleting a file
 clears its warning and prevents a late worker from overwriting that decision.
 When a known expiry passes after verification, the review reopens. Confirming
@@ -73,11 +76,12 @@ scans after ten minutes. Start one replica to limit total concurrency.
 
 GOMAXPROCS=1 and OMP_THREAD_LIMIT=1 keep Go and Tesseract parallelism low.
 GOMEMLIMIT=96MiB is a soft Go heap/runtime target. Native decoders,
-Tesseract and temporary files consume additional memory. Set CPU and
-memory limits separately at deployment and check large scans under load.
+Tesseract and temporary files consume additional memory. Check large
+scans under load before deploying with these limits.
 Allow time for worker shutdown. An interrupted scan may be retried.
-Both Compose stacks inherit the OCR build and resource limits from
-`compose.ocr.yaml`. Keep the existing COMPOSE_FILE list. The worker waits
+Both Compose stacks inherit the worker from `compose.ocr.yaml` and set
+CPU and memory limits directly on their `ocr` service. Keep the existing
+COMPOSE_FILE list. The worker waits
 for the backend health check at startup and runs independently afterwards.
 It has a read-only root filesystem, a 64 MiB temporary filesystem, a one-CPU
 quota and a 512 MiB container memory limit. Verify these limits with real

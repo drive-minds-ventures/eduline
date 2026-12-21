@@ -90,7 +90,9 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const rowOf = (r: Row) => {
     const step = describe(r, portal, ux);
     const u = universityOf(r);
-    return <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text: r.reviewCount ? `${reviewLabel} · ${r.reviewCount}` : u && !uni ? `${u.name} · ${step.text}` : step.text, when: step.when, late: step.late, row: r, rank: 0, urgency: 0 }} onOpen={() => open(r)} />;
+    const context = u && !uni ? `${u.name} · ${step.text}` : step.text;
+    const text = r.reviewCount ? `${context} · ${reviewLabel} · ${r.reviewCount}` : context;
+    return <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text, when: step.when, late: step.late, row: r, rank: 0, urgency: 0 }} onOpen={() => open(r)} />;
   };
 
   return (

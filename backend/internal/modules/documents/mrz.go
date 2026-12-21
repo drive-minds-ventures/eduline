@@ -26,9 +26,10 @@ func validMRZ(lines []scanLine, expiry time.Time) bool {
 			return false
 		}
 		if s[42] == '<' {
-			return strings.Trim(s[28:42], "<") == ""
-		}
-		if !mrzCheck(s[28:42], s[42]) {
+			if strings.Trim(s[28:42], "<") != "" {
+				return false
+			}
+		} else if !mrzCheck(s[28:42], s[42]) {
 			return false
 		}
 	}

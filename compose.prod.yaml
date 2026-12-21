@@ -98,6 +98,8 @@ services:
     extends:
       file: compose.ocr.yaml
       service: ocr
+    cpus: 1.0
+    mem_limit: 512m
     logging: *logging
     depends_on:
       backend:

@@ -60,14 +60,22 @@ func TestNativeOCR(t *testing.T) {
 		t.Skip("set TEST_NATIVE_OCR=1")
 	}
 	stream := "BT /F1 26 Tf 50 700 Td (PASSPORT) Tj 0 -50 Td (Expiry 2030-12-31) Tj ET"
-	var pdf strings.Builder
-	pdf.WriteString("%PDF-1.4\n")
-	xref := "xref\n0 6\n0000000000 65535 f \n"
-	for i, obj := range []string{"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream)} {
-		xref += fmt.Sprintf("%010d 00000 n \n", pdf.Len())
-		fmt.Fprintf(&pdf, "%d 0 obj\n%s\nendobj\n", i+1, obj)
+	makePDF := func(stream string) []byte {
+		var pdf strings.Builder
+		pdf.WriteString("%PDF-1.4\n")
+		xref := "xref\n0 6\n0000000000 65535 f \n"
+		for i, obj := range []string{"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream)} {
+			xref += fmt.Sprintf("%010d 00000 n \n", pdf.Len())
+			fmt.Fprintf(&pdf, "%d 0 obj\n%s\nendobj\n", i+1, obj)
+		}
+		fmt.Fprintf(&pdf, "%strailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n%d\n%%%%EOF\n", xref, pdf.Len())
+		return []byte(pdf.String())
 	}
-	fmt.Fprintf(&pdf, "%strailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n%d\n%%%%EOF\n", xref, pdf.Len())
+	pdf := makePDF(stream)
+	blank := makePDF("q Q")
+	if _, ok := scanFile(t.Context(), blank); ok {
+		t.Fatal("empty PDF counted as readable")
+	}
 	check := func(t *testing.T, data []byte) {
 		t.Helper()
 		lines, ok := scanFile(t.Context(), data)
@@ -76,9 +84,12 @@ func TestNativeOCR(t *testing.T) {
 			t.Fatalf("synthetic scan %v %v", lines, got)
 		}
 	}
-	check(t, []byte(pdf.String()))
+	check(t, pdf)
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "one.pdf"), []byte(pdf.String()), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "one.pdf"), pdf, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "blank.pdf"), blank, 0600); err != nil {
 		t.Fatal(err)
 	}
 	for _, format := range []string{"png", "jpeg", "webp", "heic", "pdf"} {
@@ -86,7 +97,7 @@ func TestNativeOCR(t *testing.T) {
 			var cmd *exec.Cmd
 			switch format {
 			case "pdf":
-				cmd = exec.CommandContext(t.Context(), "pdfunite", "one.pdf", "one.pdf", "one.pdf", "one.pdf", "one.pdf", "one.pdf", "sample.pdf")
+				cmd = exec.CommandContext(t.Context(), "pdfunite", "blank.pdf", "one.pdf", "one.pdf", "one.pdf", "one.pdf", "blank.pdf", "sample.pdf")
 			case "png":
 				cmd = exec.CommandContext(t.Context(), "pdftoppm", "-singlefile", "-scale-to", "1800", "-png", "one.pdf", "sample")
 			case "jpeg":
@@ -162,6 +173,10 @@ func TestTD3(t *testing.T) {
 	if !validMRZ(lines, expiry) || validMRZ(lines, expiry.AddDate(0, 0, 1)) {
 		t.Fatal("printed expiry cross-check")
 	}
+	emptyOptional := []scanLine{lines[0], {text: "L898902C36UTO7408122F1204159<<<<<<<<<<<<<<<8"}}
+	if !validMRZ(emptyOptional, expiry) || validMRZ(append(emptyOptional, lines...), expiry) {
+		t.Fatal("empty optional field must not bypass duplicate passport detection")
+	}
 	lines[1].text = "A" + lines[1].text[1:]
 	if validMRZ(lines, expiry) {
 		t.Fatal("wrong check digit")
@@ -182,5 +197,16 @@ func TestCRMReviewCoverage(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestWhitespaceTSV(t *testing.T) {
+	const prefix = "5\t1\t1\t1\t1\t1\t0\t0\t1\t1\t"
+	lines := parseTSV(prefix + "-1\t  \n" + prefix + "95\t  PASSPORT  \n" + prefix + "-1\t  ")
+	if len(lines) != 1 || lines[0].uncertain || lines[0].text != " PASSPORT" {
+		t.Fatalf("unexpected tokens: %+v", lines)
+	}
+	if len(parseTSV(prefix+"-1\t  ")) != 0 {
+		t.Fatal("blank token counted as text")
 	}
 }

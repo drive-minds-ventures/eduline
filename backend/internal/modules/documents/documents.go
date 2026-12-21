@@ -377,11 +377,20 @@ func (m *Module) complete(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := pgx.BeginFunc(r.Context(), m.d.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(r.Context(), `update app.student_documents set status='uploaded',size_bytes=$2, uploaded_at=now(),ocr_reason='pending'
- where id=$1 and status='uploading' and deleted_at is null`, id, size)
+ where id=$1 and student_id=$3 and status='uploading' and deleted_at is null`, id, size, p.AccountID)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
+			// A concurrent completion may have committed while we checked storage.
+			var uploaded bool
+			if err := tx.QueryRow(r.Context(), `select exists(select 1 from app.student_documents
+				where id=$1 and student_id=$2 and status='uploaded' and deleted_at is null)`, id, p.AccountID).Scan(&uploaded); err != nil {
+				return err
+			}
+			if uploaded {
+				return nil
+			}
 			return httpx.ErrNotFound
 		}
 		if err := jobs.EnqueueTx(r.Context(), tx, jobs.KindDocumentOCR, id); err != nil {
