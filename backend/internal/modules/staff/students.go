@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -31,6 +32,7 @@ type AppStudent struct {
 	LastName         string     `json:"lastName"`
 	BirthDate        *string    `json:"birthDate"`
 	Group            *string    `json:"group"`
+	Programs         []string   `json:"programs"`
 	PackageID        *string    `json:"packageId"`
 	ApplyFrom        string     `json:"applyFrom"`
 	Degree           string     `json:"degree"`
@@ -51,7 +53,10 @@ type AppStudent struct {
 
 const studentCols = `
 	s.account_id::text, a.email, a.phone, s.first_name, s.last_name, to_char(s.birth_date, 'YYYY-MM-DD'),
-	s.group_id, s.package_id::text, s.apply_from, s.degree, s.bitrix_status, s.bitrix_contact_id, s.bitrix_deal_id,
+	s.group_id,
+	coalesce((select array_agg(sp.group_id order by case when sp.group_id in ('language', 'higher') then 0 else 1 end, sp.enrolled_at asc)
+	          from app.student_programs sp where sp.student_id = s.account_id and sp.status = 'active'), '{}'),
+	s.package_id::text, s.apply_from, s.degree, s.bitrix_status, s.bitrix_contact_id, s.bitrix_deal_id,
 	s.bitrix_error, s.bitrix_linked_at, s.contract_signed_at,
 	(select case when g.id is null and s.birth_date + interval '18 years' > (c.signed_at at time zone 'UTC')
 		then 'pending_guardian' else 'signed' end
@@ -68,9 +73,15 @@ type scanner interface{ Scan(dest ...any) error }
 
 func scanStudent(row scanner) (AppStudent, error) {
 	var s AppStudent
-	err := row.Scan(&s.ID, &s.Email, &s.Phone, &s.FirstName, &s.LastName, &s.BirthDate, &s.Group, &s.PackageID,
+	err := row.Scan(&s.ID, &s.Email, &s.Phone, &s.FirstName, &s.LastName, &s.BirthDate, &s.Group, &s.Programs, &s.PackageID,
 		&s.ApplyFrom, &s.Degree, &s.BitrixStatus, &s.BitrixContactID, &s.BitrixDealID, &s.BitrixError,
 		&s.BitrixLinkedAt, &s.ContractSignedAt, &s.AppContract, &s.CreatedAt, &s.IsMinor, &s.LastSeenAt, &s.Devices)
+	if s.Programs == nil {
+		s.Programs = []string{}
+	}
+	if len(s.Programs) == 0 && s.Group != nil && *s.Group != "" {
+		s.Programs = []string{*s.Group}
+	}
 	return s, err
 }
 
@@ -100,7 +111,7 @@ func (m *Module) listStudents(w http.ResponseWriter, r *http.Request) error {
 		where = append(where, cond+")")
 	}
 	if v := q.Get("group"); v != "" {
-		where = append(where, "s.group_id = "+arg(v))
+		where = append(where, "exists (select 1 from app.student_programs sp where sp.student_id = s.account_id and sp.status = 'active' and sp.group_id = "+arg(v)+")")
 	}
 	if v := q.Get("bitrixStatus"); v != "" {
 		if !bitrixStatuses[v] {
@@ -214,6 +225,252 @@ func (m *Module) relinkStudent(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := audit.Log(ctx, tx, auth.MustFrom(ctx).AccountID, "student.relink", "student:"+id,
 		map[string]any{"before": map[string]any{"bitrixStatus": before.BitrixStatus, "bitrixContactId": before.BitrixContactID}}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s, err := m.loadStudent(ctx, id)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, s)
+}
+
+func validProgramGroup(g string) bool {
+	return g == "academy" || g == "language" || g == "higher"
+}
+
+func (m *Module) requireProgramManager(ctx context.Context, p auth.Principal) error {
+	if p.StaffRole == auth.RoleAdmin {
+		return nil
+	}
+	var dashRole string
+	err := m.d.DB.QueryRow(ctx, `select dashboard_role from app.staff_members where account_id = $1 and active`, p.AccountID).Scan(&dashRole)
+	if db.IsNoRows(err) {
+		return httpx.ErrForbidden
+	}
+	if err != nil {
+		return err
+	}
+	if dashRole != "manager" && dashRole != "admin" {
+		return httpx.ErrForbidden
+	}
+	return nil
+}
+
+// syncPrimaryProgram updates app.students.group_id and bitrix_deal_id from the single top active
+// app.student_programs row (study-abroad preferred), never borrowing another program's deal.
+// Caller must hold FOR UPDATE on app.students.
+func syncPrimaryProgram(ctx context.Context, tx pgx.Tx, studentID string) error {
+	var primaryGroup string
+	var primaryDeal *int64
+	err := tx.QueryRow(ctx, `
+		select group_id, bitrix_deal_id from app.student_programs
+		where student_id = $1 and status = 'active'
+		order by case when group_id in ('language', 'higher') then 0 else 1 end, enrolled_at asc
+		limit 1`, studentID).Scan(&primaryGroup, &primaryDeal)
+	if db.IsNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `update app.students set group_id = $2, bitrix_deal_id = $3 where account_id = $1`,
+		studentID, primaryGroup, primaryDeal)
+	return err
+}
+
+// POST /admin/v1/students/{id}/programs {group, applyFrom?, degree?} → AppStudent
+func (m *Module) addStudentProgram(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	p := auth.MustFrom(ctx)
+	if err := m.requireProgramManager(ctx, p); err != nil {
+		return err
+	}
+	id := chi.URLParam(r, "id")
+	if uuid.Validate(id) != nil {
+		return httpx.ErrNotFound
+	}
+	var in struct {
+		Group     string `json:"group"`
+		ApplyFrom string `json:"applyFrom"`
+		Degree    string `json:"degree"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	in.Group = strings.TrimSpace(in.Group)
+	if !validProgramGroup(in.Group) {
+		return httpx.BadRequest("group must be academy, language or higher")
+	}
+	isAbroad := in.Group == "language" || in.Group == "higher"
+	if isAbroad {
+		in.ApplyFrom = strings.TrimSpace(in.ApplyFrom)
+		in.Degree = strings.TrimSpace(in.Degree)
+		if in.ApplyFrom != "" && in.ApplyFrom != "mn" && in.ApplyFrom != "kr" {
+			return httpx.BadRequest("applyFrom must be mn or kr")
+		}
+		if in.Degree != "" && in.Degree != "ba" && in.Degree != "ma" && in.Degree != "phd" {
+			return httpx.BadRequest("degree must be ba, ma or phd")
+		}
+	}
+
+	tx, err := m.d.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	var curApplyFrom string
+	err = tx.QueryRow(ctx, `
+		select s.apply_from from app.students s
+		join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		where s.account_id = $1 for update of s`, id).Scan(&curApplyFrom)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	if isAbroad {
+		var conflict bool
+		if err := tx.QueryRow(ctx, `
+			select exists (
+				select 1 from app.student_programs
+				where student_id = $1 and group_id in ('language', 'higher') and group_id <> $2 and status = 'active'
+			)`, id, in.Group).Scan(&conflict); err != nil {
+			return err
+		}
+		if conflict {
+			return httpx.NewError(http.StatusConflict, "study_abroad_conflict", "student already has another active study-abroad program")
+		}
+	}
+
+	resetHigherDeal := in.Group == "higher" && in.ApplyFrom != "" && in.ApplyFrom != curApplyFrom
+	var dealID *int64
+	if err := tx.QueryRow(ctx, `
+		insert into app.student_programs (student_id, group_id, status) values ($1, $2, 'active')
+		on conflict (student_id, group_id) do update
+		  set status = 'active',
+		      bitrix_deal_id = case when app.student_programs.status <> 'active' or $3 then null else app.student_programs.bitrix_deal_id end,
+		      updated_at = now()
+		returning bitrix_deal_id`, id, in.Group, resetHigherDeal).Scan(&dealID); err != nil {
+		return err
+	}
+	if isAbroad && (in.ApplyFrom != "" || in.Degree != "") {
+		if _, err := tx.Exec(ctx, `
+			update app.students set
+			  apply_from = coalesce(nullif($2, ''), apply_from),
+			  degree     = coalesce(nullif($3, ''), degree)
+			where account_id = $1`, id, in.ApplyFrom, in.Degree); err != nil {
+			return err
+		}
+	}
+	if err := syncPrimaryProgram(ctx, tx, id); err != nil {
+		return err
+	}
+	if dealID == nil {
+		if _, err := tx.Exec(ctx, `update app.students set bitrix_status = 'pending', bitrix_error = null where account_id = $1`, id); err != nil {
+			return err
+		}
+		if err := jobs.EnqueueTx(ctx, tx, jobs.KindBitrixLink, map[string]string{"accountId": id, "group": in.Group}); err != nil {
+			return err
+		}
+	}
+	if err := audit.Log(ctx, tx, p.AccountID, "student.program.add", "student:"+id, map[string]any{"group": in.Group}); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s, err := m.loadStudent(ctx, id)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, s)
+}
+
+// DELETE /admin/v1/students/{id}/programs/{group} → AppStudent
+func (m *Module) removeStudentProgram(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	p := auth.MustFrom(ctx)
+	if err := m.requireProgramManager(ctx, p); err != nil {
+		return err
+	}
+	id := chi.URLParam(r, "id")
+	group := strings.TrimSpace(chi.URLParam(r, "group"))
+	if uuid.Validate(id) != nil {
+		return httpx.ErrNotFound
+	}
+	if !validProgramGroup(group) {
+		return httpx.BadRequest("group must be academy, language or higher")
+	}
+
+	tx, err := m.d.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	var dummy int
+	err = tx.QueryRow(ctx, `
+		select 1 from app.students s
+		join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		where s.account_id = $1 for update of s`, id).Scan(&dummy)
+	if db.IsNoRows(err) {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	var curStatus string
+	err = tx.QueryRow(ctx, `select status from app.student_programs where student_id = $1 and group_id = $2`, id, group).Scan(&curStatus)
+	if db.IsNoRows(err) || (err == nil && curStatus != "active") {
+		return httpx.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+
+	var activeCount int
+	if err := tx.QueryRow(ctx, `select count(*) from app.student_programs where student_id = $1 and status = 'active'`, id).Scan(&activeCount); err != nil {
+		return err
+	}
+	if activeCount <= 1 {
+		return httpx.NewError(http.StatusConflict, "last_active_program", "cannot remove the student's only active program")
+	}
+
+	if group == "academy" {
+		var hasOpen bool
+		if err := tx.QueryRow(ctx, `
+			select exists (select 1 from app.enrollments where student_id = $1 and status in ('pending', 'active', 'paused'))`,
+			id).Scan(&hasOpen); err != nil {
+			return err
+		}
+		if hasOpen {
+			return httpx.NewError(http.StatusConflict, "active_training_enrollment", "cannot remove training program while student has an open class enrollment")
+		}
+	}
+
+	var withdrawnDeal *int64
+	if err := tx.QueryRow(ctx, `
+		update app.student_programs set status = 'withdrawn', updated_at = now()
+		where student_id = $1 and group_id = $2 returning bitrix_deal_id`, id, group).Scan(&withdrawnDeal); err != nil {
+		return err
+	}
+	if withdrawnDeal != nil {
+		if _, err := tx.Exec(ctx, `update app.conversations set routing_deal_id = null where student_id = $1 and routing_deal_id = $2`,
+			id, *withdrawnDeal); err != nil {
+			return err
+		}
+	}
+	if err := syncPrimaryProgram(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := audit.Log(ctx, tx, p.AccountID, "student.program.remove", "student:"+id, map[string]any{"group": group}); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

@@ -177,64 +177,92 @@ In Bitrix24 (`apps/admin/shared/teams.ts` and `perms.ts`), Mongolia Accounting (
 
 Before changing this, decide whether `acc_mn` accountants should receive scoped access to view `/training` rosters and confirm payment/contract/activation (`markPaid`, `markContracted`, `pending -> active`) while restricting `markPaid` (and optionally activation) away from regular teachers.
 
-### Training walkthrough (screenshots)
+### Training walkthrough
 
-Captured from the local Docker stack with the demo seed (`SEED_DEMO=true`, `BITRIX_DEMO=1`). Students and guardians: `test.language@example.com`, `test.academy@example.com`, `test.guardian@example.com`; staff: `dashboard@example.com` (all password `demo1234`). Student screens are the Expo web build at phone width.
+Using the local Docker stack with the demo seed (`SEED_DEMO=true`, `BITRIX_DEMO=1`): students and guardians `test.language@example.com`, `test.academy@example.com`, `test.guardian@example.com`; staff `dashboard@example.com` (all password `demo1234`).
 
 **Flow 1: placement, registration, activation** (`test Номин`, who starts without a level)
 
 1. **Placement gate.** An unplaced student sees every level but can open none. They pick in-person or online and request a placement assessment.
 
-   ![Student placement gate](img/training/01_student_placement_gate.png)
-
 2. **Request queued.** The open request shows `Хүсэлт илгээсэн` and can be cancelled while it waits.
-
-   ![Assessment requested](img/training/02_student_assessment_requested.png)
 
 3. **Staff place the student.** In `/training/assessments`, staff schedule a time or test link, or place the student in a level (`PATCH /admin/v1/training/assessments/{id}`).
 
-   ![Admin placement modal](img/training/03_admin_place_student_modal.png)
-
 4. **Level unlocks.** Only the placed level (`1A`) opens. The student filters classes by schedule type.
-
-   ![Level 1A unlocked](img/training/04_student_1a_unlocked_enroll.png)
 
 5. **Registration.** Choosing a class creates a `pending` enrollment and takes a seat. The student can cancel it until staff act on it.
 
-   ![Pending enrollment](img/training/05_student_pending_enrollment.png)
-
 6. **Staff activate.** In `/training/classes`, the class workspace lists the pending student with **Идэвхжүүлэх** and **Татгалзах**, next to the class's pinned curriculum version and seat count.
 
-   ![Class workspace, activate enrollment](img/training/06_admin_class_activate_modal.png)
-
 7. **Active class.** The student now sees their class, upcoming sessions, attendance summary and the curriculum tracker.
-
-   ![Student active class](img/training/07_student_active_class.png)
 
 **Flow 2: attendance, curriculum progress, guardian** (`test Тэмүүлэн` in `1B · Оройн анги`)
 
 8. **Roster and pacing.** The class workspace's roster tab moves the whole class, or one student, to a chapter, and records the exam result, transfer or pause.
 
-   ![Roster and chapter pacing](img/training/08_admin_1b_roster_pacing.png)
-
 9. **Sessions and attendance.** The sessions tab lists meetings in order. Opening one marks each student present, late, absent or excused, and shows their running attendance rate.
-
-   ![Sessions with inline attendance](img/training/09_admin_1b_sessions_attendance.png)
 
 10. **Student progress.** The student sees chapters done out of the class's pinned curriculum, and the attendance tiles.
 
-    ![Student curriculum tracker](img/training/10b_student_1b_curriculum_tracker.png)
-
 11. **Student attendance history.** A paginated log with status filters and teacher notes.
-
-    ![Student attendance history](img/training/11_student_1b_attendance_history.png)
 
 12. **Guardian home.** A linked parent sees each child's current class on one screen.
 
-    ![Guardian home](img/training/12_guardian_home_summary.png)
-
 13. **Guardian child view.** The same progress and attendance as the student, read-only.
 
-    ![Guardian child progress](img/training/13_guardian_child_curriculum_progress.png)
+### Student record actions
 
-    ![Guardian child attendance](img/training/14_guardian_child_attendance_history.png)
+Student cards start with chat closed. Only the contact row toggle opens (Чат нээх)
+or closes (Чат хаах) the conversation. Closing preserves the draft. The app tab
+shows account, school, form and file details. Unlinked records show a linking explanation.
+
+The record chat and the app inbox share the two one-click actions described below.
+Older document links also open the full document page.
+
+### Advisor questionnaires
+
+Open the form counter on the student record to see each questionnaire’s
+status. Сануулах sends a reminder card. The student opens it from chat, saves a private
+draft or submits for review. Staff can approve or return it with feedback.
+Requests are shared per linked student and template. A failed chat delivery
+can be retried with Дахин сануулах. A stale revision requires a refresh.
+
+All seven sections come from shared/admissions.ts. School registration collects
+the application number and submission, interview, exam and result dates. Active
+school choices have separate answers keyed by choice ID. An unassigned draft
+stays separate if the student selects a school later. Staff review these values
+on the student record and record them manually for the relevant university. In Элсэлтийн
+мэдээлэл, Баталсан анкетаас нөхөх fills empty visible fields of the selected
+section from approved answers. Review and save to apply to this school.
+Conflicts are skipped. Portal credentials and notes remain staff-only. No stage moves.
+
+Staff use GET and POST /admin/v1/crm/record/{et}/{id}/advisor-forms.
+Students see their applicable templates from GET /v1/advisor-forms before any reminder.
+GET and PUT /v1/advisor-forms/{key} open and save their own answers. The first
+save uses revision zero. Reminders preserve existing drafts and submissions.
+
+### Workflow counters
+
+Student record pages and drawers show Материал and Элсэлтийн мэдээлэл across team menus.
+Student chat uses `GET /v1/checklists`. Staff cards and chat use
+`GET /admin/v1/crm/record/{et}/{id}/checklists`. Both return the same rows and
+totals for the linked account. The responses omit file metadata and answers.
+Unlinked records show a notice. D2 Korea retains separate staff paperwork under
+staff tools.
+
+The material counter includes required lines due now. A staff receipt or one or
+more active uploads completes a line. Optional, future and historical lines
+stay out of the count. The student document box returns the same checklist.
+Staff verify individual files with `POST /admin/v1/crm/record/{et}/{id}/documents/{docID}/verify`.
+When every active file is verified, the line shows as received. A replacement
+needs its own verification. CRM receipts remain authoritative.
+
+Submitted and approved forms count once each. Returning a form for corrections
+reopens it. Field completion remains private until submission. Each active school choice has its own
+registration form. Extra workbook forms come from `app.school_required_forms` by
+school and degree, and a form required by two selected schools appears once.
+
+In a writable chat, Материал бөглөх sends a card for `/documents` and Форм бөглөх
+sends a card for `/advisor-forms`. Each button sends its card immediately and keeps
+any typed message or attachment in the composer.

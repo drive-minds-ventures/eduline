@@ -16,7 +16,8 @@ func TestLinkOnTheDemoPortal(t *testing.T) {
 	// The demo portal hands out the same ids each run, and the test database outlives a run: free earlier links.
 	e.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where first_name = 'test' and last_name = 'link'`)
 	id, _ := e.SeedStudent(t, "test", "link")
-	e.Exec(t, `update app.students set group_id = 'higher', apply_from = 'mn' where account_id = $1`, id)
+	e.SetStudentGroup(t, id, "higher")
+	e.Exec(t, `update app.students set apply_from = 'mn' where account_id = $1`, id)
 	m := accounts.New(e.Deps)
 	first, err := m.LinkBitrix(context.Background(), id)
 	if err != nil || first.ContactID == 0 || first.DealID == 0 {

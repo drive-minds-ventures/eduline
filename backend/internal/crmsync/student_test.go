@@ -75,7 +75,8 @@ func TestStudentPagesFromTheCopy(t *testing.T) {
 }
 
 // The contract: the deal is read from our copy, and the PDF Bitrix24 generated is kept in our storage the first
-// time, so after that the student opens it without asking Bitrix24. Signing checks with Bitrix24 itself.
+// time, so after that the student opens it without asking Bitrix24. Signing goes by our copy's deal too, and asks
+// Bitrix24 only which document is its newest (a contract our app made needs no Bitrix24 at all: robots_test.go).
 func TestStudentContractFromOurCopy(t *testing.T) {
 	p := openPair(t)
 	mem := storage.NewMemory()

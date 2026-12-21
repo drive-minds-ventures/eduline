@@ -14,7 +14,8 @@ func (m *Module) postDiagnostics(w http.ResponseWriter, r *http.Request) error {
 		Platform  string `json:"platform"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1024)
-	if err := httpx.Decode(r, &in); err != nil {
+	// Strict on purpose: the signal is two fixed words and nothing else.
+	if err := httpx.DecodeStrict(r, &in); err != nil {
 		return err
 	}
 	if !telemetry.ValidClientFailure(in.Operation, in.Platform) {

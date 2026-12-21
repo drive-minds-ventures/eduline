@@ -25,7 +25,8 @@ func TestAnnouncement(t *testing.T) {
 	inA, _ := e.SeedStudent(t, "Ann", "One")
 	inB, _ := e.SeedStudent(t, "Ann", "Two")
 	out, _ := e.SeedStudent(t, "Ann", "Other") // stays in academy
-	e.Exec(t, `update app.students set group_id = $1 where account_id = any($2)`, group, []string{inA, inB})
+	e.SetStudentGroup(t, inA, group)
+	e.SetStudentGroup(t, inB, group)
 	guardian, _ := e.SeedGuardian(t)
 	e.LinkGuardian(t, guardian, inA)
 
@@ -158,7 +159,8 @@ func TestAnnouncementToStudents(t *testing.T) {
 	e.Exec(t, `insert into app.groups (id, name, active) values ($1, 'Test announcements', false)`, group)
 	picked, _ := e.SeedStudent(t, "Pick", "Ed")
 	classmate, _ := e.SeedStudent(t, "Not", "Picked")
-	e.Exec(t, `update app.students set group_id = $1 where account_id = any($2)`, group, []string{picked, classmate})
+	e.SetStudentGroup(t, picked, group)
+	e.SetStudentGroup(t, classmate, group)
 	guardian, _ := e.SeedGuardian(t)
 	consultant, _ := e.SeedStaff(t, auth.RoleConsultant)
 	tok := e.Token(t, consultant)

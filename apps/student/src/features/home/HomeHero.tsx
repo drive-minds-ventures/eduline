@@ -1,7 +1,7 @@
 import type { TrainingMe } from '@eduline/api';
 import { router } from 'expo-router';
-import { Bell, GraduationCap, Package } from 'lucide-react-native';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Bell, ClipboardList, GraduationCap, Package } from 'lucide-react-native';
+import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import type { User } from '@/data/types';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
@@ -15,19 +15,24 @@ import { Avatar, IconButton, Logo, NextStepCard, Tag, Text } from '@/ui';
 
 /** Header row: logo · bell · mascot avatar (M09–M11). */
 export function HomeHeader({ user }: { user: User }) {
-  useDocumentBoxOnFocus(user);
-  const outstanding = useDocumentBox((s) => s.data?.outstanding ?? 0);
+  const { width } = useWindowDimensions();
+  const isAcademy = user.group === 'academy';
+  useDocumentBoxOnFocus(isAcademy ? null : user);
+  const outstanding = useDocumentBox((s) => (isAcademy ? 0 : (s.data?.outstanding ?? 0)));
   const unread = useNotifications((s) => s.unread);
   return (
     <View style={styles.header}>
-      <Logo />
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <IconButton
-          icon={Package}
-          accessibilityLabel={outstanding ? `Бичиг баримт, ${outstanding} дутуу` : 'Бичиг баримт'}
-          dot={outstanding > 0}
-          onPress={() => router.push('/documents')}
-        />
+      <Logo size={width < 360 ? 'sm' : 'md'} />
+      <View style={{ flexDirection: 'row', gap: width < 360 ? 0 : 8 }}>
+        <IconButton icon={ClipboardList} accessibilityLabel="Миний анкетууд" onPress={() => router.push('/advisor-forms')} />
+        {!isAcademy && (
+          <IconButton
+            icon={Package}
+            accessibilityLabel={outstanding ? `Бичиг баримт, ${outstanding} дутуу` : 'Бичиг баримт'}
+            dot={outstanding > 0}
+            onPress={() => router.push('/documents')}
+          />
+        )}
         <IconButton
           icon={Bell}
           accessibilityLabel={unread ? `Мэдэгдэл, ${unread} уншаагүй` : 'Мэдэгдэл'}

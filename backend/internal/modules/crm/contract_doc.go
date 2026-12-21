@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -26,7 +27,7 @@ import (
 // as a PDF (contractdoc), kept in storage, with a public link on the deal for the robots' e-mails and eduline-forms.
 
 // contractTemplate: the Bitrix24 template each pipeline's robot generates (261: 55, 349: 61, 413: 53).
-var contractTemplate = map[int]string{5: "55", 7: "61", 9: "53"}
+var contractTemplate = map[int]string{3: "63", 5: "55", 7: "61", 9: "53"}
 
 // Deal fields Cyberio adds for this (plan doc, "Bitrix24 handoff"). The robots skip their fee and document steps
 // while the first is set, and their e-mails and eduline-forms link to the second.
@@ -161,12 +162,24 @@ func (m *Module) contractValues(ctx context.Context, p *Portal, deal item, fee c
 		"DateCreate~Y": at.In(ulaanbaatar).Format("2006"),
 		"AssignedName": m.userName(ctx, num(deal["assignedById"])),
 		"TotalRaw":     fmtMoney(fee.total()),
-		"Title":        str(deal["title"]),
+		// The academy's contract (63) prints the deal's amount, which is the fee we put on it.
+		"OpportunityAccount": fmtAmount(fee.total()),
+		"Title":              str(deal["title"]),
 	}
 	for code, val := range deal {
 		if strings.HasPrefix(code, "UF_CRM_") {
 			key := "UfCrm" + strings.TrimPrefix(code, "UF_CRM_")
-			if _, set := v[key]; !set {
+			if _, set := v[key]; set {
+				continue
+			}
+			switch d := p.Fields["2"][code]; {
+			case d != nil && d.Type == "date":
+				v[key] = printDocDate(listString(val))
+			case d != nil && d.Type == "employee":
+				// {UfCrm123} is the person's id and {UfCrm123Name} their name (template 63's teacher).
+				v[key] = jsString(first(val))
+				v[key+"Name"] = m.userName(ctx, num(first(val)))
+			default:
 				v[key] = m.printable(ctx, p, code, val)
 			}
 		}
@@ -237,6 +250,25 @@ func (f contractFee) total() float64 {
 		t += r.amount()
 	}
 	return t
+}
+
+// fmtAmount writes an amount with thousands separators: 330,000.
+func fmtAmount(x float64) string {
+	s := strconv.FormatFloat(math.Round(x), 'f', 0, 64)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// printDocDate prints a date field as the contract's own date is printed: 2026.12.20.
+func printDocDate(v string) string {
+	if len(v) >= 10 {
+		if t, err := time.Parse("2006-01-02", v[:10]); err == nil {
+			return t.Format("2006.01.02")
+		}
+	}
+	return v
 }
 
 // fmtMoney writes an amount as Bitrix24's {TotalRaw} does: digits only, no thousands separator.

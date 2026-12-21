@@ -290,6 +290,25 @@ func TestDocumentBox(t *testing.T) {
 		t.Errorf("app line after Bitrix took over: %d", res.Code)
 	}
 
+	// Choosing a school after CRM takes over must still surface the catalogue line
+	// and accept uploads against the same line ID as before the handoff.
+	e.Exec(t, `update app.students set apply_from='mn', degree='ba' where account_id=$1`, student)
+	e.Exec(t, `insert into app.student_school_choices(student_id,rank,school_id) values($1,1,$2)`, student, hanyang)
+	found := false
+	for _, group := range get().Groups {
+		for _, line := range group.Items {
+			if line.ID == parents.ID {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("chosen school's document disappeared behind CRM checklist")
+	}
+	if res := e.Do(t, "POST", "/v1/documents/uploads", tok, map[string]any{"requirement": parents.ID, "filename": "p.pdf"}); res.Code != http.StatusServiceUnavailable {
+		t.Errorf("school line should reach storage after handoff: %d", res.Code)
+	}
+
 	// Staff use the dashboard, not the box.
 	staffID, _ := e.SeedStaff(t, auth.RoleAdmin)
 	if res := e.Do(t, "GET", "/v1/documents", e.Token(t, staffID), nil); res.Code != http.StatusForbidden {

@@ -1,5 +1,7 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
 import { chooseLabel } from '@/features/group';
 import { useNotifications } from '@/features/notifications/notifications';
@@ -20,8 +22,17 @@ const tabToRoute = Object.fromEntries(Object.entries(routeToTab).map(([r, t]) =>
 export default function TabsLayout() {
   const user = useSession((s) => s.user);
   const guardian = useSession((s) => s.guardian);
+  const refreshProfile = useSession((s) => s.refreshProfile);
   const chatUnread = useNotifications((s) => s.chat);
-  usePush(user?.account ? user.id : null);
+  const userId = user?.account ? user.id : null;
+  usePush(userId);
+  useEffect(() => {
+    if (!userId) return;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void refreshProfile();
+    });
+    return () => sub.remove();
+  }, [userId, refreshProfile]);
   if (guardian) return <Redirect href="/guardian" />;
   if (!user) return <Redirect href="/welcome" />;
 

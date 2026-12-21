@@ -428,7 +428,7 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		return ok(map[string]any{"documents": docs}), nil
 	case "crm.documentgenerator.template.get":
 		id := jsStr(q["id"])
-		if !slices.Contains([]string{"53", "55", "61"}, id) {
+		if !slices.Contains([]string{"53", "55", "61", "63"}, id) {
 			return nil, fmt.Errorf("Template not found")
 		}
 		return ok(map[string]any{"template": map[string]any{"id": id, "name": "Demo contract " + id, "active": "Y",

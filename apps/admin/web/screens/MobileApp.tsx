@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
+import { useKtT } from '../ktText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
@@ -39,15 +40,17 @@ export function MobileAppScreen({ me }: { me: Me }) {
   if (access.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (access.error) return <div className="page"><ErrorBox error={access.error} /></div>;
   const x = access.data!;
+  const canManagePrograms =
+    me.actual.appRole === 'admin' ||
+    (me.actual.appRole === 'consultant' && (me.actual.role === 'manager' || me.actual.role === 'admin'));
   const tabs: { to: string; label: string; icon: ReactNode; on: boolean; el: ReactNode; badge?: number; alert?: boolean }[] = [
-    { to: 'users', label: a.tabs.users, icon: <Users size={15} />, on: x.users, el: <AppUsers /> },
+    { to: 'users', label: a.tabs.users, icon: <Users size={15} />, on: x.users, el: <AppUsers canManagePrograms={canManagePrograms} /> },
     { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, on: x.chatInbox, el: <ChatInbox />, badge: unread, alert: true },
     { to: 'posts', label: a.tabs.posts, icon: <Newspaper size={15} />, on: x.posts, el: <Posts />, badge: drafts },
     { to: 'announce', label: a.tabs.announce, icon: <BellRing size={15} />, on: x.announce, el: <Announcements /> },
     { to: 'schools', label: a.tabs.schools, icon: <School size={15} />, on: x.schools, el: <Schools /> },
     { to: 'groups', label: a.tabs.groups, icon: <Boxes size={15} />, on: x.groups, el: <Groups /> },
   ].filter((t) => t.on);
-  void me;
   if (tabs.length === 0) {
     return (
       <div className="page">
@@ -147,7 +150,10 @@ async function loadSchools(q: string): Promise<Page<AppSchool> & { full: boolean
  * App users, simple first: the ones who need attention (not linked to Bitrix24) in their own fold at the top, then
  * everyone. A row shows who, which group and whether they are linked, with one button; a click unfolds the details.
  */
-function AppUsers() {
+type AddableProgram = 'academy' | 'language' | 'higher';
+const programsOf = (s: AppStudent) => (s.programs?.length ? s.programs : s.group ? [s.group] : []);
+
+function AppUsers({ canManagePrograms }: { canManagePrograms: boolean }) {
   const a = useAppT();
   const { mode } = useMode();
   const groups = useGroups().data || [];
@@ -166,7 +172,7 @@ function AppUsers() {
   const more = list.hasNextPage ? '+' : '';
   const problems = rows.filter(isProblem);
   const ok = rows.filter((s) => !isProblem(s));
-  const byGroup = (id: string) => rows.filter((s) => s.group === id).length;
+  const byGroup = (id: string) => rows.filter((s) => programsOf(s).includes(id)).length;
   return (
     <div className="stack">
       <div className="xbar">
@@ -189,12 +195,12 @@ function AppUsers() {
       {list.data && rows.length === 0 && <EmptyState icon={<Users size={22} />} title={a.noUsers} />}
       {list.data && problems.length > 0 && (
         <FoldCard title={a.x.attention} count={problems.length} hint={a.x.attentionHint} tone="warning">
-          <ul className="xlist">{problems.map((s) => <UserRow key={s.id} s={s} groups={groups} />)}</ul>
+          <ul className="xlist">{problems.map((s) => <UserRow key={s.id} s={s} groups={groups} canManagePrograms={canManagePrograms} />)}</ul>
         </FoldCard>
       )}
       {list.data && ok.length > 0 && (
         <FoldCard title={a.x.linked} count={ok.length}>
-          <ul className="xlist">{ok.map((s) => <UserRow key={s.id} s={s} groups={groups} />)}</ul>
+          <ul className="xlist">{ok.map((s) => <UserRow key={s.id} s={s} groups={groups} canManagePrograms={canManagePrograms} />)}</ul>
           {list.hasNextPage && <div className="wlist-more"><button className="btn btn-sm" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{a.more}</button></div>}
         </FoldCard>
       )}
@@ -202,9 +208,9 @@ function AppUsers() {
   );
 }
 
-function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
+function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppGroup[]; canManagePrograms: boolean }) {
   const a = useAppT();
-  const { lang } = useT();
+  const { t, lang } = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const openStudent = useOpenStudent();
@@ -214,10 +220,33 @@ function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
     onSuccess: () => { toast(a.relinked); qc.invalidateQueries({ queryKey: ['app', 'students'] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
+  // The add dialog: which program, and for a degree where the student applies from (it picks the Bitrix24 pipeline).
+  const [adding, setAdding] = useState<null | { group: AddableProgram; applyFrom: 'mn' | 'kr'; degree: string }>(null);
+  const programError = (e: unknown) =>
+    toast((e instanceof ApiError && a.programErrors[e.code]) || (e as Error).message, 'error');
+  const addProgram = useMutation({
+    mutationFn: (v: { group: AddableProgram; applyFrom: 'mn' | 'kr'; degree: string }) =>
+      api.post<AppStudent>(`/api/app/students/${s.id}/programs`,
+        v.group === 'higher' ? { group: v.group, applyFrom: v.applyFrom, degree: v.degree } : { group: v.group }),
+    onSuccess: () => { setAdding(null); toast(a.programAdded); qc.invalidateQueries({ queryKey: ['app', 'students'] }); },
+    onError: programError,
+  });
+  const removeProgram = useMutation({
+    mutationFn: (group: string) => api.del<AppStudent>(`/api/app/students/${s.id}/programs/${encodeURIComponent(group)}`),
+    onSuccess: () => { toast(a.programRemoved); qc.invalidateQueries({ queryKey: ['app', 'students'] }); },
+    onError: programError,
+  });
   const name = `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '—';
   const linked = !!s.bitrixDealId;
+  const programIds = programsOf(s);
   const g = groups.find((x) => x.id === s.group);
   const pkg = g?.packages.find((p) => p.id === s.packageId);
+  const hasAbroad = programIds.includes('language') || programIds.includes('higher');
+  const addable = (['academy', 'language', 'higher'] as const).filter((id) =>
+    id === 'academy' ? !programIds.includes('academy') : !hasAbroad,
+  );
+  const labelOf = (id: string) => groups.find((x) => x.id === id)?.name || id;
+  const busyProg = addProgram.isPending || removeProgram.isPending;
   const copy = (v: string) => navigator.clipboard?.writeText(v).then(() => toast(`${a.x.copied}: ${v}`));
   return (
     <li className={`xrow-wrap ${open ? 'xrow-open' : ''}`}>
@@ -227,7 +256,7 @@ function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
           <span className="xrow-text">
             <span className="xrow-name">{name}{s.isMinor && <span className="xtag xtag-warn">{a.x.minor}</span>}</span>
             <span className="xrow-sub">
-              {g && <span className="xtag">{g.name}</span>}
+              {programIds.map((pid) => <span key={pid} className="xtag">{labelOf(pid)}</span>)}
               {s.contractSignedAt ? <span className="xtag xtag-ok"><Check size={12} /> {a.contract}</span> : null}
               {s.appContract === 'pending_guardian' ? <span className="xtag xtag-warn">{a.appContractPending}</span> : null}
               <span>{a.signedUp} {shortDate(s.createdAt, lang)}</span>
@@ -248,7 +277,27 @@ function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
           <dl className="xkv">
             {s.phone && <><dt>{a.x.phone}</dt><dd><button className="xcopy" onClick={() => copy(s.phone!)} title={a.x.copy}>{s.phone} <Copy size={12} /></button></dd></>}
             {s.email && <><dt>{a.x.email}</dt><dd><button className="xcopy" onClick={() => copy(s.email!)} title={a.x.copy}>{s.email} <Copy size={12} /></button></dd></>}
-            <dt>{a.x.group}</dt><dd>{[g?.name || s.group || '—', pkg?.name].filter(Boolean).join(' · ')}</dd>
+            <dt>{a.x.group}</dt>
+            <dd style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span>{[programIds.map(labelOf).join(' · ') || '—', pkg?.name].filter(Boolean).join(' · ')}</span>
+              {canManagePrograms && (
+                <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  {programIds.length > 1 && programIds.map((pid) => (
+                    <button key={pid} type="button" className="btn btn-sm" disabled={busyProg} onClick={() => {
+                      if (window.confirm(`${labelOf(pid)} — ${a.removeProgram}?`)) removeProgram.mutate(pid);
+                    }}>
+                      <X size={13} /> {labelOf(pid)} ({a.removeProgram})
+                    </button>
+                  ))}
+                  {addable.map((pid) => (
+                    <button key={pid} type="button" className="btn btn-sm" disabled={busyProg}
+                      onClick={() => setAdding({ group: pid, applyFrom: s.applyFrom, degree: s.degree || 'ba' })}>
+                      <Plus size={13} /> {labelOf(pid)}
+                    </button>
+                  ))}
+                </span>
+              )}
+            </dd>
             <dt>{a.x.applyFrom}</dt><dd>{a.x.from[s.applyFrom] || s.applyFrom} · {a.x.degrees[s.degree] || s.degree}</dd>
             <dt>{a.contract}</dt><dd>{s.contractSignedAt ? shortDate(s.contractSignedAt, lang) : a.noContract}</dd>
             <dt>{a.appContract}</dt><dd className={s.appContract === 'pending_guardian' ? 'text-warning' : undefined}>
@@ -257,6 +306,31 @@ function UserRow({ s, groups }: { s: AppStudent; groups: AppGroup[] }) {
           </dl>
           <StudentGuardians studentId={s.id} />
         </div>
+      )}
+      {adding && (
+        <Modal title={a.addProgramTitle(labelOf(adding.group))} onClose={() => !addProgram.isPending && setAdding(null)} size="sm"
+          footer={<>
+            <button type="button" className="btn" disabled={addProgram.isPending} onClick={() => setAdding(null)}>{t.cancel}</button>
+            <button type="button" className="btn btn-primary" disabled={addProgram.isPending} onClick={() => addProgram.mutate(adding)}>
+              <Plus size={14} /> {a.addProgram}
+            </button>
+          </>}>
+          {adding.group === 'higher' && (
+            <>
+              <div className="form-row">
+                <span className="form-label">{a.x.applyFrom}</span>
+                <Segmented value={adding.applyFrom} onChange={(v) => setAdding({ ...adding, applyFrom: v })}
+                  options={(['mn', 'kr'] as const).map((v) => ({ value: v, label: a.x.from[v] }))} />
+              </div>
+              <div className="form-row">
+                <span className="form-label">{a.x.degree}</span>
+                <Segmented value={adding.degree} onChange={(v) => setAdding({ ...adding, degree: v })}
+                  options={['ba', 'ma', 'phd'].map((v) => ({ value: v, label: a.x.degrees[v] }))} />
+              </div>
+            </>
+          )}
+          <p className="muted small">{a.addProgramBody}</p>
+        </Modal>
       )}
     </li>
   );
@@ -349,7 +423,7 @@ function ChatInbox() {
               <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {a.x.studentCard}</button>
             </div>
             {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={3} /> : (
-              <ChatThread key={id} messages={msgs.data?.items || []} studentName={cur.studentName} canWrite basePath={`/api/app/conversations/${id}`} nextCursor={msgs.data?.nextCursor} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} sending={send.isPending} emptyText={a.noMessages} />
+              <ChatThread studentId={cur.studentId} key={id} messages={msgs.data?.items || []} studentName={cur.studentName} canWrite basePath={`/api/app/conversations/${id}`} nextCursor={msgs.data?.nextCursor} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} sending={send.isPending} emptyText={a.noMessages} />
             )}
           </>
         )}
@@ -827,7 +901,10 @@ function Announcements() {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const list = useQuery({ queryKey: ['app', 'announcements'], queryFn: () => api.get<Page<AppAnnouncement>>('/api/app/announcements') });
-  const names = (x: AppAnnouncement) => (x.students?.length ? namesShort(x.students.map((s) => s.name))
+  const kt = useKtT();
+  // A KT offer (sent from the KT workspace) goes to students with a KT number, not to "all students".
+  const names = (x: AppAnnouncement) => (x.ktPlanIds ? `KT · ${x.ktPlanIds.length ? `${kt.oAudiencePlans} (${x.ktPlanIds.length})` : kt.oAudienceAll}`
+    : x.students?.length ? namesShort(x.students.map((s) => s.name))
     : x.groupIds.length ? x.groupIds.map((id) => groups.find((g) => g.id === id)?.name || id).join(', ') : a.x.allStudents);
   const items = list.data?.items || [];
   const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);

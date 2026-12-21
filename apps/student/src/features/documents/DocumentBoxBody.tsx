@@ -20,10 +20,7 @@ export function DocumentBoxBody() {
   const error = useDocumentBox((s) => s.error);
   const loading = useDocumentBox((s) => s.loading);
   const lines = data?.groups.flatMap((g) => g.items) ?? [];
-  // Progress counts what is due now: optional lines ("… тохиолдолд") and later groups (after admission) are shown
-  // but not counted, as on the server's badge (outstanding).
-  const due = data?.groups.filter((g) => !g.later).flatMap((g) => g.items.filter((l) => !l.optional)) ?? [];
-  const done = due.filter((l) => l.received || l.files.length > 0).length;
+  const { done, total } = data?.checklist ?? { done: 0, total: 0 };
   // The list opens with step 3 ("Мэдээлэл ба бичиг баримт"); before that the box says so instead of asking for
   // visa papers out of nowhere. The server applies the same rule (documents.go).
   const early = (useSession((s) => s.user)?.journeyStep ?? 3) < 3;
@@ -54,12 +51,12 @@ export function DocumentBoxBody() {
 
       {data && lines.length > 0 && (
         <>
-          {due.length > 0 && (
+          {total > 0 && (
             <Card style={{ gap: 10 }}>
               <Text variant="bodyBold" color="primary">
-                {due.length}-аас {done} нь илгээгдсэн
+                {total}-аас {done} нь илгээгдсэн
               </Text>
-              <ProgressBar value={done / due.length} height={8} />
+              <ProgressBar value={done / total} height={8} />
             </Card>
           )}
 

@@ -27,13 +27,13 @@ func recontactFields(p *Portal, reason string, date string) map[string]any {
 func (m *Module) toLater(ctx context.Context, p *Portal, deal item, fields map[string]any) error {
 	id := num(deal["id"])
 	if str(deal["stageId"]) == krDealStage("LATER") {
-		if _, err := m.writeRecord(ctx, p, 2, id, fields, krDealStage("FAILED"), writeOpts{}); err != nil {
+		if _, err := m.writeRecord(ctx, p, 2, id, fields, krDealStage("FAILED"), ours); err != nil {
 			return err
 		}
-		_, err := m.writeRecord(ctx, p, 2, id, nil, krDealStage("LATER"), writeOpts{})
+		_, err := m.writeRecord(ctx, p, 2, id, nil, krDealStage("LATER"), ours)
 		return err
 	}
-	_, err := m.writeRecord(ctx, p, 2, id, fields, krDealStage("LATER"), writeOpts{})
+	_, err := m.writeRecord(ctx, p, 2, id, fields, krDealStage("LATER"), ours)
 	return err
 }
 
@@ -134,7 +134,7 @@ func (m *Module) revive(w http.ResponseWriter, r *http.Request) error {
 	if portal.Fields["2"][rules.KR.RecontactDate] != nil {
 		fields[rules.KR.RecontactDate] = ""
 	}
-	if _, err := m.writeRecord(ctx, portal, 2, id, fields, to, writeOpts{}); err != nil {
+	if _, err := m.writeRecord(ctx, portal, 2, id, fields, to, ours); err != nil {
 		return err
 	}
 	ex, err := m.readExtras(ctx, 2, id)

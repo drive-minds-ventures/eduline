@@ -204,6 +204,10 @@ func seedContent(ctx context.Context, d *deps.Deps, passwordHash string) error {
 		on conflict (account_id) do update set demo_journey_step = 5`, minorID); err != nil {
 		return err
 	}
+	if _, err := d.DB.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, 'language', 'active')
+		on conflict (student_id, group_id) do nothing`, minorID); err != nil {
+		return err
+	}
 	if _, err := d.DB.Exec(ctx, `
 		insert into app.guardian_links (student_id, guardian_id, relation, full_name, phone, status, accepted_at)
 		select $1, $2, 'mother', 'test Ээж', '+97699000000', 'active', now()

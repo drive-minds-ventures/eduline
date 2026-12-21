@@ -1139,262 +1139,428 @@
   ],
   "admissions": [
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "lastNameLatin",
       "type": "text",
       "label": "Овог (латинаар)"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "firstNameLatin",
       "type": "text",
       "label": "Нэр (латинаар)"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "nameKorean",
       "type": "text",
       "label": "Нэр (солонгосоор)"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [
+        "Эрэгтэй",
+        "Эмэгтэй"
+      ],
       "key": "gender",
       "type": "select",
       "label": "Хүйс"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "birthDate",
       "type": "date",
       "label": "Төрсөн огноо"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "nationality",
       "type": "text",
       "label": "Иргэншил"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "passportNo",
       "type": "text",
       "label": "Гадаад пасспортын дугаар",
       "sensitive": "identity"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "passportExpiry",
       "type": "date",
       "label": "Пасспорт дуусах огноо",
       "sensitive": "identity"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "registrationNo",
       "type": "text",
       "label": "Регистрийн дугаар",
       "sensitive": "identity"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "arcNo",
       "type": "text",
       "label": "Гадаадын иргэний үнэмлэхний дугаар (Солонгос)",
       "sensitive": "identity"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "phoneKr",
       "type": "phone",
       "label": "Солонгос дахь утас"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "email",
       "type": "email",
       "label": "И-мэйл"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "addressKr",
       "type": "textarea",
       "label": "Солонгос дахь хаяг"
     },
     {
+      "section": "personal",
+      "title": "Хувийн мэдээлэл",
+      "options": [],
       "key": "addressMn",
       "type": "textarea",
       "label": "Монгол дахь хаяг"
     },
     {
+      "section": "education",
+      "title": "Боловсрол",
+      "options": [],
       "key": "highSchool",
       "type": "text",
       "label": "Төгссөн ахлах сургууль"
     },
     {
+      "section": "education",
+      "title": "Боловсрол",
+      "options": [],
       "key": "highSchoolYear",
       "type": "text",
       "label": "Төгссөн он"
     },
     {
+      "section": "education",
+      "title": "Боловсрол",
+      "options": [],
       "key": "highSchoolGpa",
       "type": "text",
       "label": "Голч дүн (GPA)"
     },
     {
+      "section": "education",
+      "title": "Боловсрол",
+      "options": [],
       "key": "university",
       "type": "text",
       "label": "Их, дээд сургууль (байгаа бол)"
     },
     {
+      "section": "education",
+      "title": "Боловсрол",
+      "options": [],
       "key": "universityMajor",
       "type": "text",
       "label": "Мэргэжил"
     },
     {
+      "section": "education",
+      "title": "Боловсрол",
+      "options": [],
       "key": "universityYears",
       "type": "text",
       "label": "Суралцсан хугацаа"
     },
     {
+      "section": "education",
+      "title": "Боловсрол",
+      "options": [],
       "key": "universityGpa",
       "type": "text",
       "label": "Голч дүн (их сургууль)"
     },
     {
+      "section": "education",
+      "title": "Боловсрол",
+      "options": [],
       "key": "langSchool",
       "type": "text",
       "label": "Хэлний бэлтгэлийн сургууль"
     },
     {
+      "section": "education",
+      "title": "Боловсрол",
+      "options": [],
       "key": "langSchoolPeriod",
       "type": "text",
       "label": "Хэлний бэлтгэлд суралцсан хугацаа"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "fatherName",
       "type": "text",
       "label": "Эцгийн овог нэр"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "fatherPhone",
       "type": "phone",
       "label": "Эцгийн утас"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "fatherJob",
       "type": "text",
       "label": "Эцгийн ажил"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "fatherBirth",
       "type": "date",
       "label": "Эцгийн төрсөн огноо"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "motherName",
       "type": "text",
       "label": "Эхийн овог нэр"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "motherPhone",
       "type": "phone",
       "label": "Эхийн утас"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "motherJob",
       "type": "text",
       "label": "Эхийн ажил"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "motherBirth",
       "type": "date",
       "label": "Эхийн төрсөн огноо"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "emergencyName",
       "type": "text",
       "label": "Яаралтай үед холбоо барих хүн"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "emergencyRelation",
       "type": "text",
       "label": "Таны хэн болох"
     },
     {
+      "section": "family",
+      "title": "Гэр бүл, холбоо барих",
+      "options": [],
       "key": "emergencyPhone",
       "type": "phone",
       "label": "Яаралтай үеийн утас"
     },
     {
+      "section": "language",
+      "title": "Хэлний мэдээлэл",
+      "options": [
+        "1-р түвшин",
+        "2-р түвшин",
+        "3-р түвшин",
+        "4-р түвшин",
+        "5-р түвшин",
+        "6-р түвшин"
+      ],
       "key": "topikLevel",
       "type": "select",
       "label": "TOPIK түвшин"
     },
     {
+      "section": "language",
+      "title": "Хэлний мэдээлэл",
+      "options": [],
       "key": "topikDate",
       "type": "date",
       "label": "TOPIK өгсөн огноо"
     },
     {
+      "section": "language",
+      "title": "Хэлний мэдээлэл",
+      "options": [],
       "key": "topikNo",
       "type": "text",
       "label": "TOPIK шалгалтын дугаар"
     },
     {
+      "section": "language",
+      "title": "Хэлний мэдээлэл",
+      "options": [],
       "key": "englishTest",
       "type": "text",
       "label": "Англи хэлний оноо (IELTS/TOEFL)"
     },
     {
+      "section": "language",
+      "title": "Хэлний мэдээлэл",
+      "options": [],
       "key": "otherLanguage",
       "type": "text",
       "label": "Бусад хэлний мэдлэг"
     },
     {
+      "section": "finance",
+      "title": "Санхүү, батлан даагч",
+      "options": [],
       "key": "sponsorName",
       "type": "text",
       "label": "Батлан даагчийн овог нэр"
     },
     {
+      "section": "finance",
+      "title": "Санхүү, батлан даагч",
+      "options": [],
       "key": "sponsorRelation",
       "type": "text",
       "label": "Таны хэн болох"
     },
     {
+      "section": "finance",
+      "title": "Санхүү, батлан даагч",
+      "options": [],
       "key": "sponsorJob",
       "type": "text",
       "label": "Батлан даагчийн ажил, албан тушаал"
     },
     {
+      "section": "finance",
+      "title": "Санхүү, батлан даагч",
+      "options": [],
       "key": "bankBalanceOwner",
       "type": "text",
       "label": "Банкны баталгаа хэний нэр дээр",
       "sensitive": "financial"
     },
     {
+      "section": "finance",
+      "title": "Санхүү, батлан даагч",
+      "options": [],
       "key": "bankBalance",
       "type": "text",
       "label": "Банкны баталгааны дүн",
       "sensitive": "financial"
     },
     {
+      "section": "history",
+      "title": "Виз, өмнөх түүх",
+      "options": [],
       "key": "visaType",
       "type": "text",
       "label": "Одоогийн визний ангилал",
       "sensitive": "immigration"
     },
     {
+      "section": "history",
+      "title": "Виз, өмнөх түүх",
+      "options": [],
       "key": "visaExpiry",
       "type": "date",
       "label": "Виз дуусах огноо",
       "sensitive": "immigration"
     },
     {
+      "section": "history",
+      "title": "Виз, өмнөх түүх",
+      "options": [
+        "Тийм",
+        "Үгүй"
+      ],
       "key": "visaRefused",
       "type": "yesno",
       "label": "Солонгосын виз татгалзуулж байсан эсэх",
       "sensitive": "immigration"
     },
     {
+      "section": "history",
+      "title": "Виз, өмнөх түүх",
+      "options": [
+        "Тийм",
+        "Үгүй"
+      ],
       "key": "illegalStay",
       "type": "yesno",
       "label": "Хууль бусаар оршин сууж байсан эсэх",
       "sensitive": "immigration"
     },
     {
+      "section": "portal",
+      "title": "Энэ сургуулийн онлайн бүртгэл",
+      "options": [],
       "key": "portalId",
       "type": "text",
       "label": "Портал нэвтрэх нэр",
       "perItem": true
     },
     {
+      "section": "portal",
+      "title": "Энэ сургуулийн онлайн бүртгэл",
+      "options": [],
       "key": "portalPassword",
       "type": "text",
       "label": "Портал нууц үг",
@@ -1402,36 +1568,54 @@
       "perItem": true
     },
     {
+      "section": "portal",
+      "title": "Энэ сургуулийн онлайн бүртгэл",
+      "options": [],
       "key": "applicationNo",
       "type": "text",
       "label": "Бүртгэлийн / шалгалтын дугаар",
       "perItem": true
     },
     {
+      "section": "portal",
+      "title": "Энэ сургуулийн онлайн бүртгэл",
+      "options": [],
       "key": "appliedAt",
       "type": "date",
       "label": "Бүртгэл илгээсэн огноо",
       "perItem": true
     },
     {
+      "section": "portal",
+      "title": "Энэ сургуулийн онлайн бүртгэл",
+      "options": [],
       "key": "interviewAt",
       "type": "date",
       "label": "Ярилцлагын огноо",
       "perItem": true
     },
     {
+      "section": "portal",
+      "title": "Энэ сургуулийн онлайн бүртгэл",
+      "options": [],
       "key": "examAt",
       "type": "date",
       "label": "Шалгалтын огноо",
       "perItem": true
     },
     {
+      "section": "portal",
+      "title": "Энэ сургуулийн онлайн бүртгэл",
+      "options": [],
       "key": "resultAt",
       "type": "date",
       "label": "Хариу гарах огноо",
       "perItem": true
     },
     {
+      "section": "portal",
+      "title": "Энэ сургуулийн онлайн бүртгэл",
+      "options": [],
       "key": "portalNote",
       "type": "textarea",
       "label": "Тэмдэглэл",

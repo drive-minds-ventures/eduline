@@ -53,7 +53,7 @@ export const useDocumentBox = create<State>((set, get) => ({
       // 403/404: this account has no document box (not a student account). Nothing is asked of it: show the
       // calm empty state, not an error.
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
-        set({ data: { linked: false, groups: [], outstanding: 0 }, error: false, loading: false, fetchedAt: Date.now() });
+        set({ data: { linked: false, groups: [], outstanding: 0, checklist: { rows: [], done: 0, total: 0 } }, error: false, loading: false, fetchedAt: Date.now() });
         return;
       }
       console.warn('[documents] load failed', e instanceof Error ? e.message : e);

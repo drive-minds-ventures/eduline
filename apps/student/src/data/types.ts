@@ -17,7 +17,10 @@ export type User = {
   birthDate?: string;
   diagnosticsEligible?: boolean;
   phone: string;
+  /** Currently displayed program (mirrors backend primary group unless switched on a dual-enrolled account). */
   group: Group;
+  /** All active enrolled programs returned by GET /v1/me. */
+  programs?: Group[];
   applyFrom: ApplyFrom;
   degree: Degree;
   topik: string;

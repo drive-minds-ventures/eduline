@@ -53,6 +53,8 @@ type PriceTable struct {
 
 func priceCategory(s string) (int, error) {
 	switch s {
+	case "3":
+		return 3, nil
 	case "5":
 		return 5, nil
 	case "7":
@@ -60,7 +62,7 @@ func priceCategory(s string) (int, error) {
 	case "9", "":
 		return 9, nil
 	}
-	return 0, httpx.BadRequest("categoryId must be 5, 7 or 9")
+	return 0, httpx.BadRequest("categoryId must be 3, 5, 7 or 9")
 }
 
 // fieldOptions: a list field's options, from the portal or, for a field pointing at a Bitrix24 list, that list.
