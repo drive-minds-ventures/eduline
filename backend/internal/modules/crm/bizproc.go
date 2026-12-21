@@ -122,6 +122,10 @@ var bizprocPipelines = sync.OnceValue(func() []bpPipeline {
 		for i := range c.Stages {
 			p.Templates = append(p.Templates, bpTemplate{ID: c.Stages[i].Template, Stage: c.Stages[i].Stage, code: &c.Stages[i]})
 		}
+		for _, st := range c.Stays {
+			p.Templates = append(p.Templates, bpTemplate{ID: st.Template, Stage: st.Stage, Stays: []string{st.Why}})
+		}
+		slices.SortFunc(p.Templates, func(a, b bpTemplate) int { return a.ID - b.ID })
 		if slices.ContainsFunc(out, func(x bpPipeline) bool { return x.Pipeline == p.Pipeline }) {
 			panic("crm: pipeline " + p.Pipeline + " is both code and a converted file")
 		}

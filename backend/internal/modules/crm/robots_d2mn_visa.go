@@ -90,6 +90,8 @@ func visaClass(x *robot) int {
 // visaEmail: the documents e-mail for each visa class.
 var visaEmail = map[int]string{visaTop: "1046-465-0", visaE: "1046-465-1", visaPaper: "1046-465-2"}
 
+func init() { codePipelines = append(codePipelines, d2mnVisa) }
+
 var d2mnVisa = codePipeline{EntityTypeID: 1046, CategoryID: 31, Name: "2. ВИЗ МЭДҮҮЛЭХ", Stages: []codeStage{
 	// 2.1. МАТЕРИАЛ БҮРДҮҮЛЭЛТ: the visa class (unless staff set it), then that class's documents e-mail.
 	{Stage: "DT1046_31:NEW", Template: 465, Run: func(x *robot) error {

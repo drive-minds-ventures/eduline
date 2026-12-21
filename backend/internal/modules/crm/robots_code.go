@@ -22,6 +22,14 @@ type codePipeline struct {
 	// Stages: stage id → its robots. Template: the Bitrix24 robot template it replaces (for the log and Bitrix24's
 	// side of the switch-over).
 	Stages []codeStage
+	// Stays: stages whose robots keep running in Bitrix24, and why (shown in Settings → Automation).
+	Stays []codeStay
+}
+
+type codeStay struct {
+	Stage    string
+	Template int
+	Why      string
 }
 
 type codeStage struct {
@@ -30,8 +38,8 @@ type codeStage struct {
 	Run      func(*robot) error
 }
 
-// codePipelines: every pipeline whose robots are code. Their stages are left out of the converted files.
-var codePipelines = []codePipeline{d2mnVisa}
+// codePipelines: every pipeline whose robots are code; each robots_<pipeline>.go adds its own in init().
+var codePipelines []codePipeline
 
 // robot is one entry's run of a stage's robots.
 type robot struct {
@@ -108,6 +116,89 @@ func (x *robot) Todo(name, text string, workDays int) error {
 func (x *robot) Create(name string, et int, fields map[string]any) error {
 	return x.do(name, bpNode{Type: "create", EntityTypeID: et, Fields: fields})
 }
+
+// TodoFor gives people a to-do: to is "user_47", a list of them, "{=Document:ASSIGNED_BY_ID}" or "head" (the
+// responsible person's head); due is a formula or a field ("" = none).
+func (x *robot) TodoFor(name string, to any, text, due string) error {
+	return x.do(name, bpNode{Type: "todo", To: to, Text: text, Due: due})
+}
+
+// Responsible makes someone the responsible person ("user_47", or a field such as "{=Document:UF_CRM_…}").
+func (x *robot) Responsible(name string, to any) error {
+	return x.do(name, bpNode{Type: "responsible", To: to})
+}
+
+// MoveTo moves the record to a stage of another pipeline of its type.
+func (x *robot) MoveTo(name string, category int, stage string) error {
+	return x.do(name, bpNode{Type: "move", Category: category, Stage: stage})
+}
+
+// Copy copies the record into another pipeline of its type (title may hold {=Document:…}; to: its responsible
+// person, nil = the same).
+func (x *robot) Copy(name, title string, category int, stage string, to any) error {
+	return x.do(name, bpNode{Type: "copy", Name: title, Category: category, Stage: stage, To: to})
+}
+
+// AddObservers adds people as observers.
+func (x *robot) AddObservers(name string, to any) error {
+	return x.do(name, bpNode{Type: "observers", To: to, Action: "add"})
+}
+
+// Read finds the first item of another type that matches (values may hold {=Document:…}) and returns the fields
+// asked for ("…_PRINTABLE" for an option's name); empty when none matches. Done once per entry: later sweeps get the
+// same answer.
+func (x *robot) Read(name string, et int, filter [][]emailCond, fields ...string) (map[string]any, error) {
+	if err := x.do(name, bpNode{Type: "read", EntityTypeID: et, Filter: filter, Read: fields}); err != nil {
+		return nil, err
+	}
+	got, _ := x.r.readResult(name)
+	if got == nil {
+		got = map[string]any{}
+	}
+	return got, nil
+}
+
+// Update changes items of another type that match.
+func (x *robot) Update(name string, et int, filter [][]emailCond, fields map[string]any) error {
+	return x.do(name, bpNode{Type: "update", EntityTypeID: et, Filter: filter, Fields: fields})
+}
+
+// Wait pauses this line of robots: false until the time has come (after: "3d", "2h", "1m"). Write the steps after
+// it inside `if ok { … }`, so other lines go on meanwhile.
+func (x *robot) Wait(name, after string) (bool, error) {
+	if x.r.moved {
+		return false, nil
+	}
+	return x.r.wait(bpNode{ID: name, Type: "wait", After: after})
+}
+
+// WaitUntil pauses until a time: a formula ("=dateadd(...)") or a field ("{=Document:UF_…}"). One that can't be
+// worked out (an empty date) doesn't wait, as in Bitrix24.
+func (x *robot) WaitUntil(name, until string) (bool, error) {
+	if x.r.moved {
+		return false, nil
+	}
+	return x.r.wait(bpNode{ID: name, Type: "wait", Until: until})
+}
+
+// Eval works out a robot value: a formula ("=dateadd({=Document:UF_…}, \"3d\")"), or text with {=Document:…}.
+func (x *robot) Eval(expr string) (any, error) { return bpValue(expr, x.r.ref) }
+
+// Moved: a step has moved the record (the stage's other steps are skipped).
+func (x *robot) Moved() bool { return x.r.moved }
+
+// AnyIs: any of these fields holds one of the values (e.g. a school in any of the five choice fields).
+func (x *robot) AnyIs(codes []string, values ...int) bool {
+	for _, c := range codes {
+		if x.Is(c, values...) {
+			return true
+		}
+	}
+	return false
+}
+
+// eq is a filter condition for Read and Update: the other item's field equals value (may hold {=Document:…}).
+func eq(field, value string) emailCond { return emailCond{Field: field, Op: "=", Value: value} }
 
 // runCode runs a code stage for one entry.
 func (m *Module) runCode(r *bpRun, s *codeStage) error {
