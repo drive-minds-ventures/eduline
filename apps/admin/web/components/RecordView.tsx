@@ -185,12 +185,12 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   ) : (
     <>
       <section className="actzone">
-        <h4 className="zone-label">{t.doNowZone}</h4>
+        <ZoneHead requirements={requirements} />
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
             : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
       </section>
-      <RefZone r={r} me={me} requirements={requirements}
+      <RefZone r={r} me={me}
         map={<><JourneyStrip r={r} />{done && <StageTrack r={r} pipe={pipe} />}{done && <NowAt r={r} part="note" />}</>} />
     </>
   );
@@ -222,6 +222,12 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   );
 }
 
+/** "Одоо хийх" with the student's materials and admissions checklists beside it: staff open these at every stage. */
+function ZoneHead({ requirements }: { requirements: ReactNode }) {
+  const { t } = useT();
+  return <div className="zone-head"><h4 className="zone-label">{t.doNowZone}</h4>{requirements}</div>;
+}
+
 /** D2 Korea: the stage cards instead of the long form. Everything else (all fields, notes, history) sits below,
  *  with the fields folded into one block until asked for. */
 function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline; requirements: ReactNode }) {
@@ -229,11 +235,11 @@ function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline
   return (
     <>
       <section className="actzone">
-        <h4 className="zone-label">{t.doNowZone}</h4>
+        <ZoneHead requirements={requirements} />
         {!r.canEdit && <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
         {r.entityTypeId === 2 ? <KrDealFlow r={r} me={me} /> : <KrItemCard r={r} me={me} />}
       </section>
-      <RefZone r={r} me={me} requirements={requirements} map={<><JourneyStrip r={r} /><StageTrack r={r} pipe={pipe} /></>} />
+      <RefZone r={r} me={me} map={<><JourneyStrip r={r} /><StageTrack r={r} pipe={pipe} /></>} />
     </>
   );
 }
@@ -268,7 +274,7 @@ function JourneySummary({ r }: { r: Rec }) {
 
 /** Everything that isn't today's work, folded: the journey map, the app's documents and forms, all fields, notes and
  *  history, the app account. Clicking the student's name opens the fields and scrolls to them. */
-function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode; requirements: ReactNode }) {
+function RefZone({ r, me, map }: { r: Rec; me: Me; map: ReactNode }) {
   const { t } = useT();
   const ft = useFT();
   const a = useAppT();
@@ -296,7 +302,6 @@ function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode;
     <section className="refzone">
       <h4 className="zone-label">{t.refZone}</h4>
       <RefFold icon={<Route size={16} />} tone="teal" title={t.journeyMap} summary={<JourneySummary r={r} />} open={open.has('map')} onToggle={toggle('map')}>{map}</RefFold>
-      {requirements && <RefFold icon={<ClipboardList size={16} />} tone="amber" title={`${ft.materials}, ${ft.admissions}`} summary={t.fromApp} open={open.has('req')} onToggle={toggle('req')}>{requirements}</RefFold>}
       <div ref={box} tabIndex={-1} className="ref-details"><Details r={r} tile /></div>
       <RefFold icon={<NotebookPen size={16} />} tone="violet" title={t.notesHistory} summary={notes ? String(notes) : t.noneYet} open={open.has('notes')} onToggle={toggle('notes')}><Notes r={r} me={me} /></RefFold>
       {appOn && <RefFold icon={<Smartphone size={16} />} tone="green" title={a.cardTab} open={open.has('app')} onToggle={toggle('app')}

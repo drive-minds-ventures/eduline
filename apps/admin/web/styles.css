@@ -2523,3 +2523,8 @@ button.contact-chat { cursor: pointer; }
 .dot-turn { color: var(--brand); } .dot-turn::before { background: var(--brand); }
 .dot-late { color: var(--warning); } .dot-late::before { background: var(--warning); }
 .more-link { justify-self: start; margin: 4px 2px; color: var(--text-3); font-size: 14px; }
+
+/* "Одоо хийх" label with the materials / admissions buttons on the same line, above the action cards */
+.zone-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.zone-head .zone-label { margin: 0; }
+.zone-head .workflow-requirements { margin: 0; }
