@@ -1,0 +1,1034 @@
+{
+ "pipeline": "1042-21",
+ "entityTypeId": 1042,
+ "categoryId": 21,
+ "name": "2. VISA",
+ "templates": [
+  {
+   "id": 477,
+   "stage": "DT1042_21:NEW",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A49550_22431_52196_59420",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A94777_23797_22633_74717",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A60090_66375_53876_67476",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A20561_34306_83726_17176",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1789662424167",
+                "op": "=",
+                "value": "1989"
+               },
+               {
+                "field": "UF_CRM_9_PROPERTY_MAIL_SENT",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A15433_43293_49138_39365",
+               "title": "Send email - Үл хөдлөх имейл (Урилга)",
+               "type": "email",
+               "key": "1042-477-0"
+              }
+             ]
+            },
+            {
+             "id": "A17517_87919_72818_34719",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A30303_22131_62026_37898",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A18209_17237_72730_38566",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1789662424167",
+                "op": "=",
+                "value": "1989"
+               },
+               {
+                "field": "UF_CRM_9_PROPERTY_MAIL_SENT",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795551848538",
+               "title": "Автомат: үл хөдлөхийн имейл явсан тэмдэглэх",
+               "type": "set",
+               "fields": {
+                "UF_CRM_9_PROPERTY_MAIL_SENT": "Y"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A62883_12123_42566_18245",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A81304_58966_73923_49958",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A19625_17023_89890_41619",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1789662424167",
+                "op": "=",
+                "value": "1987"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A2229_39729_55596_12228",
+               "title": "Send email - Сайн цахим Урилга",
+               "type": "email",
+               "key": "1042-477-1"
+              }
+             ]
+            },
+            {
+             "id": "A11135_97005_17838_12250",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A40806_44325_35326_37477",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A22252_91864_40607_14532",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1789662424167",
+                "op": "=",
+                "value": "1985"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A58194_9130_21322_44662",
+               "title": "Send email - Сайн цахим код",
+               "type": "email",
+               "key": "1042-477-2"
+              }
+             ]
+            },
+            {
+             "id": "A73868_76726_83983_14207",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A89779_81663_72119_72075",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A88586_45043_79743_35323",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1789662424167",
+                "op": "=",
+                "value": "1989"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A8771_21759_60318_67115",
+               "title": "Send email - Цахим бус",
+               "type": "email",
+               "key": "1042-477-3"
+              }
+             ]
+            },
+            {
+             "id": "A45246_66710_13607_46274",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A90368_79812_67644_71412",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 479,
+   "stage": "DT1042_21:PREPARATION",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A58510_16423_22523_63210",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A98504_40887_62816_73144",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A1795551591233",
+           "title": "Автомат: хуучин зуучлалын мөр устгах",
+           "type": "unsupported",
+           "step": "CrmRemoveProductRow"
+          },
+          {
+           "id": "A95019_39634_61095_66498",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A28290_40913_49866_10973",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1787908663068",
+                "op": "=",
+                "value": "1703"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_9_1787908663068",
+                "op": "=",
+                "value": "1715"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A87552_88709_80697_28774",
+               "title": "Add product item - 0₮",
+               "type": "unsupported",
+               "step": "CrmAddProductRow"
+              }
+             ]
+            },
+            {
+             "id": "A57721_15939_12123_58616",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A54797_58534_88989_80374",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A51157_50579_81038_41345",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1787908663068",
+                "op": "=",
+                "value": "1707"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A98459_65269_42151_58988",
+               "title": "Add product item - 850,000₮",
+               "type": "unsupported",
+               "step": "CrmAddProductRow"
+              }
+             ]
+            },
+            {
+             "id": "A41918_32015_24353_18735",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A33442_39034_36471_94142",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A24846_69660_77338_23877",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1787908663068",
+                "op": "=",
+                "value": "1705"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A69303_35059_79127_84506",
+               "title": "Add product item - 1,150,000₮",
+               "type": "unsupported",
+               "step": "CrmAddProductRow"
+              }
+             ]
+            },
+            {
+             "id": "A17826_31409_58631_49294",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A44343_56995_25683_90921",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A77154_43699_78987_53645",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1787908663068",
+                "op": "=",
+                "value": "1709"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795551591242",
+               "title": "Add product item - 500,000₮ (Хамаатан садны)",
+               "type": "unsupported",
+               "step": "CrmAddProductRow"
+              }
+             ]
+            },
+            {
+             "id": "A62615_90660_45908_48278",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A46734_84900_77683_25962",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A75188_83958_65620_34504",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1787908663068",
+                "op": "=",
+                "value": "1711"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A75299_52569_8519_84055",
+               "title": "Add product item - 1,237,500₮",
+               "type": "unsupported",
+               "step": "CrmAddProductRow"
+              }
+             ]
+            },
+            {
+             "id": "A91199_93338_59546_90255",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A70710_94250_19241_26713",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A90791_46768_24945_97350",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1787908663068",
+                "op": "=",
+                "value": "1713"
+               }
+              ],
+              [
+               {
+                "field": "UF_CRM_9_1787908663068",
+                "op": "=",
+                "value": "1717"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A85878_31964_67444_78522",
+               "title": "Add product item - 825,000₮",
+               "type": "unsupported",
+               "step": "CrmAddProductRow"
+              }
+             ]
+            },
+            {
+             "id": "A67419_24942_26554_16754",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A12664_91403_94457_86086",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A35208_27478_81309_99025",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_MEDIATION_INV_RAN",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A9718_38709_37728_96939",
+               "title": "Create CRM item",
+               "type": "create",
+               "entityTypeId": 31,
+               "fields": {
+                "OPENED": "Y",
+                "COMPANY_ID": "{=Document:COMPANY_ID}",
+                "CONTACT_ID": "{=Document:CONTACT_ID}",
+                "CATEGORY_ID": "11",
+                "STAGE_ID": "DT31_11:N"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A40754_86758_29585_31922",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A42669_21377_96923_98460",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A79304_74449_77670_37444",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_MEDIATION_INV_RAN",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795551591250",
+               "title": "Автомат: зуучлалын нэхэмжлэх үүсгэсэн тэмдэглэх",
+               "type": "set",
+               "fields": {
+                "UF_CRM_9_MEDIATION_INV_RAN": "Y"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A45688_18595_15291_78379",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A49305_29068_4624_72242",
+           "title": "Send email - Зуучлалын төлбөр нэхэмжлэх",
+           "type": "email",
+           "key": "1042-479-0"
+          }
+         ]
+        },
+        {
+         "id": "A84654_20041_34814_10141",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "CRM_INVOICES makes its invoice",
+    "adds product rows",
+    "removes product rows"
+   ]
+  },
+  {
+   "id": 481,
+   "stage": "DT1042_21:CLIENT",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A15325_19198_92093_13285",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A33830_38902_12435_50358",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A68577_93307_65906_25568",
+           "title": "Create document -Сургалтын гэрээ",
+           "type": "unsupported",
+           "step": "CrmGenerateEntityDocumentActivity"
+          },
+          {
+           "id": "A54973_29074_23851_30368",
+           "title": "Create document - Үл хөдлөхийн гэрээ",
+           "type": "unsupported",
+           "step": "CrmGenerateEntityDocumentActivity"
+          }
+         ]
+        },
+        {
+         "id": "A83783_86231_38689_74999",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "makes a Bitrix24 document"
+   ]
+  },
+  {
+   "id": 483,
+   "stage": "DT1042_21:UC_DKSYXZ",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A44723_99160_64374_10958",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A25423_30514_97582_42834",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A29221_87805_96092_23758",
+           "title": "Modify item",
+           "type": "set",
+           "fields": {
+            "UF_CRM_9_1790884563395": "{=Document:MOVED_TIME}"
+           }
+          },
+          {
+           "id": "A1795552035678",
+           "title": "Send email - Виз мэдүүлэг хийгдлээ",
+           "type": "email",
+           "key": "1042-483-0"
+          }
+         ]
+        },
+        {
+         "id": "A71523_96405_74357_37968",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 485,
+   "stage": "DT1042_21:SUCCESS",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A55501_38575_66353_38440",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A90151_43491_69795_12347",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A47494_48060_59487_27056",
+           "title": "Modify item",
+           "type": "set",
+           "fields": {
+            "UF_CRM_9_1790885173167": "{=Document:MOVED_TIME}"
+           }
+          },
+          {
+           "id": "A29583_13949_57108_18588",
+           "title": "Send email",
+           "type": "email",
+           "key": "1042-485-0"
+          },
+          {
+           "id": "A28609_19146_46079_18164",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A55896_42774_55622_93882",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_TICKET_MAIL_SENT",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A17955542892567",
+               "title": "Send email - Онгоцны тийз, тосох (виз гарсан)",
+               "type": "email",
+               "key": "1042-485-1"
+              }
+             ]
+            },
+            {
+             "id": "A75654_50773_76047_80986",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A33085_85255_12478_10883",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A31790_56481_80724_66981",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_TICKET_MAIL_SENT",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795554289258158",
+               "title": "Автомат: тийзний имейл явсан тэмдэглэх",
+               "type": "set",
+               "fields": {
+                "UF_CRM_9_TICKET_MAIL_SENT": "Y"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A53493_55034_58974_17429",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A43993_39111_45975_55974",
+           "title": "Copy SPA",
+           "type": "unsupported",
+           "step": "CrmCopyDynamicActivity"
+          }
+         ]
+        },
+        {
+         "id": "A62941_17393_93589_16517",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "stays": [
+    "copies the item"
+   ]
+  },
+  {
+   "id": 487,
+   "stage": "DT1042_21:FAIL",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A15994_27099_86824_14639",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A62450_76222_53389_60542",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A94372_24020_88579_31649",
+           "title": "Send email",
+           "type": "email",
+           "key": "1042-487-0"
+          }
+         ]
+        },
+        {
+         "id": "A25051_42187_75987_26799",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 511,
+   "stage": "DT1042_21:UC_PPYECO",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A61318_53008_18717_91896",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A30737_85720_50645_38323",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A95885_27326_95810_43335",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A21941_57725_41810_93720",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_TICKET_MAIL_SENT",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A27388_94219_63315_95672",
+               "title": "Send email",
+               "type": "email",
+               "key": "1042-511-0"
+              }
+             ]
+            },
+            {
+             "id": "A67461_14240_71099_13065",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          },
+          {
+           "id": "A98569_37488_69696_21354",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A54821_23857_36836_61335",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_TICKET_MAIL_SENT",
+                "op": "!=",
+                "value": "Y"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A1795554289253433",
+               "title": "Автомат: тийзний имейл явсан тэмдэглэх",
+               "type": "set",
+               "fields": {
+                "UF_CRM_9_TICKET_MAIL_SENT": "Y"
+               }
+              }
+             ]
+            },
+            {
+             "id": "A67841_36725_95372_60760",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A53130_42272_98006_82690",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 647,
+   "stage": "DT1042_21:UC_41LF8J",
+   "tree": [
+    {
+     "id": "Template",
+     "title": "Bizproc Automation template",
+     "type": "seq",
+     "do": [
+      {
+       "id": "A21598_65577_34060_42171",
+       "title": "Parallel execution",
+       "type": "par",
+       "do": [
+        {
+         "id": "A95339_71082_72974_55290",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": [
+          {
+           "id": "A36000_69974_62021_37677",
+           "title": "Condition",
+           "type": "if",
+           "branches": [
+            {
+             "id": "A59531_99168_35412_15351",
+             "title": "Condition",
+             "type": "branch",
+             "when": [
+              [
+               {
+                "field": "UF_CRM_9_1788077676",
+                "op": "=",
+                "value": "1733"
+               }
+              ]
+             ],
+             "do": [
+              {
+               "id": "A54694_30921_99728_94925",
+               "title": "Change stage",
+               "type": "move",
+               "stage": "DT1042_21:PREPARATION"
+              }
+             ]
+            },
+            {
+             "id": "A63238_94841_46786_13814",
+             "title": "Condition",
+             "type": "branch",
+             "when": null,
+             "do": []
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": "A56913_57639_69412_14502",
+         "title": "Automation sequence",
+         "type": "seq",
+         "do": []
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
