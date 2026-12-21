@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,6 +27,7 @@ const (
 	SPAGoodNewsTitle = "Баяр хүргэе! 🎉"
 	SPAYourTurnTitle = "Танаас хүлээгдэж буй алхам"
 	SPAMovedTitle    = "Элсэлтийн явц шинэчлэгдлээ"
+	TrainingTitle    = "Сургалтын явц шинэчлэгдлээ"
 )
 
 // spaPush: the push for a smart-process stage; ok=false for stages the student doesn't see, and for "another school
@@ -40,6 +42,8 @@ func spaPush(stageID string) (title, body string, ok bool) {
 		title = SPAGoodNewsTitle
 	case place.WaitingOn == crm.WaitYou:
 		title = SPAYourTurnTitle
+	case strings.HasPrefix(stageID, fmt.Sprintf("DT%d_", bitrix.SPACourse)):
+		title = TrainingTitle
 	default:
 		title = SPAMovedTitle
 	}

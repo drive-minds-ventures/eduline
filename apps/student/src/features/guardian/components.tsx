@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useUniversityDataVersion } from '@/data/universityData';
+import { AfterContractJourney, milestoneProgress, trackStep } from '@/features/applications/applications';
 import { formatDate, type ContractScope } from '@/features/contract/contract';
 import { AttendanceCalendar } from '@/features/guardian/AttendanceCalendar';
 import { ChildGlance, CourseGlance, SessionRow } from '@/features/guardian/glance';
@@ -29,7 +30,7 @@ import {
   type TagTone,
 } from '@/ui';
 
-import { relationLabel, useChildTraining } from './api';
+import { relationLabel, useChildApplications, useChildTraining } from './api';
 import { useChildContract, type GuardianContractState } from './contract';
 
 import { childAsUser, childTimeline, isGroup } from './journey';
@@ -87,7 +88,18 @@ export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; t
   useReloadOn(tick, training.reload);
   const user = childAsUser(child);
   const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
-  const currentStep = tj ? tj.currentStep : !isAcademy && user ? Math.min(user.journeyStep, 5) : undefined;
+  const apps = useChildApplications(child);
+  useReloadOn(tick, apps.reload);
+  // After the contract: the first track's milestones, as on the child's own Home.
+  const after = apps.tracks[0];
+  const labels = after ? after.milestones.map((m) => m.title) : user ? groupThemes[user.group].steps : [];
+  const currentStep = after
+    ? Math.min(trackStep(after), labels.length)
+    : tj
+      ? tj.currentStep
+      : !isAcademy && user
+        ? Math.min(user.journeyStep, 5)
+        : undefined;
 
   return (
     <ChildGlance
@@ -95,7 +107,8 @@ export function ChildSummary({ child, tick, onPress }: { child: GuardianChild; t
       training={training.data && (isAcademy || hasTrainingRecords(training.data)) ? training.data : null}
       loading={training.loading}
       step={currentStep}
-      stepName={user && currentStep !== undefined ? groupThemes[user.group].steps[currentStep - 1] : undefined}
+      steps={after ? labels.length : undefined}
+      stepName={after?.finished ? 'Дууссан' : currentStep !== undefined ? labels[currentStep - 1] : undefined}
       onPress={onPress}
     />
   );
@@ -192,7 +205,7 @@ export function ChildTrainingView({
 
 /**
  * Явц tab, one child: the same picture the child has on Үйл явц (M24) — steps done, the contract,
- * read-only training/attendance, and the five steps.
+ * read-only training/attendance, and the five steps (after the contract, the school applications' milestones).
  */
 export function ChildProgress({ child, tick, single = true }: { child: GuardianChild; tick: number; single?: boolean }) {
   useUniversityDataVersion(); // the timeline names the chosen programme
@@ -206,7 +219,11 @@ export function ChildProgress({ child, tick, single = true }: { child: GuardianC
   useReloadOn(tick, training.reload);
   const user = childAsUser(activeChild);
   const tj = isAcademy && user && training.data ? deriveTrainingJourney(training.data, user, { readOnly: true }) : null;
-  const done = tj ? tj.doneCount : !isAcademy && user ? Math.min(user.journeyStep - 1, 5) : null;
+  const apps = useChildApplications(activeChild);
+  useReloadOn(tick, apps.reload);
+  const after = apps.tracks.length > 0 ? milestoneProgress(apps.tracks) : null;
+  const total = after ? after.total : 5;
+  const done = after ? after.done : tj ? tj.doneCount : !isAcademy && user ? Math.min(user.journeyStep - 1, 5) : null;
 
   return (
     <View style={{ gap: 16 }}>
@@ -223,10 +240,10 @@ export function ChildProgress({ child, tick, single = true }: { child: GuardianC
 
       {user && done !== null && (
         <View style={styles.hero}>
-          <ProgressRing value={done} total={5} />
+          <ProgressRing value={done} total={total} caption={after ? 'шат' : undefined} />
           <View style={{ flex: 1, gap: 4, maxWidth: 160, zIndex: 1 }}>
             <Text variant="h3" color={palette.white}>
-              {done}/5 алхам дууссан
+              {done}/{total} {after ? 'шат' : 'алхам'} дууссан
             </Text>
             <Text variant="caption" color="onPrimaryMuted">
               {groupThemes[user.group].kicker}
@@ -245,7 +262,7 @@ export function ChildProgress({ child, tick, single = true }: { child: GuardianC
           <Text variant="kicker" color="textMuted">
             Алхмууд
           </Text>
-          <JourneyTimeline steps={tj ? tj.steps : childTimeline(user)} />
+          {after ? <AfterContractJourney tracks={apps.tracks} forParent /> : <JourneyTimeline steps={tj ? tj.steps : childTimeline(user)} />}
         </View>
       )}
     </View>

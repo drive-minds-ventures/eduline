@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ClipboardList, FileCheck2, Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw, Paperclip, Upload,
+  ClipboardList, FileCheck2, Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw, Paperclip, Upload, Smartphone, Route, Info, NotebookPen,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { goPath } from '../backend';
@@ -30,6 +30,8 @@ import { AdvisorForms } from './AdvisorForms';
 import { StudentDocuments, useChecklists, AppPanel, useAppAccess, useAppLink } from './AppPanel';
 import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
+import { useTask, isWaitStage } from '../taskText';
+import { useQuestion } from '../questionText';
 
 export interface Rec {
   entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; assignedById: number | null;
@@ -167,13 +169,31 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const [tick, setTick] = useState(0);
   const reveal = () => { setInfoOpen(true); setTick((n) => n + 1); };
   const pipe = portal ? pipelineOf(portal, r.entityTypeId, r.categoryId) : undefined;
-  const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} /> : (
+  const done = closedHere(r, portal) && !!journeyEt(r);
+  const stack = done ? [] : stackOf(r);
+  // The academy (Сургалт) works in classes, not per-school items: its card keeps the journey strip on top.
+  const academy = journeyEt(r) === SP.SURGALT;
+  const itemCards = usesItemCards(r);
+  const simpleMode = useMode().mode === 'simple';
+  const requirements = showRequirements ? <WorkflowRequirements r={r} access={access} /> : null;
+  const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} requirements={requirements} /> : academy || !itemCards ? (
     <>
       <JourneyStrip r={r} />
       <StageTrack r={r} pipe={pipe} />
-      {closedHere(r, portal) && journeyEt(r) ? <NowAt r={r} />
+      {done ? <><NowAt r={r} part="note" /><NowAt r={r} part="stack" /></>
         : r.canEdit ? <NextStep r={r} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
       <Tabs r={r} me={me} />
+    </>
+  ) : (
+    <>
+      <section className="actzone">
+        <h4 className="zone-label">{t.doNowZone}</h4>
+        {done ? <NowAt r={r} part="stack" />
+          : stack.length ? <SchoolStack self={r} items={stack} />
+            : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
+      </section>
+      <RefZone r={r} me={me} requirements={requirements}
+        map={<><JourneyStrip r={r} />{done && <StageTrack r={r} pipe={pipe} />}{done && <NowAt r={r} part="note" />}</>} />
     </>
   );
   return (
@@ -185,17 +205,17 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
       </div>}
       <div className="record-content" hidden={open}>
       <UnsentNotice list={r.unsent} />
-      {showRequirements && <WorkflowRequirements r={r} access={access} />}
+      {showRequirements && !itemCards && !showsKrCard(r) && <WorkflowRequirements r={r} access={access} />}
       {variant === 'page' ? (
         <div className="record-grid">
           <div className="record-main">{main}</div>
-          <aside className="record-rail"><Facts r={r} /><Linked r={r} /></aside>
+          <aside className="record-rail">{!itemCards && <Facts r={r} />}<Linked r={r} /></aside>
         </div>
       ) : (
         <div className="record-body">
           {main}
           <Linked r={r} />
-          <Facts r={r} />
+          {!itemCards && <Facts r={r} />}
         </div>
       )}
       </div>
@@ -206,18 +226,106 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
 
 /** D2 Korea: the stage cards instead of the long form. Everything else (all fields, notes, history) sits below,
  *  with the fields folded into one block until asked for. */
-function KrMain({ r, me, pipe }: { r: Rec; me: Me; pipe?: Pipeline }) {
-  const { mode } = useMode();
+function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline; requirements: ReactNode }) {
   const { t } = useT();
-  const simple = mode === 'simple';
   return (
     <>
-      {!simple && <StageTrack r={r} pipe={pipe} />}
-      {!r.canEdit && <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
-      {r.entityTypeId === 2 ? <KrDealFlow r={r} me={me} /> : <KrItemCard r={r} me={me} />}
-      <Tabs r={r} me={me} />
+      <section className="actzone">
+        <h4 className="zone-label">{t.doNowZone}</h4>
+        {!r.canEdit && <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+        {r.entityTypeId === 2 ? <KrDealFlow r={r} me={me} /> : <KrItemCard r={r} me={me} />}
+      </section>
+      <RefZone r={r} me={me} requirements={requirements} map={<><JourneyStrip r={r} /><StageTrack r={r} pipe={pipe} /></>} />
     </>
   );
+}
+
+/** One folded line of the reference zone: a coloured icon tile says what kind of thing it is at a glance. */
+function RefFold({ icon, tone, title, summary, open, onToggle, children }: { icon: ReactNode; tone: string; title: string; summary?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <section className={`ref-fold ref-${tone} ${open ? 'ref-open' : ''}`}>
+      <button className="ref-fold-head" onClick={onToggle} aria-expanded={open}>
+        <ChevronRight size={16} className="ref-chev" />
+        <span className="ref-ico" aria-hidden>{icon}</span>
+        <span className="ref-title">{title}</span>
+        {summary !== undefined && <span className="ref-sum">{summary}</span>}
+      </button>
+      {open && <div className="ref-body">{children}</div>}
+    </section>
+  );
+}
+
+/** The journey in one line: the deal, then each step the student has items in. */
+function JourneySummary({ r }: { r: Rec }) {
+  const portal = usePortal().data;
+  const spaEt = journeyEt(r);
+  if (!portal || !spaEt) return null;
+  const items = phaseOf(r.entityTypeId) === 'deal' ? r.children.filter((c) => c.entityTypeId === spaEt) : [r, ...r.siblings.filter((x) => x.entityTypeId === spaEt)];
+  const deal = phaseOf(r.entityTypeId) === 'deal' ? r.stageId : r.parent?.stageId;
+  const dealDone = deal && stageInfo(portal, deal).stage?.semantics === 'success';
+  const steps = spaSteps(spaEt).filter((cat) => items.some((x) => x.categoryId === cat))
+    .map((cat) => { const n = items.filter((x) => x.categoryId === cat).length; return `${pipelineShort(portal, spaEt, cat)}${n > 1 ? ` ×${n}` : ''}`; });
+  return <>{[deal ? `${nice(stageInfo(portal, deal).name)}${dealDone ? ' ✓' : ''}` : null, ...steps].filter(Boolean).join(' → ')}</>;
+}
+
+/** Everything that isn't today's work, folded: the journey map, the app's documents and forms, all fields, notes and
+ *  history, the app account. Clicking the student's name opens the fields and scrolls to them. */
+function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode; requirements: ReactNode }) {
+  const { t } = useT();
+  const ft = useFT();
+  const a = useAppT();
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (k: string) => () => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const appOn = !!useAppAccess().data?.configured;
+  const link = useAppLink(r.entityTypeId, r.id, appOn).data;
+  const unread = link?.conversation?.unread || 0;
+  const { tick } = useContext(InfoCtx);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!tick || !box.current) return;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    box.current.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    box.current.focus({ preventScroll: true });
+  }, [tick]);
+  const notes = r.comments.length + r.log.length;
+  const simple = useMode().mode === 'simple';
+  const [shown, setShown] = useState(false);
+  useEffect(() => { if (tick) setShown(true); }, [tick]);
+  if (simple && !shown) {
+    return <button className="link-btn more-link" onClick={() => setShown(true)}><ChevronRight size={15} /> {t.moreAbout}</button>;
+  }
+  return (
+    <section className="refzone">
+      <h4 className="zone-label">{t.refZone}</h4>
+      <RefFold icon={<Route size={16} />} tone="teal" title={t.journeyMap} summary={<JourneySummary r={r} />} open={open.has('map')} onToggle={toggle('map')}>{map}</RefFold>
+      {requirements && <RefFold icon={<ClipboardList size={16} />} tone="amber" title={`${ft.materials}, ${ft.admissions}`} summary={t.fromApp} open={open.has('req')} onToggle={toggle('req')}>{requirements}</RefFold>}
+      <div ref={box} tabIndex={-1} className="ref-details"><Details r={r} tile /></div>
+      <RefFold icon={<NotebookPen size={16} />} tone="violet" title={t.notesHistory} summary={notes ? String(notes) : t.noneYet} open={open.has('notes')} onToggle={toggle('notes')}><Notes r={r} me={me} /></RefFold>
+      {appOn && <RefFold icon={<Smartphone size={16} />} tone="green" title={a.cardTab} open={open.has('app')} onToggle={toggle('app')}
+        summary={unread ? <span className="count count-alert">{a.unreadMsgs(unread)}</span> : link?.student ? a.inApp : a.notInApp}>
+        <AppPanel hideChat et={r.entityTypeId} id={r.id} /></RefFold>}
+      <Dates r={r} />
+    </section>
+  );
+}
+
+/** D2 Mongolia, D2 Korea and D4 student cards: item cards first, everything else folded below (the academy and
+ *  non-student records keep the older card). */
+export function usesItemCards(r: Rec) {
+  const et = journeyEt(r);
+  return !!et && et !== SP.SURGALT;
+}
+
+/** "In the app" / "not in the app" as a small chip in the card's head. */
+function AppChip({ r }: { r: Rec }) {
+  const a = useAppT();
+  const { t } = useT();
+  const on = !!useAppAccess().data?.configured;
+  const link = useAppLink(r.entityTypeId, r.id, on);
+  if (!on || link.isLoading || link.error) return null;
+  return link.data?.student
+    ? <span className="head-chip head-chip-ok" title={a.inApp}><Smartphone size={12} /> {t.appYes}</span>
+    : <span className="head-chip head-chip-warn" title={`${a.notInApp}. ${a.notInAppHint}`}><Smartphone size={12} /> {t.appNo}</span>;
 }
 
 // ---------------- head
@@ -226,24 +334,41 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
   const toast = useToast();
   const portal = usePortal().data;
   const s = stageInfo(portal, r.stageId);
+  const users = useUsers().data;
   const name = r.contact?.name || r.title;
   const copy = (v: string) => { navigator.clipboard?.writeText(v).then(() => toast(`${t.copied}: ${v}`)); };
+  // A confirmed contract means the student is past the deal: its card says "after the contract", like its items
+  const phase = phaseOf(r.entityTypeId) === 'deal' && journeyEt(r) && s.stage?.semantics === 'success' ? 'spa' : phaseOf(r.entityTypeId);
+  const compact = usesItemCards(r);
+  const owner = users?.find((u) => u.id === r.assignedById)?.name;
+  const contactIcons = compact && (r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (
+    <div className="head-contacts">
+      {toggleChat ? <button type="button" className={`icon-btn head-icon head-chat ${chatOpen ? 'on' : ''}`} aria-expanded={chatOpen} onClick={toggleChat} title={chatOpen ? t.closeChat : t.openChat} aria-label={chatOpen ? t.closeChat : t.openChat}><MessageCircle size={18} /></button>
+        : r.chat && <a className="icon-btn head-icon head-chat" href={r.chat.url} target="_blank" rel="noreferrer noopener" title={t.openChatHint} aria-label={t.openChat}><MessageCircle size={18} /></a>}
+      {r.contact?.phones.map((ph) => <button key={ph} type="button" className="icon-btn head-icon" onClick={() => copy(ph)} title={`${ph} · ${t.copy}`} aria-label={`${ph} · ${t.copy}`}><Phone size={17} /></button>)}
+      {r.contact?.emails.map((e) => <button key={e} type="button" className="icon-btn head-icon" onClick={() => copy(e)} title={`${e} · ${t.copy}`} aria-label={`${e} · ${t.copy}`}><Mail size={17} /></button>)}
+    </div>
+  ) : null;
   return (
-    <header className="record-head">
+    <header className={`record-head ${compact ? 'record-head-compact' : ''}`}>
       <Avatar name={name} size={variant === 'page' ? 52 : 44} />
       <div className="record-title">
+        {compact && <h1>{chatOpen ? name : <button className="record-name" onClick={onName} title={t.goToInfo}>{name}</button>}</h1>}
         <div className="eyebrow eyebrow-row">
-          {phaseOf(r.entityTypeId) && <PhaseTag phase={phaseOf(r.entityTypeId)!} />}
-          <span>{s.pipeline && nice(s.pipeline.name).startsWith(nice(r.typeTitle)) ? nice(s.pipeline.name) : `${nice(r.typeTitle)} · ${s.pipeline ? nice(s.pipeline.name) : ''}`}</span>
+          {phase && <PhaseTag phase={phase} />}
+          {compact ? <span>{nice(r.typeTitle) === 'Deals' && s.pipeline ? nice(s.pipeline.name) : nice(r.typeTitle)}</span>
+            : <span>{s.pipeline && nice(s.pipeline.name).startsWith(nice(r.typeTitle)) ? nice(s.pipeline.name) : `${nice(r.typeTitle)} · ${s.pipeline ? nice(s.pipeline.name) : ''}`}</span>}
+          {compact && owner && <span className="head-owner">· {owner}</span>}
+          {compact && <AppChip r={r} />}
         </div>
-        <h1>{chatOpen ? name : <button className="record-name" onClick={onName} title={t.goToInfo}>{name}</button>}</h1>
+        {!compact && <h1>{chatOpen ? name : <button className="record-name" onClick={onName} title={t.goToInfo}>{name}</button>}</h1>}
         <div className="record-badges">
           {!journeyEt(r) && <StageBadge info={s} showStep />}
           {r.isTest && <Badge tone="violet"><FlaskConical size={12} /> {t.testRecord}</Badge>}
           {showsKrCard(r) && <UnpaidTag dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} stageId={r.entityTypeId === 2 ? r.stageId : r.parent?.stageId} />}
           {!r.canEdit && <Badge><Lock size={12} /> {t.readOnlyTag}</Badge>}
         </div>
-        {(r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (
+        {!compact && (r.contact?.phones.length || r.contact?.emails.length || r.chat || toggleChat) ? (
           <div className="contact-actions">
             {toggleChat ? <button type="button" className="contact-pill contact-chat" aria-expanded={chatOpen} onClick={toggleChat}>
               <MessageCircle size={14} /> {chatOpen ? t.closeChat : t.openChat}
@@ -263,6 +388,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
           </div>
         ) : null}
       </div>
+      {contactIcons}
       <div className="record-head-actions">
         {r.syncedAt && me.actual.appRole !== 'viewer' && <SyncButton r={r} />}
         {r.bitrixId !== null && <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.bitrixId ?? r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>}
@@ -328,15 +454,19 @@ function StageTrack({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   );
 }
 
+/** "Waiting on others" only for people who don't do that step themselves (the accountant, the translator, managers). */
+function useWaiting() {
+  const me = useMe().data;
+  const mine = me?.persona.teams.some((id) => { const w = teamById(id)?.workspace; return w === 'payments' || w === 'documents'; });
+  return (r: Rec) => (!mine && me?.persona.role === 'staff' ? waitingOn(r) : null);
+}
+
 // ---------------- next step
-function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
+function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boolean }) {
   const { t } = useT();
   const ux = useUX();
   const simple = useMode().mode === 'simple';
-  const me = useMe().data;
-  // "Waiting on others" only for people who don't do that step themselves (the accountant, the translator, managers)
-  const mine = me?.persona.teams.some((id) => { const w = teamById(id)?.workspace; return w === 'payments' || w === 'documents'; });
-  const waiting = !mine && me?.persona.role === 'staff' ? waitingOn(r) : null;
+  const waiting = useWaiting()(r);
   const portal = usePortal().data;
   const toast = useToast();
   const refresh = useRefresh(r);
@@ -347,12 +477,15 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   const [target, setTarget] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [showFilled, setShowFilled] = useState(false);
+  const [step, setStep] = useState(0);
+  const task = useTask();
+  const question = useQuestion();
   const typeOf = (code: string) => fieldDef(portal, r.entityTypeId, code)?.type;
   const valueOf = (code: string) => (code in draft ? draft[code] : r.values[code]);
   const req = next ? r.required[next.id] || [] : [];
   // Intake year and season are filled in with the season everyone is applying for, unless someone changes them
   const suggestions = useSuggestions(Object.fromEntries(req.filter((c) => isEmpty(r.values[c], typeOf(c))).map((c) => [c, fieldDef(portal, r.entityTypeId, c)])));
-  useEffect(() => { setDraft({}); setTarget(null); }, [r.stageId, r.id]);
+  useEffect(() => { setDraft({}); setTarget(null); setStep(0); }, [r.stageId, r.id]);
   useEffect(() => { if (Object.keys(suggestions).length) setDraft((d) => ({ ...suggestions, ...d })); }, [JSON.stringify(suggestions)]); // eslint-disable-line react-hooks/exhaustive-deps
   const missingNow = req.filter((c) => isEmpty(r.values[c], typeOf(c)));
   const filledNow = req.filter((c) => !isEmpty(r.values[c], typeOf(c)));
@@ -392,6 +525,50 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
   // The fee or the documents are another team's turn: say so plainly instead of offering a move
   const waitingCallout = waiting ? <Callout tone="neutral" icon={<Clock size={18} />}>{waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</Callout> : null;
   if (waiting && simple) return waitingCallout;
+  if (guided) {
+    // One question at a time, like a paper form: choices go on by themselves, typed answers with "Next"
+    const questions = next ? [...missingNow.filter(canFill), ...autoNeeds.map((n) => n.code)] : [];
+    const qi = Math.min(step, questions.length);
+    const code = questions[qi];
+    const def = code ? fieldDef(portal, r.entityTypeId, code) : undefined;
+    const picks = def?.type === 'boolean' || def?.type === 'enumeration';
+    const answered = !!code && !isEmpty(valueOf(code), def?.type);
+    const onlyRobot = req.length === 0 && autoNeeds.length > 0;
+    if (waiting) return <div className="guided"><p className="guided-wait"><Clock size={18} /> {waiting === 'fee' ? ux.waitFeeCard : ux.waitDocsCard}</p></div>;
+    if (!next) return <div className="guided"><p className="guided-wait">{t.lastStage}</p></div>;
+    return (
+      <section className="guided">
+        <h2 className="guided-task">{task(next.id) || nice(next.name)}</h2>
+        {code && def ? (
+          <div className="guided-q" key={code}>
+            {questions.length > 1 && <div className="guided-count">{t.questionOf(qi + 1, questions.length)}</div>}
+            <label className="guided-label" htmlFor={`gq-${code}`} title={nice(def.label)}>{question(r.entityTypeId, code, def.label)}</label>
+            <div className="guided-input">
+              {canFill(code) ? <FieldInput at={fieldAt(r, code)} id={`gq-${code}`} def={def} value={valueOf(code)} autoFocus
+                onChange={(v) => { setDraft({ ...draft, [code]: v }); if (picks && !isEmpty(v, def.type)) setStep(qi + 1); }} />
+                : <span className="muted">{t.fillInBitrix}</span>}
+            </div>
+            <div className="guided-nav">
+              {qi > 0 && <button className="link-btn" onClick={() => setStep(qi - 1)}><ChevronLeft size={15} /> {t.back}</button>}
+              {!picks && <button className="btn btn-primary btn-lg" disabled={!answered} onClick={() => setStep(qi + 1)}>{t.nextQ} <ArrowRight size={16} /></button>}
+            </div>
+          </div>
+        ) : (
+          <div className="guided-q">
+            {questions.length > 0 && <p className="guided-done"><CircleCheck size={18} /> {t.allAnswered}</p>}
+            <div className="guided-nav">
+              {qi > 0 && <button className="link-btn" onClick={() => setStep(qi - 1)}><ChevronLeft size={15} /> {t.back}</button>}
+              {onlyRobot
+                ? <button className="btn btn-primary btn-lg nextstep-cta" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly} <Check size={16} /></button>
+                : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
+            </div>
+          </div>
+        )}
+        {target && <MoveConfirm r={r} stageId={target} draft={draft} setDraft={setDraft} busy={move.isPending}
+          onCancel={() => setTarget(null)} onConfirm={(fields) => move.mutate({ stageId: target, fields })} fillTest={r.isTest ? fillTest : undefined} />}
+      </section>
+    );
+  }
   const process = pipe.stages.filter((s) => s.semantics === 'process' && s.id !== r.stageId && !skips.stages.has(s.id));
   const failures = pipe.stages.filter((s) => s.semantics !== 'process' && s.id !== r.stageId);
 
@@ -400,11 +577,12 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
       {waitingCallout}
       <header className="nextstep-head">
         <div>
-          <div className="eyebrow eyebrow-brand">{t.nextStep}</div>
-          {next ? <h2 className="nextstep-target"><ArrowRight size={18} /> {nice(next.name)}</h2> : <h2>{t.lastStage}</h2>}
+          <div className="eyebrow eyebrow-brand">{t.doNowEyebrow}</div>
+          {next ? <h2 className="nextstep-target">{task(next.id) || <><ArrowRight size={18} /> {nice(next.name)}</>}</h2> : <h2>{t.lastStage}</h2>}
+          {next && task(next.id) && <div className="nextstep-to muted small"><ArrowRight size={13} /> {nice(next.name)}</div>}
         </div>
         <Popover open={menu} setOpen={setMenu} align="right" width={300}
-          trigger={<button className="btn btn-ghost btn-sm" onClick={() => setMenu(!menu)}>{t.otherStage} <ChevronDown size={14} /></button>}>
+          trigger={<button className="link-btn nextstep-other" onClick={() => setMenu(!menu)}>{t.otherStage} <ChevronDown size={14} /></button>}>
           <div className="menu">
             <div className="menu-label">{t.moveStages}</div>
             {process.map((s) => <button key={s.id} className="menu-item" onClick={() => { setMenu(false); setTarget(s.id); }}><span className="stage-dot" style={{ background: s.color || undefined }} />{nice(s.name)}</button>)}
@@ -416,20 +594,14 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
 
       {next && (
         <>
-          {req.length === 0 ? <p className="nextstep-text">{t.noRequired}</p> : (
-            <div className="nextstep-progress">
-              <Progress value={req.length - stillMissing.length} total={req.length} tone={stillMissing.length ? 'brand' : 'success'} />
-              <span>{t.filledOf(req.length - stillMissing.length, req.length)}</span>
-            </div>
-          )}
           {missingNow.length > 0 && (
             <div className="req-list">
-              {missingNow.map((code) => {
+              {missingNow.map((code, i) => {
                 const def = fieldDef(portal, r.entityTypeId, code);
                 const ok = !isEmpty(valueOf(code), def?.type);
                 return (
                   <label key={code} className={`req-row ${ok ? 'req-ok' : ''}`}>
-                    <span className="req-icon">{ok ? <Check size={14} /> : <CircleDashed size={14} />}</span>
+                    <span className="req-icon req-num">{ok ? <Check size={14} /> : i + 1}</span>
                     <span className="req-label"><FieldLabel et={r.entityTypeId} code={code} label={def?.label} />{code in suggestions && draft[code] === suggestions[code] && <span className="suggest-tag">{t.suggested}</span>}</span>
                     <span className="req-input">
                       {def && canFill(code) ? <FieldInput at={fieldAt(r, code)} id={`ns-${code}`} def={def} value={valueOf(code)} onChange={(v) => setDraft({ ...draft, [code]: v })} />
@@ -477,13 +649,13 @@ function NextStep({ r, pipe }: { r: Rec; pipe?: Pipeline }) {
             </dl>
           )}
           <div className="nextstep-actions">
-            <button className="btn btn-primary btn-lg" disabled={move.isPending || stillMissing.length > 0} onClick={() => setTarget(next.id)}
+            <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0} onClick={() => setTarget(next.id)}
               title={stillMissing.length ? t.fillBeforeMove(stillMissing.length) : undefined}>
               {Object.keys(draft).length ? t.saveAndMove : t.moveTo(nice(next.name))} <ArrowRight size={16} />
             </button>
             {Object.keys(draft).length > 0 && <button className="btn" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly}</button>}
             {r.isTest && <button className="btn btn-ghost" onClick={() => fillTest(next.id)}><FlaskConical size={15} /> {t.fillTest}</button>}
-            {stillMissing.length > 0 && <span className="muted small">{t.fillBeforeMove(stillMissing.length)}</span>}
+            {stillMissing.length > 0 && <span className="muted small nextstep-left">{t.leftToFill(stillMissing.length)}</span>}
           </div>
         </>
       )}
@@ -576,7 +748,7 @@ export function Tabs({ r, me }: { r: Rec; me: Me }) {
 
 const FragmentKV = ({ label, children }: { label: ReactNode; children: ReactNode }) => <><dt>{label}</dt><dd>{children}</dd></>;
 
-function Details({ r }: { r: Rec }) {
+function Details({ r, tile }: { r: Rec; tile?: boolean }) {
   const { t, lang } = useT();
   const portal = usePortal().data;
   const [showEmpty, setShowEmpty] = useState(false);
@@ -630,8 +802,8 @@ function Details({ r }: { r: Rec }) {
     return { sections: (layout.slots.size ? 1 : 0) + layout.topics.length + layout.checklists.length, filled: all.filter((c) => !isEmpty(r.values[c], typeOf(c))).length, total: all.length };
   }, [layout, r]); // eslint-disable-line react-hooks/exhaustive-deps
   const fold = (
-    <button className={`info-fold ${open ? 'info-fold-open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-      {open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+    <button className={`info-fold ${open ? 'info-fold-open' : ''} ${tile ? 'ref-fold-head info-fold-ref' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
+      {tile ? <><ChevronRight size={16} className="ref-chev" /><span className="ref-ico ref-ico-blue" aria-hidden><Info size={16} /></span></> : open ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
       <span className="info-fold-text"><b>{t.allInfo}</b><small>{t.infoSummary(sum.sections, sum.filled, sum.total)}</small></span>
       <span className="info-fold-cta">{open ? t.foldInfo : t.unfoldInfo}</span>
     </button>
@@ -833,10 +1005,9 @@ const closedHere = (r: Rec, portal?: Portal) => portal ? stageInfo(portal, r.sta
  * each with its stage bar and next step right here, so one card follows the student through the whole journey.
  * Several open items (one per school) are all listed, each under its school's name.
  */
-function NowAt({ r }: { r: Rec }) {
+function NowAt({ r, part }: { r: Rec; part: 'stack' | 'note' }) {
   const { t } = useT();
   const portal = usePortal().data;
-  const open = useOpenRecord();
   const qc = useQueryClient();
   const spaEt = journeyEt(r)!;
   const order = spaSteps(spaEt);
@@ -855,6 +1026,7 @@ function NowAt({ r }: { r: Rec }) {
     return () => clearInterval(timer);
   }, [active.length, fresh, gateEmpty, qc, r.entityTypeId, r.id]);
   const s = stageInfo(portal, r.stageId);
+  if (part === 'stack') return pool.length ? <SchoolStack items={pool} /> : null;
   if (!active.length) {
     const any = pool.length > 0;
     return (
@@ -867,8 +1039,111 @@ function NowAt({ r }: { r: Rec }) {
   return (
     <section className="nowat">
       <Callout tone="success" title={`${nice(s.name)} → ${t.nowAt(steps)}`}>{t.nowAtHint}</Callout>
-      {active.map((x) => <NowItem key={x.id} et={x.entityTypeId} id={x.id} onOpen={() => open(x)} />)}
     </section>
+  );
+}
+
+type StackItem = { entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; canRead: boolean };
+
+/** An SPA item's card stacks the student's other items in the same smart process (one per university): none when
+ *  it has no others, so a student with one school keeps the plain card. */
+function stackOf(r: Rec): StackItem[] {
+  if (phaseOf(r.entityTypeId) !== 'spa') return [];
+  const others = r.siblings.filter((x) => x.entityTypeId === r.entityTypeId);
+  return [{ entityTypeId: r.entityTypeId, id: r.id, title: r.title, stageId: r.stageId, categoryId: r.categoryId, canRead: true }, ...others];
+}
+
+/**
+ * Every university the student applies to, on one card, stacked. Folded, a row is only the school and where it is;
+ * one row is open at a time with its stage bar and next step, so the consultant has one thing to do in front of them.
+ * The record that was opened (or else the first open application) starts open. Finished and stopped ones sit in a
+ * fold at the bottom.
+ */
+function SchoolStack({ self, items }: { self?: Rec; items: StackItem[] }) {
+  const { t } = useT();
+  const portal = usePortal().data;
+  const go = useOpenRecord();
+  const order = spaSteps(items[0]?.entityTypeId ?? 0);
+  const live = (x: StackItem) => stageInfo(portal, x.stageId).stage?.semantics === 'process';
+  const rank = (x: StackItem) => { const i = order.indexOf(x.categoryId); return i < 0 ? 99 : i; };
+  const active = items.filter(live).sort((a, b) => (rank(a) - rank(b)) || a.id - b.id);
+  const ended = items.filter((x) => !live(x));
+  const first = active.find((x) => x.id === self?.id) || active.find((x) => x.canRead);
+  const [unfolded, setUnfolded] = useState<number | null>(first?.id ?? null);
+  const [showEnded, setShowEnded] = useState(!active.length);
+  const manySteps = new Set(items.map((x) => x.categoryId)).size > 1;
+  const row = (x: StackItem) => {
+    const props = { item: x, open: unfolded === x.id, manySteps, isSelf: x.id === self?.id,
+      onToggle: () => setUnfolded(unfolded === x.id ? null : x.id), onOpen: () => go(x) };
+    return x.id === self?.id ? <StackRow key={x.id} {...props} rec={self} />
+      : x.canRead ? <StackRowLoader key={x.id} {...props} /> : <StackRow key={x.id} {...props} />;
+  };
+  return (
+    <section className="unistack" aria-label={t.uniStack(active.length)}>
+      <div className="unistack-head">
+        <School size={16} />
+        <h3>{t.uniStack(active.length)}</h3>
+        {active.length > 1 && <span className="muted small">{t.uniStackHint}</span>}
+      </div>
+      {active.map(row)}
+      {ended.length > 0 && (
+        <button className="btn btn-ghost btn-sm unistack-ended" onClick={() => setShowEnded(!showEnded)} aria-expanded={showEnded}>
+          {showEnded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}{t.uniStackEnded(ended.length)}
+        </button>
+      )}
+      {showEnded && ended.map(row)}
+    </section>
+  );
+}
+
+type StackRowProps = { item: StackItem; open: boolean; manySteps: boolean; isSelf: boolean; onToggle: () => void; onOpen: () => void };
+
+function StackRowLoader(props: StackRowProps) {
+  const q = useRecord(props.item.entityTypeId, props.item.id);
+  return <StackRow {...props} rec={q.data} loading={q.isLoading} />;
+}
+
+/** One application in the stack: folded = school, step and stage; open = its stage bar and next step. */
+function StackRow({ item, rec, loading, open, manySteps, isSelf, onToggle, onOpen }: StackRowProps & { rec?: Rec; loading?: boolean }) {
+  const { t } = useT();
+  const simple = useMode().mode === 'simple';
+  const portal = usePortal().data;
+  const pipe = portal && rec ? pipelineOf(portal, rec.entityTypeId, rec.categoryId) : undefined;
+  const named = !!rec && (ITEM_SCHOOL_FIELDS[rec.entityTypeId] || []).some((c) => !isEmpty(rec.values[c], fieldDef(portal, rec.entityTypeId, c)?.type));
+  const info = stageInfo(portal, rec?.stageId || item.stageId);
+  const live = info.stage?.semantics === 'process';
+  const d = rec && live ? daysSince(rec.movedTime) : null;
+  const canOpen = !!rec;
+  // Whose move it is: the consultant's, someone else's (the school, the accountant), or it has sat too long
+  const waitFor = useWaiting();
+  const waits = !!rec && live && (isWaitStage(info.stage?.name || '') || !!waitFor(rec));
+  const late = d !== null && d >= 7;
+  const mood = !live ? (info.stage?.semantics === 'success' ? 'done' : 'failed') : late ? 'late' : waits ? 'wait' : rec?.canEdit ? 'turn' : 'wait';
+  const steps = pipe ? pipe.stages.filter((x) => x.semantics === 'process') : [];
+  const at = steps.findIndex((x) => x.id === info.stage?.id);
+  return (
+    <div className={`unistack-item unistack-${mood}${open && canOpen ? ' unistack-open' : ''}${isSelf ? ' unistack-self' : ''}`}>
+      <button className="unistack-row" onClick={onToggle} disabled={!canOpen} aria-expanded={canOpen ? open : undefined}>
+        {canOpen ? <ChevronRight size={16} className="unistack-chev" /> : item.canRead ? <CircleDashed size={16} /> : <Lock size={16} />}
+        <span className="unistack-name">
+          <span className="unistack-school">{named ? <SchoolName it={rec!} /> : rec?.title || (loading ? '…' : item.title)}</span>
+          {!simple && <span className="muted small">{[manySteps && pipelineShort(portal, item.entityTypeId, item.categoryId), at >= 0 && t.stepXofY(at + 1, steps.length), isSelf && t.thisRecord].filter(Boolean).join(' · ')}</span>}
+          {simple && manySteps && <span className="muted small">{pipelineShort(portal, item.entityTypeId, item.categoryId)}</span>}
+        </span>
+        {simple ? (live && rec && <span className={`unistack-dot dot-${mood}`} title={mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>)
+          : <>{at >= 0 && <span className="unistack-mini" aria-hidden><i style={{ width: `${Math.round(((at + 1) / steps.length) * 100)}%` }} /></span>}
+        <StageBadge info={info} />
+        {live && rec && <span className={`unistack-tag tag-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>}
+        {d !== null && <span className={`small unistack-days ${late ? 'text-warning' : 'muted'}`}>{t.daysShort(d)}</span>}</>}
+      </button>
+      {open && rec && (
+        <div className="unistack-body">
+          {!simple && <StageTrack r={rec} pipe={pipe} />}
+          {rec.canEdit ? <NextStep r={rec} pipe={pipe} guided={simple} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
+          {!isSelf && !simple && <div><button className="btn btn-sm btn-ghost" onClick={onOpen}><ExternalLink size={14} />{t.openFull}</button></div>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -887,32 +1162,6 @@ function SchoolName({ it }: { it: Rec }) {
   const typed = otherNameFor(code) && it.values[otherNameFor(code)!];
   if (typeof typed === 'string' && typed.trim()) return <>{typed.trim()}</>;
   return <FieldValue def={fieldDef(portal, it.entityTypeId, code)} value={it.values[code]} />;
-}
-
-/** One open SPA item inside its student's card: its school as the title, its stage bar and next step, and a way to
- *  its own card with every field. */
-function NowItem({ et, id, onOpen }: { et: number; id: number; onOpen: () => void }) {
-  const { t } = useT();
-  const portal = usePortal().data;
-  const q = useRecord(et, id);
-  if (q.isLoading) return <Skeleton lines={2} height={48} />;
-  if (q.error || !q.data) return <button className="btn" onClick={onOpen}>{t.open}</button>;
-  const it = q.data;
-  const pipe = portal ? pipelineOf(portal, it.entityTypeId, it.categoryId) : undefined;
-  const school = (ITEM_SCHOOL_FIELDS[et] || []).some((c) => !isEmpty(it.values[c], fieldDef(portal, et, c)?.type));
-  return (
-    <div className="nowat-item">
-      <div className="nowat-item-head">
-        <div className="nowat-item-title">
-          <h3>{school ? <SchoolName it={it} /> : it.title}</h3>
-          <span className="muted small">{pipelineShort(portal, it.entityTypeId, it.categoryId)}</span>
-        </div>
-        <button className="btn btn-sm" onClick={onOpen}>{t.openFull}</button>
-      </div>
-      <StageTrack r={it} pipe={pipe} />
-      {it.canEdit ? <NextStep r={it} pipe={pipe} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
-    </div>
-  );
 }
 
 function JourneyStrip({ r }: { r: Rec }) {
@@ -1255,6 +1504,12 @@ function Notes({ r, me }: { r: Rec; me: Me }) {
 }
 
 // ---------------- side facts and linked records
+/** Created and updated, as one quiet line at the end of the reference zone (the owner is in the card's head). */
+function Dates({ r }: { r: Rec }) {
+  const { t, lang } = useT();
+  return <p className="ref-dates muted small">{t.created} {shortDate(r.createdTime, lang)} · {t.updated} {shortDate(r.updatedTime, lang)}</p>;
+}
+
 function Facts({ r }: { r: Rec }) {
   const { t, lang } = useT();
   const users = useUsers().data;

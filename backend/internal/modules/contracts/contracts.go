@@ -109,6 +109,12 @@ type student struct {
 	demoStep  *int
 }
 
+// demoDraft: a seed-demo account at step 5 signs the app's own draft: without a deal, or on a course, whose deals
+// have no contract stage.
+func (s student) demoDraft() bool {
+	return s.demoStep != nil && *s.demoStep >= 5 && (s.dealID == nil || s.party.Group == "academy")
+}
+
 func (m *Module) student(ctx context.Context, id string) (student, error) {
 	s := student{id: id}
 	var group *string
@@ -198,7 +204,7 @@ func (m *Module) resolveScope(ctx context.Context, s student, explicitClassID, r
 	}
 	if s.party.Group == "academy" {
 		if m.training == nil {
-			if s.dealID == nil && s.demoStep != nil && *s.demoStep >= 5 {
+			if s.demoDraft() {
 				return nil, false, true, nil
 			}
 			return nil, true, false, nil
@@ -207,7 +213,7 @@ func (m *Module) resolveScope(ctx context.Context, s student, explicitClassID, r
 		if err != nil {
 			return nil, true, false, err
 		}
-		if cid == nil && s.dealID == nil && s.demoStep != nil && *s.demoStep >= 5 {
+		if cid == nil && s.demoDraft() {
 			return nil, false, true, nil
 		}
 		return cid, true, cid != nil, nil
@@ -242,7 +248,7 @@ func (m *Module) offer(ctx context.Context, s student, classID *string, isTraini
 	if !m.d.Bitrix.Configured() {
 		return draft()
 	}
-	if s.dealID == nil && s.demoStep != nil && *s.demoStep >= 5 {
+	if s.demoDraft() {
 		return draft()
 	}
 	if s.dealID == nil || s.contactID == nil {

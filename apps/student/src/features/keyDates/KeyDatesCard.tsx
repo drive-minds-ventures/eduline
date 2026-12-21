@@ -38,10 +38,10 @@ export function KeyDatesCard({ user }: { user: User }) {
       {data.dates.slice(0, SHOWN).map((d) => {
         const urgent = d.days < 0 || (d.deadline && d.days <= 1);
         return (
-          <View key={`${d.label}${d.date}`} style={{ flexDirection: 'row', gap: 12, paddingVertical: 8 }}>
+          <View key={`${d.label}${d.date}${d.school}`} style={{ flexDirection: 'row', gap: 12, paddingVertical: 8 }}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="body">{d.label}</Text>
-              <Text variant="caption" color="textMuted">{when(d)}</Text>
+              <Text variant="caption" color="textMuted">{d.school ? `${d.school} · ` : ''}{when(d)}</Text>
             </View>
             <Text variant="caption" color={urgent ? 'danger' : 'textMuted'}>{soon(d)}</Text>
           </View>

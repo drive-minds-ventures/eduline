@@ -32,7 +32,7 @@ Preconditions:
 - `test.university-mn.3@example.com` has no school choices (`GET /v1/school-choices`). If it has some, reset with `PUT /v1/school-choices '{"choices":[]}'`.
 - A small PDF: `printf '%%PDF-1.4\n' > /tmp/passport.pdf`.
 
-- **API list.** `$V api GET /v1/documents --as test.university-mn.3@example.com --save box-before` → `linked:false`, `outstanding:5`. Groups `app` (`app:passport`, `app:diploma`, `app:topik`) and `app-sponsor` (`app:bank`, `app:sponsorWork`). Every line has `files:[]`.
+- **API list.** `$V api GET /v1/documents --as test.university-mn.3@example.com --save box-before` → `linked:true`, `outstanding:5`. Groups `app` (`app:passport`, `app:diploma`, `app:topik`) and `app-sponsor` (`app:bank`, `app:sponsorWork`). Every line has `files:[]`.
 - **Screen list.** Sign in as that account (see [Student sign-in](./sign-in.md)). On home, click `Бичиг баримт, 5 дутуу`. `/documents` shows `5-аас 0 нь илгээгдсэн`, both groups, and every line `Дутуу` with `Оруулах`. Save `document-box-before.jpg`.
 - **Upload.** `$V upload app:passport /tmp/passport.pdf --as test.university-mn.3@example.com --save box-upload` → start 200, PUT 200, complete `{"id":…,"status":"uploaded"}`, then the line has one file and `outstanding:4`.
 - **Screen after.** Reload `/documents`. It shows `5-аас 1 нь илгээгдсэн`, and under `Гадаад паспорт`: `Шалгаж байна`, `passport.pdf · 1KB` and `+ Өөр файл нэмэх`. Save `document-box-after.jpg`.

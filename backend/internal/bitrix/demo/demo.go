@@ -846,6 +846,7 @@ func (p *Portal) robots(et int, it record) {
 	if st := jsStr(it["stageId"]); et == 2 && (st == "C3:WON" || st == "C5:WON" || st == "C7:WON") {
 		p.wonRobots(it)
 	}
+	p.nextPipeline(et, it)
 	if et != 2 || toInt(it["categoryId"]) != 9 {
 		return
 	}
@@ -896,6 +897,41 @@ func (p *Portal) robots(et int, it record) {
 	}
 }
 
+// copyTo: the "Copy SPA" robots (375, 485, 533, 515, 385, 437): an item that reaches the stage is copied, fields and
+// all, into the smart process's next pipeline.
+var copyTo = map[string]string{
+	"DT1042_19:SUCCESS": "DT1042_21:NEW", "DT1042_21:SUCCESS": "DT1042_41:PREPARATION", "DT1042_41:CLIENT": "DT1042_47:NEW",
+	"DT1042_41:SUCCESS": "DT1042_43:NEW", "DT1046_25:SUCCESS": "DT1046_31:NEW", "DT1050_27:SUCCESS": "DT1050_35:NEW",
+}
+
+// moveTo: the "Move SPA" robots of Сургалт (303, 321, 565, 567, 569): a passed level's item goes to the next level.
+var moveTo = map[string]string{
+	"DT1038_15:SUCCESS": "DT1038_29:NEW", "DT1038_29:SUCCESS": "DT1038_49:NEW", "DT1038_49:SUCCESS": "DT1038_51:NEW",
+	"DT1038_51:SUCCESS": "DT1038_53:NEW", "DT1038_53:SUCCESS": "DT1038_55:NEW",
+}
+
+func (p *Portal) nextPipeline(et int, it record) {
+	stage := jsStr(it["stageId"])
+	to, isCopy := copyTo[stage]
+	if !isCopy {
+		if to = moveTo[stage]; to == "" {
+			return
+		}
+	}
+	var cat int
+	if _, err := fmt.Sscanf(to, "DT%d_%d:", &et, &cat); err != nil {
+		return
+	}
+	if isCopy {
+		f := maps.Clone(it)
+		for _, k := range []string{"id", "createdTime", "updatedTime"} {
+			delete(f, k)
+		}
+		it = p.add(et, f)
+	}
+	it["categoryId"], it["stageId"], it["movedTime"] = cat, to, p.nowISO()
+}
+
 // wonRobots: the other teams' "contract confirmed" robots (fake.ts wonRobots), so a deal confirmed in the demo goes
 // on into its smart process as it does on the portal: D2 Mongolia one 1046 school item per chosen slot, D4 one 1042
 // school item, Сургалт one 1038 item in the class of the student's level.
@@ -936,7 +972,13 @@ func (p *Portal) wonRobots(it record) {
 			return
 		}
 		cat := l[0].(int)
-		mk(1038, cat, fmt.Sprintf("DT1038_%d:%s", cat, l[1]), fmt.Sprintf("%d-Р ТҮВШИН", map[int]int{15: 1, 29: 2, 49: 3, 51: 4, 53: 5}[cat]), nil)
+		// Robot 255 takes the class start from "Хичээл эхлэх өдөр" up to 4A, from "Хичээл эхлэх хугацаа" after it.
+		start := "UF_CRM_1791265298"
+		if l[1] == "CLIENT" && cat == 51 || cat == 53 {
+			start = "UF_CRM_1783302755"
+		}
+		mk(1038, cat, fmt.Sprintf("DT1038_%d:%s", cat, l[1]), fmt.Sprintf("%d-Р ТҮВШИН", map[int]int{15: 1, 29: 2, 49: 3, 51: 4, 53: 5}[cat]),
+			map[string]any{"UF_CRM_7_1788609383": it[start]})
 		it["UF_CRM_AUTO_WON_RAN"] = it["stageId"]
 	}
 }

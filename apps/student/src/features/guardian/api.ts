@@ -6,6 +6,7 @@ import type {
   TrainingMe,
 } from '@eduline/api';
 
+import type { Applications } from '@/features/applications/applications';
 import { mapGuardianErrorCode, validateInviteCode } from '@/features/training/logic';
 import { ApiError, api } from '@/lib/api';
 import { useGet } from '@/lib/useGet';
@@ -22,6 +23,13 @@ export const relationLabel: Record<GuardianChild['relation'], string> = {
 /** A linked child's Korean language training overview (GET /v1/guardian/children/{id}/training, read-only). */
 export function useChildTraining(studentId: string | null) {
   return useGet<TrainingMe>(studentId ? `/v1/guardian/children/${encodeURIComponent(studentId)}/training` : null);
+}
+
+/** A linked child's school applications after the contract, as the child sees them (read-only). */
+export function useChildApplications(child: GuardianChild) {
+  const path = `/v1/guardian/children/${encodeURIComponent(child.studentId)}/applications`;
+  const { data, reload } = useGet<Applications>(child.group === 'academy' ? null : path);
+  return { tracks: data?.tracks ?? [], reload };
 }
 
 /** The signed-in student's invited and active guardians (GET /v1/me/guardians). */

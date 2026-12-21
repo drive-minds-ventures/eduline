@@ -57,6 +57,7 @@ export function ChildGlance({
   training,
   loading,
   step,
+  steps = 5,
   stepName,
   onPress,
 }: {
@@ -64,6 +65,8 @@ export function ChildGlance({
   training: TrainingMe | null;
   loading: boolean;
   step?: number;
+  /** How many steps there are; 5 until the contract. */
+  steps?: number;
   stepName?: string;
   onPress: () => void;
 }) {
@@ -78,10 +81,10 @@ export function ChildGlance({
     ? [
         { label: 'Дараагийн хичээл', value: next ? whenShort(next.startsAt) : '—', flex: 1.7 },
         { label: 'Ирц', value: rate === null ? '—' : `${rate}%`, color: rate === null ? undefined : rateColor(rate) },
-        { label: 'Алхам', value: step ? `${step}/5` : '—' },
+        { label: 'Алхам', value: step ? `${step}/${steps}` : '—' },
       ]
     : [
-        { label: 'Алхам', value: step ? `${step}/5` : '—' },
+        { label: 'Алхам', value: step ? `${step}/${steps}` : '—' },
         { label: 'Одоогийн шат', value: stepName ?? '—', flex: 2 },
       ];
 
