@@ -108,7 +108,7 @@ services:
     tmpfs:
       - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
     cpus: 1.0
-    mem_limit: 512m
+    mem_limit: 1g
     logging: *logging
     depends_on:
       backend:
