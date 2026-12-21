@@ -247,7 +247,7 @@ nightly comparison found wrong. That last number should be close to 0 when the w
 
 ## Running it locally
 
-Everything in Docker: `docker compose up --build` from the repo root (see README, "Run with Docker"). One side only: `docker compose up --build student` or `... backend`. Tests: `docker compose -f compose.test.yaml run --rm backend-test`.
+Everything in Docker: `docker compose up --build` from the repo root (see README, "Run with Docker"). One side only: `docker compose up --build student` or `... backend`. Tests: `docker compose -f compose.yaml -p eduline-test --profile test run --rm backend-test`.
 
 API on the host (faster Go edit loop):
 

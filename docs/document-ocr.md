@@ -79,10 +79,9 @@ GOMEMLIMIT=96MiB is a soft Go heap/runtime target. Native decoders,
 Tesseract and temporary files consume additional memory. Check large
 scans under load before deploying with these limits.
 Allow time for worker shutdown. An interrupted scan may be retried.
-Both Compose stacks inherit the worker from `compose.ocr.yaml` and set
-CPU and memory limits directly on their `ocr` service. Keep the existing
-COMPOSE_FILE list. The worker waits
-for the backend health check at startup and runs independently afterwards.
+`compose.yaml` and `compose.prod.yaml` each define the full `ocr` service.
+Keep the existing `COMPOSE_FILE` list. The worker waits for the backend
+health check at startup and runs independently afterwards.
 It has a read-only root filesystem, a 64 MiB temporary filesystem, a one-CPU
 quota and a 512 MiB container memory limit. Verify these limits with real
 uploads before rollout. A backend-only deploy does not rebuild the worker.

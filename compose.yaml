@@ -97,15 +97,25 @@ services:
       start_period: 5s
 
   ocr:
-    extends:
-      file: compose.ocr.yaml
-      service: ocr
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: ocr
+    restart: unless-stopped
+    cgroup: private
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # HEIC conversion needs private, disposable scratch space.
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
     cpus: 1.0
     mem_limit: 512m
     depends_on:
       backend:
         condition: service_healthy
     environment:
+      METRICS_ADDR: ":9091"
       DATABASE_URL: postgres://eduline:eduline@db:5432/eduline?sslmode=disable
       S3_ENDPOINT: s3:9000
       S3_REGION: us-east-1
@@ -147,6 +157,42 @@ services:
       retries: 20
       start_period: 10s
 
+  # Disposable test database and runner. Start with make test-docker in backend/.
+  test-db:
+    profiles: [test]
+    image: postgres:17
+    environment:
+      POSTGRES_DB: eduline_test
+      POSTGRES_USER: eduline_test
+      POSTGRES_PASSWORD: test-only-password
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eduline_test -d eduline_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  backend-test:
+    profiles: [test]
+    image: golang:1.27-alpine
+    working_dir: /src
+    volumes:
+      - ./backend:/src
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+    environment:
+      CGO_ENABLED: "0"
+      DATABASE_URL: postgres://eduline_test:test-only-password@test-db:5432/eduline_test?sslmode=disable
+      TEST_DATABASE_URL: postgres://eduline_test:test-only-password@test-db:5432/eduline_test?sslmode=disable
+      AUTH_JWT_SECRET: test-only-jwt-secret-test-only-jwt-secret
+    depends_on:
+      test-db:
+        condition: service_healthy
+    command: ["sh", "-c", "go vet ./... && go run ./cmd/eduline migrate up && go test -count=1 ./..."]
+
 volumes:
+  go-mod:
+  go-build:
   postgres_data:
   s3_data:

@@ -95,9 +95,18 @@ services:
       start_period: 20s
 
   ocr:
-    extends:
-      file: compose.ocr.yaml
-      service: ocr
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: ocr
+    restart: unless-stopped
+    cgroup: private
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # HEIC conversion needs private, disposable scratch space.
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
     cpus: 1.0
     mem_limit: 512m
     logging: *logging
@@ -105,6 +114,7 @@ services:
       backend:
         condition: service_healthy
     environment:
+      METRICS_ADDR: ":9091"
       DATABASE_URL: ${OCR_DATABASE_URL:-postgres://eduline:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (openssl rand -hex 24)}@db:5432/eduline?sslmode=disable}
       S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT in .env (host[:port] of the object storage)}
       S3_REGION: ${S3_REGION:?set S3_REGION in .env}
