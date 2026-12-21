@@ -80,7 +80,7 @@ Tesseract and temporary files consume additional memory. Check large
 scans under load before deploying with these limits.
 Allow time for worker shutdown. An interrupted scan may be retried.
 `compose.yaml` and `compose.prod.yaml` each define the full `ocr` service.
-Keep the existing `COMPOSE_FILE` list. The worker waits for the backend
+Production uses only `COMPOSE_FILE=compose.prod.yaml`. See the [Grafana Cloud rollout](../deploy/prod/README.md#grafana-cloud-rollout) before upgrading. The worker waits for the backend
 health check at startup and runs independently afterwards.
 It has a read-only root filesystem, a 64 MiB temporary filesystem, a one-CPU
 quota and a 512 MiB container memory limit. Verify these limits with real

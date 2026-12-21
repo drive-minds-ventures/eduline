@@ -192,9 +192,16 @@ services:
     ports:
       - "127.0.0.1:9090:9090" # access through SSH
     volumes:
-      - ./deploy/prod/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - type: bind
+        source: ${PROMETHEUS_CONFIG:-./deploy/prod/prometheus.yml}
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
       - ./deploy/prod/prometheus-rules.yml:/etc/prometheus/prometheus-rules.yml:ro
       - prometheus_data:/prometheus
+    secrets:
+      - grafana_metrics_token
 
   node-exporter:
     image: prom/node-exporter:v1.13.1
@@ -245,6 +252,10 @@ services:
       RCLONE_CONFIG_STORE_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
       RCLONE_CONFIG_STORE_FORCE_PATH_STYLE: "true" # as the API's client does for any store that isn't AWS
       RCLONE_CONFIG_STORE_NO_CHECK_BUCKET: "true" # never try to create the bucket
+
+secrets:
+  grafana_metrics_token:
+    environment: GRAFANA_CLOUD_METRICS_TOKEN
 
 volumes:
   postgres_data:
