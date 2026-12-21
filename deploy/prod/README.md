@@ -99,6 +99,10 @@ deploy/prod/deploy.sh previous backend   # the commit that ran before this one (
 deploy/prod/deploy.sh <commit or tag>    # or name it
 ```
 
+Run `previous` again to go back one more: a deploy you went back from is skipped, so it never returns to the bad
+one. A version older than the smoke check has no `smoke.sh`; `deploy.sh` says so and checks nothing, so look at it
+yourself.
+
 - **The database is not rolled back, and doesn't need to be.** The older server starts on the newer database:
   it ignores migrations it doesn't know. That only holds while migrations *add* (a table, a nullable column) and
   remove in a later release, which is the rule. If the bad release had a migration that removed or rewrote
