@@ -16,8 +16,9 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
-// fakePush accepts every token whose name holds "ok", "gone" or "late", refuses "bad" at send time, and at
-// receipt time says "gone" was uninstalled and has no receipt yet for "late".
+// fakePush accepts every token that starts with "ok", "gone" or "late", refuses "bad" at send time, and at
+// receipt time says "gone" was uninstalled and has no receipt yet for "late". Only the start counts: the rest of a token
+// is a random id, which can hold "bad" itself.
 type fakePush struct {
 	byTicket map[string]string
 	requests []int // messages in each request
@@ -33,7 +34,7 @@ func (f *fakePush) Send(_ context.Context, msgs []push.Message) ([]push.Result, 
 	for i, m := range msgs {
 		t := m.To
 		out[i] = push.Result{Token: t}
-		if strings.Contains(t, "bad") {
+		if strings.HasPrefix(t, "bad-") {
 			out[i].Err = errors.New("InvalidCredentials: bad")
 			continue
 		}
@@ -47,8 +48,8 @@ func (f *fakePush) Receipts(_ context.Context, ids []string) (map[string]push.Re
 	out := map[string]push.Receipt{}
 	for _, id := range ids {
 		switch t := f.byTicket[id]; {
-		case strings.Contains(t, "late"):
-		case strings.Contains(t, "gone"):
+		case strings.HasPrefix(t, "late-"):
+		case strings.HasPrefix(t, "gone-"):
 			out[id] = push.Receipt{Invalid: true, Err: errors.New("DeviceNotRegistered: gone")}
 		default:
 			out[id] = push.Receipt{}
