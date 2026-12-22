@@ -1,5 +1,5 @@
 import { academyCourses } from '@/data/mock/academy';
-import { languageSchools } from '@/data/mock/languageSchools';
+import { languageSchoolById } from '@/data/languageSchools';
 import { findProgram } from '@/data/universityData';
 import { programName } from '@/features/universities/logic';
 import type { User } from '@/data/types';
@@ -284,7 +284,7 @@ export function formIntro(user: User, part: FormPart = 'info') {
 function schoolName(user: User) {
   if (user.choice?.kind !== 'school') return '';
   const id = user.choice.schoolId;
-  return languageSchools.find((s) => s.id === id)?.shortName ?? '';
+  return languageSchoolById(id)?.shortName ?? '';
 }
 
 /** The advisor's role on M29. No name: the app doesn't know who is assigned yet. */

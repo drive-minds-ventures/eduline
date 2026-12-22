@@ -122,7 +122,8 @@ export type LanguageSchool = {
   /** Home (M10) tags. */
   tags: { label: string; tone: 'success' | 'info' | 'warning' }[];
   tint: string;
-  hasDorm: boolean;
+  /** null: not known yet (ask the consultant). */
+  hasDorm: boolean | null;
   dormNote?: string;
   installments: boolean;
   terms: SchoolTerm[];

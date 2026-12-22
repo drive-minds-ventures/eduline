@@ -2207,6 +2207,143 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/language-schools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Korean language centres the app lists (D4), in the staff's order
+         * @description From app.schools (kind language_school), published only. Empty strings and nulls are not known yet; the app says to ask the consultant.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The centres */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["LanguageSchool"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/language-school-choice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The language centre the student picked (D4), null before they pick one */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The choice */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LanguageSchoolChoiceState"];
+                    };
+                };
+                /** @description not a student */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /**
+         * Pick a language centre and intake (a new pick replaces the old)
+         * @description Kept in our database only. The consultant sees it on the student's card and sets the deal's D4 school in Bitrix24.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description an id from /v1/language-schools */
+                        schoolId: string;
+                        /** @description one of the school's terms (Хавар, Зун, Намар, Өвөл); anything else is saved as empty */
+                        intake?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The new choice */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LanguageSchoolChoiceState"];
+                    };
+                };
+                /** @description unknown_school: no such published language centre */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not a student */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no student profile yet */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/school-choices": {
         parameters: {
             query?: never;
@@ -6874,6 +7011,62 @@ export interface paths {
                         "application/json": {
                             inApp: boolean;
                             form: components["schemas"]["StudentForm"] | null;
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/language-school": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The language centre the record's student picked in the app, and the D4 deal's school in Bitrix24 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Choice */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description an app account is linked to the record's student */
+                            inApp: boolean;
+                            choice: components["schemas"]["LanguageSchoolChoice"] | null;
+                            /** @description The D4 deal (C5) and its D4 Сонгосон сургууль (UF_CRM_1787655271), by name; null when the record has no D4 deal */
+                            deal: null | {
+                                id: number;
+                                /** @description empty when not set */
+                                school: string;
+                            };
                         };
                     };
                 };
@@ -19821,6 +20014,47 @@ export interface components {
             decidedAt: string | null;
             /** @description the deal's school slot an approved choice was written into */
             slot: number | null;
+        };
+        LanguageSchool: {
+            /** @description the school's slug, e.g. yonsei-klc */
+            id: string;
+            name: string;
+            shortName: string;
+            fullName: string;
+            nameKo: string | null;
+            city: string;
+            /** @description empty when not known */
+            district: string;
+            /** @description null: not known yet (app.schools.has_dorm is false and details.noDorm is not set) */
+            hasDorm: boolean | null;
+            dormNote: string;
+            /** @description the fee can be paid in parts */
+            installments: boolean;
+            terms: {
+                term: string;
+                month: string;
+            }[];
+            /** @description the intake open for applications now; null when not known */
+            openTerm: string | null;
+            /** @description Amounts as text (₩ …); a missing one is not known yet */
+            fees: {
+                registration?: string;
+                tuition?: string;
+                dorm?: string;
+            };
+            paymentNote: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        LanguageSchoolChoice: {
+            school: components["schemas"]["LanguageSchool"];
+            /** @description the term the student picked; empty when none */
+            intake: string;
+            /** Format: date-time */
+            chosenAt: string;
+        };
+        LanguageSchoolChoiceState: {
+            choice: components["schemas"]["LanguageSchoolChoice"] | null;
         };
         SchoolChoices: {
             /** @description how many the student may choose (5) */

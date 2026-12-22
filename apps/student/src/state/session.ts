@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import { demoAccounts, demoGuardian } from '@/data/mock/users';
 import type { ApplyFrom, Choice, Degree, Group, PhoneCountry, User } from '@/data/types';
+import { saveLanguageSchoolChoice } from '@/data/languageSchools';
 import { clearUniversityRetryWait } from '@/data/universityData';
 import { useSchoolChoices } from '@/features/schoolChoices/store';
 import {
@@ -237,6 +238,8 @@ export const useSession = create<SessionState>((set, get) => ({
         stepDates: { ...user.stepDates, 2: user.stepDates[2] ?? today() },
       },
     });
+    // A language centre is saved on the server too, so the consultant sees it on the student's card (MU-4).
+    if (choice.kind === 'school') void saveLanguageSchoolChoice(choice.schoolId, choice.intake);
     // Step 3 starts now: start the form, so it is saved (and the document box opens) before the student opens it.
     // A new choice changes some of its answers (eg. the intake), until the form has been sent.
     const next = get().user;

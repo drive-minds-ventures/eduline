@@ -199,7 +199,7 @@ function useSavedRows() {
         kind: 'school' as const,
         id,
         title: s.name,
-        meta: `${s.city} · ${s.hasDorm ? 'Дотуур байртай' : 'Дотуур байргүй'}`,
+        meta: s.hasDorm === null ? s.city : `${s.city} · ${s.hasDorm ? 'Дотуур байртай' : 'Дотуур байргүй'}`,
         tag: intake ? { label: intake, tone: 'success' as const } : undefined,
         icon: Building2,
         tint: s.tint,

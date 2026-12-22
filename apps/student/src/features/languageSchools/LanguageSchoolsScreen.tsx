@@ -1,24 +1,27 @@
 import { router } from 'expo-router';
 import { MapPin, Search, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLanguageSchools } from '@/data/hooks';
-import { koreanCities } from '@/data/mock/languageSchools';
+import { citiesOf } from '@/data/languageSchools';
 import type { LanguageSchool, User } from '@/data/types';
 import { SaveButton } from '@/features/saved/SaveButton';
 import { SavedHeaderButton } from '@/features/saved/SavedHeaderButton';
 import { useSession } from '@/state/session';
-import { palette, radius, screen } from '@/theme';
+import { colors, palette, radius, screen } from '@/theme';
 import { Button, Card, Chip, FactTile, Icon, Screen, Tag, Text, TextField } from '@/ui';
 
 import { cityBadge, filterSchools, goToSchool, openIntakeLabel, openTerm, schoolQuickOptions, type SchoolQuick } from './logic';
 
 /** M14 — Choose tab for the language-school group: university language centres in Korea. */
 export function LanguageSchoolsScreen({ user }: { user: User }) {
-  const { data: all } = useLanguageSchools();
+  const { data: all, isLoading, error, retry } = useLanguageSchools();
+  const cities = citiesOf(all);
   const [query, setQuery] = useState('');
-  const [city, setCity] = useState<string | null>('Сөүл');
+  const [picked, setCity] = useState<string | null | undefined>(undefined);
+  // Until the student picks one: the first city on the list (Сөүл), once the list is in.
+  const city = picked === undefined ? (cities[0] ?? null) : picked;
   const [quick, setQuick] = useState<SchoolQuick[]>([]);
 
   const results = filterSchools(all, query, city, quick);
@@ -57,7 +60,7 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
         showsHorizontalScrollIndicator={false}
         style={{ marginHorizontal: -screen.paddingX }}
         contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 6 }}>
-        {koreanCities.map((c) => {
+        {cities.map((c) => {
           const on = city === c;
           return (
             <Pressable
@@ -98,7 +101,18 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
         <SchoolCard key={s.id} school={s} user={user} />
       ))}
 
-      {results.length === 0 && (
+      {results.length === 0 && isLoading && <ActivityIndicator color={colors.primary} style={{ paddingVertical: 32 }} />}
+
+      {results.length === 0 && !isLoading && error && (
+        <View style={styles.empty}>
+          <Text variant="bodyLg" color="textMuted" align="center">
+            Хэлний төвүүдийг ачаалж чадсангүй.
+          </Text>
+          <Button label="Дахин оролдох" variant="outline" size="sm" inline style={{ alignSelf: 'center' }} onPress={retry} />
+        </View>
+      )}
+
+      {results.length === 0 && !isLoading && !error && (
         <View style={styles.empty}>
           <Text variant="title" color="primary" align="center">
             Хэлний төв олдсонгүй
@@ -154,13 +168,13 @@ function SchoolCard({ school: s, user }: { school: LanguageSchool; user: User })
             <View style={styles.place}>
               <Icon icon={MapPin} size={14} color="textMuted" />
               <Text variant="caption" color="textMuted">
-                {s.city} · {s.district}
+                {[s.city, s.district].filter(Boolean).join(' · ')}
               </Text>
             </View>
           </View>
           <View style={styles.tiles}>
             <FactTile size="sm" tint={palette.blueSoft} label="Улирлын төлбөр" value={s.fees.tuition} />
-            <FactTile size="sm" tint={palette.greenSoft} label="Дотуур байр" value={s.hasDorm ? 'Бий' : 'Байхгүй'} />
+            <FactTile size="sm" tint={palette.greenSoft} label="Дотуур байр" value={s.hasDorm === null ? 'Асууна уу' : s.hasDorm ? 'Бий' : 'Байхгүй'} />
             <FactTile size="sm" tint={palette.eggshell} label="Виз" value="D-4" />
           </View>
         </View>
