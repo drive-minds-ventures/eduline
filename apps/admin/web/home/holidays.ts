@@ -16,7 +16,7 @@ export const HOLIDAYS: HolidayId[] = ['tsagaanSar', 'seollal', 'naadam', 'chuseo
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** From `before` days before one of these days to `after` days after it. */
 const near = (list: string[], day: string, before: number, after: number) => list.some((x) => { const d = Math.round((Date.parse(day) - Date.parse(x)) / 864e5); return d >= -before && d <= after; });
-export const isBirthday = (v: unknown): v is string => typeof v === 'string' && /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v);
+export const isBirthday = (v: unknown): v is string => typeof v === 'string' && /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) && Number(v.slice(3)) <= new Date(2024, Number(v.slice(0, 2)), 0).getDate();
 
 /** The holiday on this day (the wall clock where the team works). The person's own birthday goes first; where Tsagaan
  *  Sar and Seollal fall together, the one of the country the clock is in. */

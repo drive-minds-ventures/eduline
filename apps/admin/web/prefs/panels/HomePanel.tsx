@@ -14,7 +14,7 @@ import { HOLIDAYS } from '../../home/holidays';
 import { MOVERS, moversOf, PLACES, Scene } from '../../home/scenes';
 import { useHomeText } from '../../home/text';
 import { seasonOf } from '../../components/Art';
-import { partOf, useZonedNow } from '../../components/Cheer';
+import { useZonedNow } from '../../components/Cheer';
 import { timeZoneFor } from '../../../shared/milestones';
 
 const HOME_PATHS = ['/', '/mine', '/team', '/overview'];
@@ -31,7 +31,7 @@ export function HomePanel() {
   const nav = useNavigate();
   const loc = useLocation();
   const now = useZonedNow(timeZoneFor(undefined));
-  const part = hero.time === 'auto' ? partOf(now.hour) : hero.time;
+  const tilePart = hero.time === 'auto' ? 'afternoon' : hero.time;
   const season = hero.season === 'auto' ? seasonOf(now.local.getMonth() + 1) : hero.season;
   const preview = useHolidayPreview();
   const sky = useWeather(hero.city, hero.weather === 'real');
@@ -72,8 +72,8 @@ export function HomePanel() {
   };
 
   const place = usingPhoto ? 'photo' : hero.place;
-  // The little pictures are drawn once for the time and season chosen
-  const tiles = useMemo(() => PLACES.map((p) => ({ value: p as PlaceId | 'photo', label: h.places[p], art: <Scene place={p} part={part} season={season} on={NONE} still half /> })), [h, part, season]);
+  // The little pictures: by day unless a time is chosen, since at night the places look alike
+  const tiles = useMemo(() => PLACES.map((p) => ({ value: p as PlaceId | 'photo', label: h.places[p], art: <Scene place={p} part={tilePart} season={season} on={NONE} still half /> })), [h, tilePart, season]);
   const pickPlace = (v: PlaceId | 'photo') => {
     if (v !== 'photo') return set({ place: v === 'seoul' ? undefined : v });
     if (!photos.length) return file.current?.click();

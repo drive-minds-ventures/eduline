@@ -1,6 +1,6 @@
 // "Edit my home": the page's blocks in one grid with handles. Dragging, sizes, adding, taking off, home tabs; nothing
 // is saved until Done. Everything the mouse does, the buttons and the arrow keys on a handle do too.
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Pointer, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type PointerEvent as Pointer, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronsDownUp, ChevronsUpDown, GripVertical, Lock, Plus, RotateCcw, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
@@ -42,6 +42,7 @@ export default function Editor({ state, team, nodeOf }: { state: HomePageState; 
 
   // ---------- moving
   const grid = useRef<HTMLDivElement>(null);
+  const was = useRef(new Map<string, DOMRect>());
   const [drag, setDrag] = useState<string | null>(null);
   const live = useRef(blocks);
   live.current = blocks;
@@ -54,7 +55,8 @@ export default function Editor({ state, team, nodeOf }: { state: HomePageState; 
     say(h.movedTo(name(next[to].b), to + 1, next.length));
   };
   const grab = (e: Pointer<HTMLElement>, k: string) => {
-    if (e.button || (e.target as HTMLElement).closest('.home-tools button:not(.home-grip), select, input')) return;
+    // A popover's clicks come here too, through React's tree
+    if (e.button || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest('.home-tools button:not(.home-grip), select, input')) return;
     e.preventDefault();
     const pill = document.createElement('div');
     pill.className = 'home-ghost';
@@ -63,8 +65,10 @@ export default function Editor({ state, team, nodeOf }: { state: HomePageState; 
     let x = e.clientX, y = e.clientY, last = '', first = true, raf = 0;
     const place = () => { pill.style.transform = `translate(${x + 12}px, ${y + 10}px)`; };
     const look = () => {
-      const over = document.elementsFromPoint(x, y).map((el) => el.closest<HTMLElement>('[data-k]')).find((el) => el && grid.current?.contains(el))?.dataset.k || '';
-      if (over === k || !over) { last = ''; return; }
+      // Where the blocks rest, not where they are drawn while they slide
+      const over = [...was.current].find(([, r]) => x >= r.left && x <= r.right && y + window.scrollY >= r.top && y + window.scrollY <= r.bottom)?.[0] || '';
+      if (!over) return;
+      if (over === k) { last = ''; return; }
       if (over === last) return; // the block just swapped with is still under the pointer
       last = over;
       move(k, live.current.findIndex((p) => p.k === over), first);
@@ -81,7 +85,6 @@ export default function Editor({ state, team, nodeOf }: { state: HomePageState; 
     place(); setDrag(k); raf = requestAnimationFrame(scroll);
   };
   // Blocks slide to their new place instead of jumping
-  const was = useRef(new Map<string, DOMRect>());
   const order = blocks.map((p) => `${p.k}${p.w}${p.tall}`).join();
   useLayoutEffect(() => {
     const now = new Map<string, DOMRect>();
@@ -110,7 +113,6 @@ export default function Editor({ state, team, nodeOf }: { state: HomePageState; 
     const el = e.currentTarget as HTMLElement;
     setTimeout(() => { el.focus(); el.scrollIntoView({ block: 'nearest' }); });
   };
-  useEffect(() => { grid.current?.scrollIntoView({ block: 'nearest' }); }, []);
 
   return (
     <>

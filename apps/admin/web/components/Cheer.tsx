@@ -46,7 +46,7 @@ export function useZonedNow(timeZone: string) {
 }
 
 /** The scene's four looks. Greetings: morning until 11, afternoon until 17, evening after. */
-export const partOf = (h: number): DayPart => (h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'afternoon' : h >= 17 && h < 20 ? 'sunset' : 'night');
+const partOf = (h: number): DayPart => (h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'afternoon' : h >= 17 && h < 20 ? 'sunset' : 'night');
 
 /** Counts up from 0 to the target once, gently. Instant for reduced motion. */
 export function useCountUp(target: number, ms = 900) {

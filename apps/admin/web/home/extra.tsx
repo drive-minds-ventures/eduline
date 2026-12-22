@@ -119,7 +119,7 @@ function Birthdays({ team, mine }: { team: Team; mine: boolean }) {
     <Card title={useName('birthdays')} count={list.length || undefined} actions={<Segmented size="sm" value={days} onChange={setDays} options={[{ value: '7', label: h.birthWeek }, { value: '30', label: h.birthMonth }]} />}>
       {q.isLoading ? <Skeleton lines={2} height={44} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !list.length ? <Quiet>{h.noBirthdays}</Quiet> : (
         <ul className="home-lines">{list.map((x) => (
-          <li key={x.key}><button type="button" onClick={() => open(x.row)}><span aria-hidden>🎂</span><b>{x.row.contact?.name || x.row.title}</b><small>{[show(x.date), x.age ? h.turns(x.age) : ''].filter(Boolean).join(' · ')}</small></button></li>
+          <li key={x.key}><button type="button" onClick={() => open(x.row)}><span aria-hidden>🎂</span><span className="home-two"><b>{x.row.contact?.name || x.row.title}</b><small>{[show(x.date), x.age ? h.turns(x.age) : ''].filter(Boolean).join(' · ')}</small></span></button></li>
         ))}</ul>
       )}
     </Card>
@@ -321,7 +321,7 @@ function Checks() {
   return (
     <Card title={useName('checks')} count={left || undefined} actions={checks.some((c) => c.done) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => change((now) => now.filter((c) => !c.done))}>{h.clearDone}</button>}>
       {!checks.length && <Quiet>{h.noChecks}</Quiet>}
-      <ul className="checks">{checks.map((c) => (
+      <ul className="my-checks">{checks.map((c) => (
         <li key={c.id}><label className={c.done ? 'done' : ''}><input type="checkbox" checked={!!c.done} onChange={() => change((now) => now.map((x) => (x.id === c.id ? { ...x, done: !x.done } : x)))} /><span>{c.text}</span></label>
           <button type="button" className="icon-btn icon-btn-xs" title={h.deleteCheck} aria-label={`${h.deleteCheck}: ${c.text}`} onClick={() => change((now) => now.filter((x) => x.id !== c.id))}><Trash2 size={14} /></button></li>
       ))}</ul>

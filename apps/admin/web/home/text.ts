@@ -47,7 +47,7 @@ const mn = {
   noApprovals: 'Таныг хүлээж буй зүйл алга.', openFinance: 'Санхүүг нээх', birthWeek: '7 хоногт', birthMonth: '30 хоногт', noBirthdays: 'Ойрын өдрүүдэд төрсөн өдөр алга.', turns: (n: number) => `${n} нас хүрнэ`, noFlights: 'Энэ 7 хоногт нислэг алга.',
   addNote: 'Тэмдэглэл нэмэх', notePlaceholder: 'Энд бичнэ үү…', deleteNote: 'Тэмдэглэлийг устгах', noteColour: 'Өнгө', colours: { yellow: 'Шар', pink: 'Ягаан', blue: 'Цэнхэр', green: 'Ногоон', violet: 'Нил ягаан' } as Record<string, string>,
   addCheck: 'Шинэ зүйл бичих', addCheckBtn: 'Нэмэх', deleteCheck: 'Мөрийг устгах', clearDone: 'Хийснийг арилгах', noChecks: 'Жагсаалт хоосон байна.',
-  won: 'Вон', tugrik: 'Төгрөг', rateIs: '1 ₩ хэдэн ₮ вэ', rateNeeded: 'Эхлээд ханшаа бичнэ үү.', rateNote: 'Таны бичсэн ханш. Албан ёсны ханш биш.',
+  won: 'Вон', tugrik: 'Төгрөг', rateIs: '1 ₩ ханш, ₮', rateNeeded: 'Эхлээд ханшаа бичнэ үү.', rateNote: 'Таны бичсэн ханш. Албан ёсны ханш биш.',
   ahead: (h: number) => (h ? `Сөүл ${h} цагаар түрүүлж байна` : 'Хоёр хотын цаг ижил'), countLabel: 'Ямар өдөр вэ', countDate: 'Огноо', daysLeft: (n: number): string => (n > 0 ? 'хоног үлдлээ' : n === 0 ? 'Өнөөдөр!' : 'хоног өнгөрлөө'), changeDay: 'Өөрчлөх', saveDay: 'Хадгалах', dayHint: 'Чухал өдрөө бичнэ үү.',
 };
 export type HomeText = typeof mn;
