@@ -1,12 +1,12 @@
 // The spreadsheet itself. Works the way people used to Google Sheets expect:
 //   click a cell to edit it · arrows / Tab / Enter move · start typing to replace a value · Delete clears
 //   Ctrl+C copies · Ctrl+V pastes a value or a whole block from another spreadsheet · Ctrl+Z undoes
-//   header menu: sort, filter, group, hide, move · drag a header's edge to resize · tick rows for bulk changes
+//   click a header: sort, filter, group, hide, move · drag a header's edge to resize · tick rows for bulk changes
 // Every change is saved straight away and shown at once; if it is refused, the old value comes back.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ChevronDown, ChevronRight, ArrowUp, ArrowDown, ArrowDownAZ, ArrowUpZA, ListFilter, Rows3, EyeOff, MoveLeft, MoveRight, Check, Link2, ListFilter as FilterIcon,
+  ChevronDown, ChevronRight, ArrowUp, ArrowDown, ListFilter, Check, Link2, ListFilter as FilterIcon,
 } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
@@ -17,10 +17,11 @@ import { useOpenRecord } from './RecordView';
 import { NextAction } from './WorkList';
 import { signedOn } from '../../shared/sheetTabs';
 import { PAY_OK, isOwn, ownOption } from '../../shared/ownFields';
-import { dealFacts, raw, text, toneOf, toTable, toTsv, cellAt, ownCode, writableCol, type Col, type Ctx } from '../sheet';
+import { dealFacts, raw, text, toneOf, toTable, toTsv, cellAt, ownCode, writableCol, groupOf, groupOn, groupable, isDateCol, sortValue, type Col, type Ctx, type PickItem } from '../sheet';
 import { essentialOf, fieldColor } from '../fields';
 import { hue } from '../../shared/text';
-import type { SheetConfig } from '../../shared/presets';
+import { ColumnFilter, ColumnMenu } from './ColumnMenu';
+import type { Cond, SheetConfig } from '../../shared/presets';
 
 // ---------------------------------------------------------------- writing, with undo
 export interface Change { r: Row; col: Col; before: unknown; after: unknown }
@@ -149,6 +150,10 @@ export interface GridProps {
   rows: Row[]; cols: Col[]; ctx: Ctx; cfg: SheetConfig; setCfg: (c: Partial<SheetConfig>) => void; groupCol?: Col;
   empty: string; showNext: boolean; et: number; full: boolean; writer: SheetWriter; canCopy: boolean;
   selected: Set<string>; setSelected: (s: Set<string>) => void;
+  /** The filter a column has of its own, the values it can be narrowed to, and picking them from its header */
+  filterOf: (key: string) => Cond | undefined; picksFor: (col: Col, picked: string[]) => PickItem[]; onPick: (col: Col, c: Cond | null) => void;
+  /** Folded groups, by heading; the toolbar folds and opens all of them */
+  closed: Set<string>; setClosed: (f: (s: Set<string>) => Set<string>) => void;
   onFilter: (col: Col) => void; onHide: (key: string) => void; onMove: (key: string, dir: -1 | 1) => void;
   /** The coloured heading a column stands under (a tab's), and folding its extra columns */
   bandOf?: (key: string) => { id: string; name: string; color: string; more: number; open: boolean } | undefined;
@@ -160,12 +165,11 @@ export interface GridProps {
 }
 
 export function SheetGrid(p: GridProps) {
-  const { rows, cols, ctx, cfg, setCfg, groupCol, writer, selected, setSelected } = p;
+  const { rows, cols, ctx, cfg, setCfg, groupCol, writer, selected, setSelected, closed, setClosed } = p;
   const { t } = useT();
   const toast = useToast();
   const open = useOpenRecord();
   const wrap = useRef<HTMLDivElement>(null);
-  const [closed, setClosed] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<{ r: number; c: number } | null>(null);
   const [editing, setEditing] = useState<{ seed?: string } | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
@@ -177,12 +181,13 @@ export function SheetGrid(p: GridProps) {
   const groups: [string, Row[]][] = useMemo(() => {
     if (!groupCol) return [['', rows]];
     const m = new Map<string, Row[]>();
-    for (const r of rows) { const k = text(r, groupCol, ctx).slice(0, groupCol.type === 'datetime' ? 10 : undefined) || '-'; m.set(k, [...(m.get(k) || []), r]); }
+    for (const r of rows) { const k = groupOf(r, groupCol, ctx, cfg.groupMonth); m.set(k, [...(m.get(k) || []), r]); }
     const out = [...m.entries()];
-    const datey = groupCol.type === 'date' || groupCol.type === 'datetime';
-    out.sort((a, b) => (a[0] === '-' ? 1 : b[0] === '-' ? -1 : datey ? a[0].localeCompare(b[0]) : a[0].localeCompare(b[0], 'mn')));
+    // Stages in the order of the journey, everything else by name or date
+    const rank = (x: [string, Row[]]) => (groupCol.type === 'stage' ? Number(sortValue(x[1][0], groupCol, ctx)) : 0);
+    out.sort((a, b) => (a[0] === '-' ? 1 : b[0] === '-' ? -1 : rank(a) - rank(b) || (isDateCol(groupCol) ? a[0].localeCompare(b[0]) : a[0].localeCompare(b[0], 'mn'))));
     return out;
-  }, [rows, groupCol, ctx]);
+  }, [rows, groupCol, ctx, cfg.groupMonth]);
   const flat = useMemo(() => groups.flatMap(([g, list]) => (closed.has(g) ? [] : list)), [groups, closed]);
   const at = (r: number) => flat[r];
 
@@ -299,7 +304,27 @@ export function SheetGrid(p: GridProps) {
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
   };
 
-  const sortBy = (key: string, dir?: 1 | -1) => setCfg({ sort: { key, dir: dir ?? (cfg.sort?.key === key ? (cfg.sort.dir === 1 ? -1 : 1) : 1) } });
+  // The whole header is the button: it opens sorting, the column's filter and grouping
+  const nameCol: Col = { key: 'NAME', label: t.cols.NAME, type: 'string' };
+  const head = (c: Col, label: string, inner: ReactNode, o: { align?: 'right'; onHide?: () => void; onMove?: { left?: () => void; right?: () => void } } = {}) => {
+    const on = menu === c.key; const close = () => setMenu(null); const cond = p.filterOf(c.key);
+    const then = (f?: () => void) => f && (() => { f(); close(); });
+    return (
+      <Popover portal open={on} setOpen={(x) => setMenu(x ? c.key : null)} width={272} align={o.align}
+        trigger={
+          <button className={`th-label ${on ? 'on' : ''}`} onClick={() => setMenu(on ? null : c.key)} aria-haspopup="true" aria-expanded={on}
+            title={c.fullLabel && c.fullLabel !== label ? `${label} · ${c.fullLabel}` : label}>
+            {inner}
+            {cfg.sort?.key === c.key && (cfg.sort.dir === 1 ? <ArrowUp size={12} className="th-sort" /> : <ArrowDown size={12} className="th-sort" />)}
+            {cond ? <FilterIcon size={13} className="th-filtered" aria-label={t.filteredBy} /> : <ChevronDown size={13} className="th-caret" aria-hidden />}
+          </button>}>
+        <ColumnMenu col={c} sort={cfg.sort?.key === c.key ? cfg.sort.dir : undefined} onSort={(dir) => { setCfg({ sort: { key: c.key, dir } }); close(); }}
+          filter={<ColumnFilter col={c} ctx={ctx} cond={cond} list={(picked) => p.picksFor(c, picked)} onChange={(f) => p.onPick(c, f)} onMore={() => { p.onFilter(c); close(); }} />}
+          grouped={cfg.groupBy === c.key} onGroup={groupable(c) ? then(() => setCfg(groupOn(cfg.groupBy === c.key ? undefined : c))) : undefined}
+          onHide={then(o.onHide)} onMove={o.onMove && { left: then(o.onMove.left), right: then(o.onMove.right) }} />
+      </Popover>
+    );
+  };
 
   // A soft fade at the right edge while more columns are off-screen (Mac scrollbars stay hidden until you scroll)
   const [moreRight, setMoreRight] = useState(false);
@@ -349,36 +374,17 @@ export function SheetGrid(p: GridProps) {
           <tr>
             <th className="col-check"><input type="checkbox" aria-label={t.selectAll} checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(flat.map((r) => r.key)))} /></th>
             <th className="col-num">№</th>
-            <th className="col-name" onClick={() => sortBy('NAME')}><span className="th-inner">{t.cols.NAME}{cfg.sort?.key === 'NAME' && (cfg.sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</span></th>
+            <th className="col-name" aria-sort={cfg.sort?.key === 'NAME' ? (cfg.sort.dir === 1 ? 'ascending' : 'descending') : undefined}>{head(nameCol, t.cols.NAME, <span>{t.cols.NAME}</span>)}</th>
             {cols.map((c, ci) => {
               const ess = essentialOf(ctx.portal, p.et, c.key);
-              const filtered = cfg.filters.some((f) => f.field === c.key);
               return (
                 <th key={c.key} className={`${isNum(c) ? 'num' : ''} ${active?.c === ci ? 'th-active' : ''}`} style={{ '--fc': fieldColor(ctx.portal, p.et, c.key) } as React.CSSProperties}
                   aria-sort={cfg.sort?.key === c.key ? (cfg.sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                  <div className="th-cell">
-                    <button className="th-label" onClick={() => sortBy(c.key)} title={c.fullLabel && c.fullLabel !== c.label ? `${c.label} · ${c.fullLabel}` : c.label}>
-                      {ess && <EssentialMark info={ess} />}<span>{c.label}</span>
-                      {filtered && <FilterIcon size={11} className="th-filtered" />}
-                      {cfg.sort?.key === c.key && (cfg.sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
-                    </button>
-                    <Popover open={menu === c.key} setOpen={(o) => setMenu(o ? c.key : null)} width={220} align={ci > cols.length - 3 ? 'right' : undefined}
-                      trigger={<button className={`th-menu ${menu === c.key ? "on" : ""}`} onClick={() => setMenu(menu === c.key ? null : c.key)} aria-label={t.columnMenu}><ChevronDown size={13} /></button>}>
-                      <div className="menu">
-                        <button className="menu-item" onClick={() => { sortBy(c.key, 1); setMenu(null); }}><ArrowDownAZ size={15} /> {t.sortAsc}</button>
-                        <button className="menu-item" onClick={() => { sortBy(c.key, -1); setMenu(null); }}><ArrowUpZA size={15} /> {t.sortDesc}</button>
-                        <div className="menu-sep" />
-                        <button className="menu-item" onClick={() => { p.onFilter(c); setMenu(null); }}><ListFilter size={15} /> {t.filterThis}</button>
-                        {['stage', 'employee', 'enumeration', 'iblock_element', 'boolean', 'pipeline', 'date', 'datetime', 'crm_status'].includes(c.type) && (
-                          <button className="menu-item" onClick={() => { setCfg({ groupBy: cfg.groupBy === c.key ? undefined : c.key }); setMenu(null); }}><Rows3 size={15} /> {cfg.groupBy === c.key ? t.noGroup : t.groupThis}</button>
-                        )}
-                        <div className="menu-sep" />
-                        <button className="menu-item" disabled={ci === 0} onClick={() => { p.onMove(c.key, -1); setMenu(null); }}><MoveLeft size={15} /> {t.moveLeft}</button>
-                        <button className="menu-item" disabled={ci === cols.length - 1} onClick={() => { p.onMove(c.key, 1); setMenu(null); }}><MoveRight size={15} /> {t.moveRight}</button>
-                        <button className="menu-item" onClick={() => { p.onHide(c.key); setMenu(null); }}><EyeOff size={15} /> {t.hideColumn}</button>
-                      </div>
-                    </Popover>
-                  </div>
+                  {head(c, c.label, <>
+                    {ess && <EssentialMark info={ess} />}<span>{c.label}</span></>, {
+                    align: ci > cols.length - 3 ? 'right' : undefined, onHide: () => p.onHide(c.key),
+                    onMove: { left: ci > 0 ? () => p.onMove(c.key, -1) : undefined, right: ci < cols.length - 1 ? () => p.onMove(c.key, 1) : undefined },
+                  })}
                   <span className="th-resize" onMouseDown={(e) => startResize(e, c)} onClick={(e) => e.stopPropagation()} aria-hidden />
                 </th>
               );

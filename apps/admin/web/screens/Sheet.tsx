@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   X, ListFilter, Columns3, Rows3, Search, ChevronDown, ChevronRight, Save, RotateCcw, Undo2, FileSpreadsheet, Rows4, Rows2, Keyboard,
-  Trash2, Users, Database, Lock, Bookmark, Check, ArrowLeft, Eye, Share2, BarChart3, PanelLeftClose, PanelLeftOpen, Maximize2, Minimize2, UserRound, Download, Archive,
+  Trash2, Users, Database, Lock, Bookmark, Check, ArrowLeft, Eye, Share2, BarChart3, PanelLeftClose, PanelLeftOpen, Maximize2, Minimize2, UserRound, Download, Archive, ChevronsDownUp, ChevronsUpDown,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
@@ -17,7 +17,7 @@ import { useMode, Popover, Modal, useToast, EmptyState, Skeleton, ErrorBox, Badg
 import { presetIcon } from '../components/icons';
 import {
   datasetsFor, datasetLabel, presetsFor, tabsFor, monthOf, raw, allView, colInfo, sortValue, matches, opsFor, needsValue, text, journeyColumns, visibleFields, visibleContactFields,
-  serverColumns, teamColumns, useOptions, CONTACT_BASIC, BASIC, type Dataset, type Col, type Ctx, type Cond, type SheetConfig,
+  serverColumns, teamColumns, useOptions, pickList, pickOp, groupable, groupOf, groupOn, isDateCol, type PickItem, CONTACT_BASIC, BASIC, type Dataset, type Col, type Ctx, type Cond, type SheetConfig,
 } from '../sheet';
 import { pipelineOf, requiredAt, SYSTEM_FIELDS, type Portal } from '../../shared/portal';
 import { FieldBrowser } from '../components/FieldBrowser';
@@ -37,6 +37,7 @@ import {
   QUICK, STAGES, UNIVERSITY, quickCond, setQuick, closedAfter, countConds, isColumnSet, isMine, isOn, isToggle, revertTo, rowConds, sameConfig, settleView, startOf, toggle,
   viewChanged, withMine, withTags, type Active,
 } from '../sheetPanel';
+import { ColumnFilter } from '../components/ColumnMenu';
 import { QuickFilters, quickLabel, quickSummary } from '../components/SheetQuick';
 import { DUES, INTAKE, OUTSTANDING, PROGRAM_FIELD, dueRule, intakeOk, intakeOptions, owes, quickColumns, INTAKE_FIELDS, type DueRule } from '../quickFields';
 import { studentKey } from '../components/WorkList';
@@ -205,7 +206,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   }, [tab, full, lang, openBands, shownKeys]);
   const toggleBand = (id: string) => setOpenBands((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const filterCols = useMemo(() => Object.fromEntries(cfg.filters.filter((f) => !SYNTHETIC.has(f.field)).map((f) => [f.field, colInfo(portal, et, f.field, t.cols)])), [cfg.filters, portal, et, t.cols]);
-  const groupCol = cfg.groupBy ? colInfo(portal, et, cfg.groupBy, t.cols) : undefined;
+  // Named as its header is on this tab
+  const groupCol = cfg.groupBy ? named(cols).find((c) => c.key === cfg.groupBy) || colInfo(portal, et, cfg.groupBy, t.cols) : undefined;
   const quickColInfo = useMemo(() => quickCols.map((k) => colInfo(portal, et, k, t.cols)), [quickCols, portal, et, t.cols]);
   const options = useOptions([...cols, ...Object.values(filterCols), ...(groupCol ? [groupCol] : []), ...quickColInfo]);
   const ctx: Ctx = { portal, users, options, meId: me.persona.bitrixUserId, universityOf, manager: isManager(me.persona) };
@@ -218,12 +220,15 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     : f.field === INTAKE ? ((f.value as string[]) || []).some((k) => intakeOk(r, String(k)))
     : f.field === OUTSTANDING ? ((f.value as string[]) || []).some((id) => !!dueRules[String(id)] && owes(r, dueRules[String(id)]))
     : matches(r, f, (r.entityTypeId === et && filterCols[f.field]) || colInfo(portal, r.entityTypeId, f.field, t.cols), ctx));
+  const searched = (list: Row[]) => {
+    const needle = search.trim().toLowerCase();
+    return needle ? list.filter((r) => phoneMatches(r.contact?.phone, needle) || [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, r.contractDocNo, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle))) : list;
+  };
   const rows = useMemo(() => {
     let out = data.data?.rows || [];
     const conds = rowConds(cfg.filters);
     out = out.filter((r) => conds.every((f) => condOk(r, f)));
-    const needle = search.trim().toLowerCase();
-    if (needle) out = out.filter((r) => phoneMatches(r.contact?.phone, needle) || [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, r.contractDocNo, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle)));
+    out = searched(out);
     if (cfg.sort) {
       const sc = colInfo(portal, et, cfg.sort.key, t.cols);
       out = [...out].sort((a, b) => { const x = sortValue(a, sc, ctx), y = sortValue(b, sc, ctx); return (x < y ? -1 : x > y ? 1 : 0) * cfg.sort!.dir; });
@@ -237,6 +242,25 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     const conds = rowConds(cfg.filters.filter((f) => !(f.from === QUICK && f.field === field)));
     return (data.data?.rows || []).filter((r) => conds.every((f) => condOk(r, f)));
   };
+  // ---------- filtering from a column's header: the values its rows have, given every other filter and the search
+  const filterOf = (key: string) => cfg.filters.find((f) => f.field === key && ownCol(f));
+  const picksFor = (col: Col, picked: string[]) => {
+    const conds = rowConds(cfg.filters.filter((f) => !(f.field === col.key && ownCol(f))));
+    return pickList(searched((data.data?.rows || []).filter((r) => conds.every((f) => condOk(r, f)))), col, ctx, picked);
+  };
+  /** Sets the column's own filter (one added by hand or a quick filter). A panel item's filter on the same field stays,
+   *  so the item stays on; so does the "only mine" of a consultant who only ever sees their own students. */
+  const setHead = (col: Col, c: Cond | null) => setState((s) => {
+    const keep = s.cfg.filters.filter((x) => x.field !== col.key || !ownCol(x) || (lockedMine && isMine(x)));
+    // The tab's month and consultant choices are these same filters
+    const quick = !!tab && !!c && (col.key === 'ASSIGNED' ? c.op === 'is' : col.key === tab.month && c.op === 'month');
+    const next = { ...s.cfg, filters: c ? [...keep, quick ? { ...c, from: QUICK } : c] : keep };
+    return { ...s, cfg: { ...next, closed: closedAfter(s.cfg, next, presets) } };
+  });
+  // ---------- groups: which are folded, and folding all of them from the toolbar
+  const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
+  useEffect(() => { setClosedGroups(new Set()); }, [cfg.dataset, cfg.groupBy, cfg.groupMonth]);
+
   // The universities in this table, for the quick filter and the chip's name
   const allUnis = useMemo(() => (uniCols.length ? universityOptions(data.data?.rows || [], universityOf, studentKey) : []), [data.data, universityOf, uniCols.length]);
   const unis = useMemo(() => {
@@ -254,7 +278,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const personName = (id: string) => people.find((p) => p.id === id)?.name || users?.find((u) => String(u.id) === id)?.name || `#${id}`;
   // The tab's two choices: one month, and for managers one consultant (the spreadsheet had a page for each)
   const monthCol = tab?.month;
-  const monthPick = monthCol ? String(quickCond(cfg, monthCol)?.op === 'month' ? quickCond(cfg, monthCol)!.value : '') : '';
+  // One month reads as that month; several are ticked in the column's header
+  const monthPicks = (monthCol && quickCond(cfg, monthCol)?.op === 'month' ? [quickCond(cfg, monthCol)!.value].flat() : []).map(String);
+  const monthPick = monthPicks.length === 1 ? monthPicks[0] : '';
   const months = useMemo(() => {
     if (!monthCol) return [];
     const n = new Map<string, number>();
@@ -262,7 +288,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     if (monthPick && !n.has(monthPick)) n.set(monthPick, 0);
     return [...n.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([key, k]) => ({ key, name: key.replace('-', '.'), n: k }));
   }, [data.data, cfg.filters, monthCol, monthPick, filterCols, portal, ctx.users, ctx.options, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
-  const personPick = (quickCond(cfg, 'ASSIGNED')?.value as string[] | undefined)?.[0] || '';
+  const personPicks = (quickCond(cfg, 'ASSIGNED')?.value as string[] | undefined) || [];
+  const personPick = personPicks.length === 1 ? personPicks[0] : '';
   // Intake, degree and payments: the choices this table has, named from the lists
   const nameIn = (code: string | undefined, id: string) => {
     if (!code || !id) return '';
@@ -453,9 +480,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             <div className="tb-group tb-find">
               <div className="toolbar-search"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.searchInTable} aria-label={t.searchInTable} />{search && <button className="icon-btn icon-btn-xs" onClick={() => setSearch('')} aria-label={t.clear}><X size={13} /></button>}</div>
               <FilterAdd count={userFilters.length} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []} onAdd={(f) => setCfg({ filters: [...cfg.filters, f] })} />
-              {tab?.month && <TabPick label={t.month} all={t.allMonths} value={monthPick} options={months}
+              {tab?.month && <TabPick label={t.month} all={t.allMonths} value={monthPick} many={monthPicks.length > 1 || monthPicks[0] === '' ? monthPicks.length > 1 ? t.pickedN(monthPicks.length) : t.blankValue : undefined} options={months}
                 onChange={(v) => setState((s) => ({ ...s, cfg: setQuick(s.cfg, tab.month!, v ? { op: 'month', value: v } : null) }))} />}
-              {tab && people.length > 1 && <TabPick label={t.consultantOne} all={t.allStaff} value={personPick} options={people.map((p) => ({ key: p.id, name: p.name }))}
+              {tab && people.length > 1 && <TabPick label={t.consultantOne} all={t.allStaff} value={personPick} many={personPicks.length > 1 ? t.pickedN(personPicks.length) : personPicks[0] === '' ? t.unassigned : undefined} options={people.map((p) => ({ key: p.id, name: p.name }))}
                 onChange={(v) => setState((s) => ({ ...s, cfg: setQuick({ ...s.cfg, filters: v ? s.cfg.filters.filter((f) => !isMine(f)) : s.cfg.filters }, 'ASSIGNED', v ? { op: 'is', value: [v] } : null) }))} />}
               {ownOnly(me.persona, team) ? <span className="tb-toggle tb-toggle-locked" title={t.ownOnlyNote}><Lock size={13} /> {t.onlyMine}</span>
                 // Simple view of a tab: the consultant picker beside it already says whose, one control is enough
@@ -475,8 +502,9 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
               <span className="tb-sep" aria-hidden="true" /></>}
               <ColumnsButton portal={portal} me={me} dataset={dataset} columns={shownKeys} onColumns={setShown} />
               {!plain && <><ColumnSets sets={presets.filter((p) => p.dataset === cfg.dataset && isColumnSet(p))} cfg={cfg}
-                onPick={(p) => { setCfg({ columns: p.columns, sort: p.sort || cfg.sort }); if (view === 'full') setView('compact'); }} />
-              <GroupButton portal={portal} me={me} dataset={dataset} cfg={cfg} setCfg={setCfg} /></>}
+                onPick={(p) => { setCfg({ columns: p.columns, sort: p.sort || cfg.sort }); if (view === 'full') setView('compact'); }} /></>}
+              {view !== 'summary' && <GroupButton portal={portal} me={me} dataset={dataset} cfg={cfg} setCfg={setCfg} cols={named(cols)} more={!plain} folded={closedGroups.size > 0}
+                onFold={(all) => setClosedGroups(new Set(all && groupCol ? rows.map((r) => groupOf(r, groupCol, ctx, cfg.groupMonth)) : []))} />}
             </div>
             {/* 3. Actions */}
             <div className="tb-group tb-actions">
@@ -496,7 +524,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
                   <button className="fchip-x" onClick={() => dropFilter(i)} aria-label={t.remove}><X size={13} /></button>
                 </span>
               ) : (
-                <FilterChip key={i} f={f} col={filterCols[f.field]} ctx={ctx} et={et} me={me} dataset={dataset} rows={data.data?.rows || []}
+                <FilterChip key={i} f={f} col={named(cols).find((c) => c.key === f.field) || filterCols[f.field]} ctx={ctx} et={et} me={me} dataset={dataset} rows={data.data?.rows || []} picksFor={picksFor} onMore={() => setFilterFor(filterCols[f.field])}
                   onChange={(nf) => setCfg({ filters: cfg.filters.map((x, j) => (j === i ? nf : x)) })}
                   onRemove={() => dropFilter(i)} />
               ))}
@@ -516,7 +544,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
         ) : (
           <SheetGrid rows={rows} cols={gridCols} bandOf={bandOf} onBand={toggleBand} strike={tab ? tab.strike || [] : undefined} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} empty={cfg.filters.length ? t.noMatch : t.nothingHere}
             showNext={!dataset.readOnly && !tab} et={et} full={full} writer={writer} canCopy={canExport} selected={selected} setSelected={setSelected}
-            onFilter={setFilterFor} onClear={() => (tab ? onTab(tab) : clearAll(true))} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
+            onFilter={setFilterFor} filterOf={filterOf} picksFor={picksFor} onPick={setHead} closed={closedGroups} setClosed={setClosedGroups} onClear={() => (tab ? onTab(tab) : clearAll(true))} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
             onMove={(k, d) => {
               // Past the next column on screen; folded ones in between don't count
               const seen = gridCols.map((c) => c.key); const to = seen[seen.indexOf(k) + d];
@@ -530,10 +558,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       </section>
       {filterFor && (
         <Modal title={t.filterThis} onClose={() => setFilterFor(null)} size="sm">
-          <CondEditor col={filterFor} initial={cfg.filters.find((f) => f.field === filterFor.key && ownCol(f)) || { field: filterFor.key, op: opsFor(filterFor.type)[0] }} et={et} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []}
-            // It edits the column's own filter (one added by hand or a quick filter); a panel item's filter on the same
-            // field stays, so the item stays on
-            onApply={(f) => { setCfg({ filters: [...cfg.filters.filter((x) => !(x.field === f.field && ownCol(x))), f] }); setFilterFor(null); }} />
+          <CondEditor col={filterFor} initial={[filterOf(filterFor.key)].find((f) => f && opsFor(filterFor.type).includes(f.op)) || { field: filterFor.key, op: opsFor(filterFor.type)[0] }} et={et} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []}
+            onApply={(f) => { setHead(filterFor, f); setFilterFor(null); }} />
         </Modal>
       )}
       {exporting && <ExportDialog title={viewName || 'Eduline'} rows={rows} selected={selectedRows} cols={cols} ctx={ctx} groupCol={groupCol} onClose={() => setExporting(false)} />}
@@ -665,6 +691,8 @@ function ViewsPanel({ onTab, team, presets, datasets, views, active, portal, cfg
 
 /** A filter that belongs to its column (added by hand or a quick filter), not to a panel item. */
 const ownCol = (f: Cond) => !f.from || f.from === QUICK;
+/** Columns by the name on their header, or in full where a tab has that name more than once (a round beside each school). */
+const named = (cols: Col[]) => cols.map((c) => (c.fullLabel && cols.some((x) => x !== c && x.label === c.label) ? { ...c, label: c.fullLabel } : c));
 /** Reads that only feed the panel's numbers */
 const COUNT_QUERY = { staleTime: 5 * 60_000, refetchOnWindowFocus: false } as const;
 /** The panel's count reads: not under 'records', which every save reloads in full. */
@@ -743,32 +771,69 @@ function ColumnsButton({ me, portal, dataset, columns, onColumns }: { me: Me; po
   );
 }
 
-function GroupButton({ me, portal, dataset, cfg, setCfg }: { me: Me; portal?: Portal; dataset: Dataset; cfg: SheetConfig; setCfg: (c: Partial<SheetConfig>) => void }) {
+/** Groups the rows by one of the columns on screen; any other field is a step further, in the advanced mode. */
+function GroupButton({ me, portal, dataset, cfg, setCfg, cols, more, folded, onFold }: {
+  me: Me; portal?: Portal; dataset: Dataset; cfg: SheetConfig; setCfg: (c: Partial<SheetConfig>) => void;
+  cols: Col[]; more: boolean; folded: boolean; onFold: (all: boolean) => void;
+}) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
+  const [browse, setBrowse] = useState(false);
+  const current = cfg.groupBy ? cols.find((c) => c.key === cfg.groupBy) || colInfo(portal, dataset.entityTypeId, cfg.groupBy, t.cols) : undefined;
+  // The ones people group by most come first, then the table's own order
+  const first = ['ASSIGNED', 'STAGE', 'SCHOOL'];
+  const rank = (c: Col) => (first.indexOf(c.key) + first.length + 1) % (first.length + 1);
+  const list = [...cols.filter(groupable), ...(current && !cols.some((c) => c.key === current.key) ? [current] : [])].sort((a, b) => rank(a) - rank(b));
+  const pick = (c?: Col) => { setCfg(groupOn(c)); setOpen(false); };
   return (
     <>
-      <button className={`tb-btn ${cfg.groupBy ? 'on' : ''}`} onClick={() => setOpen(true)} title={t.groupBy} aria-label={cfg.groupBy ? `${t.groupBy}: ${colInfo(portal, dataset.entityTypeId, cfg.groupBy, t.cols).label}` : t.groupBy}><Rows3 size={15} /> <span className="tb-label">{cfg.groupBy ? colInfo(portal, dataset.entityTypeId, cfg.groupBy, t.cols).label : t.groupBy}</span></button>
-      {open && <FieldBrowser mode="group" me={me} portal={portal} dataset={dataset} groupBy={cfg.groupBy} onGroup={(k) => setCfg({ groupBy: k })} onClose={() => setOpen(false)} />}
+      <Popover open={open} setOpen={setOpen} width={260}
+        trigger={<button className={`tb-btn ${current ? 'on' : ''}`} onClick={() => setOpen(!open)} title={t.groupHint} aria-haspopup="true" aria-expanded={open} aria-label={current ? `${t.groupBy}: ${current.label}` : t.groupBy}>
+          <Rows3 size={15} /> <span className="tb-label tb-label-cut">{current ? `${t.groupBy}: ${current.label}` : t.groupBy}</span><ChevronDown size={13} /></button>}>
+        <div className="menu">
+          {current && <>
+            <button className="menu-item" onClick={() => pick()}><X size={15} /> {t.noGroup}</button>
+            <button className="menu-item" onClick={() => { onFold(!folded); setOpen(false); }}>{folded ? <ChevronsUpDown size={15} /> : <ChevronsDownUp size={15} />} {folded ? t.openGroups : t.foldGroups}</button>
+            {isDateCol(current) && <div className="menu-seg"><Segmented size="sm" value={cfg.groupMonth ? 'month' : 'day'} onChange={(v) => setCfg({ groupMonth: v === 'month' || undefined })}
+              options={[{ value: 'month', label: t.byMonths }, { value: 'day', label: t.byDays }]} /></div>}
+            <div className="menu-sep" />
+          </>}
+          <div className="menu-scroll" role="group" aria-label={t.groupBy}>
+            {list.map((c) => (
+              <button key={c.key} className="menu-item" aria-pressed={c.key === current?.key} onClick={() => pick(c)}>
+                <span className="fb-dot" style={{ background: fieldColor(portal, dataset.entityTypeId, c.key) }} /> {c.label}{c.key === current?.key && <Check size={14} className="menu-check" />}
+              </button>
+            ))}
+          </div>
+          {more && <><div className="menu-sep" /><button className="menu-item menu-add" onClick={() => { setOpen(false); setBrowse(true); }}><Columns3 size={15} /> {t.otherField}</button></>}
+        </div>
+      </Popover>
+      {browse && <FieldBrowser mode="group" me={me} portal={portal} dataset={dataset} groupBy={cfg.groupBy} onGroup={(k) => setCfg(groupOn(k ? colInfo(portal, dataset.entityTypeId, k, t.cols) : undefined))} onClose={() => setBrowse(false)} />}
     </>
   );
 }
 
-function FilterChip({ f, col, ctx, et, me, dataset, rows, onChange, onRemove }: {
+function FilterChip({ f, col, ctx, et, me, dataset, rows, picksFor, onMore, onChange, onRemove }: {
+  picksFor: (col: Col, picked: string[]) => PickItem[]; onMore: () => void;
   f: Cond; col: Col; ctx: Ctx; et: number; me: Me; dataset: Dataset; rows: Row[]; onChange: (f: Cond) => void; onRemove: () => void;
 }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const label = (v: string) => {
     if (v === 'me') return t.me;
+    if (!v) return t.blankValue;
+    if (f.op === 'oneOf') return v;
+    if (f.op === 'month') return v.replace('-', '.');
+    if (col.type === 'boolean') return v === 'Y' ? t.yes : t.no;
     const fake = { ...rows[0], values: { [col.key]: v }, stageId: v, assignedById: Number(v), parent: { id: 0, title: '', stageId: v, values: { [col.key.slice(7)]: v } } } as Row;
     if (col.type === 'stage' && col.key === 'STAGE') return stageInfo(ctx.portal, v).name;
     if (col.type === 'pipeline') { const [pe, pc] = v.split(':').map(Number); return nice((ctx.portal && pipelineOf(ctx.portal, pe, pc)?.name) || v); }
     return text(fake, col, ctx) || v;
   };
-  const vals = (Array.isArray(f.value) ? f.value : []) as string[];
+  const vals = (Array.isArray(f.value) ? f.value : [f.value]) as string[];
+  const ticks = f.op === pickOp(col);
   const summary = !needsValue(f.op) ? t.ops[f.op]
-    : ['is', 'isNot'].includes(f.op) ? `${f.op === 'isNot' ? '≠ ' : ''}${vals.slice(0, 2).map(label).join(', ')}${vals.length > 2 ? ` +${vals.length - 2}` : ''}`
+    : ['is', 'isNot', 'oneOf', 'month'].includes(f.op) ? `${f.op === 'isNot' ? '≠ ' : ''}${vals.slice(0, 2).map(label).join(', ')}${vals.length > 2 ? ` +${vals.length - 2}` : ''}`
       : ['withinDays', 'olderThan', 'next'].includes(f.op) ? t.ops[f.op].replace('…', String(f.value))
         : `${t.ops[f.op]} ${f.value}`;
   return (
@@ -779,7 +844,8 @@ function FilterChip({ f, col, ctx, et, me, dataset, rows, onChange, onRemove }: 
           <button className="fchip-x" onClick={onRemove} aria-label={t.remove}><X size={13} /></button>
         </span>
       }>
-      <CondEditor col={col} initial={f} et={et} portal={ctx.portal} me={me} dataset={dataset} rows={rows} onApply={(nf) => { onChange(nf); setOpen(false); }} />
+      {ticks ? <div className="menu colmenu"><ColumnFilter col={col} ctx={ctx} cond={f} list={(picked) => picksFor(col, picked)} onChange={(nf) => (nf ? onChange(nf) : onRemove())} onMore={() => { setOpen(false); onMore(); }} /></div>
+        : <CondEditor col={col} initial={f} et={et} portal={ctx.portal} me={me} dataset={dataset} rows={rows} onApply={(nf) => { onChange(nf); setOpen(false); }} />}
     </Popover>
   );
 }

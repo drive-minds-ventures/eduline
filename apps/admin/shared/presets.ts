@@ -4,8 +4,10 @@
 export type Op = 'is' | 'isNot' | 'empty' | 'notEmpty' | 'contains' | 'gte' | 'lte' | 'before' | 'after' | 'withinDays' | 'olderThan' | 'on' | 'next'
   /** In a calendar month: value 0 is this month, -1 last month (used by the sheet's quick filters) */
   | 'inMonth'
-  /** In one calendar month: value "2026-12" */
-  | 'month';
+  /** In a calendar month: value "2026-12", or a list of them ('' is no date) */
+  | 'month'
+  /** The text the cell shows is one of these ('' is an empty cell): ticked in a column's header */
+  | 'oneOf';
 
 /** field: STAGE | ASSIGNED | DAYS_IN_STAGE | UPDATED | CREATED | TITLE | PHONE | OPPORTUNITY | COMMENTS | UF_… | PARENT.UF_… | PARENT.STAGE
  *  | CONTACT.LAST_NAME | CONTACT.NAME | CONTACT.BIRTHDATE | CONTACT.UF_… (the student's own fields) */
@@ -26,6 +28,8 @@ export interface SheetConfig {
   widths?: Record<string, number>;
   sort?: { key: string; dir: 1 | -1 };
   groupBy?: string;
+  /** Dates are grouped by their month instead of day by day */
+  groupMonth?: boolean;
   closed?: boolean;
   /** Closed rows were switched on with the toolbar's button, so they stay when a filter that needed them comes off */
   closedByHand?: boolean;

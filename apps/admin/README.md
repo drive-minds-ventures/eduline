@@ -62,7 +62,7 @@ Clicking any student opens a **side panel** without leaving the list: stage prog
 - **Edit like a spreadsheet.** Click a cell and type, or use arrow keys, Enter, Tab, Delete, Ctrl+C / Ctrl+V (paste a column or block from Google Sheets or Excel) and Ctrl+Z. Yes/no and short lists save on the first click. The next-step buttons stay in the right-hand column.
 - **Bulk actions.** Tick rows (shift-click for a range) to fill one field for all of them, move them to a stage (rows missing required fields are listed), copy them, or download them.
 - **Sections and totals.** Group by any list, person or date field: sections per intake round, per school, per consultant. The bottom row counts "yes" answers and sums amounts.
-- **Room.** Resize columns by dragging, sort, filter, hide or move a column from its header menu. Hide the views list, or go full screen.
+- **Room.** Click a column's header to sort, tick the values to see, group, hide or move it; drag its edge to resize. "Group" in the toolbar puts rows under headings. Hide the views list, or go full screen.
 - **Ready-made views:** per stage (under ① and ②), per team (*Хураамж төлөөгүй*, *Онлайн бүртгэл дуусаагүй*…), and **lists to hand to someone else** (in `shared/presets.ts` `LISTS`):
 
   | Team | Lists |

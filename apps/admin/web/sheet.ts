@@ -258,32 +258,33 @@ export function useOptions(cols: Col[]) {
 
 const asList = (v: unknown) => (Array.isArray(v) ? v : v === null || v === undefined || v === '' ? [] : [v]);
 
+/** One value of a column as plain text; the row is only needed for a school typed in beside "Бусад". */
+export function valueText(x: unknown, col: Col, ctx: Ctx, r?: Row): string {
+  if (x === null || x === undefined || x === '') return '';
+  switch (col.type) {
+    case 'stage': return stageInfo(ctx.portal, String(x)).name;
+    case 'pipeline': { const [et, c] = String(x).split(':').map(Number); return nice((ctx.portal && pipelineOf(ctx.portal, et, c)?.name) || ''); }
+    case 'employee': return ctx.users?.find((u) => u.id === Number(x))?.name || `#${x}`;
+    case 'enumeration': return col.def?.items?.find((i) => i.id === String(x))?.value ?? String(x);
+    case 'iblock_element': {
+      const label = ctx.options[col.def?.iblockId || 0]?.get(String(x)) ?? `#${x}`;
+      // A school set to "Бусад …" shows the name typed beside it
+      const nm = otherNameFor(col.key);
+      const typed = nm ? String((r && raw(r, nm)) ?? '').trim() : '';
+      return typed && isOtherOption(label) ? `${typed} (Бусад)` : label;
+    }
+    case 'boolean': return x === 'Y' || x === true || x === '1' ? '✓' : '';
+    case 'money': return money(x);
+    case 'date': case 'datetime': return String(x).slice(0, 10);
+    // "topik 3" and "ТОПИК-3" group and filter as one "TOPIK 3"
+    default: return isScoreField(col.key) ? canonScore(x) : String(x);
+  }
+}
+
 /** The value as plain text, for sorting, grouping, searching and CSV. */
 export function text(r: Row, col: Col, ctx: Ctx): string {
   if (col.key === 'SCHOOL') return ctx.universityOf?.(r)?.name ?? '';
-  const v = raw(r, col.key);
-  const one = (x: unknown): string => {
-    if (x === null || x === undefined || x === '') return '';
-    switch (col.type) {
-      case 'stage': return stageInfo(ctx.portal, String(x)).name;
-      case 'pipeline': { const [et, c] = String(x).split(':').map(Number); return nice((ctx.portal && pipelineOf(ctx.portal, et, c)?.name) || ''); }
-      case 'employee': return ctx.users?.find((u) => u.id === Number(x))?.name || `#${x}`;
-      case 'enumeration': return col.def?.items?.find((i) => i.id === String(x))?.value ?? String(x);
-      case 'iblock_element': {
-        const label = ctx.options[col.def?.iblockId || 0]?.get(String(x)) ?? `#${x}`;
-        // A school set to "Бусад …" shows the name typed beside it
-        const nm = otherNameFor(col.key);
-        const typed = nm ? String(raw(r, nm) ?? '').trim() : '';
-        return typed && isOtherOption(label) ? `${typed} (Бусад)` : label;
-      }
-      case 'boolean': return x === 'Y' || x === true || x === '1' ? '✓' : '';
-      case 'money': return money(x);
-      case 'date': case 'datetime': return String(x).slice(0, 10);
-      // "topik 3" and "ТОПИК-3" group and filter as one "TOPIK 3"
-      default: return isScoreField(col.key) ? canonScore(x) : String(x);
-    }
-  };
-  return asList(v).map(one).filter(Boolean).join(', ');
+  return asList(raw(r, col.key)).map((x) => valueText(x, col, ctx, r)).filter(Boolean).join(', ');
 }
 
 export function sortValue(r: Row, col: Col, ctx: Ctx): string | number {
@@ -315,7 +316,8 @@ export function matches(r: Row, c: Cond, col: Col, ctx: Ctx): boolean {
   const wanted = asList(c.value).map((x) => (x === 'me' ? String(ctx.meId) : String(x)));
   const vals = col.type === 'boolean' ? [bool(v)] : asList(v).map(String);
   switch (c.op) {
-    case 'is': return vals.some((x) => wanted.includes(x));
+    case 'is': return vals.length ? vals.some((x) => wanted.includes(x)) : wanted.includes('');
+    case 'oneOf': return wanted.includes(text(r, col, ctx));
     case 'isNot': return !vals.some((x) => wanted.includes(x));
     case 'empty': return col.type === 'boolean' ? bool(v) === 'N' : isEmpty(v);
     case 'notEmpty': return col.type === 'boolean' ? bool(v) === 'Y' : !isEmpty(v);
@@ -329,7 +331,7 @@ export function matches(r: Row, c: Cond, col: Col, ctx: Ctx): boolean {
     case 'next': { if (!v) return false; const d = (Date.parse(String(v).slice(0, 10)) - Date.parse(new Date().toISOString().slice(0, 10))) / 864e5; return d >= 0 && d <= Number(c.value); }
     case 'olderThan': return !!v && daysSince(String(v)) > Number(c.value);
     case 'inMonth': return !!v && monthOf(v) === monthKey(Number(c.value));
-    case 'month': return !!v && monthOf(v) === String(c.value);
+    case 'month': return wanted.includes(monthOf(v));
     default: return true;
   }
 }
@@ -344,6 +346,85 @@ export function opsFor(type: string): Cond['op'][] {
     case 'integer': case 'double': case 'money': return ['gte', 'lte', 'empty', 'notEmpty'];
     default: return ['contains', 'empty', 'notEmpty'];
   }
+}
+
+// ---------- a column's header filter: tick the values you want to see
+/** How ticked values are kept: the record's own ids, the shown text, whole months, or only filled / blank. */
+export function pickOp(col: Col): 'is' | 'oneOf' | 'month' | 'filled' {
+  switch (col.type) {
+    case 'stage': case 'pipeline': case 'employee': case 'enumeration': case 'crm_status': case 'boolean': return 'is';
+    // "Бусад" stands for many schools, so those columns go by the name shown
+    case 'iblock_element': return otherNameFor(col.key) ? 'oneOf' : 'is';
+    case 'date': case 'datetime': return 'month';
+    case 'text': case 'file': return 'filled';
+    default: return 'oneOf';
+  }
+}
+const FILLED = 'filled';
+function pickKeys(r: Row, col: Col, ctx: Ctx): string[] {
+  const v = raw(r, col.key);
+  switch (pickOp(col)) {
+    case 'is': { const k = col.type === 'boolean' ? [bool(v)] : asList(v).map(String); return k.length ? k : ['']; }
+    case 'month': return [monthOf(v)];
+    case 'filled': return [isEmpty(v) ? '' : FILLED];
+    default: return [text(r, col, ctx)];
+  }
+}
+
+/** A line in the header's list. Values that read the same ("Амжилттай" in two pipelines) share one. An empty label is a blank cell. */
+export interface PickItem { keys: string[]; label: string; n: number; color?: string | null }
+/** The values these rows have in a column, with how many rows have each, in the order people expect; blank comes last. */
+export function pickList(rows: Row[], col: Col, ctx: Ctx, picked: string[] = []): PickItem[] {
+  const op = pickOp(col);
+  const labelOf = (k: string) => (!k || op === 'oneOf' || op === 'filled' || col.type === 'boolean' ? k : op === 'month' ? k.replace('-', '.') : valueText(k, col, ctx) || k);
+  const out = new Map<string, PickItem & { rank: string | number }>();
+  const add = (k: string) => {
+    const label = labelOf(k);
+    let p = out.get(label);
+    if (!p) {
+      const st = col.type === 'stage' ? stageInfo(ctx.portal, k) : null;
+      const rank = st ? (st.pipeline?.categoryId ?? 0) * 100000 + (st.stage?.sort ?? 0)
+        : col.type === 'enumeration' ? (col.def?.items || []).findIndex((i) => i.id === k)
+        : ['integer', 'double', 'money'].includes(col.type) ? Number(label.replace(/[^\d.-]/g, '')) || 0 : label;
+      p = { keys: [], label, n: 0, rank, ...(st ? { color: st.stage?.color } : {}) };
+      out.set(label, p);
+    }
+    if (!p.keys.includes(k)) p.keys.push(k);
+    return p;
+  };
+  for (const r of rows) for (const p of new Set(pickKeys(r, col, ctx).map(add))) p.n++;
+  picked.forEach(add); // a ticked value stays in the list when no row has it any more
+  const dir = op === 'month' ? -1 : 1; // the newest month first
+  return [...out.values()].sort((a, b) => (!a.label ? 1 : !b.label ? -1
+    : (typeof a.rank === 'number' && typeof b.rank === 'number' ? a.rank - b.rank : String(a.rank).localeCompare(String(b.rank), 'mn')) * dir))
+    .map(({ rank: _, ...p }) => p);
+}
+/** What is ticked, given the column's filter. */
+export function pickedOf(c: Cond | undefined, col: Col, ctx: Pick<Ctx, 'meId'>): string[] {
+  if (!c) return [];
+  const op = pickOp(col);
+  if (c.op === op) return (Array.isArray(c.value) ? c.value : [c.value]).map((x) => (x === 'me' ? String(ctx.meId) : String(x ?? '')));
+  if (col.type === 'boolean') return c.op === 'empty' ? ['N'] : c.op === 'notEmpty' ? ['Y'] : [];
+  return c.op === 'empty' ? [''] : c.op === 'notEmpty' && op === 'filled' ? [FILLED] : [];
+}
+/** The filter for what is ticked; nothing ticked is no filter. */
+export function pickCond(col: Col, keys: string[]): Cond | null {
+  const op = pickOp(col);
+  if (!keys.length || (op === 'filled' && keys.length > 1)) return null;
+  if (op === 'filled') return { field: col.key, op: keys[0] ? 'notEmpty' : 'empty' };
+  return { field: col.key, op, value: keys };
+}
+
+// ---------- grouping
+const GROUP_TYPES = ['stage', 'employee', 'enumeration', 'iblock_element', 'boolean', 'pipeline', 'date', 'datetime', 'crm_status'];
+export const isDateCol = (c: Col) => c.type === 'date' || c.type === 'datetime';
+export const groupable = (c: Col) => GROUP_TYPES.includes(c.type) || c.key === 'SCHOOL' || c.key === 'MAJOR';
+/** Grouping by a column; dates go month by month unless asked otherwise, a heading per day would be all headings. */
+export const groupOn = (c?: Col): Pick<SheetConfig, 'groupBy' | 'groupMonth'> => ({ groupBy: c?.key, groupMonth: c && isDateCol(c) ? true : undefined });
+/** The heading a row stands under; '-' when the cell is empty. */
+export function groupOf(r: Row, col: Col, ctx: Ctx, byMonth?: boolean): string {
+  if (isDateCol(col) && byMonth) return monthOf(raw(r, col.key)).replace('-', '.') || '-';
+  return text(r, col, ctx) || '-';
 }
 
 export const needsValue = (op: Cond['op']) => !['empty', 'notEmpty'].includes(op);

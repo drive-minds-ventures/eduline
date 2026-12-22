@@ -19,14 +19,16 @@ export function SheetTabs({ tabs, active, onPick }: { tabs: SheetTab[]; active: 
 }
 
 /** One short choice in the toolbar: a month or a consultant. */
-export function TabPick({ label, all, value, options, onChange }: {
-  label: string; all: string; value: string; options: { key: string; name: string; n?: number }[]; onChange: (v: string) => void;
+export function TabPick({ label, all, value, many, options, onChange }: {
+  /** Several were ticked in the column's header: says so instead of naming one */
+  many?: string; label: string; all: string; value: string; options: { key: string; name: string; n?: number }[]; onChange: (v: string) => void;
 }) {
   return (
-    <label className={`tab-pick ${value ? 'on' : ''}`}>
+    <label className={`tab-pick ${value || many ? 'on' : ''}`}>
       <span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <select value={many ? '*' : value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{all}</option>
+        {many && <option value="*" disabled>{many}</option>}
         {options.map((o) => <option key={o.key} value={o.key}>{o.n === undefined ? o.name : `${o.name} (${o.n})`}</option>)}
       </select>
     </label>
