@@ -37,7 +37,9 @@ export function childAsUser(c: GuardianChild, contractOpen = false): User | null
     topik: '',
     journeyStep: step,
     stepDates: doneDates(step, monthDay(c.createdAt)),
-    choice: step >= 3 ? demoChoice(c.group) : undefined,
+    // Only test accounts, as in account.ts toUser: a real child's own choice isn't known here, and another school must
+    // not stand in for it.
+    choice: (c.demoJourneyStep ?? 0) >= 3 ? demoChoice(c.group) : undefined,
     unreadMessages: 0,
     unreadNotifications: false,
   };
