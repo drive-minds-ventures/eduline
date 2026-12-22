@@ -249,6 +249,13 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		feeChange = true
 	}
 
+	// A school site's login and password stay here, sealed: from here on the change only holds the note Bitrix24 gets
+	// in their place (kept.go).
+	logins, input, err := m.takeLogins(portal, et, id, input)
+	if err != nil {
+		return nil, err
+	}
+
 	fields, bad := toItemFields(portal, persona, et, input)
 	// The contract confirmation belongs to eduline-forms; only demo mode and [ТЕСТ] students may fake it here.
 	if !m.d.Config.BitrixDemo && !isTestTitle(it["title"]) {
@@ -304,7 +311,11 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			changes = append(changes, Change{Code: code, Label: label, After: name})
 			continue
 		}
-		changes = append(changes, Change{Code: code, Label: label, Before: fieldValue(it, code), After: input[code]})
+		before := fieldValue(it, code)
+		if _, ok := logins[code]; ok && !isEmpty(before, "string") {
+			before = loginNote(id) // typed in Bitrix24 before: the log doesn't repeat it
+		}
+		changes = append(changes, Change{Code: code, Label: label, Before: before, After: input[code]})
 	}
 	if stageID != "" {
 		changes = append(changes, Change{Code: "STAGE", Label: "Үе шат", Before: stageName(portal, str(it["stageId"])), After: stageName(portal, stageID)})
@@ -385,7 +396,12 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 			change.Fields, change.Comment = nil, viaDashboard(a.Name, changes)
 			list = append(list, change)
 		}
-		saved, err := m.copy.Save(ctx, list, func(tx pgx.Tx) error { return m.logTx(ctx, tx, action, et, id, data) })
+		saved, err := m.copy.Save(ctx, list, func(tx pgx.Tx) error {
+			if err := m.keepLogins(ctx, tx, et, id, logins); err != nil {
+				return err
+			}
+			return m.logTx(ctx, tx, action, et, id, data)
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -449,6 +465,9 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		m.logAction(ctx, action, et, id, LogData{Title: str(it["title"]), Changes: changes, Via: via, OK: falsePtr(), Error: err.Error(), Reason: strings.TrimSpace(o.reason)})
 		return nil, bitrixErr(err)
+	}
+	if err := m.keepLogins(ctx, m.d.DB, et, id, logins); err != nil {
+		return nil, err
 	}
 	reason := ""
 	if feeChange {

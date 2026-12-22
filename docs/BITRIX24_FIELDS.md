@@ -381,7 +381,7 @@ These 19 fields must never be returned by the student API, logged, cached or sen
 | Bank details | Deal `UF_CRM_1782113268` (Данс), `UF_CRM_1782113338` (Банк) | Financial account data |
 | Immigration and family history | Deal `UF_CRM_1779887855`, `UF_CRM_1779949846`, `UF_CRM_1792212830688` | Past refusals and parents' status. Harmful if exposed |
 | Ethnicity | Deal `UF_CRM_1779031367` (Гар үүсэл) | Protected attribute |
-| Credentials | 1042 `ufCrm9_1788074866` (Нэвтрэх нэр, нууц үг) | A password stored in plain text. Should move out of the CRM |
+| Credentials | 1042 `ufCrm9_1788074866` (Нэвтрэх нэр, нууц үг) | Logins saved in the dashboard stay there, sealed; Bitrix24 gets a note. Older ones are still plain text in the CRM |
 | Collateral property | 1042 `ufCrm9_1788076044`, …`6059`, …`6107`, …`6116`, …`6140`, …`6150`, …`6164`, …`6178`, …`6212`, …`7013` | Family property, registry numbers and values |
 
 Also keep these as Staff: staff comments, `ufCrm9_1790892467346` (ОЮУТНЫ СТАТУС, which includes outcomes such as leaving the programme), not-enrolled reasons, and everything in the C1 enquiry group. The timeline (`crm.timeline.*`) holds staff notes and chat history, so don't expose it.
@@ -430,7 +430,8 @@ Bitrix24 events don't say which field changed. Keep the last copy of each record
 - [ ] Two pairs of fields look like duplicates. Which one is live in each pair: `UF_CRM_1782214266` or `UF_CRM_1785138229` (Хаанаас бүртгүүлж…), and `UF_CRM_1779887818` or `UF_CRM_1779886415` (Хэрэглэгчийн төрөл)?
 - [ ] When will the "ашиглалтаас гарах" fields be deleted?
 - [ ] List 53 (deal `UF_CRM_1785657228`) can't be read by the current API user. Grant access, or retire the field.
-- [ ] The school portal password (`ufCrm9_1788074866`) is stored in plain text in the CRM. Move it to a password manager.
+- [x] The school portal password (`ufCrm9_1788074866`): a login saved in the dashboard is kept sealed in our database and Bitrix24 only gets a note (`backend/internal/modules/crm/kept.go`).
+- [ ] Logins and scans typed or added in Bitrix24 before that are still there.
 - [ ] Is the linked company always the parent or guardian? The contracts assume it is. The guarantee annex prints the contact for both the guarantor and the student.
 - [ ] Which stage names may students see? Some are internal (АМЖИЛТГҮЙ, ТӨЛӨӨГҮЙ).
 - [ ] The edulineteam dashboard's sensitive-field rules don't cover Гар үүсэл (`UF_CRM_1779031367`). Add it there as well.

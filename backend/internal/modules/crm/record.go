@@ -287,6 +287,9 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 			rec.Values[code] = it[code]
 		}
 	}
+	if err := m.showLogins(ctx, portal, et, []loginsOf{{id, contactID, rec.Values}}); err != nil {
+		return nil, err
+	}
 	// File fields: their files by name and id, never Bitrix24's links (they hold a token).
 	if err := m.fileFieldViews(ctx, portal, et, id, rec.Values); err != nil {
 		return nil, err

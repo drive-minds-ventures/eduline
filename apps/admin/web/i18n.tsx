@@ -72,7 +72,7 @@ const mn = {
   changedField: (f: string) => `${f} өөрчилсөн`, movedStage: 'Шат өөрчилсөн', wroteNote: 'Тэмдэглэл',
   fileInBitrix: 'Файл (Bitrix24-д)', fillInBitrix: 'Bitrix24-д бөглөнө',
   file: 'Файл', fileUpload: 'Файл оруулах', fileAdd: 'Өөр файл нэмэх', fileReplace: 'Солих', fileUploading: 'Оруулж байна…',
-  fileWaiting: 'Bitrix24 руу илгээгдэж байна', fileAdded: (f: string) => `Файл нэмлээ: ${f}`,
+  fileWaiting: 'Bitrix24 руу илгээгдэж байна', fileAdded: (f: string) => `Файл нэмлээ: ${f}`, fileStays: 'Зөвхөн вэб самбарт хадгална, Bitrix24 руу илгээхгүй',
   // sheet
   datasetDeals: 'Deals', readOnlyTag: 'харах', views: 'Харагдац', presets: 'Бэлэн', myViews: 'Минийх', teamViews: 'Багийн',
   allRows: 'Бүгд', saveView: 'Харагдац хадгалах', saveChanges: 'Өөрчлөлт хадгалах', saveAsNew: 'Шинээр хадгалах', revert: 'Буцаах',
@@ -337,7 +337,7 @@ const en: Dict = {
   via: { person: 'as themselves', webhook: 'via dashboard' }, changedField: (f: string) => `Changed ${f}`, movedStage: 'Changed stage', wroteNote: 'Note',
   fileInBitrix: 'File (in Bitrix24)', fillInBitrix: 'Fill in Bitrix24',
   file: 'File', fileUpload: 'Upload file', fileAdd: 'Add another file', fileReplace: 'Replace', fileUploading: 'Uploading…',
-  fileWaiting: 'Being sent to Bitrix24', fileAdded: (f: string) => `File added: ${f}`,
+  fileWaiting: 'Being sent to Bitrix24', fileAdded: (f: string) => `File added: ${f}`, fileStays: 'Kept in this dashboard only, not sent to Bitrix24',
   datasetDeals: 'Deals', readOnlyTag: 'view', views: 'Views', presets: 'Ready-made', myViews: 'Mine', teamViews: 'Team', allRows: 'All',
   saveView: 'Save view', saveChanges: 'Save changes', saveAsNew: 'Save as new', revert: 'Revert', modified: 'Modified', viewName: 'Name',
   shareWithTeam: 'Share with my team', deleteView: 'Delete', deleteViewConfirm: (n: string) => `Delete the view "${n}"?`,
@@ -419,6 +419,7 @@ const en: Dict = {
 
 const ko: Dict = {
   ...en,
+  fileStays: '이 대시보드에만 보관되고 Bitrix24로 보내지 않아요',
   appRole: 'API 권한', appRoleHint: '학생 정보를 바꾸려면 상담사 또는 편집자 권한이 필요해요. 열람자는 보기만 해요.', appRoles: { viewer: '열람자', consultant: '상담사', editor: '편집자', admin: '관리자' },
   signOut: '로그아웃', signInLead: 'Bitrix24 계정으로 로그인하세요.', signInBitrix: 'Bitrix24로 로그인',
   signInCodeLead: '업무용 이메일을 입력하세요. 로그인 코드를 보내 드립니다.', signInSendCode: '코드 보내기', signInCode: '6자리 코드', signInCodeSent: (email: string) => `${email}(으)로 코드를 보냈습니다. 받지 못했다면 스팸함을 확인하세요.`, signInOtherEmail: '다른 이메일', signInResend: '다시 보내기', signInCodeBad: '코드가 틀렸거나 만료되었습니다. 새 코드를 받으세요.',

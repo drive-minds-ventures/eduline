@@ -46,6 +46,7 @@ components:
         size: { type: integer }
         uploadedAt: { type: string, format: date-time }
         pending: { type: boolean, description: Kept here; Bitrix24 doesn't have it yet }
+        kept: { type: boolean, description: "Stays on our server: the field may hold passport, ARC card or bank scans, so Bitrix24 never gets it" }
     Meeting:
       type: object
       required: [id, startsAt, endsAt, location, note, consultant]
@@ -4344,7 +4345,7 @@ paths:
         '503': { description: storage_unavailable }
   /admin/v1/crm/record/{et}/{id}/file/{field}:
     post:
-      summary: "Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead"
+      summary: "Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead. A field that may hold passport, ARC card or bank scans keeps its files here only: Bitrix24 never gets them"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }

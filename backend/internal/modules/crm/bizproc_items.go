@@ -38,6 +38,7 @@ func (r *bpRun) copyFields() map[string]any {
 			out[k] = v
 		}
 	}
+	r.m.noteLogins(r.ctx, r.portal, r.e.ET, r.e.ID, out)
 	return out
 }
 

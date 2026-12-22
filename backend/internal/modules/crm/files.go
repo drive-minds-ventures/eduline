@@ -3,7 +3,7 @@ package crm
 // Files on a record's file fields (the tuition invoice, the flight ticket, the admission letter). Staff upload them
 // on the dashboard card: the file is kept here (app.crm_files, object storage) and the record's field is saved with
 // {"appFile": <id>, "name": <file name>}, first in our copy when it saves first, then sent to Bitrix24 as the file
-// itself (ResolveAppFiles). Bitrix24 answers with the id it gave the file (NoteFilesSent), so the card and the
+// itself (ResolveAppFiles). Files on a field that isn't on the list for Bitrix24 stay here (kept.go). Bitrix24 answers with the id it gave the file (NoteFilesSent), so the card and the
 // e-mails know which of the field's files are ours and read them from here, not from the portal.
 
 import (
@@ -27,6 +27,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -47,6 +48,8 @@ type FileView struct {
 	UploadedAt *time.Time `json:"uploadedAt,omitempty"`
 	// Pending: kept here, Bitrix24 doesn't have it yet.
 	Pending bool `json:"pending,omitempty"`
+	// Kept: it stays here, Bitrix24 never gets it (kept.go).
+	Kept bool `json:"kept,omitempty"`
 }
 
 // appFileOf reads a field value that names a file uploaded here.
@@ -98,11 +101,12 @@ func bitrixFileIDs(v any) []int64 {
 	return out
 }
 
-// fileViews: the field's files for the card. Bitrix24's links are never shown (they hold a token).
-func fileViews(multiple bool, v any, ours []crmFile) []FileView {
+// fileViews: the field's files for the card. Bitrix24's links are never shown (they hold a token). kept: the field's
+// files added here stay here.
+func fileViews(multiple, kept bool, v any, ours []crmFile) []FileView {
 	view := func(f crmFile, pending bool) FileView {
 		at := f.UploadedAt
-		return FileView{ID: "app:" + f.ID, Name: f.Name, Size: f.Size, UploadedAt: &at, Pending: pending}
+		return FileView{ID: "app:" + f.ID, Name: f.Name, Size: f.Size, UploadedAt: &at, Pending: pending && !kept, Kept: pending && kept}
 	}
 	out := []FileView{}
 	for _, bx := range bitrixFileIDs(v) {
@@ -140,7 +144,7 @@ func (m *Module) fileFieldViews(ctx context.Context, p *Portal, et int, id int64
 				return err
 			}
 		}
-		values[code] = fileViews(d.Multiple, v, ours[code])
+		values[code] = fileViews(d.Multiple, FileStaysHere(et, code), v, ours[code])
 	}
 	return nil
 }
@@ -155,6 +159,9 @@ func ResolveAppFiles(ctx context.Context, d *deps.Deps, bx Reader, et int, id in
 		fileID, _, ok := appFileOf(v)
 		if !ok {
 			continue
+		}
+		if FileStaysHere(et, code) {
+			return nil, fmt.Errorf("crm file %s: field %s stays here, not sent to Bitrix24", fileID, code)
 		}
 		var key, name string
 		err := d.DB.QueryRow(ctx, `select object_key, filename from app.crm_files
@@ -232,7 +239,8 @@ func NoteFilesSent(ctx context.Context, d *deps.Deps, et int, id int64, fields m
 /* ───────────── routes ───────────── */
 
 // POST /admin/v1/crm/record/{et}/{id}/file/{field} (multipart "file") → the file is kept here and put in the field,
-// as a change to the record (saved first where the record saves first, else sent to Bitrix24 now).
+// as a change to the record (saved first where the record saves first, else sent to Bitrix24 now). A field whose files
+// stay here (kept.go) only gets the file.
 func (m *Module) uploadFile(w http.ResponseWriter, r *http.Request) error {
 	et, id, err := etID(r)
 	if err != nil {
@@ -247,6 +255,19 @@ func (m *Module) uploadFile(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !storage.Configured(m.d.Storage) {
 		return httpx.NewError(http.StatusServiceUnavailable, "storage_unavailable", "Files can’t be uploaded right now.")
+	}
+	kept := FileStaysHere(et, field)
+	var title string
+	if kept {
+		// The record itself doesn't change, so writeRecord's check on who may change it is made here.
+		it, ref, err := m.ownItem(ctx, et, id)
+		if err != nil {
+			return err
+		}
+		if !CanEdit(personaFrom(ctx), ref) {
+			return errCantEdit
+		}
+		title = str(it["title"])
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxCRMFile+(64<<10))
 	if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // G120: the body is capped by MaxBytesReader above
@@ -286,9 +307,22 @@ func (m *Module) uploadFile(w http.ResponseWriter, r *http.Request) error {
 	if a := actualFrom(ctx).AccountID; a != "" {
 		by = a
 	}
-	if _, err := m.d.DB.Exec(ctx, `insert into app.crm_files (id, entity_type_id, item_id, field, filename, content_type, size, object_key, uploaded_by)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, fileID, et, id, field, name, contentType, len(data), key, by); err != nil {
+	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `insert into app.crm_files (id, entity_type_id, item_id, field, filename, content_type, size, object_key, uploaded_by)
+			values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, fileID, et, id, field, name, contentType, len(data), key, by); err != nil || !kept {
+			return err
+		}
+		return m.logTx(ctx, tx, "update", et, id, LogData{Title: title, Changes: []Change{{Code: field, Label: d.Label, After: name}}, Via: "person"})
+	})
+	if err != nil {
+		_ = m.d.Storage.Delete(ctx, key)
 		return err
+	}
+	if kept {
+		m.Bump(et)
+		at := time.Now()
+		return httpx.OK(w, map[string]any{"ok": true, "via": "person",
+			"file": FileView{ID: "app:" + fileID, Name: name, Size: int64(len(data)), UploadedAt: &at, Kept: true}})
 	}
 	res, err := m.writeRecord(ctx, portal, et, id, map[string]any{field: map[string]any{"appFile": fileID, "name": name}}, "", writeOpts{saveFirst: true})
 	if err != nil {
