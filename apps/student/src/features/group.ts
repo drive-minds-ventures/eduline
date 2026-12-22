@@ -5,12 +5,9 @@ import {
   Building2,
   Calendar,
   ChartColumn,
-  ClipboardList,
-  CreditCard,
-  FileText,
   GraduationCap,
   MessageSquare,
-  Award,
+  Heart,
   type LucideIcon,
 } from 'lucide-react-native';
 
@@ -27,9 +24,7 @@ export type QuickAction = {
   icon: LucideIcon;
   bg: string;
   fg: string;
-  /** Screen to open. Without it the tile opens the "coming soon" page titled `soonTitle`. */
-  href?: Href;
-  soonTitle: string;
+  href: Href;
 };
 
 type HomeCopy = {
@@ -52,10 +47,10 @@ const homeCopy: Record<Group, HomeCopy> = {
     nextStepTitle: 'Түвшин тогтоох шалгалт',
     nextStepIcon: BookOpen,
     quickActions: [
-      { label: 'Хөтөлбөр', icon: BookOpen, ...blue, href: '/choose', soonTitle: 'Сургалтын төвийн хөтөлбөрүүд' },
-      { label: 'Хичээлийн хуваарь', icon: Calendar, ...green, href: '/choose', soonTitle: 'Хичээлийн хуваарь' },
-      { label: 'Түвшин шалгах', icon: ChartColumn, ...purple, href: '/training/register', soonTitle: 'Түвшин тогтоох шалгалт' },
-      { label: 'Зөвлөхөөс асуух', icon: MessageSquare, ...egg, href: '/chat', soonTitle: 'Зөвлөхтэй чат' },
+      { label: 'Хөтөлбөр', icon: BookOpen, ...blue, href: '/choose' },
+      { label: 'Хичээлийн хуваарь', icon: Calendar, ...green, href: '/choose' },
+      { label: 'Түвшин шалгах', icon: ChartColumn, ...purple, href: '/training/register' },
+      { label: 'Зөвлөхөөс асуух', icon: MessageSquare, ...egg, href: '/chat' },
     ],
   },
   language: {
@@ -64,10 +59,10 @@ const homeCopy: Record<Group, HomeCopy> = {
     nextStepTitle: 'Хэлний сургуулиа сонгох',
     nextStepIcon: Building2,
     quickActions: [
-      { label: 'Сургуулиуд', icon: Building2, ...blue, href: '/choose', soonTitle: 'Хэлний сургуулиуд' },
-      { label: 'Дотуур байр', icon: BedDouble, ...green, soonTitle: 'Дотуур байр' },
-      { label: 'Төлбөр', icon: CreditCard, ...egg, soonTitle: 'Төлбөр ба хуваарь' },
-      { label: 'Визийн мэдээлэл', icon: FileText, ...purple, soonTitle: 'Визийн мэдээлэл' },
+      { label: 'Сургуулиуд', icon: Building2, ...blue, href: '/choose' },
+      { label: 'Дотуур байр', icon: BedDouble, ...green, href: '/choose' },
+      { label: 'Хадгалсан', icon: Heart, ...purple, href: '/saved' },
+      { label: 'Зөвлөхөөс асуух', icon: MessageSquare, ...egg, href: '/chat' },
     ],
   },
   higher: {
@@ -76,9 +71,9 @@ const homeCopy: Record<Group, HomeCopy> = {
     nextStepTitle: 'Их сургууль сонгох',
     nextStepIcon: GraduationCap,
     quickActions: [
-      { label: 'Их сургууль', icon: GraduationCap, ...blue, href: '/choose', soonTitle: 'Их сургуулиуд' },
-      { label: 'Мэргэжлийн тест', icon: ClipboardList, ...green, soonTitle: 'Мэргэжлийн тест' },
-      { label: 'Тэтгэлэг', icon: Award, ...egg, soonTitle: 'Тэтгэлэг' },
+      { label: 'Их сургууль', icon: GraduationCap, ...blue, href: '/choose' },
+      { label: 'Хадгалсан', icon: Heart, ...green, href: '/saved' },
+      { label: 'Зөвлөхөөс асуух', icon: MessageSquare, ...egg, href: '/chat' },
     ],
   },
 };

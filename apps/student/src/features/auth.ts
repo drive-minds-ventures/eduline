@@ -14,8 +14,3 @@ export function passwordScore(pw: string): 0 | 1 | 2 | 3 {
   if (isValidPassword(pw)) return 2;
   return 1;
 }
-
-/** "99112233" → "9911 2233" */
-export function formatPhone(digits: string) {
-  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-}

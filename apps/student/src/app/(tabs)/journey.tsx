@@ -5,7 +5,7 @@ import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { AfterContractJourney, milestoneProgress, useApplications } from '@/features/applications/applications';
 import { getHomeCopy } from '@/features/group';
-import { openSoon } from '@/features/home/navigation';
+import { openSupport } from '@/features/legal';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
 import { useTrainingMe } from '@/features/training/api';
 import { deriveTrainingJourney } from '@/features/training/journey';
@@ -62,7 +62,7 @@ export default function JourneyScreen() {
             {getHomeCopy(user).heroTag}
           </Text>
         </View>
-        <IconButton icon={CircleHelp} accessibilityLabel="Тусламж" onPress={() => openSoon('Түгээмэл асуулт')} />
+        <IconButton icon={CircleHelp} accessibilityLabel="Тусламж" onPress={openSupport} />
       </View>
 
       {waitingTraining ? (

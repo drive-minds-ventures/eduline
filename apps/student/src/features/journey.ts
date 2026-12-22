@@ -8,7 +8,6 @@ import type { User } from '@/data/types';
 import type { Group } from '@/theme';
 import type { StepState, TimelineStep } from '@/ui';
 
-import { openSoon } from './home/navigation';
 import { partSections, splitsVisa } from './step3/definitions';
 import { programName } from './universities/logic';
 
@@ -72,14 +71,14 @@ function stateFor(n: number, current: number): StepState {
   return 'locked';
 }
 
-/** Where the "continue" button of each step goes. Unbuilt screens open the placeholder. */
+/** Where the "continue" button of each step goes. Anything else (no screen of its own) opens the journey tab. */
 export function openStep(user: User, n: number) {
   if (n === 2) return router.navigate('/choose');
   if (n === 3) return router.push('/step3/form');
   if (n === 4 && splitsVisa(user)) return router.push({ pathname: '/step3/form', params: { part: 'visa' } });
+  if (n === 4) return router.navigate('/chat'); // the step is the advisor's: visa, guarantor, the meeting
   if (n === 5) return router.push('/contract');
-  const def = stepDefs(user)[n - 1];
-  openSoon(def.title);
+  router.navigate('/journey');
 }
 
 /** Progress of a form step ("1/2 хэсэг"): step 3 = the info part, step 4 = higher-ed's visa part. */

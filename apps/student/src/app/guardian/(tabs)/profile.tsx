@@ -1,4 +1,4 @@
-import { LogOut, Plus, Repeat, ShieldCheck, Users } from 'lucide-react-native';
+import { FileText, LogOut, Plus, Repeat, ShieldCheck, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -7,7 +7,8 @@ import { DeleteAccountRow } from '@/features/DeleteAccountRow';
 import { DiagnosticsPreference } from '@/features/diagnostics/DiagnosticsPreference';
 import { acceptGuardianInvite, guardianErrorText, relationLabel, validateInviteCode } from '@/features/guardian/api';
 import { childName } from '@/features/guardian/components';
-import { openPrivacyPolicy } from '@/features/privacy';
+import { openPrivacyPolicy, openTerms } from '@/features/legal';
+import { IS_PRODUCTION } from '@/lib/auth';
 import { useSession } from '@/state/session';
 import { groupThemes, palette } from '@/theme';
 import { Button, Card, IconTile, InfoBanner, ListRow, Screen, Tag, Text, TextField } from '@/ui';
@@ -117,6 +118,7 @@ export default function GuardianProfileScreen() {
         </Card>
       </View>
 
+      {!IS_PRODUCTION && (
       <View style={{ gap: 10 }}>
         <Text variant="kicker" color="textMuted">
           Демо профайл солих
@@ -142,10 +144,12 @@ export default function GuardianProfileScreen() {
           />
         </Card>
       </View>
+      )}
 
       <DiagnosticsPreference />
       <Card padding={0}>
         <ListRow icon={ShieldCheck} title="Нууцлалын бодлого" onPress={openPrivacyPolicy} divider />
+        <ListRow icon={FileText} title="Үйлчилгээний нөхцөл" onPress={openTerms} divider />
         <ListRow icon={LogOut} title="Гарах" destructive chevron={false} onPress={signOut} />
         <DeleteAccountRow />
       </Card>

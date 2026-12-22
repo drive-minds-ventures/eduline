@@ -1,9 +1,8 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, Check, Clock, MessageSquare, TriangleAlert, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useProgram, useUniFields, useUniversityDetail } from '@/data/hooks';
-import { openSoon } from '@/features/home/navigation';
 import { goBack } from '@/features/navigation';
 import { SaveButton } from '@/features/saved/SaveButton';
 import { ChooseButton } from '@/features/schoolChoices/ChooseButton';
@@ -72,7 +71,7 @@ export default function ProgramScreen() {
       gap={16}
       footer={
         <View style={styles.footer}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Зөвлөхөөс асуух" onPress={() => openSoon('Зөвлөхтэй чат')} style={styles.chatBtn}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Зөвлөхөөс асуух" onPress={() => router.navigate('/chat')} style={styles.chatBtn}>
             <Icon icon={MessageSquare} size={22} color="primary" />
           </Pressable>
           <ChooseButton pick={{ pageId: uni.id, programIndex: Number(p.id.split('~')[1]) }} label="Энэ хөтөлбөрийг сонгох" flex />

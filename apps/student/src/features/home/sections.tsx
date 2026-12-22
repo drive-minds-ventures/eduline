@@ -1,8 +1,8 @@
 import type { TrainingMe } from '@eduline/api';
 import { router } from 'expo-router';
-import { Building2, Calendar, ChartColumn, ChevronRight, Clock, Newspaper, Smartphone } from 'lucide-react-native';
+import { Building2, Calendar, ChevronRight, Clock, Newspaper, Smartphone } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLanguageSchools, useUniversities } from '@/data/hooks';
 import { useFeed } from '@/features/news/api';
@@ -17,10 +17,9 @@ import { deriveTrainingJourney } from '@/features/training/journey';
 import { UniversityMiniCard } from '@/features/universities/components';
 import { admission, fmtDate, homePicks } from '@/features/universities/logic';
 import { useReloadOnFocus } from '@/lib/useGet';
-import { mascots, palette, radius, screen } from '@/theme';
+import { palette, radius, screen } from '@/theme';
 import { Card, Chip, Icon, IconTile, JourneyStepper, QuickActions, QuickActionTile, SectionHeader, Tag, Text, type TagTone } from '@/ui';
 
-import { openSoon } from './navigation';
 
 /* ───────────── Shared sections ───────────── */
 
@@ -64,7 +63,7 @@ export function HomeQuickActions({ user }: { user: User }) {
   return (
     <QuickActions>
       {quickActions.map((a) => (
-        <QuickActionTile key={a.label} icon={a.icon} label={a.label} bg={a.bg} fg={a.fg} onPress={() => (a.href ? router.navigate(a.href) : openSoon(a.soonTitle))} />
+        <QuickActionTile key={a.label} icon={a.icon} label={a.label} bg={a.bg} fg={a.fg} onPress={() => router.navigate(a.href)} />
       ))}
     </QuickActions>
   );
@@ -138,22 +137,6 @@ function PromoBanner({
       </View>
       {right}
     </Pressable>
-  );
-}
-
-/** TOPIK level test (language prep + training centre students). Not built yet. */
-function TopikTestBanner() {
-  return (
-    <PromoBanner
-      kicker="Удахгүй · TOPIK"
-      kickerColor={palette.purple}
-      title="TOPIK түвшин тогтоох тест"
-      body="Солонгос хэлний түвшнээ шалгаад тохирох анги, сургуулиа олоорой."
-      bodyColor="#3A2E5C"
-      tint={palette.purpleSoft}
-      onPress={() => openSoon('TOPIK түвшин тогтоох тест')}
-      right={<IconTile icon={ChartColumn} size={44} bg={palette.purple} fg={palette.white} iconSize={20} />}
-    />
   );
 }
 
@@ -356,7 +339,6 @@ export function LanguageSections({ user }: { user: User }) {
         ))}
       </View>
 
-      <TopikTestBanner />
 
       <KtBanner />
 
@@ -391,17 +373,6 @@ export function HigherSections({ user }: { user: User }) {
           ))}
         </Carousel>
       </View>
-
-      <PromoBanner
-        kicker="5 минут · 15 асуулт"
-        kickerColor={palette.greenText}
-        title="Ямар мэргэжил танд тохирох вэ?"
-        body="Сонирхолдоо тохирох мэргэжил, хөтөлбөрөө олоорой."
-        bodyColor="#2B3A1E"
-        tint={palette.greenSoft}
-        onPress={() => openSoon('Мэргэжлийн тест')}
-        right={<Image source={mascots.language} style={{ height: 78, width: 70 }} resizeMode="contain" />}
-      />
 
       <KtBanner />
 

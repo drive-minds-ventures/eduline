@@ -1,12 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
-import { ArrowLeft, ArrowRight, FileText, Search, Share2 } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, Search, Share2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useUniversity, useUniversityDetail } from '@/data/hooks';
 import { findUniversity } from '@/data/universityData';
-import { openSoon } from '@/features/home/navigation';
 import { goBack } from '@/features/navigation';
 import { SaveButton } from '@/features/saved/SaveButton';
 import { ChooseButton } from '@/features/schoolChoices/ChooseButton';
@@ -66,7 +65,6 @@ export default function UniversityScreen() {
     );
   }
 
-  const fromMongolia = user.applyFrom === 'mn';
   const { nextDeadline } = admission(uni);
   const related = uni.related.map(findUniversity).filter((r) => r != null);
   const programs = filterPrograms(detail.programs, query, track);
@@ -156,7 +154,6 @@ export default function UniversityScreen() {
               </Text>
             </Card>
             <OverviewGroups detail={detail} />
-            {fromMongolia && <VisaLink />}
           </>
         )}
 
@@ -207,20 +204,6 @@ export default function UniversityScreen() {
   );
 }
 
-function VisaLink() {
-  return (
-    <Pressable accessibilityRole="link" onPress={() => openSoon('D-2 визийн мэдээлэл')} style={styles.visa}>
-      <Icon icon={FileText} size={18} color={palette.eggshellText} />
-      <Text variant="caption" color={palette.eggshellTextDeep} style={{ flex: 1 }}>
-        <Text variant="captionStrong" color="primary" style={{ fontFamily: 'Inter_700Bold' }}>
-          D-2 виз:
-        </Text>{' '}
-        энэ сургуульд элсэхэд шаардлагатай материал ›
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   coverBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' },
   pad: { paddingHorizontal: 20, gap: 6 },
@@ -228,5 +211,4 @@ const styles = StyleSheet.create({
   grid: { gap: 8 },
   gridRow: { flexDirection: 'row', gap: 8 },
   related: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: palette.lineStrong, borderRadius: radius.xl, paddingHorizontal: 14, height: 44 },
-  visa: { backgroundColor: palette.eggshell, borderRadius: radius.xl, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', gap: 10, alignItems: 'center' },
 });

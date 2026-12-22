@@ -3,7 +3,7 @@ import { ArrowLeft, Check, Clock, FileText, Info, Lock, Upload } from 'lucide-re
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { advisorFor, documentList, type DocDef } from '@/features/step3/definitions';
+import { documentList, type DocDef } from '@/features/step3/definitions';
 import { docStatusLabel } from '@/features/step3/components';
 import { DocumentBoxBody } from '@/features/documents/DocumentBoxBody';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
@@ -66,7 +66,6 @@ export default function DocumentsScreen() {
   // Real accounts see the document box itself (same list and states as the Home box icon); demo profiles,
   // which have no account, keep the offline list.
   const live = !!user.account && box != null && box.groups.length > 0;
-  const advisor = advisorFor(user);
   // Real accounts send once every required document is in (the server checks too); test accounts
   // (@example.com, as seed-demo makes them) and demo profiles may send without.
   const test = !user.account || !!user.email?.toLowerCase().endsWith('@example.com');
@@ -146,7 +145,7 @@ export default function DocumentsScreen() {
       <View style={styles.note}>
         <Icon icon={Lock} size={18} color="textMuted" />
         <Text variant="caption" color="textMuted" style={{ flex: 1, lineHeight: 19 }}>
-          Файлууд шифрлэгдэж хадгалагдах ба зөвхөн таны зөвлөх {advisor.name} үзнэ.
+          Файлууд шифрлэгдэж хадгалагдах ба таны зөвлөх болон ажлын хэрэгцээтэй ажилтан л үзнэ.
         </Text>
       </View>
       <View style={styles.note}>

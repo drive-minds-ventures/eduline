@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DEMO_PASSWORD, demoGuardian, stageEmail, stageProfiles, stageStepLabel, stageSteps } from '@/data/mock/users';
+import { IS_PRODUCTION } from '@/lib/auth';
 import { useSession } from '@/state/session';
 import { colors, groupThemes, palette, radius } from '@/theme';
 import { Avatar, Button, IconTile, Logo, Mascot, Screen, SegmentedControl, Text, TextField } from '@/ui';
@@ -107,6 +108,7 @@ export default function LoginScreen() {
         </Pressable>
       </View>
 
+      {!IS_PRODUCTION && (
       <View style={styles.demo}>
         <Text variant="kicker" color="textMuted">
           Тест профайл · алхам
@@ -162,6 +164,7 @@ export default function LoginScreen() {
           </View>
         </Pressable>
       </View>
+      )}
     </Screen>
   );
 }
