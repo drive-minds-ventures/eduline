@@ -75,6 +75,10 @@ func (c *signupCodes) activate(email string, ch *signupChallenge, code string, n
 func (c *signupCodes) consume(email, code string, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.consumeLocked(email, code, now)
+}
+
+func (c *signupCodes) consumeLocked(email, code string, now time.Time) bool {
 	ch := c.entries[email]
 	if ch == nil || ch.digest == nil || !now.Before(ch.expires) {
 		return false
@@ -178,4 +182,55 @@ func signupProof(code string, invite *string) string {
 		return "student:" + code
 	}
 	return "guardian:" + guardians.NormalizeCode(*invite) + ":" + code
+}
+
+// Exchange under one lock so a concurrent resend cannot be overwritten. Only
+// the digest survives, in a separate namespace from student and guardian OTPs.
+func (c *signupCodes) exchange(email, code string, now time.Time) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.consumeLocked(email, signupProof(code, nil), now) {
+		return ""
+	}
+	token := randomToken()
+	ch := c.entries[email]
+	ch.digest = hashToken("verified:" + token)
+	ch.expires = now.Add(30 * time.Minute)
+	ch.tries = 0
+	return token
+}
+
+func (m *Module) confirmStudentEmail(w http.ResponseWriter, r *http.Request) error {
+	var in struct{ Email, Code string }
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	email, err := normalizeEmail(in.Email)
+	if err != nil {
+		return err
+	}
+	token := m.signupCodes.exchange(email, strings.TrimSpace(in.Code), time.Now())
+	if token == "" {
+		return errInvalidCode
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	return httpx.OK(w, map[string]string{"signupToken": token})
+}
+
+func (m *Module) completeStudentSignup(w http.ResponseWriter, r *http.Request) error {
+	var in struct{ Email, Password, SignupToken string }
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	email, err := normalizeEmail(in.Email)
+	if err != nil {
+		return err
+	}
+	if err = checkPassword(in.Password); err != nil {
+		return err
+	}
+	if len(in.SignupToken) != 43 || !m.signupCodes.consume(email, "verified:"+in.SignupToken, time.Now()) {
+		return httpx.NewError(400, "verification_expired", "")
+	}
+	return m.createAccount(w, r, email, in.Password, nil)
 }
