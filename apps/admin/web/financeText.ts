@@ -5,7 +5,7 @@ const mn = {
   nav: 'Санхүү',
   title: 'Санхүү',
   sub: 'Төсвийн хүсэлт, цалин, бонус, тайлан. Ихэнх нь батлах, татгалзах товч л байна.',
-  tabs: { todo: 'Хийх зүйл', budget: 'Төсвийн хүсэлт', payroll: 'Цалин', reports: 'Тайлан', people: 'Ажилтнууд', contracts: 'Гэрээ', ledger: 'Орлого, зарлага', settings: 'Тохиргоо' },
+  invoiceTitle: 'Нэхэмжлэх', proofTitle: 'Шалгах баримт', tabs: { todo: 'Хийх зүйл', budget: 'Төсвийн хүсэлт', payroll: 'Цалин', reports: 'Тайлан', people: 'Ажилтнууд', contracts: 'Гэрээ', ledger: 'Орлого, зарлага', settings: 'Тохиргоо' },
   branch: { mn: 'Монгол', kr: 'Сөүл' } as Record<string, string>,
   todoTitle: 'Таны хийх зүйл',
   todoNone: 'Одоогоор таныг хүлээж буй зүйл алга.',
@@ -177,7 +177,7 @@ type FinText = typeof mn;
 const en: FinText = {
   ...mn,
   nav: 'Finance', title: 'Finance', sub: 'Budget requests, payroll, bonuses and reports. Mostly approve and reject buttons.',
-  tabs: { todo: 'To do', budget: 'Budget requests', payroll: 'Payroll', reports: 'Reports', people: 'People', contracts: 'Contracts', ledger: 'Income & expenses', settings: 'Settings' },
+  invoiceTitle: 'Invoices', proofTitle: 'Receipts to review', tabs: { todo: 'To do', budget: 'Budget requests', payroll: 'Payroll', reports: 'Reports', people: 'People', contracts: 'Contracts', ledger: 'Income & expenses', settings: 'Settings' },
   branch: { mn: 'Mongolia', kr: 'Seoul' },
   todoTitle: 'Waiting on you', todoNone: 'Nothing is waiting on you right now.',
   toApprove: (n) => `${n} request${n === 1 ? '' : 's'} to approve`, toPay: (n) => `${n} approved request${n === 1 ? '' : 's'} to pay`,
@@ -292,7 +292,7 @@ const en: FinText = {
 const ko: FinText = {
   ...en,
   nav: '재무', title: '재무', sub: '예산 요청, 급여, 보너스, 보고서. 대부분 승인과 반려 버튼입니다.',
-  tabs: { todo: '할 일', budget: '예산 요청', payroll: '급여', reports: '보고서', people: '직원', contracts: '계약', ledger: '수입·지출', settings: '설정' },
+  invoiceTitle: '청구서', proofTitle: '확인할 영수증', tabs: { todo: '할 일', budget: '예산 요청', payroll: '급여', reports: '보고서', people: '직원', contracts: '계약', ledger: '수입·지출', settings: '설정' },
   branch: { mn: '몽골', kr: '서울' },
   todoTitle: '내가 처리할 일', todoNone: '지금 기다리는 일이 없습니다.',
   toApprove: (n) => `승인할 요청 ${n}건`, toPay: (n) => `지급할 승인 요청 ${n}건`, payrollToApprove: (n) => `승인할 급여 ${n}건`, myOpen: (n) => `처리 중인 내 요청 ${n}건`,

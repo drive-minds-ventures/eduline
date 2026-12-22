@@ -77,12 +77,13 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
   const tag = statusTag(a, forParent);
   const muted = failed(a);
   // Only when the box has lines for this school: some stages ask for papers Bitrix24 has no checklist for.
-  const toDocs = missing > 0 && !muted;
+  const pay = !forParent && a.action === 'pay' && !muted;
+  const toDocs = missing > 0 && !muted && !pay;
   return (
     <Pressable
-      accessibilityRole={toDocs ? 'button' : undefined}
-      disabled={!toDocs}
-      onPress={() => router.push('/documents')}
+      accessibilityRole={toDocs || pay ? 'button' : undefined}
+      disabled={!toDocs && !pay}
+      onPress={() => router.push(pay ? '/payments' : '/documents')}
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.85 }]}>
       <View style={styles.rowHead}>
         <Text variant="bodyLgStrong" color={muted ? 'textMuted' : 'primary'} style={{ flex: 1 }} numberOfLines={1}>
@@ -94,6 +95,7 @@ export function ApplicationRow({ a, title, forParent = false }: { a: Application
       <Text variant="caption" color="textMuted">
         {a.step}
       </Text>
+      {pay && <Text variant="bodyLgStrong" color="primary">Төлбөр харах ›</Text>}
       {toDocs && (
         <View style={styles.docs}>
           <Icon icon={FileWarning} size={14} color={palette.amberText} />

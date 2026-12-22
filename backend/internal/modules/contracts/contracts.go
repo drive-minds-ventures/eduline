@@ -108,7 +108,8 @@ type stateOut struct {
 	// (final.go). Like documentUrl, a path on this API that works for an hour.
 	SignedDocumentURL string `json:"signedDocumentUrl,omitempty"`
 	// Payment: where to transfer the fee, once everyone has signed and until staff confirm it (payment.go).
-	Payment *paymentOut `json:"payment,omitempty"`
+	InvoiceRef string      `json:"invoiceRef,omitempty"`
+	Payment    *paymentOut `json:"payment,omitempty"`
 }
 
 type student struct {
@@ -406,6 +407,15 @@ func (m *Module) state(r *http.Request) (out stateOut, contractID string, err er
 		out.GuardianRequired = minor(s.party.BirthDate, done.SignedAt)
 		out.Status = signedStatus(out.GuardianRequired, out.GuardianSignature != nil)
 		if out.Status == "signed" {
+			if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
+				err = m.d.DB.QueryRow(r.Context(), `select coalesce((select reference from app.qpay_invoices
+ where mode=$4 and student_id=$1 and journey->>'Entity'='2' and
+ (($2::text is not null and journey->>'Class'=$2) or ($2 is null and journey->>'Deal'=$3::bigint::text and journey->>'Class'=''))
+ order by created_at desc limit 1),'')`, s.id, classID, s.dealID, m.d.Config.QPay.Mode).Scan(&out.InvoiceRef)
+				if err != nil || out.InvoiceRef != "" {
+					return out, done.ID, err
+				}
+			}
 			if out.Payment, err = m.payment(r.Context(), s, classID, done.ID); err != nil {
 				return out, "", err
 			}

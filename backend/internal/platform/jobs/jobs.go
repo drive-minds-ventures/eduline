@@ -23,6 +23,8 @@ import (
 // Kinds — one constant per job type, so grep finds producer and consumer.
 const (
 	KindDocumentOCR          = "document.ocr"
+	KindBankFeeSync          = "finance.bank.sync"
+	KindDemoFeeSync          = "finance.demo.sync"
 	KindBitrixEvent          = "bitrix.event"  // payload: bitrix.Event
 	KindBitrixLink           = "bitrix.link"   // payload: {"accountId": "..."}
 	KindPushSend             = "push.send"     // payload: notifications.sendJob

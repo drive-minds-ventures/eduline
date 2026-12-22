@@ -128,7 +128,7 @@ export default function ContractScreen() {
           kicker="Эцэг эхийн гарын үсэг хүлээгдэж байна"
           title={`${formatDate(signature.signedAt)}-нд гарын үсэг зурсан`}
           body={
-            isTraining
+            data.invoiceRef ? `${signature.signerName}. Төлбөрийн төлөв болон баримтаа Төлбөр хэсгээс харна уу.` : isTraining
               ? `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулж, төлбөр баталгаажсаны дараа таны анги идэвхжинэ.`
               : `${signature.signerName}. Эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулсны дараа гэрээ хүчин төгөлдөр болж, зөвлөх тань төлбөрийн алхмыг нээнэ.`
           }
@@ -205,6 +205,7 @@ export default function ContractScreen() {
         )
       )}
 
+      {signed && data.invoiceRef && <Button label="Төлбөр харах" onPress={() => router.push('/payments')} />}
       {signed && data.payment && <PaymentCard payment={data.payment} onReport={() => reportPayment(classId, scope)} />}
       {signed && <SignedCopyButton url={data.signedDocumentUrl} />}
       <ContractBody contract={contract} onOpen={() => setOpened(true)} />

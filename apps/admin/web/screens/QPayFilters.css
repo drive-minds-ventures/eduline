@@ -1,0 +1,38 @@
+.invoice-tools {
+  container-type: inline-size;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.invoice-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.invoice-bar .btn, .invoice-search input { min-height: 40px; }
+.invoice-search { position: relative; }
+.invoice-search svg { position: absolute; top: 50%; transform: translateY(-50%); left: 12px; color: var(--text-3); pointer-events: none; }
+.invoice-search input { padding-left: 38px; background: var(--surface-2); }
+.invoice-bar .btn[aria-expanded=true] { border-color: var(--brand); background: var(--brand-100); color: var(--brand); }
+#invoice-options:not([hidden]) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; align-items: end; }
+#invoice-options label { display: grid; gap: 5px; font-size: 13px; color: var(--text-2); }
+#invoice-options :is(select,input) { min-width: 0; font-size: 14px; color: var(--text); }
+.invoice-status, .invoice-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.invoice-status button, .invoice-tags button {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: none;
+  color: var(--text-2); background: transparent; border-radius: 20px; font: inherit;
+  font-size: 13px; font-weight: 550; cursor: pointer; min-height: 34px;
+}
+.invoice-status button:hover, .invoice-tags button:hover { background: var(--hover); }
+.invoice-status span { background: var(--surface-3); padding: 1px 6px; font-size: 12px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+.invoice-status button[aria-pressed=true] { background: var(--brand); color: white; }
+.invoice-status [aria-pressed=true] span { background: #ffffff30; }
+.invoice-tags { border-top: 1px solid var(--border); padding-top: 10px; }
+.invoice-tags button { background: var(--brand-100); color: var(--brand); }
+.invoice-tags .invoice-reset { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+@container (max-width: 600px) {
+  .invoice-bar { grid-template-columns: 1fr 1fr; }
+  .invoice-search { grid-column: 1 / -1; }
+  #invoice-options:not([hidden]) { grid-template-columns: minmax(0,1fr); }
+  .invoice-status button, .invoice-tags button { min-height: 40px; }
+}

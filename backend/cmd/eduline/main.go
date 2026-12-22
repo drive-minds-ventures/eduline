@@ -220,6 +220,19 @@ func newVerifier(cfg config.Config) (*auth.Verifier, error) {
 }
 
 func serve(ctx context.Context, cfg config.Config, d *deps.Deps, app *server.App) error {
+	if cfg.QPay.Mode == "mock" {
+		listener, err := net.Listen("tcp", cfg.QPay.MockListen)
+		if err != nil {
+			return fmt.Errorf("mock QPay checkout: %w", err)
+		}
+		mock := &http.Server{Handler: app.Finance.MockCheckout(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second}
+		defer mock.Close() //nolint:errcheck // shutdown on exit
+		go func() {
+			if err := mock.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+				slog.Error("mock checkout stopped", "err", err)
+			}
+		}()
+	}
 	if app.Metrics != nil {
 		listener, err := net.Listen("tcp", cfg.MetricsAddr)
 		if err != nil {

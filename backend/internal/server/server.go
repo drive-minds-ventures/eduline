@@ -78,9 +78,9 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	chatMod := chat.New(d, notif, mirror)
 	docs := documents.New(d, mirror)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
-	fin := finance.New(d, crmMod)
 	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
 	trainingMod := training.New(d, guard)
+	fin := finance.New(d, crmMod, trainingMod)
 	contractsMod := contracts.New(d, mirror, trainingMod, notif, chatMod)
 	contentMod := content.New(d, notif)
 	ktMod := kt.New(d, notif, crmMod)
@@ -161,6 +161,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		w.Write([]byte(docsHTML)) //nolint:errcheck
 	})
 
+	r.Post("/webhooks/qpay/{key}", httpx.H(fin.QPayCallback))
 	r.Post("/webhooks/bitrix", bitrix.WebhookHandler(d.Config.BitrixAppToken, d.Jobs, crmMod.OnBitrixEvent, mirror.OnEvent))
 
 	if dev.Enabled() {

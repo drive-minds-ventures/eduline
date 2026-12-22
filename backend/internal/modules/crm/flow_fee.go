@@ -156,6 +156,15 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 	if !CanConfirmFeeOn(persona, ref) {
 		return errFeeConfirm
 	}
+	if m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank" {
+		var linked bool
+		if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.qpay_invoices where mode=$2 and journey->>'Category'='9' and journey->>'Deal'=$1)`, strconv.FormatInt(id, 10), m.d.Config.QPay.Mode).Scan(&linked); err != nil {
+			return err
+		}
+		if linked {
+			return httpx.NewError(409, "invoice_exists", "Санхүү → Нэхэмжлэх хэсэгт орлогыг баталгаажуулна уу.")
+		}
+	}
 	var in struct {
 		Date      string   `json:"date"`
 		Amount    *float64 `json:"amount"`
