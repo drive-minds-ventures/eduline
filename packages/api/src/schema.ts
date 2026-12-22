@@ -7313,6 +7313,8 @@ export interface paths {
                          * @description At most 25 MB
                          */
                         file: string;
+                        /** @description The Materials pop-up line (a yes/no field of the record) a consultant adds the file for, in place of what the student sent. The student's own upload is not changed */
+                        material?: string;
                     };
                 };
             };
@@ -18067,6 +18069,8 @@ export interface paths {
                         bitrixContactId?: number;
                         schoolName?: string;
                         stageId?: string;
+                        /** @description The checklist line a consultant adds the file for (<entityTypeId>:<recordId>:<field>), from the student card's Materials pop-up. Needs bitrixContactId; the uploader's teams can view it; a taken name gets ' (2)' */
+                        requirement?: string;
                         /** Format: binary */
                         file: string;
                     };
@@ -18416,6 +18420,10 @@ export interface paths {
                     studentId?: string;
                     docType?: string;
                     source?: "student_doc" | "staff_file" | "contract";
+                    /** @description Staff files tagged with this student contact (staff files only) */
+                    contactId?: number;
+                    /** @description Staff files added for checklist lines starting with this (1050:12: = every line of record 12; staff files only) */
+                    requirement?: string;
                     assignedBy?: number;
                     q?: string;
                     limit?: number;
@@ -18697,6 +18705,8 @@ export interface components {
             pending?: boolean;
             /** @description Stays on our server: the field may hold passport, ARC card or bank scans, so Bitrix24 never gets it */
             kept?: boolean;
+            /** @description The Materials pop-up line (a yes/no field) a consultant added the file for */
+            material?: string;
         };
         Meeting: {
             /** Format: uuid */
@@ -21348,6 +21358,8 @@ export interface components {
             record: components["schemas"]["FsIndexedRecord"] | null;
             schools: components["schemas"]["FsSchoolRef"][];
             stageId: string | null;
+            /** @description Staff files: the checklist line it was added for (<entityTypeId>:<recordId>:<field>) */
+            requirement?: string | null;
             ownerName: string;
             /** Format: date-time */
             updatedAt: string;

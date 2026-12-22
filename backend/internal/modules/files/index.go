@@ -47,8 +47,10 @@ type FsIndexedItem struct {
 	Record          *FsIndexedRecord `json:"record"`
 	Schools         []FsSchoolRef    `json:"schools"`
 	StageID         *string          `json:"stageId"`
-	OwnerName       string           `json:"ownerName"`
-	UpdatedAt       time.Time        `json:"updatedAt"`
+	// Requirement: the checklist line a staff file was added for ("<et>:<recordId>:<field>"), or null.
+	Requirement *string   `json:"requirement"`
+	OwnerName   string    `json:"ownerName"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 
 	pinnedET  int   `json:"-"`
 	pinnedRID int64 `json:"-"`
@@ -126,20 +128,23 @@ func previewKindForUpload(filename string) string {
 }
 
 type indexFilters struct {
-	school     string
-	hasPipe    bool
-	pipeET     int
-	pipeCat    int
-	stage      string
-	studentID  string
-	docType    string
-	source     string
-	assignedBy int64
-	search     string
-	limit      int
-	curT       *time.Time
-	curS       string
-	curID      string
+	school    string
+	hasPipe   bool
+	pipeET    int
+	pipeCat   int
+	stage     string
+	studentID string
+	contactID int64
+	// requirement: staff files added for checklist lines starting with it ("1050:12:" = every line of record 12).
+	requirement string
+	docType     string
+	source      string
+	assignedBy  int64
+	search      string
+	limit       int
+	curT        *time.Time
+	curS        string
+	curID       string
 }
 
 func (m *Module) listIndex(w http.ResponseWriter, r *http.Request) error {
@@ -154,6 +159,17 @@ func (m *Module) listIndex(w http.ResponseWriter, r *http.Request) error {
 	f.studentID = strings.TrimSpace(q.Get("studentId"))
 	f.docType = strings.TrimSpace(q.Get("docType"))
 	f.source = strings.TrimSpace(q.Get("source"))
+	f.requirement = strings.TrimSpace(q.Get("requirement"))
+	if raw := strings.TrimSpace(q.Get("contactId")); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n <= 0 {
+			return httpx.BadRequest("invalid contactId")
+		}
+		f.contactID = n
+	}
+	if len(f.requirement) > 100 {
+		return httpx.BadRequest("requirement is too long")
+	}
 	f.search = strings.TrimSpace(q.Get("q"))
 	f.limit = 50
 
@@ -198,7 +214,11 @@ func (m *Module) listIndex(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	var all []FsIndexedItem
-	want := func(src string) bool { return (f.source == "" || f.source == src) && canViewSource(persona, src) }
+	// A contact or checklist line names staff files only (the card's Materials pop-up).
+	staffOnly := f.contactID > 0 || f.requirement != ""
+	want := func(src string) bool {
+		return (f.source == "" || f.source == src) && (!staffOnly || src == "staff_file") && canViewSource(persona, src)
+	}
 
 	if want("student_doc") {
 		items, err := m.queryStudentDocs(ctx, persona, f)
@@ -536,9 +556,9 @@ func (m *Module) queryTaggedStaffFiles(ctx context.Context, caller callerInfo, p
 	// while coalesce(c.col, a.eff_col) keeps closer overrides.
 	cte := fmt.Sprintf(`
 		with recursive accessible(id, parent_id, kind, owner_id, created_by, name, content_type, size_bytes, updated_at,
-			eff_student_id, eff_contact_id, eff_school_key, eff_school_name, eff_stage_id, depth) as (
+			eff_student_id, eff_contact_id, eff_school_key, eff_school_name, eff_stage_id, requirement, depth) as (
 			select n.id, n.parent_id, n.kind, n.owner_id, n.created_by, n.name, n.content_type, n.size_bytes, n.updated_at,
-				n.student_id, n.bitrix_contact_id, n.school_key, n.school_name, n.stage_id, 0
+				n.student_id, n.bitrix_contact_id, n.school_key, n.school_name, n.stage_id, n.requirement, 0
 			from app.fs_nodes n
 			where n.deleted_at is null and %s
 			union all
@@ -548,6 +568,7 @@ func (m *Module) queryTaggedStaffFiles(ctx context.Context, caller callerInfo, p
 				coalesce(c.school_key, a.eff_school_key),
 				coalesce(c.school_name, a.eff_school_name),
 				coalesce(c.stage_id, a.eff_stage_id),
+				c.requirement,
 				a.depth + 1
 			from accessible a
 			join app.fs_nodes c on c.parent_id = a.id and c.deleted_at is null
@@ -565,6 +586,14 @@ func (m *Module) queryTaggedStaffFiles(ctx context.Context, caller callerInfo, p
 	if f.studentID != "" {
 		args = append(args, f.studentID)
 		where = append(where, fmt.Sprintf("d.eff_student_id = $%d::uuid", len(args)))
+	}
+	if f.contactID > 0 {
+		args = append(args, f.contactID)
+		where = append(where, fmt.Sprintf("d.eff_contact_id = $%d", len(args)))
+	}
+	if f.requirement != "" {
+		args = append(args, escapeLike(f.requirement))
+		where = append(where, fmt.Sprintf(`d.requirement like $%d || '%%' escape '\'`, len(args)))
 	}
 	if f.school != "" {
 		args = append(args, f.school)
@@ -612,7 +641,7 @@ func (m *Module) queryTaggedStaffFiles(ctx context.Context, caller callerInfo, p
 			d.eff_student_id::text, nullif(btrim(coalesce(stu.last_name, '') || ' ' || coalesce(stu.first_name, '')), ''),
 			d.eff_contact_id, d.eff_school_key, d.eff_school_name, d.eff_stage_id,
 			coalesce(nullif(os.display_name, ''), split_part(coalesce(oa.email, ''), '@', 1)),
-			d.updated_at
+			d.updated_at, d.requirement
 		from dedup d
 		join app.accounts oa on oa.id = d.owner_id
 		left join app.staff_members os on os.account_id = d.owner_id
@@ -630,7 +659,7 @@ func (m *Module) queryTaggedStaffFiles(ctx context.Context, caller callerInfo, p
 	for rows.Next() {
 		var it FsIndexedItem
 		var sk, sn *string
-		if err := rows.Scan(&it.ID, &it.Name, &it.ContentType, &it.SizeBytes, &it.StudentID, &it.StudentName, &it.BitrixContactID, &sk, &sn, &it.StageID, &it.OwnerName, &it.UpdatedAt); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &it.ContentType, &it.SizeBytes, &it.StudentID, &it.StudentName, &it.BitrixContactID, &sk, &sn, &it.StageID, &it.OwnerName, &it.UpdatedAt, &it.Requirement); err != nil {
 			return nil, err
 		}
 		it.Source = "staff_file"

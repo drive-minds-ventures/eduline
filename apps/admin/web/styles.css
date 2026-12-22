@@ -1540,6 +1540,13 @@ button.wrow-name:focus-visible { outline: 2px solid var(--brand); outline-offset
 .mat-group h3 { font-size: 14px; }
 .check-row { display: flex; align-items: center; gap: 4px; }
 .mat-add { display: flex; gap: 8px; }
+.mat-line { display: grid; gap: 4px; align-content: start; }
+.mat-line-row { display: flex; align-items: center; gap: 6px; }
+.mat-line-row .check-item { flex: 1; min-width: 0; }
+.mat-line-row .icon-btn { opacity: .45; }
+.mat-line:hover .mat-line-row .icon-btn, .mat-line-row .icon-btn:focus-visible { opacity: 1; }
+.mat-files { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 30px; }
+button.file-chip { background: none; cursor: pointer; font: inherit; font-size: 13px; }
 .adm { display: grid; grid-template-columns: 240px 1fr; gap: 20px; min-height: 100%; }
 .adm-nav { display: grid; align-content: start; gap: 2px; border-right: 1px solid var(--border); padding-right: 12px; }
 .adm-step { display: flex; align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--text-2); text-align: left; cursor: pointer; }
@@ -2633,3 +2640,4 @@ button.contact-chat { cursor: pointer; }
 .fs-meta-row { display: flex; align-items: center; gap: 6px; }
 .fs-meta-row input, .fs-meta-row select { flex: 1; }
 .fs-meta-selected { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-radius: 8px; background: var(--brand-50); color: var(--brand); font-weight: 560; margin-bottom: 6px; }
+.fs-student-only { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }

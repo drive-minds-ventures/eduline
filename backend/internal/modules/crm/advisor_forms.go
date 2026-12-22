@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -348,6 +349,7 @@ func (m *Module) studentAdvisorForm(w http.ResponseWriter, r *http.Request) erro
 			}
 		}
 	}
+	before := f.Answers
 	f.Answers, err = cleanAnswers(f.Fields, in.Answers, in.Submit)
 	if err != nil {
 		return err
@@ -369,6 +371,18 @@ func (m *Module) studentAdvisorForm(w http.ResponseWriter, r *http.Request) erro
 	plain, seal, err := m.formAnswersToSave(ctx, sid, f.Key, f.Fields, f.Answers)
 	if err != nil {
 		return err
+	}
+	// A sent anket section goes into the card's admissions details too (anket_sync.go).
+	if keys := studentSent(f.Key, before, f.Answers); in.Submit && len(keys) > 0 {
+		sealIt := seal
+		seal = func(tx pgx.Tx) error {
+			if sealIt != nil {
+				if err := sealIt(tx); err != nil {
+					return err
+				}
+			}
+			return jobs.EnqueueTx(ctx, tx, KindAnketToItems, anketJob{Student: sid, Keys: keys, By: sid, ByName: "Оюутан (апп)"})
+		}
 	}
 	if f.Revision == 0 {
 		err = m.changeFormThen(ctx, seal, sid, sid, f.Key, f.Status, `insert into app.advisor_forms(student_id,form_key,answers,status)

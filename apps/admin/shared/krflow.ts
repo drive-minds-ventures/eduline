@@ -186,4 +186,20 @@ export const MATERIAL_SECTIONS = { standard: /солонгосоос бүрдү�
 export const MATERIALS_DONE = 'UF_CRM_13_1791989696842';   // ⭐ Солонгосоос бүрдүүлэх материал бүрэн болсон
 export const MN_ARRIVED = 'UF_CRM_13_1791989650478';       // ⭐ Монголоос бүрдүүлэх материал ирсэн
 export const FILES_FIELD = 'UF_CRM_13_1785669262';
+/** The app's early document lines (before Bitrix24 has a checklist: backend/internal/modules/documents/applist.go)
+ *  that are the same paper as a line of the Seoul card, so the student's upload shows on that line. Only exact
+ *  equivalents: the diploma and bank statement lines on the card come in several kinds. */
+export const APP_DOC_LINES: Record<string, string> = {
+  'app:passport': 'UF_CRM_13_1786433616', // Гадаад пасспорт /Өөрийн/
+  'app:photo': 'UF_CRM_13_1786433633', // Цээж зураг
+  'app:topik': 'UF_CRM_13_1786433569', // Хэлний оноо /TOPIK эсвэл IELTS/
+  'app:sponsorWork': 'UF_CRM_13_1786931992', // Батлан даагчийн Ажлын газрын тодорхойлолт
+};
+/** The card line (yes/no field) an upload from the app belongs to on this university item, or '' when none. Lines of
+ *  the item's own checklist are "<et>:<item>:<field>" (documents/checklist.go). */
+export function appDocLine(requirement: string, et: number, itemId: number): string {
+  const own = `${et}:${itemId}:`;
+  if (requirement.startsWith(own)) return requirement.slice(own.length);
+  return APP_DOC_LINES[requirement] || '';
+}
 export interface CustomMaterial { id: string; label: string }

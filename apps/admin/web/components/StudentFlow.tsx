@@ -8,15 +8,18 @@
 // fee reminder) is kept by the dashboard (backend/internal/modules/crm/flow.go).
 import { admissionAdditions } from '../admissionAnswers';
 import type { AdvisorForm } from '@eduline/api';
-import { useAppLink } from './AppPanel';
+import { useAppLink, useStudentDocs, openStudentDoc } from './AppPanel';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Check, ChevronDown, ChevronRight, ArrowRight, MessageSquareText, CircleCheck, Clock, Copy, ExternalLink, FileCheck2, ClipboardList,
   GripVertical, ArrowLeft, Eye, EyeOff, ListOrdered, X, Plus, Lock, TriangleAlert, Wallet, Send, Play, ThumbsUp, ThumbsDown, PhoneForwarded,
-  FlaskConical, Undo2, RotateCcw, Shuffle, Ban, CalendarClock, PackageCheck, Split,
+  FlaskConical, Undo2, RotateCcw, Shuffle, Ban, CalendarClock, PackageCheck, Split, Paperclip, Smartphone, Upload, FolderOpen,
 } from 'lucide-react';
-import { api, ApiError } from '../api';
+import { api, ApiError, qs } from '../api';
+import { Link } from 'react-router';
+import type { FsIndexListing } from '@eduline/api';
+import { goPath } from '../backend';
 import { useFT } from '../flowText';
 import { useFin } from '../financeText';
 import { PAY_METHODS } from '../finance';
@@ -29,7 +32,7 @@ import { FieldInput, FieldLabel, FieldValue, useSuggestions } from './Field';
 import { EditableField, Choices, choiceLayout, useRefresh, useOpenRecord, type Rec } from './RecordView';
 import {
   KR, KR_SPA, F, CONSULT_SECTION, CONTRACT_FIELDS, dealPhase, enumId, stepsFor, currentStep, schoolKey, cleanPrefs, DEFAULT_PREFS,
-  MOVABLE, SKIPPABLE, EXAM, KR_STEPS, MATERIAL_SECTIONS, MATERIALS_DONE, FILES_FIELD, SCHOOL_FIELD, OTHER_NAME, isKrItem,
+  MOVABLE, SKIPPABLE, EXAM, KR_STEPS, MATERIAL_SECTIONS, MATERIALS_DONE, FILES_FIELD, SCHOOL_FIELD, OTHER_NAME, isKrItem, appDocLine,
   ITEM, ONLINE_DONE, MN_DOCS_SENT, beforeSubmit, isOpen27, needsDecision,
   type Step, type StepPrefs, type CustomMaterial,
 } from '../../shared/krflow';
@@ -935,18 +938,95 @@ function MaterialsModal({ rec, schoolKey: key, custom, ex, onClose }: { rec: Rec
   };
   const doneId = enumId(portal, KR_SPA.ET, MATERIALS_DONE, /^бүрэн$/i);
   const markedDone = doneId && String(rec.values[MATERIALS_DONE]) === doneId;
-  const files = Array.isArray(rec.values[FILES_FIELD]) ? (rec.values[FILES_FIELD] as unknown[]).length : rec.values[FILES_FIELD] ? 1 : 0;
+
+  // What the student sent from the app sits on its line (one way: the student keeps seeing their own file). A file the
+  // consultant adds on a line goes into the record's file field, named for that line, and never reaches the app.
+  const appStudent = useAppLink(KR_SPA.ET, rec.id, rec.canEdit).data?.student;
+  const linked = !!appStudent;
+  const docs = useStudentDocs(KR_SPA.ET, rec.id, linked).data?.items ?? [];
+  const appFiles = (code: string) => docs.filter((d) => appDocLine(d.requirement, KR_SPA.ET, rec.id) === code);
+  const lineCodes = new Set([...g.standard, ...g.extra]);
+  const otherApp = docs.filter((d) => !lineCodes.has(appDocLine(d.requirement, KR_SPA.ET, rec.id)) && /^(app|school)[:-]/.test(d.requirement));
+  // The consultant's own files are in Files (the staff file system), tagged with the student and the line.
+  const contactId = rec.contact?.id;
+  const linePrefix = `${KR_SPA.ET}:${rec.id}:`;
+  const staffFiles = useQuery({
+    queryKey: ['files', 'index', 'lines', rec.id, contactId], enabled: !!contactId, retry: false,
+    queryFn: () => api.get<FsIndexListing>(`/api/files/index?${qs({ source: 'staff_file', contactId, requirement: linePrefix, limit: 200 })}`),
+  }).data?.items ?? [];
+  const ourFiles = (code: string) => staffFiles.filter((f) => f.requirement === linePrefix + code);
+  const studentId = appStudent?.id;
+  const bitrixFiles = Array.isArray(rec.values[FILES_FIELD]) ? (rec.values[FILES_FIELD] as unknown[]).length : rec.values[FILES_FIELD] ? 1 : 0;
+  const files = docs.length + bitrixFiles;
+  const toCheck = [...lineCodes].filter((c) => !checkedVal(rec.values[c]) && appFiles(c).length > 0).length;
+  const open = (docId: string) => openStudentDoc(KR_SPA.ET, rec.id, docId, (m) => toast(m, 'error'));
+  const accept = async (code: string) => {
+    // The upload is marked checked (as in the App panel), then the line ticked: the tick staff give a paper that came in.
+    for (const d of appFiles(code)) {
+      if (d.verified === false) await api.post(`/api/record/${KR_SPA.ET}/${rec.id}/documents/${d.id}/verify`, {}).catch(() => undefined);
+    }
+    if (!checkedVal(rec.values[code])) await toggle(code);
+    invalidate(['app', 'docs', KR_SPA.ET, rec.id]);
+  };
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploadFor, setUploadFor] = useState<string | null>(null);
+  const upload = async (file: File | undefined) => {
+    const code = uploadFor;
+    if (!file || !code || !contactId) return;
+    setPending(code);
+    try {
+      const form = new FormData();
+      form.append('bitrixContactId', String(contactId));
+      form.append('requirement', linePrefix + code);
+      form.append('file', file);
+      await api.post(`/api/files/upload`, form);
+      toast(t.fileAdded(file.name));
+      invalidate(['files', 'index']);
+    } catch (e) { toast(errText(e), 'error'); }
+    setPending(null); setUploadFor(null);
+    if (fileInput.current) fileInput.current.value = '';
+  };
 
   const list = (codes: string[]) => (
     <ul className="checklist">
-      {codes.map((code) => (
-        <li key={code}>
-          <button className={`check-item ${checkedVal(rec.values[code]) ? 'checked' : ''}`} disabled={!rec.canEdit || pending === code} onClick={() => toggle(code)} aria-pressed={checkedVal(rec.values[code])}>
-            <span className="check-box">{checkedVal(rec.values[code]) && <Check size={13} strokeWidth={3} />}</span>
-            <FieldLabel et={KR_SPA.ET} code={code} />
-          </button>
-        </li>
-      ))}
+      {codes.map((code) => {
+        const on = checkedVal(rec.values[code]);
+        const sent = appFiles(code);
+        const added = ourFiles(code);
+        return (
+          <li key={code} className="mat-line">
+            <div className="mat-line-row">
+              <button className={`check-item ${on ? 'checked' : ''}`} disabled={!rec.canEdit || pending === code} onClick={() => toggle(code)} aria-pressed={on}>
+                <span className="check-box">{on && <Check size={13} strokeWidth={3} />}</span>
+                <FieldLabel et={KR_SPA.ET} code={code} />
+              </button>
+              {!on && sent.length > 0 && <Badge tone="warning">{ft.toCheck}</Badge>}
+              {rec.canEdit && contactId && (
+                <button className="icon-btn icon-btn-xs" disabled={pending === code} title={`${ft.addOurFile}. ${ft.ourFileHint}`} aria-label={ft.addOurFile}
+                  onClick={() => { setUploadFor(code); fileInput.current?.click(); }}><Upload size={13} /></button>
+              )}
+            </div>
+            {(sent.length > 0 || added.length > 0) && (
+              <div className="mat-files">
+                {sent.map((d) => (
+                  <button key={d.id} type="button" className="file-chip" onClick={() => void open(d.id)} title={ft.fromApp}>
+                    <Smartphone size={13} /> {d.filename}
+                  </button>
+                ))}
+                {added.map((f) => (
+                  <a key={f.id} className="file-chip" href={goPath(f.contentUrl)} target="_blank" rel="noreferrer noopener" title={`${ft.ourFileHint} ${f.ownerName}`}>
+                    <Paperclip size={13} /> {f.name} <span className="muted small">· {ft.ourFile}</span>
+                  </a>
+                ))}
+                {!on && sent.length > 0 && rec.canEdit && (
+                  <button className="btn btn-sm btn-success" disabled={pending === code} title={ft.acceptHint} onClick={() => void accept(code)}>
+                    <Check size={14} /> {ft.accept}</button>
+                )}
+              </div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
   return (
@@ -964,9 +1044,24 @@ function MaterialsModal({ rec, schoolKey: key, custom, ex, onClose }: { rec: Rec
           <span className="tnum">{ft.filledN(count.done, count.total)}</span>
           {markedDone && <Badge tone="success"><Check size={12} /> {ft.markedComplete}</Badge>}
           <span className="muted small">{files ? ft.filesSent(files) : ft.noFiles}</span>
+          {toCheck > 0 && <Badge tone="warning"><Smartphone size={12} /> {ft.appToCheck(toCheck)}</Badge>}
+          {studentId && <Link className="small" to={`/files?${qs({ scope: 'indexed', student: studentId })}`}><FolderOpen size={13} /> {ft.allFiles}</Link>}
+          <input ref={fileInput} type="file" hidden onChange={(e) => void upload(e.target.files?.[0])} />
         </div>
         <div className="mat-group"><h3>{isKr ? ft.standardMaterials : ft.mnMaterials}</h3>{list(g.standard)}</div>
         {g.extra.length > 0 && <div className="mat-group"><h3>{ft.extraMaterials}</h3>{list(g.extra)}</div>}
+        {otherApp.length > 0 && (
+          <div className="mat-group">
+            <h3>{ft.otherAppFiles}</h3>
+            <div className="mat-files">
+              {otherApp.map((d) => (
+                <button key={d.id} type="button" className="file-chip" onClick={() => void open(d.id)}>
+                  <Smartphone size={13} /> {d.label} <span className="muted small">· {d.filename}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {isKr && key && (
           <div className="mat-group">
             <h3>{ft.schoolMaterials}</h3>
@@ -1097,6 +1192,7 @@ function AdmissionsModal({ rec, me, siblings, ex, onClose }: { rec: Rec; me: Me;
           <div className="adm-form-head">
             <h3>{sec.title[lang]}</h3>
             {sec.hint && <p className="muted small">{sec.hint[lang]}</p>}
+            {linked && sec.id !== 'portal' && <p className="muted small"><Smartphone size={12} aria-hidden /> {ft.syncedAnket}</p>}
             {step === 0 && (
               <p className="muted small adm-school"><FieldValue def={fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD)} value={rec.values[SCHOOL_FIELD]} />
                 {!isEmpty(rec.values.UF_CRM_13_1789723148) && <> · {String(rec.values.UF_CRM_13_1789723148)}</>}</p>
