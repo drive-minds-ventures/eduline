@@ -10,7 +10,7 @@ import type { Portal } from '../../shared/portal';
 import type { StageSection } from '../stageSections';
 import { obj, oneOf, strings } from './clean';
 import type { Marks } from './marks';
-import { RowMarks } from './Marks';
+import { RowMarks } from './MarkButtons';
 import { useDT } from './text';
 
 const EXTRA: ExtraLine[] = ['phone', 'school', 'days', 'owner'];

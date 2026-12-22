@@ -11,7 +11,7 @@ import { nice } from '../../shared/text';
 import { useT } from '../i18n';
 import { cleanRules, isDateType, isPick, MAX_RULES, needsWord, ruleOps } from './rules';
 import { newId, step } from './clean';
-import { Swatches, tintStyle } from './Marks';
+import { Swatches, tintStyle } from './MarkButtons';
 import { useDT } from './text';
 
 const label = (c: Col) => c.label.replace(/[⭐❤️]/gu, '').trim();

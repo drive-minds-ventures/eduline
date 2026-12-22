@@ -21,7 +21,7 @@ import { usePrefs, usePrefsStore } from '../prefs/store';
 import { ArrangeNav, SideNav } from '../shell/SideNav';
 import { useNavItems, usePlaces } from '../shell/items';
 import { PinButton, QuickBar, SoundStop, TeamToday } from '../shell/TopTools';
-import { Keys } from '../shell/Keys';
+import { Keys } from '../shell/Shortcuts';
 import { CountAlerts } from '../shell/CountAlerts';
 import { Effects } from '../shell/Effects';
 import { isPet } from '../shell/PetArt';

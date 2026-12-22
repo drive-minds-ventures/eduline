@@ -20,7 +20,7 @@ import { essentialOf, fieldColor } from '../fields';
 import { hue } from '../../shared/text';
 import type { SheetConfig } from '../../shared/presets';
 import type { GridMine } from '../data/sheetMine';
-import { RowMarks } from '../data/Marks';
+import { RowMarks } from '../data/MarkButtons';
 
 // ---------------------------------------------------------------- writing, with undo
 export interface Change { r: Row; col: Col; before: unknown; after: unknown }

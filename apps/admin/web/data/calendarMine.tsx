@@ -9,7 +9,7 @@ import { Pick, Toggle } from '../prefs/kit';
 import { DATE_KINDS, type DateKind } from '../../shared/dates';
 import { useCal } from '../calendarText';
 import { clamp, isTint, obj, strings, TINTS } from './clean';
-import { Swatches } from './Marks';
+import { Swatches } from './MarkButtons';
 import { useDT } from './text';
 
 export const CAL_VIEWS = ['list', 'month', 'week', 'days3'] as const;

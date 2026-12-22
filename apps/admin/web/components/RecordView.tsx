@@ -33,7 +33,7 @@ import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
 import { useTask, isWaitStage } from '../taskText';
 import { useQuestion } from '../questionText';
-import { CardMarkButtons, CardMarks } from '../data/Marks';
+import { CardMarkButtons, CardMarks } from '../data/MarkButtons';
 import { KeyFields, Ordered, useCard, useCardFolds, type CardFolds } from '../data/cardMine';
 import { useRemembered } from '../data/remember';
 

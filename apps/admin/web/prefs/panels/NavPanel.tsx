@@ -17,7 +17,7 @@ import { appTabs } from '../../screens/MobileApp';
 import { COLOURS, ICONS, ItemIcon, isColour, oneEmoji } from '../../shell/icons';
 import { canHide, isHead, placeFor, useNavItems, usePlaces, type NavItem, type Place } from '../../shell/items';
 import { cleanKeys, comboOf, comboParts, goodCombo, withKey } from '../../shell/keys';
-import { Combo } from '../../shell/Keys';
+import { Combo } from '../../shell/Shortcuts';
 import { strings, toSave } from '../../shell/order';
 import { SortList } from '../../shell/SortList';
 import { useTabs } from '../../shell/tabs';

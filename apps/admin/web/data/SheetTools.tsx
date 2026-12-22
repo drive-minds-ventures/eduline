@@ -14,7 +14,7 @@ import type { Dataset } from '../sheet';
 import { isTint, obj, step } from './clean';
 import { lookOf, MAX_FREEZE, orderViews, type SheetMine } from './sheetMine';
 import { ColourRulesModal } from './ColourRules';
-import { Swatches, tintStyle } from './Marks';
+import { Swatches, tintStyle } from './MarkButtons';
 import { useDT } from './text';
 
 const VIEW_ICONS = ['users', 'school', 'wallet', 'globe', 'mic', 'graduation-cap', 'stamp', 'plane', 'alarm-clock', 'eye', 'sparkles', 'package', 'phone-forwarded', 'calendar-range'];

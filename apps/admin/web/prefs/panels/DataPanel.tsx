@@ -19,7 +19,7 @@ import { cleanRules } from '../../data/rules';
 import { useSheetMine } from '../../data/sheetMine';
 import { GridLook } from '../../data/SheetTools';
 import { StudentsLookControls, useStudentsLook } from '../../data/Students';
-import { TagManager } from '../../data/Marks';
+import { TagManager } from '../../data/MarkButtons';
 import { useMarks } from '../../data/marks';
 import { OrderList } from '../../data/OrderList';
 import { useDT } from '../../data/text';

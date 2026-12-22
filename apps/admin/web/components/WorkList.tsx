@@ -5,7 +5,7 @@ import { api, ApiError } from '../api';
 import { useT } from '../i18n';
 import { usePortal, stageInfo, daysSince, pipelineName, pipelineShort, fieldDef, type Row } from '../lib';
 import { useMarks } from '../data/marks';
-import { RowMarks } from '../data/Marks';
+import { RowMarks } from '../data/MarkButtons';
 import { Avatar, StageBadge, useToast, EmptyState, Modal, useMode } from './ui';
 import { useOpenRecord } from './RecordView';
 import { FieldInput, FieldLabel, editable, useSuggestions, useWidget } from './Field';

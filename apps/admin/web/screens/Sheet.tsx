@@ -42,7 +42,7 @@ import { cleanRules } from '../data/rules';
 import { place } from '../data/clean';
 import { orderViews, useGridMine, useSheetLinks, useSheetMine, viewKey, type SheetMine } from '../data/sheetMine';
 import { SheetLookButton, ViewFace, ViewMenu } from '../data/SheetTools';
-import { MarkFilter } from '../data/Marks';
+import { MarkFilter } from '../data/MarkButtons';
 import { useDT } from '../data/text';
 import { usePrefs } from '../prefs/store';
 import { usePins } from '../prefs/mine';

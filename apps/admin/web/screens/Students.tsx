@@ -22,7 +22,7 @@ import { phoneMatches } from '../../shared/text';
 import type { Team } from '../../shared/teams';
 import { KeptNote, useCameWithChoices, useKeptParams, useRemembered } from '../data/remember';
 import { markOk, useMarks } from '../data/marks';
-import { MarkFilter } from '../data/Marks';
+import { MarkFilter } from '../data/MarkButtons';
 import { KeptFold, StudentBoard, StudentLine, StudentsLookButton, StudentTiles, useStudentsLook, type Shown } from '../data/Students';
 
 const groupOf = (r: Row) => (r.entityTypeId === 2 ? 'deal' : `${r.entityTypeId}:${r.categoryId}`);
