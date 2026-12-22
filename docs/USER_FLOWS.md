@@ -18,7 +18,7 @@ The student's five steps follow **what the student did in the app**, not the dea
 | 3 Мэдээлэл | Fills the form, uploads papers | Read the form, tick papers as received | 2 → 3 |
 | 4 Зөвлөгөө | Visa papers, books a meeting | Meet, decide the schools with the student | 3 |
 | 5 Гэрээ | Reads and signs; under 18, a parent signs too | Move to **4.1**: this opens the contract in the app | 4.1 |
-| After | Nothing | 4.2 fee, then **БАТАЛГААЖСАН** (WON): the school records are made and the app switches to section 2 | 4.2 → WON |
+| After | Transfers the fee to the company account the app shows, with their e-mail as the description (D2 Солонгос: the KRW account), then presses «Төлбөр төлсөн»: the consultant gets a chat message, no stage moves | 4.2 fee, check the transfer, then **БАТАЛГААЖСАН** (WON): the school records are made and the app switches to section 2 | 4.2 → WON |
 
 Сургалт differs: placement test → class → contract and payment → lessons, run in the dashboard's `Сургалт` section.
 
@@ -115,7 +115,7 @@ Mongolia · dates didn't name their school · dates were hidden for Сургал
 
 | # | Gap | What happens | Suggested fix | Decide |
 |---|---|---|---|---|
-| 1 | **"Pay" steps say nothing else** | "Сургалтын төлбөр төлөх" has no amount, account, deadline or place to send the receipt, and tapping does nothing. Staff need that receipt (1.6.2 requires it) | Show amount, account and deadline; let the student upload the receipt | Finance: which accounts and amounts may the app show? |
+| 1 | **"Pay" steps after the contract say nothing else** (the contract's own fee shows the account) | "Сургалтын төлбөр төлөх" has no amount, account, deadline or place to send the receipt, and tapping does nothing. Staff need that receipt (1.6.2 requires it) | Show amount, account and deadline; let the student upload the receipt | Finance: which accounts and amounts may the app show? |
 | 2 | **"Collect papers" with no list** | D4 1.1 and 1.6.1, D2 Монгол 1.1 and 1.6.1 say it is the student's turn, but Bitrix24 has no list there. The card has no link; D2 sees a general list in the document box, D4 only its own papers | Link the step to the document box; staff give the D4 school list | D4 team |
 | 3 | **Сургалт has two truths** | The app's five steps come from the dashboard's classes; levels also move in Bitrix24 1038. They don't meet: a student with a confirmed contract who had passed all six levels in Bitrix24 still saw "2/5 Түвшин тогтоох шалгалт", while the pushes told them about levels 2–6. A passed level's 🎉 is never sent: the robot has already moved the record on | Pick one owner for the level, and drop the other's pushes | Training team |
 | 4 | **A new phase starts silently** | School done → a robot makes the visa record. The student gets "Баяр хүргэе!" and no push that visa papers are now theirs (new records never push, on purpose) | Push the first step when it is the student's turn | Product |

@@ -1,0 +1,143 @@
+package contracts
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+)
+
+// paymentOut: where to transfer the fee while there is no online payment (QPay). Staff match the transfer by its
+// reference and confirm it: "paid" on the class roster, or the deal's move to БАТАЛГААЖСАН.
+type paymentOut struct {
+	BankName      string  `json:"bankName"`
+	AccountNumber string  `json:"accountNumber"`
+	AccountName   string  `json:"accountName"`
+	Reference     string  `json:"reference"`        // the student's e-mail, for the transfer's description
+	Currency      string  `json:"currency"`         // MNT | KRW, the account's
+	Amount        float64 `json:"amount,omitempty"` // left out when we don't know it (training)
+	// ReportedAt: the student said they transferred it. It changes nothing by itself: staff look for the transfer.
+	ReportedAt *time.Time `json:"reportedAt,omitempty"`
+}
+
+// payment: the transfer a fully signed contract still waits for, nil when nothing is owed or no account is set.
+func (m *Module) payment(ctx context.Context, s student, classID *string, contractID string) (*paymentOut, error) {
+	out := &paymentOut{Currency: "MNT"}
+	if classID != nil {
+		due, err := m.training.PaymentDue(ctx, s.id, *classID)
+		if err != nil || !due {
+			return nil, err
+		}
+	} else if m.d.Bitrix.Configured() && !s.demoDraft() {
+		deal, _, err := m.contractDeal(ctx, s)
+		if err != nil {
+			// The signed copy is ours: it still opens while Bitrix24 is down.
+			slog.ErrorContext(ctx, "contract: payment", "deal", s.dealID, "err", err)
+			return nil, nil
+		}
+		amount, _ := strconv.ParseFloat(fmt.Sprint(deal["opportunity"]), 64)
+		if deal == nil || strings.HasSuffix(fmt.Sprint(deal["stageId"]), ":WON") || amount <= 0 {
+			return nil, nil
+		}
+		out.Amount, out.Currency = amount, fmt.Sprint(deal["currencyId"])
+	}
+	acc := map[string]config.BankAccount{"MNT": m.d.Config.PaymentMNT, "KRW": m.d.Config.PaymentKRW}[out.Currency]
+	if acc.Number == "" {
+		return nil, nil
+	}
+	out.BankName, out.AccountNumber, out.AccountName = acc.Bank, acc.Number, acc.Holder
+	err := m.d.DB.QueryRow(ctx, `select coalesce(a.email, a.phone, ''), c.payment_reported_at
+		from app.student_contracts c join app.accounts a on a.id = c.student_id where c.id = $1`, contractID).Scan(&out.Reference, &out.ReportedAt)
+	return out, err
+}
+
+// POST /v1/contract/payment-reported?classId=&scope=: the student says they made the transfer. The consultant hears
+// of it as a message from the student in their chat (unread count, alert); confirming the payment stays with staff.
+func (m *Module) paymentReported(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	p := auth.MustFrom(ctx)
+	out, contractID, err := m.state(r)
+	if err != nil {
+		return err
+	}
+	if out.Payment == nil {
+		return httpx.NewError(http.StatusConflict, "nothing_due", "There is no payment to report on this contract.")
+	}
+	if out.Payment.ReportedAt != nil {
+		return httpx.OK(w, out)
+	}
+	conv, err := m.paymentChat(ctx, p.AccountID, out.ClassID != nil)
+	if err != nil {
+		return err
+	}
+	body := "Төлбөрөө шилжүүллээ"
+	if out.Payment.Amount > 0 {
+		body += fmt.Sprintf(": %.0f %s", out.Payment.Amount, out.Payment.Currency)
+	}
+	body += ". Гүйлгээний утга: " + out.Payment.Reference + ". Шалгаж баталгаажуулна уу."
+	// The message first, with the contract as its key: if saving the time fails, a retry doesn't send it twice.
+	if _, err := m.chat.Send(ctx, conv, p.AccountID, body, "payment-"+contractID); err != nil {
+		return err
+	}
+	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `update app.student_contracts set payment_reported_at = coalesce(payment_reported_at, now())
+			where id = $1 returning payment_reported_at`, contractID).Scan(&out.Payment.ReportedAt); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, p.AccountID, "contract.payment_reported", contractID, map[string]any{"classId": out.ClassID})
+	})
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, out)
+}
+
+// paymentChat: the conversation of the program the contract is for (a student in two programs has two consultants),
+// else their main one.
+func (m *Module) paymentChat(ctx context.Context, studentID string, training bool) (string, error) {
+	var program string
+	err := m.d.DB.QueryRow(ctx, `select group_id from app.student_programs
+		where student_id = $1 and status = 'active' and (group_id = 'academy') = $2 limit 1`, studentID, training).Scan(&program)
+	if err != nil && !db.IsNoRows(err) {
+		return "", err
+	}
+	return m.chat.ConversationFor(ctx, studentID, program)
+}
+
+// contractDeal: the student's own deal and its pipeline, once it is at the contract stage or past it; nil before that.
+func (m *Module) contractDeal(ctx context.Context, s student) (map[string]any, int, error) {
+	if s.dealID == nil || s.contactID == nil {
+		return nil, 0, nil
+	}
+	// Our copy of the CRM is the record signing goes by: a move made on the dashboard is there before Bitrix24 has
+	// it, and Bitrix24's own changes arrive within seconds. Where the copy is off or stale it asks Bitrix24 itself.
+	deal, err := bitrix.ReadDeal(ctx, m.crm, *s.dealID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if fmt.Sprint(deal["contactId"]) != strconv.FormatInt(*s.contactID, 10) {
+		return nil, 0, nil
+	}
+	// Open at the contract stage or past it (bitrix.ContractOpen): staff sometimes move a deal past 4.1.
+	category, _ := strconv.Atoi(fmt.Sprint(deal["categoryId"]))
+	stages, err := bitrix.DealStagesFrom(ctx, m.crm, category)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !bitrix.ContractOpen(category, stages, fmt.Sprint(deal["stageId"])) {
+		return nil, 0, nil
+	}
+	return deal, category, nil
+}
