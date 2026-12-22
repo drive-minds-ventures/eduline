@@ -46,6 +46,7 @@ func TestMetricsArePrivateAndUseRouteTemplates(t *testing.T) {
 func TestDiagnosticsConsentIsScopedToEligibleAccounts(t *testing.T) {
 	env := testutil.Open(t)
 	student, _ := env.SeedStudent(t, "Demo", "Student")
+	env.Exec(t, `update app.students set birth_date = null where account_id = $1`, student) // "unknown age" first
 	guardian, _ := env.SeedGuardian(t)
 	studentToken := env.Token(t, student)
 	guardianToken := env.Token(t, guardian)

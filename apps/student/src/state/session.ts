@@ -28,6 +28,8 @@ export type SignUpDraft = {
   firstName: string;
   lastName: string;
   email: string;
+  /** YYYY-MM-DD. Under 18, a parent or guardian co-signs the contract (MU-1). */
+  birthDate: string;
   /** Kept in memory only until the account is created on choose-group. */
   password: string;
   country: PhoneCountry;
