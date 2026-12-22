@@ -28,7 +28,10 @@ import (
 // The contract our app makes at 4.1 (CRM_CONTRACTS): the text of the pipeline's Bitrix24 template, filled in and set
 // as a PDF (contractdoc), kept in storage, with a public link on the deal for the robots' e-mails and eduline-forms.
 
-// contractTemplate: the Bitrix24 template each pipeline's robot generates (261: 55, 349: 61, 413: 53).
+// contractTemplate: the Bitrix24 template each pipeline's robot generates (555: 63, 261: 55, 349: 61, 413: 53). Their
+// files are in data/documents (the 20 Dec 2026 texts), so a contract never needs Bitrix24. The repository is public:
+// never commit one with the company stamp or a signature in it (TestRobotDocumentTemplates checks). To change the
+// wording, replace the file.
 var contractTemplate = map[int]string{3: "63", 5: "55", 7: "61", 9: "53"}
 
 // Deal fields Cyberio adds for this (plan doc, "Bitrix24 handoff"). The robots skip their fee and document steps
@@ -41,7 +44,8 @@ const (
 // contractFilePath is the public path of an app-made contract (contracts module, PublicRoutes).
 const contractFilePath = "/v1/contract/file/"
 
-// KindContractTemplates copies the contract templates from Bitrix24 into app.contract_templates, once. Payload: {}.
+// KindContractTemplates copies the templates we have no file for from Bitrix24 into app.contract_templates, once.
+// Payload: {}.
 const KindContractTemplates = "crm.contract.templates"
 
 // templateText is the template's paragraphs from our database, else from our own file (data/documents). Only a

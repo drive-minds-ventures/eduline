@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 )
 
@@ -46,6 +47,12 @@ type bitrixDoc struct {
 }
 
 func (d *bitrixDoc) version() string { return "bitrix-" + d.ID }
+
+// askTimeout: how long Bitrix24 gets to say which document is the newest when we hold one already.
+const askTimeout = 10 * time.Second
+
+// errDown: Bitrix24 is down, and nothing it said before that shows a newer document than the stored one.
+var errDown = errors.New("contract document: Bitrix24 is down")
 
 var errBadLink = errors.New("contract document: link off the portal")
 
@@ -88,7 +95,9 @@ type docMeta struct {
 
 // document returns the newest contract Bitrix24 generated for the deal, or nil when there is none yet. It is the
 // stored copy while that was checked in the last docRecheck, or when Bitrix24 can't be reached. fresh (signing)
-// always asks Bitrix24 which document is the newest; its PDF is downloaded only if we don't have it.
+// always asks Bitrix24 which document is the newest; its PDF is downloaded only if we don't have it. While Bitrix24 is
+// down the stored copy can be signed too: it is the PDF the student read (sign compares the hash) and it is kept. A
+// newer document that Bitrix24 told us of but we couldn't fetch still stops the signature.
 func (m *Module) document(ctx context.Context, dealID int64, category string, fresh bool) (*bitrixDoc, error) {
 	templates := contractTemplates[category]
 	if len(templates) == 0 {
@@ -108,7 +117,7 @@ func (m *Module) document(ctx context.Context, dealID int64, category string, fr
 		return &stored.bitrixDoc, nil
 	}
 	doc, err := m.bitrixDocument(ctx, dealID, templates, stored)
-	if err != nil && !fresh && stored != nil {
+	if err != nil && stored != nil && (!fresh || errors.Is(err, errDown)) {
 		slog.WarnContext(ctx, "contract: Bitrix24 not reached, serving the stored copy", "deal", dealID, "err", err)
 		return &stored.bitrixDoc, nil
 	}
@@ -134,8 +143,21 @@ func (m *Module) bitrixDocument(ctx context.Context, dealID int64, templates []s
 		Documents []docMeta `json:"documents"`
 	}
 	params := map[string]any{"filter": map[string]any{"entityTypeId": 2, "entityId": dealID}, "order": map[string]any{"id": "desc"}}
-	if err := m.d.Bitrix.Call(ctx, "crm.documentgenerator.document.list", params, &list); err != nil {
-		return nil, err
+	ask := ctx
+	if stored != nil {
+		var cancel context.CancelFunc
+		ask, cancel = context.WithTimeout(ctx, askTimeout)
+		defer cancel()
+	}
+	// failed marks an error as errDown when Bitrix24 itself is down and we hold a copy to fall back on.
+	failed := func(err error) error {
+		if stored != nil && ctx.Err() == nil && (bitrix.Unreachable(err) || errors.Is(ask.Err(), context.DeadlineExceeded)) {
+			return fmt.Errorf("%w: %w", errDown, err)
+		}
+		return err
+	}
+	if err := m.d.Bitrix.Call(ask, "crm.documentgenerator.document.list", params, &list); err != nil {
+		return nil, failed(err)
 	}
 	var newest *docMeta
 	for i, d := range list.Documents {
@@ -150,8 +172,11 @@ func (m *Module) bitrixDocument(ctx context.Context, dealID int64, templates []s
 	var got struct {
 		Document docMeta `json:"document"`
 	}
-	if err := m.d.Bitrix.Call(ctx, "crm.documentgenerator.document.get", map[string]any{"id": newest.ID}, &got); err != nil {
-		return nil, err
+	if err := m.d.Bitrix.Call(ask, "crm.documentgenerator.document.get", map[string]any{"id": newest.ID}, &got); err != nil {
+		if stored != nil && (newest.ID != stored.ID || (newest.UpdateTime != "" && newest.UpdateTime != stored.updated)) {
+			return nil, err // there is a newer one than ours
+		}
+		return nil, failed(err)
 	}
 	meta := got.Document
 	id, err := strconv.ParseInt(meta.ID, 10, 64)
