@@ -60,11 +60,12 @@ wait_http() { # wait_http <url> <seconds> <what>
 }
 
 cmd_up() {
-  local want_web=1 want_admin=0
+  local want_web=1 want_admin=0 want_robots=0
   for a in "$@"; do
     case "$a" in
       --admin) want_admin=1 ;;
       --no-web) want_web=0 ;;
+      --robots) want_robots=1 ;;
       *) die "unknown option $a" ;;
     esac
   done
@@ -130,6 +131,11 @@ cmd_up() {
     STAFF_PASSWORD_LOGIN=true DEV_TOOLS_ENABLED=true MAIL_DRIVER=log PUSH_DRIVER=log WORKER_INLINE=true
     CORS_ORIGINS="http://localhost:$WEB_PORT,http://localhost:$ADMIN_PORT" ADMIN_PATH=/admin ADMIN_WEB_DIR=
     ${s3[@]+"${s3[@]}"})
+  # Our own robots, saving and e-mails, as production runs them. The e-mails still only go to the API log.
+  if ((want_robots)); then
+    env+=(CRM_MIRROR=1 CRM_RULES=all CRM_EMAILS=all CRM_OWN_IDS=all)
+    echo on >"$sd/robots"
+  fi
   spawn "$ev/logs/api.log" "$sd/api_pgid" "$REPO/backend" env -i PATH="$PATH" HOME="$HOME" "${env[@]}" "$sd/eduline" serve
   say "API starting on $API (migrate + demo seed first)"
   wait_http "$API/readyz" 120 api || { tail -20 "$ev/logs/api.log" >&2; die "API did not become ready; see $ev/logs/api.log"; }
@@ -169,6 +175,7 @@ cmd_doctor() {
   echo "run:       $id"
   echo "evidence:  $(evidence_dir)"
   echo "database:  $(get db)  (S3 $(get s3))"
+  [[ -z "$(get robots)" ]] || echo "robots:    ours can run (switches: eduline-verify robots list)"
   local head tree
   head="$(git -C "$REPO" rev-parse HEAD)"
   tree="$(tree_hash)"
@@ -332,17 +339,19 @@ case "${1:-help}" in
   upload) shift; cmd_upload "$@" ;;
   move) shift; EDULINE_API="$API" EDULINE_PASSWORD="$PASSWORD" python3 "$REPO/.claude/skills/verify-eduline/bin/journey.py" move "$@" ;;
   walk) shift; EDULINE_API="$API" EDULINE_PASSWORD="$PASSWORD" EDULINE_EVIDENCE="$(evidence_dir)" python3 "$REPO/.claude/skills/verify-eduline/bin/journey.py" walk "$@" ;;
+  robots) shift; EDULINE_VERIFY="${BASH_SOURCE[0]}" EDULINE_API="$API" EDULINE_PASSWORD="$PASSWORD" python3 -B "$REPO/.claude/skills/verify-eduline/bin/robots.py" "$@" ;;
   psql) shift; docker exec -i "$(db_container)" psql -U eduline -d "$(get db)" "$@" ;;
   logs) tail -n "${3:-80}" "$(evidence_dir)/logs/${2:?api|web|admin}.log" ;;
   evidence) echo "$(evidence_dir)" ;;
   help | *)
     cat <<EOF
-eduline-verify up [--admin] [--no-web]   start API :$API_PORT (+ student web :$WEB_PORT, + dashboard :$ADMIN_PORT)
+eduline-verify up [--admin] [--no-web] [--robots]   start API :$API_PORT (+ student web :$WEB_PORT, + dashboard :$ADMIN_PORT)
 eduline-verify doctor                    is this instance ours, current and usable?
 eduline-verify api METHOD PATH [JSON] [--as EMAIL|none | --staff EMAIL] [--save NAME]
 eduline-verify upload REQUIREMENT FILE [--as EMAIL] [--save NAME]   start, PUT, complete, read back
 eduline-verify move ET ID STAGE [JSON fields]   staff move a record (dashboard route), then Bitrix24's event
 eduline-verify walk PROGRAMME|all        test.<programme>.5 from the contract through every stage: what the student sees at each
+eduline-verify robots list|switch|enter|sweep|show|stages   our copies of Bitrix24's robots (needs up --robots)
 eduline-verify token EMAIL               access token for a seeded account (password $PASSWORD)
 eduline-verify psql [-c SQL]             psql on this run's database
 eduline-verify logs api|web|admin [N]    tail a log

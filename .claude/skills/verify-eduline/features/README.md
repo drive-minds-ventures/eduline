@@ -5,7 +5,7 @@ matching feature file as the recipe. Commands assume `V=.claude/skills/verify-ed
 
 ## Baseline preconditions
 
-- `$V up` (add `--admin` for dashboard features) has ended with `doctor: ok`, and `$V doctor` still shows `build: current`.
+- `$V up` (add `--admin` for dashboard features, `--robots` for our copies of Bitrix24's robots) has ended with `doctor: ok`, and `$V doctor` still shows `build: current`.
 - The API is `http://localhost:8090`, the student app `http://localhost:8083`, the dashboard `http://localhost:8084/admin/`.
 - The database is fresh from `seed-demo` on the demo Bitrix24 portal. Every seeded password is `demo1234`.
 - Never drive :8080, :8081 or :8082: those are the developer's own stack.
@@ -49,6 +49,7 @@ first drive it.
 | Student | Choose a group (onboarding) | 1 | `/choose-group` | — |
 | Student | Journey and home | all | `/`, `/journey` | — |
 | Staff + student + parent | After the contract: every stage, papers, dates, pushes | after 5 | `$V walk`, `/admin/r/<type>/<id>`, `/`, `/journey` | [staff/after-contract.md](./staff/after-contract.md) |
+| Staff + student | Robots: e-mails, to-dos, moves and copies a stage makes by itself | after 1 | `$V robots`, `/admin/automation`, `/admin/` | [staff/robots.md](./staff/robots.md) |
 | Student | Choosing schools | 2 | `/choose`, `/my-schools`, `/universities/<id>` | — |
 | Student | Application form | 3–4 | `/step3/form`, `?part=visa`, `/step3/submitted` | [student/application-form.md](./student/application-form.md) |
 | Student | Document box | 3–4 | `/documents`, `/step3/documents` | [student/document-box.md](./student/document-box.md) |

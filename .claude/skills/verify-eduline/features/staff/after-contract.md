@@ -36,7 +36,7 @@ Preconditions:
 ## Gotchas
 
 - The demo portal sends no events itself. `move` and `walk` post the one Bitrix24 would (`/webhooks/bitrix`, token `verify-local`, set only in this copy). A move made on the dashboard's screen changes the app but sends no push here.
-- Only the robots that make or move records are copied to the demo portal. Bitrix24's e-mails and timers (a class starting, the day before a flight) aren't: a proof here says nothing about them.
+- Only the robots that make or move records are copied to the demo portal. The e-mails, to-dos and timers of a stage are ours now: drive them with [robots.md](./robots.md).
 - Stage moves live in memory and reset when the API restarts.
 - A date with no value isn't a bug: check the field is filled, then the stage (`apps/admin/shared/dates.ts`).
 - Course levels show in the API and as pushes, but not on the training student's own screens (`docs/USER_FLOWS.md`, gap 3).
