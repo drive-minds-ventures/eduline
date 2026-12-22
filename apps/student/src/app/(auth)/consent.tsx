@@ -3,27 +3,27 @@ import { Eye, Lock, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { openPrivacyPolicy } from '@/features/privacy';
+import { LegalConsentLabel } from '@/features/legal';
 import { useSession } from '@/state/session';
 import { palette } from '@/theme';
 import { Button, Card, Checkbox, IconTile, Screen, Text } from '@/ui';
 
 const points = [
-  { icon: Eye, title: 'Зөвхөн таны зөвлөх харна.', body: 'Профайл, бичиг баримтыг танд хуваарилсан Eduline-ийн зөвлөх л үзнэ.' },
+  { icon: Eye, title: 'Хэрэгтэй хүн л харна.', body: 'Профайл, бичиг баримтыг таны зөвлөх болон ажлын хэрэгцээтэй ажилтан л үзнэ. Сургуульд зөвхөн таны хүсэлтээр илгээнэ.' },
   { icon: Lock, title: 'Шифрлэгдэж хадгалагдана.', body: 'Паспорт, бичиг баримт шифрлэгдсэн байдлаар хадгалагдана.' },
   { icon: Trash2, title: 'Хүссэн үедээ устгана.', body: 'Профайл хэсгээс бүртгэл, мэдээллээ хүссэн үедээ устгах боломжтой.' },
 ];
 
 /** M06 — Мэдээллийн зөвшөөрөл */
 export default function ConsentScreen() {
-  const [privacy, setPrivacy] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const draft = useSession((s) => s.draft);
 
   // The answers ride in the sign-up draft; they are recorded once the account exists (choose-group).
   const accept = () => {
     if (!draft) return router.replace('/sign-up');
-    useSession.getState().startSignUp({ ...draft, consents: { privacy, marketing } });
+    useSession.getState().startSignUp({ ...draft, consents: { accepted, marketing } });
     router.replace('/choose-group');
   };
 
@@ -31,7 +31,7 @@ export default function ConsentScreen() {
     <Screen
       padding="form"
       gap={20}
-      footer={<Button label="Зөвшөөрөөд үргэлжлүүлэх" disabled={!privacy} onPress={accept} />}>
+      footer={<Button label="Зөвшөөрөөд үргэлжлүүлэх" disabled={!accepted} onPress={accept} />}>
       <View style={{ paddingTop: 24 }}>
         <IconTile icon={ShieldCheck} size={64} radius={18} bg={palette.navy} fg={palette.white} iconSize={30} />
       </View>
@@ -55,20 +55,9 @@ export default function ConsentScreen() {
 
       <View style={{ gap: 14 }}>
         <Checkbox
-          checked={privacy}
-          onChange={setPrivacy}
-          label={
-            <Text variant="body">
-              Хувийн мэдээллээ Eduline-д боловсруулуулахыг зөвшөөрч,{' '}
-              <Text variant="bodyStrong" color="link" accessibilityRole="link" onPress={openPrivacyPolicy}>
-                нууцлалын бодлого
-              </Text>
-              -той танилцсан.{' '}
-              <Text variant="bodyStrong" color={palette.redDeep}>
-                *
-              </Text>
-            </Text>
-          }
+          checked={accepted}
+          onChange={setAccepted}
+          label={<LegalConsentLabel />}
         />
         <Checkbox
           checked={marketing}

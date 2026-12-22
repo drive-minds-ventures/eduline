@@ -53,13 +53,12 @@ export default function SubmittedScreen() {
       <Card padding={14} style={styles.advisor}>
         <View style={styles.avatar}>
           <Text variant="h5" color={palette.white}>
-            {advisor.initial}
+            {advisor.role[0]}
           </Text>
-          <View style={styles.online} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <Text variant="bodyBold" color="primary">
-            Зөвлөх {advisor.name}
+            Таны зөвлөх
           </Text>
           <Text variant="caption" color="textMuted">
             {advisor.role} · {advisor.reply}
@@ -109,17 +108,6 @@ const styles = StyleSheet.create({
   },
   advisor: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: palette.navy, alignItems: 'center', justifyContent: 'center' },
-  online: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#3DBA4E',
-    borderWidth: 2,
-    borderColor: palette.white,
-  },
   next: { backgroundColor: palette.amberSoft, borderRadius: radius.xl, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', gap: 10, alignItems: 'center' },
   pill: { backgroundColor: palette.white, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 4 },
 });

@@ -75,6 +75,7 @@ const en = {
   'cta.title': 'Coming soon to the App Store and Google Play',
   'cta.d': 'This page will tell you as soon as the Eduline app is out.',
   'foot.privacy': 'Privacy policy',
+  'foot.terms': 'Terms of service',
   'foot.support': 'Support',
 };
 

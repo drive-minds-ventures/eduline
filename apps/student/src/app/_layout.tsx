@@ -15,7 +15,7 @@ SplashScreen.preventAutoHideAsync();
 
 /**
  * Route groups guard themselves:
- *  (auth)        — signed out only (welcome, sign-up, verify, login, reset, consent)
+ *  (auth)        — signed out only (welcome, sign-up, login, reset, consent)
  *  (onboarding)  — mid sign-up, before a group is chosen (choose-group)
  *  (tabs)        — signed in as a student
  *  guardian/     — signed in as a parent or guardian (read-only)

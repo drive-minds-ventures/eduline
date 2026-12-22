@@ -34,7 +34,7 @@ export type SignUpDraft = {
   /** Digits only. Optional for now (no SMS verification yet). */
   phone: string;
   /** Set on the consent screen (M06); sign-up can't finish without it. */
-  consents?: { privacy: boolean; marketing: boolean };
+  consents?: { accepted: boolean; marketing: boolean };
 };
 
 type SessionState = {
@@ -183,7 +183,7 @@ export const useSession = create<SessionState>((set, get) => ({
 
   completeSignUp: async ({ group, applyFrom, degree, emailCode }) => {
     const draft = get().draft;
-    if (!draft?.consents?.privacy) return 'Бүртгэлийн мэдээлэл олдсонгүй. Дахин эхэлнэ үү.';
+    if (!draft?.consents?.accepted) return 'Бүртгэлийн мэдээлэл олдсонгүй. Дахин эхэлнэ үү.';
     const result = await registerStudent({ ...draft, consents: draft.consents, emailCode, group, applyFrom, degree });
     if (result.error !== undefined) return result.error;
     resetUserScopedState();

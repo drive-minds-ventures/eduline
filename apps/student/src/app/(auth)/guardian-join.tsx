@@ -3,7 +3,7 @@ import { ArrowLeft, Users } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { openPrivacyPolicy } from '@/features/privacy';
+import { LegalConsentLabel } from '@/features/legal';
 import { SignupCode, useSignupCode } from '@/features/SignupCode';
 import { authenticateForGuardian, checkGuardianInvite } from '@/features/account';
 import { isValidPassword } from '@/features/auth';
@@ -23,7 +23,7 @@ export default function GuardianJoinScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [privacy, setPrivacy] = useState(false);
+  const [legal, setLegal] = useState(false);
   const [inviteChecked, setInviteChecked] = useState(false);
   const otp = useSignupCode(email, code);
   const [authenticated, setAuthenticated] = useState(false);
@@ -101,8 +101,8 @@ export default function GuardianJoinScreen() {
       return;
     }
     if (!authenticated) {
-      if (!privacy) {
-        setError('Нууцлалын бодлоготой танилцаж, зөвшөөрнө үү.');
+      if (!legal) {
+        setError('Үйлчилгээний нөхцөл болон нууцлалын бодлоготой танилцаж, зөвшөөрнө үү.');
         return;
       }
       if (!email.trim() || !password) {
@@ -222,7 +222,7 @@ export default function GuardianJoinScreen() {
           label={accepted ? 'Дахин ачаалах' : authenticated ? 'Код дахин шалгах' : needsCode && !otp.sent ? 'Имэйлээр код авах' : 'Эцэг эхээр нэгдэх'}
           iconLeft={Users}
           loading={busy || otp.sending}
-          disabled={!accepted && ((needsCode && otp.sent && otp.code.length !== 6) || !code.trim() || (!authenticated && (!email.trim() || !password || !privacy)))}
+          disabled={!accepted && ((needsCode && otp.sent && otp.code.length !== 6) || !code.trim() || (!authenticated && (!email.trim() || !password || !legal)))}
           onPress={() => void handleSubmit()}
         />
       }>
@@ -310,20 +310,9 @@ export default function GuardianJoinScreen() {
       )}
       {!authenticated && (
         <Checkbox
-          checked={privacy}
-          onChange={setPrivacy}
-          label={
-            <Text variant="body">
-              Хувийн мэдээллээ Eduline-д боловсруулуулахыг зөвшөөрч,{' '}
-              <Text variant="bodyStrong" color="link" accessibilityRole="link" onPress={openPrivacyPolicy}>
-                нууцлалын бодлого
-              </Text>
-              -той танилцсан.{' '}
-              <Text variant="bodyStrong" color={palette.redDeep}>
-                *
-              </Text>
-            </Text>
-          }
+          checked={legal}
+          onChange={setLegal}
+          label={<LegalConsentLabel />}
         />
       )}
       {authenticated && !accepted && inviteField}

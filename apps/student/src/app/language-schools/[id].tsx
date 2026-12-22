@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLanguageSchool } from '@/data/hooks';
 import type { LanguageSchool } from '@/data/types';
-import { openSoon } from '@/features/home/navigation';
 import { openIntakeLabel, openTerm } from '@/features/languageSchools/logic';
 import { goBack } from '@/features/navigation';
 import { SaveButton } from '@/features/saved/SaveButton';
@@ -194,11 +193,9 @@ function Visa() {
       <CheckItem>Сургуулийн элсэлтийн бичиг</CheckItem>
       <CheckItem>Санхүүгийн батлан даагчийн баримт</CheckItem>
       <CheckItem>Боловсролын гэрчилгээ, паспорт</CheckItem>
-      <Pressable accessibilityRole="link" onPress={() => openSoon('Виз ба зөвлөгөө')}>
-        <Text variant="caption" color="textMuted">
-          Дэлгэрэнгүйг зөвлөх тань 4-р алхамд тайлбарлана.
-        </Text>
-      </Pressable>
+      <Text variant="caption" color="textMuted">
+        Дэлгэрэнгүйг зөвлөх тань 4-р алхамд тайлбарлана.
+      </Text>
     </View>
   );
 }

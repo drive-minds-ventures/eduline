@@ -25,6 +25,9 @@ export const API_URL = (() => {
   return 'http://localhost:8080';
 })();
 
+/** A store build. Test-only screens (demo-account pickers) stay out: production has no demo accounts. */
+export const IS_PRODUCTION = API_URL === 'https://api.eduline.mn';
+
 // Keychain / Keystore on native. A build made before expo-secure-store was added has no such module (an OTA update
 // with the same app version reaches it), so it is loaded only when present; without it tokens stay in AsyncStorage.
 const secure: typeof SecureStoreModule | null =
