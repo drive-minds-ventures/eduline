@@ -525,6 +525,7 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
     const tone = toneOf(txt, col.type);
     content = txt ? <span className={`tone tone-${tone}`}>{col.type === 'boolean' ? (full ? t.yes : <Check size={13} strokeWidth={3} />) : txt}</span> : null;
   } else if (/%/.test(col.label) && value !== null && value !== '') content = <span className="tnum">{String(value)}%</span>;
+  else if (col.key === 'CONTRACT_NO') content = <span className="tnum" title={r.contractDocNo ? t.contractDocNo(r.contractDocNo) : undefined}>{txt}</span>;
   else content = txt;
 
   return (

@@ -223,7 +223,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     const conds = rowConds(cfg.filters);
     out = out.filter((r) => conds.every((f) => condOk(r, f)));
     const needle = search.trim().toLowerCase();
-    if (needle) out = out.filter((r) => phoneMatches(r.contact?.phone, needle) || [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle)));
+    if (needle) out = out.filter((r) => phoneMatches(r.contact?.phone, needle) || [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, r.contractDocNo, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle)));
     if (cfg.sort) {
       const sc = colInfo(portal, et, cfg.sort.key, t.cols);
       out = [...out].sort((a, b) => { const x = sortValue(a, sc, ctx), y = sortValue(b, sc, ctx); return (x < y ? -1 : x > y ? 1 : 0) * cfg.sort!.dir; });

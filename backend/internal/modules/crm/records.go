@@ -363,28 +363,29 @@ func scopesForQuery(p Persona, q ListQuery) []Scope {
 
 // Row is one record in a list.
 type Row struct {
-	ReviewCount  int               `json:"reviewCount,omitempty"`
-	Key          string            `json:"key"`
-	EntityTypeID int               `json:"entityTypeId"`
-	ID           int64             `json:"id"`
-	Title        any               `json:"title"`
-	StageID      string            `json:"stageId"`
-	CategoryID   int               `json:"categoryId"`
-	AssignedByID *int64            `json:"assignedById"`
-	UpdatedTime  any               `json:"updatedTime"`
-	CreatedTime  any               `json:"createdTime,omitempty"`
-	MovedTime    any               `json:"movedTime,omitempty"`
-	ContactID    *int64            `json:"contactId"`
-	ParentID2    *int64            `json:"parentId2,omitempty"`
-	Opportunity  any               `json:"opportunity,omitempty"`
-	CurrencyID   string            `json:"currencyId,omitempty"`
-	ContractCode string            `json:"contractCode,omitempty"` // deals: the number on the newest contract we made
-	Values       map[string]any    `json:"values,omitempty"`
-	DealID       int64             `json:"dealId,omitempty"` // the deal the teams' own columns are kept on; with own=1
-	Own          map[string]string `json:"own,omitempty"`    // own_values.go; with own=1
-	CanEdit      bool              `json:"canEdit"`
-	Contact      *RowContact       `json:"contact,omitempty"`
-	Parent       *RowParent        `json:"parent,omitempty"`
+	ReviewCount   int               `json:"reviewCount,omitempty"`
+	Key           string            `json:"key"`
+	EntityTypeID  int               `json:"entityTypeId"`
+	ID            int64             `json:"id"`
+	Title         any               `json:"title"`
+	StageID       string            `json:"stageId"`
+	CategoryID    int               `json:"categoryId"`
+	AssignedByID  *int64            `json:"assignedById"`
+	UpdatedTime   any               `json:"updatedTime"`
+	CreatedTime   any               `json:"createdTime,omitempty"`
+	MovedTime     any               `json:"movedTime,omitempty"`
+	ContactID     *int64            `json:"contactId"`
+	ParentID2     *int64            `json:"parentId2,omitempty"`
+	Opportunity   any               `json:"opportunity,omitempty"`
+	CurrencyID    string            `json:"currencyId,omitempty"`
+	ContractCode  string            `json:"contractCode,omitempty"`  // deals: the number on the newest contract (contract_numbers.go)
+	ContractDocNo string            `json:"contractDocNo,omitempty"` // that contract's running number in Bitrix24, when it made it
+	Values        map[string]any    `json:"values,omitempty"`
+	DealID        int64             `json:"dealId,omitempty"` // the deal the teams' own columns are kept on; with own=1
+	Own           map[string]string `json:"own,omitempty"`    // own_values.go; with own=1
+	CanEdit       bool              `json:"canEdit"`
+	Contact       *RowContact       `json:"contact,omitempty"`
+	Parent        *RowParent        `json:"parent,omitempty"`
 }
 
 type RowContact struct {
@@ -642,37 +643,6 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		m.lists.put(cacheKey, res)
 	}
 	return res, nil
-}
-
-// attachContractCodes brings each deal's contract number (contract_doc.go) from our database: the newest contract's.
-// Contracts made in Bitrix24, or before codes were given, have none.
-func (m *Module) attachContractCodes(ctx context.Context, rows []*Row) error {
-	deals := map[int64]*Row{}
-	var ids []int64
-	for _, r := range rows {
-		if r.EntityTypeID == 2 {
-			deals[r.ID] = r
-			ids = append(ids, r.ID)
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	found, err := m.d.DB.Query(ctx, `select distinct on (deal_id) deal_id, code from app.contract_app_documents
-		where deal_id = any($1) and code is not null order by deal_id, id desc`, ids)
-	if err != nil {
-		return err
-	}
-	defer found.Close()
-	for found.Next() {
-		var id int64
-		var code string
-		if err := found.Scan(&id, &code); err != nil {
-			return err
-		}
-		deals[id].ContractCode = code
-	}
-	return found.Err()
 }
 
 // attachParents brings the parent deal's title, stage and chosen fields onto smart-process rows (after attachDeals).

@@ -81,7 +81,7 @@ const mn = {
   filter: 'Шүүлтүүр', addFilter: 'Шүүлтүүр нэмэх', columns: 'Багана', groupBy: 'Бүлэглэх', noGroup: 'Бүлэглэхгүй',
   onlyMine: 'Зөвхөн минийх', includeClosed: 'Хаагдсаныг оруулах', exportCsv: 'CSV татах', rows: (n: number) => `${n} мөр`,
   searchInTable: 'Хүснэгтээс хайх', chooseField: 'Талбар сонгох', findField: 'Талбар хайх…',
-  groupBasic: 'Үндсэн', groupTeam: 'Багийн хүснэгтийн багана', groupFields: 'Талбарууд', groupParent: 'Үндсэн Deal-ийн талбар', apply: 'Хэрэглэх', me: 'Би',
+  groupBasic: 'Үндсэн', groupTeam: 'Багийн хүснэгтийн багана', contractDocNo: (n: string) => `Bitrix24 баримтын дугаар: ${n}`, groupFields: 'Талбарууд', groupParent: 'Үндсэн Deal-ийн талбар', apply: 'Хэрэглэх', me: 'Би',
   clearFilters: 'Шүүлтүүр арилгах', noMatch: 'Шүүлтүүрт тохирох мөр алга.', tooMany: 'Мөр хэт олон тул эхний 1000-г ачааллаа.',
   addColumn: 'Багана нэмэх', chooseColumns: 'Багана сонгох', shown: 'Харагдаж буй', available: 'Нэмж болох', moveUp: 'Дээш', moveDown: 'Доош', remove: 'Хасах',
   editHint: 'Дарж засна', savingCell: 'Хадгалж байна…', any: 'Аль ч',
@@ -347,7 +347,7 @@ const en: Dict = {
   shareWithTeam: 'Share with my team', deleteView: 'Delete', deleteViewConfirm: (n: string) => `Delete the view "${n}"?`,
   filter: 'Filter', addFilter: 'Add filter', columns: 'Columns', groupBy: 'Group', noGroup: 'No grouping', onlyMine: 'Only mine',
   includeClosed: 'Include closed', exportCsv: 'Download CSV', rows: (n: number) => `${n} row${n === 1 ? '' : 's'}`, searchInTable: 'Search this table',
-  chooseField: 'Choose a field', findField: 'Find a field…', groupBasic: 'Basics', groupTeam: "The team's own columns", groupFields: 'Fields', groupParent: 'Main deal fields',
+  chooseField: 'Choose a field', findField: 'Find a field…', groupBasic: 'Basics', groupTeam: "The team's own columns", contractDocNo: (n: string) => `Bitrix24 document no.: ${n}`, groupFields: 'Fields', groupParent: 'Main deal fields',
   apply: 'Apply', me: 'Me', clearFilters: 'Clear filters', noMatch: 'No rows match these filters.', tooMany: 'Too many rows: loaded the first 1,000.',
   addColumn: 'Add column', chooseColumns: 'Choose columns', shown: 'Shown', available: 'Available', moveUp: 'Up', moveDown: 'Down', remove: 'Remove',
   editHint: 'Click to edit', savingCell: 'Saving…', any: 'Any',
@@ -423,7 +423,7 @@ const en: Dict = {
 
 const ko: Dict = {
   ...en,
-  cols: { ...en.cols, LANG: 'ko' }, groupTeam: '팀 시트 열',
+  cols: { ...en.cols, LANG: 'ko' }, groupTeam: '팀 시트 열', contractDocNo: (n: string) => `Bitrix24 문서 번호: ${n}`,
   fileStays: '이 대시보드에만 보관되고 Bitrix24로 보내지 않아요',
   appRole: 'API 권한', appRoleHint: '학생 정보를 바꾸려면 상담사 또는 편집자 권한이 필요해요. 열람자는 보기만 해요.', appRoles: { viewer: '열람자', consultant: '상담사', editor: '편집자', admin: '관리자' },
   signOut: '로그아웃', signInLead: 'Bitrix24 계정으로 로그인하세요.', signInBitrix: 'Bitrix24로 로그인',

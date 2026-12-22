@@ -25,6 +25,8 @@ export interface Row {
   parent?: { id: number; title: string; stageId: string; values: Record<string, unknown> };
   /** Deals: the number on the newest contract our app made */
   contractCode?: string;
+  /** Bitrix24's running number of that contract, when Bitrix24 made it */
+  contractDocNo?: string;
   /** The student's deal and the teams' own columns kept on it (shared/ownFields.ts); in lists that ask for them */
   dealId?: number; own?: Record<string, string>;
   values?: Record<string, unknown>; canEdit: boolean;
