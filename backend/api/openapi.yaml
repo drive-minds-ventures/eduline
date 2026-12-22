@@ -2887,6 +2887,54 @@ paths:
         '409': { description: email_exists }
         '429': { description: rate_limited }
         '503': { description: email_unavailable }
+  /v1/auth/signup/confirm:
+    post:
+      summary: Exchange a student email code for a one-time signup token valid for 30 minutes
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Verified student email
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [signupToken]
+                properties:
+                  signupToken: { type: string }
+        '400': { description: invalid_email / invalid_code }
+        '429': { description: rate_limited }
+  /v1/auth/signup/complete:
+    post:
+      summary: Create a student account with a verified email
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Credentials'
+                - type: object
+                  required: [signupToken]
+                  properties:
+                    signupToken: { type: string }
+      responses:
+        '201': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }
+        '400': { description: invalid_email / weak_password / verification_expired }
+        '409': { description: email_exists }
+        '429': { description: rate_limited }
   /v1/auth/signup/verify:
     post:
       summary: Verify a signup code and create an account

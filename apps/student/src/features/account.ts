@@ -7,13 +7,15 @@ import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types'
 import { demoChoice } from '@/data/mock/users';
 import { releasePush } from '@/features/notifications/notifications';
 import { acceptGuardianInvite, guardianErrorText } from '@/features/guardian/api';
+import { rememberSignup } from '@/features/welcomePreference';
 import { recordConsents } from '@/features/legal';
 import { api, ApiError } from '@/lib/api';
 import { hasSession, setTokens, signOut } from '@/lib/auth';
 
 /** What the student enters on sign-up (M02) and choose-group (M07). */
 export type Registration = {
-  emailCode: string;
+  createdAccountId?: string;
+  signupToken: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -139,6 +141,8 @@ function authMessage(e: unknown) {
   switch (e.code) {
     case 'invalid_invite':
       return 'Урилгын код буруу, ашиглагдсан эсвэл хугацаа нь дууссан байна. Сурагчаас шинэ код авна уу.';
+    case 'verification_expired':
+      return 'Имэйл баталгаажуулах хугацаа дууссан байна. Бүртгэлээ дахин эхлүүлнэ үү.';
     case 'invalid_code':
       return 'Код буруу эсвэл хугацаа нь дууссан байна. Кодоо шалгах эсвэл дахин авна уу.';
     case 'email_unavailable':
@@ -172,7 +176,18 @@ export async function requestSignupCode(email: string, guardianInvite?: string):
   try {
     await api('/v1/auth/signup/code', { method: 'POST', auth: false, body: { email, guardianInvite } });
   } catch (e) {
+    if (e instanceof ApiError && e.code === 'rate_limited' && !guardianInvite) {
+      return 'Шинэ код илгээгүй. Сүүлийн кодоо оруулна уу. Нэг минутанд нэг, нэг цагт тав хүртэлх код авах боломжтой.';
+    }
     return authMessage(e);
+  }
+}
+
+export async function confirmSignupEmail(email: string, code: string) {
+  try {
+    return await api<{ signupToken: string }>('/v1/auth/signup/confirm', { method: 'POST', auth: false, body: { email, code } });
+  } catch (e) {
+    return { error: authMessage(e) };
   }
 }
 
@@ -183,18 +198,23 @@ export type SignInResult = { account: NonNullable<Account>; error?: undefined } 
  * Creates the account, then the student profile. The API links the profile to a Bitrix24 contact + deal
  * in the background (and retries), so sign-up never waits on Bitrix24.
  */
-export async function registerStudent(reg: Registration): Promise<Result> {
+export async function registerStudent(reg: Registration, onCreated: (id: string) => void): Promise<Result> {
   try {
-    const tokens = await api<Tokens>('/v1/auth/signup/verify', {
-      method: 'POST',
-      auth: false,
-      body: { email: reg.email.trim(), password: reg.password, code: reg.emailCode },
-    });
-    await setTokens(tokens);
-  } catch (e) {
-    return { error: authMessage(e) };
-  }
-  try {
+    if (reg.createdAccountId) {
+      // The one-time proof was consumed. Only resume in the session it created.
+      const me = await api<Profile>('/v1/me');
+      if (me.id !== reg.createdAccountId || me.email?.toLowerCase() !== reg.email.trim().toLowerCase()) {
+        return { error: 'Бүртгэл үүссэн байна. Имэйлээрээ дахин нэвтэрнэ үү.' };
+      }
+    } else {
+      const tokens = await api<Tokens>('/v1/auth/signup/complete', {
+        method: 'POST',
+        auth: false,
+        body: { email: reg.email.trim(), password: reg.password, signupToken: reg.signupToken },
+      });
+      await setTokens(tokens);
+      onCreated(tokens.accountId);
+    }
     const phone = toE164(reg.country, reg.phone);
     await api('/v1/me/profile', {
       method: 'PUT',
@@ -210,6 +230,7 @@ export async function registerStudent(reg: Registration): Promise<Result> {
     });
     await recordConsents(reg.consents);
     const user = await loadCurrentStudent();
+    if (user) await rememberSignup().catch(() => undefined);
     return user ? { user } : { error: 'Профайл ачаалж чадсангүй. Дахин нэвтэрнэ үү.' };
   } catch (e) {
     return { error: authMessage(e) };

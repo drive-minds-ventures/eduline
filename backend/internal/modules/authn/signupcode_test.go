@@ -254,3 +254,69 @@ func TestGuardianSignupInvite(t *testing.T) {
 		t.Fatal("expected one active child")
 	}
 }
+
+func TestEmailFirstSignup(t *testing.T) {
+	e := testutil.Open(t)
+	email := uuid.NewString() + "@test.local"
+	received := make(chan string, 1)
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var msg struct{ Text string }
+		if json.NewDecoder(r.Body).Decode(&msg) != nil {
+			w.WriteHeader(400)
+			return
+		}
+		received <- regexp.MustCompile("[0-9]{6}").FindString(msg.Text)
+		w.WriteHeader(200)
+	}))
+	defer fake.Close()
+	sender, err := mail.New(mail.Options{Driver: "resend", ResendURL: fake.URL, ResendAPIKey: "dummy", From: "test@eduline.mn"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Deps.Mail = sender
+	e.Router = server.New(e.Deps, e.Verifier).Router
+	wantStatus(t, e.Do(t, "POST", "/v1/auth/signup/code", "", map[string]string{"email": email}), 202)
+	const confirm = "/v1/auth/signup/confirm"
+	const complete = "/v1/auth/signup/complete"
+	in := map[string]string{"email": email, "code": "bad"}
+	wantStatus(t, e.Do(t, "POST", confirm, "", in), 400)
+	code := <-received
+	in["code"] = "000000"
+	if code == in["code"] {
+		in["code"] = "111111"
+	}
+	wantStatus(t, e.Do(t, "POST", confirm, "", in), 400)
+	in["code"] = code
+	res := e.Do(t, "POST", confirm, "", in)
+	wantStatus(t, res, 200)
+	proof := decode[struct{ SignupToken string }](t, res).SignupToken
+	wantStatus(t, e.Do(t, "POST", confirm, "", in), 400)
+	creds := map[string]string{"email": email, "password": "example1234"}
+	wantStatus(t, e.Do(t, "POST", "/v1/auth/login", "", creds), 401)
+	creds["signupToken"] = proof
+	creds["email"] = "wrong-" + email
+	wantStatus(t, e.Do(t, "POST", complete, "", creds), 400)
+	creds["email"] = strings.ToUpper(email)
+	created := e.Do(t, "POST", complete, "", creds)
+	wantStatus(t, created, http.StatusCreated)
+	wantStatus(t, e.Do(t, "POST", complete, "", creds), http.StatusBadRequest)
+
+	account := decode[tokens](t, created)
+	body := map[string]string{
+		"firstName": "Test", "lastName": "Student", "birthDate": "2005-03-12",
+		"group": "higher", "applyFrom": "kr", "degree": "ma",
+	}
+	wantStatus(t, e.Do(t, http.MethodPut, "/v1/me/profile", account.AccessToken, body), http.StatusOK)
+	login := e.Do(t, "POST", "/v1/auth/login", "", map[string]string{"email": email, "password": creds["password"]})
+	wantStatus(t, login, http.StatusOK)
+	me := e.Do(t, "GET", "/v1/me", decode[tokens](t, login).AccessToken, nil)
+	wantStatus(t, me, http.StatusOK)
+	profile := decode[struct {
+		ID, Email, Group, ApplyFrom, Degree string
+		HasProfile                          bool
+	}](t, me)
+	if !profile.HasProfile || profile.ID != account.AccountID || profile.Email != email ||
+		profile.Group != "higher" || profile.ApplyFrom != "kr" || profile.Degree != "ma" {
+		t.Fatal("login did not restore the verified student's profile")
+	}
+}
