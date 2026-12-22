@@ -325,7 +325,7 @@ export function birthDateISO(typed: string): string | null {
 /** Saves the student's birth date (the under-18 rule on the contract, MU-1). Returns an error to show, or undefined. */
 export async function saveBirthDate(group: Group, typed: string): Promise<string | undefined> {
   const birthDate = birthDateISO(typed);
-  if (!birthDate) return 'Төрсөн огноогоо ОООО.СС.ӨӨ хэлбэрээр оруулна уу, жишээ нь 2007.05.14.';
+  if (!birthDate) return 'Төрсөн он, сар, өдрөө сонгоно уу.';
   try {
     await api('/v1/me/profile', { method: 'PUT', body: { group, birthDate } });
     return undefined;

@@ -10,7 +10,7 @@ import { formatDate, reportPayment, resolveContractScope, useContractOnFocus } f
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
-import { Button, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text, TextField } from '@/ui';
+import { BirthDateField, Button, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text } from '@/ui';
 
 /**
  * Гэрээ — journey step 5 (Bitrix24 stage 4.1 ГЭРЭЭ). The student reads the contract, agrees, then signs on
@@ -163,15 +163,8 @@ export default function ContractScreen() {
             tint={palette.amberSoft}
             fg={palette.amberText}
           />
-          <TextField
-            label="Төрсөн огноо"
-            placeholder="2007.05.14"
-            keyboardType="numbers-and-punctuation"
-            value={birth}
-            onChangeText={setBirth}
-            error={birthError ?? undefined}
-          />
-          <Button label="Хадгалах" inline loading={savingBirth} disabled={!birth.trim()} onPress={submitBirth} />
+          <BirthDateField value={birth} onChange={setBirth} error={birthError ?? undefined} />
+          <Button label="Хадгалах" inline loading={savingBirth} disabled={!birth} onPress={submitBirth} />
         </View>
       )}
       {needs === 'guardian' && (

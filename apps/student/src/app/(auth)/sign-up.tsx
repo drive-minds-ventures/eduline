@@ -7,7 +7,7 @@ import { birthDateISO } from '@/features/account';
 import { isValidPassword, passwordScore } from '@/features/auth';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
-import { Button, PasswordStrength, Screen, ScreenHeader, SegmentedControl, Text, TextField } from '@/ui';
+import { BirthDateField, Button, PasswordStrength, Screen, ScreenHeader, SegmentedControl, Text, TextField } from '@/ui';
 
 const phoneLength: Record<PhoneCountry, number> = { mn: 8, kr: 10 };
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -32,7 +32,7 @@ export default function SignUpScreen() {
   const lastNameError = !lastName.trim() ? 'Овгоо оруулна уу' : undefined;
   const nameError = !firstName.trim() ? 'Нэрээ оруулна уу' : undefined;
   const birthDate = birthDateISO(birth);
-  const birthError = !birthDate ? 'Төрсөн огноогоо ОООО.СС.ӨӨ хэлбэрээр оруулна уу' : undefined;
+  const birthError = !birthDate ? 'Төрсөн он, сар, өдрөө сонгоно уу' : undefined;
   const emailError = !emailPattern.test(email.trim()) ? 'Имэйл хаягаа зөв оруулна уу' : undefined;
   const phoneError = digits && digits.length < phoneLength[country] ? 'Утасны дугаараа бүтэн оруулна уу' : undefined;
   const passwordError = !isValidPassword(password) ? '8-аас дээш тэмдэгт, нэг тоо агуулсан байх' : undefined;
@@ -86,13 +86,9 @@ export default function SignUpScreen() {
         onChangeText={setFirstName}
         error={submitted ? nameError : undefined}
       />
-      <TextField
-        label="Төрсөн огноо"
-        placeholder="2007.05.14"
-        keyboardType="numbers-and-punctuation"
-        autoComplete="birthdate-full"
+      <BirthDateField
         value={birth}
-        onChangeText={setBirth}
+        onChange={setBirth}
         hint="18 нас хүрээгүй бол гэрээг тань эцэг, эх эсвэл асран хамгаалагч хамт баталгаажуулна."
         error={submitted ? birthError : undefined}
       />
