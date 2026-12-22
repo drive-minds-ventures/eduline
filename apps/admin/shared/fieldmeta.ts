@@ -263,3 +263,6 @@ export function otherNamesMissing(entityTypeId: number, values: Record<string, u
   }
   return [...out];
 }
+
+/** Whether a field's type has an editor. */
+export const editable = (def?: FieldDef) => !!def && !def.readonly && ['boolean', 'enumeration', 'iblock_element', 'employee', 'date', 'datetime', 'integer', 'double', 'text', 'string', 'url', 'money'].includes(def.type);

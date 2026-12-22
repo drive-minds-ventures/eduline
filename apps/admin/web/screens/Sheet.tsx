@@ -17,7 +17,7 @@ import { useMode, Popover, Modal, useToast, EmptyState, Skeleton, ErrorBox, Badg
 import { presetIcon } from '../components/icons';
 import {
   datasetsFor, datasetLabel, presetsFor, tabsFor, monthOf, raw, allView, colInfo, sortValue, matches, opsFor, needsValue, text, journeyColumns, visibleFields, visibleContactFields,
-  serverColumns, useOptions, CONTACT_BASIC, BASIC, type Dataset, type Col, type Ctx, type Cond, type SheetConfig,
+  serverColumns, teamColumns, useOptions, CONTACT_BASIC, BASIC, type Dataset, type Col, type Ctx, type Cond, type SheetConfig,
 } from '../sheet';
 import { pipelineOf, requiredAt, SYSTEM_FIELDS, type Portal } from '../../shared/portal';
 import { FieldBrowser } from '../components/FieldBrowser';
@@ -130,12 +130,12 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   // ---------- which columns: the full view's or the compact one's; only fields this person may see
   const et = dataset?.entityTypeId ?? 2;
   const allowed = useMemo(() => {
-    const ok = new Set<string>([...BASIC, 'NAME', 'COMMENTS', 'PARENT.STAGE', ...CONTACT_BASIC, ...(et === 2 ? ['SIGNED', 'CONTRACT', 'OWED'] : [])]);
+    const ok = new Set<string>([...BASIC, 'NAME', 'COMMENTS', 'PARENT.STAGE', ...CONTACT_BASIC, ...(dataset ? teamColumns(dataset) : [])]);
     for (const [c] of visibleFields(portal, me, et)) ok.add(c);
     for (const [c] of visibleContactFields(portal, me)) ok.add(`CONTACT.${c}`);
     if (et !== 2) for (const [c] of visibleFields(portal, me, 2)) ok.add(`PARENT.${c}`);
     return ok;
-  }, [portal, me, et]);
+  }, [portal, me, et, dataset]);
   const shownKeys = useMemo(() => {
     const keys = full ? (cfg.wide?.length ? cfg.wide : dataset ? journeyColumns(portal, dataset, me) : cfg.columns) : cfg.columns;
     return keys.filter((k) => allowed.has(k) && (k !== 'COMMENTS' || et === 2));
@@ -147,7 +147,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const setShown = (keys: string[]) => setCfg(full ? { wide: keys } : { columns: keys });
 
   // ---------- data
-  const { columns: shownCols, parentColumns, contactColumns } = serverColumns(cfg, shownKeys);
+  const { columns: shownCols, parentColumns, contactColumns, own } = serverColumns(cfg, shownKeys);
   // The fields each stage needs, so the "next step" column knows whether a student is one click away
   const reqCodes = useMemo(() => {
     if (!portal || !dataset || dataset.readOnly) return [];
@@ -167,7 +167,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const { universityOf, ready: uniReady } = useUniversityOf(portal);
   const queryOf = (closed: boolean) => qs({
     team: team.id, entityTypeId: dataset?.entityTypeId, categoryIds: dataset?.categoryIds.join(','), readonly: dataset?.readOnly ? 1 : undefined,
-    active: closed ? '0' : undefined, columns: ufCols.join(','), parentColumns: parentColumns.join(','), contactColumns: contactColumns.join(','),
+    active: closed ? '0' : undefined, columns: ufCols.join(','), parentColumns: parentColumns.join(','), contactColumns: contactColumns.join(','), own: own ? 1 : undefined,
   });
   const query = queryOf(!!cfg.closed);
   const queryKey = ['records', query];
@@ -208,7 +208,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const groupCol = cfg.groupBy ? colInfo(portal, et, cfg.groupBy, t.cols) : undefined;
   const quickColInfo = useMemo(() => quickCols.map((k) => colInfo(portal, et, k, t.cols)), [quickCols, portal, et, t.cols]);
   const options = useOptions([...cols, ...Object.values(filterCols), ...(groupCol ? [groupCol] : []), ...quickColInfo]);
-  const ctx: Ctx = { portal, users, options, meId: me.persona.bitrixUserId };
+  const ctx: Ctx = { portal, users, options, meId: me.persona.bitrixUserId, universityOf, manager: isManager(me.persona) };
 
   const [search, setSearch] = useState('');
   // A university filter is matched by name across the school slots; every other filter by its field

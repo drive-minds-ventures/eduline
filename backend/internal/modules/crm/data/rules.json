@@ -1162,6 +1162,337 @@
       "kind": "class"
     }
   ],
+  "ownFields": [
+    {
+      "code": "OWN_ENTRY",
+      "type": "enumeration",
+      "label": "Шинэ / шилжих",
+      "options": [
+        {
+          "id": "new",
+          "name": "Шинэ"
+        },
+        {
+          "id": "transfer",
+          "name": "Шилжих"
+        }
+      ],
+      "manager": false,
+      "pay": false
+    },
+    {
+      "code": "OWN_PARENT_PHONE",
+      "type": "string",
+      "label": "Эцэг эхийн утас",
+      "options": [],
+      "manager": false,
+      "pay": false
+    },
+    {
+      "code": "OWN_ROUND_1",
+      "type": "enumeration",
+      "label": "1-р сургуулийн ээлж",
+      "options": [
+        {
+          "id": "1",
+          "name": "1-р ээлж"
+        },
+        {
+          "id": "2",
+          "name": "2-р ээлж"
+        },
+        {
+          "id": "3",
+          "name": "3-р ээлж"
+        },
+        {
+          "id": "4",
+          "name": "4-р ээлж"
+        },
+        {
+          "id": "5",
+          "name": "5-р ээлж"
+        }
+      ],
+      "manager": false,
+      "pay": false
+    },
+    {
+      "code": "OWN_ROUND_2",
+      "type": "enumeration",
+      "label": "2-р сургуулийн ээлж",
+      "options": [
+        {
+          "id": "1",
+          "name": "1-р ээлж"
+        },
+        {
+          "id": "2",
+          "name": "2-р ээлж"
+        },
+        {
+          "id": "3",
+          "name": "3-р ээлж"
+        },
+        {
+          "id": "4",
+          "name": "4-р ээлж"
+        },
+        {
+          "id": "5",
+          "name": "5-р ээлж"
+        }
+      ],
+      "manager": false,
+      "pay": false
+    },
+    {
+      "code": "OWN_ROUND_3",
+      "type": "enumeration",
+      "label": "3-р сургуулийн ээлж",
+      "options": [
+        {
+          "id": "1",
+          "name": "1-р ээлж"
+        },
+        {
+          "id": "2",
+          "name": "2-р ээлж"
+        },
+        {
+          "id": "3",
+          "name": "3-р ээлж"
+        },
+        {
+          "id": "4",
+          "name": "4-р ээлж"
+        },
+        {
+          "id": "5",
+          "name": "5-р ээлж"
+        }
+      ],
+      "manager": false,
+      "pay": false
+    },
+    {
+      "code": "OWN_ROUND_4",
+      "type": "enumeration",
+      "label": "4-р сургуулийн ээлж",
+      "options": [
+        {
+          "id": "1",
+          "name": "1-р ээлж"
+        },
+        {
+          "id": "2",
+          "name": "2-р ээлж"
+        },
+        {
+          "id": "3",
+          "name": "3-р ээлж"
+        },
+        {
+          "id": "4",
+          "name": "4-р ээлж"
+        },
+        {
+          "id": "5",
+          "name": "5-р ээлж"
+        }
+      ],
+      "manager": false,
+      "pay": false
+    },
+    {
+      "code": "OWN_ROUND_5",
+      "type": "enumeration",
+      "label": "5-р сургуулийн ээлж",
+      "options": [
+        {
+          "id": "1",
+          "name": "1-р ээлж"
+        },
+        {
+          "id": "2",
+          "name": "2-р ээлж"
+        },
+        {
+          "id": "3",
+          "name": "3-р ээлж"
+        },
+        {
+          "id": "4",
+          "name": "4-р ээлж"
+        },
+        {
+          "id": "5",
+          "name": "5-р ээлж"
+        }
+      ],
+      "manager": false,
+      "pay": false
+    },
+    {
+      "code": "OWN_EXAM_FEE_1",
+      "type": "money",
+      "label": "1-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_EXAM_FEE_2",
+      "type": "money",
+      "label": "2-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_EXAM_FEE_3",
+      "type": "money",
+      "label": "3-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_EXAM_FEE_4",
+      "type": "money",
+      "label": "4-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_EXAM_FEE_5",
+      "type": "money",
+      "label": "5-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_1_DATE",
+      "type": "date",
+      "label": "1-р төлбөрийн өдөр",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_1_SUM",
+      "type": "money",
+      "label": "1-р төлбөр",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_1_HOW",
+      "type": "enumeration",
+      "label": "1-р төлбөрийн хэлбэр",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        }
+      ],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_2_DATE",
+      "type": "date",
+      "label": "2-р төлбөрийн өдөр",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_2_SUM",
+      "type": "money",
+      "label": "2-р төлбөр",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_2_HOW",
+      "type": "enumeration",
+      "label": "2-р төлбөрийн хэлбэр",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        }
+      ],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_3_DATE",
+      "type": "date",
+      "label": "3-р төлбөрийн өдөр",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_3_SUM",
+      "type": "money",
+      "label": "3-р төлбөр",
+      "options": [],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_3_HOW",
+      "type": "enumeration",
+      "label": "3-р төлбөрийн хэлбэр",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        }
+      ],
+      "manager": false,
+      "pay": true
+    },
+    {
+      "code": "OWN_PAY_OK",
+      "type": "boolean",
+      "label": "Ахлах шалгасан",
+      "options": [],
+      "manager": true,
+      "pay": false
+    }
+  ],
   "admissions": [
     {
       "section": "personal",

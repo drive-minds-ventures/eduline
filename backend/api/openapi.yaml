@@ -1041,7 +1041,10 @@ components:
         parentId2: { type: integer }
         opportunity: {}
         currencyId: { type: string, description: "Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none" }
+        contractCode: { type: string, description: "Deals: the number printed on the newest contract our app made (D2KR2709-000001); missing when there is none" }
         values: { type: object, additionalProperties: true }
+        dealId: { type: integer, description: "With own=1: the student's deal, where the teams' own columns are kept" }
+        own: { type: object, additionalProperties: { type: string }, description: "With own=1: the teams' own columns that have a value, by code (apps/admin/shared/ownFields.ts). Kept in our database only" }
         canEdit: { type: boolean }
         contact:
           type: object
@@ -4384,6 +4387,7 @@ paths:
         - { name: assignedTo, in: query, schema: { type: integer } }
         - { name: parentColumns, in: query, description: the parent deal's UF_ codes, schema: { type: string } }
         - { name: contactColumns, in: query, description: "LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes", schema: { type: string } }
+        - { name: own, in: query, schema: { type: string, enum: ['1'] }, description: "Include the teams' own columns (round, exam fees, payments, parent's phone)" }
         - { name: movedSince, in: query, description: only records that reached their stage since then, schema: { type: string, format: date-time } }
       responses:
         '200':
@@ -4924,6 +4928,17 @@ paths:
                         mine: { type: boolean }
                         dest: { type: string, enum: [KR, MN] }
                   helped: { type: object, required: [count, scope], properties: { count: { type: integer }, scope: { type: string, enum: [me, team, all] } } }
+  /admin/v1/crm/own/{id}:
+    patch:
+      summary: "Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check off"
+      tags: [admin, crm]
+      parameters:
+        - { name: id, in: path, required: true, description: The deal, schema: { type: integer } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, additionalProperties: true } } } } } }
+      responses:
+        '200': { description: Every value the deal has now, content: { application/json: { schema: { type: object, required: [ok, own], properties: { ok: { type: boolean }, own: { type: object, additionalProperties: { type: string } } } } } } }
+        '400': { description: bad_field or bad_value }
+        '403': { description: forbidden }
   /admin/v1/crm/flow/extras/{et}/{id}:
     get:
       summary: "What the dashboard keeps beside a record (exam, materials, admissions, later), each with _by and _at. Admissions fields the persona may not see are left out"

@@ -2,12 +2,14 @@
 import { useQueries } from '@tanstack/react-query';
 import { api } from './api';
 import { daysSince, money, stageInfo, stageColor, type Row, type User, type Me } from './lib';
-import { SHEET_TABS, DERIVED, DERIVED_FROM, hasContract, owedOn, signedOn, type DealFacts, type SheetTab } from '../shared/sheetTabs';
+import { SHEET_TABS, DERIVED, DERIVED_FROM, MONEY_KEYS, hasContract, moneyOn, signedOn, type DealFacts, type SheetTab } from '../shared/sheetTabs';
+import { ENTRY, OWN_FIELDS, PARENT_PHONE, PER_SCHOOL, isOwn, ownDef, ownField } from '../shared/ownFields';
+import { itemSlot, schoolFields, MAJOR_FIELDS, type University } from './university';
 import { PRESETS, LISTS, QUEUE_TEAMS, type Cond, type Preset, type SheetConfig, type L } from '../shared/presets';
 import { isEmpty, pipelineOf, nextStage, requiredAt, SYSTEM_FIELDS, type FieldDef, type Portal } from '../shared/portal';
 import { sensitiveGroup } from '../shared/sensitive';
 import { canonScore, isScoreField } from '../shared/langScore';
-import { isHiddenField, topicOf, choiceSlot, otherNameFor, isOtherOption, OTHER_NAME_FIELDS, type FieldAt } from '../shared/fieldmeta';
+import { editable, isHiddenField, topicOf, choiceSlot, otherNameFor, isOtherOption, OTHER_NAME_FIELDS, type FieldAt } from '../shared/fieldmeta';
 import { sensitiveGroupsFor, teamScopes } from '../shared/perms';
 import { phaseOf, type Phase } from '../shared/flows';
 import { nice } from '../shared/text';
@@ -116,7 +118,7 @@ export const CONTACT_BASIC = ['CONTACT.LAST_NAME', 'CONTACT.NAME', 'CONTACT.BIRT
 const BASIC_TYPE: Record<string, string> = {
   STAGE: 'stage', ASSIGNED: 'employee', DAYS_IN_STAGE: 'integer', PHONE: 'string', EMAIL: 'string', UPDATED: 'datetime', CREATED: 'datetime',
   OPPORTUNITY: 'double', PIPELINE: 'pipeline', TITLE: 'string', 'PARENT.STAGE': 'stage', NAME: 'string',
-  SIGNED: 'date', CONTRACT: 'boolean', OWED: 'money',
+  SIGNED: 'date', CONTRACT: 'boolean', OWED: 'money', CONTRACT_NO: 'string', EXAM_FEES: 'money', TOTAL_DUE: 'money', RECEIVED: 'money', SCHOOL: 'string', MAJOR: 'string',
   'CONTACT.LAST_NAME': 'string', 'CONTACT.NAME': 'string', 'CONTACT.SECOND_NAME': 'string', 'CONTACT.BIRTHDATE': 'date',
 };
 
@@ -164,6 +166,10 @@ export function cellsAt(rows: Row[], col: Col): FieldAt | undefined {
 }
 
 export function colInfo(portal: Portal | undefined, et: number, key: string, cols: Record<string, string>): Col {
+  if (isOwn(key)) {
+    const def = ownDef(key, cols.LANG === 'en' ? 'en' : cols.LANG === 'ko' ? 'ko' : 'mn');
+    return { key, label: def?.label || key, type: def?.type || 'string', def };
+  }
   if (key.startsWith('CONTACT.')) {
     const code = key.slice(8);
     if (BASIC_TYPE[key]) return { key, label: cols[key] || code, type: BASIC_TYPE[key], contact: true, def: { label: cols[key] || code, type: BASIC_TYPE[key], multiple: false, mandatory: false } };
@@ -184,7 +190,13 @@ export function colInfo(portal: Portal | undefined, et: number, key: string, col
 
 // ---------- values
 /** What the derived columns (contract date, contract made, left to pay) are worked out from; deals only. */
-export const dealFacts = (r: Row): DealFacts => ({ stageId: r.stageId, createdTime: r.createdTime, opportunity: r.opportunity, values: r.values || {} });
+export const dealFacts = (r: Row): DealFacts => ({ stageId: r.stageId, createdTime: r.createdTime, opportunity: r.opportunity, values: r.values || {}, own: r.own });
+/** The deal's own field a cell stands for: on a university item, the one of the item's school slot. */
+export const ownCode = (r: Row, key: string): string | null => {
+  if (!PER_SCHOOL[key]) return key;
+  const n = itemSlot(r);
+  return n ? `${key}_${n}` : null;
+};
 export function raw(r: Row, key: string): unknown {
   switch (key) {
     case 'NAME': return r.contact?.name || r.title;
@@ -199,17 +211,41 @@ export function raw(r: Row, key: string): unknown {
     case 'OPPORTUNITY': return r.opportunity;
     case 'PIPELINE': return `${r.entityTypeId}:${r.categoryId}`;
     case 'SIGNED': { if (r.entityTypeId !== 2) return null; const { date } = signedOn(dealFacts(r)); return date || null; }
+    case 'CONTRACT_NO': return r.contractCode || null;
     case 'CONTRACT': return r.entityTypeId === 2 && hasContract(dealFacts(r)) ? 'Y' : 'N';
-    case 'OWED': { const n = r.entityTypeId === 2 ? owedOn(dealFacts(r)) : 0; return n ? `${n}|${r.currencyId || ''}` : null; }
+    case 'OWED': case 'EXAM_FEES': case 'TOTAL_DUE': case 'RECEIVED': {
+      const n = r.entityTypeId === 2 ? moneyOn(dealFacts(r))[MONEY_KEYS[key]] : 0;
+      return n ? `${n}|${r.currencyId || ''}` : null;
+    }
+    // A university item keeps its school and major in the fields of its own slot
+    case 'SCHOOL': { const n = itemSlot(r); return n ? r.values?.[schoolFields(r.entityTypeId)[n - 1]] ?? null : null; }
+    case 'MAJOR': { const n = itemSlot(r); return n ? r.values?.[MAJOR_FIELDS[r.entityTypeId]?.[n - 1]] ?? null : null; }
     case 'PARENT.STAGE': return r.parent?.stageId ?? null;
     default:
+      if (isOwn(key)) { const code = ownCode(r, key); return code ? r.own?.[code] ?? null : null; }
       if (key.startsWith('CONTACT.')) return r.contact?.values?.[key.slice(8)] ?? null;
       if (key.startsWith('PARENT.')) return r.parent?.values?.[key.slice(7)] ?? null;
       return r.values?.[key] ?? null;
   }
 }
 
-export interface Ctx { portal?: Portal; users?: User[]; options: Record<number, Map<string, string>>; meId: number | null }
+export interface Ctx { portal?: Portal; users?: User[]; options: Record<number, Map<string, string>>; meId: number | null; universityOf?: (r: Row) => University | null; manager?: boolean }
+
+/** Whether this column can be typed in at all (each row decides for itself too). */
+export const writableCol = (c: Col, ctx: Pick<Ctx, 'manager'>) => !c.parent && editable(c.def)
+  && (isOwn(c.key) ? !ownField(c.key)?.manager || !!ctx.manager : c.key.startsWith('UF_') || !!c.contact || c.key === 'COMMENTS');
+
+/** The columns that aren't fields of the record: worked out here, or kept by the teams on the student's deal. */
+export function teamColumns(d: Pick<Dataset, 'entityTypeId' | 'categoryIds'>): string[] {
+  const d2 = d.categoryIds.some((c) => c === 7 || c === 9);
+  if (d.entityTypeId === 2) {
+    if (!d2 && !d.categoryIds.includes(5)) return []; // the training centre and Customer Center make no such contracts
+    const own = OWN_FIELDS.map((f) => f.code).filter((c) => d2 || !/^OWN_(ENTRY|ROUND|EXAM)/.test(c));
+    return ['SIGNED', 'CONTRACT_NO', 'CONTRACT', ...(d2 ? ['EXAM_FEES'] : []), 'TOTAL_DUE', 'RECEIVED', 'OWED', ...own];
+  }
+  if (d.entityTypeId === 1046 || d.entityTypeId === 1050) return ['SCHOOL', 'MAJOR', 'OWN_ROUND', 'OWN_EXAM_FEE', ENTRY, PARENT_PHONE];
+  return d.entityTypeId === 1042 ? [PARENT_PHONE] : [];
+}
 
 /** Loads the options of every list-type field (schools, programs…) these columns use. */
 export function useOptions(cols: Col[]) {
@@ -224,6 +260,7 @@ const asList = (v: unknown) => (Array.isArray(v) ? v : v === null || v === undef
 
 /** The value as plain text, for sorting, grouping, searching and CSV. */
 export function text(r: Row, col: Col, ctx: Ctx): string {
+  if (col.key === 'SCHOOL') return ctx.universityOf?.(r)?.name ?? '';
   const v = raw(r, col.key);
   const one = (x: unknown): string => {
     if (x === null || x === undefined || x === '') return '';
@@ -316,11 +353,13 @@ export function serverColumns(cfg: SheetConfig, shown: string[] = cfg.columns) {
   const base = [...shown, ...cfg.filters.map((f) => f.field), ...(cfg.groupBy ? [cfg.groupBy] : []), ...(cfg.sort ? [cfg.sort.key] : [])];
   // School columns bring their "Бусад" name field along, so the cell can show the real name
   const keys = [...base, ...base.map((k) => otherNameFor(k)).filter((k): k is string => !!k),
-    ...(base.some((k) => (DERIVED as readonly string[]).includes(k)) ? DERIVED_FROM : [])];
+    ...(base.some((k) => (DERIVED as readonly string[]).includes(k)) ? DERIVED_FROM : []),
+    ...(base.includes('MAJOR') ? MAJOR_FIELDS[Number(cfg.dataset.split(':')[0])] || [] : [])];
   return {
     columns: [...new Set(keys.filter((k) => k.startsWith('UF_') || k === 'COMMENTS'))],
     parentColumns: [...new Set(keys.filter((k) => k.startsWith('PARENT.UF_')).map((k) => k.slice(7)))],
     contactColumns: [...new Set(keys.filter((k) => k.startsWith('CONTACT.')).map((k) => k.slice(8)))],
+    own: base.some((k) => isOwn(k) || k in MONEY_KEYS),
   };
 }
 

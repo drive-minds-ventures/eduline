@@ -24,6 +24,7 @@ import { entryRule, FORMS_OWNED } from '../shared/process';
 import { SNAPSHOT } from '../shared/snapshot';
 import { SCHOOL_ONLY, MAIN_SCHOOL_FIELD, skipsFor, schoolText } from '../shared/schoolOnly';
 import { DATE_FIELDS } from '../shared/dates';
+import { OWN_FIELDS } from '../shared/ownFields';
 
 const CRM = fileURLToPath(new URL('../../../backend/internal/modules/crm/', import.meta.url));
 const UPDATE = import.meta.env.MODE === 'update';
@@ -58,6 +59,7 @@ function rules() {
     },
     // The student's key dates (GET /v1/key-dates) read the same date fields as the dashboard's Хуваарь
     dates: DATE_FIELDS,
+    ownFields: OWN_FIELDS.map((f) => ({ code: f.code, type: f.type, label: f.name.mn, options: f.options?.map((o) => ({ id: o.id, name: o.name.mn })) ?? [], manager: !!f.manager, pay: !!f.pay })),
     admissions: ADMISSIONS.flatMap(s => s.fields.map((x) => ({ section: s.id, title: s.title.mn, options: x.options?.map(o => o.mn) ?? [], key: x.key, type: x.type, label: x.label.mn, ...(x.sensitive ? { sensitive: x.sensitive } : {}), ...(x.perItem ? { perItem: true } : {}) }))),
   };
 }

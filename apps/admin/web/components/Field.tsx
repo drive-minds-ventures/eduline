@@ -8,7 +8,7 @@ import type { FieldDef } from '../../shared/portal';
 import { essentialOf, type Essential } from '../fields';
 import { useUX } from '../uxText';
 import { SCORES, TESTS, formatScore, formatScores, isScoreField, pickerScores, scoreOf, type Score, type Test } from '../../shared/langScore';
-import { widgetFor, isIntakeYear, isIntakeSeason, defaultIntake, pickable, type Widget, type FieldAt } from '../../shared/fieldmeta';
+import { editable, widgetFor, isIntakeYear, isIntakeSeason, defaultIntake, pickable, type Widget, type FieldAt } from '../../shared/fieldmeta';
 
 type Opt = { id: string; value: string };
 const asArray = (v: unknown) => (Array.isArray(v) ? v : v === null || v === undefined || v === '' ? [] : [v]);
@@ -159,7 +159,7 @@ export function FieldInput({ def, value, onChange, id, size, suggested, autoFocu
   }
 }
 
-export const editable = (def?: FieldDef) => !!def && !def.readonly && ['boolean', 'enumeration', 'iblock_element', 'employee', 'date', 'datetime', 'integer', 'double', 'text', 'string', 'url', 'money'].includes(def.type);
+export { editable };
 
 /** Values we can fill in for people: the intake year and season everyone is applying for. */
 export function useSuggestions(defs: Record<string, FieldDef | undefined>): Record<string, string> {

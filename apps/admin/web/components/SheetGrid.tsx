@@ -2,7 +2,7 @@
 //   click a cell to edit it · arrows / Tab / Enter move · start typing to replace a value · Delete clears
 //   Ctrl+C copies · Ctrl+V pastes a value or a whole block from another spreadsheet · Ctrl+Z undoes
 //   header menu: sort, filter, group, hide, move · drag a header's edge to resize · tick rows for bulk changes
-// Every change is written to Bitrix24 straight away and shown at once; if Bitrix24 refuses, the old value comes back.
+// Every change is saved straight away and shown at once; if it is refused, the old value comes back.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -12,11 +12,12 @@ import { api } from '../api';
 import { useT } from '../i18n';
 import { stageInfo, pipelineShort, moneyOf, sumByCurrency, type Row } from '../lib';
 import { Avatar, StageBadge, Popover, EmptyState, useToast } from './ui';
-import { FieldInput, editable, useWidget, EssentialMark } from './Field';
+import { FieldInput, useWidget, EssentialMark } from './Field';
 import { useOpenRecord } from './RecordView';
 import { NextAction } from './WorkList';
 import { signedOn } from '../../shared/sheetTabs';
-import { dealFacts, raw, text, toneOf, toTable, toTsv, cellAt, type Col, type Ctx } from '../sheet';
+import { PAY_OK, isOwn, ownOption } from '../../shared/ownFields';
+import { dealFacts, raw, text, toneOf, toTable, toTsv, cellAt, ownCode, writableCol, type Col, type Ctx } from '../sheet';
 import { essentialOf, fieldColor } from '../fields';
 import { hue } from '../../shared/text';
 import type { SheetConfig } from '../../shared/presets';
@@ -24,7 +25,7 @@ import type { SheetConfig } from '../../shared/presets';
 // ---------------------------------------------------------------- writing, with undo
 export interface Change { r: Row; col: Col; before: unknown; after: unknown }
 
-/** Writes cells to Bitrix24 with the new value shown at once, and keeps an undo list (one entry per action). */
+/** Writes cells (to the record, or for the teams' own columns to our own table) with the new value shown at once, and keeps an undo list (one entry per action). */
 export function useSheetWriter(queryKey: unknown[]) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -32,16 +33,27 @@ export function useSheetWriter(queryKey: unknown[]) {
   const stack = useRef<Change[][]>([]);
   const [undoCount, setUndoCount] = useState(0);
 
-  const patchCache = (key: string, col: Col, v: unknown) => qc.setQueryData(queryKey, (old: { rows: Row[] } | undefined) => old && {
+  const patchCache = (at: Row, col: Col, v: unknown) => qc.setQueryData(queryKey, (old: { rows: Row[] } | undefined) => old && {
     ...old,
     rows: old.rows.map((x) => {
-      if (x.key !== key) return x;
+      if (isOwn(col.key)) {
+        // Kept on the deal, so every row of the same student shows it
+        const code = ownCode(at, col.key);
+        return code && x.dealId === at.dealId ? { ...x, own: { ...x.own, [code]: v === null || v === undefined ? '' : String(v) } } : x;
+      }
+      if (x.key !== at.key) return x;
       if (col.contact) return { ...x, contact: x.contact && { ...x.contact, values: { ...x.contact.values, [col.key.slice(8)]: v } } };
       return { ...x, values: { ...x.values, [col.key]: v } };
     }),
   });
 
   const send = async (r: Row, col: Col, v: unknown) => {
+    if (isOwn(col.key)) {
+      const { own } = await api.patch<{ own: Record<string, string> }>(`/api/own/${r.dealId}`, { fields: { [ownCode(r, col.key)!]: v } });
+      // A changed payment figure takes the manager's check off
+      if (!own[PAY_OK]) qc.setQueryData(queryKey, (old: { rows: Row[] } | undefined) => old && { ...old, rows: old.rows.map((x) => (x.dealId === r.dealId && x.own?.[PAY_OK] ? { ...x, own } : x)) });
+      return;
+    }
     const code = col.contact ? col.key.slice(8) : col.key;
     const path = col.contact ? `/api/record/${r.entityTypeId}/${r.id}/contact` : `/api/record/${r.entityTypeId}/${r.id}`;
     await api.patch(path, { fields: { [code]: v } });
@@ -51,7 +63,7 @@ export function useSheetWriter(queryKey: unknown[]) {
   const writeMany = async (changes: { r: Row; col: Col; value: unknown }[], opts: { undo?: boolean; quiet?: boolean; onProgress?: (done: number) => void } = {}) => {
     const done: Change[] = [];
     const failed: string[] = [];
-    for (const c of changes) patchCache(c.r.key, c.col, c.value);
+    for (const c of changes) patchCache(c.r, c.col, c.value);
     let i = 0;
     for (const c of changes) {
       const before = raw(c.r, c.col.key);
@@ -59,7 +71,7 @@ export function useSheetWriter(queryKey: unknown[]) {
         await send(c.r, c.col, c.value);
         done.push({ r: c.r, col: c.col, before, after: c.value });
       } catch (e) {
-        patchCache(c.r.key, c.col, before);
+        patchCache(c.r, c.col, before);
         failed.push(`${c.r.contact?.name || c.r.title}: ${(e as Error).message}`);
       }
       opts.onProgress?.(++i);
@@ -102,6 +114,7 @@ export function parseValue(col: Col, input: string, ctx: Ctx): { ok: boolean; va
       return { ok: true, value: type === 'datetime' && m[4] ? `${d}T${m[4].padStart(2, '0')}:${m[5]}:00` : d };
     }
     case 'enumeration': {
+      if (isOwn(col.key)) { const id = ownOption(col.key, s); return id ? { ok: true, value: id } : { ok: false }; }
       const hit = col.def?.items?.find((i) => i.value.trim().toLowerCase() === s.toLowerCase()) || col.def?.items?.find((i) => i.value.toLowerCase().startsWith(s.toLowerCase()));
       return hit ? { ok: true, value: col.def?.multiple ? [hit.id] : hit.id } : { ok: false };
     }
@@ -123,7 +136,7 @@ const DEFAULT_W: Record<string, number> = { boolean: 92, enumeration: 150, ibloc
 /** The full view packs columns like a spreadsheet; the compact one gives each column more air. */
 const FULL_W: Record<string, number> = { boolean: 74, enumeration: 124, iblock_element: 140, crm_status: 124, date: 106, datetime: 132, integer: 76, double: 80, money: 120, employee: 118, stage: 190, pipeline: 150, text: 200, url: 130, string: 120 };
 const widthOf = (col: Col, widths?: Record<string, number>, full = false) => widths?.[col.key]
-  ?? (col.key === 'DAYS_IN_STAGE' ? (full ? 76 : 88) : col.key === 'OPPORTUNITY' ? 120 : col.key === 'PHONE' ? (full ? 124 : 140) : (full ? FULL_W : DEFAULT_W)[col.type] ?? (full ? 120 : 150));
+  ?? (col.key === PAY_OK ? 130 : col.key === 'DAYS_IN_STAGE' ? (full ? 76 : 88) : col.key === 'OPPORTUNITY' ? 120 : col.key === 'PHONE' ? (full ? 124 : 140) : (full ? FULL_W : DEFAULT_W)[col.type] ?? (full ? 120 : 150));
 const isNum = (c: Col) => ['integer', 'double', 'money'].includes(c.type) || c.key === 'OPPORTUNITY';
 const fmtDate = (v: unknown, withTime: boolean) => {
   const s = String(v ?? '');
@@ -179,7 +192,7 @@ export function SheetGrid(p: GridProps) {
     wrap.current?.querySelector(`[data-cell="${active.r}:${active.c}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [active]);
 
-  const canEditCell = (r: Row, col: Col) => r.canEdit && !col.parent && (col.key.startsWith('UF_') || col.contact || col.key === 'COMMENTS') && editable(col.def) && !(col.contact && !r.contact);
+  const canEditCell = (r: Row, col: Col) => r.canEdit && writableCol(col, ctx) && !(col.contact && !r.contact) && (!isOwn(col.key) || (!!r.dealId && !!ownCode(r, col.key)));
   const move = (dr: number, dc: number) => setActive((a) => {
     if (!a) return { r: 0, c: 0 };
     return { r: Math.max(0, Math.min(flat.length - 1, a.r + dr)), c: Math.max(-1, Math.min(cols.length - 1, a.c + dc)) };
@@ -403,8 +416,11 @@ export function SheetGrid(p: GridProps) {
                       canEdit={canEditCell(r, c)}
                       onActivate={(edit) => { setActive({ r: idx, c: ci }); setEditing(edit ? {} : null); wrap.current?.focus({ preventScroll: true }); }}
                       onOpen={() => open(r)}
-                      onDone={(v, next) => {
+                      onDone={(typed, next) => {
                         setEditing(null);
+                        // "120,000" is kept as a number; what can't be read is sent as typed, so the server says so
+                        const n = isOwn(c.key) && c.type === 'money' && typed ? parseValue(c, String(typed), ctx) : null;
+                        const v = n?.ok ? String(n.value) : typed;
                         if (v !== undefined && JSON.stringify(v ?? null) !== JSON.stringify(raw(r, c.key) ?? null)) writer.write(r, c, v);
                         if (next) move(next === 'down' ? 1 : 0, next === 'right' ? 1 : 0);
                         wrap.current?.focus({ preventScroll: true });
@@ -464,9 +480,12 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
   const widget = useWidget(col.def);
   const value = raw(r, col.key);
   const [draft, setDraft] = useState<unknown>(value);
-  useEffect(() => { if (editing) setDraft(seed !== undefined ? seed : value); }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { closed.current = false; if (editing) setDraft(seed !== undefined ? seed : value); }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opening a cell selects its text, so typing replaces it as in a spreadsheet (click again to place the cursor)
   const tdRef = useRef<HTMLTableCellElement>(null);
+  // Enter closes the cell, which also blurs its input: save once
+  const closed = useRef(false);
+  const done = (v: unknown, next?: 'down' | 'right') => { if (!closed.current) { closed.current = true; onDone(v, next); } };
   useEffect(() => {
     if (!editing || seed !== undefined) return;
     const id = requestAnimationFrame(() => { const el = tdRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('input[type=text], input[type=number], input:not([type]), textarea'); el?.select(); });
@@ -480,12 +499,12 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
       <td className="cell-edit" data-cell={pos} ref={tdRef}
         onKeyDown={(e) => {
           e.stopPropagation();
-          if (e.key === 'Escape') { e.preventDefault(); onDone(undefined); }
-          if (e.key === 'Enter' && !instant && !(col.type === 'text' && e.shiftKey)) { e.preventDefault(); onDone(draft, 'down'); }
-          if (e.key === 'Tab') { e.preventDefault(); onDone(instant ? undefined : draft, 'right'); }
+          if (e.key === 'Escape') { e.preventDefault(); done(undefined); }
+          if (e.key === 'Enter' && !instant && !(col.type === 'text' && e.shiftKey)) { e.preventDefault(); done(draft, 'down'); }
+          if (e.key === 'Tab') { e.preventDefault(); done(instant ? undefined : draft, 'right'); }
         }}
-        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) onDone(instant ? undefined : draft); }}>
-        <FieldInput def={col.def} at={cellAt(r, col)} autoFocus size="sm" value={draft} onChange={(v) => { setDraft(v); if (instant) onDone(v); }} />
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) done(instant ? undefined : draft); }}>
+        <FieldInput def={col.def} at={cellAt(r, col)} autoFocus size="sm" value={draft} onChange={(v) => { setDraft(v); if (instant) done(v); }} />
       </td>
     );
   }
@@ -504,7 +523,7 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
   else if (col.key === 'OPPORTUNITY' || col.type === 'money') content = <span className="tnum">{value ? Number(String(value).split('|')[0]).toLocaleString('en-US') : ''}</span>;
   else if (['boolean', 'enumeration', 'iblock_element', 'crm_status'].includes(col.type)) {
     const tone = toneOf(txt, col.type);
-    content = txt ? <span className={`tone tone-${tone}`}>{col.type === 'boolean' ? (full ? 'YES' : <Check size={13} strokeWidth={3} />) : txt}</span> : null;
+    content = txt ? <span className={`tone tone-${tone}`}>{col.type === 'boolean' ? (full ? t.yes : <Check size={13} strokeWidth={3} />) : txt}</span> : null;
   } else if (/%/.test(col.label) && value !== null && value !== '') content = <span className="tnum">{String(value)}%</span>;
   else content = txt;
 

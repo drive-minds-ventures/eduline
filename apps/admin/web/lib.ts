@@ -23,6 +23,10 @@ export interface Row {
   contactId: number | null; parentId2?: number | null; opportunity?: number | null; currencyId?: string;
   contact?: { id: number; name: string; phone: string; email: string; values?: Record<string, unknown> };
   parent?: { id: number; title: string; stageId: string; values: Record<string, unknown> };
+  /** Deals: the number on the newest contract our app made */
+  contractCode?: string;
+  /** The student's deal and the teams' own columns kept on it (shared/ownFields.ts); in lists that ask for them */
+  dealId?: number; own?: Record<string, string>;
   values?: Record<string, unknown>; canEdit: boolean;
   next?: { id: string; name: string } | null; missing?: string[]; stale?: boolean;
 }

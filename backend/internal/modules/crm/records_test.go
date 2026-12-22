@@ -183,11 +183,14 @@ func answerRecords(method string, q url.Values) (any, string) {
 
 type listOut struct {
 	Rows []struct {
-		Key     string         `json:"key"`
-		ID      int64          `json:"id"`
-		Values  map[string]any `json:"values"`
-		CanEdit bool           `json:"canEdit"`
-		Contact *struct {
+		Key          string            `json:"key"`
+		ID           int64             `json:"id"`
+		Values       map[string]any    `json:"values"`
+		CanEdit      bool              `json:"canEdit"`
+		ContractCode string            `json:"contractCode"`
+		DealID       int64             `json:"dealId"`
+		Own          map[string]string `json:"own"`
+		Contact      *struct {
 			Name  string `json:"name"`
 			Phone string `json:"phone"`
 		} `json:"contact"`
@@ -273,6 +276,31 @@ type recordOut struct {
 	} `json:"chat"`
 	Required map[string][]string `json:"required"`
 	Log      []any               `json:"log"`
+}
+
+// A deal's row carries the number of the newest contract our app made; a deal without one, or whose contract was made
+// before numbers were given, has none.
+func TestRecordsCarryTheContractNumber(t *testing.T) {
+	e := open(t)
+	_, _, boss := e.staff(t, auth.RoleConsultant, "manager", "d2mn")
+	clean := func() { e.Exec(t, `delete from app.contract_app_documents where deal_id in (101, 102)`) }
+	clean()
+	t.Cleanup(clean)
+	for i, x := range []struct {
+		deal int
+		code any
+	}{{101, "TESTROW-000001"}, {101, "TESTROW-000002"}, {102, nil}} {
+		e.Exec(t, `insert into app.contract_app_documents (deal_id, template_id, title, pdf_key, pdf_sha256, token, code)
+			values ($1, 61, 'Гэрээ', 'k', 'h', $2, $3)`, x.deal, fmt.Sprintf("testrow-token-%d", i), x.code)
+	}
+	l := decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=d2mn", boss, nil), 200)
+	got := map[int64]string{}
+	for _, r := range l.Rows {
+		got[r.ID] = r.ContractCode
+	}
+	if len(got) != 2 || got[101] != "TESTROW-000002" || got[102] != "" {
+		t.Fatalf("contract numbers: %v", got)
+	}
 }
 
 func TestRecordCard(t *testing.T) {
