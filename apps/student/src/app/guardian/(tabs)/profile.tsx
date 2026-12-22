@@ -1,4 +1,4 @@
-import { LogOut, Plus, Repeat, Users } from 'lucide-react-native';
+import { LogOut, Plus, Repeat, ShieldCheck, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -7,6 +7,7 @@ import { DeleteAccountRow } from '@/features/DeleteAccountRow';
 import { DiagnosticsPreference } from '@/features/diagnostics/DiagnosticsPreference';
 import { acceptGuardianInvite, guardianErrorText, relationLabel, validateInviteCode } from '@/features/guardian/api';
 import { childName } from '@/features/guardian/components';
+import { openPrivacyPolicy } from '@/features/privacy';
 import { useSession } from '@/state/session';
 import { groupThemes, palette } from '@/theme';
 import { Button, Card, IconTile, InfoBanner, ListRow, Screen, Tag, Text, TextField } from '@/ui';
@@ -144,6 +145,7 @@ export default function GuardianProfileScreen() {
 
       <DiagnosticsPreference />
       <Card padding={0}>
+        <ListRow icon={ShieldCheck} title="Нууцлалын бодлого" onPress={openPrivacyPolicy} divider />
         <ListRow icon={LogOut} title="Гарах" destructive chevron={false} onPress={signOut} />
         <DeleteAccountRow />
       </Card>

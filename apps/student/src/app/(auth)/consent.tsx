@@ -3,25 +3,35 @@ import { Eye, Lock, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { openPrivacyPolicy } from '@/features/privacy';
+import { useSession } from '@/state/session';
 import { palette } from '@/theme';
 import { Button, Card, Checkbox, IconTile, Screen, Text } from '@/ui';
 
 const points = [
   { icon: Eye, title: 'Зөвхөн таны зөвлөх харна.', body: 'Профайл, бичиг баримтыг танд хуваарилсан Eduline-ийн зөвлөх л үзнэ.' },
   { icon: Lock, title: 'Шифрлэгдэж хадгалагдана.', body: 'Паспорт, бичиг баримт шифрлэгдсэн байдлаар хадгалагдана.' },
-  { icon: Trash2, title: 'Хүссэн үедээ устгана.', body: 'Тохиргоо хэсгээс мэдээллээ татаж авах, устгах боломжтой.' },
+  { icon: Trash2, title: 'Хүссэн үедээ устгана.', body: 'Профайл хэсгээс бүртгэл, мэдээллээ хүссэн үедээ устгах боломжтой.' },
 ];
 
 /** M06 — Мэдээллийн зөвшөөрөл */
 export default function ConsentScreen() {
   const [privacy, setPrivacy] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const draft = useSession((s) => s.draft);
+
+  // The answers ride in the sign-up draft; they are recorded once the account exists (choose-group).
+  const accept = () => {
+    if (!draft) return router.replace('/sign-up');
+    useSession.getState().startSignUp({ ...draft, consents: { privacy, marketing } });
+    router.replace('/choose-group');
+  };
 
   return (
     <Screen
       padding="form"
       gap={20}
-      footer={<Button label="Зөвшөөрөөд үргэлжлүүлэх" disabled={!privacy} onPress={() => router.replace('/choose-group')} />}>
+      footer={<Button label="Зөвшөөрөөд үргэлжлүүлэх" disabled={!privacy} onPress={accept} />}>
       <View style={{ paddingTop: 24 }}>
         <IconTile icon={ShieldCheck} size={64} radius={18} bg={palette.navy} fg={palette.white} iconSize={30} />
       </View>
@@ -50,7 +60,7 @@ export default function ConsentScreen() {
           label={
             <Text variant="body">
               Хувийн мэдээллээ Eduline-д боловсруулуулахыг зөвшөөрч,{' '}
-              <Text variant="bodyStrong" color="link">
+              <Text variant="bodyStrong" color="link" accessibilityRole="link" onPress={openPrivacyPolicy}>
                 нууцлалын бодлого
               </Text>
               -той танилцсан.{' '}

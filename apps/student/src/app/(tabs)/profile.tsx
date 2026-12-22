@@ -1,10 +1,11 @@
 import { router } from "expo-router";
-import { ClipboardList, LogOut, Repeat, Users } from "lucide-react-native";
+import { ClipboardList, LogOut, Repeat, ShieldCheck, Users } from "lucide-react-native";
 import { View } from "react-native";
 
 import { demoAccounts, demoGuardian } from "@/data/mock/users";
 import { DeleteAccountRow } from "@/features/DeleteAccountRow";
 import { DiagnosticsPreference } from "@/features/diagnostics/DiagnosticsPreference";
+import { openPrivacyPolicy } from "@/features/privacy";
 import { ProgramSwitcher } from "@/features/ProgramSwitcher";
 import { useSession } from "@/state/session";
 import { groupThemes } from "@/theme";
@@ -94,6 +95,7 @@ export default function ProfileScreen() {
       </View>
 
       <Card padding={0}>
+        <ListRow icon={ShieldCheck} title="Нууцлалын бодлого" onPress={openPrivacyPolicy} divider />
         <ListRow
           icon={LogOut}
           title="Гарах"
