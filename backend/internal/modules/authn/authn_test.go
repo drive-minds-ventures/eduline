@@ -169,14 +169,17 @@ func TestPasswordReset(t *testing.T) {
 	// The mail goes to the log; put a code we know in its place.
 	env.Exec(t, `update app.auth_codes set code_hash = $2 where account_id = $1 and purpose = 'password_reset'`, toks.AccountID, hash("123456"))
 
+	env.Exec(t, `insert into app.auth_codes (account_id,purpose,code_hash,expires_at) values ($1,'password_reset',$2,now()+interval '15 minutes')`, toks.AccountID, hash("654321"))
 	reset := func(code, pw string) *httptest.ResponseRecorder {
 		return env.Do(t, "POST", "/v1/auth/password/reset", "", map[string]string{"email": email, "code": code, "password": pw})
 	}
 	wantStatus(t, reset("000000", "a new password 1"), http.StatusBadRequest)
-	rec := reset("123456", "a new password 1")
+	wantStatus(t, reset("123456", "a new password 1"), http.StatusBadRequest)
+	rec := reset("654321", "a new password 1")
 	wantStatus(t, rec, http.StatusOK)
 
 	// The code is spent, every old sign-in has ended, and only the new password works.
+	wantStatus(t, reset("654321", "another password 1"), http.StatusBadRequest)
 	wantStatus(t, reset("123456", "another password 1"), http.StatusBadRequest)
 	wantStatus(t, refresh(t, env, toks.RefreshToken), http.StatusUnauthorized)
 	wantStatus(t, env.Do(t, "POST", "/v1/auth/login", "", map[string]string{"email": email, "password": password}), http.StatusUnauthorized)

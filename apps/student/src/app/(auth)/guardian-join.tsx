@@ -3,8 +3,9 @@ import { ArrowLeft, Users } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { authenticateForGuardian } from '@/features/account';
 import { openPrivacyPolicy } from '@/features/privacy';
+import { SignupCode, useSignupCode } from '@/features/SignupCode';
+import { authenticateForGuardian, checkGuardianInvite } from '@/features/account';
 import { isValidPassword } from '@/features/auth';
 import { validateInviteCode } from '@/features/guardian/api';
 import { signOut } from '@/lib/auth';
@@ -23,7 +24,10 @@ export default function GuardianJoinScreen() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [privacy, setPrivacy] = useState(false);
+  const [inviteChecked, setInviteChecked] = useState(false);
+  const otp = useSignupCode(email, code);
   const [authenticated, setAuthenticated] = useState(false);
+  const needsCode = mode === 'signup' && !authenticated;
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +53,14 @@ export default function GuardianJoinScreen() {
   }, []);
 
   const handleBack = async () => {
-    if (busy) return;
+    if (busy || otp.sending) return;
+    if (inviteChecked && !authenticated) {
+      otp.reset();
+      setPassword('');
+      setError(null);
+      setInviteChecked(false);
+      return;
+    }
     if (authRef.current && !acceptedRef.current && !useSession.getState().guardian) {
       authRef.current = false;
       await signOut();
@@ -58,7 +69,7 @@ export default function GuardianJoinScreen() {
   };
 
   const handleResetAccount = async () => {
-    if (busy) return;
+    if (busy || otp.sending) return;
     setBusy(true);
     authRef.current = false;
     acceptedRef.current = false;
@@ -71,7 +82,7 @@ export default function GuardianJoinScreen() {
   };
 
   const handleSubmit = async () => {
-    if (busy) return;
+    if (busy || otp.sending) return;
     if (!acceptedRef.current) {
       const codeErr = validateInviteCode(code);
       if (codeErr) {
@@ -79,7 +90,21 @@ export default function GuardianJoinScreen() {
         return;
       }
     }
+    if (!inviteChecked) {
+      setBusy(true);
+      setError(null);
+      const message = await checkGuardianInvite(code);
+      if (!mountedRef.current) return;
+      setBusy(false);
+      if (message) setError(message);
+      else setInviteChecked(true);
+      return;
+    }
     if (!authenticated) {
+      if (!privacy) {
+        setError('Нууцлалын бодлоготой танилцаж, зөвшөөрнө үү.');
+        return;
+      }
       if (!email.trim() || !password) {
         setError('Имэйл болон нууц үгээ оруулна уу.');
         return;
@@ -90,10 +115,12 @@ export default function GuardianJoinScreen() {
       }
     }
 
-    setBusy(true);
     setError(null);
+    if (needsCode && !otp.sent) return otp.send();
+    if (needsCode && otp.code.length !== 6) return;
+    setBusy(true);
     if (!authenticated) {
-      const authRes = await authenticateForGuardian(mode, email, password);
+      const authRes = await authenticateForGuardian(mode, email, password, otp.code, code);
       if (!mountedRef.current) {
         if (!authRes.error) await signOut();
         return;
@@ -102,6 +129,12 @@ export default function GuardianJoinScreen() {
         setBusy(false);
         setError(authRes.error);
         return;
+      }
+      otp.reset();
+      if (mode === 'signup') {
+        // The API already redeemed the invitation in the signup transaction.
+        acceptedRef.current = true;
+        setAccepted(true);
       }
       authRef.current = true;
       setAuthenticated(true);
@@ -128,35 +161,85 @@ export default function GuardianJoinScreen() {
     // (auth)/_layout.tsx redirects to /guardian as soon as guardian is set in session.
   };
 
+  const inviteField = (
+    <TextField
+      label="Урилгын код"
+      placeholder="ABCD-EFGH"
+      autoCapitalize="characters"
+      autoCorrect={false}
+      editable={!accepted && !busy && !otp.sending}
+      value={code}
+      onChangeText={(t) => {
+        otp.reset();
+        setCode(t);
+        setError(null);
+      }}
+      onSubmitEditing={() => void handleSubmit()}
+    />
+  );
+
+  const header = (
+    <View style={styles.header}>
+      <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => void handleBack()} />
+      <Logo size="sm" />
+      <View style={{ width: 44 }} />
+    </View>
+  );
+
+  if (!inviteChecked) {
+    return (
+      <Screen
+        keyboard
+        padding="form"
+        gap={16}
+        header={header}
+        footer={
+          <Button
+            label="Урилгын код шалгах"
+            loading={busy}
+            disabled={!code.trim()}
+            onPress={() => void handleSubmit()}
+          />
+        }>
+        <Text variant="h1">Эцэг эхийн бүртгэл</Text>
+        <Text variant="body" color="textMuted">
+          Хүүхдийнхээ аппын «Профайл» → «Эцэг эх, асран хамгаалагч» хэсгээс үүсгэсэн 8 тэмдэгттэй урилгын кодыг оруулна уу.
+        </Text>
+        {inviteField}
+        {error && <InfoBanner title="Анхаар" body={error} tint={palette.redSoft} fg={palette.redDeep} />}
+      </Screen>
+    );
+  }
+
   return (
     <Screen
       keyboard
       padding="form"
       gap={16}
-      header={
-        <View style={styles.header}>
-          <IconButton icon={ArrowLeft} accessibilityLabel="Буцах" onPress={() => void handleBack()} />
-          <Logo size="sm" />
-          <View style={{ width: 44 }} />
-        </View>
-      }
+      header={header}
       footer={
         <Button
-          label={accepted ? 'Дахин ачаалах' : authenticated ? 'Код дахин шалгах' : 'Эцэг эхээр нэгдэх'}
+          label={accepted ? 'Дахин ачаалах' : authenticated ? 'Код дахин шалгах' : needsCode && !otp.sent ? 'Имэйлээр код авах' : 'Эцэг эхээр нэгдэх'}
           iconLeft={Users}
-          loading={busy}
-          disabled={!accepted && (!code.trim() || (!authenticated && (!email.trim() || !password || !privacy)))}
+          loading={busy || otp.sending}
+          disabled={!accepted && ((needsCode && otp.sent && otp.code.length !== 6) || !code.trim() || (!authenticated && (!email.trim() || !password || !privacy)))}
           onPress={() => void handleSubmit()}
         />
       }>
       <View style={{ gap: 6 }}>
         <Text variant="h1">Эцэг эхийн бүртгэл</Text>
         <Text variant="body" color="textMuted">
-          Хүүхдийнхээ апп-аас авсан 8 оронтой урилгын кодоор холбогдож сургалтын анги, ирц, явцыг харна уу.
+          {mode === 'signup'
+            ? 'Урилгын код зөв байна. Имэйлээ баталгаажуулсны дараа таны бүртгэл үүсэж, хүүхдийн тань бүртгэлтэй холбогдоно.'
+            : 'Хүүхдийнхээ бүртгэлтэй холбогдохын тулд нэвтэрнэ үү.'}
         </Text>
       </View>
 
       {error && <InfoBanner title="Анхаар" body={error} tint={palette.redSoft} fg={palette.redDeep} />}
+
+      {!authenticated && (
+        <Button label="Урилгын код солих" variant="outline" size="sm" disabled={busy || otp.sending} onPress={() => void handleBack()} />
+      )}
 
       {!authenticated && (
         <SegmentedControl
@@ -167,6 +250,8 @@ export default function GuardianJoinScreen() {
           ]}
           value={mode}
           onChange={(v) => {
+            if (busy || otp.sending) return;
+            otp.reset();
             setMode(v as JoinMode);
             setError(null);
           }}
@@ -195,42 +280,34 @@ export default function GuardianJoinScreen() {
         </View>
       )}
 
-      <TextField
-        label="Имэйл"
-        placeholder="parent@example.com"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        editable={!authenticated}
-        value={email}
-        onChangeText={(t) => {
-          setEmail(t);
-          setError(null);
-        }}
-      />
-      <TextField
-        label="Нууц үг"
-        password
-        placeholder={mode === 'signup' ? '8+ тэмдэгт, нэг тоо агуулсан' : 'Нууц үгээ оруулна уу'}
-        editable={!authenticated}
-        value={password}
-        onChangeText={(t) => {
-          setPassword(t);
-          setError(null);
-        }}
-      />
-      <TextField
-        label="Урилгын код"
-        placeholder="ABCD-EFGH"
-        autoCapitalize="characters"
-        autoCorrect={false}
-        editable={!accepted}
-        value={code}
-        onChangeText={(t) => {
-          setCode(t);
-          setError(null);
-        }}
-        onSubmitEditing={() => void handleSubmit()}
-      />
+      {!authenticated && !otp.sent && (
+        <>
+          <TextField
+            label="Имэйл"
+            placeholder="parent@example.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            editable={!authenticated && !busy && !otp.sending}
+            value={email}
+            onChangeText={(t) => {
+              otp.reset();
+              setEmail(t);
+              setError(null);
+            }}
+          />
+          <TextField
+            label="Нууц үг"
+            password
+            placeholder={mode === 'signup' ? '8+ тэмдэгт, нэг тоо агуулсан' : 'Нууц үгээ оруулна уу'}
+            editable={!authenticated && !busy && !otp.sending}
+            value={password}
+            onChangeText={(t) => {
+              setPassword(t);
+              setError(null);
+            }}
+          />
+        </>
+      )}
       {!authenticated && (
         <Checkbox
           checked={privacy}
@@ -249,7 +326,12 @@ export default function GuardianJoinScreen() {
           }
         />
       )}
-      {!authenticated && mode === 'signup' && (
+      {authenticated && !accepted && inviteField}
+      {needsCode && otp.sent && (
+        <Button label="Имэйл солих" variant="outline" size="sm" disabled={busy || otp.sending} onPress={() => { otp.reset(); setError(null); }} />
+      )}
+      {needsCode && <SignupCode otp={otp} busy={busy} />}
+      {needsCode && !otp.sent && (
         <Text variant="caption" color="textMuted" align="center">
           Өмнө нь бүртгэл үүсгэсэн бол дээрх «Бүртгэлтэй имэйл» сонголтоор орно уу.
         </Text>

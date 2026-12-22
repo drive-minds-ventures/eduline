@@ -18,6 +18,8 @@ import (
 )
 
 type Message struct {
+	// From optionally overrides the default sender with a server-configured address.
+	From              string
 	To, Subject, Text string
 	// HTML is the body when set; Text is then the plain-text part.
 	HTML string
@@ -130,7 +132,11 @@ func (r resend) Send(ctx context.Context, m Message) error {
 		// against our domain at Resend. The message goes to the log instead.
 		return logSender{}.Send(ctx, m)
 	}
-	body := map[string]any{"from": r.from, "to": []string{m.To}, "subject": m.Subject}
+	from := m.From
+	if from == "" {
+		from = r.from
+	}
+	body := map[string]any{"from": from, "to": []string{m.To}, "subject": m.Subject}
 	if m.HTML != "" {
 		body["html"] = m.HTML
 	}

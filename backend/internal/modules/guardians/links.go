@@ -3,12 +3,14 @@ package guardians
 // Guardian links: a student invites a parent, the parent accepts with the code, both can see the link.
 //
 // There is no SMS sender yet, so inviting returns a one-time code (XXXX-XXXX, 7 days) that the student
-// passes on. The parent signs up like anyone else (POST /v1/auth/signup), then accepts with the code:
+// passes on. OTP signup redeems it atomically. Existing accounts accept after login:
 // their account becomes a guardian and the link 'active'. Only a hash of the code is stored.
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"net/http"
 	"net/mail"
 	"regexp"
@@ -299,11 +301,8 @@ func (m *Module) acceptInvite(w http.ResponseWriter, r *http.Request) error {
 		return errStudentAccount
 	}
 
-	var linkID, studentID string
-	err = tx.QueryRow(ctx, `select id::text, student_id::text from app.guardian_links
-		where invite_code_hash = $1 and status = 'invited' and invite_expires_at > now() for update`,
-		hashCode(normalizeCode(in.Code))).Scan(&linkID, &studentID)
-	if db.IsNoRows(err) {
+	linkID, studentID, err := LockInvite(ctx, tx, in.Code)
+	if errors.Is(err, ErrInvalidSignupInvite) {
 		return errInvalidInvite
 	}
 	if err != nil {
@@ -322,8 +321,7 @@ func (m *Module) acceptInvite(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `update app.guardian_links set guardian_id = $2, status = 'active', accepted_at = now(),
-		invite_code_hash = null, invite_expires_at = null where id = $1`, linkID, me); err != nil {
+	if err := ActivateInvite(ctx, tx, linkID, me); err != nil {
 		return err
 	}
 	child, err := scanChild(tx.QueryRow(ctx, `select `+childCols+`
@@ -386,8 +384,8 @@ func newInviteCode() string {
 	return string(b[:4]) + "-" + string(b[4:])
 }
 
-// normalizeCode accepts "abcd efgh", "ABCD-EFGH" and the like.
-func normalizeCode(s string) string {
+// NormalizeCode accepts "abcd efgh", "ABCD-EFGH" and the like.
+func NormalizeCode(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch {
 		case r >= 'a' && r <= 'z':
@@ -400,6 +398,47 @@ func normalizeCode(s string) string {
 }
 
 func hashCode(code string) []byte {
-	h := sha256.Sum256([]byte(normalizeCode(code)))
+	h := sha256.Sum256([]byte(NormalizeCode(code)))
 	return h[:]
+}
+
+var ErrInvalidSignupInvite = httpx.NewError(400, "invalid_invite", "The invitation is invalid, used or expired.")
+
+const pendingInvite = ` from app.guardian_links where invite_code_hash = $1 and status = 'invited' and invite_expires_at > clock_timestamp()`
+
+// CheckInvite is a preflight only. Redemption always locks and rechecks the row.
+func CheckInvite(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, code string) error {
+	var valid bool
+	if err := q.QueryRow(ctx, "select exists(select 1"+pendingInvite+")", hashCode(code)).Scan(&valid); err != nil {
+		return err
+	}
+	if !valid {
+		return ErrInvalidSignupInvite
+	}
+	return nil
+}
+
+// LockInvite reserves an unexpired invitation until the caller commits or rolls back.
+func LockInvite(ctx context.Context, tx pgx.Tx, code string) (string, string, error) {
+	var id, student string
+	err := tx.QueryRow(ctx, "select id::text, student_id::text"+pendingInvite+" for update", hashCode(code)).Scan(&id, &student)
+	if db.IsNoRows(err) {
+		return "", "", ErrInvalidSignupInvite
+	}
+	return id, student, err
+}
+
+// ActivateInvite consumes the link locked by LockInvite in this transaction.
+func ActivateInvite(ctx context.Context, tx pgx.Tx, id, account string) error {
+	tag, err := tx.Exec(ctx, `update app.guardian_links set guardian_id = $2, status = 'active', accepted_at = now(),
+ invite_code_hash = null, invite_expires_at = null where id = $1 and status='invited' and invite_expires_at > clock_timestamp()`, id, account)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		return ErrInvalidSignupInvite
+	}
+	return nil
 }

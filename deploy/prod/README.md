@@ -152,6 +152,31 @@ readiness. Host metrics cover CPU, load, memory and filesystems. Labels omit req
 query strings, headers and payloads. Grafana Cloud hosts the dashboards and stores a selected set of metrics.
 The phone app and API send scrubbed exceptions separately through Sentry.
 
+### Student and guardian signup email
+
+Before releasing the updated student app, set `MAIL_DRIVER=resend`, `MAIL_FROM` (a sender on a verified
+domain), and `RESEND_API_KEY` in the server's private environment. Use a sending-only key restricted to
+the verified domain, separate from test credentials. For Compose, keep the root `.env` readable only
+by its owner (`chmod 600 .env`). Use `docker compose config --quiet` for validation. The full rendered
+config can expose secrets. Never put the key in Expo, the student app's tracked `.env`, or build arguments.
+Authentication codes use `MAIL_AUTH_FROM` (default `Eduline <noreply@contact.eduline.mn>`).
+Other messages continue using `MAIL_FROM`. Verify both sender domains when they differ. Deploy the API first. Production rejects signup code requests when delivery is
+disabled. Local development with the log driver prints codes to the private API log.
+
+New builds request a six-digit code at `/v1/auth/signup/code` and create the account through
+`/v1/auth/signup/verify`. Codes expire after ten minutes or five failed attempts. Requests are limited to
+one per minute and five per hour per address. This cache assumes one API process. Restarts clear pending
+codes and limits. Use a shared store before scaling out. Existing accounts sign in as before.
+Parents first check the code from the student profile at `/v1/auth/signup/invite` without consuming it. Guardian signup includes `guardianInvite` in both requests. The API checks it before sending email and redeems it in the account creation transaction. Existing accounts accept invitations after login.
+
+Password resets use a separate 15-minute code. Only the latest code works. The updated app requests
+`reportStatus` on `/v1/auth/password/forgot` to distinguish an unknown email from a delivery error.
+This lets unauthenticated callers check whether an email is registered. Older builds still get the
+generic response. Monitor request rates and keep the public auth rate limiter enabled.
+
+The legacy `/v1/auth/signup` remains public for installed builds, so email ownership is not guaranteed
+for every account. Do not grant privileges based on a signup email alone.
+
 ### Grafana Cloud rollout
 
 1. In Grafana Cloud, open the stack's Prometheus metrics connection settings. Copy the remote-write URL and
@@ -279,7 +304,7 @@ health and host-outage alert delivery require their own instrumentation or desti
 
 ```bash
 docker compose ps                                # what runs, and its health
-docker compose logs -f backend                   # the API log (password-reset codes too, while MAIL_DRIVER=log)
+docker compose logs -f backend                   # the API log
 docker compose exec db psql -U eduline eduline   # the database
 deploy/prod/backup.sh                            # a backup now, into the object storage (14 days kept)
 docker compose run --rm backup-store             # the backups there

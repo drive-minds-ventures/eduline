@@ -5,7 +5,7 @@
 //	POST /v1/auth/login             {email, password}            → tokens
 //	POST /v1/auth/refresh           {refreshToken}               → tokens   (rotates; reuse revokes the sign-in)
 //	POST /v1/auth/logout            {refreshToken}               → 204
-//	POST /v1/auth/password/forgot   {email}                      → 202 always (no account enumeration)
+//	POST /v1/auth/password/forgot   {email}                      → 202 by default, optional explicit result
 //	POST /v1/auth/password/reset    {email, code, password}      → tokens
 //	POST /v1/auth/password          {currentPassword, password}  → 204 (signed in; signs out other devices)
 //	POST /v1/auth/staff/login|refresh|logout                    the staff dashboard's cookie sign-in (staffweb.go)
@@ -21,6 +21,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"net/http"
 	"net/mail"
@@ -35,6 +36,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/time/rate"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/guardians"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/appversion"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -51,10 +53,12 @@ const (
 )
 
 type Module struct {
-	d        *deps.Deps
-	verifier *auth.Verifier
-	mail     mailer.Sender
-	limiter  *ipLimiter
+	d             *deps.Deps
+	verifier      *auth.Verifier
+	mail          mailer.Sender
+	limiter       *ipLimiter
+	signupCodes   signupCodes
+	resetRequests signupCodes // Separate per-email cooldown and hourly budget for password recovery.
 	// dummyHash keeps login timing the same whether or not the e-mail exists.
 	dummyHash []byte
 }
@@ -68,7 +72,10 @@ func New(d *deps.Deps, v *auth.Verifier, m mailer.Sender) *Module {
 func (m *Module) PublicRoutes(r chi.Router) {
 	r.Route("/auth", func(r chi.Router) {
 		r.Use(m.limiter.middleware)
-		r.Post("/signup", httpx.H(m.signup))
+		r.Post("/signup", httpx.H(m.signup)) // Keep the original contract for installed builds.
+		r.Post("/signup/invite", httpx.H(m.checkSignupInvite))
+		r.Post("/signup/code", httpx.H(m.sendSignupCode))
+		r.Post("/signup/verify", httpx.H(m.verifySignup))
 		r.Post("/login", httpx.H(m.login))
 		r.Post("/refresh", httpx.H(m.refresh))
 		r.Post("/logout", httpx.H(m.logout))
@@ -118,7 +125,11 @@ func (m *Module) signup(w http.ResponseWriter, r *http.Request) error {
 	if err := checkPassword(in.Password); err != nil {
 		return err
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcryptCost)
+	return m.createAccount(w, r, email, in.Password, nil)
+}
+
+func (m *Module) createAccount(w http.ResponseWriter, r *http.Request, email, password string, invite *string) error {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcryptCost)
 	if err != nil {
 		return err
 	}
@@ -128,12 +139,26 @@ func (m *Module) signup(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer tx.Rollback(r.Context()) //nolint:errcheck
-	tag, err := tx.Exec(r.Context(), `insert into app.accounts (id, kind, email) values ($1, 'student', $2) on conflict do nothing`, id, email)
+	kind, linkID := "student", ""
+	if invite != nil {
+		linkID, _, err = guardians.LockInvite(r.Context(), tx, *invite)
+		if err != nil {
+			return err
+		}
+		kind = "guardian"
+	}
+	// The unique index on lower(email) decides races with another signup after the code was sent.
+	tag, err := tx.Exec(r.Context(), `insert into app.accounts (id, kind, email) values ($1, $3, $2) on conflict do nothing`, id, email, kind)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return errEmailExists
+	}
+	if invite != nil {
+		if err := guardians.ActivateInvite(r.Context(), tx, linkID, id); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(r.Context(), `insert into app.credentials (account_id, password_hash) values ($1, $2)`, id, string(hash)); err != nil {
 		return err
@@ -300,33 +325,62 @@ func (m *Module) endSignIn(ctx context.Context, refreshToken string) error {
 
 func (m *Module) forgot(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
-		Email string `json:"email"`
+		Email        string `json:"email"`
+		ReportStatus bool   `json:"reportStatus"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	email := strings.ToLower(strings.TrimSpace(in.Email))
+	// Installed builds expect sent_if_exists. Only explicit requests expose registration status.
+	respond := func(status int, reason string) error {
+		if in.ReportStatus {
+			if status != 202 {
+				return httpx.NewError(status, reason, "")
+			}
+			return httpx.JSON(w, status, map[string]string{"status": "sent"})
+		}
+		return httpx.JSON(w, 202, map[string]string{"status": "sent_if_exists"})
+	}
+	email, err := normalizeEmail(in.Email)
+	if err != nil {
+		return respond(400, "invalid_email")
+	}
+	ctx := r.Context()
 	var id string
-	err := m.d.DB.QueryRow(r.Context(), `select id from app.accounts where lower(email) = $1 and deleted_at is null`, email).Scan(&id)
-	if err == nil {
-		code := sixDigits()
-		if _, err := m.d.DB.Exec(r.Context(), `
-			insert into app.auth_codes (account_id, purpose, code_hash, expires_at) values ($1, 'password_reset', $2, $3)`,
-			id, hashToken(code), time.Now().Add(codeTTL)); err != nil {
-			return err
-		}
-		if err := m.mail.Send(r.Context(), mailer.Message{
-			To:      email,
-			Subject: "Eduline: нууц үг сэргээх код",
-			Text:    fmt.Sprintf("Таны нууц үг сэргээх код: %s\nКод 15 минутын дараа хүчингүй болно.", code),
-		}); err != nil {
-			return err
-		}
-	} else if !db.IsNoRows(err) {
+	err = m.d.DB.QueryRow(ctx, `select id from app.accounts where lower(email)=$1 and deleted_at is null`, email).Scan(&id)
+	if db.IsNoRows(err) {
+		return respond(404, "email_not_registered")
+	}
+	if err != nil {
 		return err
 	}
-	// Same answer whether or not the account exists.
-	return httpx.JSON(w, http.StatusAccepted, map[string]string{"status": "sent_if_exists"})
+	cfg := m.d.Config
+	if cfg.IsProd() && cfg.MailDriver != "resend" || cfg.MailDriver == "resend" && mailer.Undeliverable(email) {
+		return respond(503, "email_unavailable")
+	}
+	if m.resetRequests.reserve(email, time.Now()) == nil {
+		return respond(429, "rate_limited")
+	}
+	code := sixDigits()
+	var codeID int64
+	if err := m.d.DB.QueryRow(ctx, `
+   insert into app.auth_codes (account_id, purpose, code_hash, expires_at)
+   values ($1,'password_reset',$2,$3) returning id`,
+		id, hashToken(code), time.Now().Add(codeTTL)).Scan(&codeID); err != nil {
+		return err
+	}
+	if err := m.mail.Send(ctx, mailer.Message{
+		From: cfg.MailAuthFrom, To: email,
+		Subject: "Eduline: нууц үг сэргээх код",
+		Text:    fmt.Sprintf("Таны нууц үг сэргээх код: %s\nКод 15 минут хүчинтэй. Кодоо бусдад бүү дамжуулаарай. Хэрэв та хүсэлт гаргаагүй бол энэ имэйлийг үл хэрэгсэнэ үү.", code),
+	}); err != nil {
+		if _, err := m.d.DB.Exec(ctx, `update app.auth_codes set used_at=now() where id=$1`, codeID); err != nil {
+			return err
+		}
+		slog.WarnContext(ctx, "password reset delivery failed")
+		return respond(503, "email_unavailable")
+	}
+	return respond(202, "sent")
 }
 
 func (m *Module) reset(w http.ResponseWriter, r *http.Request) error {
@@ -358,8 +412,10 @@ func (m *Module) reset(w http.ResponseWriter, r *http.Request) error {
 		select c.id, c.account_id, c.code_hash, c.attempts from app.auth_codes c
 		join app.accounts a on a.id = c.account_id
 		where lower(a.email) = $1 and a.deleted_at is null and c.purpose = 'password_reset'
-		  and c.used_at is null and c.expires_at > now()
-		order by c.created_at desc limit 1 for update of c`, email).Scan(&codeID, &accountID, &codeHash, &attempts)
+		  and c.id = (select max(latest.id) from app.auth_codes latest
+            where latest.account_id = a.id and latest.purpose = 'password_reset')
+          and c.used_at is null and c.expires_at > clock_timestamp()
+        for update of c`, email).Scan(&codeID, &accountID, &codeHash, &attempts)
 	if db.IsNoRows(err) {
 		return errInvalidCode
 	}

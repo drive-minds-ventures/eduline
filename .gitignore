@@ -1,8 +1,11 @@
 # macOS
 .DS_Store
 
-# docker compose settings for your own computer (S3_PUBLIC_ENDPOINT…)
-/.env
+# Private runtime settings, including Resend credentials. Keep sample files trackable.
+.env
+.env.*
+!.env.example
+!.env.sample
 /.telemetry/
 
 # dependencies (any package)

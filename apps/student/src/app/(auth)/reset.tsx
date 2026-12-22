@@ -1,36 +1,80 @@
-import { router } from 'expo-router';
-import { Check, Circle, ShieldCheck } from 'lucide-react-native';
-import { useState } from 'react';
+import { Check, Circle } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { formatPhone, passwordRules } from '@/features/auth';
+import { requestPasswordReset } from '@/features/account';
+import { passwordRules } from '@/features/auth';
 import { goBack } from '@/features/navigation';
-import { palette, radius } from '@/theme';
+import { useSession } from '@/state/session';
+import { palette } from '@/theme';
 import { Button, Icon, OtpInput, Screen, ScreenHeader, Text, TextField } from '@/ui';
+
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';
 
 type Step = 1 | 2 | 3;
 
-/** M05 — Нууц үг сэргээх: phone → code → new password (the artboard shows step 3/3). */
+/** M05 — Нууц үг сэргээх: email → code → submit code and new password together. */
 export default function ResetScreen() {
   const [step, setStep] = useState<Step>(1);
-  const [phone, setPhone] = useState('');
+  const signIn = useSession((s) => s.signIn);
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [seconds, setSeconds] = useState(0);
+  const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
 
-  const digits = phone.replace(/\D/g, '');
+  const address = email.trim().toLowerCase();
+  const cooldown = sentTo === address && seconds > 0;
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => setSeconds((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+
+  const send = async () => {
+    if (busy) return;
+    setError(undefined);
+    if (!cooldown) {
+      setBusy(true);
+      const message = await requestPasswordReset(address);
+      setBusy(false);
+      if (message) return setError(message);
+      setSentTo(address);
+      setSeconds(60);
+    }
+    setCode('');
+    setStep(2);
+  };
+
+  const reset = async () => {
+    if (busy || code.length !== 6) return;
+    setBusy(true);
+    setError(undefined);
+    const message = await signIn(address, pw, code);
+    setBusy(false);
+    if (message) setError(message);
+  };
+
   const rules = [
     { ok: passwordRules.length(pw), label: '8-аас дээш тэмдэгт' },
     { ok: passwordRules.digit(pw), label: 'Нэг тоо агуулсан' },
     { ok: !!pw && pw === pw2, label: 'Хоёр нууц үг таарч байна' },
   ];
 
-  const back = () => (step === 1 ? goBack('/login') : setStep((s) => (s - 1) as Step));
+  const back = () => {
+    if (busy) return;
+    setError(undefined);
+    if (step === 1) goBack('/login');
+    else setStep(step === 3 ? 2 : 1);
+  };
 
   const footer = {
-    1: <Button label="Код авах" disabled={digits.length < 8} onPress={() => setStep(2)} />,
-    2: <Button label="Баталгаажуулах" disabled={code.length < 6} onPress={() => setStep(3)} />,
-    3: <Button label="Хадгалаад нэвтрэх" disabled={!rules.every((r) => r.ok)} onPress={() => router.replace('/login')} />,
+    1: <Button label={cooldown ? 'Код оруулах' : 'Код авах'} loading={busy} disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)} onPress={send} />,
+    2: <Button label="Үргэлжлүүлэх" disabled={busy || code.length !== 6} onPress={() => { setError(undefined); setStep(3); }} />,
+    3: <Button label="Хадгалаад нэвтрэх" loading={busy} disabled={!rules.every((r) => r.ok)} onPress={reset} />,
   }[step];
 
   return (
@@ -42,25 +86,23 @@ export default function ResetScreen() {
       footer={footer}>
       {step === 1 && (
         <>
-          <Title title="Нууц үг сэргээх" body="Бүртгэлтэй утасны дугаараа оруулна уу. Баталгаажуулах код SMS-ээр очно." />
-          <TextField label="Утасны дугаар" prefix="+976" placeholder="9911 2233" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
+          <Title title="Нууц үг сэргээх" body="Бүртгэлтэй имэйл хаягаа оруулна уу." />
+          <TextField label="Имэйл" placeholder="ner@gmail.com" keyboardType="email-address" autoCapitalize="none"
+            autoCorrect={false} editable={!busy} value={email}
+            onChangeText={(value) => { setEmail(value); setError(undefined); setPw(''); setPw2(''); }} />
         </>
       )}
       {step === 2 && (
         <>
-          <Title title="Кодоо оруулна уу" body={`+976 ${formatPhone(digits)} дугаарт 6 оронтой код илгээлээ.`} />
+          <Title title="Кодоо оруулна уу" body={`${address} хаяг руу 6 оронтой код илгээлээ. Код 15 минут хүчинтэй.`} />
           <OtpInput value={code} onChange={setCode} />
+          <Button variant="outline" label={cooldown ? `Дахин илгээх (${seconds} сек)` : 'Код дахин илгээх'}
+            disabled={cooldown} loading={busy} onPress={send} />
         </>
       )}
       {step === 3 && (
         <>
-          <Title title="Шинэ нууц үг" body="Дугаар баталгаажлаа. Одоо шинэ нууц үгээ үүсгэнэ үү." />
-          <View style={styles.verified}>
-            <Icon icon={ShieldCheck} size={18} color="success" />
-            <Text variant="bodyStrong" color="success">
-              +976 {formatPhone(digits)} баталгаажсан
-            </Text>
-          </View>
+          <Title title="Шинэ нууц үг" body="Хадгалах үед кодыг шалгаж, нууц үгийг шинэчилнэ." />
           <TextField label="Шинэ нууц үг" password placeholder="8-аас дээш тэмдэгт" value={pw} onChangeText={setPw} textContentType="newPassword" />
           <TextField label="Нууц үг давтах" password placeholder="Дахин оруулна уу" value={pw2} onChangeText={setPw2} />
           <View style={{ gap: 6 }}>
@@ -74,6 +116,12 @@ export default function ResetScreen() {
             ))}
           </View>
         </>
+      )}
+      {error && (
+        <View style={{ gap: 8 }}>
+          <Text variant="body" color={palette.redDeep} accessibilityLiveRegion="polite">{error}</Text>
+          {step === 3 && <Button variant="outline" label="Код дахин оруулах" onPress={back} />}
+        </View>
       )}
     </Screen>
   );
@@ -104,7 +152,6 @@ function Steps({ step }: { step: Step }) {
 }
 
 const styles = StyleSheet.create({
-  verified: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: palette.greenSoft, borderRadius: radius.lg, paddingVertical: 12, paddingHorizontal: 14 },
   rule: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   steps: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   seg: { width: 28, height: 5, borderRadius: 3 },

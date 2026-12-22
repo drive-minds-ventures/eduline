@@ -49,7 +49,7 @@ type SessionState = {
   /** Restores the saved session on launch and follows sign-outs. Call once. */
   init: () => Promise<void>;
   /** Email + password (Eduline API). Resolves to an error message, or null on success. */
-  signIn: (email: string, password: string) => Promise<string | null>;
+  signIn: (email: string, password: string, resetCode?: string) => Promise<string | null>;
   /** Signs in to one of the demo accounts (`eduline seed-demo`). Resolves to an error message, or null. */
   signInDemo: (userId: string) => Promise<string | null>;
   /** Signs in to the demo guardian (`eduline seed-demo`). Resolves to an error message, or null. */
@@ -63,7 +63,7 @@ type SessionState = {
   ) => Promise<{ error: string; resetAuth?: boolean; accepted?: boolean } | null>;
   startSignUp: (draft: SignUpDraft) => void;
   /** Creates the account after M07; the API links it to Bitrix24. Resolves to an error message, or null. */
-  completeSignUp: (choice: { group: Group; applyFrom: ApplyFrom; degree: Degree }) => Promise<string | null>;
+  completeSignUp: (choice: { emailCode: string; group: Group; applyFrom: ApplyFrom; degree: Degree }) => Promise<string | null>;
   /** Switches the active UI program view (persisted locally) for dual-enrolled students. */
   switchProgram: (group: Group) => void;
   /** Re-fetches /v1/me (throttled) so staff-added or removed programs appear without restarting. */
@@ -137,8 +137,8 @@ export const useSession = create<SessionState>((set, get) => ({
     }
   },
 
-  signIn: async (email, password) => {
-    const result = await signIn(email, password);
+  signIn: async (email, password, resetCode) => {
+    const result = await signIn(email, password, resetCode);
     if (result.error !== undefined) return result.error;
     resetUserScopedState();
     set({ user: result.account.user ?? null, guardian: result.account.guardian ?? null, draft: null });
@@ -181,10 +181,10 @@ export const useSession = create<SessionState>((set, get) => ({
 
   startSignUp: (draft) => set({ draft }),
 
-  completeSignUp: async ({ group, applyFrom, degree }) => {
+  completeSignUp: async ({ group, applyFrom, degree, emailCode }) => {
     const draft = get().draft;
     if (!draft?.consents?.privacy) return 'Бүртгэлийн мэдээлэл олдсонгүй. Дахин эхэлнэ үү.';
-    const result = await registerStudent({ ...draft, consents: draft.consents, group, applyFrom, degree });
+    const result = await registerStudent({ ...draft, consents: draft.consents, emailCode, group, applyFrom, degree });
     if (result.error !== undefined) return result.error;
     resetUserScopedState();
     set({ draft: null, user: result.user });
