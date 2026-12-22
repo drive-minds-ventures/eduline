@@ -270,3 +270,5 @@
 .home-text small { color: var(--text-3); font-size: calc(12.5px * var(--fs)); }
 .home-birth { display: inline-flex; gap: 8px; }
 .scene .scene-close { background: rgba(255, 255, 255, .88); color: #1d2433; border-color: transparent; }
+/* The white pill of a daytime picture keeps its dark words on a dark page */
+.scene:is(.scene-morning, .scene-afternoon) .helped { color: #2a2721; }

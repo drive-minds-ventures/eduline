@@ -119,6 +119,10 @@ func TestStaffPhotosAndFaces(t *testing.T) {
 func TestLooks(t *testing.T) {
 	e := open(t)
 	const path = "/admin/v1/crm/looks"
+	// The test database is kept between runs, and a team has one starting look.
+	if _, err := e.Pool.Exec(t.Context(), `delete from app.staff_looks where team in ('d2mn', 'd4mn')`); err != nil {
+		t.Fatal(err)
+	}
 	_, _, a := e.staff(t, auth.RoleConsultant, "staff", "d2mn")
 	bID, _, b := e.staff(t, auth.RoleConsultant, "staff", "d2mn")
 	_, _, c := e.staff(t, auth.RoleConsultant, "staff", "d4mn")
