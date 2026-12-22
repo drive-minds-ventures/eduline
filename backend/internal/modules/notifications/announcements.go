@@ -148,7 +148,7 @@ func (m *Module) sendAnnouncement(w http.ResponseWriter, r *http.Request) error 
 	if len(groups) == 1 {
 		rowData["group"] = groups[0]
 	}
-	tag, err := tx.Exec(r.Context(), `
+	if err := tx.QueryRow(r.Context(), `
 		with n as (
 			insert into app.notifications (account_id, source, title, body, data, announcement_id)
 			select s.account_id, 'admin', $1, $2, $3, $4
@@ -157,15 +157,13 @@ func (m *Module) sendAnnouncement(w http.ResponseWriter, r *http.Request) error 
 			  and (cardinality($5::text[]) = 0 or exists (
 			        select 1 from app.student_programs sp
 			        where sp.student_id = s.account_id and sp.status = 'active' and sp.group_id = any($5)))
-			  and (cardinality($7::uuid[]) = 0 or s.account_id = any($7))
+			  and (cardinality($6::uuid[]) = 0 or s.account_id = any($6))
 			returning id
-		)
-		insert into app.jobs (kind, payload) select $6, jsonb_build_object('notificationId', id) from n`,
-		a.Title, a.Body, rowData, a.ID, groups, jobs.KindPushSend, students)
-	if err != nil {
+		), j as (`+jobs.PushBatches+`)
+		select count(*) from n`,
+		a.Title, a.Body, rowData, a.ID, groups, students).Scan(&a.Recipients); err != nil {
 		return err
 	}
-	a.Recipients = int(tag.RowsAffected())
 	if _, err := tx.Exec(r.Context(), `update app.announcements set recipients = $2 where id = $1`, a.ID, a.Recipients); err != nil {
 		return err
 	}

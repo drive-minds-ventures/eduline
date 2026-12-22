@@ -8,7 +8,8 @@ package chat
 
 import (
 	"context"
-	"log/slog"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,15 +24,17 @@ import (
 	"github.com/coder/websocket/wsjson"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
 type Notifier interface {
-	Notify(ctx context.Context, accountID, source, title, body string, data map[string]any) error
+	NotifyTx(ctx context.Context, tx pgx.Tx, accountID, source, title, body string, data map[string]any) error
 }
 
 type Module struct {
@@ -248,7 +251,7 @@ func (m *Module) Send(ctx context.Context, conv, senderID, body, clientMessageID
 	return msg, err
 }
 
-// send stores, publishes live, and pushes to the other side if they are offline.
+// send stores, publishes live, and queues the push to the other side (notifyJob).
 func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID string, attachments []any, recordAuthorized bool) (Message, bool, error) {
 	if err := validateClientMessageID(clientMessageID); err != nil {
 		return Message{}, false, err
@@ -257,8 +260,6 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 		attachments = []any{}
 	}
 	msg := Message{ConversationID: conv, SenderID: &senderID, Body: body, Attachments: attachments}
-	var studentID, program string
-	var consultantID *string
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
 		return msg, false, err
@@ -297,13 +298,16 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 		with ins as (insert into app.messages (conversation_id, sender_id, body, attachments, client_message_id) values ($1, $2, $3, $4, nullif($5, ''))
 		             returning id, created_at)
 		update app.conversations c set last_message_at = ins.created_at from ins where c.id = $1
-		returning ins.id, ins.created_at, c.student_id, c.program, c.consultant_id,
+		returning ins.id, ins.created_at,
 		          coalesce((select nullif(trim(display_name), '') from app.staff_members where account_id = $2),
-		                   (select nullif(trim(concat_ws(' ', first_name, last_name)), '') from app.students where account_id = $2))`, conv, senderID, body, attachments, clientMessageID).Scan(&msg.ID, &msg.CreatedAt, &studentID, &program, &consultantID, &msg.SenderName)
+		                   (select nullif(trim(concat_ws(' ', first_name, last_name)), '') from app.students where account_id = $2))`, conv, senderID, body, attachments, clientMessageID).Scan(&msg.ID, &msg.CreatedAt, &msg.SenderName)
 	if err != nil {
 		return msg, false, err
 	}
 	if _, err := tx.Exec(ctx, `select pg_notify('eduline_chat', $1)`, m.instance+":"+strconv.FormatInt(msg.ID, 10)); err != nil {
+		return msg, false, err
+	}
+	if err := jobs.EnqueueTx(ctx, tx, jobs.KindChatNotify, map[string]int64{"messageId": msg.ID}); err != nil {
 		return msg, false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -311,31 +315,61 @@ func (m *Module) send(ctx context.Context, conv, senderID, body, clientMessageID
 	}
 	m.hub.Publish(conv, msg)
 
-	recipient := studentID
-	if senderID == studentID {
-		check, cancel := context.WithTimeout(ctx, 5*time.Second)
-		assigned, err := m.studentMessageRecipient(check, conv, consultantID)
-		cancel()
-		if err != nil {
-			slog.WarnContext(ctx, "chat notification owner unavailable", "conversation", conv, "err", err)
-		}
-		if err != nil || assigned == nil {
-			return msg, true, nil
-		}
-		recipient = *assigned
-	}
-	if !m.hub.Online(conv, recipient) {
-		preview := body
-		if preview == "" && len(attachments) > 0 {
-			preview = "Хавсралт илгээсэн"
-		}
-		data := map[string]any{"route": "/chat", "conversationId": conv}
-		if program != "" && recipient == studentID {
-			data["group"] = program // the app opens this program's chat
-		}
-		_ = m.notify.Notify(ctx, recipient, "chat", "Шинэ мессеж", truncate(preview, 120), data)
-	}
 	return msg, true, nil
+}
+
+// notifyJob (KindChatNotify) pushes one message to the other side unless they have the chat open. It is queued with
+// the message, so a dropped connection or Bitrix24 not answering delays the push instead of losing it. Whether the
+// chat is open is known only where the sockets are, so this assumes the API runs its own worker (WORKER_INLINE).
+func (m *Module) notifyJob(ctx context.Context, payload json.RawMessage) error {
+	var in struct {
+		MessageID int64 `json:"messageId"`
+	}
+	if err := json.Unmarshal(payload, &in); err != nil {
+		return err
+	}
+	var conv, body, recipient, program string
+	var fromStudent, attached bool
+	var consultantID *string
+	err := m.d.DB.QueryRow(ctx, `select c.id, x.body, c.student_id, c.program, x.sender_id is not distinct from c.student_id,
+			jsonb_array_length(x.attachments) > 0, c.consultant_id
+		from app.messages x join app.conversations c on c.id = x.conversation_id where x.id = $1`, in.MessageID).
+		Scan(&conv, &body, &recipient, &program, &fromStudent, &attached, &consultantID)
+	if db.IsNoRows(err) {
+		return nil // deleted since
+	}
+	if err != nil {
+		return err
+	}
+	data := map[string]any{"route": "/chat", "conversationId": conv, "messageId": in.MessageID}
+	if fromStudent {
+		check, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		owner, err := m.studentMessageRecipient(check, conv, consultantID)
+		if err != nil {
+			return fmt.Errorf("chat notification owner: %w", err) // the queue tries again
+		}
+		if owner == nil {
+			return nil
+		}
+		recipient = *owner
+	} else if program != "" {
+		data["group"] = program // the app opens this program's chat
+	}
+	if m.hub.Online(conv, recipient) {
+		return nil
+	}
+	if body == "" && attached {
+		body = "Хавсралт илгээсэн"
+	}
+	return pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		var told bool // the job may run twice
+		if err := tx.QueryRow(ctx, `select exists (select 1 from app.notifications
+			where account_id = $1 and source = 'chat' and data->>'messageId' = $2)`, recipient, strconv.FormatInt(in.MessageID, 10)).Scan(&told); err != nil || told {
+			return err
+		}
+		return m.notify.NotifyTx(ctx, tx, recipient, "chat", "Шинэ мессеж", truncate(body, 120), data)
+	})
 }
 
 func (m *Module) studentWS(w http.ResponseWriter, r *http.Request) {

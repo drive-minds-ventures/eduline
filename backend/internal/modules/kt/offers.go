@@ -168,19 +168,17 @@ func (m *Module) sendOffer(w http.ResponseWriter, r *http.Request) error {
 		if id, ok := data["planId"]; ok {
 			rowData["ktPlanId"] = id
 		}
-		tag, err := tx.Exec(ctx, `
+		if err := tx.QueryRow(ctx, `
 			with t as (`+offerTargets+`), n as (
 				insert into app.notifications (account_id, source, title, body, data, announcement_id)
 				select t.student_id, 'admin', $2, $3, $4, $5 from t
 				where not exists (select 1 from app.kt_offer_mutes m where m.student_id = t.student_id)
 				returning id
-			)
-			insert into app.jobs (kind, payload) select $6, jsonb_build_object('notificationId', id) from n`,
-			plans, in.Title, in.Body, rowData, out.ID, jobs.KindPushSend)
-		if err != nil {
+			), j as (`+jobs.PushBatches+`)
+			select count(*) from n`,
+			plans, in.Title, in.Body, rowData, out.ID).Scan(&out.Recipients); err != nil {
 			return err
 		}
-		out.Recipients = int(tag.RowsAffected())
 		if _, err := tx.Exec(ctx, `update app.announcements set recipients = $2 where id = $1`, out.ID, out.Recipients); err != nil {
 			return err
 		}

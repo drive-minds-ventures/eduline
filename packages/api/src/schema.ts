@@ -178,7 +178,15 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        refreshToken?: string;
+                        /** @description this phone's Expo push token: it stops getting the account's pushes */
+                        pushToken?: string;
+                    };
+                };
+            };
             responses: {
                 /** @description done */
                 204: {

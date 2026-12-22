@@ -175,7 +175,7 @@ if (Platform.OS !== 'web') {
 }
 
 let pushToken: string | null = null;
-let registering: Promise<void> | null = null;
+let registering: Promise<string | null> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retries = 0;
 /** After this many failures in a row, wait for the app to come back to the front instead of trying every minute. */
@@ -194,16 +194,22 @@ export const pushRegistered = () => pushToken !== null;
  * to whoever signed in last, and calls made while one is running share it. A failed attempt (no network, a
  * hiccup at Expo) tries again a minute later.
  */
-export function registerForPush(): Promise<void> {
-  registering ??= register().finally(() => {
+export async function registerForPush(): Promise<void> {
+  if (!registering) {
+    const run = register();
+    registering = run;
+    const token = await run;
+    if (registering !== run) return; // signed out meanwhile: releasePush takes this one's token
     registering = null;
-  });
-  return registering;
+    if (token) pushToken = token;
+  }
+  await registering;
 }
 
-async function register(): Promise<void> {
+/** The token this phone was registered with; null when it wasn't. Never throws. */
+async function register(): Promise<string | null> {
   // No push on web (and simulators can't get a token): the inbox still works.
-  if (Platform.OS === 'web' || !Device.isDevice) return;
+  if (Platform.OS === 'web' || !Device.isDevice) return null;
   if (retryTimer) clearTimeout(retryTimer);
   retryTimer = null;
   const reportFailure = criticalFailure('push_registration');
@@ -218,22 +224,23 @@ async function register(): Promise<void> {
     let { status } = await Notifications.getPermissionsAsync();
     if (status === 'undetermined') ({ status } = await Notifications.requestPermissionsAsync());
     usePushOff.setState({ off: status === 'denied' });
-    if (status !== 'granted') return;
+    if (status !== 'granted') return null;
     const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     await api('/v1/devices', { method: 'PUT', body: { token, platform: Platform.OS === 'android' ? 'android' : 'ios' } });
-    pushToken = token;
     retries = 0;
+    return token;
   } catch (e) {
     reportFailure(e);
     console.warn('[push] register failed');
     // A refusal from the API (signed out, bad token) won't fix itself in a minute; network and server errors may.
     const refused = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
-    if (refused || ++retries > MAX_RETRIES) return;
+    if (refused || ++retries > MAX_RETRIES) return null;
     retryTimer = setTimeout(async () => {
       retryTimer = null;
       if (await hasSession()) registerForPush();
     }, 60_000);
+    return null;
   }
 }
 
@@ -246,17 +253,16 @@ export function stopPush(): void {
   usePushOff.setState({ off: false });
 }
 
-/** Before signing out: this phone stops getting the account's pushes. Needs the session still valid. */
-export async function unregisterPush(): Promise<void> {
-  await registering; // one still running would otherwise register this phone after sign-out (it never throws)
-  if (retryTimer) clearTimeout(retryTimer);
-  retryTimer = null;
-  retries = 0;
+/**
+ * Signing out: forgets this phone's registration and returns its token, for the API to remove (client.logout). All of
+ * the forgetting happens before the first await, so it can't touch whoever signs in next.
+ */
+export async function releasePush(): Promise<string | null> {
   const token = pushToken;
-  pushToken = null;
-  usePushOff.setState({ off: false });
+  const running = registering;
+  registering = null;
+  stopPush();
   useNotifications.getState().reset();
   Notifications.setBadgeCountAsync(0).catch(() => undefined);
-  if (!token) return;
-  await api(`/v1/devices/${encodeURIComponent(token)}`, { method: 'DELETE' }).catch(() => undefined);
+  return token ?? running;
 }

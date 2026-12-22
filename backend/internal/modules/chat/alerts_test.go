@@ -53,6 +53,7 @@ func TestStaffChatAlerts(t *testing.T) {
 		if res := e.Do(t, http.MethodPost, "/v1/chat/messages", e.Token(t, student), map[string]any{"body": body}); res.Code >= 300 {
 			t.Fatalf("student send: %d %s", res.Code, res.Body)
 		}
+		runJobs(t, e)
 	}
 
 	if res := e.Do(t, http.MethodGet, "/admin/v1/chat/alerts", e.Token(t, viewer), nil); res.Code != http.StatusForbidden {
@@ -130,6 +131,7 @@ func TestStudentChatUnread(t *testing.T) {
 	if n := unread(); n != 2 {
 		t.Fatalf("unread = %d, want 2", n)
 	}
+	runJobs(t, e)
 	// Pushed (a notification row exists) but not in the inbox or the bell.
 	var rows int
 	_ = e.Pool.QueryRow(ctx, `select count(*) from app.notifications where account_id = $1 and source = 'chat'`, student).Scan(&rows)

@@ -90,7 +90,7 @@ func TestOffers(t *testing.T) {
 	if f.lastMessage(t, s1) != "Шинэ багц" || f.ktMessages(t, s5) != before {
 		t.Fatal("wrong students got the offer")
 	}
-	if n := f.count(t, `select count(*) from app.jobs j join app.notifications n on n.id::text = j.payload->>'notificationId'
+	if n := f.count(t, `select count(*) from app.jobs j join app.notifications n on j.payload->'notificationIds' @> to_jsonb(n.id)
 		where n.announcement_id = $1`, sent["id"]); n != 1 {
 		t.Fatalf("%d pushes queued", n)
 	}

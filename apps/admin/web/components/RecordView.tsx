@@ -138,8 +138,9 @@ export function RecordView({ me, et, id, variant, onClose }: { me: Me; et: numbe
   const portal = usePortal().data;
   const { t } = useT();
   if (q.isLoading) return <div className={`record record-${variant}`}><Skeleton lines={5} height={64} /></div>;
-  if (q.error) {
-    const kind = errorKind(q.error);
+  const kind = q.error ? errorKind(q.error) : null;
+  // A failed refetch keeps the record on screen (and what is being typed), unless it is gone or closed to them now.
+  if (q.error && (!q.data || kind === 'notFound' || kind === 'forbidden')) {
     if (kind === 'notFound' || kind === 'forbidden') {
       const text = kind === 'notFound' ? t.errNotFound : t.errForbidden;
       return (

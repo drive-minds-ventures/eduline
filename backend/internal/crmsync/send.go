@@ -149,8 +149,10 @@ func (s *Sync) send(ctx context.Context, u *unsent) error {
 		return s.keepRefused(ctx, u, u.fields, reason, nil)
 	}
 	if errors.Is(err, errNotMade) {
-		// Not a failure: the change before it (the record's making) goes first. The others go on meanwhile.
-		_, dbErr := s.d.DB.Exec(ctx, `update app.crm_unsent set claimed_until = null, attempts = attempts - 1, next_try = now() + interval '5 seconds'
+		// Not a failure: the change before it (the record's making) goes first. The others go on meanwhile. The longer
+		// it has waited, the less often it looks (5 s to 5 min): that change may have been refused, and wait for staff.
+		_, dbErr := s.d.DB.Exec(ctx, `update app.crm_unsent set claimed_until = null, attempts = attempts - 1,
+			next_try = now() + least(interval '5 minutes', greatest(interval '5 seconds', (now() - created_at) / 10))
 			where id = $1`, u.id)
 		return dbErr
 	}

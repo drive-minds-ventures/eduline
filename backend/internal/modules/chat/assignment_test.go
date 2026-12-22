@@ -22,6 +22,10 @@ func TestBitrixChatAssignmentFollowsCurrentOwner(t *testing.T) {
 	var owner atomic.Int64
 	owner.Store(71)
 	bitrix := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if owner.Load() == 0 { // Bitrix24 is down
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		deal := map[string]any{"id": 8100, "contactId": 8101, "assignedById": owner.Load()}
 		var result any
 		switch strings.TrimSuffix(r.URL.Path, ".json") {
@@ -89,10 +93,36 @@ func TestBitrixChatAssignmentFollowsCurrentOwner(t *testing.T) {
 		t.Fatalf("old owner's socket still had access: %v", err)
 	}
 	assert("GET", messages, secondToken, nil, 200, "After transfer")
+	runJobs(t, env)
 	var recipient string
 	if err := env.Pool.QueryRow(ctx, `select account_id from app.notifications
 		where account_id in ($1, $2) and source = 'chat' and body = 'After transfer'`, first, second).Scan(&recipient); err != nil || recipient != second {
 		t.Fatalf("notification recipient: %q, %v", recipient, err)
+	}
+
+	// Bitrix24 can't say whose deal it is just now: the message is saved, and its owner is told later, once.
+	told := func() (n int) {
+		t.Helper()
+		if err := env.Pool.QueryRow(ctx, `select count(*) from app.notifications where account_id = $1 and body = 'While down'`, second).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var msg struct{ ID int64 }
+	_ = json.Unmarshal(assert("POST", "/v1/chat/messages", env.Token(t, student), map[string]string{"body": "While down"}, 201, "While down").Body.Bytes(), &msg)
+	owner.Store(0)
+	env.Deps.Bitrix.Invalidate("8100")
+	runJobs(t, env)
+	if n := told(); n != 0 {
+		t.Fatalf("told %d times while the owner was unknown", n)
+	}
+	owner.Store(72)
+	for range 2 { // the retry, then the same job once more (jobs may run twice)
+		env.Exec(t, `update app.jobs set run_at = now(), done_at = null where kind = 'chat.notify' and (payload->>'messageId')::bigint = $1`, msg.ID)
+		runJobs(t, env)
+	}
+	if n := told(); n != 1 {
+		t.Fatalf("owner told %d times, want once", n)
 	}
 }
 
@@ -257,6 +287,7 @@ func TestChatPerProgram(t *testing.T) {
 		t.Fatalf("unknown program: %d, want 400", r.Code)
 	}
 
+	runJobs(t, env)
 	// Each consultant hears only about their program's chat, with that program's deal.
 	if a := alerts(aTok, a0); len(a) != 1 || a[0].Body != "About my class" || a[0].BitrixDealID == nil || *a[0].BitrixDealID != 9200 {
 		t.Fatalf("academy consultant alerts = %+v", a)
@@ -314,5 +345,19 @@ func TestChatPerProgram(t *testing.T) {
 	}
 	if r := noBx.Do(t, http.MethodGet, "/admin/v1/chat/conversations/"+conv2+"/messages", k2Tok, nil); r.Code != http.StatusOK {
 		t.Fatalf("non-Bitrix messages lost access: %d %s", r.Code, r.Body)
+	}
+}
+
+// runJobs runs every job that is due.
+func runJobs(t *testing.T, env *testutil.Env) {
+	t.Helper()
+	for {
+		worked, err := env.Deps.Jobs.RunOnce(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !worked {
+			return
+		}
 	}
 }

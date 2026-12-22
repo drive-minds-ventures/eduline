@@ -21,10 +21,11 @@ function toError(status: number, data: any): ApiError {
 
 let refreshing: Promise<boolean> | null = null;
 
-/** The sign-in cookie lasts 15 minutes; the refresh cookie gets a new one. One refresh at a time. */
+/** The sign-in cookie lasts 15 minutes; the refresh cookie gets a new one. One refresh at a time. False = signed out;
+ *  a server that doesn't answer (a deploy) throws instead: the person is still signed in. */
 function refreshSession(): Promise<boolean> {
   refreshing ??= fetch('/v1/auth/staff/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'x-requested-with': 'eduline-admin' } })
-    .then((r) => r.ok).catch(() => false).finally(() => { setTimeout(() => { refreshing = null; }, 0); });
+    .then((r) => { if (r.status >= 500) throw toError(r.status, {}); return r.ok; }).finally(() => { setTimeout(() => { refreshing = null; }, 0); });
   return refreshing;
 }
 

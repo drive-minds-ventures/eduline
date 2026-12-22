@@ -2615,7 +2615,19 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, properties: { refreshToken: { type: string } } } } } }
       responses: { '200': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }, '401': { description: "expired, revoked or reused" } }
   /v1/auth/logout:
-    post: { summary: End this sign-in, security: [], tags: [auth], responses: { '204': { description: done } } }
+    post:
+      summary: End this sign-in
+      security: []
+      tags: [auth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken: { type: string }
+                pushToken: { type: string, description: "this phone's Expo push token: it stops getting the account's pushes" }
+      responses: { '204': { description: done } }
   /v1/auth/staff/methods:
     get:
       summary: Which staff sign-in buttons to show

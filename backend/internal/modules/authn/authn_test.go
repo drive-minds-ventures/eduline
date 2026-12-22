@@ -224,3 +224,20 @@ func hash(s string) []byte {
 }
 
 func bytesUpper(s string) string { return string(bytes.ToUpper([]byte(s))) }
+
+// Signing out with the phone's push token stops this account's pushes there, but never those of someone who has
+// signed in on the phone since.
+func TestLogoutReleasesThePhone(t *testing.T) {
+	env := testutil.Open(t)
+	_, _, a := signup(t, env)
+	_, _, b := signup(t, env)
+	mine, taken := "phone-"+uuid.NewString(), "phone-"+uuid.NewString()
+	env.Exec(t, `insert into app.devices (token, account_id, platform) values ($1, $2, 'ios'), ($3, $4, 'ios')`, mine, a.AccountID, taken, b.AccountID)
+	for _, tok := range []string{mine, taken} {
+		wantStatus(t, env.Do(t, "POST", "/v1/auth/logout", "", map[string]string{"refreshToken": a.RefreshToken, "pushToken": tok}), http.StatusNoContent)
+	}
+	var left string
+	if err := env.Pool.QueryRow(t.Context(), `select string_agg(token, ',') from app.devices where token in ($1, $2)`, mine, taken).Scan(&left); err != nil || left != taken {
+		t.Fatalf("phones left %q (%v), want only the other person's %q", left, err, taken)
+	}
+}

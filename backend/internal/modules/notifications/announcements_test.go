@@ -67,15 +67,15 @@ func TestAnnouncement(t *testing.T) {
 		t.Fatalf("sent = %+v, want 2 recipients, trimmed title, route, sender", sent)
 	}
 
-	// One push job per recipient, pointing at their own row.
+	// The pushes are queued together, each recipient by their own row.
 	var jobsQueued int
 	if err := e.Pool.QueryRow(ctx, `
-		select count(*) from app.jobs j join app.notifications n on n.id = (j.payload->>'notificationId')::bigint
+		select count(*) from app.jobs j join app.notifications n on j.payload->'notificationIds' @> to_jsonb(n.id)
 		where j.kind = 'push.send' and n.announcement_id = $1`, sent.ID).Scan(&jobsQueued); err != nil {
 		t.Fatal(err)
 	}
 	if jobsQueued != 2 {
-		t.Fatalf("push jobs = %d, want 2", jobsQueued)
+		t.Fatalf("pushes queued = %d, want 2", jobsQueued)
 	}
 
 	type inbox struct {

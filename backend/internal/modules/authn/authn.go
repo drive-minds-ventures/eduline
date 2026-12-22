@@ -271,9 +271,17 @@ func (m *Module) rotate(ctx context.Context, refreshToken, ua string) (Tokens, e
 func (m *Module) logout(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		RefreshToken string `json:"refreshToken"`
+		PushToken    string `json:"pushToken"` // this phone stops getting the account's pushes
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
+	}
+	if in.PushToken != "" {
+		// Only while it is still this account's: someone else may have signed in on the phone already.
+		if _, err := m.d.DB.Exec(r.Context(), `delete from app.devices where token = $1
+			and account_id = (select account_id from app.refresh_tokens where token_hash = $2)`, in.PushToken, hashToken(in.RefreshToken)); err != nil {
+			return err
+		}
 	}
 	if err := m.endSignIn(r.Context(), in.RefreshToken); err != nil {
 		return err

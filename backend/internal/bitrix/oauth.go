@@ -113,6 +113,10 @@ func (a *OAuth) Refresh(ctx context.Context, refreshToken string) (Token, error)
 	return a.tokenCall(ctx, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}})
 }
 
+// ErrTokenRefused: Bitrix24 says the code or refresh token itself is no longer good, so trying again won't help. Any
+// other error (no answer, a server error, a wrong app setting) says nothing about the token.
+var ErrTokenRefused = errors.New("bitrix oauth: token refused")
+
 func (a *OAuth) tokenCall(ctx context.Context, q url.Values) (Token, error) {
 	q.Set("client_id", a.o.ClientID)
 	q.Set("client_secret", a.o.ClientSecret)
@@ -128,6 +132,10 @@ func (a *OAuth) tokenCall(ctx context.Context, q url.Values) (Token, error) {
 	var t tokenResponse
 	if err := json.NewDecoder(res.Body).Decode(&t); err != nil {
 		return Token{}, fmt.Errorf("bitrix oauth: bad response (%d)", res.StatusCode)
+	}
+	switch t.Error {
+	case "invalid_grant", "invalid_token", "expired_token":
+		return Token{}, fmt.Errorf("%w: %s %s", ErrTokenRefused, t.Error, t.ErrorDesc)
 	}
 	if t.Error != "" || t.AccessToken == "" {
 		return Token{}, fmt.Errorf("bitrix oauth: %s %s", t.Error, t.ErrorDesc)

@@ -245,3 +245,24 @@ func TestOCRAndGeneralWorkersClaimOnlyTheirOwnJobs(t *testing.T) {
 		t.Fatal("general job lost")
 	}
 }
+
+// The weekly cleanup deletes only jobs that finished long ago: a waiting job (an account deletion waits 30 days) and
+// a failed one stay.
+func TestCleanUpKeepsUnfinishedJobs(t *testing.T) {
+	env, q, kind := setup(t)
+	env.Exec(t, `insert into app.jobs (kind, payload, run_at, done_at, failed_at, created_at) values
+		($1, '"old"', now(), now() - interval '8 days', null, now() - interval '40 days'),
+		($1, '"recent"', now(), now() - interval '6 days', null, now() - interval '40 days'),
+		($1, '"waiting"', now() + interval '10 days', null, null, now() - interval '40 days'),
+		($1, '"failed"', now(), null, now() - interval '40 days', now() - interval '40 days')`, kind)
+	if _, err := q.CleanUp(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var left string
+	if err := env.Pool.QueryRow(t.Context(), `select string_agg(payload #>> '{}', ',' order by id) from app.jobs where kind = $1`, kind).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != "recent,waiting,failed" {
+		t.Fatalf("left: %s", left)
+	}
+}

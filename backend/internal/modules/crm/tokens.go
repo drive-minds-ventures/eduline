@@ -8,12 +8,16 @@ package crm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"maps"
 	"net/http"
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -55,30 +59,66 @@ func (m *Module) userToken(ctx context.Context, accountID string) string {
 	return m.refreshToken(ctx, accountID, refresh)
 }
 
-// refreshToken trades the sealed refresh token for new tokens. When Bitrix24 refuses (unused for weeks, or
-// the app was removed) the row goes: the person must sign in with Bitrix24 again.
+// refreshToken trades the sealed refresh token for new tokens. When Bitrix24 refuses it (unused for weeks) the row
+// goes: the person must sign in with Bitrix24 again. After any other failure the row stays for the next try, and this
+// change goes through the webhook.
+//
+// A refresh token works once, so the row stays locked meanwhile: a second caller waits and uses the new tokens. For
+// the same reason it finishes even when the request that asked is cancelled.
 func (m *Module) refreshToken(ctx context.Context, accountID, refreshSealed string) string {
 	o := m.d.BitrixOAuth
-	rt, err := o.Open(refreshSealed)
-	if err == nil {
-		t, err2 := o.Refresh(ctx, rt)
-		if err = err2; err == nil {
-			a, err3 := o.Seal(t.Access)
-			r, err4 := o.Seal(t.Refresh)
-			if err3 == nil && err4 == nil {
-				_, err = m.d.DB.Exec(ctx, `update app.crm_bitrix_tokens set access_sealed = $2, refresh_sealed = $3, expires_at = $4,
-					refreshed_at = now() where account_id = $1`, accountID, a, r, t.ExpiresAt)
-				if err == nil {
-					return t.Access
-				}
-			}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	var token string
+	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		var access, refresh string
+		err := tx.QueryRow(ctx, `select access_sealed, refresh_sealed from app.crm_bitrix_tokens where account_id = $1 for update`,
+			accountID).Scan(&access, &refresh)
+		if db.IsNoRows(err) {
+			return nil
 		}
+		if err != nil {
+			return err
+		}
+		if refresh != refreshSealed { // refreshed by someone else meanwhile
+			token, err = o.Open(access)
+			return err
+		}
+		rt, err := o.Open(refresh)
+		if err != nil { // sealed with another key: it can never be opened
+			return m.dropToken(ctx, tx, accountID, err)
+		}
+		t, err := o.Refresh(ctx, rt)
+		if errors.Is(err, bitrix.ErrTokenRefused) {
+			return m.dropToken(ctx, tx, accountID, err)
+		}
+		if err != nil {
+			return err
+		}
+		a, err := o.Seal(t.Access)
+		if err != nil {
+			return err
+		}
+		r, err := o.Seal(t.Refresh)
+		if err != nil {
+			return err
+		}
+		token = t.Access
+		_, err = tx.Exec(ctx, `update app.crm_bitrix_tokens set access_sealed = $2, refresh_sealed = $3, expires_at = $4,
+			refreshed_at = now() where account_id = $1`, accountID, a, r, t.ExpiresAt)
+		return err
+	})
+	if err != nil {
+		slog.WarnContext(ctx, "crm: Bitrix24 token not refreshed, will try again", "account", accountID, "err", err)
+		return ""
 	}
-	slog.WarnContext(ctx, "crm: Bitrix24 token refresh failed, the person must sign in again", "account", accountID, "err", err)
-	if _, err := m.d.DB.Exec(ctx, `delete from app.crm_bitrix_tokens where account_id = $1`, accountID); err != nil {
-		slog.WarnContext(ctx, "crm: token delete failed", "err", err)
-	}
-	return ""
+	return token
+}
+
+func (m *Module) dropToken(ctx context.Context, tx pgx.Tx, accountID string, why error) error {
+	slog.WarnContext(ctx, "crm: Bitrix24 token refused, the person must sign in again", "account", accountID, "err", why)
+	_, err := tx.Exec(ctx, `delete from app.crm_bitrix_tokens where account_id = $1`, accountID)
+	return err
 }
 
 // POST /admin/v1/crm/bitrix/disconnect: forget the person's Bitrix24 tokens; changes go through the webhook.
