@@ -153,8 +153,13 @@ the person who did it.
 - **Cancellations reverse the bonus in the month they happen**: for an earlier month M, the reversal is
   bonus(M's paid students − earlier cancellations) − bonus(… − cancellations through this month), using M's
   approved snapshot. Summed over the months this always lands on what the remaining students would have earned.
+- **Negative pay is carried over**: when more comes off than was earned, gross and net are 0 and the rest (`carriedOut`)
+  comes off the person's next payroll before tax (`carriedIn`), also after they leave.
 - **Payroll runs** per branch and month: draft (recalculate freely) → approved (locked, full snapshot) → paid. Only an
-  admin can reopen an approved month, with a reason, and not if a later month is approved.
+  admin can reopen an approved month, with a reason, and not if a later month is approved. Approving is refused when
+  hours, contracts, rules or an earlier payroll changed since the calculation (409 `stale_calculation`), or when it was
+  calculated again since the approver opened it (`recalculated`). Voiding a payroll's payment takes it back to approved;
+  paying it again pays only what no standing payment covers.
 - The income/expense report combines signed contracts (income), paid budget requests, approved payroll and manual
   ledger rows. A balance sheet needs opening balances and accounts: not built yet.
 

@@ -621,3 +621,189 @@ func TestContractSearch(t *testing.T) {
 		t.Fatalf("D2MN found %v", list)
 	}
 }
+
+// payTeam: an accountant, another one, the director, an admin and one Seoul employee on 10,000 an hour.
+func payTeam(t *testing.T, env *testutil.Env) (acc, acc2, director, admin staff, eid string) {
+	t.Helper()
+	clean(t, env)
+	acc = seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	acc2 = seed(t, env, auth.RoleConsultant, "accountant", "acc_kr")
+	director = seed(t, env, auth.RoleConsultant, "staff", "mgmt")
+	admin = seed(t, env, auth.RoleAdmin, "admin")
+	eid = call(t, env, acc, "POST", "/employees", map[string]any{"name": "Bat", "branch": "kr", "teams": []string{"d2kr"}}, http.StatusCreated)["id"].(string)
+	call(t, env, acc, "POST", "/employees/"+eid+"/pay-rules", map[string]any{"effectiveMonth": "2026-09", "rule": map[string]any{"currency": "KRW", "hourlyWage": 10000}}, http.StatusCreated)
+	return
+}
+
+func setHours(t *testing.T, env *testutil.Env, s staff, eid, month string, hours float64, deduct int) {
+	t.Helper()
+	call(t, env, s, "PUT", "/timesheets/"+month, map[string]any{"rows": []map[string]any{{"employeeId": eid, "regularHours": hours, "otherDeductions": deduct}}}, http.StatusOK)
+}
+
+func firstLine(answer map[string]any) map[string]any {
+	return answer["run"].(map[string]any)["lines"].([]any)[0].(map[string]any)
+}
+
+func errCode(t *testing.T, answer map[string]any) string {
+	t.Helper()
+	e, ok := answer["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("not an error: %v", answer)
+	}
+	return e["code"].(string)
+}
+
+// Approving locks the numbers on screen, so it is refused once hours change or someone calculates again.
+func TestApproveNeedsAnUpToDateCalculation(t *testing.T) {
+	env := testutil.Open(t)
+	acc, _, director, _, eid := payTeam(t, env)
+	setHours(t, env, acc, eid, "2026-10", 100, 0)
+	first := call(t, env, acc, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusOK)
+	if first["stale"] != false {
+		t.Fatalf("fresh calculation is stale")
+	}
+	// A new job title doesn't change anyone's pay.
+	call(t, env, acc, "PATCH", "/employees/"+eid, map[string]any{"position": "Senior"}, http.StatusOK)
+	if got := call(t, env, director, "GET", "/payroll/kr/2026-10", nil, http.StatusOK); got["stale"] != false || got["can"].(map[string]any)["approve"] != true {
+		t.Fatalf("after a new title: stale %v can %v", got["stale"], got["can"])
+	}
+
+	setHours(t, env, acc, eid, "2026-10", 120, 0)
+	if got := call(t, env, director, "GET", "/payroll/kr/2026-10", nil, http.StatusOK); got["stale"] != true || got["can"].(map[string]any)["approve"] != false {
+		t.Fatalf("after new hours: stale %v can %v", got["stale"], got["can"])
+	}
+	if code := errCode(t, call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusConflict)); code != "stale_calculation" {
+		t.Fatalf("code = %s", code)
+	}
+
+	second := call(t, env, acc, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusOK)
+	seen := func(a map[string]any) map[string]any {
+		return map[string]any{"calculatedAt": a["run"].(map[string]any)["calculatedAt"]}
+	}
+	if code := errCode(t, call(t, env, director, "POST", "/payroll/kr/2026-10/approve", seen(first), http.StatusConflict)); code != "recalculated" {
+		t.Fatalf("code = %s", code)
+	}
+	done := call(t, env, director, "POST", "/payroll/kr/2026-10/approve", seen(second), http.StatusOK)
+	if firstLine(done)["net"].(float64) != 1_200_000 {
+		t.Fatalf("approved %v", firstLine(done)["net"])
+	}
+}
+
+// Someone who earns less than is taken off gets nothing, and the rest comes off their next payroll, even after they leave.
+func TestNegativePayComesOffTheNextPayroll(t *testing.T) {
+	env := testutil.Open(t)
+	acc, _, director, admin, eid := payTeam(t, env)
+	other := call(t, env, acc, "POST", "/employees", map[string]any{"name": "Zaya", "branch": "kr"}, http.StatusCreated)["id"].(string)
+	call(t, env, acc, "POST", "/employees/"+other+"/pay-rules", map[string]any{"effectiveMonth": "2026-09", "rule": map[string]any{"currency": "KRW", "hourlyWage": 10000}}, http.StatusCreated)
+	setHours(t, env, acc, eid, "2026-10", 1, 60000) // 10,000 − 60,000
+	setHours(t, env, acc, other, "2026-10", 100, 0)
+	oct := call(t, env, acc, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusOK)
+	if l := firstLine(oct); l["net"].(float64) != 0 || l["carriedOut"].(float64) != 50000 {
+		t.Fatalf("October = %v", l)
+	}
+
+	// November's draft was worked out before October was approved, so it has to be calculated again.
+	setHours(t, env, acc, eid, "2026-11", 2, 0)
+	call(t, env, acc, "POST", "/payroll/kr/2026-11/calculate", nil, http.StatusOK)
+	call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusOK)
+	call(t, env, director, "POST", "/payroll/kr/2026-11/approve", nil, http.StatusConflict)
+
+	// The colleague's million is paid in full.
+	paid := call(t, env, acc, "POST", "/payroll/kr/2026-10/paid", map[string]any{"paidOn": "2026-11-10", "method": "bank"}, http.StatusOK)
+	if paid["run"].(map[string]any)["status"] != "paid" {
+		t.Fatalf("status = %v", paid["run"])
+	}
+	cash := call(t, env, acc, "GET", "/payments?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)["rows"].([]any)
+	if len(cash) != 1 || cash[0].(map[string]any)["amount"].(float64) != 1_000_000 {
+		t.Fatalf("payments = %v", cash)
+	}
+
+	call(t, env, acc, "PATCH", "/employees/"+eid, map[string]any{"active": false}, http.StatusOK)
+	nov := call(t, env, acc, "POST", "/payroll/kr/2026-11/calculate", nil, http.StatusOK)
+	if l := firstLine(nov); l["carriedIn"].(float64) != -50000 || l["carriedOut"].(float64) != 30000 {
+		t.Fatalf("November = %v", l)
+	}
+	call(t, env, director, "POST", "/payroll/kr/2026-11/approve", nil, http.StatusOK)
+	dec := call(t, env, acc, "POST", "/payroll/kr/2026-12/calculate", nil, http.StatusOK)
+	if l := firstLine(dec); l["name"] != "Bat" || l["carriedIn"].(float64) != -30000 || l["carriedOut"].(float64) != 30000 {
+		t.Fatalf("December = %v", l)
+	}
+
+	// An earlier month can't leave something owing to a month that is already settled.
+	call(t, env, admin, "POST", "/payroll/kr/2026-11/reopen", map[string]any{"note": "wrong"}, http.StatusOK)
+	call(t, env, acc, "POST", "/payroll/kr/2026-12/calculate", nil, http.StatusOK)
+	call(t, env, director, "POST", "/payroll/kr/2026-12/approve", nil, http.StatusOK)
+	if code := errCode(t, call(t, env, director, "POST", "/payroll/kr/2026-11/approve", nil, http.StatusConflict)); code != "later_month_approved" {
+		t.Fatalf("code = %s", code)
+	}
+}
+
+// The form sends every field, so only the ones that change are held to the approved month.
+func TestCancelAContractFromAnApprovedMonth(t *testing.T) {
+	env := testutil.Open(t)
+	acc, acc2, director, _, eid := payTeam(t, env)
+	c := call(t, env, acc, "POST", "/contracts", map[string]any{"team": "d2kr", "title": "Student", "employeeId": eid, "signedOn": "2026-10-05", "amount": 1, "currency": "KRW"}, http.StatusCreated)
+	path := fmt.Sprintf("/contracts/%d", int(c["id"].(float64)))
+	call(t, env, acc, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusOK)
+	call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusOK)
+
+	form := map[string]any{"employeeId": eid, "excluded": false, "note": "", "cancelledOn": "2026-11-12", "cancelReason": "visa refused"}
+	if got := call(t, env, acc, "PATCH", path, form, http.StatusOK); got["cancelReason"] != "visa refused" || got["cancelledAt"] == nil {
+		t.Fatalf("cancelled = %v", got)
+	}
+	// Who it is credited to is still settled, and so is a day inside the approved month.
+	form["excluded"] = true
+	call(t, env, acc, "PATCH", path, form, http.StatusConflict)
+	form["excluded"], form["cancelledOn"] = false, "2026-10-20"
+	call(t, env, acc, "PATCH", path, form, http.StatusConflict)
+
+	// Once November is approved too, a note can still be written, but the cancellation stays.
+	call(t, env, acc2, "POST", "/payroll/kr/2026-11/calculate", nil, http.StatusOK)
+	call(t, env, director, "POST", "/payroll/kr/2026-11/approve", nil, http.StatusOK)
+	form["cancelledOn"], form["note"] = "2026-11-12", "called the family"
+	if got := call(t, env, acc, "PATCH", path, form, http.StatusOK); got["note"] != "called the family" {
+		t.Fatalf("note = %v", got)
+	}
+	form["cancelledOn"] = ""
+	call(t, env, acc, "PATCH", path, form, http.StatusConflict)
+}
+
+// Voiding a payroll's payment takes the payroll back to approved, so it can be paid again.
+func TestVoidedPayrollCanBePaidAgain(t *testing.T) {
+	env := testutil.Open(t)
+	acc, acc2, director, admin, eid := payTeam(t, env)
+	usd := call(t, env, acc, "POST", "/employees", map[string]any{"name": "Zaya", "branch": "kr"}, http.StatusCreated)["id"].(string)
+	call(t, env, acc, "POST", "/employees/"+usd+"/pay-rules", map[string]any{"effectiveMonth": "2026-09", "rule": map[string]any{"currency": "USD", "monthlyBase": 700}}, http.StatusCreated)
+	setHours(t, env, acc, eid, "2026-10", 100, 0)
+	call(t, env, acc, "POST", "/payroll/kr/2026-10/calculate", nil, http.StatusOK)
+	call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusOK)
+	pay := map[string]any{"paidOn": "2026-11-10", "method": "bank"}
+	call(t, env, acc, "POST", "/payroll/kr/2026-10/paid", pay, http.StatusOK)
+	call(t, env, acc, "POST", "/payroll/kr/2026-10/paid", pay, http.StatusConflict)
+
+	list := func() []any {
+		return call(t, env, acc, "GET", "/payments?from=2026-11-01&to=2026-11-30&branch=kr", nil, http.StatusOK)["rows"].([]any)
+	}
+	var won int
+	for _, p := range list() {
+		if p.(map[string]any)["currency"] == "KRW" {
+			won = int(p.(map[string]any)["id"].(float64))
+		}
+	}
+	call(t, env, acc2, "POST", fmt.Sprintf("/payments/%d/void", won), map[string]any{"reason": "bank sent it back"}, http.StatusOK)
+	run := call(t, env, acc, "GET", "/payroll/kr/2026-10", nil, http.StatusOK)
+	if r := run["run"].(map[string]any); r["status"] != "approved" || r["paidAt"] != nil || run["can"].(map[string]any)["paid"] != true {
+		t.Fatalf("after void = %v %v", r["status"], run["can"])
+	}
+	// Only the won is left to pay; the dollars already left the bank, so the payroll can't be reopened under them.
+	if due := run["toPay"].([]any); len(due) != 1 || due[0].(map[string]any)["currency"] != "KRW" || due[0].(map[string]any)["amount"].(float64) != 1_000_000 {
+		t.Fatalf("to pay = %v", due)
+	}
+	if code := errCode(t, call(t, env, admin, "POST", "/payroll/kr/2026-10/reopen", map[string]any{"note": "x"}, http.StatusConflict)); code != "partly_paid" {
+		t.Fatalf("code = %s", code)
+	}
+	call(t, env, acc, "POST", "/payroll/kr/2026-10/paid", pay, http.StatusOK)
+	if rows := list(); len(rows) != 2 {
+		t.Fatalf("payments = %v", rows)
+	}
+}

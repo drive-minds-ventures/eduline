@@ -59,15 +59,18 @@ export function PayrollTab({ me }: { me: FinMe }) {
       qc.setQueryData(key, res);
       qc.invalidateQueries({ queryKey: ['fin', 'inbox'] });
       toast(f.done);
-    } catch (e) { setErr(e); } finally { setBusy(false); }
+    } catch (e) {
+      setErr(e);
+      if (action === 'approve') qc.invalidateQueries({ queryKey: key }); // show the newer numbers the refusal is about
+    } finally { setBusy(false); }
   };
 
   const exportXlsx = () => {
     if (!run) return;
-    const head = [f.colName, f.colHours, f.hOvertime, f.colBase, f.colOvertime, f.colBonus, f.colReversal, f.hAdd, f.colPenalty, f.hDeduct, f.colGross,
-      ...dedNames(run.lines), f.colNet, f.fCurrency];
+    const head = [f.colName, f.colHours, f.hOvertime, f.colBase, f.colOvertime, f.colBonus, f.colReversal, f.hAdd, f.colPenalty, f.hDeduct, f.colCarriedIn, f.colGross,
+      ...dedNames(run.lines), f.colNet, f.colCarriedOut, f.fCurrency];
     const rows = run.lines.map((l) => [l.name, l.timesheet.regularHours, l.timesheet.overtimeHours, l.base, l.overtime, l.bonus, l.reversal, l.additions,
-      l.latePenalty + l.absencePenalty, l.otherDeductions, l.gross, ...dedNames(run.lines).map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, l.currency]);
+      l.latePenalty + l.absencePenalty, l.otherDeductions, l.carriedIn || 0, l.gross, ...dedNames(run.lines).map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, l.carriedOut || 0, l.currency]);
     saveXlsx(`payroll-${branch}-${month}`, `${f.tabs.payroll} · ${f.branch[branch]} · ${month}`, `${f.runStatus[run.status]}${run.approvedBy ? ` · ${f.approvedBy(name(run.approvedBy), day(run.approvedAt))}` : ''}`, [head, ...rows]);
   };
 
@@ -106,6 +109,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
           </div>
           {!!err && <ErrorBox error={err} />}
           {data.lockedThrough && advanced && <p className="muted small">{f.lockedNote(data.lockedThrough)}</p>}
+          {data.stale && <Callout tone="warning" title={f.staleTitle}><p>{data.can.calculate ? f.staleHint : f.staleAsk}</p></Callout>}
           {run.status === 'draft' && data.changes.length > 0 && (
             <Callout tone="warning" title={f.changesTitle}>
               <p>{f.changesHint}</p>
@@ -149,7 +153,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
                           {advanced && <td className="num">{l.latePenalty + l.absencePenalty ? `−${fmt(l.latePenalty + l.absencePenalty)}` : ''}</td>}
                           <td className="num">{fmt(l.gross, l.currency)}</td>
                           {advanced && <td className="num">{fmt(l.deductions.reduce((s, d) => s + d.amount, 0))}</td>}
-                          <td className="num"><b>{fmt(l.net, l.currency)}</b></td>
+                          <td className="num"><b>{fmt(l.net, l.currency)}</b>{l.carriedOut > 0 && <div className="fin-neg small">{f.carriedNext(fmt(l.carriedOut, l.currency))}</div>}</td>
                           <td>{l.warnings.map((w) => <Badge key={w} tone="warning">{f.warn[w] || w}</Badge>)}</td>
                         </tr>
                       ))}
@@ -165,7 +169,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
       {line && data && <LineModal line={line} contracts={data.contracts} onClose={() => setLine(null)} />}
       {approving && run && (
         <Modal title={f.confirmRunTitle(month)} onClose={() => setApproving(false)} size="sm" footer={<><button className="btn" onClick={() => setApproving(false)}>{f.cancel}</button>
-          <button className="btn btn-primary" disabled={busy} onClick={() => { setApproving(false); step('approve'); }}><CheckCircle2 size={16} />{f.approvePayroll}</button></>}>
+          <button className="btn btn-primary" disabled={busy} onClick={() => { setApproving(false); step('approve', undefined, run.calculatedAt ? { calculatedAt: run.calculatedAt } : undefined); }}><CheckCircle2 size={16} />{f.approvePayroll}</button></>}>
           <div className="stack">
             {run.totals.map((t) => (
               <p key={t.currency}>{t.people} {f.people} · {f.colGross} <b className="tnum">{fmt(t.gross, t.currency)}</b> · {f.colNet} <b className="tnum">{fmt(t.net, t.currency)}</b></p>
@@ -174,7 +178,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
           </div>
         </Modal>
       )}
-      {paying && run && <PaidModal branch={branch} net={run.totals.map((t) => fmt(t.net, t.currency)).join(' · ')} onClose={() => setPaying(false)}
+      {paying && run && <PaidModal branch={branch} net={(data?.toPay || []).map((t) => fmt(t.amount, t.currency)).join(' · ') || fmt(0)} onClose={() => setPaying(false)}
         onPaid={(x) => { setPaying(false); step('paid', undefined, x); }} />}
       {reopening && <ReopenModal onClose={() => setReopening(false)} onReopen={(note) => { setReopening(false); step('reopen', note); }} />}
     </div>
@@ -312,6 +316,8 @@ function LineModal({ line: l, contracts, onClose }: { line: PayLine; contracts: 
             {row(`${f.hLateMin} (${l.timesheet.lateMinutes}) / ${f.hLateCount} (${l.timesheet.lateCount})`, l.latePenalty, true)}
             {row(`${f.hAbsent} (${l.timesheet.absentDays})`, l.absencePenalty, true)}
             {row(f.hDeduct, l.otherDeductions, true)}
+            {row(f.colCarriedIn, l.carriedIn, true)}
+            {row(f.colCarriedOut, l.carriedOut)}
             <tr className="fin-sum"><td>{f.colGross}</td><td className="num">{fmt(l.gross, cur)}</td></tr>
             {l.deductions.map((d) => row(d.name, d.amount, true))}
             <tr className="fin-sum"><td>{f.colNet}</td><td className="num">{fmt(l.net, cur)}</td></tr>

@@ -81,7 +81,7 @@ export const SYMBOL: Record<string, string> = { MNT: '₮', KRW: '₩', USD: '$'
 export const fmt = (n: number, cur?: string) => `${Math.round(n).toLocaleString('en-US')}${cur ? ` ${SYMBOL[cur] || cur}` : ''}`;
 export const branchCurrency = (b: Branch): Currency => (b === 'kr' ? 'KRW' : 'MNT');
 /** Today in the branch's own time (YYYY-MM-DD): before 8 or 9 in the morning the UTC date is still yesterday there. */
-export const branchToday = (b: Branch) => todayIn(b === 'kr' ? 'Asia/Seoul' : 'Asia/Ulaanbaatar');
+export const branchToday = (b: Branch, at = new Date()) => todayIn(b === 'kr' ? 'Asia/Seoul' : 'Asia/Ulaanbaatar', at);
 
 /* ───────────── Ready-made plans (the form starts from one of these) ───────────── */
 
@@ -98,10 +98,18 @@ export const PLAN_PRESETS: Record<'consultant' | 'marketing' | 'simple', (cur: C
     tiers: [{ upToPct: pct(100), amount: 50_000 }, { upToPct: null, amount: 100_000 }] }] }),
 };
 
-export const blankRule = (currency: Currency): PayRule => ({
+/** Mongolia's НДШ and ХХОАТ for a month: 11.5% of gross up to ten minimum wages, then 10% of what is left. From 2027 the
+ *  minimum wage is 1,000,000₮ (792,000₮ before) and the first 792,000₮ a month isn't taxed. Only a starting point:
+ *  the accountant checks them and saves the rule. */
+export const mnDeductions = (month: string): Deduction[] => [
+  { name: 'НДШ', pct: 11.5, base: 'gross', cap: month >= '2027-01' ? 1_150_000 : 910_800, free: 0 },
+  { name: 'ХХОАТ', pct: 10, base: 'remaining', cap: 0, free: month >= '2027-01' ? 792_000 : 0 },
+];
+
+export const blankRule = (currency: Currency, month = monthOf()): PayRule => ({
   currency, hourlyWage: 0, monthlyBase: 0, overtimeMultiplier: 1.5, latePerMinute: 0, latePerTime: 0, absencePerDay: 0,
-  // Mongolia: social insurance 11.5% of gross, then income tax 10% of what is left. Seoul: set by the accountant.
-  deductions: currency === 'MNT' ? [{ name: 'НДШ', pct: 11.5, base: 'gross', cap: 0 }, { name: 'ХХОАТ', pct: 10, base: 'remaining', cap: 0 }] : [],
+  // Seoul's are set by the accountant.
+  deductions: currency === 'MNT' ? mnDeductions(month) : [],
 });
 
 /** Students per tier at a given count, for the plan editor's live example. */
