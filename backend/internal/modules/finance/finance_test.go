@@ -738,6 +738,37 @@ func TestNegativePayComesOffTheNextPayroll(t *testing.T) {
 	}
 }
 
+// December approved before November has already taken October's debt: November can't take it again.
+func TestCarriedPayIsTakenOnceOutOfOrder(t *testing.T) {
+	env := testutil.Open(t)
+	acc, _, director, admin, eid := payTeam(t, env)
+	setHours(t, env, acc, eid, "2026-10", 1, 60000) // owes 50,000
+	setHours(t, env, acc, eid, "2026-11", 100, 0)
+	setHours(t, env, acc, eid, "2026-12", 100, 0)
+	carried := func(month string) float64 {
+		return firstLine(call(t, env, acc, "POST", "/payroll/kr/"+month+"/calculate", nil, http.StatusOK))["carriedIn"].(float64)
+	}
+	carried("2026-10")
+	call(t, env, director, "POST", "/payroll/kr/2026-10/approve", nil, http.StatusOK)
+	if got := carried("2026-12"); got != -50000 {
+		t.Fatalf("December carries %v", got)
+	}
+	call(t, env, director, "POST", "/payroll/kr/2026-12/approve", nil, http.StatusOK)
+	carried("2026-11")
+	if code := errCode(t, call(t, env, director, "POST", "/payroll/kr/2026-11/approve", nil, http.StatusConflict)); code != "later_month_approved" {
+		t.Fatalf("code = %s", code)
+	}
+
+	call(t, env, admin, "POST", "/payroll/kr/2026-12/reopen", map[string]any{"note": "November first"}, http.StatusOK)
+	if got := carried("2026-11"); got != -50000 {
+		t.Fatalf("November carries %v", got)
+	}
+	call(t, env, director, "POST", "/payroll/kr/2026-11/approve", nil, http.StatusOK)
+	if got := carried("2026-12"); got != 0 {
+		t.Fatalf("December still carries %v", got)
+	}
+}
+
 // The form sends every field, so only the ones that change are held to the approved month.
 func TestCancelAContractFromAnApprovedMonth(t *testing.T) {
 	env := testutil.Open(t)

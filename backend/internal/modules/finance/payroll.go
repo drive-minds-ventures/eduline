@@ -675,14 +675,15 @@ func (m *Module) step(w http.ResponseWriter, r *http.Request, action string) err
 		if old {
 			return conflict("stale_calculation", "Hours, contracts or pay settings changed after this payroll was calculated. The accountant has to calculate it again first.")
 		}
-		// What this month leaves owing comes off the next payroll, so that one can't be settled already.
-		if slices.ContainsFunc(run.Lines, func(l PayLine) bool { return l.CarriedOut > 0 }) {
+		// What this month leaves owing comes off the next payroll, so that one can't be settled already. Nor can a later
+		// one when something is taken off here: it has taken the same debt.
+		if slices.ContainsFunc(run.Lines, func(l PayLine) bool { return l.CarriedOut > 0 || l.CarriedIn != 0 }) {
 			later, err := laterSettled(ctx, m.d.DB, branch, month)
 			if err != nil {
 				return err
 			}
 			if later {
-				return conflict("later_month_approved", "Someone's pay here is carried to the next month, which is already approved. Reopen that one first.")
+				return conflict("later_month_approved", "Someone's pay is carried over between months, and a later month is already approved. Reopen that one first.")
 			}
 		}
 		args = append(args, *run.CalculatedAt) // only the calculation checked here
