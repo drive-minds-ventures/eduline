@@ -134,7 +134,7 @@ They exist in your local database only (Docker creates them on start; `make seed
 news posts (one per kind and group, a KT post for students with a contract, and a draft). The seed only adds
 what's missing, so posts you edit in the dashboard stay as they are.
 
-Sign-up uses email + password; the phone is optional and not verified yet (any 6-digit SMS code is accepted).
+Sign-up uses email + password; the phone is optional and not verified (no SMS step). A forgotten password is reset with a code sent by e-mail (in development it is in the API log, `MAIL_DRIVER=log`).
 Password-reset codes are printed in the API log until an e-mail provider is set up. Switch profile or sign out
 from the **Профайл** tab.
 

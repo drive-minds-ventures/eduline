@@ -1,12 +1,13 @@
 import { router } from "expo-router";
-import { ClipboardList, LogOut, Repeat, ShieldCheck, Users } from "lucide-react-native";
+import { ClipboardList, FileText, LogOut, Repeat, ShieldCheck, Users } from "lucide-react-native";
 import { View } from "react-native";
 
 import { demoAccounts, demoGuardian } from "@/data/mock/users";
 import { DeleteAccountRow } from "@/features/DeleteAccountRow";
 import { DiagnosticsPreference } from "@/features/diagnostics/DiagnosticsPreference";
-import { openPrivacyPolicy } from "@/features/privacy";
+import { openPrivacyPolicy, openTerms } from "@/features/legal";
 import { ProgramSwitcher } from "@/features/ProgramSwitcher";
+import { IS_PRODUCTION } from "@/lib/auth";
 import { useSession } from "@/state/session";
 import { groupThemes } from "@/theme";
 import { Avatar, Card, ListRow, Screen, Tag, Text } from "@/ui";
@@ -62,6 +63,7 @@ export default function ProfileScreen() {
         />
       </Card>
 
+      {!IS_PRODUCTION && (
       <View style={{ gap: 10 }}>
         <Text variant="kicker" color="textMuted">
           Демо профайл солих
@@ -93,9 +95,11 @@ export default function ProfileScreen() {
           />
         </Card>
       </View>
+      )}
 
       <Card padding={0}>
         <ListRow icon={ShieldCheck} title="Нууцлалын бодлого" onPress={openPrivacyPolicy} divider />
+        <ListRow icon={FileText} title="Үйлчилгээний нөхцөл" onPress={openTerms} divider />
         <ListRow
           icon={LogOut}
           title="Гарах"

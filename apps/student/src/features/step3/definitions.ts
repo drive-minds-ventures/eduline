@@ -287,7 +287,7 @@ function schoolName(user: User) {
   return languageSchools.find((s) => s.id === id)?.shortName ?? '';
 }
 
-/** Advisor shown on M29 / chat. Static until the backend assigns one. */
+/** The advisor's role on M29. No name: the app doesn't know who is assigned yet. */
 export function advisorFor(user: User) {
   const role =
     user.group === 'academy'
@@ -299,5 +299,5 @@ export function advisorFor(user: User) {
           : user.degree === 'phd'
             ? 'Докторын зөвлөх'
             : 'Бакалаврын зөвлөх';
-  return { name: 'Сараа', initial: 'С', role, reply: 'ихэвчлэн 1 цагийн дотор хариулдаг' };
+  return { role, reply: 'ихэвчлэн 1 цагийн дотор хариулдаг' };
 }

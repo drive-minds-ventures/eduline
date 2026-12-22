@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { authenticateForGuardian } from '@/features/account';
-import { openPrivacyPolicy } from '@/features/privacy';
+import { LegalConsentLabel } from '@/features/legal';
 import { isValidPassword } from '@/features/auth';
 import { validateInviteCode } from '@/features/guardian/api';
 import { signOut } from '@/lib/auth';
@@ -22,7 +22,7 @@ export default function GuardianJoinScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [privacy, setPrivacy] = useState(false);
+  const [legal, setLegal] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -145,7 +145,7 @@ export default function GuardianJoinScreen() {
           label={accepted ? 'Дахин ачаалах' : authenticated ? 'Код дахин шалгах' : 'Эцэг эхээр нэгдэх'}
           iconLeft={Users}
           loading={busy}
-          disabled={!accepted && (!code.trim() || (!authenticated && (!email.trim() || !password || !privacy)))}
+          disabled={!accepted && (!code.trim() || (!authenticated && (!email.trim() || !password || !legal)))}
           onPress={() => void handleSubmit()}
         />
       }>
@@ -233,20 +233,9 @@ export default function GuardianJoinScreen() {
       />
       {!authenticated && (
         <Checkbox
-          checked={privacy}
-          onChange={setPrivacy}
-          label={
-            <Text variant="body">
-              Хувийн мэдээллээ Eduline-д боловсруулуулахыг зөвшөөрч,{' '}
-              <Text variant="bodyStrong" color="link" accessibilityRole="link" onPress={openPrivacyPolicy}>
-                нууцлалын бодлого
-              </Text>
-              -той танилцсан.{' '}
-              <Text variant="bodyStrong" color={palette.redDeep}>
-                *
-              </Text>
-            </Text>
-          }
+          checked={legal}
+          onChange={setLegal}
+          label={<LegalConsentLabel />}
         />
       )}
       {!authenticated && mode === 'signup' && (

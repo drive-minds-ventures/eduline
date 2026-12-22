@@ -37,8 +37,7 @@ export default function SignUpScreen() {
     setSubmitted(true);
     if (lastNameError || nameError || emailError || phoneError || passwordError) return;
     startSignUp({ lastName: lastName.trim(), firstName: firstName.trim(), email: email.trim(), password, country, phone: digits });
-    // Demo: the SMS step is only shown when a phone was entered (no SMS is sent yet).
-    router.push(digits ? '/verify' : '/consent');
+    router.push('/consent');
   };
 
   return (
@@ -49,7 +48,7 @@ export default function SignUpScreen() {
       header={<ScreenHeader onBack={() => goBack('/welcome')} padding={24} />}
       footer={
         <>
-          <Button label={digits ? 'Код авах' : 'Үргэлжлүүлэх'} onPress={submit} />
+          <Button label="Үргэлжлүүлэх" onPress={submit} />
           <Text variant="body" color="textMuted" align="center">
             Бүртгэлтэй юу?{' '}
             <Text variant="bodyBold" color="link" onPress={() => router.replace('/login')}>

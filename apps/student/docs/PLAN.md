@@ -78,7 +78,6 @@ src/app/
   (auth)/
     welcome.tsx               M01
     sign-up.tsx               M02
-    verify.tsx                M03
     login.tsx                 M04
     reset.tsx                 M05
     consent.tsx               M06
@@ -156,7 +155,7 @@ Goal: every token and reusable component the screens need, plus a gallery screen
 - [x] `src/data/hooks.ts` async-shaped hooks
 - [x] `src/state/session.ts` (zustand, in-memory): `user`, sign-up `draft`, `signIn`, `signInDemo`, `startSignUp`, `completeSignUp`, `signOut`
 - [x] `src/features/group.ts`: per-group home copy, quick actions, journey labels, choose label
-- [x] Route groups `(auth)`, `(onboarding)`, `(tabs)` each guard themselves with `<Redirect>`; `/soon?title=…` placeholder for links to unbuilt screens (`openSoon()` in `src/features/home/navigation.ts`)
+- [x] Route groups `(auth)`, `(onboarding)`, `(tabs)` each guard themselves with `<Redirect>`; no placeholder pages: an entry without a screen is left out (store review rejects "coming soon")
 - [x] `(tabs)/_layout.tsx` with `<TabBar/>` via `expo-router/js-tabs` (`navigateToTab(route.key)`); choose label by group; chat badge
 - [x] Profile tab: demo-profile switcher + sign out (temporary until Phase 7)
 - [ ] Persist session (expo-secure-store) — not needed for the demo
@@ -167,16 +166,16 @@ Goal: every token and reusable component the screens need, plus a gallery screen
 |---|---|---|
 | M01 Welcome | `(auth)/welcome` | navy hero with rounded bottom (36), 3 mascots, green pill, 2 buttons |
 | M02 Sign up | `(auth)/sign-up` | SegmentedControl Монголд +976 / Солонгост +82 switches PhoneInput prefix; email optional; PasswordStrength |
-| M03 Verify | `(auth)/verify` | OtpInput (6), resend countdown 0:42 |
+| M03 Verify | removed | No SMS provider: sign-up goes straight to M06. Bring it back with a real SMS code |
 | M04 Login | `(auth)/login` | phone + password, links to reset and sign-up → after login go to tabs |
-| M05 Reset | `(auth)/reset` | 3-step flow (phone → code → new password); artboard shows step 3/3 with rule checklist |
+| M05 Reset | `(auth)/reset` | 3-step flow (e-mail → code from `/v1/auth/password/forgot` → new password, `/v1/auth/password/reset`, then signed in); rule checklist |
 | M06 Consent | `(auth)/consent` | 3 info rows, required + optional Checkbox; CTA disabled until required ticked |
 | M07 Choose group | `(onboarding)/choose-group` | 3 GroupRadioCards; if `higher`, show applyFrom options + degree chips |
 | M08 Profile | `(onboarding)/profile` | name, birth year, TOPIK chips, departure chips → `setGroup` → tabs |
 - [x] Form validation (phone length, password rules) with inline errors
 - [x] Keyboard-avoiding layout, sticky bottom CTA
 - [x] Login has a "Демо профайл" picker for the 3 profiles (not in the mockup — for demos)
-- [x] Demo: any 6-digit code is accepted on verify / reset
+- [x] No fake codes: verify removed, reset uses the API's e-mailed code
 - [ ] M08 profile (name, birth year, TOPIK, departure) — **skipped by request**; choose-group completes registration and new users are greeted without a name
 
 ### Phase 3 — Home, one per group (MVP) — M09, M10, M11  ✅
@@ -187,7 +186,7 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 - [x] M10 language: city chip row (Сөүл, Пусан, Тэжон, Инчон, Тэгү — filters the school list), school cards, KT partner banner
 - [x] M11 higher: intake notice, matching universities, quiz promo; applying from Korea swaps the visa shortcut for "ask advisor"
 - [x] One `HomeScreen` (`src/app/(tabs)/index.tsx`) + `src/features/home/` sections per group
-- [ ] Links to screens from later phases open `/soon` — replace with real routes as they're built
+- [x] No `/soon` links: each entry opens a real screen or is left out
 
 ### Phase 4 — Step 2 "Choose" (MVP) — M12–M20, M48  ✅ (UI on static data)
 - [x] M12 Academy programs (`src/features/academy/`): level segmented, search, promo banner, quick chips, course cards ("Танд тохирно" from TOPIK)
@@ -206,7 +205,7 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 **University data** — read from the backend: `GET /v1/universities` (every page's summary), `/v1/universities/{id}` (one page, loaded when opened) and `/v1/study-fields`, through `src/data/universityData.ts` (zustand store) and the hooks in `src/data/hooks.ts`. The last copy is kept in AsyncStorage, so pages open offline; the list refreshes once per launch and, after a failure, again 30 s later or on "Дахин оролдох". Staff keep the data in the database (`app.schools`, `app.school_pages`, `app.study_fields`, seeded once by migration 00025 from the University Finder data compiled 2026-10-22; see `docs/requirements/README.md`). Only hidden (unpublished) schools' pages are left out. Logos and banners stay bundled: `node scripts/import-universities.mjs` (University Finder repo cloned at the repo root as `University-Finder/`, git-ignored) writes `src/data/universities/images.ts` and resized images to `assets/universities/` (macOS `sips`); `--json <dir>` also writes the old JSON for comparison. Admission status (open / upcoming / closed) is computed from today's date. Not ported: the Major finder page and the "Present" slideshow.
 
 ### Phase 5 — Journey & Step 3 Information (MVP) — M24–M29
-- [x] M24 Journey tab: progress ring hero + JourneyTimeline per group (`src/features/journey.ts`); now-step action → step 2 opens Choose, step 3 opens the form, step 4+ opens `/soon`
+- [x] M24 Journey tab: progress ring hero + JourneyTimeline per group (`src/features/journey.ts`); now-step action → step 2 opens Choose, step 3 opens the form, step 4+ opens the journey tab
 - [x] M25 / M26 / M27 (`/step3/form`): sections declared as data in `src/features/step3/definitions.ts`; one open section, done = summary + "Засах", 4-bar progress, prefilled from profile + step 2 choice; Journey shows "n/4 хэсэг". Store: `src/state/step3.ts`. No validation yet
 - [x] M28 Documents (`/step3/documents`): per-group checklist (D-2 / D-4 / from Korea), statuses, real file pick via `expo-document-picker`, **upload is simulated** (progress → Шалгаж байна) until the backend exists. Academy skips M28; under the checklist, a program choice's university list ("Таны сонгосон сургууль", the same `GET /v1/school-documents` list as its page's Бичиг баримт tab, reference only; hidden when the university has none)
 - [x] Миний анкетууд from Home and Profile. Reopen drafts, read correction feedback and check submitted forms.

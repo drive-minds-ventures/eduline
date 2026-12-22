@@ -7,7 +7,7 @@ import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types'
 import { demoChoice } from '@/data/mock/users';
 import { releasePush } from '@/features/notifications/notifications';
 import { acceptGuardianInvite, guardianErrorText } from '@/features/guardian/api';
-import { recordConsents } from '@/features/privacy';
+import { recordConsents } from '@/features/legal';
 import { api, ApiError } from '@/lib/api';
 import { hasSession, setTokens, signOut } from '@/lib/auth';
 
@@ -24,7 +24,7 @@ export type Registration = {
   applyFrom: ApplyFrom;
   degree: Degree;
   /** The answers on the consent screen (M06), recorded once the profile exists. */
-  consents: { privacy: boolean; marketing: boolean };
+  consents: { accepted: boolean; marketing: boolean };
 };
 
 export function toE164(country: PhoneCountry, digits: string) {
@@ -142,10 +142,32 @@ function authMessage(e: unknown) {
       return 'Имэйл хаяг буруу байна.';
     case 'weak_password':
       return 'Нууц үг хэт сул байна.';
+    case 'invalid_code':
+      return 'Код буруу эсвэл хугацаа нь дууссан байна.';
     case 'rate_limited':
       return 'Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу.';
     default:
       return e.message;
+  }
+}
+
+/** Sends a reset code to the e-mail (the API answers the same whether the account exists or not). */
+export async function requestPasswordReset(email: string): Promise<string | null> {
+  try {
+    await api('/v1/auth/password/forgot', { method: 'POST', auth: false, body: { email: email.trim() } });
+    return null;
+  } catch (e) {
+    return authMessage(e);
+  }
+}
+
+/** Sets the new password with the code. Every device is signed out; the caller signs in again. */
+export async function resetPassword(email: string, code: string, password: string): Promise<{ error: string; code?: string } | null> {
+  try {
+    await api('/v1/auth/password/reset', { method: 'POST', auth: false, body: { email: email.trim(), code, password } });
+    return null;
+  } catch (e) {
+    return { error: authMessage(e), code: e instanceof ApiError ? e.code : undefined };
   }
 }
 
@@ -242,8 +264,8 @@ export async function acceptGuardianInviteAndLoad(
       await acceptGuardianInvite(code);
       accepted = true;
     }
-    // The join screen can't be sent without the privacy tick; the API takes it once the guardian profile exists.
-    await recordConsents({ privacy: true });
+    // The join screen can't be sent without the terms and privacy tick; the API takes it once the guardian profile exists.
+    await recordConsents({ accepted: true });
     const account = await loadCurrentAccount();
     if (!account?.guardian) {
       return { error: 'Эцэг эхийн профайл ачаалж чадсангүй. Дахин оролдоно уу.', accepted };
