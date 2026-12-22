@@ -17,6 +17,8 @@ export type Registration = {
   firstName: string;
   lastName: string;
   email: string;
+  /** YYYY-MM-DD. */
+  birthDate: string;
   password: string;
   country: PhoneCountry;
   /** Digits only, without the country code. May be empty. */
@@ -199,6 +201,7 @@ export async function registerStudent(reg: Registration): Promise<Result> {
       body: {
         firstName: reg.firstName,
         lastName: reg.lastName,
+        birthDate: reg.birthDate,
         ...(phone ? { phone } : {}),
         group: reg.group,
         applyFrom: reg.applyFrom,
@@ -306,4 +309,27 @@ export async function signOutStudent() {
 export async function deleteAccount() {
   await api('/v1/me', { method: 'DELETE' });
   await signOutStudent().catch(() => undefined); // the API already revoked the tokens: forget them and this phone
+}
+
+/** "2009.02.21", "2009-02-21" or "20090221" → "2009-02-21"; null for anything that isn't a real past date. */
+export function birthDateISO(typed: string): string | null {
+  const d = typed.replace(/\D/g, '');
+  if (d.length !== 8) return null;
+  const iso = `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+  const t = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== iso) return null;
+  const year = Number(d.slice(0, 4));
+  return year >= 1940 && t.getTime() < Date.now() ? iso : null;
+}
+
+/** Saves the student's birth date (the under-18 rule on the contract, MU-1). Returns an error to show, or undefined. */
+export async function saveBirthDate(group: Group, typed: string): Promise<string | undefined> {
+  const birthDate = birthDateISO(typed);
+  if (!birthDate) return 'Төрсөн он, сар, өдрөө сонгоно уу.';
+  try {
+    await api('/v1/me/profile', { method: 'PUT', body: { group, birthDate } });
+    return undefined;
+  } catch {
+    return 'Хадгалж чадсангүй. Дахин оролдоно уу.';
+  }
 }

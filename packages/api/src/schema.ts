@@ -4488,7 +4488,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                /** @description already_signed, or contract_changed (reload and read it again) */
+                /** @description already_signed, contract_changed (reload and read it again), birth_date_required (no birth date on the profile) or guardian_required (under 18 and no parent or guardian invited) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -19581,6 +19581,11 @@ export interface components {
             guardianRequired: boolean;
             /** @description A guardian's co-signature on the signed copy */
             guardianSignature: components["schemas"]["GuardianSignature"] | null;
+            /**
+             * @description What the student must do before they can sign (the under-18 rule). birth_date: enter it (PUT /v1/me/profile) · guardian: under 18 with no parent or guardian invited yet (POST /v1/me/guardians); an invited one co-signs after accepting. Left out when nothing is missing
+             * @enum {string}
+             */
+            needs?: "birth_date" | "guardian";
             /** @description The text to sign, or the signed snapshot */
             contract: components["schemas"]["Contract"] | null;
             signature: {
