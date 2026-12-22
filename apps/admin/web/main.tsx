@@ -4,6 +4,9 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@fontsource-variable/inter';
+import '@fontsource-variable/nunito'; // the font choices in "Make it yours"; a browser downloads only the one in use
+import '@fontsource-variable/literata';
+import '@fontsource-variable/jetbrains-mono';
 import { I18nProvider, useT } from './i18n';
 import { ModeProvider, ToastProvider, Skeleton, EmptyState } from './components/ui';
 import { Layout } from './components/Layout';
@@ -29,8 +32,16 @@ import { TrainingScreen } from './screens/Training';
 import { FilesScreen } from './screens/Files';
 import { initErrorReporting } from './errorReporting';
 import './styles.css';
+import './css/look.css';
+import './css/home.css';
+import './css/shell.css';
+import './css/data.css';
+import { PrefsProvider } from './prefs/store';
+import { CustomizeProvider } from './prefs/Customize';
+import { forgetLastLook, paintLastLook } from './prefs/applyLook';
 
 initErrorReporting();
+paintLastLook();
 
 const client = new QueryClient({
   defaultOptions: {
@@ -47,6 +58,7 @@ function Gate() {
   const signedOut = e?.status === 401 || e?.code === 'not_staff';
   // A failed re-check of someone already signed in (a deploy, no network) keeps the page, and what they are typing.
   if (e && (signedOut || !me.data)) {
+    if (signedOut) forgetLastLook();
     if (signedOut) return <SignIn notStaff={e.code === 'not_staff'} />;
     return (
       <div className="center">
@@ -59,7 +71,7 @@ function Gate() {
       </div>
     );
   }
-  return <App me={me.data!} />;
+  return <PrefsProvider key={me.data!.actual.email} email={me.data!.actual.email}><CustomizeProvider><App me={me.data!} /></CustomizeProvider></PrefsProvider>;
 }
 
 function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {

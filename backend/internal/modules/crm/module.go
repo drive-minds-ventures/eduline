@@ -163,6 +163,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/views", httpx.H(m.createView))
 		r.With(write).Patch("/views/{id}", httpx.H(m.patchView))
 		r.With(write).Delete("/views/{id}", httpx.H(m.deleteView))
+		m.staffPrefsRoutes(r, write)
 		r.Get("/log", httpx.H(m.log))
 		r.Get("/unsent", httpx.H(m.refusedChanges))
 		r.With(write).Post("/unsent/{changeID}/retry", httpx.H(m.retryUnsent))

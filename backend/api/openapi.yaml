@@ -1224,6 +1224,42 @@ components:
         rows: { type: array, items: { $ref: '#/components/schemas/PriceRow' } }
         schools: { type: [array, 'null'], items: { $ref: '#/components/schemas/CrmOption' } }
         programs: { type: [array, 'null'], items: { $ref: '#/components/schemas/CrmOption' } }
+    StaffPrefs:
+      type: object
+      description: One key per area. What is inside belongs to the web app (apps/admin/web/prefs)
+      properties:
+        look: { type: [object, 'null'], additionalProperties: true }
+        home: { type: [object, 'null'], additionalProperties: true }
+        nav: { type: [object, 'null'], additionalProperties: true }
+        data: { type: [object, 'null'], additionalProperties: true }
+        alerts: { type: [object, 'null'], additionalProperties: true }
+        fun: { type: [object, 'null'], additionalProperties: true }
+        me: { type: [object, 'null'], additionalProperties: true }
+    StaffFace:
+      type: object
+      required: [accountId, name, bitrixUserId, avatar, mood]
+      properties:
+        accountId: { type: string }
+        name: { type: string }
+        bitrixUserId: { type: [integer, 'null'] }
+        avatar:
+          type: [object, 'null']
+          required: [kind, value]
+          properties: { kind: { type: string, enum: [photo, emoji, face] }, value: { type: string }, ring: { type: string } }
+        mood:
+          type: [object, 'null']
+          required: [emoji, text]
+          properties: { emoji: { type: string }, text: { type: string }, until: { type: string } }
+    StaffLook:
+      type: object
+      required: [id, name, fromName, team, look, mine]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        fromName: { type: string }
+        team: { type: [string, 'null'], description: "the team it is the starting look of, else it was sent to me" }
+        look: { type: object, additionalProperties: true }
+        mine: { type: boolean, description: I sent it }
     CrmView:
       type: object
       required: [id, owner_email, team, name, config, shared, audience, fromTeam, mine, canEdit]
@@ -5372,6 +5408,100 @@ paths:
       responses:
         '200': { description: Deleted, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
         '403': { description: not theirs to delete (or no such view) }
+  /admin/v1/crm/prefs:
+    get:
+      summary: My own dashboard settings (theme, home page, sidebar, alerts, private stars and notes)
+      tags: [admin, crm]
+      responses:
+        '200': { description: Settings, content: { application/json: { schema: { type: object, required: [prefs], properties: { prefs: { $ref: '#/components/schemas/StaffPrefs' } } } } } }
+    patch:
+      summary: Save my settings, one area at a time (consultant, editor). An area sent replaces that area; null clears it
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffPrefs' } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '400': { description: bad_area or too_big }
+  /admin/v1/crm/prefs/photos:
+    post:
+      summary: Add a picture for my dashboard. A background is only mine; an avatar is shown to the other staff
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, kind]
+              properties:
+                file: { type: string, format: binary, description: "JPG, PNG or WebP, up to 3 MB" }
+                kind: { type: string, enum: [background, avatar] }
+      responses:
+        '200': { description: Added, content: { application/json: { schema: { type: object, required: [ok, id], properties: { ok: { type: boolean }, id: { type: string } } } } } }
+        '400': { description: too_many (12 at most) }
+        '413': { description: file_too_large }
+        '415': { description: unsupported_file }
+  /admin/v1/crm/prefs/photos/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      summary: "A picture: my own, or anyone's avatar"
+      tags: [admin, crm]
+      responses:
+        '200': { description: The picture, content: { 'image/*': { schema: { type: string, format: binary } } } }
+        '404': { description: "not mine, or none" }
+    delete:
+      summary: Delete one of my pictures
+      tags: [admin, crm]
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '404': { description: "not mine, or none" }
+  /admin/v1/crm/faces:
+    get:
+      summary: Every active staff member's name, avatar and status
+      tags: [admin, crm]
+      responses:
+        '200': { description: People, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StaffFace' } } } } }
+  /admin/v1/crm/looks:
+    get:
+      summary: Looks colleagues sent me, and the starting looks of my teams
+      tags: [admin, crm]
+      responses:
+        '200': { description: "Looks, newest first", content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StaffLook' } } } } }
+    post:
+      summary: Send my look to one colleague, or (its manager, admins) make it a team's starting look
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, look]
+              properties:
+                name: { type: string, maxLength: 60 }
+                look: { type: object, additionalProperties: true, description: "Only look, home and nav" }
+                to: { type: string, description: a staff member's account id }
+                team: { type: string }
+      responses:
+        '200': { description: Sent, content: { application/json: { schema: { type: object, required: [ok, id], properties: { ok: { type: boolean }, id: { type: string } } } } } }
+        '400': { description: "name, bad_look, bad_area or not_sent" }
+        '403': { description: not that team's manager }
+  /admin/v1/crm/looks/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    delete:
+      summary: Delete a look sent to me or by me, or my team's starting look
+      tags: [admin, crm]
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { $ref: '#/components/schemas/Ok' } } } }
+        '403': { description: not theirs to delete }
+        '404': { description: none }
+  /admin/v1/crm/weather:
+    get:
+      summary: The weather now in Seoul or Ulaanbaatar, for the home picture (from MET Norway)
+      tags: [admin, crm]
+      parameters: [{ name: city, in: query, required: true, schema: { type: string, enum: [seoul, ulaanbaatar] } }]
+      responses:
+        '200': { description: "Weather; kind is empty when the service doesn't answer", content: { application/json: { schema: { type: object, required: [kind, tempC], properties: { kind: { type: string, enum: ['', clear, cloudy, rain, snow, fog] }, tempC: { type: [number, 'null'] } } } } } }
+        '400': { description: another city }
   /admin/v1/crm/log:
     get:
       summary: "With entityTypeId and itemId: one record's history. Otherwise (managers): the latest 300 actions of their teams' people; admins see everyone's"

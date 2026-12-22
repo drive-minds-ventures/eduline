@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
-  BellRing, BellOff, Phone, FolderOpen,
+  BellRing, BellOff, Phone, FolderOpen, Palette, SwatchBook,
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
@@ -28,6 +28,9 @@ import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useStaff, needsTeam } from '../staff';
 import { useOpenAssessments } from '../screens/Training';
 import { useFilesT } from '../filesText';
+import { useCustomize } from '../prefs/Customize';
+import { useCz } from '../prefs/text';
+import { usePrefsStore } from '../prefs/store';
 
 const HOME_NAV = {
   consultant: { label: 'today', icon: Sun },
@@ -209,6 +212,9 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
   const [open, setOpen] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
+  const customize = useCustomize();
+  const cz = useCz();
+  const store = usePrefsStore();
   const disconnect = async () => { await api.post('/api/bitrix/disconnect'); toast(t.done); qc.invalidateQueries(); setOpen(false); };
   return (
     <Popover open={open} setOpen={setOpen} width={250}
@@ -219,6 +225,11 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
         </button>
       }>
       <div className="menu menu-up">
+        <button className="menu-item menu-yours" onClick={() => { setOpen(false); customize(); }}><Palette size={15} /> {cz.menu}</button>
+        <button className="menu-item" aria-pressed={store.standard} title={cz.standardHint} onClick={() => { store.setStandard(!store.standard); setOpen(false); }}>
+          <SwatchBook size={15} /> {cz.standard}{store.standard && <Check size={15} className="menu-check" />}
+        </button>
+        <div className="menu-sep" />
         <div className="menu-label"><Languages size={13} /> {t.language}</div>
         {(['mn', 'en', 'ko'] as Lang[]).map((l) => (
           <button key={l} className="menu-item" onClick={() => { setLang(l); setOpen(false); }}>

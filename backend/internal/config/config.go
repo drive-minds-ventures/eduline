@@ -35,6 +35,9 @@ type Config struct {
 	// BitrixDemo answers every Bitrix24 call from a made-up portal (internal/bitrix/demo) instead of the real one.
 	// On by default in dev (BITRIX_DEMO=0 turns it off). Refused in prod: the student app shares this API.
 	BitrixDemo bool
+	// WeatherURL is where the dashboard's home picture gets the weather in Seoul and Ulaanbaatar (MET Norway).
+	// WEATHER_URL=off turns it off; only the two cities' coordinates are ever sent.
+	WeatherURL string
 	// CRMMirror keeps a copy of the CRM (without the Customer Center) in our database (internal/crmsync). Off by default: the copy is every
 	// real student, so a developer's computer with the live webhook shouldn't make one.
 	CRMMirror bool
@@ -129,6 +132,7 @@ func Load() (Config, error) {
 		Env:                 get("APP_ENV", "dev"),
 		Addr:                get("ADDR", ":8080"),
 		MetricsAddr:         os.Getenv("METRICS_ADDR"),
+		WeatherURL:          weatherURL(os.Getenv("WEATHER_URL")),
 		DatabaseURL:         os.Getenv("DATABASE_URL"),
 		JWTSecret:           os.Getenv("AUTH_JWT_SECRET"),
 		JWTIssuer:           get("AUTH_JWT_ISSUER", "eduline"),
@@ -339,4 +343,14 @@ func LoadStorage() StorageConfig {
 		S3UseSSL:         get("S3_USE_SSL", "true") == "true",
 		S3PublicEndpoint: os.Getenv("S3_PUBLIC_ENDPOINT"),
 	}
+}
+
+func weatherURL(v string) string {
+	switch v {
+	case "":
+		return "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+	case "off":
+		return ""
+	}
+	return v
 }
