@@ -86,7 +86,7 @@ function More({ items, pins, words, inline }: { items: NavItem[]; pins: Pin[]; w
   return <Popover open={open} setOpen={setOpen} width={250} portal trigger={button}><nav className="nav nav-in-pop" aria-label={s.more}>{body}</nav></Popover>;
 }
 
-export function SideNav({ nav, words, place }: { nav: Arranged; words: boolean; place: NavPlace }) {
+export function SideNav({ nav, words, place, rail = false }: { nav: Arranged; words: boolean; place: NavPlace; rail?: boolean }) {
   const s = useShell().nav;
   const [prefs, set] = usePrefs('nav');
   const { pins } = usePins();
@@ -124,7 +124,7 @@ export function SideNav({ nav, words, place }: { nav: Arranged; words: boolean; 
     const rest = nav.shown.slice(i + 1); const end = rest.findIndex(isHead);
     const mine = (end < 0 ? rest : rest.slice(0, end)) as NavItem[];
     const n = e.folded ? sumCounts(mine) : 0;
-    if (e.folded) away = mine;
+    if (e.folded && !rail) away = mine; // a tablet's rail shows no headings, so nothing can hide behind one
     const toggle = () => { const now = strings(prefs.folded); const next = e.folded ? now.filter((x) => x !== e.id) : [...now, e.id]; set({ folded: next.length ? next : undefined }); };
     out.push(words
       ? <button key={e.id} type="button" className="nav-label nav-head" aria-expanded={!e.folded} title={e.folded ? s.unfold : s.fold} onClick={toggle}><span>{e.label}</span><ChevronRight size={13} className="nav-head-chev" aria-hidden />{n > 0 && <span className="nav-count" aria-label={s.waiting(n)}>{n}</span>}</button>

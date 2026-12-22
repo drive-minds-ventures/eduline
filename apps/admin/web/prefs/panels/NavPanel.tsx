@@ -38,7 +38,7 @@ const Sketch = ({ at, size = 'normal' }: { at: NavPlace; size?: NavSize }) => {
   const w = size === 'icons' ? 12 : size === 'wide' ? 40 : 28;
   const x = at === 'right' ? 116 - w : 4;
   return (
-    <svg viewBox="0 0 120 62" preserveAspectRatio="xMidYMid slice"><rect width="120" height="62" fill="var(--bg)" />
+    <svg viewBox="0 0 120 62" preserveAspectRatio="xMidYMid meet"><rect width="120" height="62" fill="var(--bg)" />
       {at === 'top' ? <><rect x="4" y="4" width="112" height="11" rx="3" fill="var(--brand)" opacity=".85" />{[10, 28, 46].map((k) => <rect key={k} x={k} y="8" width="12" height="3" rx="1.5" fill="var(--on-brand)" />)}<rect x="4" y="20" width="112" height="38" rx="3" fill="var(--surface)" stroke="var(--border-strong)" strokeWidth=".7" /></>
         : <><rect x={x} y="4" width={w} height="54" rx="3" fill="var(--brand)" opacity=".85" />{[11, 21, 31].map((y) => <g key={y}><circle cx={x + 6} cy={y} r="2" fill="var(--on-brand)" />{size !== 'icons' && <rect x={x + 11} y={y - 1.5} width={w - 15} height="3" rx="1.5" fill="var(--on-brand)" />}</g>)}
           <rect x={at === 'right' ? 4 : w + 9} y="4" width={107 - w} height="54" rx="3" fill="var(--surface)" stroke="var(--border-strong)" strokeWidth=".7" /></>}
@@ -181,7 +181,7 @@ function QuickEditor({ me, team, places, items }: { me: Me; team: ReturnType<typ
     <>
       <p className="muted small">{p.quickHint}</p>
       {ids.length > 0 && <SortList ids={ids} name={(id) => nameOf(id)!} onChange={put} row={(id) => <><span className="sort-name">{nameOf(id)}</span><button type="button" className="icon-btn icon-btn-sm" title={s.nav.remove(nameOf(id)!)} aria-label={s.nav.remove(nameOf(id)!)} onClick={() => put(ids.filter((x) => x !== id))}><X size={16} /></button></>} />}
-      {ids.length < MAX_QUICK && <div className="cz-line"><span className="cz-line-text"><span><Plus size={14} aria-hidden /> {p.quickAdd}</span></span>
+      {ids.length < MAX_QUICK && <div className="cz-line"><span className="cz-line-text"><span className="icon-words"><Plus size={14} aria-hidden /> {p.quickAdd}</span></span>
         <PlaceSelect label={p.quickAdd} value="" first={p.quickPick} places={places.filter((x) => !ids.includes(x.path))} actions={can.filter((a) => !ids.includes(a)).map((id) => ({ id, label: p.act[id] }))} onChange={(v) => { if (v) put([...ids, v]); }} /></div>}
     </>
   );

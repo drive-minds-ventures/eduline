@@ -43,12 +43,12 @@ export function FunPanel() {
         <Toggle label={s.gardenSide} value={f.gardenInSide === true} onChange={(v) => set({ gardenInSide: v || undefined })} />
       </Group>
       <Group title={s.cheer} hint={s.cheerHint}>
-        <Pick<CheerStyle> label={s.cheer} value={cheer} options={CHEERS.map((c) => ({ value: c, label: s.cheers[c] }))} onChange={(v) => { set({ cheer: v === 'confetti' ? undefined : v }); tryCheer(v); }} />
+        <Pick<CheerStyle> label={s.cheerStyle} value={cheer} options={CHEERS.map((c) => ({ value: c, label: s.cheers[c] }))} onChange={(v) => { set({ cheer: v === 'confetti' ? undefined : v }); tryCheer(v); }} />
         {cheer !== 'none' && <button type="button" className="btn btn-sm cz-add" onClick={() => tryCheer(cheer)}><Play size={14} /> {s.tryIt}</button>}
       </Group>
       <More label={s.ambient}>
         <p className="muted small">{s.ambientHint}</p>
-        <div className="cz-line"><span className="cz-pick">{AMBIENTS.map((k) => <button key={k} type="button" aria-pressed={playing === k} className={playing === k ? 'on' : ''} onClick={() => (playing === k ? stopAmbient() : playAmbient(k, volume))}>{playing === k ? <Square size={11} fill="currentColor" aria-hidden /> : <Play size={13} aria-hidden />} {s.ambients[k]}</button>)}</span>
+        <div className="cz-line"><span className="cz-pick icon-pick">{AMBIENTS.map((k) => <button key={k} type="button" aria-pressed={playing === k} className={playing === k ? 'on' : ''} onClick={() => (playing === k ? stopAmbient() : playAmbient(k, volume))}>{playing === k ? <Square size={11} fill="currentColor" aria-hidden /> : <Play size={13} aria-hidden />} {s.ambients[k]}</button>)}</span>
           <span className="cz-range"><input type="range" min={0} max={100} step={5} value={volume} aria-label={s.ambient} onChange={(e) => { const v = Number(e.target.value); set({ ambientVolume: v }); ambientVolume(v); }} /><b className="tnum">{volume}%</b></span></div>
       </More>
       <More label={`${s.pointer}, ${s.feel}`}>

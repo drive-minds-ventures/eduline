@@ -1,5 +1,5 @@
 // What a person adds to the top bar: quick buttons, a pin for the open page, the team's statuses, and the way to stop a sound.
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { CalendarPlus, HandCoins, MessageCircle, Pin as PinIcon, PinOff, Square, UsersRound, Volume2 } from 'lucide-react';
 import type { Me } from '../lib';
@@ -20,6 +20,8 @@ import { stopAmbient, useAmbient } from './ambient';
 import { liveMood, untilText } from './mood';
 import { useT } from '../i18n';
 import { useShell } from './text';
+
+const NewEvent = lazy(() => import('./NewEvent')); // with the calendar's code, only when used
 
 export const ACTIONS = ['new-student', 'ask-budget', 'open-chat', 'new-event'] as const;
 export type Action = (typeof ACTIONS)[number];
@@ -45,6 +47,7 @@ export function QuickBar({ me, team, items, places }: { me: Me; team?: Team; ite
   const can = useActions(me, team, items);
   const fin = useFinMe().data;
   const [asking, setAsking] = useState(false);
+  const [adding, setAdding] = useState(false);
   const want = strings(usePrefs('nav')[0].quick);
   if (!want.length) return null;
   const all = want.map((id) => {
@@ -52,13 +55,13 @@ export function QuickBar({ me, team, items, places }: { me: Me; team?: Team; ite
       const a = id as Action;
       if (!can.includes(a)) return null;
       if (a === 'new-student') return <NewStudentButton key={a} me={me} team={team!} />;
-      const [Icon, run] = a === 'ask-budget' ? [HandCoins, () => setAsking(true)] as const : a === 'open-chat' ? [MessageCircle, () => nav('/app/chat')] as const : [CalendarPlus, () => nav('/calendar?add=1')] as const;
+      const [Icon, run] = a === 'ask-budget' ? [HandCoins, () => setAsking(true)] as const : a === 'open-chat' ? [MessageCircle, () => nav('/app/chat')] as const : [CalendarPlus, () => setAdding(true)] as const;
       return <button key={a} type="button" className="btn" title={s.act[a]} onClick={run}><Icon size={16} aria-hidden /> <span>{s.act[a]}</span></button>;
     }
     const p = placeFor(id, places, items);
     return p && <button key={id} type="button" className="btn" title={p.label} onClick={() => nav(p.path)}><ItemIcon icon={p.look.icon} colour={p.look.colour} usual={p.icon} size={16} /> <span>{p.label}</span></button>;
   }).filter(Boolean).slice(0, MAX_QUICK);
-  return <div className="quickbar" data-n={all.length}>{all}{asking && fin && <AskBudget me={fin} onClose={() => setAsking(false)} />}</div>;
+  return <div className="quickbar" data-n={all.length}>{all}{asking && fin && <AskBudget me={fin} onClose={() => setAsking(false)} />}{adding && <Suspense fallback={null}><NewEvent onClose={() => setAdding(false)} /></Suspense>}</div>;
 }
 
 /** The open page in words: its title, and the tab when it has tabs. */

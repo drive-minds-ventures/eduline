@@ -51,6 +51,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const nav0 = useNavItems(me, team);
   const places = usePlaces(me, team, nav0.items);
   const narrow = useNarrow(980);
+  const rail = !useNarrow(640) && narrow; // a tablet: icons only
   const [navPrefs] = usePrefs('nav');
   const [fun] = usePrefs('fun');
   const place = !narrow && (navPrefs.place === 'right' || navPrefs.place === 'top') ? navPrefs.place : 'left';
@@ -58,7 +59,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const words = size !== 'icons';
   const [arranging, setArranging] = useState(false);
   const customize = useCustomize();
-  const arrangeHere = arranging && words && place !== 'top';
+  const arrangeHere = arranging && words && !rail && place !== 'top';
   const [moodOpen, setMoodOpen] = useState(false);
   const pet = !narrow && isPet(fun.pet?.kind) ? fun.pet : null;
   const petInSide = pet && pet.place !== 'corner' && place !== 'top';
@@ -107,11 +108,11 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             const next = TEAMS.find((x) => x.id === id);
             nav(director && next?.workspace === 'consultant' ? '/team' : '/');
           }} />
-          {arrangeHere ? <ArrangeNav nav={nav0} onDone={() => setArranging(false)} /> : <SideNav nav={nav0} words={words} place={place} />}
+          {arrangeHere ? <ArrangeNav nav={nav0} onDone={() => setArranging(false)} /> : <SideNav nav={nav0} words={words} place={place} rail={rail} />}
           {!arrangeHere && fun.gardenInSide === true && words && place !== 'top' && !narrow && <Suspense fallback={null}><SideGarden /></Suspense>}
           {petInSide && <Suspense fallback={null}><Pet kind={pet.kind} name={typeof pet.name === 'string' ? pet.name : undefined} /></Suspense>}
           <UserMenu me={me} lang={lang} setLang={setLang} alerts={alerts} alignRight={place !== 'left'} onMood={() => setMoodOpen(true)}
-            onArrange={() => { if (words && place !== 'top') setArranging(true); else customize('nav'); }} />
+            onArrange={() => { if (words && !rail && place !== 'top') setArranging(true); else customize('nav'); }} />
         </aside>
         <div className="workarea">
           <header className="topbar">

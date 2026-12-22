@@ -1,7 +1,6 @@
 // The Хуваарь page's month and week grid: my meetings, busy times and notes (ours, editable) beside my students'
 // Bitrix24 dates (read-only; a click opens the student's card). Students book meetings in the app inside my hours.
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import FullCalendar, { type DateSelectInfo, type DayHeaderInfo, type EventChangeInfo, type EventClickInfo, type EventInput } from '@fullcalendar/react';
 import breezyTheme from '@fullcalendar/react/themes/breezy';
@@ -42,11 +41,7 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
   const toast = useToast();
   const qc = useQueryClient();
   const [range, setRange] = useState<{ from: string; to: string; firstDay: string; days: number } | null>(null);
-  const [editing, setEditing] = useState<{ event?: CalendarEvent; start?: Date; end?: Date; allDay?: boolean; pick?: boolean } | null>(null);
-  // ?add=1: the "New event" quick button (shell/TopTools.tsx)
-  const [params, setParams] = useSearchParams();
-  const adding = params.get('add') === '1';
-  useEffect(() => { if (!adding) return; params.delete('add'); setParams(params, { replace: true }); const at = Math.ceil(Date.now() / 36e5) * 36e5; if (!readOnly) setEditing({ start: new Date(at), end: new Date(at + 36e5), pick: true }); }, [adding]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [editing, setEditing] = useState<{ event?: CalendarEvent; start?: Date; end?: Date; allDay?: boolean } | null>(null);
   const [hoursOpen, setHoursOpen] = useState(false);
 
   const events = useQuery({
@@ -174,8 +169,8 @@ function PickWhen({ start, end, onChange }: { start?: Date; end?: Date; onChange
 }
 
 /** Add a busy time or a note (from a selection), or change or cancel one of mine. */
-function EventForm({ event, start: from, end: to, allDay, pick, onClose }: { event?: CalendarEvent; start?: Date; end?: Date; allDay?: boolean; pick?: boolean; onClose: () => void }) {
-  // Opened from the quick button there is no selection on the grid, so the form asks when
+export function EventForm({ event, start: from, end: to, allDay, pick, onClose }: { event?: CalendarEvent; start?: Date; end?: Date; allDay?: boolean; pick?: boolean; onClose: () => void }) {
+  // Opened from the quick button (shell/NewEvent.tsx) there is no selection on the grid, so the form asks when
   const [[start, end], setWhen] = useState([from, to]);
   const okWhen = !pick || (!!start && !!end && start < end);
   const c = useCal();

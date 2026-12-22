@@ -44,7 +44,7 @@ export function Keys({ items, places }: { items: NavItem[]; places: Place[] }) {
   if (!open) return null;
   const mine = Object.entries(keys).map(([c, p]) => ({ c, place: placeFor(p, places, items) })).filter((x) => x.place);
   return (
-    <Modal title={<><Keyboard size={18} aria-hidden /> {s.keys.title}</>} onClose={() => setOpen(false)} size="sm"
+    <Modal title={<span className="icon-words"><Keyboard size={18} aria-hidden /> {s.keys.title}</span>} onClose={() => setOpen(false)} size="sm"
       footer={<button type="button" className="btn btn-primary" onClick={() => { setOpen(false); customize('nav'); }}>{s.keys.make}</button>}>
       <dl className="keys-list">
         <div><dt>{s.keys.search}</dt><dd><kbd>Ctrl</kbd>+<kbd>K</kbd></dd></div>
