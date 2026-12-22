@@ -7069,7 +7069,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead */
+        /** Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead. A field that may hold passport, ARC card or bank scans keeps its files here only: Bitrix24 never gets them */
         post: {
             parameters: {
                 query?: never;
@@ -17556,6 +17556,8 @@ export interface components {
             uploadedAt?: string;
             /** @description Kept here; Bitrix24 doesn't have it yet */
             pending?: boolean;
+            /** @description Stays on our server: the field may hold passport, ARC card or bank scans, so Bitrix24 never gets it */
+            kept?: boolean;
         };
         Meeting: {
             /** Format: uuid */

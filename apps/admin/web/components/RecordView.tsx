@@ -21,6 +21,7 @@ import { splitSubs } from '../fields';
 import { PhaseTag } from './Phase';
 import { Avatar, Badge, Callout, ErrorBox, EmptyState, errorKind, Modal, Progress, Skeleton, StageBadge, useToast, Drawer, Popover, useMode, plainStage } from './ui';
 import { KrDealFlow, KrItemCard, UnpaidTag, showsKrCard } from './StudentFlow';
+import { fileStaysHere } from '../../shared/sensitive';
 import { isEmpty, nextStage, bitrixUrl, pipelineOf, type Pipeline, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
 import { entryRule, guardsBroken, needMet } from '../../shared/process';
@@ -986,6 +987,7 @@ export function FileField({ r, code }: { r: Rec; code: string }) {
           {f.pending && <span className="muted small" title={t.fileWaiting}> · {t.fileWaiting}</span>}
         </a>
       ))}
+      {r.canEdit && fileStaysHere(r.entityTypeId, code) && <span className="muted small">{t.fileStays}</span>}
       {r.canEdit && (
         <>
           <input ref={input} type="file" hidden onChange={(e) => pick(e.target.files?.[0])} />

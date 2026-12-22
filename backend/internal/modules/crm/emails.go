@@ -363,7 +363,7 @@ func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail
 	for _, code := range e.Attach {
 		v := rec[code]
 		_, multiple := v.([]any)
-		for i, fv := range fileViews(multiple, v, ours[code]) {
+		for i, fv := range fileViews(multiple, FileStaysHere(j.ET, code), v, ours[code]) {
 			var b []byte
 			var name string
 			var err error

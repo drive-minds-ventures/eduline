@@ -416,7 +416,7 @@ func joinPages(key string, first, rest bitrix.BatchResult) (json.RawMessage, err
 }
 
 // saveSecrets keeps the records' Never fields sealed (app.crm_secrets): what Bitrix24 has now replaces what we had,
-// and a record that's gone takes its own along.
+// and a record that's gone takes its own along. The school logins kept there (crm/kept.go) are only ours: they stay.
 func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, missing []int64) error {
 	var ids, sealedIDs []int64
 	var codes []string
@@ -432,7 +432,7 @@ func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, m
 		}
 	}
 	ids = append(ids, missing...)
-	if _, err := tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = $1 and id = any($2)`, et, ids); err != nil {
+	if _, err := tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = $1 and id = any($2) and field = any($3)`, et, ids, neverContact); err != nil {
 		return err
 	}
 	if len(sealed) == 0 {

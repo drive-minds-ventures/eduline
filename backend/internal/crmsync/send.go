@@ -272,6 +272,10 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 	if u.et == contact {
 		return 0, movedOn, s.d.Bitrix.CallAs(ctx, token, "crm.contact.update", map[string]any{"id": u.item, "fields": fields}, nil)
 	}
+	// What must stay here is taken out of a change queued before it had to (crm/kept.go).
+	if fields, err = crm.KeepHere(ctx, s.d, u.et, u.ours(), fields); err != nil || len(fields) == 0 {
+		return 0, movedOn, err
+	}
 	// Files uploaded on the dashboard go as the files themselves; Bitrix24's answer says which id each got.
 	send, err := crm.ResolveAppFiles(ctx, s.d, s.LiveReader(), u.et, u.ours(), fields)
 	if err != nil {
