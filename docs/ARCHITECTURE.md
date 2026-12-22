@@ -286,6 +286,13 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   tasks, to-dos, planned calls and notices to the responsible person's head. `TestBizprocDataIsRunnable` runs every
   stage without doing anything, once per option value it asks about, and checks each action's e-mail key, formulas
   and pauses.
+- "New student" on the dashboard's Students page (`crm/students_new.go`, `GET /admin/v1/crm/students/new`,
+  `POST /admin/v1/crm/students`): a consultant adds a contact and a deal at the first stage of their programme (C3, C5,
+  C7, C9); managers and admins choose the consultant from the team's dashboard staff. Saved here first with our own
+  numbers (`Sync.Create`), whatever `CRM_OWN_IDS` says; it needs `CRM_MIRROR`. A phone or e-mail that is already someone's
+  saves nothing and lists those people: the person adds the programme to one of them or says it is someone else. Names
+  show only to people who may open one of the student's records. When Bitrix24 can't be asked (4 s), the student is made
+  anyway, with a note on the deal to check for a duplicate.
 - Our own record numbers (`CRM_OWN_IDS`: empty, `test`, `all`; needs `CRM_MIRROR`; `crmsync/ids.go`, migration
   00069): a record our app makes (a school item, a smart invoice: a `crm.FieldNewItem` change) gets a number from
   90,000,000 up (`app.crm_own_id_seq`) when it is saved, and is in our copy under it at once, even while Bitrix24 is
