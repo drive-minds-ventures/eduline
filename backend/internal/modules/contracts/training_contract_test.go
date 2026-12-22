@@ -127,6 +127,7 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 	t.Cleanup(fb.Close)
 	e := testutil.Open(t, func(c *config.Config) {
 		c.BitrixWebhookURL = fb.URL + "/rest/1/secret/"
+		withAccount(c)
 	})
 	mem := storage.NewMemory()
 	e.Deps.Storage = mem
@@ -171,6 +172,21 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 		t.Fatalf("after sign unpaid: %+v", me.Enrollments)
 	}
 
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Payment == nil || s.Payment.Amount != 0 {
+		t.Fatalf("signed, unpaid: want the transfer details without an amount, got %+v", s.Payment)
+	}
+
+	// "I've paid" shows on the roster; the place still waits for staff.
+	if res := e.Do(t, "POST", "/v1/contract/payment-reported", stok, nil); res.Code != http.StatusOK {
+		t.Fatalf("report payment: %d %s", res.Code, res.Body)
+	}
+	if res := e.Do(t, "GET", "/admin/v1/training/classes/"+f.class1AID+"/enrollments", f.editorTok, nil); !strings.Contains(res.Body.String(), `"paymentReportedAt":"`) {
+		t.Fatalf("roster: want paymentReportedAt, got %s", res.Body)
+	}
+	if got := getTrainingMe(t, e, stok).Enrollments[0]; got.EnrollmentStatus != "pending" || got.PaidAt != nil {
+		t.Fatalf("reporting must not confirm the payment: %+v", got)
+	}
+
 	// 4. Admin marks paid -> automatically activates pending -> active!
 	res := e.Do(t, "PATCH", "/admin/v1/training/classes/"+f.class1AID+"/enrollments/"+student, f.editorTok, map[string]any{"markPaid": true})
 	if res.Code != http.StatusOK {
@@ -179,6 +195,9 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 	me = getTrainingMe(t, e, stok)
 	if me.Enrollments[0].EnrollmentStatus != "active" || me.Enrollments[0].PaidAt == nil {
 		t.Fatalf("expected auto-activation on markPaid: %+v", me.Enrollments[0])
+	}
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil)); s.Status != "signed" || s.Payment != nil {
+		t.Fatalf("paid: want no transfer details, got %+v", s.Payment)
 	}
 
 	// 5. Same-level transfer keeps 1A signed PDF accessible.

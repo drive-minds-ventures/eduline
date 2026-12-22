@@ -423,6 +423,19 @@ components:
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
         signedDocumentUrl: { type: string, description: 'The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token' }
+        payment: { $ref: '#/components/schemas/ContractPayment' }
+    ContractPayment:
+      type: object
+      description: 'Where to transfer the fee. Set on a signed contract until staff confirm the payment; left out when nothing is owed, or no account is set on the server for the fee''s currency'
+      required: [bankName, accountNumber, accountName, reference, currency]
+      properties:
+        bankName: { type: string }
+        accountNumber: { type: string }
+        accountName: { type: string }
+        reference: { type: string, description: 'What the student writes in the transfer description: their account e-mail' }
+        currency: { type: string, description: 'The account''s and the amount''s currency: MNT, or KRW (D2 Солонгос)' }
+        reportedAt: { type: string, format: date-time, description: 'The student said they made the transfer (POST /v1/contract/payment-reported); staff have not confirmed it yet' }
+        amount: { type: number, description: 'Left out when the server does not know it (a training class)' }
     GuardianSignature:
       type: object
       required: [signerName, relation, signedAt]
@@ -1630,7 +1643,7 @@ components:
         attendanceSummary: { $ref: '#/components/schemas/AttendanceSummary' }
     TrainingEnrollmentItem:
       type: object
-      required: [accountId, fullName, bitrixContactId, status, examResult, lastCompletedStepId, paidAt, contractSignedAt, contractStatus, enrolledAt]
+      required: [accountId, fullName, bitrixContactId, status, examResult, lastCompletedStepId, paidAt, contractSignedAt, contractStatus, paymentReportedAt, enrolledAt]
       properties:
         accountId: { type: string, format: uuid }
         fullName: { type: string }
@@ -1641,6 +1654,7 @@ components:
         paidAt: { type: [string, 'null'], format: date-time }
         contractSignedAt: { type: [string, 'null'], format: date-time }
         contractStatus: { type: string, enum: [unsigned, pending_guardian, signed] }
+        paymentReportedAt: { type: [string, 'null'], format: date-time, description: 'The student says they transferred the fee: look for it, then mark it paid' }
         enrolledAt: { type: string, format: date-time }
     AttendanceDayItem:
       type: object
@@ -3590,6 +3604,16 @@ paths:
         '400': { description: "Missing name, agreement or signature" }
         '409': { description: 'already_signed, or contract_changed (reload and read it again)' }
         '422': { description: 'not_ready: the deal is not at the contract stage' }
+  /v1/contract/payment-reported:
+    post:
+      summary: 'The student says they transferred the fee. Sends their consultant a chat message once; staff still confirm the payment'
+      tags: [contracts]
+      parameters:
+        - { name: classId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: scope, in: query, required: false, schema: { type: string, enum: [training, deal] } }
+      responses:
+        '200': { description: 'Reported (now or earlier)', content: { application/json: { schema: { $ref: '#/components/schemas/ContractState' } } } }
+        '409': { description: 'nothing_due: the contract is not signed, or nothing is waiting for a payment' }
   /v1/contract/document/{token}:
     get:
       summary: "The contract PDF behind a Contract's documentUrl, or the signed copy behind signedDocumentUrl (no bearer token: the signed, hour-long token is the key)"

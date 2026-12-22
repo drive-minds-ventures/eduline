@@ -116,6 +116,18 @@ export async function signContract(input: ContractSignInput, classId?: string, s
   }
 }
 
+/** "I've paid": tells the consultant to look for the transfer (POST /v1/contract/payment-reported). */
+export async function reportPayment(classId?: string, scope?: ContractScope): Promise<boolean> {
+  try {
+    const data = await api<ContractState>(contractPath('/v1/contract/payment-reported', classId, scope), { method: 'POST' });
+    useContract.setState({ data });
+    return true;
+  } catch (e) {
+    console.warn('[contract] payment report failed', e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
 /** "2026.12.10" */
 export function formatDate(iso: string) {
   const d = new Date(iso);

@@ -311,6 +311,10 @@ func (m *Module) cancelStudentAssessment(ctx context.Context, studentID, assessm
 	return httpx.NewError(http.StatusConflict, "cannot_cancel", "only open assessments can be cancelled")
 }
 
+const paymentReportedSQL = `
+	(select sc.payment_reported_at from app.student_contracts sc
+	 where sc.student_id = e.student_id and sc.training_class_id = e.class_id and sc.voided_at is null)`
+
 const contractStatusSQL = `
 	case
 	  when e.contract_signed_at is not null then 'signed'

@@ -151,6 +151,19 @@ func (m *Module) TrainingOffer(ctx context.Context, studentID, classID string) (
 	return &terms, nil
 }
 
+// PaymentDue: the student's place in the class (or in the class of the same course they moved to) isn't paid yet.
+func (m *Module) PaymentDue(ctx context.Context, studentID, classID string) (due bool, err error) {
+	err = m.d.DB.QueryRow(ctx, `
+		select exists (
+			select 1
+			from app.enrollments e
+			join app.course_classes cc on cc.id = e.class_id
+			join app.course_classes signed on signed.id = $2 and signed.course_id = cc.course_id
+			where e.student_id = $1 and e.status in ('pending', 'active', 'paused') and e.paid_at is null
+		)`, studentID, classID).Scan(&due)
+	return due, err
+}
+
 func scheduleField(sched map[string]any, key string) string {
 	if sched == nil {
 		return ""
