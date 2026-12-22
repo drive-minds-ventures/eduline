@@ -29,7 +29,7 @@ export default function WelcomeScreen() {
       <View style={[styles.body, { paddingBottom: Math.max(insets.bottom, 16) + 20 }]}>
         <Text variant="display">Солонгост суралцах аяллаа алхам алхмаар</Text>
         <Text variant="bodyLg" color="textMuted">
-          Сургалтын төв, хэлний бэлтгэл, үндсэн анги — танд хамаатай мэдээлэл, дараагийн алхам үргэлж нэг дор.
+          Сургалтын төв, хэлний бэлтгэл, үндсэн анги: танд хамаатай мэдээлэл, дараагийн алхам үргэлж нэг дор.
         </Text>
         <View style={{ flex: 1, minHeight: 16 }} />
         <Button label="Бүртгүүлэх" iconRight={ArrowRight} onPress={() => router.push('/sign-up')} />

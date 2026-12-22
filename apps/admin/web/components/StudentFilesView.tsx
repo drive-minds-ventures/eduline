@@ -312,11 +312,11 @@ export function StudentFilesView() {
                                   <ExternalLink size={12} />
                                 </button>
                               ) : (
-                                <span className="muted">{it.studentName || '—'}</span>
+                                <span className="muted">{it.studentName || '-'}</span>
                               )}
                             </td>
                             <td className="small">
-                              {it.schools.length === 0 ? <span className="muted">—</span> : (
+                              {it.schools.length === 0 ? <span className="muted">-</span> : (
                                 <div className="fs-school-pills">
                                   {it.schools.slice(0, 2).map((s) => <Badge key={s.key} tone="neutral">{s.name}</Badge>)}
                                   {it.schools.length > 2 && <Badge tone="neutral">+{it.schools.length - 2}</Badge>}

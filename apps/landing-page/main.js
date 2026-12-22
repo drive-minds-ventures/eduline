@@ -79,7 +79,7 @@ const en = {
   'foot.support': 'Support',
 };
 
-const titles = { mn: document.title, en: 'Eduline — Study in Korea, one step at a time' };
+const titles = { mn: document.title, en: 'Eduline | Study in Korea, one step at a time' };
 const mn = {};
 document.querySelectorAll('[data-i18n]').forEach((el) => (mn[el.dataset.i18n] = el.textContent));
 document.querySelectorAll('[data-i18n-alt]').forEach((el) => (mn[el.dataset.i18nAlt] = el.alt));

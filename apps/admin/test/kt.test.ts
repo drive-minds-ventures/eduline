@@ -19,14 +19,14 @@ describe('KT money', () => {
   it('writes whole won and a dash for nothing', () => {
     expect(won(45000)).toBe('₩45,000');
     expect(won(0)).toBe('₩0');
-    expect(won(null)).toBe('—');
-    expect(won(undefined)).toBe('—');
+    expect(won(null)).toBe('-');
+    expect(won(undefined)).toBe('-');
   });
   it('writes a fee in its currency, 0 as free', () => {
     expect(feeText(0, 'KRW', 'free')).toBe('free');
     expect(feeText(20000, 'MNT', 'free')).toBe('20,000 ₮');
     expect(feeText(5000, 'KRW', 'free')).toBe('₩5,000');
-    expect(feeText(null, 'KRW', 'free')).toBe('—');
+    expect(feeText(null, 'KRW', 'free')).toBe('-');
   });
   it('labels commission totals by currency', () => {
     expect(money(1234.5, 'USD')).toBe('$1,234.5');

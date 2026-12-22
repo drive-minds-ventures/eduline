@@ -164,7 +164,7 @@ export function FileMetaModal({ node, onClose }: { node: FsNode; onClose: () => 
           <label className="form-label" htmlFor={stageFieldId}>{ft.stage}</label>
           <div className="fs-meta-row">
             <select id={stageFieldId} value={stageId} onChange={(e) => setStageId(e.target.value)}>
-              <option value="">—</option>
+              <option value="">-</option>
               {allStages.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
             {stageId && (

@@ -16,11 +16,11 @@ import type {
 
 /* ───────────── Formatting ───────────── */
 
-export const krw = (n: number | null | undefined) => (n == null ? '—' : `₩${n.toLocaleString('en-US')}`);
+export const krw = (n: number | null | undefined) => (n == null ? '-' : `₩${n.toLocaleString('en-US')}`);
 
 /** 4198000 → "₩4.2 сая" */
 export function krwShort(n: number | null | undefined) {
-  if (n == null) return '—';
+  if (n == null) return '-';
   const m = n / 1e6;
   return `₩${m.toFixed(m >= 10 ? 1 : 2).replace(/\.?0+$/, '')} сая`;
 }
@@ -34,7 +34,7 @@ export function tuitionRange(u: Pick<University, 'tuitionMin' | 'tuitionMax'>) {
 
 /** "2026-12-02" → "12-р сарын 2" (or with year). */
 export function fmtDate(iso: string | null | undefined, withYear = false) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const [y, m, d] = iso.split('-').map(Number);
   return `${withYear ? `${y} оны ` : ''}${m}-р сарын ${d}`;
 }
@@ -104,7 +104,7 @@ export const categoryLabel: Record<FieldCategory, string> = {
 };
 export const categoryOptions = (Object.keys(categoryLabel) as FieldCategory[]).filter((c) => c !== 'other');
 
-export const agencyLabel = (u: University) => (u.agencyFee == null ? '—' : u.agencyFee === 0 ? 'Үнэгүй' : krw(u.agencyFee));
+export const agencyLabel = (u: University) => (u.agencyFee == null ? '-' : u.agencyFee === 0 ? 'Үнэгүй' : krw(u.agencyFee));
 
 export const scholarshipSections: { value: ScholarshipSection; title: string; description: string }[] = [
   { value: 'new', title: 'Шинэ элсэгчдэд', description: 'Элсэн орохдоо авах тэтгэлэг – ихэвчлэн эхний улиралд, элсэх үеийн хэлний оноо, үнэлгээгээр олгоно.' },
@@ -200,7 +200,7 @@ export function admissionLine(u: University) {
 
 /** Short value for a tile: "TOPIK 3+", "Дурын", "TOPIK 4*" (only at graduation), "—". */
 export function topikShort(L: LanguageRequirement) {
-  if (L.topik == null) return L.level != null ? `Хэлний сург. ${L.level}+` : L.ielts != null ? `IELTS ${L.ielts.toFixed(1)}+` : '—';
+  if (L.topik == null) return L.level != null ? `Хэлний сург. ${L.level}+` : L.ielts != null ? `IELTS ${L.ielts.toFixed(1)}+` : '-';
   if (L.topik === 0) return L.grad ? `TOPIK ${L.grad} (төгсөхөд)` : 'Дурын түвшин';
   return `TOPIK ${L.topik}+`;
 }
@@ -379,7 +379,7 @@ export function homePicks(list: University[], user: User, count = 6) {
 export const programName = (p: UniProgram) => p.nameMn ?? p.name;
 
 /** Program's own requirement text, else the university's routes. */
-export const programLanguage = (u: University, p: UniProgram) => p.language ?? (languageRoutes(u.lang) || '—');
+export const programLanguage = (u: University, p: UniProgram) => p.language ?? (languageRoutes(u.lang) || '-');
 
 export const programTuition = (u: University, p: UniProgram) => (p.tuition != null ? krw(p.tuition) : (p.tuitionText ?? tuitionRange(u)));
 
@@ -428,14 +428,14 @@ export function programRequirements(u: University, detail: UniversityDetail | nu
     out.push({
       title: `TOPIK ${L.topik || 'дурын'}${L.topik ? '+' : ''}`,
       status: 'ok',
-      detail: level > 0 ? `Таных: TOPIK ${level} — шаардлага хангаж байна` : 'Элсэхэд TOPIK оноо шаардахгүй',
+      detail: level > 0 ? `Таных: TOPIK ${level}, шаардлага хангаж байна` : 'Элсэхэд TOPIK оноо шаардахгүй',
     });
   } else {
     out.push({
       title: `TOPIK ${L.topik}+`,
       status: 'warn',
       detail:
-        (level === 0 ? 'Таны түвшин тодорхойгүй — TOPIK шалгалт өгөх хэрэгтэй' : `Таных: TOPIK ${level} — ${L.topik - level} түвшин ахих хэрэгтэй`) +
+        (level === 0 ? 'Таны түвшин тодорхойгүй. TOPIK шалгалт өгөх хэрэгтэй' : `Таных: TOPIK ${level}, ${L.topik - level} түвшин ахих хэрэгтэй`) +
         (alt ? ` · Эсвэл: ${alt}` : ''),
     });
   }

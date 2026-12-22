@@ -130,7 +130,7 @@ export function useOpenStudent() {
 }
 
 const studentName = (s: Pick<AppStudent, 'firstName' | 'lastName' | 'email' | 'phone'>) =>
-  `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '—';
+  `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '-';
 
 /** Find one student of the app by name, phone or e-mail. */
 export function OneStudent({ value, onChange }: { value: { id: string; name: string } | null; onChange: (v: { id: string; name: string } | null) => void }) {
@@ -233,14 +233,14 @@ function QueueTab({ me }: { me: KtMe }) {
                         <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setOpen(r); }}><b>{r.studentName}</b></button>
                         {r.flightSoon && <div className="kt-urgent small"><AlertTriangle size={13} aria-hidden /> {k.flightSoon}</div>}
                       </td>
-                      <td>{r.planSnapshot?.nameMn || '—'}{r.planNow && <div><Badge tone="warning">{k.priceChanged}</Badge></div>}</td>
-                      <td>{r.simType ? k.sim[r.simType] : '—'}</td>
-                      <td className="kt-nowrap">{r.flightAt ? <>{ubDay(r.flightAt)}{flightIn !== null && flightIn >= 0 && <div className="muted small">{k.days(flightIn)}</div>}</> : '—'}</td>
+                      <td>{r.planSnapshot?.nameMn || '-'}{r.planNow && <div><Badge tone="warning">{k.priceChanged}</Badge></div>}</td>
+                      <td>{r.simType ? k.sim[r.simType] : '-'}</td>
+                      <td className="kt-nowrap">{r.flightAt ? <>{ubDay(r.flightAt)}{flightIn !== null && flightIn >= 0 && <div className="muted small">{k.days(flightIn)}</div>}</> : '-'}</td>
                       {showVisit && <td className="kt-nowrap">{visitText(r.visitAt, lang)}</td>}
-                      {showNumber && <td className="kt-nowrap tnum">{localNumber(r.koreanNumber) || '—'}</td>}
+                      {showNumber && <td className="kt-nowrap tnum">{localNumber(r.koreanNumber) || '-'}</td>}
                       {tab === 'ending_soon' && <td className="kt-nowrap">{dayText(r.contractEndsOn)}</td>}
                       {tab === 'cancelled' && <td>{r.cancelReason || (r.cancelledBy ? k.cancelledBy[r.cancelledBy] : '')}</td>}
-                      <td>{r.consultant || '—'}</td>
+                      <td>{r.consultant || '-'}</td>
                       <td className="kt-nowrap">{k.days(daysSinceIso(r.createdAt))}</td>
                     </tr>
                   );
@@ -280,7 +280,7 @@ function Backfill({ onClose }: { onClose: () => void }) {
             <Callout tone="success">{k.backfillDone(done)}</Callout>
             <p className="muted small">{k.backfillSkipped(done)}</p>
             {done.problems.length > 0 && (
-              <ul className="kt-problems small">{done.problems.slice(0, 30).map((p) => <li key={`${p.entityType}-${p.itemId}`}>{p.title || `#${p.itemId}`} · <span className="tnum">{p.number || '—'}</span> · {k.problem[p.problem] || p.problem}</li>)}</ul>
+              <ul className="kt-problems small">{done.problems.slice(0, 30).map((p) => <li key={`${p.entityType}-${p.itemId}`}>{p.title || `#${p.itemId}`} · <span className="tnum">{p.number || '-'}</span> · {k.problem[p.problem] || p.problem}</li>)}</ul>
             )}
           </>
         )}
@@ -383,7 +383,7 @@ function DealDrawer({ me, id, planNow, onClose }: { me: KtMe; id: string; planNo
             )}
             {!d.visitAt && open && warnDays > 0 && flightIn !== null && flightIn >= 0 && flightIn <= warnDays && <Callout tone="danger">{k.flightSoon}</Callout>}
             <dl className="fin-dl">
-              <dt>{k.fPlan}</dt><dd>{d.planSnapshot ? <><b>{d.planSnapshot.nameMn}</b><div className="muted small">{planLine(k, d.planSnapshot)}</div></> : '—'}</dd>
+              <dt>{k.fPlan}</dt><dd>{d.planSnapshot ? <><b>{d.planSnapshot.nameMn}</b><div className="muted small">{planLine(k, d.planSnapshot)}</div></> : '-'}</dd>
               {planNow && <><dt>{k.fPlanNow}</dt><dd><Badge tone="warning">{k.priceChanged}</Badge><div className="muted small">{planLine(k, planNow)}</div></dd></>}
               {d.simType && <><dt>{k.fSimType}</dt><dd>{k.sim[d.simType]}</dd></>}
               {d.flightAt && <><dt>{k.fFlight}</dt><dd>{ubDay(d.flightAt)}</dd></>}
@@ -397,7 +397,7 @@ function DealDrawer({ me, id, planNow, onClose }: { me: KtMe; id: string; planNo
               {(me.can.commissionEnter || me.can.commissionRead) && (d.status === 'signed' || d.status === 'sim_handed' || d.hasCommission) && (
                 <><dt>{k.fCommission}</dt><dd>{d.commissionAmount != null ? money(d.commissionAmount, d.commissionCurrency ?? null) : d.hasCommission ? k.commissionEntered : k.commissionNone}</dd></>
               )}
-              {d.status === 'cancelled' && <><dt>{k.fCancel}</dt><dd>{d.cancelReason || '—'}{d.cancelledBy && <div className="muted small">{k.cancelledBy[d.cancelledBy]}</div>}</dd></>}
+              {d.status === 'cancelled' && <><dt>{k.fCancel}</dt><dd>{d.cancelReason || '-'}{d.cancelledBy && <div className="muted small">{k.cancelledBy[d.cancelledBy]}</div>}</dd></>}
               {d.requestNote && <><dt>{k.fRequestNote}</dt><dd className="kt-pre">{d.requestNote}</dd></>}
               {d.note && <><dt>{k.fNote}</dt><dd className="kt-pre">{d.note}</dd></>}
               <dt>{k.fSource}</dt><dd>{k.source[d.source] || d.source} · {whenShort(d.createdAt, lang)}</dd>

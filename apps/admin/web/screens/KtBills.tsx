@@ -89,7 +89,7 @@ function SheetCard({ me, month, onReview }: { me: KtMe; month: string; onReview:
                 <FileSpreadsheet size={18} aria-hidden className="muted" />
                 <span className="kt-import-text">
                   <b>{x.fileName}</b> <Badge tone={x.status === 'published' ? 'success' : x.status === 'draft' ? 'warning' : 'neutral'}>{k.importStatus[x.status]}</Badge>
-                  <span className="muted small">{k.rowsOf(x.rowsMatched, x.rowsTotal)} · {x.uploadedBy || '—'} · {whenText(x.uploadedAt, lang)}</span>
+                  <span className="muted small">{k.rowsOf(x.rowsMatched, x.rowsTotal)} · {x.uploadedBy || '-'} · {whenText(x.uploadedAt, lang)}</span>
                   {x.withdrawReason && <span className="muted small">{x.withdrawReason}</span>}
                 </span>
                 <span className="row-actions">
@@ -180,9 +180,9 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
                     {b.manual && <span className="muted small"> · {k.manual}</span>}
                     {b.editReason && <div className="muted small">{k.editedBecause(b.editReason)}</div>}
                   </td>
-                  <td className="tnum kt-nowrap">{localNumber(b.phone) || '—'}</td>
+                  <td className="tnum kt-nowrap">{localNumber(b.phone) || '-'}</td>
                   <td className="num">{b.nothingToPay ? <span className="muted">{k.nothingToPay}</span> : won(b.amountKrw)}</td>
-                  <td className="kt-nowrap">{b.dueOn || '—'}</td>
+                  <td className="kt-nowrap">{b.dueOn || '-'}</td>
                   <td><BillBadge b={b} />{b.markedPaidAt && <div className="muted small">{b.markedPaidAt.slice(0, 10)}</div>}</td>
                   {me.can.deals && <td>{b.hasReceipt && <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); openReceipt(b); }}>{k.receipt}</button>}</td>}
                 </tr>
@@ -384,7 +384,7 @@ function Review({ me, id, onClose }: { me: KtMe; id: string; onClose: () => void
                     <tr key={i}>
                       <td>{c.name}</td>
                       <td><Badge tone={c.kind === 'removed' ? 'danger' : c.kind === 'added' ? 'success' : 'warning'}>{k.change[c.kind]}</Badge></td>
-                      <td className="num">{c.kind === 'amount' ? `${won(c.oldAmountKrw)} → ${won(c.newAmountKrw)}` : c.kind === 'due' ? `${c.oldDueOn || '—'} → ${c.newDueOn || '—'}` : won(c.newAmountKrw ?? c.oldAmountKrw)}</td>
+                      <td className="num">{c.kind === 'amount' ? `${won(c.oldAmountKrw)} → ${won(c.newAmountKrw)}` : c.kind === 'due' ? `${c.oldDueOn || '-'} → ${c.newDueOn || '-'}` : won(c.newAmountKrw ?? c.oldAmountKrw)}</td>
                       <td>{c.losesPaidMark && <span className="small kt-urgent">{k.losesPaidMark}</span>}</td>
                     </tr>
                   ))}
@@ -460,12 +460,12 @@ function RowGroup({ title, rows, draft, onLink, onIgnore, onClear, busy, collaps
             {rows.map((row) => (
               <tr key={row.rowNo}>
                 <td className="muted tnum" title={`${k.rawRow}: ${row.raw.join(' | ')}`}>{row.rowNo}</td>
-                <td className="tnum kt-nowrap">{row.phone ? localNumber(row.phone) : row.phoneRaw || '—'}</td>
+                <td className="tnum kt-nowrap">{row.phone ? localNumber(row.phone) : row.phoneRaw || '-'}</td>
                 <td>{row.nameRaw}</td>
-                <td className="num">{row.amountKrw === null ? '—' : won(row.amountKrw)}</td>
-                <td className="kt-nowrap">{row.dueOn || '—'}</td>
+                <td className="num">{row.amountKrw === null ? '-' : won(row.amountKrw)}</td>
+                <td className="kt-nowrap">{row.dueOn || '-'}</td>
                 <td>
-                  {row.deal ? <>{row.deal.lastName} {row.deal.firstName}{row.linked && <span className="muted small"> · {k.rowLinked}</span>}</> : '—'}
+                  {row.deal ? <>{row.deal.lastName} {row.deal.firstName}{row.linked && <span className="muted small"> · {k.rowLinked}</span>}</> : '-'}
                   {row.warnings.length > 0 && <div className="kt-warns">{row.warnings.map((w) => <Badge key={w} tone="warning">{k.warn[w] || w}</Badge>)}</div>}
                 </td>
                 {draft && (
@@ -497,14 +497,14 @@ function LinkRow({ row, onClose, onPick }: { row: KtRow; onClose: () => void; on
     <Modal title={k.linkTitle} onClose={onClose}>
       <div className="stack">
         <p className="muted small">{k.linkHint}</p>
-        <p className="small"><b>{k.rowNo} {row.rowNo}</b> · <span className="tnum">{row.phone ? localNumber(row.phone) : row.phoneRaw}</span> · {row.nameRaw} · {row.amountKrw === null ? '—' : won(row.amountKrw)}</p>
+        <p className="small"><b>{k.rowNo} {row.rowNo}</b> · <span className="tnum">{row.phone ? localNumber(row.phone) : row.phoneRaw}</span> · {row.nameRaw} · {row.amountKrw === null ? '-' : won(row.amountKrw)}</p>
         <label className="xsearch"><Search size={15} aria-hidden /><input value={text} autoFocus onChange={(e) => setText(e.target.value)} placeholder={k.search} aria-label={k.search} /></label>
         {deals.isLoading && q ? <Skeleton lines={2} /> : deals.error ? <KtError error={deals.error} /> : (deals.data || []).length === 0 ? (q ? <p className="muted small">{k.noStudents}</p> : null) : (
           <ul className="xlist xpick-list">
             {(deals.data || []).map((d) => (
               <li key={d.id}>
                 <button type="button" className="xpick-row" disabled={d.status === 'cancelled'} onClick={() => onPick(d.id)}>
-                  <span className="xrow-text"><span className="xrow-name">{d.studentName}</span><span className="xrow-sub tnum">{localNumber(d.koreanNumber) || '—'}</span></span>
+                  <span className="xrow-text"><span className="xrow-name">{d.studentName}</span><span className="xrow-sub tnum">{localNumber(d.koreanNumber) || '-'}</span></span>
                   <StatusBadge status={d.status} />
                 </button>
               </li>

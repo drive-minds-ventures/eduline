@@ -145,7 +145,7 @@ function CourseTemplatePanel({ course, canManage, readOnly, onAddClass }: {
             {detail.steps.map((s) => (
               <li key={s.id}>
                 <b>{s.title}</b>
-                {s.description && <span className="muted"> — {s.description}</span>}
+                {s.description && <span className="muted">: {s.description}</span>}
               </li>
             ))}
           </ol>

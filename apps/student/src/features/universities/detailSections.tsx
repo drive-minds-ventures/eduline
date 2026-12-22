@@ -117,7 +117,7 @@ function Line({ label, value }: { label: string; value?: string }) {
       <Text variant="small" color="textMuted">
         {label}
       </Text>
-      <Text variant="body">{value ?? '—'}</Text>
+      <Text variant="body">{value ?? '-'}</Text>
     </View>
   );
 }

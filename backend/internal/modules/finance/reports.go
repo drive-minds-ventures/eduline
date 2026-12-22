@@ -358,7 +358,7 @@ func (m *Module) incomeExpense(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if vendor != "" {
-			row.Description += " — " + vendor
+			row.Description += ", " + vendor
 		}
 		row.Direction, row.Source, row.Ref = "expense", "budget", "budget:"+strconv.FormatInt(id, 10)
 		keep(row)

@@ -75,7 +75,7 @@ function ViewAs({ me }: { me: Me }) {
       <label className="form-row narrow">
         <span className="form-label">{t.viewAsUser}</span>
         <select value={bitrixUserId} onChange={(e) => setBitrixUserId(e.target.value)}>
-          <option value="">—</option>
+          <option value="">-</option>
           {(users.data || []).map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
         </select>
       </label>
@@ -200,7 +200,7 @@ function Staff() {
                   <td>{s.email || <span className="muted">{t.noEmail}</span>}</td>
                   <td>{needsTeam(s) ? <Badge tone="warning">{t.noTeamBadge}</Badge> : s.teams.split(',').filter(Boolean).map((x) => <Badge key={x}>{teamName(x)}</Badge>)}</td>
                   <td>{t.roles[s.role]}{s.appRole === 'viewer' && <> <Badge tone="warning">{t.appRoles.viewer}</Badge></>}</td>
-                  <td>{s.bitrix_user_id ? users?.find((u) => u.id === s.bitrix_user_id)?.name || `#${s.bitrix_user_id}` : '—'}</td>
+                  <td>{s.bitrix_user_id ? users?.find((u) => u.id === s.bitrix_user_id)?.name || `#${s.bitrix_user_id}` : '-'}</td>
                   <td>{s.active ? <Badge tone="success">{t.yes}</Badge> : <Badge>{t.no}</Badge>}</td>
                   <td><button className="btn btn-ghost btn-sm" onClick={() => setEdit(s)}>{t.edit}</button></td>
                 </tr>
@@ -248,7 +248,7 @@ function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
         </label>
         <label className="form-row"><span className="form-label">{t.bitrixUser}</span>
           <select value={f.bitrix_user_id ?? ''} onChange={(e) => setF({ ...f, bitrix_user_id: e.target.value ? Number(e.target.value) : null })}>
-            <option value="">—</option>{(users || []).map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
+            <option value="">-</option>{(users || []).map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
           </select>
         </label>
         <label className="form-row"><span className="form-label">{t.language}</span>

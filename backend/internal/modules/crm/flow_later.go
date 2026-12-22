@@ -90,7 +90,7 @@ func (m *Module) later(w http.ResponseWriter, r *http.Request) error {
 	if date != "" {
 		text += " (" + date + ")"
 	}
-	m.timelineComment(ctx, 2, id, text+" — "+reason, "")
+	m.timelineComment(ctx, 2, id, text+". "+reason, "")
 	return httpx.OK(w, map[string]bool{"ok": true})
 }
 

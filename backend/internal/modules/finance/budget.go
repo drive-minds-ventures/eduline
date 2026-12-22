@@ -347,7 +347,7 @@ func (m *Module) budgetAction(w http.ResponseWriter, r *http.Request) error {
 			}
 			desc := b.Title
 			if b.Vendor != "" {
-				desc += " — " + b.Vendor
+				desc += ", " + b.Vendor
 			}
 			if _, err := recordPayment(r, tx, a.AccountID, paymentIn{Branch: b.Branch, Direction: "out", Kind: "budget", Amount: paid, Currency: b.Currency,
 				PaidOn: on, Method: in.Method, Reference: in.Reference, Description: desc, Note: note}, &id, nil); err != nil {

@@ -102,7 +102,7 @@ export default function ProgramScreen() {
       </View>
       <View style={styles.facts}>
         <FactTile label="Хэл" value={programLanguage(uni, p)} />
-        <FactTile label="Өргөдөл / зуучлал" value={`${uni.appFee ? krw(uni.appFee) : '—'} / ${agencyLabel(uni)}`} />
+        <FactTile label="Өргөдөл / зуучлал" value={`${uni.appFee ? krw(uni.appFee) : '-'} / ${agencyLabel(uni)}`} />
       </View>
 
       <Requirements checks={programRequirements(uni, detail, p, user)} />
@@ -149,7 +149,7 @@ export default function ProgramScreen() {
             Жишээ хичээлүүд
           </Text>
           <Text variant="small" color="textMuted">
-            Энэ салбарын ерөнхий жишээ — тухайн хөтөлбөрийн бодит хичээл биш.
+            Энэ салбарын ерөнхий жишээ. Тухайн хөтөлбөрийн бодит хичээл биш.
           </Text>
           <View style={styles.wrap}>
             {field.courses.map((c) => (

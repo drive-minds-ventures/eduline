@@ -278,7 +278,7 @@ export function FilesScreen({ me }: { me: Me }) {
                         </button>
                       </td>
                       <td className="muted small">{node.ownerName}</td>
-                      <td className="muted small">{node.kind === 'folder' ? '—' : formatBytes(node.sizeBytes)}</td>
+                      <td className="muted small">{node.kind === 'folder' ? '-' : formatBytes(node.sizeBytes)}</td>
                       <td className="muted small">{shortDate(node.updatedAt)}</td>
                       <td className="fs-col-act">
                         <Popover

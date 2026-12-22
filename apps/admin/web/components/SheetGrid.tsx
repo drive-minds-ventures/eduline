@@ -158,10 +158,10 @@ export function SheetGrid(p: GridProps) {
   const groups: [string, Row[]][] = useMemo(() => {
     if (!groupCol) return [['', rows]];
     const m = new Map<string, Row[]>();
-    for (const r of rows) { const k = text(r, groupCol, ctx).slice(0, groupCol.type === 'datetime' ? 10 : undefined) || '—'; m.set(k, [...(m.get(k) || []), r]); }
+    for (const r of rows) { const k = text(r, groupCol, ctx).slice(0, groupCol.type === 'datetime' ? 10 : undefined) || '-'; m.set(k, [...(m.get(k) || []), r]); }
     const out = [...m.entries()];
     const datey = groupCol.type === 'date' || groupCol.type === 'datetime';
-    out.sort((a, b) => (a[0] === '—' ? 1 : b[0] === '—' ? -1 : datey ? a[0].localeCompare(b[0]) : a[0].localeCompare(b[0], 'mn')));
+    out.sort((a, b) => (a[0] === '-' ? 1 : b[0] === '-' ? -1 : datey ? a[0].localeCompare(b[0]) : a[0].localeCompare(b[0], 'mn')));
     return out;
   }, [rows, groupCol, ctx]);
   const flat = useMemo(() => groups.flatMap(([g, list]) => (closed.has(g) ? [] : list)), [groups, closed]);

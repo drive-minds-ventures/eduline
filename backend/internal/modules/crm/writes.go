@@ -545,7 +545,7 @@ func stageName(p *Portal, id string) any {
 func fmtValue(v any) string {
 	switch x := v.(type) {
 	case nil:
-		return "—"
+		return "-"
 	case []any:
 		parts := make([]string, len(x))
 		for i, e := range x {

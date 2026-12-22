@@ -99,10 +99,10 @@ export const shiftMonth = (m: string, n: number) => {
 export const isMonth = (m: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
 
 /** Whole won, as "₩45,000". Null or undefined reads as a dash. */
-export const won = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `₩${Math.round(n).toLocaleString('en-US')}`);
+export const won = (n: number | null | undefined) => (n === null || n === undefined ? '-' : `₩${Math.round(n).toLocaleString('en-US')}`);
 /** A fee in its own currency; 0 is free. */
 export const feeText = (n: number | null | undefined, cur: string | null | undefined, free: string) => {
-  if (n === null || n === undefined) return '—';
+  if (n === null || n === undefined) return '-';
   if (n === 0) return free;
   return cur === 'MNT' ? `${Math.round(n).toLocaleString('en-US')} ₮` : won(n);
 };
@@ -144,9 +144,9 @@ export const ubDay = (iso: string | null | undefined) => {
 export const fromUbInput = (v: string) => (v ? `${v}:00+08:00` : '');
 
 /** A day or an instant as a short local date (YYYY-MM-DD stays as it is: it is already a Seoul day). */
-export const dayText = (s: string | null | undefined) => (s ? s.slice(0, 10) : '—');
+export const dayText = (s: string | null | undefined) => (s ? s.slice(0, 10) : '-');
 export const whenText = (iso: string | null | undefined, lang: string) => {
-  if (!iso) return '—';
+  if (!iso) return '-';
   return new Intl.DateTimeFormat(lang === 'mn' ? 'mn-MN' : lang === 'ko' ? 'ko-KR' : 'en-GB', {
     dateStyle: 'medium', timeStyle: 'short',
   }).format(new Date(iso));

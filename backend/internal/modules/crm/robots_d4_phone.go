@@ -11,7 +11,7 @@ func init() { codePipelines = append(codePipelines, d4Phone) }
 var d4Phone = codePipeline{EntityTypeID: 1042, CategoryID: 47, Name: "5. СОЛОНГОС ДУГААР", Stages: []codeStage{
 	// 5.1. ШИНЭ ДУГААР: a to-do to connect the SIM card and fill in the number (flight date and number in the text).
 	{Stage: "DT1042_47:NEW", Template: 703, Run: func(x *robot) error {
-		return x.Todo("connect-number", "Солонгос дугаар: [url={=Document:URL}]{=Document:TITLE}[/url] — оюутан Солонгос "+
+		return x.Todo("connect-number", "Солонгос дугаар: [url={=Document:URL}]{=Document:TITLE}[/url]. Оюутан Солонгос "+
 			"дугаар авахыг хүссэн. Нислэг: {=Document:UF_CRM_9_1788082672} ({=Document:UF_CRM_9_1788082690}). SIM карт "+
 			"холбож, \"Солонгос дугаар\", \"Оператор\", \"Холболтын төлбөр\", \"Холбосон огноо\"-г бөглөнө үү. Дугаар болон "+
 			"төлбөр бөглөгдөхөд ТӨЛСӨН шат руу автоматаар шилжинэ.", 0)

@@ -125,10 +125,10 @@ export default function UniversityScreen() {
         </View>
         <View style={styles.gridRow}>
           <FactTile tint={palette.blueSoft} label="Хэлний шаардлага" value={topikShort(uni.lang)} />
-          <FactTile tint={palette.greenSoft} label="Хамгийн их тэтгэлэг" value={uni.scholMax ? `${uni.scholMax}%` : '—'} />
+          <FactTile tint={palette.greenSoft} label="Хамгийн их тэтгэлэг" value={uni.scholMax ? `${uni.scholMax}%` : '-'} />
         </View>
         <View style={styles.gridRow}>
-          <FactTile label="Өргөдлийн хураамж" value={uni.appFee ? krw(uni.appFee) : '—'} />
+          <FactTile label="Өргөдлийн хураамж" value={uni.appFee ? krw(uni.appFee) : '-'} />
           <FactTile label="Зуучлалын хөлс (Eduline)" value={agencyLabel(uni)} />
         </View>
         {related.map((r) => (

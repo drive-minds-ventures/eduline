@@ -69,7 +69,7 @@ export function PricesScreen() {
                   <tr key={r.id}>
                     {cat === 9
                       ? <><td>{rowName(r, 9)}</td><td>{programOf(r, p.anyProgram)}</td><td>{fee(r, currency, p.free)}</td></>
-                      : <><td>{rowName(r, 7)}</td><td>{fee(r, currency, p.free)}</td><td>{r.discount ? `${r.discount}%` : '—'}</td><td><b>{fee({ ...r, price: net(r) }, currency, p.free)}</b></td></>}
+                      : <><td>{rowName(r, 7)}</td><td>{fee(r, currency, p.free)}</td><td>{r.discount ? `${r.discount}%` : '-'}</td><td><b>{fee({ ...r, price: net(r) }, currency, p.free)}</b></td></>}
                     <td><button className="btn btn-ghost btn-sm" onClick={() => setEdit(r)}>{p.editTitle}</button></td>
                   </tr>
                 ))}

@@ -20,7 +20,7 @@ const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.get
 /** "Өнөөдөр 18:30", "Маргааш 18:30", "Пү 18:30" within a week, else "12.28 18:30". */
 export function whenShort(iso: string, now = new Date()): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return '-';
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const days = Math.round((day(d) - day(now)) / 86_400_000);
   if (days === 0) return `Өнөөдөр ${hm(d)}`;
@@ -79,13 +79,13 @@ export function ChildGlance({
 
   const stats: Stat[] = inTraining
     ? [
-        { label: 'Дараагийн хичээл', value: next ? whenShort(next.startsAt) : '—', flex: 1.7 },
-        { label: 'Ирц', value: rate === null ? '—' : `${rate}%`, color: rate === null ? undefined : rateColor(rate) },
-        { label: 'Алхам', value: step ? `${step}/${steps}` : '—' },
+        { label: 'Дараагийн хичээл', value: next ? whenShort(next.startsAt) : '-', flex: 1.7 },
+        { label: 'Ирц', value: rate === null ? '-' : `${rate}%`, color: rate === null ? undefined : rateColor(rate) },
+        { label: 'Алхам', value: step ? `${step}/${steps}` : '-' },
       ]
     : [
-        { label: 'Алхам', value: step ? `${step}/${steps}` : '—' },
-        { label: 'Одоогийн шат', value: stepName ?? '—', flex: 2 },
+        { label: 'Алхам', value: step ? `${step}/${steps}` : '-' },
+        { label: 'Одоогийн шат', value: stepName ?? '-', flex: 2 },
       ];
 
   return (
@@ -146,7 +146,7 @@ export function SessionRow({ session, last }: { session: UpcomingSession; last?:
           {valid ? WEEKDAY[d.getDay()] : ''}
         </Text>
         <Text variant="h4" color="primary">
-          {valid ? d.getDate() : '—'}
+          {valid ? d.getDate() : '-'}
         </Text>
       </View>
       <View style={{ flex: 1, gap: 2 }}>

@@ -171,7 +171,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
         if (locked || confirm) return (
           <Card key={field.code} style={{ gap: space[1] }}>
             <Text variant="small" color="textMuted">{label}</Text>
-            <Text variant="bodyBold">{values.map(display).join(', ') || '—'}</Text>
+            <Text variant="bodyBold">{values.map(display).join(', ') || '-'}</Text>
           </Card>
         );
         const date = field.type === 'date' || field.format === 'date';

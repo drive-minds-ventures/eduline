@@ -127,12 +127,12 @@ export function groupDigits(n: number): string {
 }
 
 export function won(n: number | null | undefined): string {
-  return n == null ? '—' : `${groupDigits(n)}₩`;
+  return n == null ? '-' : `${groupDigits(n)}₩`;
 }
 
 /** A connection fee: null = not set, 0 = free. */
 export function fee(n: number | null | undefined, currency: 'KRW' | 'MNT'): string {
-  if (n == null) return '—';
+  if (n == null) return '-';
   if (n === 0) return 'Үнэгүй';
   return currency === 'MNT' ? `${groupDigits(n)}₮` : won(n);
 }
@@ -145,7 +145,7 @@ export function monthLabel(month: string, now = new Date()): string {
 
 /** "2026-12-20" → "12-р сарын 20". */
 export function dayLabel(iso: string | null | undefined, withYear = false): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return `${withYear ? `${y} оны ` : ''}${m}-р сарын ${d}`;
 }
@@ -154,9 +154,9 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 
 /** A date-time in the phone's own time: "12-р сарын 20, 14:30". */
 export function whenLabel(iso: string | null | undefined): string {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
+  if (Number.isNaN(d.getTime())) return '-';
   return `${d.getMonth() + 1}-р сарын ${d.getDate()}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 

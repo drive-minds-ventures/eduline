@@ -31,9 +31,9 @@ export default function KtPlanScreen() {
   const p = plan.data;
   const look = metaFor(ktKind, p.kind, ktKind.sim);
   const facts = [
-    { label: 'Сарын төлбөр', value: p.monthlyKrw != null ? won(p.monthlyKrw) : '—' },
+    { label: 'Сарын төлбөр', value: p.monthlyKrw != null ? won(p.monthlyKrw) : '-' },
     { label: 'Холболтын төлбөр', value: fee(p.connectionFee, p.connectionFeeCurrency) },
-    { label: 'Гэрээний хугацаа', value: p.contractMonths ? `${p.contractMonths} сар` : '—' },
+    { label: 'Гэрээний хугацаа', value: p.contractMonths ? `${p.contractMonths} сар` : '-' },
     { label: 'Төрөл', value: look.label },
   ];
   const docs = lines(p.docsMn);

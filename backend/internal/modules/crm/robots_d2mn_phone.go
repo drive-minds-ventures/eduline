@@ -8,7 +8,7 @@ func init() { codePipelines = append(codePipelines, d2mnPhone) }
 var d2mnPhone = codePipeline{EntityTypeID: 1046, CategoryID: 37, Name: "3. СОЛОНГОС ДУГААР", Stages: []codeStage{
 	// ШИНЭ ДУГААР: a to-do for the responsible person to connect the SIM card.
 	{Stage: "DT1046_37:NEW", Template: 717, Run: func(x *robot) error {
-		return x.Todo("connect-number", "Солонгос дугаар: [{=Document:ID}] {=Document:TITLE} — оюутан Солонгос дугаар "+
+		return x.Todo("connect-number", "Солонгос дугаар: [{=Document:ID}] {=Document:TITLE}. Оюутан Солонгос дугаар "+
 			"авахыг хүссэн. SIM карт холбож, дугаар, оператор, төлбөр, огноог бөглөнө үү.", 0)
 	}},
 }}

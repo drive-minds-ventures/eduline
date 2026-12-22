@@ -1050,7 +1050,7 @@ function AdmissionsModal({ rec, me, siblings, ex, onClose }: { rec: Rec; me: Me;
     if (f.type === 'select' || f.type === 'yesno') {
       return (
         <select {...common}>
-          <option value="">—</option>
+          <option value="">-</option>
           {(f.options || []).map((o) => <option key={o.mn} value={o.mn}>{o[lang]}</option>)}
         </select>
       );

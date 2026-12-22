@@ -36,7 +36,7 @@ func TestFormMakesTheStudentHereFirst(t *testing.T) {
 	})
 	s.Exec(t, `truncate app.form_links, app.form_submissions`)
 
-	if w := s.Do(t, "GET", "/v1/forms/d4", "", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Хэлний бэлтгэл — бүртгэл") {
+	if w := s.Do(t, "GET", "/v1/forms/d4", "", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Хэлний бэлтгэл: бүртгэл") {
 		t.Fatalf("page: %d", w.Code)
 	}
 	if w := s.Do(t, "GET", "/v1/forms/assets/form.js", "", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "createEngine") {
