@@ -1147,6 +1147,56 @@ components:
         error: { type: string }
         message: { type: string }
         errors: { type: object, additionalProperties: { type: string }, description: 'invalid: the message per question id' }
+    NewStudentOptions:
+      type: object
+      required: [programmes]
+      properties:
+        programmes:
+          type: array
+          items:
+            type: object
+            required: [categoryId, consultants]
+            properties:
+              categoryId: { type: integer, description: "3 (academy), 5 (language course), 7 (degree, Mongolia) or 9 (degree, Korea)" }
+              consultants: { type: array, description: "The person first, when they have a Bitrix24 user", items: { type: object, required: [id, name], properties: { id: { type: integer, description: Bitrix24 user }, name: { type: string } } } }
+    NewStudentInput:
+      type: object
+      required: [categoryId, firstName, phoneCountry, phone, assignedById]
+      properties:
+        categoryId: { type: integer, enum: [3, 5, 7, 9] }
+        firstName: { type: string, maxLength: 80 }
+        lastName: { type: string, maxLength: 80 }
+        phoneCountry: { type: string, enum: ['976', '82', other] }
+        phone: { type: string }
+        email: { type: string }
+        assignedById: { type: integer, description: "The consultant (Bitrix24 user), one of the programme's" }
+        contactId: { type: integer, description: "Add the programme to this person, one of the matches" }
+        separate: { type: boolean, description: "None of the matches: someone else with the same phone or e-mail" }
+    NewStudentResult:
+      type: object
+      required: [created]
+      properties:
+        created: { type: boolean }
+        entityTypeId: { type: integer }
+        id: { type: integer, description: The new deal }
+        matches: { type: array, items: { $ref: '#/components/schemas/NewStudentMatch' } }
+    NewStudentMatch:
+      type: object
+      required: [contactId, name, sameName, programmes]
+      properties:
+        contactId: { type: integer }
+        name: { type: string, description: "Empty when the person may not open any of the student's records" }
+        sameName: { type: boolean, description: Whether it is the name typed }
+        programmes:
+          type: array
+          items:
+            type: object
+            required: [categoryId, open, consultant, dealId]
+            properties:
+              categoryId: { type: integer }
+              open: { type: boolean }
+              consultant: { type: string }
+              dealId: { type: [integer, 'null'], description: The deal when the person may open it }
     FormConsultant:
       type: object
       required: [code, name, userId, forms, active, links]
@@ -4545,6 +4595,24 @@ paths:
       tags: [admin, crm]
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+  /admin/v1/crm/students/new:
+    get:
+      summary: "New student: the programmes this person may add a student to, and who may be the consultant"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Options, content: { application/json: { schema: { $ref: '#/components/schemas/NewStudentOptions' } } } }
+  /admin/v1/crm/students:
+    post:
+      summary: "Add a student (contact and deal), saved here first and sent to Bitrix24 after. When the phone or e-mail is already someone's, nothing is saved and those people are listed: send again with contactId (add the programme to that person) or separate (someone else)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NewStudentInput' } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/NewStudentResult' } } } }
+        '200': { description: "Not added: the phone or e-mail is already registered", content: { application/json: { schema: { $ref: '#/components/schemas/NewStudentResult' } } } }
+        '400': { description: "bad_name, bad_phone, bad_email or bad_consultant" }
+        '403': { description: programme_forbidden }
+        '409': { description: "already_open, already_adding or match_changed" }
+        '503': { description: copy_not_ready }
   /admin/v1/crm/search:
     get:
       summary: Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team

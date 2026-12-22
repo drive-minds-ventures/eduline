@@ -61,6 +61,7 @@ const (
 	formLinkTTL  = 14 * 24 * time.Hour
 	fFormLink    = "UF_CRM_1795011715" // the deal's personal form link (every form)
 	formMaxBody  = 50_000
+	matchLookup  = 4 * time.Second // how long a lookup by phone or e-mail waits for Bitrix24
 	formBadInput = "Түр алдаа гарлаа. Хэдэн минутын дараа дахин оролдоно уу."
 )
 
@@ -891,7 +892,11 @@ func (m *Module) formMatches(ctx context.Context, phone formPhone, email string)
 			return nil, asked, err
 		}
 		if len(found) == 0 && asked {
-			if found, err = findByComm(ctx, m.live(), by.kind, by.values); err != nil {
+			// A person waits for the answer: a Bitrix24 that hangs counts as not asked.
+			liveCtx, cancel := context.WithTimeout(ctx, matchLookup)
+			found, err = findByComm(liveCtx, m.live(), by.kind, by.values)
+			cancel()
+			if err != nil {
 				logWarn(ctx, "crm: forms: Bitrix24 not asked for the contact", err)
 				asked = false
 			}
@@ -966,26 +971,32 @@ func withMulti(existing any, value, valueType string, same func(string) bool) ([
 
 // formOpenDeal: the contact's newest open deal in the pipeline, from our copy.
 func (m *Module) formOpenDeal(ctx context.Context, p *Portal, contactID int64, category int) (item, error) {
-	rows, err := m.d.DB.Query(ctx, `select fields from app.crm_records where entity_type_id = 2 and deleted_at is null
-		and fields->>'contactId' = $1 and fields->>'categoryId' = $2 order by id desc`, strconv.FormatInt(contactID, 10), strconv.Itoa(category))
+	deals, err := m.contactDeals(ctx, contactID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
-			return nil, err
-		}
-		var it item
-		if err := json.Unmarshal(raw, &it); err != nil {
-			return nil, err
-		}
-		if formStageOpen(p, str(it["stageId"])) {
+	for _, it := range deals {
+		if num(it["categoryId"]) == int64(category) && formStageOpen(p, str(it["stageId"])) {
 			return it, nil
 		}
 	}
-	return nil, rows.Err()
+	return nil, nil
+}
+
+// contactDeals: the contact's deals in our copy, newest first.
+func (m *Module) contactDeals(ctx context.Context, contactID int64) ([]item, error) {
+	rows, err := m.d.DB.Query(ctx, `select fields from app.crm_records where entity_type_id = 2 and deleted_at is null
+		and fields->>'contactId' = $1 order by id desc`, strconv.FormatInt(contactID, 10))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (it item, err error) {
+		var raw []byte
+		if err := r.Scan(&raw); err != nil {
+			return nil, err
+		}
+		return it, json.Unmarshal(raw, &it)
+	})
 }
 
 // formCompanyPhone adds the parent's phone to the deal's company (Bitrix24 itself: companies aren't copied). A

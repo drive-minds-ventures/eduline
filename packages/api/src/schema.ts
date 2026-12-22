@@ -7898,6 +7898,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/students/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** New student: the programmes this person may add a student to, and who may be the consultant */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewStudentOptions"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a student (contact and deal), saved here first and sent to Bitrix24 after. When the phone or e-mail is already someone's, nothing is saved and those people are listed: send again with contactId (add the programme to that person) or separate (someone else) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewStudentInput"];
+                };
+            };
+            responses: {
+                /** @description Not added: the phone or e-mail is already registered */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewStudentResult"];
+                    };
+                };
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewStudentResult"];
+                    };
+                };
+                /** @description bad_name, bad_phone, bad_email or bad_consultant */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description programme_forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_open, already_adding or match_changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description copy_not_ready */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/search": {
         parameters: {
             query?: never;
@@ -18825,6 +18938,55 @@ export interface components {
             errors?: {
                 [key: string]: string;
             };
+        };
+        NewStudentOptions: {
+            programmes: {
+                /** @description 3 (academy), 5 (language course), 7 (degree, Mongolia) or 9 (degree, Korea) */
+                categoryId: number;
+                /** @description The person first, when they have a Bitrix24 user */
+                consultants: {
+                    /** @description Bitrix24 user */
+                    id: number;
+                    name: string;
+                }[];
+            }[];
+        };
+        NewStudentInput: {
+            /** @enum {integer} */
+            categoryId: 3 | 5 | 7 | 9;
+            firstName: string;
+            lastName?: string;
+            /** @enum {string} */
+            phoneCountry: "976" | "82" | "other";
+            phone: string;
+            email?: string;
+            /** @description The consultant (Bitrix24 user), one of the programme's */
+            assignedById: number;
+            /** @description Add the programme to this person, one of the matches */
+            contactId?: number;
+            /** @description None of the matches: someone else with the same phone or e-mail */
+            separate?: boolean;
+        };
+        NewStudentResult: {
+            created: boolean;
+            entityTypeId?: number;
+            /** @description The new deal */
+            id?: number;
+            matches?: components["schemas"]["NewStudentMatch"][];
+        };
+        NewStudentMatch: {
+            contactId: number;
+            /** @description Empty when the person may not open any of the student's records */
+            name: string;
+            /** @description Whether it is the name typed */
+            sameName: boolean;
+            programmes: {
+                categoryId: number;
+                open: boolean;
+                consultant: string;
+                /** @description The deal when the person may open it */
+                dealId: number | null;
+            }[];
         };
         FormConsultant: {
             code: string;
