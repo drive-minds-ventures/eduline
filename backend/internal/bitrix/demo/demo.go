@@ -430,7 +430,14 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		return p.itemList(q), nil
 	case "crm.documentgenerator.document.list":
 		var docs []map[string]any
-		if d := p.contract(toInt(asMap(q["filter"])["entityId"])); d != nil {
+		f := asMap(q["filter"])
+		if after, all := f[">id"]; all { // the import of contract numbers: every deal's, a page at a time
+			for _, id := range sortedIDs(p.table(2)) {
+				if d := p.contract(id); d != nil && contractIDs+id > toInt(after) && len(docs) < 50 {
+					docs = append(docs, d)
+				}
+			}
+		} else if d := p.contract(toInt(f["entityId"])); d != nil {
 			docs = append(docs, d)
 		}
 		return ok(map[string]any{"documents": docs}), nil
@@ -1088,6 +1095,7 @@ func (p *Portal) contract(dealID int64) map[string]any {
 	}
 	id := strconv.FormatInt(contractIDs+dealID, 10)
 	return map[string]any{"id": id, "templateId": contractTemplate[jsStr(d["categoryId"])], "title": "Гэрээ " + jsStr(d["title"]),
+		"entityId": strconv.FormatInt(dealID, 10), "number": fmt.Sprintf("2026/%d", dealID%1000+200), "createTime": "2026-01-01T00:00:00+08:00",
 		"updateTime": "2026-01-01T00:00:00+08:00", "publicUrl": "", "pdfUrlMachine": WebhookURL + contractPDF + "?id=" + id}
 }
 

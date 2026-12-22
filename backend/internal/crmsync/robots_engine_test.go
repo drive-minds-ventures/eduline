@@ -279,6 +279,62 @@ func TestRobotsPassedStageDoesNotMoveTheRecord(t *testing.T) {
 	}
 }
 
+// A passed stage whose robots would move the record on does nothing after that move either: a Seoul student whose
+// school has no interview gets no interview e-mail. One whose school has one still does.
+func TestRobotsPassedStageStopsAtItsMove(t *testing.T) {
+	l, box := openLiveRobots(t)
+	l.on(t, "1050-27")
+	for _, x := range []struct {
+		email, choice, school, program string
+		want                           int
+	}{
+		{"passed.hongik@example.com", "UF_CRM_13_1786430340", "297", "719", 0}, // Hongik, master's: no interview
+		{"passed.ajou@example.com", "UF_CRM_13_1786430297", "163", "717", 1},   // Ajou, bachelor's: an interview
+	} {
+		var contact int64
+		if err := l.s.Deps.Bitrix.Call(l.ctx, "crm.contact.add", map[string]any{"fields": map[string]any{"NAME": "Бат", "LAST_NAME": "Тест",
+			"EMAIL": []any{map[string]any{"VALUE": x.email, "VALUE_TYPE": "WORK"}}}}, &contact); err != nil {
+			t.Fatal(err)
+		}
+		id := l.add(t, 1050, map[string]any{"title": "test robots", "categoryId": 27, "stageId": "DT1050_27:FAIL", "assignedById": 5,
+			"contactId": contact, "movedTime": "2026-01-01T00:00:00Z", x.choice: x.school, "UF_CRM_13_1788612651": x.program})
+		for _, stage := range []string{"DT1050_27:CLIENT", "DT1050_27:SUCCESS"} {
+			l.s.call(t, "crm.item.update", map[string]any{"entityTypeId": 1050, "id": id, "fields": map[string]any{"stageId": stage}})
+			l.s.run(t)
+		}
+		l.sweep(t)
+		l.drain(t)
+		if n := get[int](t, l.s.env, `select count(*) from app.crm_bizproc_steps where item_id = $1 and template_id = 423 and status = 'entered'`, id); n != 1 {
+			t.Fatalf("%s: the interview stage's robots ran %d times, want 1", x.email, n)
+		}
+		if n := get[int](t, l.s.env, `select count(*) from app.crm_emails where deal_id = $1 and email_key = '1050-423-0'`, id); n != x.want {
+			t.Errorf("%s: %d interview e-mails, want %d (all: %q)", x.email, n, x.want, subjects(box, x.email))
+		}
+	}
+}
+
+// A record deleted before the sweep: the stages it passed through run no robots, and its moves aren't tried again.
+func TestRobotsPassedStageOfADeletedRecord(t *testing.T) {
+	l, box := openLiveRobots(t)
+	_, id := l.student(t, "deleted@example.com", 21, "DT1042_21:UC_41LF8J", nil)
+	l.on(t, "1042-21")
+	l.staffMove(t, id, "DT1042_21:FAIL")
+	l.staffMove(t, id, "DT1042_21:UC_41LF8J")
+	l.s.Exec(t, `update app.crm_records set deleted_at = now() where entity_type_id = 1042 and id = $1`, id)
+	l.s.rules(t)
+	if n := get[int](t, l.s.env, `select count(*) from app.crm_bizproc_steps where item_id = $1`, id); n != 0 {
+		t.Errorf("%d robot steps for a deleted record, want none", n)
+	}
+	l.drain(t)
+	if got := subjects(box, "deleted@example.com"); len(got) != 0 {
+		t.Errorf("e-mails %q to a deleted record's student", got)
+	}
+	if n := get[int](t, l.s.env, `select count(*) from app.crm_stage_moves m join app.crm_rule_entries e using (entity_type_id, item_id)
+		where m.item_id = $1 and m.id > coalesce(e.move_id, 0)`, id); n != 0 {
+		t.Errorf("%d moves still to note", n)
+	}
+}
+
 // A read that fetched the record before our stage move reached Bitrix24 mustn't take our copy back to the old stage:
 // it would move on again with the next read, and the stage's robots would run twice.
 func TestRobotsReadDuringSendDoesNotRepeatAStage(t *testing.T) {
