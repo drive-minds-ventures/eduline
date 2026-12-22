@@ -13,6 +13,7 @@ import (
 )
 
 func (m *Module) RegisterJobs(q *jobs.Queue) {
+	q.Handle(jobs.KindChatNotify, m.notifyJob)
 	q.Handle(jobs.KindChatAttachmentDelete, func(ctx context.Context, payload json.RawMessage) error {
 		var in struct {
 			attachment

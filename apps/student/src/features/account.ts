@@ -5,7 +5,7 @@ import type { GuardianChild, Profile, Tokens } from '@eduline/api';
 
 import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types';
 import { demoChoice } from '@/data/mock/users';
-import { unregisterPush } from '@/features/notifications/notifications';
+import { releasePush } from '@/features/notifications/notifications';
 import { acceptGuardianInvite, guardianErrorText } from '@/features/guardian/api';
 import { api, ApiError } from '@/lib/api';
 import { hasSession, setTokens, signOut } from '@/lib/auth';
@@ -255,17 +255,14 @@ export async function acceptGuardianInviteAndLoad(
 }
 
 export async function signOutStudent() {
-  await unregisterPush(); // while the session still lets us remove this phone
-  await signOut();
+  await signOut(releasePush());
 }
 
 /**
  * Deletes the signed-in account (App Store / Play rule: deletion starts in the app). The API disables it at once,
- * revokes every session and removes the data after 30 days. This phone stops getting pushes first, while the
- * session still allows it. Throws if the API refuses, so the screen can say so.
+ * revokes every session and removes the data after 30 days. Throws if the API refuses, so the screen can say so.
  */
 export async function deleteAccount() {
-  await unregisterPush();
   await api('/v1/me', { method: 'DELETE' });
-  await signOut().catch(() => undefined); // the API already revoked the tokens: just forget them here
+  await signOutStudent().catch(() => undefined); // the API already revoked the tokens: forget them and this phone
 }

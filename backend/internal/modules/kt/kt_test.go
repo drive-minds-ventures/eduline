@@ -533,6 +533,23 @@ func TestMonthlySheetFlow(t *testing.T) {
 		t.Fatalf("a withdrawn bill still shows: %v", h["bill"])
 	}
 	f.call(t, f.agent, "POST", "/admin/v1/kt/imports/"+id3+"/withdraw", map[string]any{"reason": "again"}, 409)
+
+	// The corrected sheet, same amounts: Батбаяр's paid mark comes back and he hears nothing; Ану hadn't paid.
+	file4 := sheet(t,
+		[]any{"BATBAYAR", "010-1111-1111", 45000, "2026-12-28"},
+		[]any{"ANU", "010-2222-2222", 60000, "2026-12-28"},
+	)
+	rev = f.upload(t, f.agent, "/admin/v1/kt/imports", map[string]string{"month": "2026-12"}, "corrected.xlsx", file4, 201)
+	f.call(t, f.agent, "POST", "/admin/v1/kt/imports/"+rev["import"].(map[string]any)["id"].(string)+"/publish", nil, 200)
+	if s := billOf(t, f.call(t, bat, "GET", "/v1/kt", nil, 200)); s["state"] != "marked_paid" || s["dueOn"] != "2026-12-28" {
+		t.Fatalf("Батбаяр's bill after the corrected sheet = %v", s)
+	}
+	if s := billOf(t, f.call(t, anu, "GET", "/v1/kt", nil, 200)); s["state"] != "due" {
+		t.Fatalf("Ану's bill after the corrected sheet = %v", s)
+	}
+	if f.ktMessages(t, bat) != 1 || f.ktMessages(t, anu) != 3 {
+		t.Fatal("only Ану, who still has to pay, is told about the corrected sheet")
+	}
 }
 
 func TestSheetProblems(t *testing.T) {

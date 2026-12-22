@@ -42,16 +42,17 @@ function Gate() {
   const { t } = useT();
   const me = useMe();
   if (me.isLoading) return <div className="center"><div style={{ width: 320 }}><Skeleton lines={3} /></div></div>;
-  if (me.error) {
-    const e = me.error as ApiError;
-    if ((e.status === 401 || e.code === 'not_staff')) return <SignIn notStaff={e.code === 'not_staff'} />;
-    const msg = e.code === 'not_staff' ? t.notStaff : e.status === 401 ? t.signedOut : e.message;
+  const e = me.error as ApiError | null;
+  const signedOut = e?.status === 401 || e?.code === 'not_staff';
+  // A failed re-check of someone already signed in (a deploy, no network) keeps the page, and what they are typing.
+  if (e && (signedOut || !me.data)) {
+    if (signedOut) return <SignIn notStaff={e.code === 'not_staff'} />;
     return (
       <div className="center">
         <div className="signin-box">
           <span className="brand-mark brand-mark-lg">E</span>
           <h1>{t.appName}</h1>
-          <p>{msg}</p>
+          <p>{e.message}</p>
           {e.data?.email && <p className="muted small">{e.data.email}</p>}
         </div>
       </div>

@@ -16,6 +16,7 @@ import (
 )
 
 type Message struct {
+	To    string         `json:"to"` // the phone's push token
 	Title string         `json:"title"`
 	Body  string         `json:"body"`
 	Data  map[string]any `json:"data,omitempty"` // {"route": "/journey"} opens that screen on tap
@@ -39,7 +40,7 @@ type Receipt struct {
 }
 
 type Sender interface {
-	Send(ctx context.Context, tokens []string, m Message) ([]Result, error)
+	Send(ctx context.Context, msgs []Message) ([]Result, error)
 	// Receipts looks up tickets from Send. A ticket missing from the map has no receipt yet: ask again later.
 	Receipts(ctx context.Context, ticketIDs []string) (map[string]Receipt, error)
 }
@@ -53,11 +54,11 @@ func New(driver, expoAccessToken string) Sender {
 
 type logSender struct{}
 
-func (logSender) Send(ctx context.Context, tokens []string, m Message) ([]Result, error) {
-	slog.InfoContext(ctx, "push (log driver)", "tokens", len(tokens), "title", m.Title)
-	out := make([]Result, len(tokens))
-	for i, t := range tokens {
-		out[i] = Result{Token: t}
+func (logSender) Send(ctx context.Context, msgs []Message) ([]Result, error) {
+	out := make([]Result, len(msgs))
+	for i, m := range msgs {
+		slog.InfoContext(ctx, "push (log driver)", "title", m.Title)
+		out[i] = Result{Token: m.To}
 	}
 	return out, nil
 }
@@ -71,23 +72,20 @@ type expo struct {
 	http  *http.Client
 }
 
-func (e *expo) Send(ctx context.Context, tokens []string, m Message) ([]Result, error) {
+func (e *expo) Send(ctx context.Context, msgs []Message) ([]Result, error) {
 	type msg struct {
-		To    string         `json:"to"`
-		Title string         `json:"title"`
-		Body  string         `json:"body"`
-		Data  map[string]any `json:"data,omitempty"`
-		Sound string         `json:"sound"`
+		Message
+		Sound string `json:"sound"`
 	}
-	out := make([]Result, 0, len(tokens))
+	out := make([]Result, 0, len(msgs))
 	// Expo accepts up to 100 messages per request.
-	for start := 0; start < len(tokens); start += 100 {
-		batch := tokens[start:min(start+100, len(tokens))]
-		msgs := make([]msg, len(batch))
-		for i, t := range batch {
-			msgs[i] = msg{To: t, Title: m.Title, Body: m.Body, Data: m.Data, Sound: "default"}
+	for start := 0; start < len(msgs); start += 100 {
+		batch := msgs[start:min(start+100, len(msgs))]
+		send := make([]msg, len(batch))
+		for i, m := range batch {
+			send[i] = msg{Message: m, Sound: "default"}
 		}
-		body, _ := json.Marshal(msgs)
+		body, _ := json.Marshal(send)
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://exp.host/--/api/v2/push/send", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		if e.token != "" {
@@ -116,8 +114,8 @@ func (e *expo) Send(ctx context.Context, tokens []string, m Message) ([]Result, 
 			telemetry.CaptureError(ctx, "Expo push response failed", "expo_push")
 			return out, fmt.Errorf("expo push: status %d: %w", res.StatusCode, err)
 		}
-		for i, t := range batch {
-			r := Result{Token: t}
+		for i, m := range batch {
+			r := Result{Token: m.To}
 			switch {
 			case i >= len(parsed.Data):
 				r.Err = fmt.Errorf("expo push: no ticket returned")

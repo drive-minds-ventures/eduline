@@ -92,75 +92,117 @@ func (m *Module) NotifyManyTx(ctx context.Context, tx pgx.Tx, accounts string, a
 			from (`+accounts+`) x(account_id)
 			returning id
 		)
-		insert into app.jobs (kind, payload) select $`+strconv.Itoa(n+5)+`, jsonb_build_object('notificationId', id) from n`,
-		append(args, source, title, body, data, jobs.KindPushSend)...)
+		`+jobs.PushBatches, append(args, source, title, body, data)...)
 	return err
 }
 
+// sendJob names one notification, or a batch of them (jobs.PushBatches).
 type sendJob struct {
-	NotificationID int64 `json:"notificationId"`
+	NotificationID  int64   `json:"notificationId,omitempty"`
+	NotificationIDs []int64 `json:"notificationIds,omitempty"`
 }
 
+// maxPerSend: Expo's limit on messages per request.
+const maxPerSend = 100
+
+// sendJob pushes the notifications that haven't gone out yet, so a second run picks up where the first stopped.
 func (m *Module) sendJob(ctx context.Context, payload json.RawMessage) error {
 	var j sendJob
 	if err := json.Unmarshal(payload, &j); err != nil {
 		return err
 	}
-	var (
-		accountID, title, body string
-		data                   map[string]any
-	)
-	if err := m.d.DB.QueryRow(ctx, `select account_id, title, body, data from app.notifications where id = $1`, j.NotificationID).
-		Scan(&accountID, &title, &body, &data); err != nil {
-		return err
+	ids := j.NotificationIDs
+	if len(ids) == 0 {
+		ids = []int64{j.NotificationID}
 	}
-	rows, err := m.d.DB.Query(ctx, `select token from app.devices where account_id = $1`, accountID)
+	rows, err := m.d.DB.Query(ctx, `select n.id, n.title, n.body, n.data, array(select token from app.devices d where d.account_id = n.account_id)
+		from app.notifications n where n.id = any($1) and n.push_status = 'pending' order by n.id`, ids)
 	if err != nil {
 		return err
 	}
-	var tokens []string
-	for rows.Next() {
-		var t string
-		if err := rows.Scan(&t); err != nil {
-			rows.Close()
+	type pending struct {
+		id          int64
+		title, body string
+		data        map[string]any
+		tokens      []string
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pending, error) {
+		var p pending
+		err := r.Scan(&p.id, &p.title, &p.body, &p.data, &p.tokens)
+		return p, err
+	})
+	if err != nil {
+		return err
+	}
+	var skipped []int64
+	var checks []receiptsJob
+	var msgs []push.Message
+	for _, p := range list {
+		if len(p.tokens) == 0 {
+			skipped = append(skipped, p.id)
+			continue
+		}
+		// One request at a time, a notification never split over two: what went out is written down before the next.
+		if len(msgs) > 0 && len(msgs)+len(p.tokens) > maxPerSend {
+			if err := m.push(ctx, checks, msgs); err != nil {
+				return err // retried by the queue
+			}
+			checks, msgs = nil, nil
+		}
+		p.data["notificationId"] = p.id
+		for _, t := range p.tokens {
+			msgs = append(msgs, push.Message{To: t, Title: p.title, Body: p.body, Data: p.data})
+		}
+		checks = append(checks, receiptsJob{NotificationID: p.id, Total: len(p.tokens)})
+	}
+	if len(skipped) > 0 {
+		if _, err := m.d.DB.Exec(ctx, `update app.notifications set push_status = 'skipped' where id = any($1)`, skipped); err != nil {
 			return err
 		}
-		tokens = append(tokens, t)
 	}
-	rows.Close()
-	if len(tokens) == 0 {
-		_, err := m.d.DB.Exec(ctx, `update app.notifications set push_status = 'skipped' where id = $1`, j.NotificationID)
-		return err
+	if len(msgs) == 0 {
+		return nil
 	}
-	data["notificationId"] = j.NotificationID
-	results, err := m.d.Push.Send(ctx, tokens, push.Message{Title: title, Body: body, Data: data})
+	return m.push(ctx, checks, msgs)
+}
+
+// push sends msgs, which are the phones of each of checks in turn, and records what happened to each notification.
+func (m *Module) push(ctx context.Context, checks []receiptsJob, msgs []push.Message) error {
+	results, err := m.d.Push.Send(ctx, msgs)
 	if err != nil {
-		return err // retried by the queue
-	}
-	// "sent" means Expo queued it for at least one phone; "failed" means no phone could get it. The receipts
-	// job later turns "sent" into "failed" when Apple or Google refused every one.
-	rj := receiptsJob{NotificationID: j.NotificationID, Total: len(results)}
-	for _, r := range results {
-		if r.Invalid {
-			_, _ = m.d.DB.Exec(ctx, `delete from app.devices where token = $1`, r.Token)
-		}
-		if r.Err != nil {
-			rj.Failed++
-			rj.LastError = r.Err.Error()
-		} else if r.TicketID != "" {
-			rj.Tickets = append(rj.Tickets, ticket{Token: r.Token, ID: r.TicketID})
-		}
+		return err
 	}
 	// The push has gone out: from here on a failure is logged, never returned. Returning it would make the queue
 	// run this job again and send every phone the same push a second time.
-	if err := m.setPushStatus(ctx, rj); err != nil {
-		slog.Error("push: record status", "notification", j.NotificationID, "err", err)
+	//
+	// "sent" means Expo queued it for at least one phone; "failed" means no phone could get it. The receipts
+	// job later turns "sent" into "failed" when Apple or Google refused every one.
+	var waiting []receiptsJob
+	for _, c := range checks {
+		for _, r := range results[:c.Total] {
+			if r.Invalid {
+				_, _ = m.d.DB.Exec(ctx, `delete from app.devices where token = $1`, r.Token)
+			}
+			if r.Err != nil {
+				c.Failed++
+				c.LastError = r.Err.Error()
+			} else if r.TicketID != "" {
+				c.Tickets = append(c.Tickets, ticket{Token: r.Token, ID: r.TicketID})
+			}
+		}
+		results = results[c.Total:]
+		if err := m.setPushStatus(ctx, c); err != nil {
+			slog.Error("push: record status", "notification", c.NotificationID, "err", err)
+		}
+		if len(c.Tickets) > 0 {
+			waiting = append(waiting, c)
+		}
 	}
-	if len(rj.Tickets) == 0 {
+	if len(waiting) == 0 {
 		return nil
 	}
-	if err := m.d.Jobs.EnqueueAt(ctx, jobs.KindPushReceipts, rj, time.Now().Add(receiptDelay(0))); err != nil {
-		slog.Error("push: queue receipt check", "notification", j.NotificationID, "err", err)
+	if err := m.d.Jobs.EnqueueAt(ctx, jobs.KindPushReceipts, receiptsBatch{Checks: waiting}, time.Now().Add(receiptDelay(0))); err != nil {
+		slog.Error("push: queue receipt check", "notifications", len(waiting), "err", err)
 	}
 	return nil
 }
@@ -170,6 +212,11 @@ func (m *Module) sendJob(ctx context.Context, payload json.RawMessage) error {
 type ticket struct {
 	Token string `json:"token"`
 	ID    string `json:"id"`
+}
+
+// receiptsBatch is the receipt check of the notifications that went out in one request.
+type receiptsBatch struct {
+	Checks []receiptsJob `json:"checks"`
 }
 
 // receiptsJob checks what APNs/FCM did with the tickets of one notification. Total counts every phone the push
@@ -190,41 +237,56 @@ const maxReceiptRounds = 3
 func receiptDelay(round int) time.Duration { return 15 * time.Minute << round }
 
 func (m *Module) receiptsJob(ctx context.Context, payload json.RawMessage) error {
-	var j receiptsJob
-	if err := json.Unmarshal(payload, &j); err != nil {
+	var b receiptsBatch
+	if err := json.Unmarshal(payload, &b); err != nil {
 		return err
 	}
-	ids := make([]string, len(j.Tickets))
-	for i, t := range j.Tickets {
-		ids[i] = t.ID
+	if len(b.Checks) == 0 { // queued by a server from before batches
+		var one receiptsJob
+		if err := json.Unmarshal(payload, &one); err != nil {
+			return err
+		}
+		b.Checks = []receiptsJob{one}
+	}
+	var ids []string
+	for _, j := range b.Checks {
+		for _, t := range j.Tickets {
+			ids = append(ids, t.ID)
+		}
 	}
 	receipts, err := m.d.Push.Receipts(ctx, ids)
 	if err != nil {
 		return err // retried by the queue
 	}
-	var waiting []ticket
-	for _, t := range j.Tickets {
-		r, ok := receipts[t.ID]
-		switch {
-		case !ok:
-			waiting = append(waiting, t)
-		case r.Err != nil:
-			j.Failed++
-			j.LastError = r.Err.Error()
-			if r.Invalid {
-				_, _ = m.d.DB.Exec(ctx, `delete from app.devices where token = $1`, t.Token)
+	var again []receiptsJob
+	for _, j := range b.Checks {
+		var waiting []ticket
+		for _, t := range j.Tickets {
+			r, ok := receipts[t.ID]
+			switch {
+			case !ok:
+				waiting = append(waiting, t)
+			case r.Err != nil:
+				j.Failed++
+				j.LastError = r.Err.Error()
+				if r.Invalid {
+					_, _ = m.d.DB.Exec(ctx, `delete from app.devices where token = $1`, t.Token)
+				}
 			}
 		}
+		if err := m.setPushStatus(ctx, j); err != nil {
+			return err
+		}
+		j.Round++
+		if len(waiting) > 0 && j.Round < maxReceiptRounds {
+			j.Tickets = waiting
+			again = append(again, j)
+		}
 	}
-	if err := m.setPushStatus(ctx, j); err != nil {
-		return err
-	}
-	j.Round++
-	if len(waiting) == 0 || j.Round >= maxReceiptRounds {
+	if len(again) == 0 {
 		return nil
 	}
-	j.Tickets = waiting
-	return m.d.Jobs.EnqueueAt(ctx, jobs.KindPushReceipts, j, time.Now().Add(receiptDelay(j.Round)))
+	return m.d.Jobs.EnqueueAt(ctx, jobs.KindPushReceipts, receiptsBatch{Checks: again}, time.Now().Add(receiptDelay(again[0].Round)))
 }
 
 // setPushStatus records "failed" when every phone failed, otherwise "sent", with the last error seen (a phone

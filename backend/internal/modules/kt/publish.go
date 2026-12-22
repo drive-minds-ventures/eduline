@@ -199,10 +199,11 @@ func (m *Module) putBill(ctx context.Context, tx pgx.Tx, x importInfo, row rowOu
 		id, state string
 		amount    int64
 		notified  bool
+		paid      bool // marked paid, also before it was withdrawn
 	)
 	err := tx.QueryRow(ctx, `
-		select id::text, state, amount_krw, ready_notified_at is not null from app.kt_bills
-		where student_id = $1 and bill_month = $2 for update`, row.Deal.StudentID, x.month).Scan(&id, &state, &amount, &notified)
+		select id::text, state, amount_krw, ready_notified_at is not null, marked_paid_at is not null from app.kt_bills
+		where student_id = $1 and bill_month = $2 for update`, row.Deal.StudentID, x.month).Scan(&id, &state, &amount, &notified, &paid)
 	phone := nullable(row.Phone)
 	switch {
 	case db.IsNoRows(err):
@@ -221,10 +222,11 @@ func (m *Module) putBill(ctx context.Context, tx pgx.Tx, x importInfo, row rowOu
 	case err != nil:
 		return "", err
 	}
-	if amount == *row.Amount && state != "withdrawn" {
-		// Same amount: the "I paid" mark stays.
+	if amount == *row.Amount && (state != "withdrawn" || paid) {
+		// Same amount: the "I paid" mark stays, or comes back when the sheet before this one was withdrawn.
 		_, err := tx.Exec(ctx, `
-			update app.kt_bills set deal_id = $2, due_on = $3, phone = $4, import_id = $5, import_row_no = $6, edited_by = $7, edit_reason = ''
+			update app.kt_bills set deal_id = $2, due_on = $3, phone = $4, import_id = $5, import_row_no = $6, edited_by = $7, edit_reason = '',
+			       state = case when state = 'withdrawn' then 'marked_paid' else state end
 			where id = $1`, id, row.Deal.ID, row.DueOn, phone, x.ID, row.RowNo, by)
 		return "kept", err
 	}

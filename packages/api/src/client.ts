@@ -12,12 +12,13 @@ import type { Tokens } from './types';
  */
 
 export class ApiError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    message?: string,
-  ) {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message?: string) {
     super(message || code);
+    this.status = status;
+    this.code = code;
     this.name = 'ApiError';
   }
 }
@@ -115,7 +116,8 @@ export function createApiClient(opts: ClientOptions) {
     updateRequiredListeners.forEach((fn) => fn(u));
   }
 
-  /** Exchanges the refresh token for a new pair; one request at a time. Null = signed out. */
+  /** Exchanges the refresh token for a new pair; one request at a time. Null = signed out, or someone else signed in
+   *  meanwhile: then this answer is about the old session, and must not touch or stand in for the new one. */
   function refresh(): Promise<Tokens | null> {
     if (!refreshing) {
       refreshing = (async () => {
@@ -128,6 +130,7 @@ export function createApiClient(opts: ClientOptions) {
             headers: { ...baseHeaders, 'Content-Type': 'application/json' },
             body: JSON.stringify({ refreshToken: current.refreshToken }),
           });
+          if (tokens !== current) return null;
           if (res.status === 401 || res.status === 400) {
             await setTokens(null);
             signedOutListeners.forEach((fn) => fn());
@@ -138,10 +141,11 @@ export function createApiClient(opts: ClientOptions) {
             return current; // server trouble, or a build too old: keep the session, try again later
           }
           const next = (await res.json()) as Tokens;
+          if (tokens !== current) return null;
           await setTokens(next);
           return next;
         } catch {
-          return current; // offline
+          return tokens === current ? current : null; // offline
         } finally {
           refreshing = null;
         }
@@ -221,16 +225,18 @@ export function createApiClient(opts: ClientOptions) {
     return t;
   }
 
-  /** Ends this device's session on the server (best effort) and forgets the tokens. */
-  async function logout() {
+  /** Forgets the tokens at once, then ends the session on the server (best effort). pushToken: this phone's, so it
+   *  stops getting the account's pushes; it may still be on its way, the next sign-in doesn't wait for it. */
+  async function logout(pushToken?: Promise<string | null>) {
     await load();
     const current = tokens;
     await setTokens(null);
     if (current) {
+      const push = await pushToken;
       doFetch(`${baseUrl}/v1/auth/logout`, {
         method: 'POST',
         headers: { ...baseHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: current.refreshToken }),
+        body: JSON.stringify({ refreshToken: current.refreshToken, ...(push ? { pushToken: push } : {}) }),
       }).catch(() => {});
     }
   }

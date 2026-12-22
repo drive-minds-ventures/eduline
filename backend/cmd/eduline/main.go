@@ -148,6 +148,7 @@ func run(args []string) error {
 		}
 		app := server.New(d, verifier) // registers job handlers
 		go app.Chat.RunRetention(ctx)
+		go d.Jobs.RunCleanup(ctx)
 		slog.Info("worker started")
 		d.Jobs.Run(ctx, 4)
 		return nil
@@ -245,6 +246,7 @@ func serve(ctx context.Context, cfg config.Config, d *deps.Deps, app *server.App
 	}
 	if cfg.WorkerInline {
 		go app.Chat.RunRetention(ctx)
+		go d.Jobs.RunCleanup(ctx)
 		go d.Jobs.Run(ctx, 2)
 	}
 	errc := make(chan error, 1)

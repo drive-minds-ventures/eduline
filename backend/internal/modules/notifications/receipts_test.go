@@ -18,11 +18,20 @@ import (
 
 // fakePush accepts every token whose name holds "ok", "gone" or "late", refuses "bad" at send time, and at
 // receipt time says "gone" was uninstalled and has no receipt yet for "late".
-type fakePush struct{ byTicket map[string]string }
+type fakePush struct {
+	byTicket map[string]string
+	requests []int // messages in each request
+	failOn   int   // this request (from 1) fails
+}
 
-func (f *fakePush) Send(_ context.Context, tokens []string, _ push.Message) ([]push.Result, error) {
-	out := make([]push.Result, len(tokens))
-	for i, t := range tokens {
+func (f *fakePush) Send(_ context.Context, msgs []push.Message) ([]push.Result, error) {
+	f.requests = append(f.requests, len(msgs))
+	if len(f.requests) == f.failOn {
+		return nil, errors.New("expo is down")
+	}
+	out := make([]push.Result, len(msgs))
+	for i, m := range msgs {
+		t := m.To
 		out[i] = push.Result{Token: t}
 		if strings.Contains(t, "bad") {
 			out[i].Err = errors.New("InvalidCredentials: bad")
@@ -89,7 +98,7 @@ func TestPushReceipts(t *testing.T) {
 	runReceipts := func(id int64) bool {
 		var jobID int64
 		var payload json.RawMessage
-		if err := e.Pool.QueryRow(ctx, `select id, payload from app.jobs where kind = $1 and (payload->>'notificationId')::bigint = $2
+		if err := e.Pool.QueryRow(ctx, `select id, payload from app.jobs where kind = $1 and (payload->'checks'->0->>'notificationId')::bigint = $2
 			and done_at is null order by id limit 1`, jobs.KindPushReceipts, id).Scan(&jobID, &payload); err != nil {
 			t.Fatalf("no receipt job for %d: %v", id, err)
 		}
@@ -98,7 +107,7 @@ func TestPushReceipts(t *testing.T) {
 			t.Fatalf("receipts: %v", err)
 		}
 		var more bool
-		_ = e.Pool.QueryRow(ctx, `select exists(select 1 from app.jobs where kind = $1 and (payload->>'notificationId')::bigint = $2
+		_ = e.Pool.QueryRow(ctx, `select exists(select 1 from app.jobs where kind = $1 and (payload->'checks'->0->>'notificationId')::bigint = $2
 			and done_at is null)`, jobs.KindPushReceipts, id).Scan(&more)
 		return more
 	}
@@ -151,5 +160,40 @@ func TestPushReceipts(t *testing.T) {
 	}
 	if s, _ := status(id); s != "sent" {
 		t.Fatalf("no receipt: %s, want sent", s)
+	}
+}
+
+// Pushes to many people go out 100 phones to a request. When a request fails, the retry sends only what hasn't gone out.
+func TestPushBatchResumes(t *testing.T) {
+	e := testutil.Open(t)
+	fake := &fakePush{byTicket: map[string]string{}, failOn: 2}
+	m := notifications.New(&deps.Deps{DB: e.Pool, Jobs: jobs.New(e.Pool), Push: fake})
+	ids := make([]int64, 0, 61)
+	for i := range 61 { // 60 people with two phones, one with none
+		acc, _ := e.SeedStudent(t, "Push", "Batch")
+		if i < 60 {
+			e.Exec(t, `insert into app.devices (token, account_id, platform) values ('ok-1-' || $1::text, $1::uuid, 'ios'), ('ok-2-' || $1::text, $1::uuid, 'ios')`, acc)
+		}
+		var id int64
+		if err := e.Pool.QueryRow(t.Context(), `insert into app.notifications (account_id, source, title) values ($1, 'admin', 't') returning id`, acc).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	if err := m.RunSendJobs(t.Context(), ids); err == nil {
+		t.Fatal("the failed request was not reported, so nothing would retry it")
+	}
+	for range 2 { // the retry, and a repeat of a finished job
+		if err := m.RunSendJobs(t.Context(), ids); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := fake.requests; len(got) != 3 || got[0] != 100 || got[1] != 20 || got[2] != 20 {
+		t.Fatalf("messages per request %v, want 100, then 20 that failed, then those 20 again", got)
+	}
+	var sent, skipped int
+	if err := e.Pool.QueryRow(t.Context(), `select count(*) filter (where push_status = 'sent'), count(*) filter (where push_status = 'skipped')
+		from app.notifications where id = any($1)`, ids).Scan(&sent, &skipped); err != nil || sent != 60 || skipped != 1 {
+		t.Fatalf("sent %d skipped %d (%v), want 60 and 1", sent, skipped, err)
 	}
 }

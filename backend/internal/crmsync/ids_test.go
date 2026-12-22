@@ -119,3 +119,26 @@ func TestOwnNumbersForRecordsMadeHere(t *testing.T) {
 		t.Fatalf("after the nightly compare, our copy has %v; want %v", got, items)
 	}
 }
+
+// A change to a record Bitrix24 never made (it refused to, and staff haven't answered yet) looks again less and less
+// often, not every 5 seconds for days.
+func TestChangeWaitingForItsRecordBacksOff(t *testing.T) {
+	s := openSaver(t, "")
+	wait := func(age string) int {
+		t.Helper()
+		s.Exec(t, `truncate app.crm_unsent, app.jobs`)
+		s.Exec(t, `insert into app.crm_unsent (entity_type_id, item_id, fields, via, action, log, created_at)
+			values (1046, 90999999, '{"title":"test"}', 'webhook', 'update', '{}', now() - $1::text::interval)`, age)
+		s.Exec(t, `insert into app.jobs (kind, payload) values ('crm.sync.send', '{}')`)
+		if _, err := s.Deps.Jobs.RunOnce(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return get[int](t, s.env, `select round(extract(epoch from next_try - now()))::int from app.crm_unsent where status = 'waiting'`)
+	}
+	if n := wait("1 second"); n < 3 || n > 5 {
+		t.Fatalf("a new change looks again in %d s, want 5", n)
+	}
+	if n := wait("1 day"); n < 290 || n > 300 {
+		t.Fatalf("a day-old change looks again in %d s, want 300", n)
+	}
+}

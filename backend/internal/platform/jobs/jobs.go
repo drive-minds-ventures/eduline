@@ -27,10 +27,17 @@ const (
 	KindBitrixLink           = "bitrix.link"   // payload: {"accountId": "..."}
 	KindPushSend             = "push.send"     // payload: notifications.sendJob
 	KindPushReceipts         = "push.receipts" // payload: notifications.receiptsJob
+	KindChatNotify           = "chat.notify"   // payload: {"messageId": 1}
 	KindChatAttachmentDelete = "chat.attachment.delete"
 	KindAccountDeletion      = "account.deletion"  // payload: {"accountId": "..."}
 	KindContractFinalize     = "contract.finalize" // payload: {"contractId": "..."}
 )
+
+// PushBatches ends a statement whose CTE n(id) holds new app.notifications rows: it queues their pushes, 100 to a
+// job (Expo takes 100 messages per request), so a big announcement doesn't hold up the rest of the queue.
+const PushBatches = `insert into app.jobs (kind, payload)
+	select '` + KindPushSend + `', jsonb_build_object('notificationIds', jsonb_agg(id))
+	from (select id, (row_number() over (order by id) - 1) / 100 as batch from n) x group by batch`
 
 type Handler func(ctx context.Context, payload json.RawMessage) error
 
@@ -126,6 +133,34 @@ func (q *Queue) Run(ctx context.Context, concurrency int) {
 		}()
 	}
 	wg.Wait()
+}
+
+// cleanupEvery is how often finished jobs are deleted, and how long each is kept.
+const cleanupEvery = 7 * 24 * time.Hour
+
+// RunCleanup deletes old finished jobs at start and then every week, until ctx is cancelled.
+func (q *Queue) RunCleanup(ctx context.Context) {
+	ticker := time.NewTicker(cleanupEvery)
+	defer ticker.Stop()
+	for {
+		if n, err := q.CleanUp(ctx); err != nil {
+			slog.ErrorContext(ctx, "jobs: cleanup", "err", err)
+		} else if n > 0 {
+			slog.InfoContext(ctx, "jobs: deleted old finished jobs", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// CleanUp deletes jobs that finished over a week ago. Waiting jobs stay, and so do failed ones: someone may still
+// have to look at them.
+func (q *Queue) CleanUp(ctx context.Context) (int64, error) {
+	tag, err := q.pool.Exec(ctx, `delete from app.jobs where done_at < now() - make_interval(secs => $1)`, cleanupEvery.Seconds())
+	return tag.RowsAffected(), err
 }
 
 // RunOnce claims the next due job, runs it and records the outcome. false: nothing was due. Tests call it to run
