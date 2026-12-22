@@ -58,20 +58,20 @@ var blockedInlineExt = map[string]bool{
 }
 
 var inlineSafeMIME = map[string]string{
-	"application/pdf": "pdf",
-	"image/png":       "image",
-	"image/jpeg":      "image",
-	"image/gif":       "image",
-	"image/webp":      "image",
-	"text/plain":      "text",
-	"text/csv":        "csv",
-	"text/markdown":   "markdown",
+	"application/pdf":  "pdf",
+	"image/png":        "image",
+	"image/jpeg":       "image",
+	"image/gif":        "image",
+	"image/webp":       "image",
+	"text/plain":       "text",
+	"text/csv":         "csv",
+	"text/markdown":    "markdown",
 	"application/json": "text",
-	"video/mp4":       "video",
-	"video/webm":      "video",
-	"audio/mpeg":      "audio",
-	"audio/wav":       "audio",
-	"audio/ogg":       "audio",
+	"video/mp4":        "video",
+	"video/webm":       "video",
+	"audio/mpeg":       "audio",
+	"audio/wav":        "audio",
+	"audio/ogg":        "audio",
 }
 
 func resolveContentType(sniffed, filename string) (storedMIME, previewKind string) {

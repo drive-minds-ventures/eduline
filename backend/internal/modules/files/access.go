@@ -47,7 +47,9 @@ type callerInfo struct {
 	Persona       crm.Persona
 }
 
-func (c callerInfo) isAdmin() bool  { return c.StaffRole == auth.RoleAdmin || c.DashboardRole == "admin" }
+func (c callerInfo) isAdmin() bool {
+	return c.StaffRole == auth.RoleAdmin || c.DashboardRole == "admin"
+}
 func (c callerInfo) isViewer() bool { return c.StaffRole == auth.RoleViewer }
 
 func (c callerInfo) effective(a Access) Access {

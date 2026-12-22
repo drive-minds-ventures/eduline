@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"strings"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 )
@@ -777,11 +778,15 @@ func ensureFolder(ctx context.Context, d *deps.Deps, id, ownerID, name string) (
 			)`, id, ownerID, name); err != nil {
 		return "", fmt.Errorf("restore folder %s: %w", name, err)
 	}
-	if err := d.DB.QueryRow(ctx, `
+	err := d.DB.QueryRow(ctx, `
 		select id::text from app.fs_nodes
 		where owner_id = $1::uuid and parent_id is null and lower(name) = lower($2) and deleted_at is null
-		limit 1`, ownerID, name).Scan(&liveID); err != nil {
+		limit 1`, ownerID, name).Scan(&liveID)
+	if db.IsNoRows(err) {
 		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("lookup folder %s: %w", name, err)
 	}
 	return liveID, nil
 }

@@ -29,7 +29,7 @@ const (
 	KindPushReceipts         = "push.receipts" // payload: notifications.receiptsJob
 	KindChatNotify           = "chat.notify"   // payload: {"messageId": 1}
 	KindChatAttachmentDelete = "chat.attachment.delete"
-	KindAccountDeletion      = "account.deletion"  // payload: {"accountId": "..."}
+	KindAccountDeletion      = "account.deletion"    // payload: {"accountId": "..."}
 	KindContractFinalize     = "contract.finalize"   // payload: {"contractId": "..."}
 	KindFilesObjectDelete    = "files.object.delete" // payload: {"key": "files/..."}
 )
