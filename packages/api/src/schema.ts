@@ -9557,6 +9557,13 @@ export interface paths {
                     };
                     content?: never;
                 };
+                /** @description engine_not_all (CRM_RULES isn't all), or not_copied (Customer Center deals aren't in our copy: on is refused) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
             };
         };
         post?: never;

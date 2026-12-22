@@ -1,0 +1,3 @@
+# Bash reads these; a CRLF checkout (Windows, core.autocrlf) breaks them.
+*.sh text eol=lf
+.claude/skills/verify-eduline/bin/* text eol=lf

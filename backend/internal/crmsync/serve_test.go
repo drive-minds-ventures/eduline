@@ -67,7 +67,7 @@ func openPair(t *testing.T) pair {
 	live.Deps, live.App = &off, server.New(&off, e.Verifier)
 	live.Router = live.App.Router
 	x := env{&copied, e.sync}
-	e.Exec(t, `truncate app.crm_records, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.jobs`)
+	e.Exec(t, `truncate app.crm_records, app.crm_stage_moves, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.jobs`)
 	e.Deps.Bitrix = bx // e.sync reads the portal through it
 	x.run(t)
 	portal.requests()

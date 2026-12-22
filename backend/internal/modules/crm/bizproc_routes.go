@@ -1,6 +1,7 @@
 package crm
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -62,25 +64,24 @@ func (m *Module) automation(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	counts := map[string]map[string]int{}
-	rows, err = m.d.DB.Query(ctx, `select s.entity_type_id, e.stage_id, s.status, count(*)
+	rows, err = m.d.DB.Query(ctx, `select s.entity_type_id, s.template_id, coalesce(e.stage_id, ''), s.status, count(*)
 		from app.crm_bizproc_steps s left join app.crm_rule_entries e on e.entry_id = s.entry_id
 		where s.at > now() - interval '7 days' and s.status in ('done', 'would', 'failed')
-		group by 1, 2, 3`)
+		group by 1, 2, 3, 4`)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
-		var et, n int
-		var stage *string
-		var status string
-		if err := rows.Scan(&et, &stage, &status, &n); err != nil {
+		var et, template, n int
+		var stage, status string
+		if err := rows.Scan(&et, &template, &stage, &status, &n); err != nil {
 			rows.Close()
 			return err
 		}
-		if stage == nil {
+		if stage = stepStage(et, template, stage); stage == "" {
 			continue
 		}
-		k := pipelineKey(et, *stage)
+		k := pipelineKey(et, stage)
 		if counts[k] == nil {
 			counts[k] = map[string]int{}
 		}
@@ -158,6 +159,7 @@ func (m *Module) automationLog(w http.ResponseWriter, r *http.Request) error {
 	}
 	out := make([]automationLogRow, 0, len(list))
 	for _, x := range list {
+		x.Stage = stepStage(x.EntityTypeID, x.TemplateID, x.Stage)
 		if pipeline == "" || pipelineKey(x.EntityTypeID, x.Stage) == pipeline {
 			out = append(out, x)
 		}
@@ -192,6 +194,12 @@ func (m *Module) switchAutomation(w http.ResponseWriter, r *http.Request) error 
 		// With CRM_RULES off or test, an "on" pipeline would run for nobody (or test students only) while Bitrix24's
 		// robots are being switched off: preview only until the engine runs for everyone.
 		return httpx.NewError(http.StatusConflict, "engine_not_all", "Set CRM_RULES=all on the server before switching a pipeline on.")
+	}
+	if in.Mode == "on" && key == fmt.Sprintf("2-%d", bitrix.PipelineCustomerCenter) {
+		// Our copy leaves Customer Center deals out (crmsync), so our robots would never see one, while Bitrix24's
+		// would be switched off: every real inquiry would lose its robots. Preview is harmless and stays allowed.
+		return httpx.NewError(http.StatusConflict, "not_copied",
+			"Customer Center deals aren't in our copy of the CRM, so our robots can't run them: keep this pipeline's robots in Bitrix24.")
 	}
 	ctx := r.Context()
 	who := actualFrom(ctx)

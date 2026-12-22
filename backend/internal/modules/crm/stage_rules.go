@@ -3,6 +3,7 @@ package crm
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -186,6 +187,9 @@ type ruleEntry struct {
 	Ran     []string
 	// Preview: work out what the robots would do, change nothing (bizproc.go).
 	Preview bool
+	// Passed: the record entered this stage and left it between two sweeps. Its robots run once, as Bitrix24 runs them
+	// on entry, but its pauses and moves are dropped: the record is elsewhere now.
+	Passed bool
 }
 
 // startRules queues the first run when CRM_RULES is on.
@@ -248,7 +252,7 @@ func (m *Module) runRules(ctx context.Context) error {
 			// Our copy is behind: what's due waits until it has caught up.
 			continue
 		}
-		if err := m.noteEntries(ctx, et, m.courseEntry(ctx, et, since, mode)); err != nil {
+		if err := m.noteEntries(ctx, et, m.courseEntry(ctx, et, since, mode), nil); err != nil {
 			errs = append(errs, err)
 			continue
 		}
@@ -294,13 +298,17 @@ type ruleEntered struct {
 	at    time.Time
 }
 
-// noteEntries records each record's stage and gives every record that entered a stage a new entry. decide says
-// whether our app runs it, and whether only as a preview.
-func (m *Module) noteEntries(ctx context.Context, et int, decide func(ruleEntered) (ours, preview bool)) error {
+// noteEntries gives every record that entered a stage since the last sweep a new entry. It goes through the
+// records' stage moves (noteMoves); a record with none (it hasn't moved since they are kept) is compared with the
+// stage last seen. decide says whether our app runs an entry, and whether only as a preview; passed (nil: none) runs
+// the robots of a stage a record entered and left between two sweeps.
+func (m *Module) noteEntries(ctx context.Context, et int, decide func(ruleEntered) (ours, preview bool), passed func(ruleEntry) error) error {
+	moveErr := m.noteMoves(ctx, et, decide, passed)
 	rows, err := m.d.DB.Query(ctx, `insert into app.crm_rule_entries (entity_type_id, item_id, stage_id, entry_id, entered_at)
 		select r.entity_type_id, r.id, r.fields->>'stageId', gen_random_uuid(),
 			case when r.fields->>'movedTime' ~ '^\d{4}-\d{2}-\d{2}T' then (r.fields->>'movedTime')::timestamptz else r.updated_at end
 		from app.crm_records r where r.entity_type_id = $1 and r.deleted_at is null and r.fields->>'stageId' <> ''
+			and not exists (select 1 from app.crm_stage_moves m where m.entity_type_id = r.entity_type_id and m.item_id = r.id)
 		on conflict (entity_type_id, item_id) do update set stage_id = excluded.stage_id, entry_id = excluded.entry_id,
 			entered_at = excluded.entered_at, ours = false, preview = false
 		where app.crm_rule_entries.stage_id <> excluded.stage_id
@@ -322,16 +330,136 @@ func (m *Module) noteEntries(ctx context.Context, et int, decide func(ruleEntere
 		return err
 	}
 	for _, e := range news {
-		ours, preview := decide(e)
-		if !ours {
-			continue
-		}
-		if _, err := m.d.DB.Exec(ctx, `update app.crm_rule_entries set ours = true, preview = $4
-			where entity_type_id = $1 and item_id = $2 and entry_id = $3`, et, e.id, e.entry, preview); err != nil {
+		if err := m.claimEntry(ctx, et, e, decide); err != nil {
 			return err
 		}
 	}
-	return nil
+	return moveErr
+}
+
+// claimEntry marks an entry ours (and maybe a preview) when decide says so.
+func (m *Module) claimEntry(ctx context.Context, et int, e ruleEntered, decide func(ruleEntered) (ours, preview bool)) error {
+	ours, preview := decide(e)
+	if !ours {
+		return nil
+	}
+	_, err := m.d.DB.Exec(ctx, `update app.crm_rule_entries set ours = true, preview = $4
+		where entity_type_id = $1 and item_id = $2 and entry_id = $3`, et, e.id, e.entry, preview)
+	return err
+}
+
+// passedFor: how long after it a stage a record passed through still gets its robots. Bitrix24 runs them on entry;
+// moves older than this were held up (our copy behind, the engine off) and are only noted.
+const passedFor = 24 * time.Hour
+
+// moveEntryID: the entry made from a stage move. The same move always makes the same entry, so a sweep that stopped
+// halfway and runs again finds the steps it did and does none twice.
+func moveEntryID(moveID int64) string {
+	h := sha256.Sum256(fmt.Appendf(nil, "crm-stage-move-%d", moveID))
+	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
+}
+
+type stageMove struct {
+	id    int64
+	item  int64
+	stage string
+	at    time.Time
+}
+
+// noteMoves goes through the stage moves (app.crm_stage_moves) not noted yet, record by record and in order. The
+// stage a record is at now becomes its entry; each stage it entered and left meanwhile runs through passed, as
+// Bitrix24 ran that stage's robots when the record came in. A record whose passed stage fails (a lookup our copy
+// can't answer yet) keeps its moves for the next sweep, logged; the others go on. Moves older than 30 days that are
+// noted are deleted, except each record's last (a new move is compared with it).
+func (m *Module) noteMoves(ctx context.Context, et int, decide func(ruleEntered) (ours, preview bool), passed func(ruleEntry) error) error {
+	rows, err := m.d.DB.Query(ctx, `select m.id, m.item_id, m.stage_id, m.at, coalesce(e.stage_id, '')
+		from app.crm_stage_moves m
+		left join app.crm_rule_entries e on e.entity_type_id = m.entity_type_id and e.item_id = m.item_id
+		where m.entity_type_id = $1 and m.id > coalesce(e.move_id, 0)
+		order by m.item_id, m.id`, et)
+	if err != nil {
+		return err
+	}
+	byItem := map[int64][]stageMove{}
+	was := map[int64]string{}
+	var items []int64
+	for rows.Next() {
+		var mv stageMove
+		var seen string
+		if err := rows.Scan(&mv.id, &mv.item, &mv.stage, &mv.at, &seen); err != nil {
+			rows.Close()
+			return err
+		}
+		if _, ok := byItem[mv.item]; !ok {
+			items = append(items, mv.item)
+			was[mv.item] = seen
+		}
+		byItem[mv.item] = append(byItem[mv.item], mv)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range items {
+		if err := m.noteItemMoves(ctx, et, id, was[id], byItem[id], decide, passed); err != nil {
+			// Only this record waits: its moves stay for the next sweep, the others' entries run now.
+			slog.WarnContext(ctx, "crm: stage moves not noted, trying again next sweep", "et", et, "id", id, "err", err)
+		}
+	}
+	_, err = m.d.DB.Exec(ctx, `delete from app.crm_stage_moves m using app.crm_rule_entries e
+		where m.entity_type_id = $1 and e.entity_type_id = m.entity_type_id and e.item_id = m.item_id and m.id <= e.move_id
+			and m.at < now() - interval '30 days'
+			and exists (select 1 from app.crm_stage_moves n where n.entity_type_id = m.entity_type_id and n.item_id = m.item_id and n.id > m.id)`, et)
+	return err
+}
+
+func (m *Module) noteItemMoves(ctx context.Context, et int, id int64, was string, moves []stageMove, decide func(ruleEntered) (ours, preview bool), passed func(ruleEntry) error) error {
+	// The stages entered, in order: a move to the stage the record was already at (written twice) is none.
+	var entered []stageMove
+	for _, mv := range moves {
+		if mv.stage != was {
+			entered = append(entered, mv)
+			was = mv.stage
+		}
+	}
+	last := moves[len(moves)-1].id
+	if len(entered) == 0 {
+		_, err := m.d.DB.Exec(ctx, `update app.crm_rule_entries set move_id = $3 where entity_type_id = $1 and item_id = $2`, et, id, last)
+		return err
+	}
+	var it item
+	for _, mv := range entered[:len(entered)-1] {
+		e := ruleEntered{id: id, stage: mv.stage, entry: moveEntryID(mv.id), at: mv.at}
+		ours, preview := decide(e)
+		if !ours || passed == nil || time.Since(mv.at) > passedFor {
+			continue
+		}
+		if it == nil {
+			var raw []byte
+			if err := m.d.DB.QueryRow(ctx, `select fields from app.crm_records where entity_type_id = $1 and id = $2`, et, id).Scan(&raw); err != nil {
+				return err
+			}
+			dec := json.NewDecoder(bytes.NewReader(raw))
+			dec.UseNumber()
+			if err := dec.Decode(&it); err != nil {
+				return err
+			}
+		}
+		// The record as it is now: Bitrix24 read it as it entered, which we no longer have.
+		if err := passed(ruleEntry{ET: et, ID: id, Stage: mv.stage, EntryID: e.entry, Entered: mv.at, Item: it, Preview: preview, Passed: true}); err != nil {
+			return fmt.Errorf("passed stage %s: %w", mv.stage, err)
+		}
+	}
+	now := entered[len(entered)-1]
+	e := ruleEntered{id: id, stage: now.stage, entry: moveEntryID(now.id), at: now.at}
+	if _, err := m.d.DB.Exec(ctx, `insert into app.crm_rule_entries (entity_type_id, item_id, stage_id, entry_id, entered_at, move_id)
+		values ($1, $2, $3, $4, $5, $6)
+		on conflict (entity_type_id, item_id) do update set stage_id = excluded.stage_id, entry_id = excluded.entry_id,
+			entered_at = excluded.entered_at, move_id = excluded.move_id, ours = false, preview = false`,
+		et, id, now.stage, e.entry, now.at, last); err != nil {
+		return err
+	}
+	return m.claimEntry(ctx, et, e, decide)
 }
 
 // courseEntry: the course rules (CRM_RULES) run an entry after the switch-on into a stage with rules (in test mode, a

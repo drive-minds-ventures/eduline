@@ -1,6 +1,7 @@
 package crmsync_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,11 @@ type moody struct {
 	portal http.RoundTripper
 	mood   string // "" | down: never arrives | lost: arrives, but the answer doesn't | refuse | dead: reads fail too
 	calls  int    // changes that arrived
+	// meanwhile runs once, just before the next batch that asks for this method (a read in progress).
+	meanwhile struct {
+		method string
+		do     func()
+	}
 }
 
 func (m *moody) set(mood string) { m.mu.Lock(); m.mood = mood; m.mu.Unlock() }
@@ -43,7 +49,18 @@ func (m *moody) RoundTrip(r *http.Request) (*http.Response, error) {
 	method := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
 	m.mu.Lock()
 	dead := m.mood == "dead"
+	var meanwhile func()
+	if m.meanwhile.do != nil && strings.HasPrefix(method, "batch") && r.Body != nil {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		if strings.Contains(string(body), m.meanwhile.method) {
+			meanwhile, m.meanwhile.do = m.meanwhile.do, nil
+		}
+	}
 	m.mu.Unlock()
+	if meanwhile != nil {
+		meanwhile()
+	}
 	if dead {
 		return nil, errors.New("connection refused")
 	}
@@ -84,7 +101,7 @@ func openSaver(t *testing.T, mode string, more ...func(*config.Config)) saver {
 		}
 	})
 	// app.crm_ids too: a fresh demo portal hands out the same Bitrix24 numbers again.
-	base.Exec(t, `truncate app.crm_records, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.crm_unsent, app.jobs, app.crm_ids, app.form_links, app.form_submissions`)
+	base.Exec(t, `truncate app.crm_records, app.crm_stage_moves, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.crm_unsent, app.jobs, app.crm_ids, app.form_links, app.form_submissions`)
 	base.Exec(t, `delete from app.audit_log where target like 'crm:%'`) // earlier runs on this database
 	bx := &moody{portal: demo.New()}
 	base.Deps.Bitrix = bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, WriteEnabled: true, Transport: bx})

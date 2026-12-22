@@ -162,6 +162,10 @@ func (s *Sync) send(ctx context.Context, u *unsent) error {
 			u.id, wait.Seconds(), err.Error())
 		return errors.Join(err, dbErr)
 	}
+	// A read already under way may have fetched the record from before: it mustn't put the old values back (read.go save).
+	if _, err := s.d.DB.Exec(ctx, `update app.crm_records set sent_at = $3 where entity_type_id = $1 and id = $2`, u.et, u.item, time.Now()); err != nil {
+		return err
+	}
 	if movedOn != "" || len(theirs) > 0 { // the other fields are in Bitrix24 now
 		keep, reasons := map[string]any{}, []string{}
 		if movedOn != "" {
