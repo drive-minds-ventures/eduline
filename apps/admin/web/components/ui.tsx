@@ -6,6 +6,7 @@ import { useUX } from '../uxText';
 import { initials, hue } from '../../shared/text';
 import { stageColor, type StageInfo } from '../lib';
 import { StaffAvatar } from '../shell/faces';
+import { pageZoom } from '../prefs/zoom';
 
 // ---------- Simple / Advanced mode
 type Mode = 'simple' | 'advanced';
@@ -145,27 +146,29 @@ export function Popover({ trigger, children, align = 'left', width, open, setOpe
     const update = () => {
       const el = ref.current;
       if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) {
+      const z = pageZoom(), r = el.getBoundingClientRect();
+      const rect = { top: r.top / z, bottom: r.bottom / z, left: r.left / z, right: r.right / z };
+      const vw = window.innerWidth / z, vh = window.innerHeight / z;
+      if (rect.bottom < 0 || rect.top > vh || rect.right < 0 || rect.left > vw) {
         setOpen(false);
         return;
       }
       const panelW = width || 220;
-      const maxRight = Math.max(8, window.innerWidth - panelW - 8);
-      const spaceBelow = window.innerHeight - rect.bottom - 14;
+      const maxRight = Math.max(8, vw - panelW - 8);
+      const spaceBelow = vh - rect.bottom - 14;
       const spaceAbove = rect.top - 14;
       const next: CSSProperties = {};
       if (align === 'right') {
-        next.right = Math.min(Math.max(8, window.innerWidth - rect.right), maxRight);
+        next.right = Math.min(Math.max(8, vw - rect.right), maxRight);
       } else {
         next.left = Math.max(8, Math.min(rect.left, maxRight));
       }
       if (spaceBelow >= 240 || spaceBelow >= spaceAbove) {
         next.top = rect.bottom + 6;
-        next.maxHeight = Math.max(120, Math.min(window.innerHeight * 0.7, spaceBelow));
+        next.maxHeight = Math.max(120, Math.min(vh * 0.7, spaceBelow));
       } else {
-        next.bottom = window.innerHeight - rect.top + 6;
-        next.maxHeight = Math.max(120, Math.min(window.innerHeight * 0.7, spaceAbove));
+        next.bottom = vh - rect.top + 6;
+        next.maxHeight = Math.max(120, Math.min(vh * 0.7, spaceAbove));
       }
       setPos(next);
     };

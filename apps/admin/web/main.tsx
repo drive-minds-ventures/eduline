@@ -1,5 +1,5 @@
 import { ActiveTeam } from './components/StudentWorkspace';
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -39,6 +39,9 @@ import './css/data.css';
 import { PrefsProvider } from './prefs/store';
 import { CustomizeProvider } from './prefs/Customize';
 import { forgetLastLook, paintLastLook } from './prefs/applyLook';
+
+/** The three-step setup of a first sign-in; most visits never load it. */
+const Setup = lazy(() => import('./prefs/Setup').then((m) => ({ default: m.Setup })));
 
 initErrorReporting();
 paintLastLook();
@@ -111,6 +114,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>
       <FirstVisitTour />
+      <Suspense fallback={null}><Setup /></Suspense>
     </Layout>
     </ActiveTeam.Provider>
   );

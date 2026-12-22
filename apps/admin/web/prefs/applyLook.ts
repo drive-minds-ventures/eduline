@@ -13,10 +13,12 @@ export function luminance(h: string) {
   const [r, g, b] = rgb(h).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+/** White is easier to read on it than black. */
+export const isNight = (h: string) => luminance(h) < 0.18;
 export function contrast(a: string, b: string) { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
 /** The colour, moved toward black or white only as far as it takes to be read on every background given. */
 export function readable(c: string, on: string[], min = 4.5) {
-  const to = luminance(on[0]) > 0.4 ? '#000000' : '#ffffff';
+  const to = isNight(on[0]) ? '#ffffff' : '#000000';
   for (let k = 0; k <= 1; k += 0.05) { const x = mix(c, to, k); if (on.every((b) => contrast(x, b) >= min)) return x; }
   return to;
 }
@@ -67,13 +69,15 @@ export function tokensOf(look: LookPrefs, now = new Date()): Record<string, stri
   if (!standard) {
     const black = look.theme === 'contrast' && !look.seasonal;
     // A page darker than its card's text would allow (a custom theme's dark page) is treated as a dark theme
-    const night = dark || luminance(c.card) < 0.35;
-    const page = dark ? (black ? '#000000' : mix('#131518', c.accent, 0.07)) : c.page;
+    const night = dark || isNight(c.card);
+    // Text has one colour everywhere, so a page or sidebar on the other side of dark than the cards is brought over
+    const same = (x: string) => (isNight(x) === isNight(c.card) ? x : mix(c.card, x, 0.12));
+    const page = dark ? (black ? '#000000' : mix('#131518', c.accent, 0.07)) : same(c.page);
     const card = dark ? (black ? '#0b0b0b' : mix('#1d2025', c.accent, 0.08)) : c.card;
-    const side = dark ? (black ? '#000000' : mix('#191c20', c.accent, 0.08)) : c.side;
+    const side = dark ? (black ? '#000000' : mix('#191c20', c.accent, 0.08)) : same(c.side);
     const ink = night ? '#f0ece4' : black ? '#000000' : '#2a2721';
     const text = readable(ink, [card, page], 7);
-    const accent = readable(c.accent, [card, mix(card, c.accent, night ? 0.22 : 0.1)], 4.6);
+    const accent = readable(c.accent, [card, page, mix(card, c.accent, night ? 0.22 : 0.1)], 4.6);
     const line = black ? 0.45 : night ? 0.14 : 0.11;
     Object.assign(v, {
       '--bg': page, '--surface': card, '--side': side,
@@ -82,12 +86,13 @@ export function tokensOf(look: LookPrefs, now = new Date()): Record<string, stri
       '--text': text, '--text-2': readable(mix(text, card, 0.2), [card, page], 6), '--text-3': readable(mix(text, card, 0.34), [card, page], 4.6),
       '--brand': accent, '--brand-600': mix(accent, night ? '#ffffff' : '#000000', 0.22), '--brand-ink': accent,
       '--brand-50': mix(card, accent, night ? 0.16 : 0.09), '--brand-100': mix(card, accent, night ? 0.28 : 0.19), '--brand-light': mix(accent, '#ffffff', 0.35),
-      '--brand-rgb': rgb(accent).join(', '), '--on-brand': contrast('#ffffff', accent) >= 4.5 ? '#ffffff' : '#15130f',
+      '--brand-rgb': rgb(accent).join(', '), '--on-brand': contrast('#ffffff', accent) >= 4.5 ? '#ffffff' : '#000000',
     });
     if (night) Object.assign(v, NIGHT);
-    for (const [k, base] of Object.entries(night ? {} : STATUS)) v[k] = readable(base, [card, page], 4.5);
+    else Object.assign(v, STATUS);
   }
-  if (look.safeColours) Object.assign(v, luminance(v['--surface'] || '#fffcf6') < 0.35 ? SAFE_NIGHT : SAFE);
+  if (look.safeColours) Object.assign(v, isNight(v['--surface'] || '#fffcf6') ? SAFE_NIGHT : SAFE);
+  if (!standard) for (const k of Object.keys(STATUS)) v[k] = readable(v[k], [v['--surface'], v['--bg']], 4.5);
   const font = FONTS[pick(look.font, FONTS) || 'inter'];
   if (font) v['--font'] = font;
   const fs = TEXT[pick(look.text, TEXT) || 'normal'];
@@ -129,7 +134,7 @@ export function applyLook(look: LookPrefs, photos: string[] = []) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const v = tokensOf(look);
-  const dark = luminance(v['--surface'] || '#fffcf6') < 0.35;
+  const dark = isNight(v['--surface'] || '#fffcf6');
   const photo = look.background === 'photo' && look.photo && photos.includes(look.photo) ? look.photo : '';
   if (photo) v['--page-photo'] = `url("${photoUrl(photo)}")`;
   const zoom = Number(look.zoom);

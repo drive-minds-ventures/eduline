@@ -15,6 +15,7 @@ import { canHide, isHead, sumCounts, type Arranged, type NavItem } from './items
 import { strings, toSave } from './order';
 import { placeOf } from './places';
 import { useShell } from './text';
+import { pageZoom } from '../prefs/zoom';
 
 const PIN_ICON: Record<Pin['kind'], LucideIcon> = { student: User, view: Table2, report: BarChart3, folder: Folder, page: FileText };
 
@@ -27,7 +28,8 @@ function Tips({ box, side }: { box: React.RefObject<HTMLElement | null>; side: N
     const on = (e: Event) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
       if (!t) return setTip(null);
-      const r = t.getBoundingClientRect();
+      const m = t.getBoundingClientRect(), z = pageZoom();
+      const r = { left: m.left / z, right: m.right / z, top: m.top / z, bottom: m.bottom / z, width: m.width / z, height: m.height / z };
       setTip({ text: t.dataset.tip!, ...(side === 'top' ? { x: r.left + r.width / 2, y: r.bottom + 8 } : { x: side === 'left' ? r.right + 10 : r.left - 10, y: r.top + r.height / 2 }) });
     };
     const off = () => setTip(null);

@@ -18,6 +18,8 @@ interface Store {
   standard: boolean;
   setStandard: (on: boolean) => void;
   state: SaveState;
+  /** The server's copy has arrived (or can't be had). */
+  loaded: boolean;
 }
 
 const empty = (): Prefs => Object.fromEntries(AREAS.map((a) => [a, {}])) as unknown as Prefs;
@@ -39,6 +41,7 @@ export function PrefsProvider({ email, children }: { email: string; children: Re
   const [mine, setMine] = useState<Prefs>(() => { try { return clean(JSON.parse(localStorage.getItem(key) || '{}')); } catch { return empty(); } });
   const [standard, setPlain] = useState(() => { try { return sessionStorage.getItem(PLAIN_KEY) === '1'; } catch { return false; } });
   const [state, setState] = useState<SaveState>('saved');
+  const [loaded, setLoaded] = useState(false);
   const dirty = useRef(new Set<Area>());
   const now = useRef(mine);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -78,7 +81,7 @@ export function PrefsProvider({ email, children }: { email: string; children: Re
       // Settings kept only in this browser (a read-only account, or the first save never arrived) are not thrown away.
       if (!Object.keys((r.prefs as object) || {}).length) return;
       keep(next);
-    }).catch(() => { /* the copy in this browser is used */ });
+    }).catch(() => { /* the copy in this browser is used */ }).finally(() => { if (live) setLoaded(true); });
     // Leaving the page before the save went out
     const flush = () => {
       if (!dirty.current.size || readOnly.current) return;
@@ -100,7 +103,7 @@ export function PrefsProvider({ email, children }: { email: string; children: Re
   const store = useMemo<Store>(() => {
     const plain = { ...mine, ...Object.fromEntries(LOOKS.map((a) => [a, {}])) } as Prefs;
     return {
-      mine, prefs: standard ? plain : mine, standard, state,
+      mine, prefs: standard ? plain : mine, standard, state, loaded,
       setStandard: (on) => { setPlain(on); try { if (on) sessionStorage.setItem(PLAIN_KEY, '1'); else sessionStorage.removeItem(PLAIN_KEY); } catch { /* ignore */ } },
       update: (area, patch) => {
         const cur = now.current[area];
@@ -111,7 +114,7 @@ export function PrefsProvider({ email, children }: { email: string; children: Re
       replace: (next) => touch(Object.keys(next) as Area[], { ...now.current, ...next }),
       reset: (area) => touch([area], { ...now.current, [area]: {} }),
     };
-  }, [mine, standard, state, touch]);
+  }, [mine, standard, state, loaded, touch]);
 
   useEffect(() => { applyLook(store.prefs.look, store.prefs.me.photos); }, [store.prefs.look, store.prefs.me.photos]);
   // The evening theme and the seasons change by themselves
@@ -123,7 +126,7 @@ export function PrefsProvider({ email, children }: { email: string; children: Re
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;
 }
 
-const none: Store = { prefs: empty(), mine: empty(), update: () => {}, replace: () => {}, reset: () => {}, standard: false, setStandard: () => {}, state: 'saved' };
+const none: Store = { prefs: empty(), mine: empty(), update: () => {}, replace: () => {}, reset: () => {}, standard: false, setStandard: () => {}, state: 'saved', loaded: false };
 /** The whole store. Outside the provider (the sign-in page) everything is standard. */
 export const usePrefsStore = () => useContext(Ctx) || none;
 

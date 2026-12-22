@@ -163,7 +163,7 @@
 
 /* ---------------- the student card */
 .drawer-in { display: contents; }
-.drawer:has(> .drawer-wide) { width: min(1120px, 100vw); }
+.drawer:has(> .drawer-wide) { width: min(1120px, var(--vw)); }
 .card-marks { display: inline-flex; gap: 2px; }
 .card-mine { display: grid; gap: 8px; }
 .my-note { display: grid; gap: 6px; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--r); background: color-mix(in srgb, var(--hue-yellow) 8%, var(--surface)); }

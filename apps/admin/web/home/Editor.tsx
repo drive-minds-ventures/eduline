@@ -15,6 +15,7 @@ import { cellClass, EXTRAS, type HomePageState } from './HomePage';
 import { ALL_NUMBERS, MAX_NUMBERS, numbersOf } from './numbers';
 import { newId } from './marks';
 import { useHomeText } from './text';
+import { pageZoom } from '../prefs/zoom';
 
 const WIDTHS: BlockWidth[] = ['s', 'h', 'f'];
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'off';
@@ -63,7 +64,7 @@ export default function Editor({ state, team, nodeOf }: { state: HomePageState; 
     pill.textContent = name(live.current.find((p) => p.k === k)!.b);
     document.body.append(pill);
     let x = e.clientX, y = e.clientY, last = '', first = true, raf = 0;
-    const place = () => { pill.style.transform = `translate(${x + 12}px, ${y + 10}px)`; };
+    const place = () => { pill.style.transform = `translate(${x / pageZoom() + 12}px, ${y / pageZoom() + 10}px)`; };
     const look = () => {
       // Where the blocks rest, not where they are drawn while they slide
       const over = [...was.current].find(([, r]) => x >= r.left && x <= r.right && y + window.scrollY >= r.top && y + window.scrollY <= r.bottom)?.[0] || '';
@@ -93,7 +94,7 @@ export default function Editor({ state, team, nodeOf }: { state: HomePageState; 
       const r = el.getBoundingClientRect(), k = el.dataset.k!, o = was.current.get(k);
       const at = new DOMRect(r.x, r.y + window.scrollY, r.width, r.height);
       now.set(k, at);
-      if (o && !calm() && (o.x !== at.x || o.y !== at.y)) el.animate([{ transform: `translate(${o.x - at.x}px, ${o.y - at.y}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      if (o && !calm() && (o.x !== at.x || o.y !== at.y)) el.animate([{ transform: `translate(${(o.x - at.x) / pageZoom()}px, ${(o.y - at.y) / pageZoom()}px)` }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
     });
     was.current = now;
   }, [order]);
