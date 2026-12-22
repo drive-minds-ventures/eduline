@@ -2841,6 +2841,67 @@ paths:
         '201': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }
         '409': { description: email_exists }
         '400': { description: invalid_email / weak_password }
+  /v1/auth/signup/invite:
+    post:
+      summary: Check a guardian invitation without consuming it or sending email
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [guardianInvite]
+              properties:
+                guardianInvite: { type: string }
+      responses:
+        '200': { description: Valid invitation, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } }
+        '400': { description: invalid_invite }
+        '429': { description: rate_limited }
+  /v1/auth/signup/code:
+    post:
+      summary: Send a six-digit signup code by email (10 minutes, five attempts)
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+                guardianInvite: { type: string, description: Validate this guardian invitation before sending email }
+      responses:
+        '202': { description: Code sent, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } }
+        '400': { description: invalid_email / invalid_invite }
+        '409': { description: email_exists }
+        '429': { description: rate_limited }
+        '503': { description: email_unavailable }
+  /v1/auth/signup/verify:
+    post:
+      summary: Verify a signup code and create an account
+      security: []
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Credentials'
+                - type: object
+                  required: [code]
+                  properties:
+                    code: { type: string, pattern: '^[0-9]{6}$' }
+                    guardianInvite: { type: string, description: Repeat the original invitation for atomic guardian signup }
+      responses:
+        '201': { description: Tokens, content: { application/json: { schema: { $ref: '#/components/schemas/Tokens' } } } }
+        '400': { description: invalid_email / weak_password / invalid_code / invalid_invite }
+        '409': { description: email_exists }
+        '429': { description: rate_limited }
   /v1/auth/login:
     post:
       summary: Sign in; returns tokens
@@ -2946,11 +3007,23 @@ paths:
       responses: { '204': { description: done }, '403': { description: bad_origin } }
   /v1/auth/password/forgot:
     post:
-      summary: Send a 6-digit reset code by e-mail (always 202)
+      summary: Request a password reset code by email
       security: []
       tags: [auth]
-      requestBody: { content: { application/json: { schema: { type: object, properties: { email: { type: string } } } } } }
-      responses: { '202': { description: sent if the account exists, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string }
+                reportStatus: { type: boolean, description: Return explicit registration and delivery errors instead of sent_if_exists }
+      responses:
+        '202': { description: sent or legacy sent_if_exists, content: { application/json: { schema: { $ref: '#/components/schemas/StatusOnly' } } } }
+        '400': { description: invalid_email }
+        '404': { description: email_not_registered }
+        '429': { description: rate_limited }
+        '503': { description: email_unavailable }
   /v1/auth/password/reset:
     post:
       summary: Set a new password with the code; signs out every device and returns tokens

@@ -36,6 +36,9 @@ var publicRoutes = map[string]bool{
 	"GET /docs":                     true,
 	"GET /dev/bitrix":               true, // the page only; its API calls are under /admin/v1 (admin)
 	"POST /webhooks/bitrix":         true, // checks Bitrix24's application_token itself
+	"POST /v1/auth/signup/invite":   true, // Parents check a code before entering account details.
+	"POST /v1/auth/signup/code":     true, // Public before the account exists, like signup.
+	"POST /v1/auth/signup/verify":   true,
 	"POST /v1/auth/signup":          true,
 	"POST /v1/auth/login":           true,
 	"POST /v1/auth/refresh":         true,

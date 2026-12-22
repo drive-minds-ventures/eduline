@@ -8,6 +8,8 @@ docs
 screenshots
 University-Finder
 apps/admin
-**/.env.local
-**/.env.*.local
+# Keep runtime secrets outside the student and web build contexts.
+**/.env
+**/.env.*
+!apps/student/.env
 npm-debug.log*

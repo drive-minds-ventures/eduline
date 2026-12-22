@@ -165,17 +165,17 @@ Goal: every token and reusable component the screens need, plus a gallery screen
 | Screen | Route | Notes |
 |---|---|---|
 | M01 Welcome | `(auth)/welcome` | navy hero with rounded bottom (36), 3 mascots, green pill, 2 buttons |
-| M02 Sign up | `(auth)/sign-up` | SegmentedControl Монголд +976 / Солонгост +82 switches PhoneInput prefix; email optional; PasswordStrength |
-| M03 Verify | removed | No SMS provider: sign-up goes straight to M06. Bring it back with a real SMS code |
-| M04 Login | `(auth)/login` | phone + password, links to reset and sign-up → after login go to tabs |
-| M05 Reset | `(auth)/reset` | 3-step flow (e-mail → code from `/v1/auth/password/forgot` → new password, `/v1/auth/password/reset`, then signed in); rule checklist |
+| M02 Sign up | `(auth)/sign-up` | SegmentedControl Монголд +976 / Солонгост +82 switches PhoneInput prefix; email required, phone optional; PasswordStrength |
+| M03 Verify | `(onboarding)/choose-group` and `(auth)/guardian-join` | Six-digit email code before account creation, 60-second resend countdown. |
+| M04 Login | `(auth)/login` | email + password, links to reset and sign-up → after login go to tabs |
+| M05 Reset | `(auth)/reset` | 3-step flow (email → code → new password); artboard shows step 3/3 with rule checklist |
 | M06 Consent | `(auth)/consent` | 3 info rows, required + optional Checkbox; CTA disabled until required ticked |
 | M07 Choose group | `(onboarding)/choose-group` | 3 GroupRadioCards; if `higher`, show applyFrom options + degree chips |
 | M08 Profile | `(onboarding)/profile` | name, birth year, TOPIK chips, departure chips → `setGroup` → tabs |
 - [x] Form validation (phone length, password rules) with inline errors
 - [x] Keyboard-avoiding layout, sticky bottom CTA
 - [x] Login has a "Демо профайл" picker for the 3 profiles (not in the mockup — for demos)
-- [x] No fake codes: verify removed, reset uses the API's e-mailed code
+- [x] Email password reset via the API with a single-use six-digit code
 - [ ] M08 profile (name, birth year, TOPIK, departure) — **skipped by request**; choose-group completes registration and new users are greeted without a name
 
 ### Phase 3 — Home, one per group (MVP) — M09, M10, M11  ✅
@@ -261,7 +261,7 @@ group tag, greeting, mascot, NextStepCard "ДАРААГИЙН АЛХАМ · 2/5"
 |---|---|---|
 | M01 | Тавтай морил | Logo, Mascot, Tag, Button primary/outline |
 | M02 | Бүртгүүлэх | ScreenHeader(back), SegmentedControl, PhoneInput, TextField, PasswordStrength, Button |
-| M03 | Утас баталгаажуулах | OtpInput, Button |
+| M03 | Имэйл баталгаажуулах | OtpInput, Button |
 | M04 | Нэвтрэх | Logo, TextField, Button |
 | M05 | Нууц үг сэргээх | ProgressSegments, TextField, RuleChecklist |
 | M06 | Мэдээллийн зөвшөөрөл | InfoRow (icon tile), Checkbox, Button |

@@ -1,28 +1,62 @@
 import { Check, Circle } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { requestPasswordReset, resetPassword } from '@/features/account';
+import { requestPasswordReset } from '@/features/account';
 import { passwordRules } from '@/features/auth';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { palette } from '@/theme';
-import { Button, Icon, InfoBanner, OtpInput, Screen, ScreenHeader, Text, TextField } from '@/ui';
+import { Button, Icon, OtpInput, Screen, ScreenHeader, Text, TextField } from '@/ui';
+
+export { ScreenError as ErrorBoundary } from '@/features/appUpdate/ScreenError';
 
 type Step = 1 | 2 | 3;
 
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** M05 — Нууц үг сэргээх: e-mail → 6-digit code from the e-mail → new password, then signed in. */
+/** M05 — Нууц үг сэргээх: email → code → submit code and new password together. */
 export default function ResetScreen() {
-  const signIn = useSession((s) => s.signIn);
   const [step, setStep] = useState<Step>(1);
+  const signIn = useSession((s) => s.signIn);
   const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [seconds, setSeconds] = useState(0);
+  const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+
+  const address = email.trim().toLowerCase();
+  const cooldown = sentTo === address && seconds > 0;
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => setSeconds((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+
+  const send = async () => {
+    if (busy) return;
+    setError(undefined);
+    if (!cooldown) {
+      setBusy(true);
+      const message = await requestPasswordReset(address);
+      setBusy(false);
+      if (message) return setError(message);
+      setSentTo(address);
+      setSeconds(60);
+    }
+    setCode('');
+    setStep(2);
+  };
+
+  const reset = async () => {
+    if (busy || code.length !== 6) return;
+    setBusy(true);
+    setError(undefined);
+    const message = await signIn(address, pw, code);
+    setBusy(false);
+    if (message) setError(message);
+  };
 
   const rules = [
     { ok: passwordRules.length(pw), label: '8-аас дээш тэмдэгт' },
@@ -31,43 +65,16 @@ export default function ResetScreen() {
   ];
 
   const back = () => {
-    setError(null);
+    if (busy) return;
+    setError(undefined);
     if (step === 1) goBack('/login');
-    else setStep((s) => (s - 1) as Step);
-  };
-
-  const sendCode = async () => {
-    setBusy(true);
-    setError(null);
-    const message = await requestPasswordReset(email);
-    setBusy(false);
-    if (message) setError(message);
-    else setStep(2);
-  };
-
-  const save = async () => {
-    setBusy(true);
-    setError(null);
-    const failed = await resetPassword(email, code, pw);
-    if (failed) {
-      setBusy(false);
-      setError(failed.error);
-      if (failed.code === 'invalid_code') setStep(2);
-      return;
-    }
-    // The (auth) layout leaves for the app once the session has a user.
-    const message = await signIn(email.trim(), pw);
-    setBusy(false);
-    if (message) setError(message);
+    else setStep(step === 3 ? 2 : 1);
   };
 
   const footer = {
-    1: <Button label="Код авах" loading={busy} disabled={!emailPattern.test(email.trim())} onPress={() => void sendCode()} />,
-    2: <Button label="Үргэлжлүүлэх" disabled={code.length < 6} onPress={() => {
-          setError(null);
-          setStep(3);
-        }} />,
-    3: <Button label="Хадгалаад нэвтрэх" loading={busy} disabled={!rules.every((r) => r.ok)} onPress={() => void save()} />,
+    1: <Button label={cooldown ? 'Код оруулах' : 'Код авах'} loading={busy} disabled={!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)} onPress={send} />,
+    2: <Button label="Үргэлжлүүлэх" disabled={busy || code.length !== 6} onPress={() => { setError(undefined); setStep(3); }} />,
+    3: <Button label="Хадгалаад нэвтрэх" loading={busy} disabled={!rules.every((r) => r.ok)} onPress={reset} />,
   }[step];
 
   return (
@@ -77,37 +84,25 @@ export default function ResetScreen() {
       gap={22}
       header={<ScreenHeader onBack={back} padding={24} right={<Steps step={step} />} />}
       footer={footer}>
-      {error && <InfoBanner title="Анхаар" body={error} tint={palette.redSoft} fg={palette.redDeep} />}
       {step === 1 && (
         <>
-          <Title title="Нууц үг сэргээх" body="Бүртгэлтэй имэйл хаягаа оруулна уу. Баталгаажуулах код имэйлээр очно." />
-          <TextField
-            label="Имэйл"
-            placeholder="name@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            textContentType="emailAddress"
-            value={email}
-            onChangeText={setEmail}
-          />
+          <Title title="Нууц үг сэргээх" body="Бүртгэлтэй имэйл хаягаа оруулна уу." />
+          <TextField label="Имэйл" placeholder="ner@gmail.com" keyboardType="email-address" autoCapitalize="none"
+            autoCorrect={false} editable={!busy} value={email}
+            onChangeText={(value) => { setEmail(value); setError(undefined); setPw(''); setPw2(''); }} />
         </>
       )}
       {step === 2 && (
         <>
-          <Title
-            title="Кодоо оруулна уу"
-            body={`${email.trim()} хаягт бүртгэл байвал 6 оронтой код илгээлээ. Ирээгүй бол спам хавтсаа шалгана уу.`}
-          />
+          <Title title="Кодоо оруулна уу" body={`${address} хаяг руу 6 оронтой код илгээлээ. Код 15 минут хүчинтэй.`} />
           <OtpInput value={code} onChange={setCode} />
-          <Text variant="bodyStrong" color="link" accessibilityRole="button" onPress={busy ? undefined : () => void sendCode()}>
-            Код дахин илгээх
-          </Text>
+          <Button variant="outline" label={cooldown ? `Дахин илгээх (${seconds} сек)` : 'Код дахин илгээх'}
+            disabled={cooldown} loading={busy} onPress={send} />
         </>
       )}
       {step === 3 && (
         <>
-          <Title title="Шинэ нууц үг" body="Шинэ нууц үгээ үүсгэнэ үү. Бусад төхөөрөмжөөс гарах болно." />
+          <Title title="Шинэ нууц үг" body="Хадгалах үед кодыг шалгаж, нууц үгийг шинэчилнэ." />
           <TextField label="Шинэ нууц үг" password placeholder="8-аас дээш тэмдэгт" value={pw} onChangeText={setPw} textContentType="newPassword" />
           <TextField label="Нууц үг давтах" password placeholder="Дахин оруулна уу" value={pw2} onChangeText={setPw2} />
           <View style={{ gap: 6 }}>
@@ -121,6 +116,12 @@ export default function ResetScreen() {
             ))}
           </View>
         </>
+      )}
+      {error && (
+        <View style={{ gap: 8 }}>
+          <Text variant="body" color={palette.redDeep} accessibilityLiveRegion="polite">{error}</Text>
+          {step === 3 && <Button variant="outline" label="Код дахин оруулах" onPress={back} />}
+        </View>
       )}
     </Screen>
   );

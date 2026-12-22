@@ -107,6 +107,7 @@ type Config struct {
 	SentryDSN      string
 	AdminSentryDSN string
 	MailDriver     string // "log" (nothing delivered) or "resend"
+	MailAuthFrom   string // Sender for authentication codes only.
 	MailFrom       string // "Eduline <info@mail.eduline.mn>"
 	ResendAPIKey   string // RESEND_API_KEY, for MAIL_DRIVER=resend
 	CORSOrigins    []string
@@ -133,6 +134,7 @@ func Load() (Config, error) {
 		JWTIssuer:           get("AUTH_JWT_ISSUER", "eduline"),
 		JWTAudience:         get("AUTH_JWT_AUDIENCE", "eduline-app"),
 		MailDriver:          get("MAIL_DRIVER", "log"),
+		MailAuthFrom:        get("MAIL_AUTH_FROM", "Eduline <noreply@contact.eduline.mn>"),
 		MailFrom:            get("MAIL_FROM", "no-reply@eduline.mn"),
 		ResendAPIKey:        os.Getenv("RESEND_API_KEY"),
 		BitrixWebhookURL:    os.Getenv("BITRIX_WEBHOOK_URL"),

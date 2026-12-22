@@ -94,6 +94,7 @@ func (m *Module) mailStaffCode(ctx context.Context, codeID int64, accountID, ema
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	err := m.mail.Send(ctx, mail.Message{
+		From:    m.d.Config.MailAuthFrom,
 		To:      email,
 		Subject: "Eduline: нэвтрэх код " + code,
 		Text: fmt.Sprintf("Eduline-ийн ажилтны хэсэгт нэвтрэх код: %s\n\nКод 10 минутын дараа хүчингүй болно. "+

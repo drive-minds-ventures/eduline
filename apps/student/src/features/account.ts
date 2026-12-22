@@ -13,6 +13,7 @@ import { hasSession, setTokens, signOut } from '@/lib/auth';
 
 /** What the student enters on sign-up (M02) and choose-group (M07). */
 export type Registration = {
+  emailCode: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -134,16 +135,22 @@ export async function loadCurrentStudent(): Promise<User | null> {
 function authMessage(e: unknown) {
   if (!(e instanceof ApiError)) return 'Сервертэй холбогдож чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.';
   switch (e.code) {
+    case 'invalid_invite':
+      return 'Урилгын код буруу, ашиглагдсан эсвэл хугацаа нь дууссан байна. Сурагчаас шинэ код авна уу.';
+    case 'invalid_code':
+      return 'Код буруу эсвэл хугацаа нь дууссан байна. Кодоо шалгах эсвэл дахин авна уу.';
+    case 'email_unavailable':
+      return 'Код илгээж чадсангүй. Нэг минутын дараа дахин оролдоно уу.';
     case 'invalid_credentials':
       return 'Имэйл эсвэл нууц үг буруу байна.';
+    case 'email_not_registered':
+      return 'Бүртгэлгүй имэйл';
     case 'email_exists':
       return 'Энэ имэйлээр бүртгэл үүссэн байна. Нэвтэрнэ үү.';
     case 'invalid_email':
       return 'Имэйл хаяг буруу байна.';
     case 'weak_password':
       return 'Нууц үг хэт сул байна.';
-    case 'invalid_code':
-      return 'Код буруу эсвэл хугацаа нь дууссан байна.';
     case 'rate_limited':
       return 'Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу.';
     default:
@@ -151,23 +158,19 @@ function authMessage(e: unknown) {
   }
 }
 
-/** Sends a reset code to the e-mail (the API answers the same whether the account exists or not). */
-export async function requestPasswordReset(email: string): Promise<string | null> {
+export async function checkGuardianInvite(guardianInvite: string): Promise<string | undefined> {
   try {
-    await api('/v1/auth/password/forgot', { method: 'POST', auth: false, body: { email: email.trim() } });
-    return null;
+    await api('/v1/auth/signup/invite', { method: 'POST', auth: false, body: { guardianInvite } });
   } catch (e) {
     return authMessage(e);
   }
 }
 
-/** Sets the new password with the code. Every device is signed out; the caller signs in again. */
-export async function resetPassword(email: string, code: string, password: string): Promise<{ error: string; code?: string } | null> {
+export async function requestSignupCode(email: string, guardianInvite?: string): Promise<string | undefined> {
   try {
-    await api('/v1/auth/password/reset', { method: 'POST', auth: false, body: { email: email.trim(), code, password } });
-    return null;
+    await api('/v1/auth/signup/code', { method: 'POST', auth: false, body: { email, guardianInvite } });
   } catch (e) {
-    return { error: authMessage(e), code: e instanceof ApiError ? e.code : undefined };
+    return authMessage(e);
   }
 }
 
@@ -180,10 +183,10 @@ export type SignInResult = { account: NonNullable<Account>; error?: undefined } 
  */
 export async function registerStudent(reg: Registration): Promise<Result> {
   try {
-    const tokens = await api<Tokens>('/v1/auth/signup', {
+    const tokens = await api<Tokens>('/v1/auth/signup/verify', {
       method: 'POST',
       auth: false,
-      body: { email: reg.email.trim(), password: reg.password },
+      body: { email: reg.email.trim(), password: reg.password, code: reg.emailCode },
     });
     await setTokens(tokens);
   } catch (e) {
@@ -210,13 +213,21 @@ export async function registerStudent(reg: Registration): Promise<Result> {
   }
 }
 
-/** Signs in a student or a guardian. */
-export async function signIn(email: string, password: string): Promise<SignInResult> {
+export async function requestPasswordReset(email: string): Promise<string | undefined> {
   try {
-    const tokens = await api<Tokens>('/v1/auth/login', {
+    await api('/v1/auth/password/forgot', { method: 'POST', auth: false, body: { email: email.trim(), reportStatus: true } });
+  } catch (e) {
+    return authMessage(e);
+  }
+}
+
+/** Login and a successful password reset both issue a fresh session. */
+export async function signIn(email: string, password: string, resetCode?: string): Promise<SignInResult> {
+  try {
+    const tokens = await api<Tokens>(resetCode === undefined ? '/v1/auth/login' : '/v1/auth/password/reset', {
       method: 'POST',
       auth: false,
-      body: { email: email.trim(), password },
+      body: { email: email.trim(), password, code: resetCode },
     });
     await setTokens(tokens);
     const account = await loadCurrentAccount();
@@ -235,13 +246,15 @@ export async function authenticateForGuardian(
   mode: 'signup' | 'login',
   email: string,
   password: string,
+  emailCode: string,
+  guardianInvite: string,
 ): Promise<{ error?: string }> {
   try {
-    const path = mode === 'signup' ? '/v1/auth/signup' : '/v1/auth/login';
+    const path = mode === 'signup' ? '/v1/auth/signup/verify' : '/v1/auth/login';
     const tokens = await api<Tokens>(path, {
       method: 'POST',
       auth: false,
-      body: { email: email.trim(), password },
+      body: { email: email.trim(), password, ...(mode === 'signup' ? { code: emailCode, guardianInvite } : {}) },
     });
     await setTokens(tokens);
     return {};
