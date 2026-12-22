@@ -4,14 +4,20 @@
 // Advanced view adds the range (up to 60 days), a team filter and who owns each student.
 import { lazy, Suspense, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { useQueries } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
+import type { EventInput } from '@fullcalendar/react';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { useCal } from '../calendarText';
+import { useTrainingT } from '../trainingText';
 import { usePortal, useUsers, fieldDef, stageInfo, type Me, type Row } from '../lib';
 import { Callout, Card, ErrorBox, PageHeader, Segmented, Skeleton, useMode, plainStage } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
+import { useOpenTraining } from '../components/TrainingDrawerHost';
+import { levelColor } from './trainingColors';
+import { trainingPerms } from './trainingHelpers';
+import type { AdminTrainingSession, Page, PlacementAssessment, TrainingOverview } from '../../shared/appapi';
 import { DATE_KINDS, collectDates, dateColumns, dateFields, isUrgent, todayIn, type DateField, type DateItem, type DateKind } from '../../shared/dates';
 import { timeZoneFor } from '../../shared/milestones';
 import { nice } from '../../shared/text';
@@ -108,6 +114,177 @@ export function DateRow({ x, showTeam, showOwner }: { x: CalItem; showTeam?: boo
 }
 
 export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
+  if (team?.id === 'surgalt') return <TrainingCalendarScreen me={me} team={team} />;
+  return <CrmCalendarScreen me={me} team={team} />;
+}
+
+function addDaysYmd(ymd: string, days: number) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
+  const c = useCal();
+  const tr = useTrainingT();
+  const { mode } = useMode();
+  const advanced = mode === 'advanced';
+  const { openClass, openStudent } = useOpenTraining();
+  const { canManage } = trainingPerms(me);
+
+  const [view, setView] = useState<'list' | 'month' | 'week' | 'days3'>('week');
+  const [showSessions, setShowSessions] = useState(true);
+  const [showTests, setShowTests] = useState(true);
+  const [showMeetings, setShowMeetings] = useState(true);
+  const [showCrm, setShowCrm] = useState(false);
+  const [mineOnly, setMineOnly] = useState(!canManage);
+  const [courseFilter, setCourseFilter] = useState('');
+
+  // Wait for FullCalendar's datesSet before fetching so navigation never unmounts and snaps back to today.
+  const [visibleRange, setVisibleRange] = useState<{ from: string; to: string } | null>(null);
+
+  const sessionsQ = useQuery({
+    queryKey: ['training', 'sessions', 'cal', visibleRange?.from, visibleRange?.to, mineOnly, courseFilter],
+    enabled: !!visibleRange,
+    placeholderData: keepPreviousData,
+    queryFn: () => api.get<Page<AdminTrainingSession>>(`/api/app/training/sessions?${qs({
+      from: visibleRange!.from,
+      to: visibleRange!.to,
+      ...(mineOnly ? { mine: 1 } : {}),
+      ...(courseFilter ? { courseId: courseFilter } : {}),
+      limit: 300,
+    })}`),
+  });
+  const assessQ = useQuery({
+    queryKey: ['training', 'assessments', 'open'],
+    queryFn: () => api.get<Page<PlacementAssessment>>('/api/app/training/assessments?status=open'),
+  });
+  const coursesQ = useQuery({
+    queryKey: ['training', 'courses'],
+    queryFn: () => api.get<TrainingOverview>('/api/app/training/courses'),
+  });
+  const crmDates = useTeamDates(showCrm ? [team] : [], { ahead: 60 });
+
+  const courses = (coursesQ.data?.items || []).filter((co) => co.active);
+
+  const extraEvents: EventInput[] = useMemo(() => {
+    const nowMs = Date.now();
+    const out: EventInput[] = [];
+    if (showSessions) {
+      for (const s of sessionsQ.data?.items || []) {
+        if (s.status === 'cancelled') continue;
+        const unmarkedPast = Date.parse(s.endsAt) < nowMs && s.attendanceCount === 0;
+        const color = unmarkedPast ? '#dc2626' : levelColor(s.levelCode);
+        out.push({
+          id: `tr-sess:${s.id}`,
+          start: s.startsAt,
+          end: s.endsAt,
+          allDay: false,
+          color,
+          title: `${s.levelCode ? `[${s.levelCode}] ` : ''}${s.className} · ${s.title}${unmarkedPast ? ' !' : ''}`,
+          editable: false,
+          extendedProps: { trSession: s },
+        });
+      }
+    }
+    if (showTests) {
+      for (const a of assessQ.data?.items || []) {
+        if (a.status !== 'scheduled' || !a.scheduledAt) continue;
+        const startMs = Date.parse(a.scheduledAt);
+        out.push({
+          id: `tr-test:${a.id}`,
+          start: a.scheduledAt,
+          end: new Date(startMs + 45 * 60_000).toISOString(),
+          allDay: false,
+          color: '#7c3aed',
+          title: `${tr.ws.calTests} · ${a.studentName || ''}`,
+          editable: false,
+          extendedProps: { trTest: a },
+        });
+      }
+    }
+    return out;
+  }, [showSessions, showTests, sessionsQ.data, assessQ.data, tr.ws.calTests]);
+
+  const err = sessionsQ.error || assessQ.error;
+
+  return (
+    <div className="page home-focus">
+      <PageHeader title={tr.ws.calTitle} subtitle={tr.ws.calSub}
+        actions={
+          <Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
+        } />
+      <div className="students-tools">
+        <div className="card-chips" role="group" aria-label={tr.ws.calTitle}>
+          <button type="button" className={`chip ${showSessions ? 'chip-on' : ''}`} aria-pressed={showSessions} onClick={() => setShowSessions((v) => !v)}>
+            {tr.ws.calSessions}
+          </button>
+          <button type="button" className={`chip ${showTests ? 'chip-on' : ''}`} aria-pressed={showTests} onClick={() => setShowTests((v) => !v)}>
+            <span className="tr-dot" style={{ background: '#7c3aed' }} aria-hidden /> {tr.ws.calTests}
+          </button>
+          <button type="button" className={`chip ${showMeetings ? 'chip-on' : ''}`} aria-pressed={showMeetings} onClick={() => setShowMeetings((v) => !v)}>
+            {tr.ws.calMeetings}
+          </button>
+          {canManage && (
+            <button type="button" className={`chip ${mineOnly ? 'chip-on' : ''}`} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
+              {tr.ws.calMineOnly}
+            </button>
+          )}
+          {advanced && canManage && (
+            <button type="button" className={`chip ${showCrm ? 'chip-on' : ''}`} aria-pressed={showCrm} onClick={() => setShowCrm((v) => !v)}>
+              {tr.ws.calCrmDates}
+            </button>
+          )}
+        </div>
+      </div>
+      {courses.length > 0 && (
+        <div className="tr-chips" style={{ marginBottom: 12 }}>
+          <button type="button" className={`chip ${courseFilter === '' ? 'chip-on' : ''}`} aria-pressed={courseFilter === ''} onClick={() => setCourseFilter('')}>
+            {tr.allCourses}
+          </button>
+          {courses.map((co) => {
+            const color = levelColor(co.levelCode, co.sortOrder);
+            return (
+              <button
+                key={co.id}
+                type="button"
+                className={`chip tr-color-chip ${courseFilter === co.id ? 'chip-on' : ''}`}
+                style={{ '--lc': color } as React.CSSProperties}
+                aria-pressed={courseFilter === co.id}
+                onClick={() => setCourseFilter((cur) => (cur === co.id ? '' : co.id))}>
+                <span className="tr-dot" style={{ background: color }} aria-hidden />
+                {co.levelCode || co.title}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {err && <ErrorBox error={err} onRetry={() => { sessionsQ.refetch(); assessQ.refetch(); }} />}
+      <Suspense fallback={<Card flush><Skeleton lines={6} height={56} /></Card>}>
+        <CalendarGrid
+          items={showCrm ? crmDates.items : []}
+          view={view}
+          timeZone={timeZoneFor(team.id)}
+          readOnly={me.actual.appRole === 'viewer'}
+          showMeetings={showMeetings}
+          extraEvents={extraEvents}
+          onRangeChange={({ from, to }) => {
+            const nextFrom = addDaysYmd(from, -7);
+            const nextTo = addDaysYmd(to, 7);
+            setVisibleRange((prev) => (prev && prev.from === nextFrom && prev.to === nextTo ? prev : { from: nextFrom, to: nextTo }));
+          }}
+          onExtraEventClick={(props) => {
+            const s = props.trSession as AdminTrainingSession | undefined;
+            const a = props.trTest as PlacementAssessment | undefined;
+            if (s) openClass(s.classId, s.id);
+            else if (a) openStudent(a.studentId);
+          }}
+        />
+      </Suspense>
+    </div>
+  );
+}
+
+function CrmCalendarScreen({ me, team }: { me: Me; team?: Team }) {
   const c = useCal();
   const { lang } = useT();
   const { mode } = useMode();

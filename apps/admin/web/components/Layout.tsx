@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
-  BellRing, BellOff, Phone, FolderOpen,
+  BellRing, BellOff, Phone, BookOpen, FolderOpen,
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
@@ -17,6 +17,8 @@ import { api } from '../api';
 import { bitrixSignInHref, signOut } from '../backend';
 import { homeFor, stageInfo, usePortal, type Me, type Row } from '../lib';
 import { RecordDrawer, useOpenRecord } from './RecordView';
+import { TrainingDrawerHost, TrainingFocusProvider, useOpenTraining } from './TrainingDrawerHost';
+import type { AdminTrainingClass, Page, TrainingStudentOption } from '../../shared/appapi';
 import { UnsentBar } from './Unsent';
 import { TEAMS, type Team } from '../../shared/teams';
 import { hasJourney } from '../../shared/flows';
@@ -26,7 +28,8 @@ import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useStaff, needsTeam } from '../staff';
-import { useOpenAssessments } from '../screens/Training';
+import { trainingPerms } from '../screens/trainingHelpers';
+import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
 import { useFilesT } from '../filesText';
 
 const HOME_NAV = {
@@ -65,8 +68,12 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const cal = useCal();
   const { mode, setMode } = useMode();
   const advanced = mode === 'advanced';
+  const isTrainingWs = team?.id === 'surgalt';
+  const { canManage: isTrainingManager, canViewAll } = trainingPerms(me);
   const openAssess = useOpenAssessments(trainingMenu);
   const trainingWaiting = openAssess.data?.items.length || 0;
+  const unmarkedSess = useUnmarkedSessions(isTrainingWs && trainingMenu, !canViewAll);
+  const unmarkedWaiting = unmarkedSess.data?.items.length || 0;
   // Санхүү: for accountants, approvers, the director, team managers (budget requests), and anyone with an open request
   const fin = useFin();
   const finMe = useFinMe().data;
@@ -100,6 +107,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const stopViewAs = async () => { await api.del('/api/admin/view-as'); qc.invalidateQueries(); nav('/'); };
 
   return (
+    <TrainingFocusProvider>
     <div className="app">
       {me.persona.viewAs && (
         <div className="viewas-strip">
@@ -118,30 +126,76 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             nav(director && next?.workspace === 'consultant' ? '/team' : '/');
           }} />
           <nav className="nav" aria-label="Main">
-            {director ? (
+            {isTrainingWs ? (
               <>
-                <NavLink to="/" end title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>
-                {home === 'manager' && <NavLink to="/team" title={t.overview}><LayoutDashboard size={18} />{t.overview}</NavLink>}
+                {director ? (
+                  <>
+                    <NavLink to="/" end title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>
+                    <NavLink to="/team" title={tr.ws.overview}><LayoutDashboard size={18} />{tr.ws.overview}</NavLink>
+                  </>
+                ) : (
+                  <NavLink to="/" end title={isTrainingManager ? tr.ws.overview : tr.ws.today} data-tour="home">
+                    {isTrainingManager ? <LayoutDashboard size={18} /> : <Sun size={18} />}
+                    {isTrainingManager ? tr.ws.overview : tr.ws.today}
+                  </NavLink>
+                )}
+                <NavLink to="/classes" title={tr.ws.classes}>
+                  <GraduationCap size={18} />{tr.ws.classes}
+                  {unmarkedWaiting > 0 && <span className="nav-count">{unmarkedWaiting}</span>}
+                </NavLink>
+                <NavLink to="/calendar" title={tr.ws.calTitle}>
+                  <CalendarClock size={18} />{cal.nav}
+                </NavLink>
+                <div className="nav-label">{tr.ws.studentsGroup}</div>
+                <NavLink to="/students" title={tr.ws.levelsStudents} data-tour="students">
+                  <Users size={18} />{tr.ws.levelsStudents}
+                  {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
+                </NavLink>
+                {(isTrainingManager || advanced) && (
+                  <>
+                    <NavLink to="/flow/deal" title={tr.ws.crmDeals}>
+                      <Inbox size={18} />{tr.ws.crmDeals}
+                    </NavLink>
+                    <div className="nav-sep" />
+                    <NavLink to="/sheet" title={tr.ws.sheetTitle} data-tour="sheet">
+                      <Table2 size={18} />{t.sheet}
+                    </NavLink>
+                    <NavLink to="/curriculum" title={tr.ws.curriculum}>
+                      <BookOpen size={18} />{tr.ws.curriculum}
+                    </NavLink>
+                  </>
+                )}
+                {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
+                {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
-            ) : <NavLink to="/" end title={t[H.label]} data-tour="home"><H.icon size={18} />{t[H.label]}</NavLink>}
-            {home === 'manager' && !director && <NavLink to="/mine" title={t.myWork}><Sun size={18} />{t.myWork}</NavLink>}
-            {team?.workspace === 'consultant' && <NavLink to="/students" title={ux.students} data-tour="students"><Users size={18} />{ux.students}</NavLink>}
-            {(team?.workspace === 'consultant' || director) && <NavLink to="/calendar" title={cal.nav}><CalendarClock size={18} />{cal.nav}</NavLink>}
-            {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
-            {hasJourney(team) && (
+            ) : (
               <>
-                <div className="nav-label">{t.journey}</div>
-                <NavLink to="/flow/deal" className="nav-phase-link" title={`${t.phaseDeal} · ${t.phaseDealLong}`}><span className="nav-phase phase-deal">1</span><span className="nav-two"><b>{advanced ? t.phaseDeal : ux.beforeContract}</b><small>{t.phaseDealLong}</small></span></NavLink>
-                <NavLink to="/flow/spa" className="nav-phase-link" title={`${t.phaseSpa} · ${t.phaseSpaLong}`}><span className="nav-phase phase-spa">2</span><span className="nav-two"><b>{advanced ? t.phaseSpa : ux.afterContract}</b><small>{t.phaseSpaLong}</small></span></NavLink>
-                <div className="nav-sep" />
+                {director ? (
+                  <>
+                    <NavLink to="/" end title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>
+                    {home === 'manager' && <NavLink to="/team" title={t.overview}><LayoutDashboard size={18} />{t.overview}</NavLink>}
+                  </>
+                ) : <NavLink to="/" end title={t[H.label]} data-tour="home"><H.icon size={18} />{t[H.label]}</NavLink>}
+                {home === 'manager' && !director && <NavLink to="/mine" title={t.myWork}><Sun size={18} />{t.myWork}</NavLink>}
+                {team?.workspace === 'consultant' && <NavLink to="/students" title={ux.students} data-tour="students"><Users size={18} />{ux.students}</NavLink>}
+                {(team?.workspace === 'consultant' || director) && <NavLink to="/calendar" title={cal.nav}><CalendarClock size={18} />{cal.nav}</NavLink>}
+                {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
+                {hasJourney(team) && (
+                  <>
+                    <div className="nav-label">{t.journey}</div>
+                    <NavLink to="/flow/deal" className="nav-phase-link" title={`${t.phaseDeal} · ${t.phaseDealLong}`}><span className="nav-phase phase-deal">1</span><span className="nav-two"><b>{advanced ? t.phaseDeal : ux.beforeContract}</b><small>{t.phaseDealLong}</small></span></NavLink>
+                    <NavLink to="/flow/spa" className="nav-phase-link" title={`${t.phaseSpa} · ${t.phaseSpaLong}`}><span className="nav-phase phase-spa">2</span><span className="nav-two"><b>{advanced ? t.phaseSpa : ux.afterContract}</b><small>{t.phaseSpaLong}</small></span></NavLink>
+                    <div className="nav-sep" />
+                  </>
+                )}
+                {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
+                {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             )}
-            {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
             <NavLink to="/files" title={ft.navHint}><FolderOpen size={18} />{ft.nav}</NavLink>
-            {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
             {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
             {ktMenu && <NavLink to="/kt" title={ktText.title}><Phone size={18} />{ktText.nav}{!!ktMe?.newRequests && <span className="nav-count">{ktMe.newRequests}</span>}</NavLink>}
-            {trainingMenu && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}{trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}</NavLink>}
+            {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}{trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
             {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
             <div className="nav-sep" />
@@ -152,7 +206,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
         <div className="workarea">
           <header className="topbar">
             <button className="icon-btn menu-btn" onClick={() => setNavOpen(true)} aria-label={t.menu} aria-expanded={navOpen} aria-controls="main-nav"><Menu size={20} /></button>
-            <CommandSearch />
+            <CommandSearch team={team} trainingMenu={trainingMenu} />
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
@@ -170,7 +224,9 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
         </div>
       </div>
       <RecordDrawer me={me} />
+      {trainingMenu && <TrainingDrawerHost me={me} />}
     </div>
+    </TrainingFocusProvider>
   );
 }
 
@@ -249,52 +305,120 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
 }
 
 /** Search from anywhere: results appear as you type; Enter opens the first one. Ctrl/⌘ K focuses it. */
-function CommandSearch() {
+function CommandSearch({ team, trainingMenu }: { team?: Team; trainingMenu: boolean }) {
   const { t } = useT();
+  const tr = useTrainingT();
+  const { mode } = useMode();
   const portal = usePortal().data;
   const open = useOpenRecord();
+  const { openClass, openStudent } = useOpenTraining();
   const nav = useNavigate();
   const ref = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [focus, setFocus] = useState(false);
   const [sel, setSel] = useState(0);
-  useEffect(() => { const h = setTimeout(() => setDebounced(q.trim()), 250); return () => clearTimeout(h); }, [q]);
+  const isTrainingSearch = team?.id === 'surgalt' && trainingMenu;
+  const showCrmSearch = !isTrainingSearch || mode === 'advanced';
+  useEffect(() => { const h = setTimeout(() => setDebounced(q.trim()), 220); return () => clearTimeout(h); }, [q]);
   useEffect(() => setSel(0), [debounced]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ref.current?.focus(); ref.current?.select(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  const res = useQuery({ queryKey: ['search', debounced], enabled: debounced.length >= 2, queryFn: () => api.get<{ rows: Row[] }>(`/api/search?q=${encodeURIComponent(debounced)}`) });
-  const rows = (res.data?.rows || []).slice(0, 8);
-  const pick = (r: Row) => { open(r); setFocus(false); ref.current?.blur(); };
+  const res = useQuery({
+    queryKey: ['search', debounced],
+    enabled: showCrmSearch && debounced.length >= 2,
+    queryFn: () => api.get<{ rows: Row[] }>(`/api/search?q=${encodeURIComponent(debounced)}`),
+  });
+  const trStudentsQ = useQuery({
+    queryKey: ['training', 'students', 'cmd', debounced],
+    enabled: isTrainingSearch && debounced.length >= 2,
+    queryFn: () => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?q=${encodeURIComponent(debounced)}&limit=6`),
+  });
+  const trClassesQ = useQuery({
+    queryKey: ['training', 'classes'],
+    enabled: isTrainingSearch && focus,
+    queryFn: () => api.get<Page<AdminTrainingClass>>('/api/app/training/classes'),
+  });
+  const needle = debounced.toLowerCase();
+  const trStudents = isTrainingSearch && debounced.length >= 2 ? (trStudentsQ.data?.items || []) : [];
+  const trClasses = isTrainingSearch && debounced.length >= 2
+    ? (trClassesQ.data?.items || []).filter((c) => `${c.name} ${c.levelCode || ''} ${c.teacherName || ''}`.toLowerCase().includes(needle)).slice(0, 5)
+    : [];
+  const crmRows = showCrmSearch ? (res.data?.rows || []).slice(0, 6) : [];
+
+  type CmdItem =
+    | { kind: 'tr-student'; key: string; s: TrainingStudentOption }
+    | { kind: 'tr-class'; key: string; c: AdminTrainingClass }
+    | { kind: 'crm'; key: string; r: Row };
+  const items: CmdItem[] = [
+    ...trStudents.map((s) => ({ kind: 'tr-student' as const, key: `ts:${s.accountId}`, s })),
+    ...trClasses.map((c) => ({ kind: 'tr-class' as const, key: `tc:${c.id}`, c })),
+    ...crmRows.map((r) => ({ kind: 'crm' as const, key: r.key, r })),
+  ];
+
+  const pick = (item: CmdItem) => {
+    if (item.kind === 'tr-student') openStudent(item.s.accountId, item.s.activeClassId || undefined);
+    else if (item.kind === 'tr-class') openClass(item.c.id);
+    else open(item.r);
+    setFocus(false);
+    ref.current?.blur();
+  };
   const show = focus && q.trim().length > 0;
+  const fetching = (isTrainingSearch && trStudentsQ.isFetching && !trStudentsQ.data) || (showCrmSearch && res.isFetching && !res.data);
+
   return (
     <div className="cmd">
       <Search size={17} className="cmd-icon" />
-      <input ref={ref} value={q} placeholder={t.searchPlaceholder} aria-label={t.search}
+      <input ref={ref} value={q} placeholder={isTrainingSearch ? tr.ws.cmdPlaceholder : t.searchPlaceholder} aria-label={t.search}
         onChange={(e) => setQ(e.target.value)} onFocus={() => setFocus(true)} onBlur={() => setTimeout(() => setFocus(false), 150)}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, rows.length - 1)); }
+          if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, Math.max(0, items.length - 1))); }
           if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
-          if (e.key === 'Enter') { if (rows[sel]) pick(rows[sel]); else if (q.trim()) nav(`/search?q=${encodeURIComponent(q.trim())}`); }
+          if (e.key === 'Enter') {
+            if (items[sel]) pick(items[sel]);
+            else if (showCrmSearch && q.trim()) nav(`/search?q=${encodeURIComponent(q.trim())}`);
+          }
           if (e.key === 'Escape') ref.current?.blur();
         }} />
       <kbd className="cmd-kbd">Ctrl K</kbd>
       {show && (
         <div className="cmd-results">
           {q.trim().length < 2 ? <div className="cmd-empty">{t.typeMore}</div>
-            : res.isFetching && !res.data ? <div className="cmd-empty"><Loader2 size={15} className="spin" /> {t.searching}</div>
-              : rows.length === 0 ? <div className="cmd-empty">{t.noResults}</div>
-                : rows.map((r, i) => (
-                  <button key={r.key} className={`cmd-row ${i === sel ? 'sel' : ''}`} onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); pick(r); }}>
-                    <Avatar name={r.contact?.name || r.title} size={28} />
-                    <span className="cmd-row-main"><b>{r.contact?.name || r.title}</b><small>{r.contact?.phone || r.title}</small></span>
-                    <StageBadge info={stageInfo(portal, r.stageId)} />
+            : fetching ? <div className="cmd-empty"><Loader2 size={15} className="spin" /> {t.searching}</div>
+              : items.length === 0 ? <div className="cmd-empty">{t.noResults}</div>
+                : items.map((item, i) => (
+                  <button key={item.key} className={`cmd-row ${i === sel ? 'sel' : ''}`} onMouseEnter={() => setSel(i)} onMouseDown={(e) => { e.preventDefault(); pick(item); }}>
+                    {item.kind === 'tr-student' ? (
+                      <>
+                        <Avatar name={item.s.fullName} size={28} />
+                        <span className="cmd-row-main">
+                          <b>{item.s.fullName}</b>
+                          <small>{[tr.ws.cmdStudents, item.s.eligibleLevelCode || tr.unplacedLabel, item.s.activeClassName].filter(Boolean).join(' · ')}</small>
+                        </span>
+                        <Badge tone={item.s.eligibleLevelCode ? 'brand' : 'warning'}>{item.s.eligibleLevelCode || tr.unplacedLabel}</Badge>
+                      </>
+                    ) : item.kind === 'tr-class' ? (
+                      <>
+                        <span className="team-tile team-tile-sm">{item.c.levelCode || '–'}</span>
+                        <span className="cmd-row-main">
+                          <b>{item.c.name}</b>
+                          <small>{[tr.ws.cmdClasses, item.c.teacherName].filter(Boolean).join(' · ')}</small>
+                        </span>
+                        <Badge tone="neutral">{item.c.seatsTaken}{item.c.seats ? `/${item.c.seats}` : ''}</Badge>
+                      </>
+                    ) : (
+                      <>
+                        <Avatar name={item.r.contact?.name || item.r.title} size={28} />
+                        <span className="cmd-row-main"><b>{item.r.contact?.name || item.r.title}</b><small>{item.r.contact?.phone || item.r.title}</small></span>
+                        <StageBadge info={stageInfo(portal, item.r.stageId)} />
+                      </>
+                    )}
                   </button>
                 ))}
-          {debounced.length >= 2 && <button className="cmd-all" onMouseDown={(e) => { e.preventDefault(); nav(`/search?q=${encodeURIComponent(q.trim())}`); }}>{t.searchAll} →</button>}
+          {showCrmSearch && debounced.length >= 2 && <button className="cmd-all" onMouseDown={(e) => { e.preventDefault(); nav(`/search?q=${encodeURIComponent(q.trim())}`); }}>{t.searchAll} →</button>}
         </div>
       )}
     </div>

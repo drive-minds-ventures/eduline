@@ -1,0 +1,542 @@
+// Integrated Training Workspace Home (/ and /team when team.id === 'surgalt').
+//   - Teacher view: HomeHero + Up Next hero card + ranked Today queue + Low-attendance Follow-Up + My Classes.
+//   - Manager / Admin view: HomeHero + Action-Inbox (Needs Attention) + 3 Quick Actions + Demand-vs-Supply Level
+//     Distribution + Teacher Load & Attendance Health table + subtle CRM C3 admissions fold.
+import { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { AlertCircle, ArrowRight, CalendarCheck, ChevronRight, ClipboardCheck, FileSpreadsheet, GraduationCap, Play, Plus, Users } from 'lucide-react';
+import { api, qs } from '../api';
+import { useAppT } from '../appText';
+import { useTrainingT } from '../trainingText';
+import { useT } from '../i18n';
+import { type Me } from '../lib';
+import { Avatar, Badge, Card, EmptyState, Progress, Skeleton, Stat } from '../components/ui';
+import { AppError } from '../components/AppPanel';
+import { HomeHero, WinsStrip } from '../components/Cheer';
+import { useOpenTraining } from '../components/TrainingDrawerHost';
+import { Fold } from './Homes';
+import { useOpenAssessments, useUnmarkedSessions } from './Training';
+import { ClassModal } from './TrainingClasses';
+import { levelColor, UNPLACED_COLOR } from './trainingColors';
+import { computeLevelCapacity, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
+import type { Team } from '../../shared/teams';
+import type {
+  AdminTrainingClass, AdminTrainingSession, Page, TrainingOverview, TrainingStudentOption,
+} from '../../shared/appapi';
+
+const LOW_RATE = 0.8;
+
+export function TrainingHome({ me, team }: { me: Me; team: Team }) {
+  const tr = useTrainingT();
+  const a = useAppT();
+  const { lang } = useT();
+  const nav = useNavigate();
+  const { openClass, openStudent } = useOpenTraining();
+  const { canManage, canManageClass, canViewAll } = trainingPerms(me);
+  const todayYmd = todayUlatYmd();
+  const loc = localeFor(lang);
+  const [newClassCourseId, setNewClassCourseId] = useState<string | null>(null);
+
+  const classesQ = useQuery({
+    queryKey: ['training', 'classes'],
+    queryFn: () => api.get<Page<AdminTrainingClass>>('/api/app/training/classes'),
+  });
+  const coursesQ = useQuery({
+    queryKey: ['training', 'courses'],
+    queryFn: () => api.get<TrainingOverview>('/api/app/training/courses'),
+  });
+  const studentsQ = useQuery({
+    queryKey: ['training', 'students', 'levels', canViewAll ? 'all' : 'mine'],
+    queryFn: () => api.get<Page<TrainingStudentOption>>(
+      `/api/app/training/students?${qs({ limit: 200, ...(canViewAll ? {} : { mine: 1 }) })}`,
+    ),
+  });
+  const unmarkedQ = useUnmarkedSessions(true, !canViewAll);
+  const todaySessQ = useQuery({
+    queryKey: ['training', 'sessions', 'today', todayYmd, canViewAll ? 'all' : 'mine'],
+    queryFn: () => api.get<Page<AdminTrainingSession>>(
+      `/api/app/training/sessions?${qs({ from: todayYmd, to: todayYmd, ...(canViewAll ? {} : { mine: 1 }), limit: 100 })}`,
+    ),
+  });
+  const openAssessQ = useOpenAssessments(true);
+
+  const classes = classesQ.data?.items || [];
+  const courses = (coursesQ.data?.items || []).filter((c) => c.active);
+  const students = scopeStudentsForCaller(studentsQ.data?.items || [], canViewAll);
+  const unmarked = unmarkedQ.data?.items || [];
+  const todaySessions = (todaySessQ.data?.items || []).filter((s) => s.status !== 'cancelled');
+  const openAssessCount = openAssessQ.data?.items.length || 0;
+
+  const loading = classesQ.isLoading || coursesQ.isLoading || studentsQ.isLoading;
+  const err = classesQ.error || coursesQ.error || studentsQ.error || unmarkedQ.error || todaySessQ.error;
+
+  const myClasses = useMemo(() => classes.filter((c) => c.isMine && c.status !== 'cancelled'), [classes]);
+  const unplacedCount = students.filter((s) => !s.eligibleCourseId).length;
+  const lowAttStudents = useMemo(
+    () => students.filter((s) => s.attendanceRate != null && s.attendanceRate < LOW_RATE)
+      .sort((x, y) => (x.attendanceRate ?? 0) - (y.attendanceRate ?? 0)),
+    [students],
+  );
+  const pendingTotal = classes.reduce((sum, c) => sum + (c.status === 'cancelled' ? 0 : c.pendingCount), 0);
+  const activeClassCount = classes.filter((c) => c.status === 'in_progress' || c.status === 'open').length;
+
+  const capacityMap = useMemo(
+    () => computeLevelCapacity(courses, classes, students),
+    [courses, classes, students],
+  );
+  const shortages = useMemo(
+    () => courses.filter((c) => capacityMap.get(c.id)?.shortage),
+    [courses, capacityMap],
+  );
+
+  const levelBuckets = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of students) {
+      const k = s.eligibleCourseId || '__unplaced__';
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    return [
+      { id: '__unplaced__', label: tr.unplacedLabel, color: UNPLACED_COLOR, n: counts.get('__unplaced__') || 0, cap: null },
+      ...courses.map((c) => ({
+        id: c.id,
+        label: c.levelCode || c.title,
+        color: levelColor(c.levelCode, c.sortOrder),
+        n: counts.get(c.id) || 0,
+        cap: capacityMap.get(c.id) || null,
+      })),
+    ];
+  }, [students, courses, tr.unplacedLabel, capacityMap]);
+  const maxLevel = Math.max(1, ...levelBuckets.map((b) => b.n));
+
+  const teacherLoad = useMemo(() => {
+    const map = new Map<string, { id: string; name: string; classes: number; students: number; unmarked: number; rateSum: number; rateN: number }>();
+    for (const c of classes) {
+      if (c.status === 'cancelled' || c.status === 'completed') continue;
+      const key = c.teacherId || '__none__';
+      const entry = map.get(key) || {
+        id: c.teacherId || '',
+        name: c.teacherName || tr.teacherNone,
+        classes: 0,
+        students: 0,
+        unmarked: 0,
+        rateSum: 0,
+        rateN: 0,
+      };
+      entry.classes += 1;
+      entry.students += c.seatsTaken;
+      entry.unmarked += c.unmarkedSessionCount;
+      map.set(key, entry);
+    }
+    for (const s of students) {
+      if (!s.teacherName || s.attendanceRate == null) continue;
+      const entry = [...map.values()].find((x) => x.name === s.teacherName);
+      if (entry) {
+        entry.rateSum += s.attendanceRate;
+        entry.rateN += 1;
+      }
+    }
+    return [...map.values()].sort((x, y) => y.unmarked - x.unmarked || y.students - x.students);
+  }, [classes, students, tr.teacherNone]);
+
+  const fmtTime = (s: AdminTrainingSession) => {
+    const start = new Date(s.startsAt);
+    const end = new Date(s.endsAt);
+    const t1 = start.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hour12: false });
+    const t2 = end.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit', hour12: false });
+    return `${t1}–${t2}`;
+  };
+
+  const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /></>;
+
+  if (err) {
+    return (
+      <div className="page home-focus home-anim">
+        {hero}
+        <AppError error={err} onRetry={() => { classesQ.refetch(); coursesQ.refetch(); studentsQ.refetch(); unmarkedQ.refetch(); todaySessQ.refetch(); }} />
+      </div>
+    );
+  }
+
+  /* ───────────── Teacher Today View ───────────── */
+  if (!canManage) {
+    const upNext = todaySessions.find((s) => s.attendanceCount === 0) || todaySessions[0] || null;
+    const myPending = myClasses.filter((c) => c.pendingCount > 0);
+    const actionItems: { key: string; title: string; sub: string; when: string; late?: boolean; color: string; onClick: () => void }[] = [];
+    for (const s of unmarked) {
+      actionItems.push({
+        key: `unm:${s.id}`,
+        title: `${s.className} · ${s.title}`,
+        sub: tr.ws.unmarkedPast,
+        when: sessionUlatYmd(s.startsAt),
+        late: true,
+        color: levelColor(s.levelCode),
+        onClick: () => openClass(s.classId, s.id),
+      });
+    }
+    for (const s of todaySessions) {
+      if (unmarked.some((u) => u.id === s.id) || (upNext && s.id === upNext.id)) continue;
+      actionItems.push({
+        key: `tod:${s.id}`,
+        title: `${s.className} · ${s.title}`,
+        sub: s.attendanceCount > 0 ? tr.hasAttendanceHint(s.attendanceCount) : tr.ws.markNow,
+        when: fmtTime(s),
+        color: levelColor(s.levelCode),
+        onClick: () => openClass(s.classId, s.id),
+      });
+    }
+    for (const c of myPending) {
+      actionItems.push({
+        key: `pen:${c.id}`,
+        title: c.name,
+        sub: tr.pendingBadge(c.pendingCount),
+        when: a.classStatus[c.status] || c.status,
+        color: levelColor(c.levelCode),
+        onClick: () => openClass(c.id),
+      });
+    }
+    for (const c of myClasses.filter((cl) => cl.status === 'completed' && cl.seatsTaken > 0)) {
+      actionItems.push({
+        key: `grd:${c.id}`,
+        title: c.name,
+        sub: tr.ws.gradingReadySub(c.seatsTaken),
+        when: tr.ws.gradingStartBtn,
+        color: levelColor(c.levelCode),
+        onClick: () => openClass(c.id),
+      });
+    }
+
+    return (
+      <div className="page home-focus home-anim">
+        {hero}
+        <div className="xbar" style={{ flexWrap: 'wrap' }}>
+          <div>
+            <h1 style={{ fontSize: 22 }}>{tr.ws.today}</h1>
+            <p className="muted small">{tr.ws.todaySub}</p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => (upNext ? openClass(upNext.classId, upNext.id) : unmarked[0] ? openClass(unmarked[0].classId, unmarked[0].id) : nav('/classes'))}>
+            <CalendarCheck size={15} /> {tr.ws.markNow}
+          </button>
+        </div>
+
+        {/* Highlighted Up Next session card */}
+        {upNext && (
+          <section className="tr-upnext" style={{ '--lc': levelColor(upNext.levelCode) } as React.CSSProperties}>
+            <span className="xcourse-level tr-level-pill" style={{ '--lc': levelColor(upNext.levelCode) } as React.CSSProperties}>
+              {upNext.levelCode || '–'}
+            </span>
+            <div className="tr-upnext-main">
+              <div className="eyebrow">{tr.ws.upNextLabel} · {fmtTime(upNext)}</div>
+              <b>{upNext.className} · {upNext.title}</b>
+              {upNext.locationOrLink && <small className="muted">{upNext.locationOrLink}</small>}
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => openClass(upNext.classId, upNext.id)}>
+              <Play size={15} /> {tr.ws.markNow}
+            </button>
+          </section>
+        )}
+
+        <div className="tr-kpi-strip">
+          <Stat label={tr.ws.todaySessions} value={loading ? '…' : todaySessions.length} tone="brand" icon={<CalendarCheck size={18} />} onClick={() => (todaySessions[0] ? openClass(todaySessions[0].classId, todaySessions[0].id) : nav('/classes'))} />
+          <Stat label={tr.ws.unmarkedPast} value={loading ? '…' : unmarked.length} tone={unmarked.length > 0 ? 'warning' : 'neutral'} icon={<AlertCircle size={18} />} onClick={() => (unmarked[0] ? openClass(unmarked[0].classId, unmarked[0].id) : nav('/classes'))} />
+          <Stat label={tr.ws.myActiveStudents} value={loading ? '…' : students.filter((s) => s.enrollmentStatus === 'active').length} tone="success" icon={<Users size={18} />} onClick={() => nav('/students?filter=inClass')} />
+          <Stat label={tr.ws.unplacedStudents} value={loading ? '…' : unplacedCount} tone={unplacedCount > 0 ? 'warning' : 'neutral'} icon={<ClipboardCheck size={18} />} onClick={() => nav('/students?filter=unplaced')} />
+        </div>
+
+        {loading ? (
+          <Skeleton lines={4} height={54} />
+        ) : actionItems.length === 0 && !upNext ? (
+          <Card><EmptyState icon={<GraduationCap size={24} />} title={tr.ws.allCaughtUp} /></Card>
+        ) : actionItems.length > 0 ? (
+          <Card flush>
+            <ul className="today-list today-list-plain">
+              {actionItems.map((item) => (
+                <li key={item.key}>
+                  <button type="button" className="today-row" onClick={item.onClick}>
+                    <span className="tr-dot" style={{ background: item.color }} aria-hidden />
+                    <span className="today-who">
+                      <b className="today-name">{item.title}</b>
+                      <span className="today-do">{item.sub}</span>
+                    </span>
+                    <span className={`today-when ${item.late ? 'today-late' : ''}`}>{item.when}</span>
+                    <ChevronRight size={17} className="muted" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        ) : null}
+
+        <div className="folds">
+          {lowAttStudents.length > 0 && (
+            <Fold title={tr.ws.followUpTitle} hint={lowAttStudents.length}>
+              <ul className="today-list today-list-plain">
+                {lowAttStudents.slice(0, 10).map((s) => (
+                  <li key={s.accountId}>
+                    <button type="button" className="today-row" onClick={() => openStudent(s.accountId, s.activeClassId || undefined)}>
+                      <Avatar name={s.fullName} size={28} />
+                      <span className="today-who">
+                        <b className="today-name">{s.fullName}</b>
+                        <span className="today-do">{[s.eligibleLevelCode, s.activeClassName].filter(Boolean).join(' · ')}</span>
+                      </span>
+                      <Badge tone="danger">{Math.round((s.attendanceRate || 0) * 100)}%</Badge>
+                      <ChevronRight size={16} className="muted" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Fold>
+          )}
+          {myClasses.length > 0 && (
+            <Fold defaultOpen title={tr.ws.myClassesFold} hint={myClasses.length}>
+              <div className="tr-class-list" style={{ padding: '4px 0' }}>
+                {myClasses.map((cl) => (
+                  <button key={cl.id} type="button" className="app-class app-class-with-level" onClick={() => openClass(cl.id)}>
+                    <span className="xcourse-level tr-level-pill" style={{ '--lc': levelColor(cl.levelCode) } as React.CSSProperties}>{cl.levelCode || '–'}</span>
+                    <span className="app-class-main">
+                      <span className="app-class-title">
+                        <b>{cl.name}</b>
+                        {cl.unmarkedSessionCount > 0 && <Badge tone="warning">{tr.ws.unmarkedBadge(cl.unmarkedSessionCount)}</Badge>}
+                      </span>
+                      <small className="muted">{[cl.scheduleType?.label, a.seatsOf(cl.seatsTaken, cl.seats)].filter(Boolean).join(' · ')}</small>
+                    </span>
+                    <ChevronRight size={16} className="muted" aria-hidden />
+                  </button>
+                ))}
+              </div>
+            </Fold>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  /* ───────────── Manager / Admin Overview (Finance-inspired Action Inbox + Quick Actions + Demand vs Supply) ───────────── */
+  const inboxItems: { key: string; text: string; tone: 'warning' | 'danger' | 'brand'; icon: React.ReactNode; onClick: () => void; actionLabel?: string }[] = [];
+  if (openAssessCount > 0) {
+    inboxItems.push({
+      key: 'assess',
+      text: `${tr.flowKpi.assessments}: ${openAssessCount}`,
+      tone: 'warning',
+      icon: <ClipboardCheck size={18} />,
+      onClick: () => nav('/students?view=appointments'),
+    });
+  }
+  if (pendingTotal > 0) {
+    inboxItems.push({
+      key: 'pending',
+      text: `${tr.flowKpi.pendingEnroll}: ${pendingTotal}`,
+      tone: 'warning',
+      icon: <Users size={18} />,
+      onClick: () => nav('/classes?pending=1'),
+    });
+  }
+  if (unmarked.length > 0) {
+    inboxItems.push({
+      key: 'unmarked',
+      text: `${tr.ws.unmarkedPast}: ${unmarked.length}`,
+      tone: 'danger',
+      icon: <AlertCircle size={18} />,
+      onClick: () => openClass(unmarked[0].classId, unmarked[0].id),
+    });
+  }
+  for (const c of classes.filter((cl) => cl.status === 'completed' && cl.seatsTaken > 0)) {
+    inboxItems.push({
+      key: `grd:${c.id}`,
+      text: `${c.name} — ${tr.ws.gradingReadySub(c.seatsTaken)}`,
+      tone: 'brand',
+      icon: <GraduationCap size={18} />,
+      actionLabel: tr.ws.gradingStartBtn,
+      onClick: () => openClass(c.id),
+    });
+  }
+  for (const c of shortages) {
+    const cap = capacityMap.get(c.id)!;
+    const lbl = c.levelCode || c.title;
+    inboxItems.push({
+      key: `cap:${c.id}`,
+      text: `${lbl} — ${tr.ws.demandShortage(cap.waiting, cap.openSeats)}`,
+      tone: 'warning',
+      icon: <GraduationCap size={18} />,
+      actionLabel: canManageClass ? tr.ws.openNewLevelClass(lbl) : undefined,
+      onClick: () => (canManageClass ? setNewClassCourseId(c.id) : nav(`/students?courseId=${encodeURIComponent(c.id)}`)),
+    });
+  }
+
+  return (
+    <div className="page home-focus home-anim">
+      {hero}
+      <div className="xbar" style={{ flexWrap: 'wrap' }}>
+        <div>
+          <h1 style={{ fontSize: 22 }}>{tr.ws.overview}</h1>
+          <p className="muted small">{tr.ws.overviewSub}</p>
+        </div>
+      </div>
+
+      {/* Action-Inbox */}
+      {inboxItems.length > 0 && (
+        <Card title={tr.ws.needsAttentionTitle} count={inboxItems.length}>
+          <div className="fin-todo">
+            {inboxItems.map((x) => (
+              <button key={x.key} type="button" className={`fin-todo-item tone-${x.tone === 'danger' ? 'warning' : x.tone}`} onClick={x.onClick}>
+                <span className="fin-todo-icon">{x.icon}</span>
+                <span>{x.text}</span>
+                <span className="btn btn-sm">{x.actionLabel || tr.ws.openClass}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* 3 Big Quick Actions */}
+      <Card title={tr.ws.quickActionsTitle}>
+        <div className="fin-quick">
+          {canManageClass && (
+            <button type="button" className="btn btn-lg btn-primary" onClick={() => setNewClassCourseId('')}>
+              <Plus size={18} /> {tr.newClass}
+            </button>
+          )}
+          <button type="button" className="btn btn-lg" onClick={() => nav('/classes')}>
+            <GraduationCap size={18} /> {tr.ws.classes}
+          </button>
+          <button type="button" className="btn btn-lg" onClick={() => nav('/sheet')}>
+            <FileSpreadsheet size={18} /> {tr.ws.hubOpenSheet}
+          </button>
+        </div>
+      </Card>
+
+      <div className="tr-kpi-strip">
+        <Stat label={tr.flowKpi.assessments} value={openAssessCount} tone={openAssessCount > 0 ? 'warning' : 'neutral'} icon={<ClipboardCheck size={18} />} onClick={() => nav('/students?view=appointments')} />
+        <Stat label={tr.flowKpi.pendingEnroll} value={loading ? '…' : pendingTotal} tone={pendingTotal > 0 ? 'warning' : 'neutral'} icon={<Users size={18} />} onClick={() => nav('/classes?pending=1')} />
+        <Stat label={tr.ws.unmarkedPast} value={loading ? '…' : unmarked.length} tone={unmarked.length > 0 ? 'danger' : 'neutral'} icon={<AlertCircle size={18} />} onClick={() => (unmarked[0] ? openClass(unmarked[0].classId, unmarked[0].id) : nav('/classes'))} />
+        <Stat label={tr.flowKpi.inProgress} value={loading ? '…' : activeClassCount} tone="brand" icon={<GraduationCap size={18} />} onClick={() => nav('/classes')} />
+      </div>
+
+      <Card title={tr.ws.levelDistribution} count={students.length}
+        actions={<Link className="btn btn-ghost btn-sm" to="/students">{tr.ws.levelsStudents} <ArrowRight size={14} /></Link>}>
+        {loading ? <Skeleton lines={4} /> : (
+          <ul className="bars">
+            {levelBuckets.map((b) => (
+              <li key={b.id}>
+                <button
+                  type="button"
+                  className="bar-row"
+                  onClick={() => nav(b.id === '__unplaced__' ? '/students?filter=unplaced' : `/students?courseId=${encodeURIComponent(b.id)}`)}>
+                  <span className="bar-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <span className="tr-dot" style={{ background: b.color }} aria-hidden />
+                    {b.label}
+                  </span>
+                  <span className="bar-track">
+                    <span className="bar-fill" style={{ width: `${(b.n / maxLevel) * 100}%`, background: b.color }} />
+                  </span>
+                  <span className="bar-n tnum">{b.n}</span>
+                </button>
+                {b.cap?.shortage && canManageClass && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 2 }}>
+                    <button type="button" className="link-btn small text-warning" onClick={() => setNewClassCourseId(b.id)}>
+                      {tr.ws.demandShortage(b.cap.waiting, b.cap.openSeats)} · {tr.ws.openNewLevelClass(b.label)}
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Card title={tr.ws.teacherLoad} count={teacherLoad.length} flush>
+        {loading ? <Skeleton lines={4} /> : teacherLoad.length === 0 ? (
+          <p className="muted small" style={{ padding: 16 }}>{a.noClasses}</p>
+        ) : (
+          <table className="table table-click">
+            <thead>
+              <tr>
+                <th>{tr.ws.colTeacher}</th>
+                <th className="num">{tr.ws.colClasses}</th>
+                <th className="num">{tr.ws.colStudents}</th>
+                <th className="num">{tr.ws.colUnmarked}</th>
+                <th className="num">{tr.ws.colAvgAttendance}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {teacherLoad.map((t) => {
+                const avg = t.rateN > 0 ? t.rateSum / t.rateN : null;
+                return (
+                  <tr key={t.id || '__none__'} onClick={() => nav(t.id ? `/classes?teacherId=${encodeURIComponent(t.id)}` : '/classes')}>
+                    <td>
+                      <button
+                        type="button"
+                        className="link-btn person"
+                        onClick={(e) => { e.stopPropagation(); nav(t.id ? `/classes?teacherId=${encodeURIComponent(t.id)}` : '/classes'); }}>
+                        <Avatar name={t.name} size={26} />{t.name}
+                      </button>
+                    </td>
+                    <td className="num tnum">{t.classes}</td>
+                    <td className="num tnum">{t.students}</td>
+                    <td className="num">{t.unmarked > 0 ? <Badge tone="warning">{t.unmarked}</Badge> : <span className="muted">0</span>}</td>
+                    <td className="num">
+                      {avg == null ? <span className="muted">—</span> : (
+                        <Badge tone={avg < LOW_RATE ? 'danger' : 'success'}>{Math.round(avg * 100)}%</Badge>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
+      <div className="folds">
+        {lowAttStudents.length > 0 && (
+          <Fold title={tr.ws.lowAttendanceStudents} hint={lowAttStudents.length}>
+            <ul className="today-list today-list-plain">
+              {lowAttStudents.slice(0, 15).map((s) => (
+                <li key={s.accountId}>
+                  <button type="button" className="today-row" onClick={() => openStudent(s.accountId, s.activeClassId || undefined)}>
+                    <Avatar name={s.fullName} size={28} />
+                    <span className="today-who">
+                      <b className="today-name">{s.fullName}</b>
+                      <span className="today-do">{[s.eligibleLevelCode, s.activeClassName, s.teacherName].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <Badge tone="danger">{Math.round((s.attendanceRate || 0) * 100)}%</Badge>
+                    <ChevronRight size={16} className="muted" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Fold>
+        )}
+        <Fold title={tr.ws.crmDeals} hint={tr.ws.crmDealsHint}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0' }}>
+            <p className="muted small">{tr.ws.crmDealsHint}</p>
+            <Link className="btn btn-sm" to="/flow/deal">{tr.ws.openCrmDeals} <ArrowRight size={14} /></Link>
+          </div>
+          {classes.filter((c) => c.status === 'in_progress' && c.seats).slice(0, 3).map((c) => (
+            <div key={c.id} style={{ padding: '6px 0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
+                <span>{c.name}</span><span className="muted">{a.seatsOf(c.seatsTaken, c.seats)}</span>
+              </div>
+              <Progress value={c.seatsTaken} total={c.seats!} tone="brand" />
+            </div>
+          ))}
+        </Fold>
+      </div>
+
+      {newClassCourseId !== null && (
+        <ClassModal
+          courseId={newClassCourseId || undefined}
+          courses={courses}
+          cls={null}
+          onClose={() => setNewClassCourseId(null)}
+        />
+      )}
+    </div>
+  );
+}

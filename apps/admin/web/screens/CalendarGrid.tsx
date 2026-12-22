@@ -19,6 +19,7 @@ import { usePortal, type Row } from '../lib';
 import { Callout, ErrorBox, Modal, Segmented, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { fieldLabel, type CalItem } from './Calendar';
+import { computeCalendarSlotMaxTime } from './trainingHelpers';
 
 const EV = '/admin/v1/calendar/events';
 const HOURS = '/admin/v1/calendar/hours';
@@ -32,7 +33,25 @@ const EN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MN_DAYS = ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'];
 const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
 
-export default function CalendarGrid({ items, view, timeZone, readOnly }: { items: CalItem[]; view: 'list' | 'month' | 'week' | 'days3'; timeZone: string; readOnly: boolean }) {
+export default function CalendarGrid({
+  items,
+  view,
+  timeZone,
+  readOnly,
+  extraEvents = [],
+  onExtraEventClick,
+  onRangeChange,
+  showMeetings = true,
+}: {
+  items: CalItem[];
+  view: 'list' | 'month' | 'week' | 'days3';
+  timeZone: string;
+  readOnly: boolean;
+  extraEvents?: EventInput[];
+  onExtraEventClick?: (props: Record<string, unknown>) => void;
+  onRangeChange?: (range: { from: string; to: string }) => void;
+  showMeetings?: boolean;
+}) {
   const c = useCal();
   const { lang } = useT();
   const portal = usePortal().data;
@@ -77,12 +96,21 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
       groupId: 'hours', display: 'inverse-background', backgroundColor: 'rgba(15,23,42,.05)',
       start: `${d.date}T${hhmm(d.startMin)}${UB}`, end: d.endMin === 1440 ? `${addDays(d.date, 1)}T00:00${UB}` : `${d.date}T${hhmm(d.endMin)}${UB}`,
     })),
-    ...(mine || []).map((e) => ({
+    ...(showMeetings ? (mine || []) : []).map((e) => ({
       id: e.id, start: e.startsAt, end: e.endsAt, allDay: e.allDay, color: KIND_COLOR[e.kind],
       title: e.kind === 'meeting' ? c.meetingWith(e.student?.name || '') : e.title || c.kindsMine[e.kind],
       editable: !readOnly, extendedProps: { mine: e },
     })),
-  ], [items, mine, portal, c, readOnly, hours.data, view]);
+    ...extraEvents,
+  ], [items, mine, portal, c, readOnly, hours.data, view, extraEvents, showMeetings]);
+
+  const slotMaxTime = useMemo(() => {
+    const timed = [
+      ...(showMeetings ? (mine || []) : []).filter((e) => !e.allDay).map((e) => ({ startsAt: e.startsAt, endsAt: e.endsAt })),
+      ...extraEvents.filter((ev) => !ev.allDay && ev.start).map((ev) => ({ startsAt: String(ev.start), endsAt: ev.end ? String(ev.end) : String(ev.start) })),
+    ];
+    return computeCalendarSlotMaxTime(timed, timeZone);
+  }, [mine, showMeetings, extraEvents, timeZone]);
 
   const move = ({ event, revert }: EventChangeInfo) => {
     if (!event.extendedProps.mine) return revert();
@@ -119,19 +147,22 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
         moreLinkClass="cal-more-link"
         moreLinkText={(n: number) => `+${n}`}
         slotMinTime="07:00:00"
-        slotMaxTime="22:00:00"
+        slotMaxTime={slotMaxTime}
         events={all}
         selectable={!readOnly}
         selectMirror
         datesSet={(d) => {
           const firstDay = d.startStr.slice(0, 10);
-          setRange({ from: d.start.toISOString(), to: d.end.toISOString(), firstDay, days: dayDiff(firstDay, d.endStr.slice(0, 10)) });
+          const lastDay = d.endStr.slice(0, 10);
+          setRange({ from: d.start.toISOString(), to: d.end.toISOString(), firstDay, days: dayDiff(firstDay, lastDay) });
+          onRangeChange?.({ from: firstDay, to: lastDay });
         }}
         select={(s: DateSelectInfo) => { setEditing({ start: s.start, end: s.end, allDay: s.allDay }); s.view.calendar.unselect(); }}
         eventClick={(info: EventClickInfo) => {
-          const { row, mine: e } = info.event.extendedProps as { row?: Row; mine?: CalendarEvent };
-          if (row) open(row);
-          else if (e && !readOnly) setEditing({ event: e });
+          const props = info.event.extendedProps as { row?: Row; mine?: CalendarEvent } & Record<string, unknown>;
+          if (props.row) open(props.row);
+          else if (props.mine && !readOnly) setEditing({ event: props.mine });
+          else if (onExtraEventClick) onExtraEventClick(props);
         }}
         eventDrop={move}
         eventResize={move}
