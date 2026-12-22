@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 
 import type { PhoneCountry } from '@/data/types';
+import { birthDateISO } from '@/features/account';
 import { isValidPassword, passwordScore } from '@/features/auth';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
@@ -20,6 +21,7 @@ export default function SignUpScreen() {
   const startSignUp = useSession((s) => s.startSignUp);
   const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
+  const [birth, setBirth] = useState('');
   const [country, setCountry] = useState<PhoneCountry>('mn');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -29,14 +31,16 @@ export default function SignUpScreen() {
   const digits = phone.replace(/\D/g, '');
   const lastNameError = !lastName.trim() ? 'Овгоо оруулна уу' : undefined;
   const nameError = !firstName.trim() ? 'Нэрээ оруулна уу' : undefined;
+  const birthDate = birthDateISO(birth);
+  const birthError = !birthDate ? 'Төрсөн огноогоо ОООО.СС.ӨӨ хэлбэрээр оруулна уу' : undefined;
   const emailError = !emailPattern.test(email.trim()) ? 'Имэйл хаягаа зөв оруулна уу' : undefined;
   const phoneError = digits && digits.length < phoneLength[country] ? 'Утасны дугаараа бүтэн оруулна уу' : undefined;
   const passwordError = !isValidPassword(password) ? '8-аас дээш тэмдэгт, нэг тоо агуулсан байх' : undefined;
 
   const submit = () => {
     setSubmitted(true);
-    if (lastNameError || nameError || emailError || phoneError || passwordError) return;
-    startSignUp({ lastName: lastName.trim(), firstName: firstName.trim(), email: email.trim(), password, country, phone: digits });
+    if (lastNameError || nameError || birthError || emailError || phoneError || passwordError || !birthDate) return;
+    startSignUp({ lastName: lastName.trim(), firstName: firstName.trim(), birthDate, email: email.trim(), password, country, phone: digits });
     router.push('/consent');
   };
 
@@ -81,6 +85,16 @@ export default function SignUpScreen() {
         value={firstName}
         onChangeText={setFirstName}
         error={submitted ? nameError : undefined}
+      />
+      <TextField
+        label="Төрсөн огноо"
+        placeholder="2007.05.14"
+        keyboardType="numbers-and-punctuation"
+        autoComplete="birthdate-full"
+        value={birth}
+        onChangeText={setBirth}
+        hint="18 нас хүрээгүй бол гэрээг тань эцэг, эх эсвэл асран хамгаалагч хамт баталгаажуулна."
+        error={submitted ? birthError : undefined}
       />
       <TextField
         label="Имэйл"

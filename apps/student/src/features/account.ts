@@ -17,6 +17,8 @@ export type Registration = {
   firstName: string;
   lastName: string;
   email: string;
+  /** YYYY-MM-DD. */
+  birthDate: string;
   password: string;
   country: PhoneCountry;
   /** Digits only, without the country code. May be empty. */
@@ -199,6 +201,7 @@ export async function registerStudent(reg: Registration): Promise<Result> {
       body: {
         firstName: reg.firstName,
         lastName: reg.lastName,
+        birthDate: reg.birthDate,
         ...(phone ? { phone } : {}),
         group: reg.group,
         applyFrom: reg.applyFrom,
