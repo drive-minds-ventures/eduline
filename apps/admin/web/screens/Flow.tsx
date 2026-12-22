@@ -2,8 +2,8 @@
 // are in each, and below it the students of the stage you pick, each with its next step one or two clicks away.
 //   /flow/deal — ① Deals: talking with the student until the contract is signed and our fee is paid
 //   /flow/spa  — ② SPA: applications, results, tuition, visa, flight… until the first day of school
-import { useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useMemo } from 'react';
+import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Table2, Sparkles, AlarmClock, Lock } from 'lucide-react';
 import { api, qs } from '../api';
@@ -21,6 +21,7 @@ import { pipelineOf, requiredAt, type Portal } from '../../shared/portal';
 import { isManager } from '../../shared/perms';
 import { nice } from '../../shared/text';
 import type { Team } from '../../shared/teams';
+import { KeptNote, useCameWithChoices, useKeptParams, useRemembered } from '../data/remember';
 
 /** The fields any stage of these pipelines needs, so each row knows whether it can move on. */
 export function requiredCodes(portal: Portal | undefined, et: number, cats: number[]) {
@@ -34,12 +35,13 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
   const { t } = useT();
   const portal = usePortal().data;
   const phase = (useParams().phase === 'spa' ? 'spa' : 'deal') as Phase;
-  const [params, setParams] = useSearchParams();
+  const linked = useCameWithChoices();
+  const [params, setParams] = useKeptParams(`flow/${team.id}/${phase}`, ['stage', 'uni', 'sort', 'dir', 'late']);
   const stage = params.get('stage') || '';
   const uni = params.get('uni') || '';
   const flow = teamFlow(team);
   const manager = isManager(me.persona);
-  const [who, setWho] = useState<'all' | 'mine'>('all');
+  const [who, setWho] = useRemembered<'all' | 'mine'>(`flow/${team.id}/who`, 'all', { valid: (v) => v === 'mine' });
   const et = phase === 'deal' ? 2 : flow.spa?.entityTypeId;
   const cats = phase === 'deal' ? flow.dealCats : flow.spa?.categoryIds || [];
   // The school fields first, so the list's 80-column limit never drops them
@@ -95,6 +97,7 @@ export function FlowScreen({ me, team }: { me: Me; team: Team }) {
             : <span className="own-note" title={t.ownOnlyNote}><Lock size={13} /> {t.onlyMine}</span>}
           <Link className="btn btn-sm" to={tableLink}><Table2 size={15} /> {t.openAsTable}</Link>
         </>} />
+      <KeptNote key={phase} on={linked ? '' : [stage, uni, late && 'late'].filter(Boolean).join()} onClear={() => { for (const k of ['stage', 'uni', 'late']) params.delete(k); setParams(params, { replace: true }); }} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
 
       <div className={`lanes lanes-${phase}`}>

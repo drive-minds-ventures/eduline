@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   X, ListFilter, Columns3, Rows3, Search, ChevronDown, ChevronRight, Save, RotateCcw, Undo2, FileSpreadsheet, Rows4, Rows2, Keyboard,
-  Trash2, Users, Database, Lock, Bookmark, Check, ArrowLeft, Eye, Share2, BarChart3, PanelLeftClose, PanelLeftOpen, Maximize2, Minimize2, UserRound, Download, Archive,
+  Users, Database, Lock, Bookmark, Check, ArrowLeft, Eye, Share2, BarChart3, PanelLeftClose, PanelLeftOpen, Maximize2, Minimize2, UserRound, Download, Archive,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
@@ -36,6 +36,16 @@ import {
 import { QuickFilters, quickLabel, quickSummary } from '../components/SheetQuick';
 import { DUES, INTAKE, OUTSTANDING, PROGRAM_FIELD, dueRule, intakeOk, intakeOptions, owes, quickColumns, INTAKE_FIELDS, type DueRule } from '../quickFields';
 import { studentKey } from '../components/WorkList';
+import { markOk, useMarks } from '../data/marks';
+import { KeptNote, useRemembered } from '../data/remember';
+import { cleanRules } from '../data/rules';
+import { place } from '../data/clean';
+import { orderViews, useGridMine, useSheetLinks, useSheetMine, viewKey, type SheetMine } from '../data/sheetMine';
+import { SheetLookButton, ViewFace, ViewMenu } from '../data/SheetTools';
+import { MarkFilter } from '../data/Marks';
+import { useDT } from '../data/text';
+import { usePrefs } from '../prefs/store';
+import { usePins } from '../prefs/mine';
 
 import type { WebPreset } from '../sheet';
 interface SavedView { id: number; name: string; config: SheetConfig; shared: number; mine: boolean; canEdit: boolean; team: string; audience: string[]; fromTeam: string | null }
@@ -52,8 +62,12 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const datasets = useMemo(() => datasetsFor(team, me), [team, me]);
   const presets = useMemo(() => presetsFor(team, portal, datasets), [team, portal, datasets]);
   const views = useQuery({ queryKey: ['views', team.id], queryFn: () => api.get<SavedView[]>(`/api/views?team=${team.id}`) });
-  const [view, setView] = useLocalState<'full' | 'compact' | 'summary'>('et_sheet_view', 'full');
-  const full = view !== 'compact';
+  const [viewBase, setViewBase] = useLocalState<'full' | 'compact' | 'summary'>('et_sheet_view', 'full');
+  // What this person changed for themselves (web/data/sheetMine.ts)
+  const mine = useSheetMine(team.id);
+  const marks = useMarks();
+  const dt = useDT();
+  const rules = usePrefs('data')[0].rules;
   // More room for the sheet: hide the list of views, or the whole menu
   // On narrow screens the list of views starts folded and folds again after a pick, so the rows come first
   const narrow = useNarrow();
@@ -81,21 +95,30 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       if (params.get('mine') === '1') filters.push({ field: 'ASSIGNED', op: 'is', value: ['me'] });
       return { active: { kind: 'all', id: ds.id }, cfg: { ...allView(ds), filters } };
     }
+    const my = mine.start({ presets, datasets, views: views.data });
+    if (my) return mine.lay(my);
     const p = presets[0];
-    if (p) return { active: { kind: 'preset', id: p.id }, cfg: withTags(p) };
+    if (p) return mine.lay({ active: { kind: 'preset', id: p.id }, cfg: withTags(p) });
     return { active: { kind: 'all', id: datasets[0]?.id }, cfg: allView(datasets[0]) };
   };
   const [state, setState] = useState(initial);
-  useEffect(() => { setState(initial()); }, [team.id, presets.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!mine.touched.current) setState(initial()); }, [team.id, presets.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (params.get('stage') || params.get('assigned') || params.get('uni')) {
+    // Which table a stage belongs to is only known once the portal is loaded
+    if (portal && (params.get('stage') || params.get('assigned') || params.get('uni'))) {
+      mine.touched.current = true;
       setState(initial());
       params.delete('stage'); params.delete('assigned'); params.delete('mine'); params.delete('uni'); setParams(params, { replace: true });
     }
-  }, [params.get('stage'), params.get('assigned'), params.get('uni')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.get('stage'), params.get('assigned'), params.get('uni'), !!portal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { active, cfg } = state;
-  const setCfg = (c: Partial<SheetConfig>) => setState((s) => ({ ...s, cfg: { ...s.cfg, ...c } }));
+  const activeKey = viewKey(active);
+  useSheetLinks({ mine, known: { presets, datasets, views: views.data }, active, setState, onGone: () => toast(dt.viewGone, 'error') });
+  const view = mine.layout(activeKey, viewBase);
+  const setView = (v: 'full' | 'compact' | 'summary') => { setViewBase(v); mine.setLayout(activeKey, v); };
+  const full = view !== 'compact';
+  const setCfg = (c: Partial<SheetConfig>) => { if (combined.length <= 1) mine.note(activeKey, c); setState((s) => ({ ...s, cfg: { ...s.cfg, ...c } })); };
   const base: SheetConfig | undefined = active.kind === 'preset' ? presets.find((p) => p.id === active.id)
     : active.kind === 'view' ? views.data?.find((v) => String(v.id) === active.id)?.config
       : datasets.find((d) => d.id === active.id) && allView(datasets.find((d) => d.id === active.id)!);
@@ -128,10 +151,11 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     const keys = full ? (cfg.wide?.length ? cfg.wide : dataset ? journeyColumns(portal, dataset, me) : cfg.columns) : cfg.columns;
     return keys.filter((k) => allowed.has(k) && (k !== 'COMMENTS' || et === 2));
   }, [full, cfg.wide, cfg.columns, dataset, portal, me, allowed, et]);
+  const ruleKeys = useMemo(() => cleanRules(rules).map((r) => r.col).filter((k) => allowed.has(k)), [rules, allowed]);
   const setShown = (keys: string[]) => setCfg(full ? { wide: keys } : { columns: keys });
 
   // ---------- data
-  const { columns: shownCols, parentColumns, contactColumns } = serverColumns(cfg, shownKeys);
+  const { columns: shownCols, parentColumns, contactColumns } = serverColumns(cfg, [...shownKeys, ...ruleKeys]);
   // The fields each stage needs, so the "next step" column knows whether a student is one click away
   const reqCodes = useMemo(() => {
     if (!portal || !dataset || dataset.readOnly) return [];
@@ -179,6 +203,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const ctx: Ctx = { portal, users, options, meId: me.persona.bitrixUserId };
 
   const [search, setSearch] = useState('');
+  const [markFilter, setMarkFilter] = useRemembered<string[]>(`sheet/${team.id}/marks`, []);
   // A university filter is matched by name across the school slots; every other filter by its field
   // The payment rules this portal supports, for the "not paid yet" quick filter
   const dueRules = useMemo(() => Object.fromEntries(DUES.map((d) => [d.id, dueRule(portal, d)]).filter((x): x is [string, DueRule] => !!x[1])), [portal]);
@@ -192,12 +217,15 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     out = out.filter((r) => conds.every((f) => condOk(r, f)));
     const needle = search.trim().toLowerCase();
     if (needle) out = out.filter((r) => phoneMatches(r.contact?.phone, needle) || [r.contact?.name, r.title, r.contact?.phone, r.contact?.email, ...cols.map((c) => text(r, c, ctx))].some((x) => String(x || '').toLowerCase().includes(needle)));
+    if (markFilter.length) out = out.filter((r) => markOk(marks, markFilter, r));
     if (cfg.sort) {
       const sc = colInfo(portal, et, cfg.sort.key, t.cols);
       out = [...out].sort((a, b) => { const x = sortValue(a, sc, ctx), y = sortValue(b, sc, ctx); return (x < y ? -1 : x > y ? 1 : 0) * cfg.sort!.dir; });
     }
     return out;
-  }, [data.data, cfg, search, ctx.users, ctx.options, portal, cols, universityOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data.data, cfg, search, ctx.users, ctx.options, portal, cols, universityOf, markFilter, marks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ruleCols = useMemo(() => ruleKeys.map((k) => colInfo(portal, et, k, t.cols)), [ruleKeys, portal, et, t.cols]);
+  const gridMine = useGridMine({ sheet: mine.sheet, rules, rows, cols: ruleCols, ctx, marks, onPlace: (k, target, after) => setShown(place(shownKeys, k, target, after)) });
   // Each quick choice counts what the list would hold with it picked (rows, given every other filter that's on, the
   // search box aside), like the numbers beside the panel's items. The choices themselves come from the whole table, so
   // none drops out of its list.
@@ -306,11 +334,13 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     // condOk reads filterCols, portal, ctx and universityOf; others is a new array each render, so its load times stand in for it
   }, [presets, datasets, data.data, withClosed.data, closedCounted, cfg, otherDs, others.map((o) => o.dataUpdatedAt).join(), portal, filterCols, ctx.users, ctx.options, universityOf, uniOn, uniReady, lockedMine]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const settle = (next: SheetConfig) => setState(settleView(next, active, presets, datasets));
+  // Opened as another view, or put back to its own columns and sort: what this person set on that view comes along
+  const settle = (next: SheetConfig) => { mine.touched.current = true; const o = settleView(next, active, presets, datasets); setState(o.cfg === next ? o : mine.lay(o)); };
   const pickWhole = (a: Active, c: SheetConfig) => {
-    setState({ active: a, cfg: withTags(c as SheetConfig & { id?: string }) }); setSearch('');
+    mine.touched.current = true;
+    setState(mine.lay({ active: a, cfg: withTags(c as SheetConfig & { id?: string }) })); setSearch('');
     if (narrow) setNarrowOpen(false);
-    if ((c as WebPreset).view === 'summary') setView('summary'); else if (view === 'summary') setView('full');
+    if ((c as WebPreset).view === 'summary') setViewBase('summary'); else if (viewBase === 'summary') setViewBase('full');
   };
   const onItem = (p: WebPreset) => {
     const next = toggle(cfg, p, presets, lockedMine);
@@ -350,9 +380,12 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     onSuccess: () => { toast(t.saved); qc.invalidateQueries({ queryKey: ['views', team.id] }); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
+  const pins = usePins();
   const remove = async (v: SavedView) => {
     if (!window.confirm(t.deleteViewConfirm(v.name))) return;
     await api.del(`/api/views/${v.id}`);
+    mine.forget(v.id);
+    pins.save(pins.pins.filter((p) => p.path !== `/sheet?view=${v.id}`));
     qc.invalidateQueries({ queryKey: ['views', team.id] });
     if (active.kind === 'view' && active.id === String(v.id)) setState(initial());
   };
@@ -371,7 +404,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     <div className={`sheet-page ${panelOpen ? '' : 'panel-closed'}`}>
       {panelOpen ? (
         <ViewsPanel team={team} presets={presets} datasets={datasets} views={views.data || []} active={active} portal={portal} cfg={cfg} counts={counts}
-          onPick={pickWhole} onItem={onItem} onHome={onHome} onDelete={remove}
+          onPick={pickWhole} onItem={onItem} onHome={onHome} onDelete={remove} mine={mine}
           quick={<QuickFilters cfg={cfg} et={et} portal={portal} me={me} unis={unis} intakes={intakes} degree={degree} dues={dues} people={people} onChange={(next) => setState((s) => ({ ...s, cfg: next }))}
             presets={presets} />} />
       ) : (
@@ -408,6 +441,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
               <button type="button" className={`tb-toggle ${cfg.closed ? 'on' : ''}`} aria-pressed={!!cfg.closed} onClick={() => setCfg({ closed: !cfg.closed, closedByHand: !cfg.closed })} title={t.includeClosedHint}>
                 <Archive size={14} /> {t.includeClosed}{cfg.closed && <Check size={13} className="tb-toggle-check" />}
               </button>
+              <MarkFilter marks={marks} value={markFilter} onChange={setMarkFilter} />
             </div>
             {/* 2. How the table looks */}
             <div className="tb-group tb-view" role="group" aria-label={t.tableLayout}>
@@ -425,6 +459,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             {/* 3. Actions */}
             <div className="tb-group tb-actions">
               <button className="icon-btn icon-btn-sm" disabled={!writer.undoCount} onClick={() => writer.undo()} title={`${t.undo} (Ctrl+Z)`} aria-label={t.undo}><Undo2 size={16} /></button>
+              <SheetLookButton me={me} dataset={dataset} shown={shownKeys} mine={mine} />
               <KeyboardHelp />
               <button className="icon-btn icon-btn-sm" onClick={() => setFocus(!focus)} title={focus ? t.focusOff : t.focusOn} aria-label={focus ? t.focusOff : t.focusOn} aria-pressed={focus}>{focus ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
               {canExport && <button className="btn btn-sm tb-download" onClick={() => setExporting(true)}><Download size={15} /> {t.download}</button>}
@@ -449,6 +484,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
           )}
         </div>
 
+        <KeptNote on={markFilter.join()} onClear={() => setMarkFilter([])} />
         {selected.size > 0 && (
           <BulkBar rows={selectedRows} cols={cols} ctx={ctx} writer={writer} canExport={canExport} onClear={() => setSelected(new Set())}
             onExport={() => setExporting(true)}
@@ -458,7 +494,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
         {data.isLoading || (uniOn && !uniReady) ? <Skeleton lines={10} height={40} /> : data.error ? <ErrorBox error={data.error} onRetry={() => data.refetch()} /> : view === 'summary' ? (
           <SheetSummary rows={rows} cols={cols} ctx={ctx} et={et} cfg={cfg} setCfg={setCfg} title={viewName || 'Eduline'} />
         ) : (
-          <SheetGrid rows={rows} cols={cols} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} empty={cfg.filters.length ? t.noMatch : t.nothingHere}
+          <SheetGrid rows={rows} cols={cols} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} mine={gridMine} empty={cfg.filters.length || markFilter.length ? t.noMatch : t.nothingHere}
             showNext={!dataset.readOnly} et={et} full={full} writer={writer} canCopy={canExport} selected={selected} setSelected={setSelected}
             onFilter={setFilterFor} onClear={() => clearAll(true)} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
             onMove={(k, d) => { const arr = [...shownKeys]; const i = arr.indexOf(k); const [x] = arr.splice(i, 1); arr.splice(i + d, 0, x); setShown(arr); }} />
@@ -480,14 +516,14 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
 }
 
 // ---------------- views panel: ready-made views by phase (① Deals, ② SPA), one per stage underneath, then saved ones
-function ViewsPanel({ team, presets, datasets, views, active, portal, cfg, counts, quick, onPick, onItem, onHome, onDelete }: {
+function ViewsPanel({ team, presets, datasets, views, active, portal, cfg, counts, quick, onPick, onItem, onHome, onDelete, mine: my }: {
   team: Team; presets: WebPreset[]; datasets: Dataset[]; views: SavedView[]; active: Active; portal?: Portal;
   cfg: SheetConfig; counts: Record<string, number | undefined>; quick: ReactNode;
-  onPick: (a: Active, c: SheetConfig) => void; onItem: (p: WebPreset) => void; onHome: (datasetId: string) => void; onDelete: (v: SavedView) => void;
+  onPick: (a: Active, c: SheetConfig) => void; onItem: (p: WebPreset) => void; onHome: (datasetId: string) => void; onDelete: (v: SavedView) => void; mine: SheetMine;
 }) {
   const { t, lang } = useT();
-  const mine = views.filter((v) => !v.shared);
-  const shared = views.filter((v) => v.shared);
+  const mine = orderViews(views.filter((v) => !v.shared), my.sheet);
+  const shared = orderViews(views.filter((v) => v.shared), my.sheet);
   const activeGroup = presets.find((p) => p.kind === 'stage' && isOn(cfg, p))?.group;
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(activeGroup ? [activeGroup] : []));
   useEffect(() => { if (activeGroup) setOpenGroups((g) => new Set([...g, activeGroup])); }, [activeGroup]);
@@ -573,15 +609,15 @@ function ViewsPanel({ team, presets, datasets, views, active, portal, cfg, count
       {mine.length > 0 && (
         <>
           <div className="views-label">{t.myViews}</div>
-          <ul>{mine.map((v) => item(`v${v.id}`, active.kind === 'view' && active.id === String(v.id), <Bookmark size={16} />, v.name, () => onPick({ kind: 'view', id: String(v.id) }, v.config),
-            v.canEdit && <button className="icon-btn icon-btn-xs view-del" onClick={() => onDelete(v)} title={t.deleteView} aria-label={t.deleteView}><Trash2 size={13} /></button>))}</ul>
+          <ul>{mine.map((v) => item(`v${v.id}`, active.kind === 'view' && active.id === String(v.id), <ViewFace v={v} sheet={my.sheet} usual={<Bookmark size={16} />} />, v.name, () => onPick({ kind: 'view', id: String(v.id) }, v.config),
+            <ViewMenu v={v} list={mine} team={team.id} mine={my} onDelete={() => onDelete(v)} />))}</ul>
         </>
       )}
       {shared.length > 0 && (
         <>
           <div className="views-label">{t.teamViews}</div>
-          <ul>{shared.map((v) => item(`v${v.id}`, active.kind === 'view' && active.id === String(v.id), v.fromTeam ? <Share2 size={16} /> : <Users size={16} />, v.fromTeam ? `${v.name} · ${t.sharedFrom(teamName(v.fromTeam))}` : v.name, () => onPick({ kind: 'view', id: String(v.id) }, v.config),
-            v.canEdit && <button className="icon-btn icon-btn-xs view-del" onClick={() => onDelete(v)} title={t.deleteView} aria-label={t.deleteView}><Trash2 size={13} /></button>))}</ul>
+          <ul>{shared.map((v) => item(`v${v.id}`, active.kind === 'view' && active.id === String(v.id), <ViewFace v={v} sheet={my.sheet} usual={v.fromTeam ? <Share2 size={16} /> : <Users size={16} />} />, v.fromTeam ? `${v.name} · ${t.sharedFrom(teamName(v.fromTeam))}` : v.name, () => onPick({ kind: 'view', id: String(v.id) }, v.config),
+            <ViewMenu v={v} list={shared} team={team.id} mine={my} onDelete={() => onDelete(v)} />))}</ul>
         </>
       )}
       <div className="views-label">{t.allRows}</div>

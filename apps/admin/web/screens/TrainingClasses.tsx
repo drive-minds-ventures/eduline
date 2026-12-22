@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GraduationCap, Pencil, Plus } from 'lucide-react';
 import { api, qs } from '../api';
+import { KeptNote, useRemembered } from '../data/remember';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
@@ -93,8 +94,8 @@ export function ClassRow({ cls, levelCode, sessionCount, canManage, onOpen, onEd
 export function ClassesTab({ canManage, readOnly }: { canManage: boolean; readOnly: boolean }) {
   const a = useAppT();
   const tr = useTrainingT();
-  const [courseFilter, setCourseFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [keptCourse, setCourseFilter] = useRemembered('training/classes/course', '');
+  const [statusFilter, setStatusFilter] = useRemembered('training/classes/status', '', { valid: (v) => ['in_progress', 'open', 'full', 'completed', 'cancelled'].includes(v) });
   const [openClass, setOpenClass] = useState<{ id: string; name: string } | null>(null);
   const [editModal, setEditModal] = useState<{ cls: TrainingClass | null; courseId?: string } | null>(null);
 
@@ -102,6 +103,8 @@ export function ClassesTab({ canManage, readOnly }: { canManage: boolean; readOn
     queryKey: ['training', 'courses'],
     queryFn: () => api.get<TrainingOverview>('/api/app/training/courses'),
   });
+  // A remembered course may be gone since
+  const courseFilter = coursesQ.data && !coursesQ.data.items.some((x) => x.id === keptCourse) ? '' : keptCourse;
   const classesQ = useQuery({
     queryKey: ['training', 'classes', courseFilter, statusFilter],
     queryFn: () => api.get<Page<AdminTrainingClass>>(
@@ -125,6 +128,7 @@ export function ClassesTab({ canManage, readOnly }: { canManage: boolean; readOn
         )}
       </div>
 
+      <KeptNote on={[courseFilter, statusFilter].filter(Boolean).join()} onClear={() => { setCourseFilter(''); setStatusFilter(''); }} />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <select className="input" style={{ width: 'auto', minWidth: 180 }} aria-label={tr.allCourses} value={courseFilter} onChange={(e) => setCourseFilter(e.target.value)}>
           <option value="">{tr.allCourses}</option>

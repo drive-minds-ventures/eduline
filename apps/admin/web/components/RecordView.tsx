@@ -1,7 +1,7 @@
 import { ActiveTeam, StudentWorkspace } from './StudentWorkspace';
 import { documentChecked, studentWorkspace } from '../studentActions';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ClipboardList, FileCheck2, Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw, Paperclip, Upload, Smartphone, Route, Info, NotebookPen, FileText,
@@ -33,6 +33,9 @@ import { useAppT } from '../appText';
 import { UnsentNotice, type UnsentChange } from './Unsent';
 import { useTask, isWaitStage } from '../taskText';
 import { useQuestion } from '../questionText';
+import { CardMarkButtons, CardMarks } from '../data/Marks';
+import { KeyFields, Ordered, useCard, useCardFolds, type CardFolds } from '../data/cardMine';
+import { useRemembered } from '../data/remember';
 
 export interface Rec {
   entityTypeId: number; id: number; title: string; stageId: string; categoryId: number; assignedById: number | null;
@@ -65,7 +68,10 @@ const fieldAt = (r: Rec, code: string): FieldAt => ({ et: r.entityTypeId, code, 
 /** Open a record in the side drawer from anywhere: ?r=<entityTypeId>:<id> */
 export function useOpenRecord() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { open } = useCard();
   return (r: { entityTypeId: number; id: number }) => {
+    if (open === 'page') { navigate(recordPath(r)); return; }
     params.set('r', `${r.entityTypeId}:${r.id}`);
     setParams(params);
   };
@@ -105,6 +111,7 @@ function FocusBar({ current, onGo, onEnd }: { current: string; onGo: (key: strin
 
 export function RecordDrawer({ me }: { me: Me }) {
   const [params, setParams] = useSearchParams();
+  const wide = useCard().open !== 'narrow';
   const r = params.get('r');
   if (!r) return null;
   const [et, id] = r.split(':').map(Number);
@@ -112,8 +119,10 @@ export function RecordDrawer({ me }: { me: Me }) {
   const go = (key: string) => { params.set('r', key); setParams(params); };
   return (
     <Drawer onClose={close} label="record">
+      <div className={wide ? 'drawer-in drawer-wide' : 'drawer-in'}>
       {params.get('focus') && <FocusBar current={r} onGo={go} onEnd={close} />}
       <RecordView key={r} me={me} et={et} id={id} variant="drawer" onClose={close} />
+      </div>
     </Drawer>
   );
 }
@@ -167,9 +176,14 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const enabled = !!configured && showRequirements;
   const [chat, setChat] = useState<'initial' | 'open' | 'closed'>('initial');
   const open = enabled && chat === 'open';
-  const [infoOpen, setInfoOpen] = useState(false);
+  const folds = useCardFolds();
+  // A click on the name opens the fields this once; opening the block itself is remembered
+  const [infoNow, setInfoNow] = useState<boolean | null>(null);
+  const infoOpen = infoNow ?? folds.has('info');
+  const setInfoOpen = (v: boolean) => { setInfoNow(null); folds.set('info', v); };
+  const [note, setNote] = useState(false);
   const [tick, setTick] = useState(0);
-  const reveal = () => { setInfoOpen(true); setTick((n) => n + 1); };
+  const reveal = () => { setInfoNow(true); setTick((n) => n + 1); };
   const pipe = portal ? pipelineOf(portal, r.entityTypeId, r.categoryId) : undefined;
   const done = closedHere(r, portal) && !!journeyEt(r);
   const stack = done ? [] : stackOf(r);
@@ -178,7 +192,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   const itemCards = usesItemCards(r);
   const simpleMode = useMode().mode === 'simple';
   const requirements = showRequirements ? <WorkflowRequirements r={r} access={access} /> : null;
-  const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} requirements={requirements} /> : academy || !itemCards ? (
+  const main = showsKrCard(r) ? <KrMain r={r} me={me} pipe={pipe} folds={folds} requirements={requirements} /> : academy || !itemCards ? (
     <>
       <JourneyStrip r={r} />
       <StageTrack r={r} pipe={pipe} />
@@ -194,19 +208,21 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
           : stack.length ? <SchoolStack self={r} items={stack} />
             : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
       </section>
-      <RefZone r={r} me={me} requirements={requirements}
+      <RefZone r={r} me={me} folds={folds} requirements={requirements}
         map={<><JourneyStrip r={r} />{done && <StageTrack r={r} pipe={pipe} />}{done && <NowAt r={r} part="note" />}</>} />
     </>
   );
   return (
     <InfoCtx.Provider value={{ open: infoOpen, setOpen: setInfoOpen, tick }}>
     <div className={`record record-${variant}${open ? " record-chat-open" : ""}`}>
-      <RecordHead chatOpen={open} toggleChat={enabled ? () => setChat(open ? "closed" : "open") : undefined} r={r} me={me} variant={variant} onClose={onClose} onName={reveal} />
+      <RecordHead chatOpen={open} toggleChat={enabled ? () => setChat(open ? "closed" : "open") : undefined} r={r} me={me} variant={variant} onClose={onClose} onName={reveal} note={note} setNote={setNote} />
+      <CardMarks r={r} note={note} setNote={setNote} />
       {enabled && chat !== 'initial' && <div className="record-chat" hidden={!open}>
         <StudentWorkspace key={team?.id + recordPath(r)} expanded={open} et={r.entityTypeId} id={r.id} />
       </div>}
       <div className="record-content" hidden={open}>
       <UnsentNotice list={r.unsent} />
+      <KeyFields r={r} me={me} team={team?.id} />
       {showRequirements && !itemCards && !showsKrCard(r) && <WorkflowRequirements r={r} access={access} />}
       {variant === 'page' ? (
         <div className="record-grid">
@@ -228,7 +244,7 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
 
 /** D2 Korea: the stage cards instead of the long form. Everything else (all fields, notes, history) sits below,
  *  with the fields folded into one block until asked for. */
-function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline; requirements: ReactNode }) {
+function KrMain({ r, me, pipe, folds, requirements }: { r: Rec; me: Me; pipe?: Pipeline; folds: CardFolds; requirements: ReactNode }) {
   const { t } = useT();
   return (
     <>
@@ -237,7 +253,7 @@ function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline
         {!r.canEdit && <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
         {r.entityTypeId === 2 ? <KrDealFlow r={r} me={me} /> : <KrItemCard r={r} me={me} />}
       </section>
-      <RefZone r={r} me={me} requirements={requirements} map={<><JourneyStrip r={r} /><StageTrack r={r} pipe={pipe} /></>} />
+      <RefZone r={r} me={me} folds={folds} requirements={requirements} map={<><JourneyStrip r={r} /><StageTrack r={r} pipe={pipe} /></>} />
     </>
   );
 }
@@ -272,12 +288,13 @@ function JourneySummary({ r }: { r: Rec }) {
 
 /** Everything that isn't today's work, folded: the journey map, the app's documents and forms, all fields, notes and
  *  history, the app account. Clicking the student's name opens the fields and scrolls to them. */
-function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode; requirements: ReactNode }) {
+function RefZone({ r, me, folds, map, requirements }: { r: Rec; me: Me; folds: CardFolds; map: ReactNode; requirements: ReactNode }) {
   const { t } = useT();
   const ft = useFT();
   const a = useAppT();
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const toggle = (k: string) => () => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
+  const open = folds;
+  const toggle = (k: string) => () => folds.set(k, !folds.has(k));
+  const order = useCard().order;
   const appOn = !!useAppAccess().data?.configured;
   const link = useAppLink(r.entityTypeId, r.id, appOn).data;
   const unread = link?.conversation?.unread || 0;
@@ -291,22 +308,26 @@ function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode;
   }, [tick]);
   const notes = r.comments.length + r.log.length;
   const simple = useMode().mode === 'simple';
-  const [shown, setShown] = useState(false);
-  useEffect(() => { if (tick) setShown(true); }, [tick]);
+  const [now, setNow] = useState(false);
+  const shown = now || folds.has('more');
+  const setShown = (v: boolean) => folds.set('more', v);
+  useEffect(() => { if (tick) setNow(true); }, [tick]);
   if (simple && !shown) {
     return <button className="link-btn more-link" onClick={() => setShown(true)}><ChevronRight size={15} /> {t.moreAbout}</button>;
   }
   return (
     <section className="refzone">
       <h4 className="zone-label">{t.refZone}</h4>
-      <RefFold icon={<Route size={16} />} tone="teal" title={t.journeyMap} summary={<JourneySummary r={r} />} open={open.has('map')} onToggle={toggle('map')}>{map}</RefFold>
-      {requirements && <RefFold icon={<ClipboardList size={16} />} tone="amber" title={`${ft.materials}, ${ft.admissions}`} summary={t.fromApp} open={open.has('req')} onToggle={toggle('req')}>{requirements}</RefFold>}
-      <div ref={box} tabIndex={-1} className="ref-details"><Details r={r} tile /></div>
-      <MadeDocuments r={r} open={open.has('docs')} onToggle={toggle('docs')} />
-      <RefFold icon={<NotebookPen size={16} />} tone="violet" title={t.notesHistory} summary={notes ? String(notes) : t.noneYet} open={open.has('notes')} onToggle={toggle('notes')}><Notes r={r} me={me} /></RefFold>
-      {appOn && <RefFold icon={<Smartphone size={16} />} tone="green" title={a.cardTab} open={open.has('app')} onToggle={toggle('app')}
+      <Ordered saved={order} items={[
+        { id: 'map', node: <RefFold key="map" icon={<Route size={16} />} tone="teal" title={t.journeyMap} summary={<JourneySummary r={r} />} open={open.has('map')} onToggle={toggle('map')}>{map}</RefFold> },
+        { id: 'req', node: requirements && <RefFold key="req" icon={<ClipboardList size={16} />} tone="amber" title={`${ft.materials}, ${ft.admissions}`} summary={t.fromApp} open={open.has('req')} onToggle={toggle('req')}>{requirements}</RefFold> },
+        { id: 'info', node: <div key="info" ref={box} tabIndex={-1} className="ref-details"><Details r={r} tile /></div> },
+        { id: 'docs', node: <MadeDocuments key="docs" r={r} open={open.has('docs')} onToggle={toggle('docs')} /> },
+        { id: 'notes', node: <RefFold key="notes" icon={<NotebookPen size={16} />} tone="violet" title={t.notesHistory} summary={notes ? String(notes) : t.noneYet} open={open.has('notes')} onToggle={toggle('notes')}><Notes r={r} me={me} /></RefFold> },
+        { id: 'app', node: appOn && <RefFold key="app" icon={<Smartphone size={16} />} tone="green" title={a.cardTab} open={open.has('app')} onToggle={toggle('app')}
         summary={unread ? <span className="count count-alert">{a.unreadMsgs(unread)}</span> : link?.student ? a.inApp : a.notInApp}>
-        <AppPanel hideChat et={r.entityTypeId} id={r.id} /></RefFold>}
+        <AppPanel hideChat et={r.entityTypeId} id={r.id} /></RefFold> },
+      ]} />
       <Dates r={r} />
     </section>
   );
@@ -358,7 +379,7 @@ function AppChip({ r }: { r: Rec }) {
 }
 
 // ---------------- head
-function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: { chatOpen: boolean; toggleChat?: () => void; r: Rec; me: Me; variant: 'page' | 'drawer'; onClose?: () => void; onName: () => void }) {
+function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat, note, setNote }: { note: boolean; setNote: (v: boolean) => void; chatOpen: boolean; toggleChat?: () => void; r: Rec; me: Me; variant: 'page' | 'drawer'; onClose?: () => void; onName: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const portal = usePortal().data;
@@ -419,6 +440,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
       </div>
       {contactIcons}
       <div className="record-head-actions">
+        <CardMarkButtons r={r} path={recordPath(r)} note={note} setNote={setNote} />
         {r.syncedAt && me.actual.appRole !== 'viewer' && <SyncButton r={r} />}
         {r.bitrixId !== null && <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.bitrixId ?? r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>}
         {variant === 'drawer' && <Link className="icon-btn" to={recordPath(r)} title={t.openFull} aria-label={t.openFull}><Maximize2 size={18} /></Link>}
@@ -780,7 +802,7 @@ const FragmentKV = ({ label, children }: { label: ReactNode; children: ReactNode
 function Details({ r, tile }: { r: Rec; tile?: boolean }) {
   const { t, lang } = useT();
   const portal = usePortal().data;
-  const [showEmpty, setShowEmpty] = useState(false);
+  const [showEmpty, setShowEmpty] = useRemembered('card/empty', false);
   const defs = portal?.fields[String(r.entityTypeId)] || {};
   const typeOf = (c: string) => fieldDef(portal, r.entityTypeId, c)?.type;
   // Another university's questions (Soongsil's property contract) stay out unless someone already answered them
@@ -825,6 +847,7 @@ function Details({ r, tile }: { r: Rec; tile?: boolean }) {
   const otherOn = Object.entries(OTHER_SCHOOL_NAME[String(r.entityTypeId)] || {}).filter(([school]) => isOther(school, r.values[school])).map(([, name]) => name);
   const hideNames = [...OTHER_NAME_FIELDS].filter((n) => !otherOn.includes(n) && isEmpty(r.values[n], 'string'));
   const { open, setOpen } = useContext(InfoCtx);
+  const groups = useCard().groups;
   const sum = useMemo(() => {
     const all = [...new Set([...[...layout.slots.values()].flatMap((x) => Object.values(x) as string[]), ...layout.intake,
       ...layout.topics.flatMap((x) => x.fields), ...layout.checklists.flatMap((x) => x.fields)])];
@@ -846,11 +869,13 @@ function Details({ r, tile }: { r: Rec; tile?: boolean }) {
         <label className="switch"><input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} /><span />{t.showEmpty}</label>
         {r.hidden.length > 0 && <span className="muted small"><Lock size={12} /> {t.hiddenFields(r.hidden.length)}</span>}
       </div>
-      {layout.slots.size > 0 && <Choices r={r} slots={layout.slots} intake={layout.intake} />}
-      {layout.topics.map(({ topic, fields }) => (
-        <FieldSection key={topic.id} r={r} topicId={topic.id} title={topic.name[lang]} color={topic.color} fields={fields} showEmpty={showEmpty} force={otherOn} hide={hideNames} />
-      ))}
-      {layout.checklists.map((s) => <ChecklistSection key={s.title} r={r} title={s.title} fields={s.fields} />)}
+      <Ordered saved={groups} items={[
+        { id: 'choices', node: layout.slots.size > 0 && <Choices key="choices" r={r} slots={layout.slots} intake={layout.intake} /> },
+        ...layout.topics.map(({ topic, fields }) => ({ id: topic.id, node: (
+          <FieldSection key={topic.id} r={r} topicId={topic.id} title={topic.name[lang]} color={topic.color} fields={fields} showEmpty={showEmpty} force={otherOn} hide={hideNames} />
+        ) })),
+        { id: 'lists', node: layout.checklists.map((s) => <ChecklistSection key={s.title} r={r} title={s.title} fields={s.fields} />) },
+      ]} />
     </div>
   );
 }
@@ -1357,8 +1382,12 @@ export function Choices({ r, slots, intake }: { r: Rec; slots: Map<number, { sch
   );
 }
 
-function SectionShell({ title, done, total, children, actions, defaultOpen = true, color }: { title: string; done: number; total: number; children: ReactNode; actions?: ReactNode; defaultOpen?: boolean; color?: string }) {
-  const [open, setOpen] = useState(defaultOpen);
+function SectionShell({ id, title, done, total, children, actions, defaultOpen = true, color }: { id: string; title: string; done: number; total: number; children: ReactNode; actions?: ReactNode; defaultOpen?: boolean; color?: string }) {
+  const [folds, setFolds] = useRemembered<Record<string, boolean>>('card/blocks', {});
+  // What the section does by itself when nobody folded it, as it was when the card opened
+  const [first] = useState(defaultOpen);
+  const open = typeof folds[id] === 'boolean' ? folds[id] : first;
+  const setOpen = (v: boolean) => { const { [id]: _was, ...rest } = folds; setFolds(v === first ? rest : { ...rest, [id]: v }); };
   return (
     <section className={`fsection ${open ? '' : 'fsection-closed'} ${color ? 'topic-section' : ''}`} style={color ? { '--tc': color } as React.CSSProperties : undefined}>
       <header className="fsection-head">
@@ -1403,7 +1432,7 @@ function FieldSection({ r, topicId, title, fields, showEmpty, color, force = [],
     </div>
   ) : <div key={g.id}>{body}</div>);
   return (
-    <SectionShell title={title} color={color} done={filled.length} total={fields.length} defaultOpen={filled.length > 0 || showEmpty || fields.some(buttons)}
+    <SectionShell id={topicId} title={title} color={color} done={filled.length} total={fields.length} defaultOpen={filled.length > 0 || showEmpty || fields.some(buttons)}
       actions={canEditAny && !editing && <button className="btn btn-ghost btn-sm" onClick={startEdit}><Pencil size={14} /> {t.edit}</button>}>
       {editing ? (
         <>
@@ -1461,7 +1490,7 @@ export function ChecklistSection({ r, title, fields, embedded = false }: { embed
   };
   const done = bools.filter(checked).length;
   return (
-    <SectionShell title={title} done={done} total={bools.length}>
+    <SectionShell id={title} title={title} done={done} total={bools.length}>
       <ul className="checklist">
         {bools.map((code) => (
           <li key={code}>

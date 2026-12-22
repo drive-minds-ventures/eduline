@@ -19,6 +19,8 @@ import { raw, text, toneOf, toTable, toTsv, cellAt, type Col, type Ctx } from '.
 import { essentialOf, fieldColor } from '../fields';
 import { hue } from '../../shared/text';
 import type { SheetConfig } from '../../shared/presets';
+import type { GridMine } from '../data/sheetMine';
+import { RowMarks } from '../data/Marks';
 
 // ---------------------------------------------------------------- writing, with undo
 export interface Change { r: Row; col: Col; before: unknown; after: unknown }
@@ -123,6 +125,7 @@ const DEFAULT_W: Record<string, number> = { boolean: 92, enumeration: 150, ibloc
 const FULL_W: Record<string, number> = { boolean: 74, enumeration: 124, iblock_element: 140, crm_status: 124, date: 106, datetime: 132, integer: 76, double: 80, money: 104, employee: 118, stage: 190, pipeline: 150, text: 200, url: 130, string: 120 };
 const widthOf = (col: Col, widths?: Record<string, number>, full = false) => widths?.[col.key]
   ?? (col.key === 'DAYS_IN_STAGE' ? (full ? 76 : 88) : col.key === 'PHONE' ? (full ? 124 : 140) : (full ? FULL_W : DEFAULT_W)[col.type] ?? (full ? 120 : 150));
+const NAME_COL: Col = { key: 'NAME', label: '', type: 'string' };
 const isNum = (c: Col) => ['integer', 'double', 'money'].includes(c.type) || c.key === 'OPPORTUNITY';
 const fmtDate = (v: unknown, withTime: boolean) => {
   const s = String(v ?? '');
@@ -138,6 +141,8 @@ export interface GridProps {
   onFilter: (col: Col) => void; onHide: (key: string) => void; onMove: (key: string, dir: -1 | 1) => void;
   /** Takes the filters off (the screen decides which stay); without it, only the person filters stay */
   onClear?: () => void;
+  /** The person's own colours, look, marks and header dragging (web/data/sheetMine.ts) */
+  mine: GridMine;
 }
 
 export function SheetGrid(p: GridProps) {
@@ -261,9 +266,9 @@ export function SheetGrid(p: GridProps) {
   // Column resize by dragging the header's right edge
   const startResize = (e: React.MouseEvent, col: Col) => {
     e.preventDefault(); e.stopPropagation();
-    const x0 = e.clientX; const w0 = widthOf(col, widths, p.full);
+    const x0 = e.clientX; const w0 = col.key === 'NAME' ? nameW : widthOf(col, widths, p.full);
     let w = w0;
-    const mv = (ev: MouseEvent) => { w = Math.max(56, Math.min(600, w0 + ev.clientX - x0)); setLiveW((s) => ({ ...s, [col.key]: w })); };
+    const mv = (ev: MouseEvent) => { w = Math.max(col.key === 'NAME' ? 120 : 56, Math.min(600, w0 + ev.clientX - x0)); setLiveW((s) => ({ ...s, [col.key]: w })); };
     const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); setCfg({ widths: { ...cfg.widths, [col.key]: Math.round(w) } }); setLiveW({}); };
     window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
   };
@@ -286,15 +291,15 @@ export function SheetGrid(p: GridProps) {
     action={cfg.filters.length > 0 && <button className="btn" onClick={() => (p.onClear ? p.onClear() : setCfg({ filters: cfg.filters.filter((f) => f.field === 'ASSIGNED') }))}>{t.clearFilters}</button>} />;
 
   const nameW = widths.NAME ?? (p.full ? 196 : 230);
-  const totalW = 40 + 48 + nameW + cols.reduce((s, c) => s + widthOf(c, widths, p.full), 0) + (p.showNext ? 220 : 0);
+  const totalW = 40 + p.mine.numW + nameW + cols.reduce((s, c) => s + widthOf(c, widths, p.full), 0) + (p.showNext ? 220 : 0);
   let rowIdx = -1;
 
   return (
-    <div className={`grid-shell ${moreRight ? 'more-right' : ''} ${p.showNext ? 'with-next' : ''}`}>
+    <div className={`grid-shell ${moreRight ? 'more-right' : ''} ${p.showNext ? 'with-next' : ''}`} {...p.mine.shell(nameW, cols.map((c) => widthOf(c, widths, p.full)))}>
     <div onScroll={checkMore} className={`grid-wrap ${p.full ? 'grid-full' : 'grid-compact'}`} ref={wrap} tabIndex={0} onKeyDown={onKeyDown} onPaste={onPaste} aria-label={t.sheet} role="region">
       <table className="grid" style={{ width: totalW }} role="grid" aria-label={t.sheet} aria-rowcount={rows.length + 1}>
         <colgroup>
-          <col style={{ width: 40 }} /><col style={{ width: 48 }} /><col style={{ width: nameW }} />
+          <col style={{ width: 40 }} /><col style={{ width: p.mine.numW }} /><col style={{ width: nameW }} />
           {cols.map((c) => <col key={c.key} style={{ width: widthOf(c, widths, p.full) }} />)}
           {p.showNext && <col style={{ width: 220 }} />}
         </colgroup>
@@ -302,12 +307,14 @@ export function SheetGrid(p: GridProps) {
           <tr>
             <th className="col-check"><input type="checkbox" aria-label={t.selectAll} checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(flat.map((r) => r.key)))} /></th>
             <th className="col-num">№</th>
-            <th className="col-name" onClick={() => sortBy('NAME')}><span className="th-inner">{t.cols.NAME}{cfg.sort?.key === 'NAME' && (cfg.sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</span></th>
+            <th className="col-name" onClick={() => sortBy('NAME')}><span className="th-inner">{t.cols.NAME}{cfg.sort?.key === 'NAME' && (cfg.sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</span>
+              <span className="th-resize" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={`${t.cols.NAME}: ${nameW}px`} aria-valuenow={nameW} onMouseDown={(e) => startResize(e, NAME_COL)} onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => { const d = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0; if (d) { e.preventDefault(); e.stopPropagation(); setCfg({ widths: { ...cfg.widths, NAME: Math.max(120, Math.min(600, nameW + d)) } }); } }} /></th>
             {cols.map((c, ci) => {
               const ess = essentialOf(ctx.portal, p.et, c.key);
               const filtered = cfg.filters.some((f) => f.field === c.key);
               return (
-                <th key={c.key} className={`${isNum(c) ? 'num' : ''} ${active?.c === ci ? 'th-active' : ''}`} style={{ '--fc': fieldColor(ctx.portal, p.et, c.key) } as React.CSSProperties}
+                <th key={c.key} {...p.mine.head(c.key)} className={`${isNum(c) ? 'num' : ''} ${active?.c === ci ? 'th-active' : ''}`} style={{ '--fc': fieldColor(ctx.portal, p.et, c.key) } as React.CSSProperties}
                   aria-sort={cfg.sort?.key === c.key ? (cfg.sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
                   <div className="th-cell">
                     <button className="th-label" onClick={() => sortBy(c.key)} title={c.label}>
@@ -354,16 +361,16 @@ export function SheetGrid(p: GridProps) {
               const sem = stageInfo(ctx.portal, r.stageId).stage?.semantics;
               const sel = selected.has(r.key);
               return (
-                <tr key={r.key} className={`${sel ? 'row-selected' : ''} ${sem === 'failure' ? 'row-lost' : sem === 'success' ? 'row-won' : ''}`}>
+                <tr key={r.key} className={`${sel ? 'row-selected' : ''} ${sem === 'failure' ? 'row-lost' : sem === 'success' ? 'row-won' : ''} ${p.mine.rowClass(r)}`}>
                   <td className="col-check" onClick={(e) => { e.stopPropagation(); toggleRow(r, idx, e.shiftKey); }}>
                     <input type="checkbox" checked={sel} readOnly tabIndex={-1} aria-label={t.selectRow} />
                   </td>
                   <td className="col-num tnum">{idx + 1}</td>
                   <td className={`col-name ${active?.r === idx && active.c === -1 ? 'cell-active' : ''}`} data-cell={`${idx}:-1`} onClick={() => { setActive({ r: idx, c: -1 }); open(r); }}>
-                    <span className="cell-name"><Avatar name={r.contact?.name || r.title} size={22} /><span><b>{r.contact?.name || r.title}</b>{r.entityTypeId !== 2 && !p.full && <small>{pipelineShort(ctx.portal, r.entityTypeId, r.categoryId)}</small>}</span></span>
+                    <span className="cell-name"><Avatar name={r.contact?.name || r.title} size={22} /><span><b>{r.contact?.name || r.title}</b>{r.entityTypeId !== 2 && !p.full && <small>{pipelineShort(ctx.portal, r.entityTypeId, r.categoryId)}</small>}</span><RowMarks marks={p.mine.marks} r={r} dots /></span>
                   </td>
                   {cols.map((c, ci) => (
-                    <Cell key={c.key} pos={`${idx}:${ci}`} r={r} col={c} ctx={ctx} full={p.full}
+                    <Cell key={c.key} pos={`${idx}:${ci}`} r={r} col={c} ctx={ctx} full={p.full} tint={p.mine.cellTint(r, c.key)}
                       active={active?.r === idx && active.c === ci}
                       editing={!!editing && active?.r === idx && active.c === ci} seed={editing?.seed}
                       canEdit={canEditCell(r, c)}
@@ -422,8 +429,8 @@ function Totals({ rows, cols, ctx, showNext }: { rows: Row[]; cols: Col[]; ctx: 
 }
 
 // ---------------------------------------------------------------- one cell
-function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActivate, onOpen, onDone }: {
-  pos: string; r: Row; col: Col; ctx: Ctx; full: boolean; active: boolean; editing: boolean; seed?: string; canEdit: boolean;
+function Cell({ pos, r, col, ctx, full, tint, active, editing, seed, canEdit, onActivate, onOpen, onDone }: {
+  pos: string; r: Row; col: Col; ctx: Ctx; full: boolean; tint: string; active: boolean; editing: boolean; seed?: string; canEdit: boolean;
   onActivate: (edit: boolean) => void; onOpen: () => void; onDone: (v: unknown, next?: 'down' | 'right') => void;
 }) {
   const { t } = useT();
@@ -472,7 +479,7 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
   else content = txt;
 
   return (
-    <td data-cell={pos} className={`${isNum(col) ? 'num' : ''} ${canEdit ? 'cell-editable' : ''} ${active ? 'cell-active' : ''} ${col.type === 'text' ? 'cell-text' : ''}`}
+    <td data-cell={pos} className={`${isNum(col) ? 'num' : ''} ${canEdit ? 'cell-editable' : ''} ${active ? 'cell-active' : ''} ${col.type === 'text' ? 'cell-text' : ''} ${tint}`}
       title={txt.length > 18 ? txt : canEdit ? t.editHint : undefined}
       onClick={() => onActivate(canEdit)} onDoubleClick={() => { if (!canEdit) onOpen(); }}>
       {content}

@@ -10,6 +10,10 @@ import { F, addMonths, fmt, monthEnd, monthOf, monthStart, saveXlsx, type Budget
 import { TEAMS } from '../../shared/teams';
 import { CashReport } from './FinancePayments';
 import { MonthCloses } from './FinanceCloses';
+import { usePrefs } from '../prefs/store';
+import { cleanChoice, cleanReports, forNextTime, SavedReports } from '../data/Reports';
+import { useRemembered } from '../data/remember';
+import type { ReportChoice } from '../prefs/data';
 
 type Kind = 'ie' | 'cash' | 'pl' | 'payroll' | 'budget' | 'bonus';
 type Period = 'this' | 'last' | 'quarter' | 'year' | 'custom';
@@ -30,13 +34,19 @@ export function ReportsTab({ me }: { me: FinMe }) {
   const f = useFin();
   const { lang } = useT();
   const advanced = useMode().mode === 'advanced';
-  const [kind, setKind] = useState<Kind>('ie');
-  const [period, setPeriod] = useState<Period>('last');
-  const [cFrom, setCFrom] = useState(monthStart(addMonths(monthOf(), -1)));
-  const [cTo, setCTo] = useState(monthEnd(monthOf()));
-  const [branch, setBranch] = useState(me.branches.length === 1 ? me.branches[0] : '');
-  const [team, setTeam] = useState('');
-  const [source, setSource] = useState('');
+  const [kept, setKept] = useRemembered<ReportChoice>('reports', cleanChoice({}, me.branches));
+  const [at, setAt] = useState(() => cleanChoice(kept, me.branches));
+  const put = (p: Partial<ReportChoice>) => { const next = { ...at, ...p }; setAt(next); setKept(forNextTime(next)); };
+  const kind = at.kind as Kind;
+  const period = at.period as Period;
+  const cFrom = at.from ?? monthStart(addMonths(monthOf(), -1));
+  const cTo = at.to ?? monthEnd(monthOf());
+  const branch = at.branch || '';
+  // Only what the page shows a control for may narrow the numbers
+  const team = advanced && (kind === 'ie' || kind === 'pl' || kind === 'bonus') && TEAMS.some((t) => t.id === at.team) ? at.team! : '';
+  const source = advanced && (kind === 'ie' || kind === 'pl') && at.source && at.source in f.source ? at.source : '';
+  const setKind = (k: Kind) => put({ kind: k });
+  const setPeriod = (p: Period) => put(p === 'custom' ? { period: p, from: cFrom, to: cTo } : { period: p, from: undefined, to: undefined });
   const [from, to] = rangeOf(period, cFrom, cTo);
   const teamName = (id: string) => TEAMS.find((t) => t.id === id)?.name[lang] || id;
   const kinds: { k: Kind; title: string; hint: string }[] = [
@@ -46,8 +56,14 @@ export function ReportsTab({ me }: { me: FinMe }) {
   ];
   const subtitle = `${from} – ${to}${branch ? ` · ${f.branch[branch]}` : ''}${team ? ` · ${teamName(team)}` : ''}`;
 
+  const periodName = { this: f.pThisMonth, last: f.pLastMonth, quarter: f.pQuarter, year: f.pYear, custom: `${from} – ${to}` }[period];
+  const suggest = [kinds.find((x) => x.k === kind)?.title, periodName, branch && f.branch[branch], team && teamName(team), source && f.source[source as keyof typeof f.source]].filter(Boolean).join(', ').slice(0, 60);
+  // Until there is one, only the button to save this choice, beside the choice itself
+  const saved = cleanReports(usePrefs('data')[0].reports).length > 0;
+  const savedRow = <SavedReports now={{ ...at, branch, team, source }} branches={me.branches} suggest={suggest} onPick={(c) => put({ from: undefined, to: undefined, ...c })} />;
   return (
     <div className="stack-lg">
+      {saved && savedRow}
       <div>
         <p className="form-label">{f.reportPick}</p>
         <div className="fin-tiles">
@@ -62,19 +78,20 @@ export function ReportsTab({ me }: { me: FinMe }) {
         <Segmented value={period} onChange={setPeriod} options={[
           { value: 'this', label: f.pThisMonth }, { value: 'last', label: f.pLastMonth }, { value: 'quarter', label: f.pQuarter }, { value: 'year', label: f.pYear }, { value: 'custom', label: f.pCustom },
         ]} />
-        {period === 'custom' && <><input type="date" value={cFrom} onChange={(e) => setCFrom(e.target.value)} aria-label={f.period} /><input type="date" value={cTo} onChange={(e) => setCTo(e.target.value)} aria-label={f.period} /></>}
+        {period === 'custom' && <><input type="date" value={cFrom} onChange={(e) => put({ from: e.target.value })} aria-label={f.period} /><input type="date" value={cTo} onChange={(e) => put({ to: e.target.value })} aria-label={f.period} /></>}
         {me.branches.length > 1 && (
-          <select value={branch} onChange={(e) => setBranch(e.target.value)} aria-label={f.colBranch}>
+          <select value={branch} onChange={(e) => put({ branch: e.target.value })} aria-label={f.colBranch}>
             <option value="">{f.allBranches}</option>{me.branches.map((b) => <option key={b} value={b}>{f.branch[b]}</option>)}</select>
         )}
         {advanced && (kind === 'ie' || kind === 'pl' || kind === 'bonus') && (
-          <select value={team} onChange={(e) => setTeam(e.target.value)} aria-label={f.fTeam}>
+          <select value={team} onChange={(e) => put({ team: e.target.value })} aria-label={f.fTeam}>
             <option value="">{f.allTeams}</option>{TEAMS.filter((t) => t.workspace === 'consultant').map((t) => <option key={t.id} value={t.id}>{t.name[lang]}</option>)}</select>
         )}
         {advanced && (kind === 'ie' || kind === 'pl') && (
-          <select value={source} onChange={(e) => setSource(e.target.value)} aria-label={f.colSource}>
+          <select value={source} onChange={(e) => put({ source: e.target.value })} aria-label={f.colSource}>
             <option value="">{f.colSource}: {f.filterAll}</option>{Object.entries(f.source).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         )}
+        {!saved && savedRow}
       </div>
       {(kind === 'ie' || kind === 'pl') && <IncomeExpense kind={kind} from={from} to={to} branch={branch} team={team} source={source} subtitle={subtitle} />}
       {kind === 'cash' && <CashReport me={me} from={from} to={to} branch={branch} subtitle={subtitle} />}

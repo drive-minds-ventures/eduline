@@ -20,20 +20,19 @@ import { useShell } from '../shell/text';
 import { Callout, ErrorBox, Modal, Segmented, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { fieldLabel, type CalItem } from './Calendar';
+import { kindColour, outside, OutsideHours, type MyCalendar } from '../data/calendarMine';
 
 const EV = '/admin/v1/calendar/events';
 const HOURS = '/admin/v1/calendar/hours';
 // The breezy theme tints each event's colour itself (a soft fill, dark text), so these are full-strength hues
-const KIND_COLOR: Record<CalendarEvent['kind'], string> = { meeting: '#4f46e5', busy: '#64748b', note: '#65a30d' };
-const CRM_COLOR: Record<string, string> = {
-  interview: '#2563eb', payment: '#d97706', documents: '#7c3aed', travel: '#0891b2', class: '#16a34a', expiry: '#dc2626',
-};
+// (from data.css, where dark mode has its own)
+const crmColour = (kind: string) => `var(--cal-${kind})`;
 
 const EN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MN_DAYS = ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'];
 const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
 
-export default function CalendarGrid({ items, view, timeZone, readOnly }: { items: CalItem[]; view: 'list' | 'month' | 'week' | 'days3'; timeZone: string; readOnly: boolean }) {
+export default function CalendarGrid({ my, items, view, timeZone, readOnly }: { my: MyCalendar; items: CalItem[]; view: 'list' | 'month' | 'week' | 'days3'; timeZone: string; readOnly: boolean }) {
   const c = useCal();
   const { lang } = useT();
   const portal = usePortal().data;
@@ -56,13 +55,16 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
   });
   // The hours button edits one week: the one with today in it if it's on screen, else the first one shown
   const today = new Date().toLocaleDateString('en-CA', { timeZone });
-  const week = range ? mondayOf(range.firstDay <= today && today < addDays(range.firstDay, range.days) ? today : range.firstDay) : '';
+  const base = range ? (range.firstDay <= today && today < addDays(range.firstDay, range.days) ? today : range.firstDay) : '';
+  // With Sunday first, that Sunday is on screen with the Monday after it
+  const week = base && mondayOf(my.sunday && view !== 'days3' && new Date(`${base}T00:00:00Z`).getUTCDay() === 0 ? addDays(base, 1) : base);
   const patch = useMutation({
     mutationFn: ({ id, body }: { id: string; body: CalendarEventInput }) => api.patch<CalendarEvent>(`${EV}/${id}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['calendar-events'] }),
   });
 
-  const mine = events.data?.events;
+  const mine = useMemo(() => events.data?.events.filter((e) => !my.hide.includes(e.kind)), [events.data, my.hide.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const off = view === 'week' || view === 'days3' ? outside(mine || [], my.from, my.to, timeZone) : { before: 0, after: 0 };
   const all: EventInput[] = useMemo(() => [
     ...items.map((x) => ({
       // On the grids deadlines sit in the all-day row, so the hours stay clear for meetings, and the time goes in the
@@ -71,19 +73,19 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
         ? { start: `${x.date}T${x.time}`, allDay: false, title: `${nameOf(x.row)} · ${fieldLabel(portal, x.field)}` }
         : { start: x.date, allDay: true, title: `${x.time ? `${x.time} ` : ''}${nameOf(x.row)} · ${fieldLabel(portal, x.field)}` }),
       id: `crm:${x.key}`, editable: false,
-      color: CRM_COLOR[x.field.kind], extendedProps: { row: x.row },
+      color: crmColour(x.field.kind), extendedProps: { row: x.row },
     })),
     // Grey outside the hours, date by date (a day off is grey all day); the server gives students the same slots
     ...(hours.data?.days || []).filter((d) => d.endMin > 0).map((d) => ({
-      groupId: 'hours', display: 'inverse-background', backgroundColor: 'rgba(15,23,42,.05)',
+      groupId: 'hours', display: 'inverse-background', backgroundColor: 'var(--cal-off)',
       start: `${d.date}T${hhmm(d.startMin)}${UB}`, end: d.endMin === 1440 ? `${addDays(d.date, 1)}T00:00${UB}` : `${d.date}T${hhmm(d.endMin)}${UB}`,
     })),
     ...(mine || []).map((e) => ({
-      id: e.id, start: e.startsAt, end: e.endsAt, allDay: e.allDay, color: KIND_COLOR[e.kind],
+      id: e.id, start: e.startsAt, end: e.endsAt, allDay: e.allDay, color: kindColour(my, e.kind),
       title: e.kind === 'meeting' ? c.meetingWith(e.student?.name || '') : e.title || c.kindsMine[e.kind],
       editable: !readOnly, extendedProps: { mine: e },
     })),
-  ], [items, mine, portal, c, readOnly, hours.data, view]);
+  ], [items, mine, portal, c, readOnly, hours.data, view, JSON.stringify(my.colours)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const move = ({ event, revert }: EventChangeInfo) => {
     if (!event.extendedProps.mine) return revert();
@@ -94,6 +96,7 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
   return (
     <div className="cal-grid">
       {(events.error || hours.error) && <ErrorBox error={events.error || hours.error} onRetry={() => { events.refetch(); hours.refetch(); }} />}
+      <OutsideHours my={my} {...off} />
       <FullCalendar
         key={view}
         plugins={[breezyTheme, dayGrid, timeGrid, list, interaction]}
@@ -110,7 +113,7 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
           const wd = a.view.type === 'dayGridMonth' ? c.weekdays[i] : MN_DAYS[i];
           return <span className="cal-dh">{wd ?? a.weekdayText}{a.view.type !== 'dayGridMonth' && <b>{a.dayNumberText}</b>}</span>;
         } : undefined}
-        firstDay={1}
+        firstDay={my.sunday ? 0 : 1}
         headerToolbar={{ start: 'title', end: readOnly ? 'today prev,next' : 'hours today prev,next' }}
         buttons={{ today: { text: c.todayBtn }, hours: { text: week ? `${c.hours} · ${weekLabel(week)}` : c.hours, click: () => setHoursOpen(true) } }}
         allDayText={c.allDay}
@@ -119,8 +122,8 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
         dayMaxEvents={4}
         moreLinkClass="cal-more-link"
         moreLinkText={(n: number) => `+${n}`}
-        slotMinTime="07:00:00"
-        slotMaxTime="22:00:00"
+        slotMinTime={`${String(my.from).padStart(2, '0')}:00:00`}
+        slotMaxTime={`${String(my.to).padStart(2, '0')}:00:00`}
         events={all}
         selectable={!readOnly}
         selectMirror
