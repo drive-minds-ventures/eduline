@@ -7,6 +7,7 @@ import type { ApplyFrom, Degree, Group, PhoneCountry, User } from '@/data/types'
 import { demoChoice } from '@/data/mock/users';
 import { releasePush } from '@/features/notifications/notifications';
 import { acceptGuardianInvite, guardianErrorText } from '@/features/guardian/api';
+import { recordConsents } from '@/features/privacy';
 import { api, ApiError } from '@/lib/api';
 import { hasSession, setTokens, signOut } from '@/lib/auth';
 
@@ -22,6 +23,8 @@ export type Registration = {
   group: Group;
   applyFrom: ApplyFrom;
   degree: Degree;
+  /** The answers on the consent screen (M06), recorded once the profile exists. */
+  consents: { privacy: boolean; marketing: boolean };
 };
 
 export function toE164(country: PhoneCountry, digits: string) {
@@ -177,6 +180,7 @@ export async function registerStudent(reg: Registration): Promise<Result> {
         degree: reg.degree,
       },
     });
+    await recordConsents(reg.consents);
     const user = await loadCurrentStudent();
     return user ? { user } : { error: 'Профайл ачаалж чадсангүй. Дахин нэвтэрнэ үү.' };
   } catch (e) {
@@ -238,6 +242,8 @@ export async function acceptGuardianInviteAndLoad(
       await acceptGuardianInvite(code);
       accepted = true;
     }
+    // The join screen can't be sent without the privacy tick; the API takes it once the guardian profile exists.
+    await recordConsents({ privacy: true });
     const account = await loadCurrentAccount();
     if (!account?.guardian) {
       return { error: 'Эцэг эхийн профайл ачаалж чадсангүй. Дахин оролдоно уу.', accepted };

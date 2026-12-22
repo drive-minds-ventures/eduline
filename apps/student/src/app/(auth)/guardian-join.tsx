@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { authenticateForGuardian } from '@/features/account';
+import { openPrivacyPolicy } from '@/features/privacy';
 import { isValidPassword } from '@/features/auth';
 import { validateInviteCode } from '@/features/guardian/api';
 import { signOut } from '@/lib/auth';
 import { useSession } from '@/state/session';
 import { palette } from '@/theme';
-import { Button, IconButton, InfoBanner, Logo, Screen, SegmentedControl, Text, TextField } from '@/ui';
+import { Button, Checkbox, IconButton, InfoBanner, Logo, Screen, SegmentedControl, Text, TextField } from '@/ui';
 
 type JoinMode = 'signup' | 'login';
 
@@ -21,6 +22,7 @@ export default function GuardianJoinScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
+  const [privacy, setPrivacy] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -143,7 +145,7 @@ export default function GuardianJoinScreen() {
           label={accepted ? 'Дахин ачаалах' : authenticated ? 'Код дахин шалгах' : 'Эцэг эхээр нэгдэх'}
           iconLeft={Users}
           loading={busy}
-          disabled={!accepted && (!code.trim() || (!authenticated && (!email.trim() || !password)))}
+          disabled={!accepted && (!code.trim() || (!authenticated && (!email.trim() || !password || !privacy)))}
           onPress={() => void handleSubmit()}
         />
       }>
@@ -229,6 +231,24 @@ export default function GuardianJoinScreen() {
         }}
         onSubmitEditing={() => void handleSubmit()}
       />
+      {!authenticated && (
+        <Checkbox
+          checked={privacy}
+          onChange={setPrivacy}
+          label={
+            <Text variant="body">
+              Хувийн мэдээллээ Eduline-д боловсруулуулахыг зөвшөөрч,{' '}
+              <Text variant="bodyStrong" color="link" accessibilityRole="link" onPress={openPrivacyPolicy}>
+                нууцлалын бодлого
+              </Text>
+              -той танилцсан.{' '}
+              <Text variant="bodyStrong" color={palette.redDeep}>
+                *
+              </Text>
+            </Text>
+          }
+        />
+      )}
       {!authenticated && mode === 'signup' && (
         <Text variant="caption" color="textMuted" align="center">
           Өмнө нь бүртгэл үүсгэсэн бол дээрх «Бүртгэлтэй имэйл» сонголтоор орно уу.
