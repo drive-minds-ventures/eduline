@@ -71,11 +71,12 @@ function stateFor(n: number, current: number): StepState {
   return 'locked';
 }
 
-/** Where the "continue" button of each step goes. A step with no screen of its own opens the journey tab. */
+/** Where the "continue" button of each step goes. Anything else (no screen of its own) opens the journey tab. */
 export function openStep(user: User, n: number) {
   if (n === 2) return router.navigate('/choose');
   if (n === 3) return router.push('/step3/form');
   if (n === 4 && splitsVisa(user)) return router.push({ pathname: '/step3/form', params: { part: 'visa' } });
+  if (n === 4) return router.navigate('/chat'); // the step is the advisor's: visa, guarantor, the meeting
   if (n === 5) return router.push('/contract');
   router.navigate('/journey');
 }
