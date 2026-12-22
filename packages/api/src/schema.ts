@@ -20240,6 +20240,16 @@ export interface components {
             isMinor: boolean;
             /** @description seed-demo test accounts only, as on Profile */
             demoJourneyStep: number | null;
+            /**
+             * Format: date-time
+             * @description The child opened the step 3 form (as Profile.formStartedAt): the child's journey is at step 3
+             */
+            formStartedAt?: string | null;
+            /**
+             * Format: date-time
+             * @description The child sent the step 3 form (as Profile.formSubmittedAt): step 4
+             */
+            formSubmittedAt?: string | null;
             /** Format: date-time */
             createdAt: string;
             /** @enum {string} */

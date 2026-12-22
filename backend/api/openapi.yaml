@@ -1327,6 +1327,8 @@ components:
         degree: { type: string, enum: [ba, ma, phd] }
         isMinor: { type: boolean, description: under 18 today (the guardian co-signs the contract) }
         demoJourneyStep: { type: [integer, 'null'], description: 'seed-demo test accounts only, as on Profile' }
+        formStartedAt: { type: [string, 'null'], format: date-time, description: "The child opened the step 3 form (as Profile.formStartedAt): the child's journey is at step 3" }
+        formSubmittedAt: { type: [string, 'null'], format: date-time, description: "The child sent the step 3 form (as Profile.formSubmittedAt): step 4" }
         createdAt: { type: string, format: date-time }
         relation: { type: string, enum: [mother, father, other] }
         acceptedAt: { type: [string, 'null'], format: date-time }
