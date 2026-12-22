@@ -591,6 +591,19 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 			res.Rows = append(res.Rows, row)
 		}
 	}
+	logins := map[int][]loginsOf{}
+	for _, r := range res.Rows {
+		x := loginsOf{id: r.ID, values: r.Values}
+		if r.ContactID != nil {
+			x.contactID = *r.ContactID
+		}
+		logins[r.EntityTypeID] = append(logins[r.EntityTypeID], x)
+	}
+	for et, list := range logins {
+		if err := m.showLogins(ctx, portal, et, list); err != nil {
+			return ListResult{}, err
+		}
+	}
 	contactHidden := HiddenFor(portal, p, 3)
 	contactDefs := portal.Fields["3"]
 	var contactCols []string

@@ -76,7 +76,9 @@ var rules struct {
 			Group string `json:"group"`
 		} `json:"patterns"`
 	} `json:"sensitive"`
-	Hidden struct {
+	// FilesToBitrix: entity type → the file fields whose files go to Bitrix24 too (sensitive.ts, kept.go).
+	FilesToBitrix map[string][]string `json:"filesToBitrix"`
+	Hidden        struct {
 		Retired     jsRegex     `json:"retired"`
 		RobotLabels []jsRegex   `json:"robotLabels"`
 		ItemSets    [][]jsRegex `json:"itemSets"`

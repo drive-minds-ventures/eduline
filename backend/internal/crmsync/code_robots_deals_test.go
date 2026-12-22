@@ -133,11 +133,16 @@ func TestCodePipelineDealDefault(t *testing.T) {
 }
 
 // C1 CUSTOMER CENTER: an Instagram chat goes on to ШИНЭ ЧАТ; D4 copies the deal into C5. Our copy of the CRM leaves
-// Customer Center deals out, so the robots only see one our copy holds (one a robot moved there, as here by hand).
+// Customer Center deals out, so the dashboard refuses to switch the pipeline on (Bitrix24 keeps its robots); the
+// robots' code is checked on a deal our copy holds (one a robot moved there, as here by hand), switched on directly.
 func TestCodePipelineDealCustomerCenter(t *testing.T) {
 	b := newDealBench(t)
 	id := b.deal(7, "C7:UC_1AJE9D", map[string]any{"sourceId": "3|FBINSTAGRAMDIRECT"})
-	b.on("2-1")
+	if w := b.Do(t, "PUT", "/admin/v1/crm/automation/2-1", b.tok, map[string]any{"mode": "on"}); w.Code != 409 {
+		t.Errorf("switching 2-1 on: %d %s, want 409 not_copied", w.Code, w.Body)
+	}
+	b.Exec(t, `insert into app.crm_rule_pipelines (pipeline, mode, since) values ('2-1', 'on', now() - interval '2 seconds')
+		on conflict (pipeline) do update set mode = 'on', since = excluded.since`)
 	into := func(stage string) {
 		b.call(t, "crm.item.update", map[string]any{"entityTypeId": 2, "id": id, "fields": map[string]any{"categoryId": 1, "stageId": stage}})
 		b.Exec(t, `update app.crm_records set fields = fields || jsonb_build_object('categoryId', 1, 'stageId', $2::text,

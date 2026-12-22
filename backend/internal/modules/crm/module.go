@@ -135,6 +135,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/app/record/{et}/{id}/attachments", httpx.H(m.appAttachmentUpload))
 		r.Get("/app/record/{et}/{id}/attachments/{attachmentID}", httpx.H(m.appAttachmentDownload))
 		r.Get("/app/record/{et}/{id}/ws", m.appSocket)
+		m.newStudentRoutes(r, write)
 		r.Get("/search", httpx.H(m.search))
 		r.Get("/mywork", httpx.H(m.mywork))
 		r.Get("/cheer", httpx.H(m.cheer))

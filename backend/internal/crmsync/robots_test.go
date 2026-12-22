@@ -43,8 +43,8 @@ func TestContractMoveDoesNotWaitForBitrix(t *testing.T) {
 	if n := get[int](t, s.env, `select count(*) from app.contract_app_documents where deal_id = $1`, s.id); n != 1 {
 		t.Fatalf("%d contracts made", n)
 	}
-	if n := get[int](t, s.env, `select count(*) from app.contract_templates`); n == 0 {
-		t.Fatal("the template wasn't kept in our database")
+	if n := get[int](t, s.env, `select count(*) from app.contract_templates where template_id = '53'`); n != 0 {
+		t.Fatal("the contract's template came from Bitrix24, not from our own file")
 	}
 	if n := get[int](t, s.env, `select count(*) from app.jobs where kind = 'crm.email' and payload->>'dealId' = $1`, fmt.Sprint(s.id)); n == 0 {
 		t.Fatal("the move's e-mails weren't queued")

@@ -482,7 +482,7 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 	}
 	// What the student signs must be what they read: same version, same hash. The app's draft has the date and name
 	// in it, so one opened yesterday needs a reload; a Bitrix24 PDF is read again now, so a contract staff
-	// regenerated since needs reading again.
+	// regenerated since needs reading again (while Bitrix24 is down, the copy we hold counts: bitrixdoc.go).
 	offer, doc, err := m.offer(r.Context(), s, classID, isTraining, true)
 	if err != nil {
 		if isTraining {

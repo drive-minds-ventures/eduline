@@ -46,6 +46,7 @@ components:
         size: { type: integer }
         uploadedAt: { type: string, format: date-time }
         pending: { type: boolean, description: Kept here; Bitrix24 doesn't have it yet }
+        kept: { type: boolean, description: "Stays on our server: the field may hold passport, ARC card or bank scans, so Bitrix24 never gets it" }
     Meeting:
       type: object
       required: [id, startsAt, endsAt, location, note, consultant]
@@ -1146,6 +1147,56 @@ components:
         error: { type: string }
         message: { type: string }
         errors: { type: object, additionalProperties: { type: string }, description: 'invalid: the message per question id' }
+    NewStudentOptions:
+      type: object
+      required: [programmes]
+      properties:
+        programmes:
+          type: array
+          items:
+            type: object
+            required: [categoryId, consultants]
+            properties:
+              categoryId: { type: integer, description: "3 (academy), 5 (language course), 7 (degree, Mongolia) or 9 (degree, Korea)" }
+              consultants: { type: array, description: "The person first, when they have a Bitrix24 user", items: { type: object, required: [id, name], properties: { id: { type: integer, description: Bitrix24 user }, name: { type: string } } } }
+    NewStudentInput:
+      type: object
+      required: [categoryId, firstName, phoneCountry, phone, assignedById]
+      properties:
+        categoryId: { type: integer, enum: [3, 5, 7, 9] }
+        firstName: { type: string, maxLength: 80 }
+        lastName: { type: string, maxLength: 80 }
+        phoneCountry: { type: string, enum: ['976', '82', other] }
+        phone: { type: string }
+        email: { type: string }
+        assignedById: { type: integer, description: "The consultant (Bitrix24 user), one of the programme's" }
+        contactId: { type: integer, description: "Add the programme to this person, one of the matches" }
+        separate: { type: boolean, description: "None of the matches: someone else with the same phone or e-mail" }
+    NewStudentResult:
+      type: object
+      required: [created]
+      properties:
+        created: { type: boolean }
+        entityTypeId: { type: integer }
+        id: { type: integer, description: The new deal }
+        matches: { type: array, items: { $ref: '#/components/schemas/NewStudentMatch' } }
+    NewStudentMatch:
+      type: object
+      required: [contactId, name, sameName, programmes]
+      properties:
+        contactId: { type: integer }
+        name: { type: string, description: "Empty when the person may not open any of the student's records" }
+        sameName: { type: boolean, description: Whether it is the name typed }
+        programmes:
+          type: array
+          items:
+            type: object
+            required: [categoryId, open, consultant, dealId]
+            properties:
+              categoryId: { type: integer }
+              open: { type: boolean }
+              consultant: { type: string }
+              dealId: { type: [integer, 'null'], description: The deal when the person may open it }
     FormConsultant:
       type: object
       required: [code, name, userId, forms, active, links]
@@ -1745,6 +1796,7 @@ components:
         pct: { type: number }
         base: { type: string, enum: [gross, remaining], description: "gross pay, or what is left after the deductions above" }
         cap: { type: integer, format: int64, description: "most per month, 0 = none" }
+        free: { type: integer, format: int64, description: "the part of the base that isn't charged each month (0 = none)" }
     FinPayRule:
       type: object
       required: [currency, hourlyWage, monthlyBase, overtimeMultiplier, latePerMinute, latePerTime, absencePerDay, deductions]
@@ -1872,7 +1924,7 @@ components:
         explanation: { type: string }
     FinPayLine:
       type: object
-      required: [employeeId, name, position, currency, timesheet, base, overtime, bonus, reversal, additions, latePenalty, absencePenalty, otherDeductions, gross, deductions, net, bonusParts, reversals, payRuleId, bonusPlanId, rule, plan, warnings]
+      required: [employeeId, name, position, currency, timesheet, base, overtime, bonus, reversal, additions, latePenalty, absencePenalty, otherDeductions, carriedIn, gross, carriedOut, deductions, net, bonusParts, reversals, payRuleId, bonusPlanId, rule, plan, warnings]
       properties:
         employeeId: { type: string, format: uuid }
         name: { type: string }
@@ -1887,7 +1939,9 @@ components:
         latePenalty: { type: integer, format: int64 }
         absencePenalty: { type: integer, format: int64 }
         otherDeductions: { type: integer, format: int64 }
+        carriedIn: { type: integer, format: int64, description: "≤ 0: owed from an earlier payroll, taken off this one before tax" }
         gross: { type: integer, format: int64 }
+        carriedOut: { type: integer, format: int64, description: "≥ 0: what this month couldn't take off (gross and net are 0), taken off the next payroll" }
         deductions: { type: array, items: { type: object, required: [name, amount], properties: { name: { type: string }, amount: { type: integer, format: int64 } } } }
         net: { type: integer, format: int64 }
         bonusParts: { type: array, items: { $ref: '#/components/schemas/FinPartResult' } }
@@ -1896,7 +1950,7 @@ components:
         bonusPlanId: { type: integer, format: int64 }
         rule: { oneOf: [{ $ref: '#/components/schemas/FinPayRule' }, { type: 'null' }] }
         plan: { oneOf: [{ $ref: '#/components/schemas/FinBonusPlan' }, { type: 'null' }] }
-        warnings: { type: array, items: { type: string, description: "no_pay_rule | no_hours | bonus_currency_differs | negative_gross" } }
+        warnings: { type: array, items: { type: string, description: "no_pay_rule | no_hours | bonus_currency_differs | negative_gross | carry_currency_differs" } }
     FinTotal:
       type: object
       required: [currency, people, gross, bonus, reversal, deducted, net]
@@ -1926,7 +1980,7 @@ components:
         paidAt: { type: [string, 'null'], format: date-time }
     FinRunAnswer:
       type: object
-      required: [run, names, lockedThrough, contracts, changes, can]
+      required: [run, names, lockedThrough, contracts, changes, stale, toPay, can]
       properties:
         run: { $ref: '#/components/schemas/FinRun' }
         names: { type: object, additionalProperties: { type: string } }
@@ -1951,6 +2005,11 @@ components:
               note: { type: string }
               by: { type: [string, 'null'] }
               at: { type: string, format: date-time }
+        stale: { type: boolean, description: "a draft whose hours, contracts or pay settings changed since it was calculated: it can't be approved until it is calculated again" }
+        toPay:
+          type: array
+          description: take-home pay per currency that no standing payment covers yet
+          items: { type: object, required: [currency, amount], properties: { currency: { type: string }, amount: { type: integer, format: int64 } } }
         can:
           type: object
           required: [calculate, approve, paid, reopen]
@@ -4529,7 +4588,7 @@ paths:
         '503': { description: storage_unavailable }
   /admin/v1/crm/record/{et}/{id}/file/{field}:
     post:
-      summary: "Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead"
+      summary: "Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead. A field that may hold passport, ARC card or bank scans keeps its files here only: Bitrix24 never gets them"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -4729,6 +4788,24 @@ paths:
       tags: [admin, crm]
       responses:
         '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+  /admin/v1/crm/students/new:
+    get:
+      summary: "New student: the programmes this person may add a student to, and who may be the consultant"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Options, content: { application/json: { schema: { $ref: '#/components/schemas/NewStudentOptions' } } } }
+  /admin/v1/crm/students:
+    post:
+      summary: "Add a student (contact and deal), saved here first and sent to Bitrix24 after. When the phone or e-mail is already someone's, nothing is saved and those people are listed: send again with contactId (add the programme to that person) or separate (someone else)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NewStudentInput' } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/NewStudentResult' } } } }
+        '200': { description: "Not added: the phone or e-mail is already registered", content: { application/json: { schema: { $ref: '#/components/schemas/NewStudentResult' } } } }
+        '400': { description: "bad_name, bad_phone, bad_email or bad_consultant" }
+        '403': { description: programme_forbidden }
+        '409': { description: "already_open, already_adding or match_changed" }
+        '503': { description: copy_not_ready }
   /admin/v1/crm/search:
     get:
       summary: Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team
@@ -5118,6 +5195,7 @@ paths:
         '200': { description: Switched, content: { application/json: { schema: { type: object, required: [mode], properties: { mode: { type: string } } } } } }
         '400': { description: bad_request }
         '404': { description: no such pipeline }
+        '409': { description: "engine_not_all (CRM_RULES isn't all), or not_copied (Customer Center deals aren't in our copy: on is refused)" }
   /admin/v1/crm/todos:
     get:
       summary: "The person's open to-dos from robots (as viewed), soonest first"
@@ -5658,7 +5736,7 @@ paths:
         '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/FinContract' } } } }
   /admin/v1/finance/contracts/{id}:
     patch:
-      summary: Credit it to someone else, leave it out of bonuses, or mark it cancelled (cancelledOn "" undoes). Not inside an approved month.
+      summary: Credit it to someone else, leave it out of bonuses, or mark it cancelled (cancelledOn "" undoes). Not inside an approved month; a contract signed in one can be cancelled on a later day. Fields sent unchanged are ignored.
       tags: [admin, finance]
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { employeeId: { type: string }, excluded: { type: boolean }, note: { type: string }, cancelledOn: { type: string }, cancelReason: { type: string } } } } } }
@@ -5705,9 +5783,10 @@ paths:
       parameters:
         - { name: branch, in: path, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
         - { name: month, in: path, required: true, schema: { type: string } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { calculatedAt: { type: string, format: date-time, description: "the calculation the approver looked at; refused (409 recalculated) if there is a newer one" } } } } } }
       responses:
         '200': { description: Payroll, content: { application/json: { schema: { $ref: '#/components/schemas/FinRunAnswer' } } } }
-        '409': { description: wrong_status or own_calculation }
+        '409': { description: 'wrong_status, own_calculation, stale_calculation, recalculated or later_month_approved' }
   /admin/v1/finance/payroll/{branch}/{month}/paid:
     post:
       summary: Mark an approved payroll paid (the branch's accountant)
@@ -5807,7 +5886,7 @@ paths:
         '201': { description: Recorded, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer, format: int64 } } } } } }
   /admin/v1/finance/payments/{id}/void:
     post:
-      summary: "Void a payment with a reason (the branch's accountant, not whoever recorded it; never deleted)"
+      summary: "Void a payment with a reason (the branch's accountant, not whoever recorded it; never deleted). A payroll goes back to approved, to be paid again."
       tags: [admin, finance]
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }

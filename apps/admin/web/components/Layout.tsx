@@ -143,7 +143,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             {ktMenu && <NavLink to="/kt" title={ktText.title}><Phone size={18} />{ktText.nav}{!!ktMe?.newRequests && <span className="nav-count">{ktMe.newRequests}</span>}</NavLink>}
             {trainingMenu && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}{trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
-            {isAdmin && <NavLink to="/admin" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
+            {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
             <div className="nav-sep" />
             <NavLink to="/help" title={ux.help}><LifeBuoy size={18} />{ux.help}</NavLink>
           </nav>

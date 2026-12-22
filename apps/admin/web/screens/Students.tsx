@@ -12,6 +12,7 @@ import { usePortal, useUsers, pipelineShort, type Me, type Row } from '../lib';
 import { Card, PageHeader, Skeleton, ErrorBox, EmptyState, plainStage } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { studentKey } from '../components/WorkList';
+import { NewStudentButton } from '../components/NewStudent';
 import { UniversityFilter } from '../components/UniversityFilter';
 import { SortControl } from '../components/SortControl';
 import { readSort, sortRows, type SortDir, type SortKey } from '../listSort';
@@ -98,7 +99,10 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   return (
     <div className="page home-focus">
       <PageHeader title={who ? `${ux.students} · ${who}` : ux.students} subtitle={ux.studentsSub} help={ux.tips.students}
-        actions={assigned ? <button className="btn btn-ghost btn-sm" onClick={() => { params.delete('assigned'); setParams(params); }}>{ux.allStudents}</button> : undefined} />
+        actions={<>
+          {assigned && <button className="btn btn-ghost btn-sm" onClick={() => { params.delete('assigned'); setParams(params); }}>{ux.allStudents}</button>}
+          <NewStudentButton me={me} team={team} />
+        </>} />
       <div className="students-tools">
         <div className="card-chips" role="group" aria-label={ux.students}>
           <button className={`chip ${!reviewOnly && group === '' ? 'chip-on' : ''}`} aria-pressed={!reviewOnly && group === ''} onClick={() => { setGroup(''); setReviewOnly(false); }}>{ux.allStudents}</button>

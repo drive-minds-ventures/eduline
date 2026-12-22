@@ -107,8 +107,8 @@ deal behind the contract. Those modules take a `bitrix.Reader` in `New(...)`, wh
 (`bitrix.ReadDeal`), the form the copy keeps. Chat's check of who owns a deal, and a consultant's list of their
 students, read the copy when it is current (`chat.CRM`: `Sync.CopiedDeal`, `Copied`); a Customer Center deal, or a
 copy that is off or stale, is asked of Bitrix24 itself, uncached. Writes, sign-up linking (it must find people who only
-called or wrote) and signing a contract (the deal's stage and its document are checked in Bitrix24 itself) still go to
-Bitrix24.
+called or wrote) and signing a contract that
+Bitrix24 made (it is asked for a newer document; see "Contract PDFs are ours") still go to Bitrix24.
 
 **Refresh from Bitrix24.** The student card shows when the copy last read it (`syncedAt`) and a button that reads the
 student again now: the record, its contact, and the contact's deals and items (`POST /admin/v1/crm/record/{et}/{id}/pull`,
@@ -120,7 +120,7 @@ Bitrix24 refuses it in a filter, so the dashboard finds them by `contactId` (`cr
 **Contract PDFs are ours.** The contract Bitrix24 generates for a deal is downloaded once and kept in storage
 (`app.contract_bitrix_documents`, `contracts/bitrixdoc.go`). The app is sent to that copy. Bitrix24 is asked again
 only to see whether staff generated a newer one: at most every 10 minutes while the contract is viewed, and always
-before the student signs. If it can't be reached, the stored copy is served.
+before the student signs. If it can't be reached, the stored copy is served, and can be signed.
 
 `crmsync/student_test.go` runs the student pages on the demo portal, which also generates contracts at stage 4.1,
 both ways and checks they answer the same without asking Bitrix24.
@@ -183,8 +183,8 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   `C7:PREPAYMENT_INVOICE` or `C9:EXECUTING` first sets the product rows from
   `app.contract_prices` (seeded from robots 349 and 413 on 19 Dec; for C9 the first paid school costs its price and
   every later paid school half, the deal's discount % applies to all), the KR fee type and the contract's school text.
-  It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text is copied once into `app.contract_templates` (a job at
-  start), into a PDF in our storage
+  It then fills Bitrix24 template 61 (C7) or 53 (C9), whose text is in our own files (`crm/data/documents`; replace the file to
+  change the wording), into a PDF in our storage
   (`app.contract_app_documents`), and sends the move with `UF_CRM_CONTRACT_BY_APP = Y` and
   `UF_CRM_CONTRACT_PDF_URL` = our public link (`GET /v1/contract/file/{token}`, a redirect to the file). Robots 349 and
   413 need a "BY_APP is empty" condition on their fee, text and document steps, and their e-mails and the
@@ -286,6 +286,13 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   tasks, to-dos, planned calls and notices to the responsible person's head. `TestBizprocDataIsRunnable` runs every
   stage without doing anything, once per option value it asks about, and checks each action's e-mail key, formulas
   and pauses.
+- "New student" on the dashboard's Students page (`crm/students_new.go`, `GET /admin/v1/crm/students/new`,
+  `POST /admin/v1/crm/students`): a consultant adds a contact and a deal at the first stage of their programme (C3, C5,
+  C7, C9); managers and admins choose the consultant from the team's dashboard staff. Saved here first with our own
+  numbers (`Sync.Create`), whatever `CRM_OWN_IDS` says; it needs `CRM_MIRROR`. A phone or e-mail that is already someone's
+  saves nothing and lists those people: the person adds the programme to one of them or says it is someone else. Names
+  show only to people who may open one of the student's records. When Bitrix24 can't be asked (4 s), the student is made
+  anyway, with a note on the deal to check for a duplicate.
 - Our own record numbers (`CRM_OWN_IDS`: empty, `test`, `all`; needs `CRM_MIRROR`; `crmsync/ids.go`, migration
   00069): a record our app makes (a school item, a smart invoice: a `crm.FieldNewItem` change) gets a number from
   90,000,000 up (`app.crm_own_id_seq`) when it is saved, and is in our copy under it at once, even while Bitrix24 is

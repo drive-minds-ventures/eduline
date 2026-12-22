@@ -86,6 +86,7 @@ func (s *Sync) list(ctx context.Context, et int, filter map[string]any) (map[int
 // read copies these records (at most readSize) as they are in Bitrix24 now. One it doesn't return is gone, or is a
 // deal that moved to the Customer Center.
 func (s *Sync) read(ctx context.Context, et int, ids []int64) error {
+	started := time.Now()
 	// Bitrix24 knows our records by its own numbers; ours it hasn't made yet aren't asked for.
 	ids, err := s.bitrixSide(ctx, ids)
 	if err != nil || len(ids) == 0 {
@@ -130,7 +131,7 @@ func (s *Sync) read(ctx context.Context, et int, ids []int64) error {
 	if rows, missing, err = s.inRows(ctx, et, rows, missing); err != nil {
 		return err
 	}
-	return s.save(ctx, et, rows, missing)
+	return s.save(ctx, et, rows, missing, started)
 }
 
 // readContacts copies the contacts these records point to, if we don't have them yet.
@@ -260,7 +261,10 @@ func (s *Sync) readComments(ctx context.Context, et int, rows []row) error {
 	return nil
 }
 
-func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) error {
+// save writes what a read started at started found. A record one of our changes reached since then keeps our copy:
+// the read may have fetched it before the change arrived (its updatedTime is only to the second), and the read the
+// send asks for brings the new one.
+func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64, started time.Time) error {
 	slices.SortFunc(rows, func(a, b row) int { return cmp.Compare(a.id, b.id) }) // the same lock order in every save
 	ids, at := make([]int64, len(rows)), make([]time.Time, len(rows))
 	fields, comments := make([]string, len(rows)), make([]string, len(rows))
@@ -276,8 +280,8 @@ func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) er
 			from unnest($2::bigint[], $3::text[], $4::text[], $5::timestamptz[]) as r (id, fields, comments, at)
 			on conflict (entity_type_id, id) do update set fields = excluded.fields, comments = excluded.comments,
 			  updated_at = excluded.updated_at, deleted_at = null, synced_at = now()
-			where excluded.updated_at >= app.crm_records.updated_at
-			returning id) select coalesce(array_agg(id), '{}') from up`, et, ids, fields, comments, at).Scan(&saved); err != nil {
+			where excluded.updated_at >= app.crm_records.updated_at and (app.crm_records.sent_at is null or app.crm_records.sent_at < $6)
+			returning id) select coalesce(array_agg(id), '{}') from up`, et, ids, fields, comments, at, started).Scan(&saved); err != nil {
 				return err
 			}
 		}
@@ -461,7 +465,7 @@ func joinPages(key string, first, rest bitrix.BatchResult) (json.RawMessage, err
 }
 
 // saveSecrets keeps the records' Never fields sealed (app.crm_secrets): what Bitrix24 has now replaces what we had,
-// and a record that's gone takes its own along.
+// and a record that's gone takes its own along. The school logins kept there (crm/kept.go) are only ours: they stay.
 func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, missing []int64) error {
 	var ids, sealedIDs []int64
 	var codes []string
@@ -477,7 +481,7 @@ func (s *Sync) saveSecrets(ctx context.Context, tx pgx.Tx, et int, rows []row, m
 		}
 	}
 	ids = append(ids, missing...)
-	if _, err := tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = $1 and id = any($2)`, et, ids); err != nil {
+	if _, err := tx.Exec(ctx, `delete from app.crm_secrets where entity_type_id = $1 and id = any($2) and field = any($3)`, et, ids, neverContact); err != nil {
 		return err
 	}
 	if len(sealed) == 0 {

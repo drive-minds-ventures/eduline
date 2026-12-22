@@ -14,7 +14,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TEAMS, SEASON_SCOPE, ROLES, type Role } from '../shared/teams';
 import { scopesFor, canRead, canEdit, sensitiveGroupsFor, ktAccess, type Persona, type RecordRef } from '../shared/perms';
-import { SENSITIVE_CODES, PATTERNS, sensitiveGroup } from '../shared/sensitive';
+import { SENSITIVE_CODES, PATTERNS, FILES_TO_BITRIX, sensitiveGroup } from '../shared/sensitive';
 import { RETIRED, ROBOT_LABELS, HIDDEN_ITEM_SETS, isHiddenField, OTHER_SCHOOL_NAME, OTHER_OPTION, isOtherOption } from '../shared/fieldmeta';
 import { MILESTONES, SCHOOL_FIELDS, shortSchool } from '../shared/milestones';
 import { KR, KR_SPA, ITEM, F, KR_STEPS, MOVABLE, SKIPPABLE, DEFAULT_PREFS, SCHOOL_FIELD, OTHER_NAME, DEAL_SLOTS, ONLINE_DONE, MN_DROPPED, MN_DONE, cleanPrefs, stepsFor, schoolKey, needsDecision, schoolMatchKey } from '../shared/krflow';
@@ -40,6 +40,7 @@ function rules() {
       codes: SENSITIVE_CODES,
       patterns: PATTERNS.map(([r, group]) => ({ ...re(r), group })),
     },
+    filesToBitrix: FILES_TO_BITRIX,
     hidden: {
       retired: re(RETIRED),
       robotLabels: ROBOT_LABELS.map(re),
@@ -257,7 +258,7 @@ describe('rules shared with the Go API (backend/internal/modules/crm)', () => {
         return;
       }
       let have = '';
-      try { have = readFileSync(path, 'utf8'); } catch { /* missing */ }
+      try { have = readFileSync(path, 'utf8').replace(/\r\n/g, '\n'); } catch { /* missing */ } // a Windows checkout has CRLF
       expect(have === want, `${name} is stale: run npm run export-rules in apps/admin, then port any logic change to Go`).toBe(true);
     });
   }

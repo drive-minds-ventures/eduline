@@ -7069,7 +7069,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead */
+        /** Upload a file to one of the record's file fields (the tuition invoice, the flight ticket, the admission letter). It is kept here, put in the field (saved here first where the record saves first) and sent to Bitrix24. A multiple field keeps its other files; a single one gets the new file instead. A field that may hold passport, ARC card or bank scans keeps its files here only: Bitrix24 never gets them */
         post: {
             parameters: {
                 query?: never;
@@ -7889,6 +7889,119 @@ export interface paths {
                             ok: boolean;
                         };
                     };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/students/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** New student: the programmes this person may add a student to, and who may be the consultant */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewStudentOptions"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a student (contact and deal), saved here first and sent to Bitrix24 after. When the phone or e-mail is already someone's, nothing is saved and those people are listed: send again with contactId (add the programme to that person) or separate (someone else) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewStudentInput"];
+                };
+            };
+            responses: {
+                /** @description Not added: the phone or e-mail is already registered */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewStudentResult"];
+                    };
+                };
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewStudentResult"];
+                    };
+                };
+                /** @description bad_name, bad_phone, bad_email or bad_consultant */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description programme_forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_open, already_adding or match_changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description copy_not_ready */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -9552,6 +9665,13 @@ export interface paths {
                 };
                 /** @description no such pipeline */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description engine_not_all (CRM_RULES isn't all), or not_copied (Customer Center deals aren't in our copy: on is refused) */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -11999,7 +12119,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Credit it to someone else, leave it out of bonuses, or mark it cancelled (cancelledOn "" undoes). Not inside an approved month. */
+        /** Credit it to someone else, leave it out of bonuses, or mark it cancelled (cancelledOn "" undoes). Not inside an approved month; a contract signed in one can be cancelled on a later day. Fields sent unchanged are ignored. */
         patch: {
             parameters: {
                 query?: never;
@@ -12236,7 +12356,17 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description the calculation the approver looked at; refused (409 recalculated) if there is a newer one
+                         */
+                        calculatedAt?: string;
+                    };
+                };
+            };
             responses: {
                 /** @description Payroll */
                 200: {
@@ -12247,7 +12377,7 @@ export interface paths {
                         "application/json": components["schemas"]["FinRunAnswer"];
                     };
                 };
-                /** @description wrong_status or own_calculation */
+                /** @description wrong_status, own_calculation, stale_calculation, recalculated or later_month_approved */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -12708,7 +12838,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Void a payment with a reason (the branch's accountant, not whoever recorded it; never deleted) */
+        /** Void a payment with a reason (the branch's accountant, not whoever recorded it; never deleted). A payroll goes back to approved, to be paid again. */
         post: {
             parameters: {
                 query?: never;
@@ -18341,6 +18471,8 @@ export interface components {
             uploadedAt?: string;
             /** @description Kept here; Bitrix24 doesn't have it yet */
             pending?: boolean;
+            /** @description Stays on our server: the field may hold passport, ARC card or bank scans, so Bitrix24 never gets it */
+            kept?: boolean;
         };
         Meeting: {
             /** Format: uuid */
@@ -19602,6 +19734,55 @@ export interface components {
                 [key: string]: string;
             };
         };
+        NewStudentOptions: {
+            programmes: {
+                /** @description 3 (academy), 5 (language course), 7 (degree, Mongolia) or 9 (degree, Korea) */
+                categoryId: number;
+                /** @description The person first, when they have a Bitrix24 user */
+                consultants: {
+                    /** @description Bitrix24 user */
+                    id: number;
+                    name: string;
+                }[];
+            }[];
+        };
+        NewStudentInput: {
+            /** @enum {integer} */
+            categoryId: 3 | 5 | 7 | 9;
+            firstName: string;
+            lastName?: string;
+            /** @enum {string} */
+            phoneCountry: "976" | "82" | "other";
+            phone: string;
+            email?: string;
+            /** @description The consultant (Bitrix24 user), one of the programme's */
+            assignedById: number;
+            /** @description Add the programme to this person, one of the matches */
+            contactId?: number;
+            /** @description None of the matches: someone else with the same phone or e-mail */
+            separate?: boolean;
+        };
+        NewStudentResult: {
+            created: boolean;
+            entityTypeId?: number;
+            /** @description The new deal */
+            id?: number;
+            matches?: components["schemas"]["NewStudentMatch"][];
+        };
+        NewStudentMatch: {
+            contactId: number;
+            /** @description Empty when the person may not open any of the student's records */
+            name: string;
+            /** @description Whether it is the name typed */
+            sameName: boolean;
+            programmes: {
+                categoryId: number;
+                open: boolean;
+                consultant: string;
+                /** @description The deal when the person may open it */
+                dealId: number | null;
+            }[];
+        };
         FormConsultant: {
             code: string;
             name: string;
@@ -20334,6 +20515,11 @@ export interface components {
              * @description most per month, 0 = none
              */
             cap: number;
+            /**
+             * Format: int64
+             * @description the part of the base that isn't charged each month (0 = none)
+             */
+            free?: number;
         };
         FinPayRule: {
             currency: components["schemas"]["FinCurrency"];
@@ -20497,8 +20683,18 @@ export interface components {
             absencePenalty: number;
             /** Format: int64 */
             otherDeductions: number;
+            /**
+             * Format: int64
+             * @description ≤ 0: owed from an earlier payroll, taken off this one before tax
+             */
+            carriedIn: number;
             /** Format: int64 */
             gross: number;
+            /**
+             * Format: int64
+             * @description ≥ 0: what this month couldn't take off (gross and net are 0), taken off the next payroll
+             */
+            carriedOut: number;
             deductions: {
                 name: string;
                 /** Format: int64 */
@@ -20578,6 +20774,14 @@ export interface components {
                 by: string | null;
                 /** Format: date-time */
                 at: string;
+            }[];
+            /** @description a draft whose hours, contracts or pay settings changed since it was calculated: it can't be approved until it is calculated again */
+            stale: boolean;
+            /** @description take-home pay per currency that no standing payment covers yet */
+            toPay: {
+                currency: string;
+                /** Format: int64 */
+                amount: number;
             }[];
             can: {
                 calculate: boolean;

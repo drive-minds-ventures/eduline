@@ -19,13 +19,16 @@ import (
 	"github.com/go-pdf/fpdf"
 )
 
-//go:embed fonts/DejaVuSans.ttf
+// The PDFs' font: DejaVu Sans for Cyrillic and Latin with Nanum Gothic's Korean (the Seoul contract names its bank,
+// account holder and address in Korean). One font, because fpdf sets a paragraph in one; made by fonts/merge.py.
+//
+//go:embed fonts/EdulineContract.ttf
 var FontRegular []byte
 
-//go:embed fonts/DejaVuSans-Bold.ttf
+//go:embed fonts/EdulineContract-Bold.ttf
 var FontBold []byte
 
-const fontName = "DejaVu"
+const fontName = "EdulineContract"
 
 // Para is one paragraph of the template.
 type Para struct {

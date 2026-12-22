@@ -23,7 +23,12 @@ $V help
 $V up            # API :8090 + student web :8083   (~20 s; first Expo bundle included)
 $V up --admin    # also the dashboard dev server on :8084/admin/
 $V up --no-web   # API only, for API-level checks
+$V up --robots   # also our own copies of Bitrix24's robots (add to any of the above)
 ```
+
+Needs Docker, Node, Python 3.8+, `npm install` at the repo root (student app) and in `apps/admin` (dashboard, its
+own lockfile). Without Go the API is built in Docker. On Windows run it from Git Bash: ports are read with `netstat`
+and `down` ends each Windows process tree it started (`taskkill /T`); elsewhere it needs `lsof`.
 
 What `up` does:
 
@@ -35,7 +40,9 @@ What `up` does:
    Pushes and e-mails go to the API log (`PUSH_DRIVER=log`, `MAIL_DRIVER=log`).
 4. Uses the Docker SeaweedFS on :9000 (bucket `eduline-verify`) for uploads when it runs; otherwise uploads answer
    503 and `doctor` shows `S3 off` (`docker compose up -d s3` fixes it).
-5. Starts Expo web with `EXPO_PUBLIC_API_URL=http://localhost:8090` and builds the bundle once.
+5. With `--robots`, sets `CRM_MIRROR=1`, `CRM_RULES=all`, `CRM_EMAILS=all` and `CRM_OWN_IDS=all`: our copy of the
+   CRM is on, changes save there first, and each pipeline's robots can be switched on. Without it none of them run.
+6. Starts Expo web with `EXPO_PUBLIC_API_URL=http://localhost:8090` and builds the bundle once.
 
 Ready means `up` ends with `doctor: ok`: migrations ran, the demo seed is in, and a seeded student can sign in.
 
@@ -86,6 +93,8 @@ $V token test.higher@example.com                                              # 
 
 `move ET ID STAGE [JSON]` makes one stage move as staff and sends the event Bitrix24 would; `walk <programme>|all` drives a
 student from the contract through every stage (`features/staff/after-contract.md`).
+`robots switch|enter|sweep|show|stages` runs what a stage does by itself: e-mails, to-dos, moves, copies
+(`features/staff/robots.md`). After a change to `robots_*.go` or the engine, run `$V robots stages all`.
 `upload` runs the app's three upload steps (start, PUT to storage, complete) and prints the line as
 `GET /v1/documents` then shows it. **Database:** `$V psql -c "select ..."` (this run's database only).
 **Logs:** `$V logs api|web|admin [lines]`. The routes are in `backend/api/openapi.yaml`.
@@ -121,6 +130,6 @@ the dropped database). The machine has 8 GB RAM, so don't leave a run up.
 
 ## Helpers
 
-`bin/eduline-verify` is the only helper to call (`bin/journey.py` is its `move` and `walk`). `eduline-verify help` lists its commands. Ports can be moved with
+`bin/eduline-verify` is the only helper to call (`bin/journey.py` is its `move` and `walk`, `bin/robots.py` its `robots`). `eduline-verify help` lists its commands. Ports can be moved with
 `EDULINE_VERIFY_API_PORT`, `EDULINE_VERIFY_WEB_PORT` and `EDULINE_VERIFY_ADMIN_PORT`, and the run folder with
 `EDULINE_VERIFY_DIR`.

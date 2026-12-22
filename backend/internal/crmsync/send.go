@@ -162,6 +162,10 @@ func (s *Sync) send(ctx context.Context, u *unsent) error {
 			u.id, wait.Seconds(), err.Error())
 		return errors.Join(err, dbErr)
 	}
+	// A read already under way may have fetched the record from before: it mustn't put the old values back (read.go save).
+	if _, err := s.d.DB.Exec(ctx, `update app.crm_records set sent_at = $3 where entity_type_id = $1 and id = $2`, u.et, u.item, time.Now()); err != nil {
+		return err
+	}
 	if movedOn != "" || len(theirs) > 0 { // the other fields are in Bitrix24 now
 		keep, reasons := map[string]any{}, []string{}
 		if movedOn != "" {
@@ -271,6 +275,10 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 	}
 	if u.et == contact {
 		return 0, movedOn, s.d.Bitrix.CallAs(ctx, token, "crm.contact.update", map[string]any{"id": u.item, "fields": fields}, nil)
+	}
+	// What must stay here is taken out of a change queued before it had to (crm/kept.go).
+	if fields, err = crm.KeepHere(ctx, s.d, u.et, u.ours(), fields); err != nil || len(fields) == 0 {
+		return 0, movedOn, err
 	}
 	// Files uploaded on the dashboard go as the files themselves; Bitrix24's answer says which id each got.
 	send, err := crm.ResolveAppFiles(ctx, s.d, s.LiveReader(), u.et, u.ours(), fields)

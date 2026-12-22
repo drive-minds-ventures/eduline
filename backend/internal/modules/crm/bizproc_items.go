@@ -38,6 +38,7 @@ func (r *bpRun) copyFields() map[string]any {
 			out[k] = v
 		}
 	}
+	r.m.noteLogins(r.ctx, r.portal, r.e.ET, r.e.ID, out)
 	return out
 }
 
@@ -62,9 +63,13 @@ func (r *bpRun) readResult(step string) (map[string]any, bool) {
 }
 
 // read finds the first other item that matches and keeps the fields later steps read, in the step's row (also in
-// preview: it changes nothing). None found: the fields read as empty, as in Bitrix24.
+// preview: it changes nothing). None found: the fields read as empty, as in Bitrix24. Our copy behind: the run stops
+// here and the next sweep tries again, as an answer we couldn't get is not an empty one.
 func (r *bpRun) read(n bpNode) error {
 	found, err := r.findItems(n.EntityTypeID, n.Filter, 1)
+	if errors.Is(err, errCopyBehind) {
+		return err
+	}
 	if err != nil {
 		return r.mark(r.m.d.DB, n, "failed", nil, err.Error())
 	}
@@ -118,7 +123,9 @@ func (r *bpRun) update(n bpNode) error {
 		}
 	} else {
 		var err error
-		if targets, err = r.findItems(n.EntityTypeID, n.Filter, 50); err != nil {
+		if targets, err = r.findItems(n.EntityTypeID, n.Filter, 50); errors.Is(err, errCopyBehind) {
+			return err
+		} else if err != nil {
 			return r.mark(r.m.d.DB, n, "failed", nil, err.Error())
 		}
 	}
@@ -157,19 +164,27 @@ func (r *bpRun) update(n bpNode) error {
 	return nil
 }
 
+// errCopyBehind: our copy of a type isn't complete yet (its first full read hasn't finished), so a lookup in it
+// can't be answered: the run waits for the next sweep.
+var errCopyBehind = errors.New("our copy of these items is behind")
+
 type foundItem struct {
 	id     int64
 	fields item
 }
 
 // findItems: items of a type in our copy that match the filter (values worked out for the record the robot runs
-// for), oldest first. One "=" condition narrows the query; the rest are checked here.
+// for), oldest first. One "=" condition narrows the query; the rest are checked here. A group asking for "= the
+// record's field" when that field is empty matches nothing: an empty key is no key (a student with no UNIVERSITY ID
+// must not get the row that has none either).
 func (r *bpRun) findItems(et int, groups [][]emailCond, limit int) ([]foundItem, error) {
 	if !r.m.copy.Holds(r.ctx, et) {
-		return nil, errors.New("our copy of these items is behind")
+		return nil, errCopyBehind
 	}
-	worked := make([][]emailCond, len(groups))
-	for i, g := range groups {
+	worked := make([][]emailCond, 0, len(groups))
+	for _, g := range groups {
+		var conds []emailCond
+		keyless := false
 		for _, c := range g {
 			if strings.Contains(c.Value, "{=") {
 				v, err := bpValue(c.Value, r.ref)
@@ -177,9 +192,16 @@ func (r *bpRun) findItems(et int, groups [][]emailCond, limit int) ([]foundItem,
 					return nil, err
 				}
 				c.Value = bpText(first(v))
+				keyless = keyless || (c.Op == "=" && c.Value == "")
 			}
-			worked[i] = append(worked[i], c)
+			conds = append(conds, c)
 		}
+		if !keyless {
+			worked = append(worked, conds)
+		}
+	}
+	if len(worked) == 0 && len(groups) > 0 {
+		return nil, nil
 	}
 	key, value := "", ""
 	if len(worked) == 1 {

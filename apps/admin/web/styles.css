@@ -388,6 +388,12 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px 18px; }
 .form-row { display: grid; gap: 6px; align-content: start; }
 .form-row.narrow { max-width: 420px; }
+/* New student (components/NewStudent.tsx) */
+.form-error { color: var(--danger); }
+.ns-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.ns-phone { display: grid; grid-template-columns: 96px 1fr; gap: 8px; }
+.ns-match { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r); }
+.ns-match ul { margin: 0; padding-left: 18px; }
 .form-label { font-size: 13px; font-weight: 560; color: var(--text-2); }
 .form-static { padding: 8px 0; }
 

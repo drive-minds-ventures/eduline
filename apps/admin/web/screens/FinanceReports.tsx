@@ -191,11 +191,11 @@ function PayrollReport({ me, from, to, branch, subtitle }: { me: FinMe; from: st
   const runs = (q.data || []).filter((r) => r.status === 'approved' || r.status === 'paid');
   const deds = [...new Set(runs.flatMap((r) => r.lines.flatMap((l) => l.deductions.map((d) => d.name))))];
   const rows = runs.flatMap((r) => r.lines.map((l) => [r.month, f.branch[r.branch], l.name, l.position, l.timesheet.regularHours, l.timesheet.overtimeHours, l.base, l.overtime, l.bonus,
-    l.reversal, l.additions, l.latePenalty + l.absencePenalty + l.otherDeductions, l.gross, ...deds.map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, l.currency]));
+    l.reversal, l.additions, l.latePenalty + l.absencePenalty + l.otherDeductions, l.carriedIn || 0, l.gross, ...deds.map((n) => l.deductions.find((d) => d.name === n)?.amount ?? 0), l.net, l.carriedOut || 0, l.currency]));
   return (
     <div className="stack">
       <DownloadBar count={rows.length} onDownload={() => saveXlsx(`payroll-${from}-${to}`, f.rep.payroll, subtitle, [
-        [f.month, f.colBranch, f.colName, f.pPosition, f.hRegular, f.hOvertime, f.colBase, f.colOvertime, f.colBonus, f.colReversal, f.hAdd, f.colPenalty, f.colGross, ...deds, f.colNet, f.colCurrency],
+        [f.month, f.colBranch, f.colName, f.pPosition, f.hRegular, f.hOvertime, f.colBase, f.colOvertime, f.colBonus, f.colReversal, f.hAdd, f.colPenalty, f.colCarriedIn, f.colGross, ...deds, f.colNet, f.colCarriedOut, f.colCurrency],
         ...rows,
       ])} />
       <Card flush>

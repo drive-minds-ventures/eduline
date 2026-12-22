@@ -293,9 +293,34 @@ func TestContractFollowsDealStage(t *testing.T) {
 	if s.Contract.Hash == first {
 		t.Fatal("after a refused sign the screen still offers the old PDF")
 	}
-	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", s.Contract.Hash)); res.Code != http.StatusOK {
-		t.Fatalf("sign: want 200, got %d %s", res.Code, res.Body)
+	// Bitrix24 says there is a newer document but its PDF can't be had: the old one can't be signed.
+	docs = append(docs, doc("78", "53", "", "https://example.com/x.pdf"))
+	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", s.Contract.Hash)); res.Code != http.StatusBadGateway {
+		t.Fatalf("sign with a newer document unread: want 502, got %d %s", res.Code, res.Body)
 	}
+	// Nor when Bitrix24 goes down after that. It can be read meanwhile.
+	down.Store(true)
+	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", s.Contract.Hash)); res.Code != http.StatusBadGateway {
+		t.Fatalf("sign while down, after a newer document was seen: want 502, got %d %s", res.Code, res.Body)
+	}
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Contract == nil || s.Contract.Version != "bitrix-77" {
+		t.Fatalf("read while down: want document 77, got %+v", s.Contract)
+	}
+	// Staff delete the newer document: once Bitrix24 says so, 77 is the contract again.
+	down.Store(false)
+	docs = docs[:2]
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Contract == nil || s.Contract.Version != "bitrix-77" {
+		t.Fatalf("after the newer document is deleted: want document 77, got %+v", s.Contract)
+	}
+	// Bitrix24 down: the copy we hold is signed, but only the one the student read.
+	down.Store(true)
+	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", first)); res.Code != http.StatusConflict {
+		t.Fatalf("sign the replaced PDF while Bitrix24 is down: want 409, got %d %s", res.Code, res.Body)
+	}
+	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", s.Contract.Hash)); res.Code != http.StatusOK {
+		t.Fatalf("sign while Bitrix24 is down: want 200, got %d %s", res.Code, res.Body)
+	}
+	down.Store(false)
 	s = decode(t, e.Do(t, "GET", "/v1/contract", tok, nil))
 	if s.Status != "signed" || s.Contract.DocumentURL == "" || s.Contract.Version != "bitrix-77" {
 		t.Fatalf("after signing: want the signed Bitrix24 copy, got %+v", s)
