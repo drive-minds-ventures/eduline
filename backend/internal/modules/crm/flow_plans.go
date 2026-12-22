@@ -417,7 +417,7 @@ func (m *Module) cancelContract(w http.ResponseWriter, r *http.Request) error {
 			return rules.KR.MNDropped
 		}
 		return ""
-	}, "гэрээ цуцалсан — "+reason)
+	}, "гэрээ цуцалсан. "+reason)
 	if err := m.putExtra(ctx, 2, id, "replan", map[string]any{"kind": "cancel", "reason": reason, "at": today(), "items": len(res.Moved)}); err != nil {
 		return err
 	}
@@ -480,7 +480,7 @@ func (m *Module) swapSchools(w http.ResponseWriter, r *http.Request) error {
 	if _, err := m.writeRecord(ctx, portal, 2, id, clearSlots(portal, slots), krDealStage("POSSIBLE"), ours); err != nil {
 		return err
 	}
-	why := "сургууль солих — " + reason
+	why := "сургууль солих. " + reason
 	a := m.moveKids(ctx, portal, drop, func(kid) string { return itemStage("SWAPPED") }, why)
 	t := m.moveKids(ctx, portal, twins, func(kid) string { return rules.KR.MNDropped }, why)
 	unmatched := []string{}
@@ -554,7 +554,7 @@ func (m *Module) reapply(w http.ResponseWriter, r *http.Request) error {
 	}
 	why := "дахин бүртгүүлэх"
 	if reason != "" {
-		why += " — " + reason
+		why += ". " + reason
 	}
 	t := m.moveKids(ctx, portal, twins, func(kid) string { return rules.KR.MNDropped }, why)
 	if err := m.putExtra(ctx, 2, id, "replan", map[string]any{"kind": "reapply", "reason": reason, "at": today(), "items": len(done), "slots": slotNumbers(slots)}); err != nil {
@@ -604,7 +604,7 @@ func (m *Module) declineOffers(w http.ResponseWriter, r *http.Request) error {
 	if len(offers) == 0 {
 		return httpx.NewError(http.StatusBadRequest, "no_offers", "There are no offers to turn down.")
 	}
-	res := m.moveKids(ctx, portal, offers, func(kid) string { return itemStage("NOT_CHOSEN") }, "санал болгосон сургуулиудаас татгалзсан — "+reason)
+	res := m.moveKids(ctx, portal, offers, func(kid) string { return itemStage("NOT_CHOSEN") }, "санал болгосон сургуулиудаас татгалзсан. "+reason)
 	m.timelineComment(ctx, 2, id, actualFrom(ctx).Name+": тэнцсэн сургуулиудад явахгүй. "+reason, "")
 	kids, err = m.studentItems(ctx, deal)
 	if err != nil {

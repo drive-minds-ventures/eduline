@@ -379,7 +379,7 @@ export function HigherSections({ user }: { user: User }) {
           <Text variant="captionStrong" color="#5C3B00" style={{ fontFamily: 'Inter_700Bold' }}>
             2027 хаврын элсэлт
           </Text>{' '}
-          {deadlines.length ? `— ойрын эцсийн хугацаа ${fmtDate(deadlines[0])}.` : '— шинэ шатууд удахгүй нээгдэнэ.'}
+          {deadlines.length ? `: ойрын эцсийн хугацаа ${fmtDate(deadlines[0])}.` : ': шинэ шатууд удахгүй нээгдэнэ.'}
         </Text>
       </View>
 

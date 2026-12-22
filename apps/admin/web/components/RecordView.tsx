@@ -980,7 +980,7 @@ export function FileField({ r, code }: { r: Rec; code: string }) {
   };
   return (
     <span className="file-field">
-      {files.length === 0 && !r.canEdit && <span className="muted">—</span>}
+      {files.length === 0 && !r.canEdit && <span className="muted">-</span>}
       {files.map((f) => (
         <a key={f.id} className="file-chip" href={href(f)} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>
           <Paperclip size={13} /> {f.name || t.file}
@@ -1219,7 +1219,7 @@ function JourneyStrip({ r }: { r: Rec }) {
         <PhaseTag phase="deal" />
         <button className={`jnode jnode-${dealSt} ${deal?.self ? 'jnode-self' : ''}`} disabled={!deal || deal.self || !deal.canRead} onClick={() => deal && open({ entityTypeId: 2, id: deal.id })}
           title={deal ? stageInfo(portal, deal.stageId).name : undefined}>
-          {icon(dealSt)}<span className="jnode-text"><span className="jnode-name">{t.phaseDealLong}</span><span className="jnode-sub">{deal ? stageInfo(portal, deal.stageId).name : '—'}</span></span>
+          {icon(dealSt)}<span className="jnode-text"><span className="jnode-name">{t.phaseDealLong}</span><span className="jnode-sub">{deal ? stageInfo(portal, deal.stageId).name : '-'}</span></span>
         </button>
       </div>
       <ArrowRight size={16} className="jarrow" />
@@ -1493,7 +1493,7 @@ function Notes({ r, me }: { r: Rec; me: Me }) {
     onSuccess: () => { toast(t.noteAdded); setText(''); refresh(); },
     onError: (e) => toast((e as Error).message, 'error'),
   });
-  const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  const show = (v: unknown) => (v === null || v === undefined || v === '' ? '-' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v));
   const feed = [
     ...r.comments.map((c) => ({ key: `c${c.id}`, at: c.at, kind: 'note' as const, who: users?.find((u) => u.id === c.authorId)?.name || '', body: <p className="note-text">{c.text}</p> })),
     ...r.log.filter((l) => l.action !== 'note').map((l) => ({
@@ -1546,7 +1546,7 @@ function Facts({ r }: { r: Rec }) {
   return (
     <section className="facts">
       <dl className="kv kv-compact">
-        <dt>{t.responsible}</dt><dd>{users?.find((u) => u.id === r.assignedById)?.name || '—'}</dd>
+        <dt>{t.responsible}</dt><dd>{users?.find((u) => u.id === r.assignedById)?.name || '-'}</dd>
         <dt>{t.created}</dt><dd>{shortDate(r.createdTime, lang)}</dd>
         <dt>{t.updated}</dt><dd>{shortDate(r.updatedTime, lang)}</dd>
       </dl>
@@ -1621,7 +1621,7 @@ function WorkflowRequirements({ r, access }: { r: Rec; access: ReturnType<typeof
       return <button key={key} type="button" className="btn btn-sm" aria-haspopup="dialog" onClick={() => setPanel(key)}>
         {key === 'forms' ? <FileCheck2 size={15}/> : <ClipboardList size={15}/>} {titles[key]}
         <span className={`fsection-count ${count?.total && count.done === count.total ? 'complete' : ''}`}>
-          {count ? ft.filledN(count.done, count.total) : loading || lists.isLoading ? '…' : '—'}
+          {count ? ft.filledN(count.done, count.total) : loading || lists.isLoading ? '…' : '-'}
         </span>
       </button>;
     })}

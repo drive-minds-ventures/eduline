@@ -289,7 +289,7 @@ func auditPage(pdf *fpdf.Fpdf, f Final) {
 	if !f.complete() {
 		status = "Эцэг, эх эсвэл асран хамгаалагчийн гарын үсэг хүлээгдэж байна"
 	}
-	deal := "—"
+	deal := "-"
 	if f.DealID != nil {
 		deal = strconv.FormatInt(*f.DealID, 10)
 	}
@@ -345,7 +345,7 @@ func auditPage(pdf *fpdf.Fpdf, f Final) {
 
 func orDash(s string) string {
 	if strings.TrimSpace(s) == "" {
-		return "—"
+		return "-"
 	}
 	return s
 }

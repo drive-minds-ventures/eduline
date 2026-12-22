@@ -38,7 +38,7 @@ export function nodeToPreview(n: FsNode): PreviewItem {
 }
 
 export function formatBytes(bytes: number | null | undefined): string {
-  if (bytes == null || bytes < 0) return '—';
+  if (bytes == null || bytes < 0) return '-';
   if (bytes < 1024) return `${bytes} B`;
   const units = ['KB', 'MB', 'GB'];
   let val = bytes / 1024;

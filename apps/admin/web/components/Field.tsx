@@ -33,7 +33,7 @@ export function FieldValue({ def, value }: { def?: FieldDef; value: unknown }) {
   const { options } = useOptions(def);
   const vals = asArray(value);
   if (!vals.length || (def?.type === 'boolean' && (value === 'N' || value === false || value === 0))) {
-    return def?.type === 'boolean' ? <span className="muted">{t.no}</span> : <span className="muted">—</span>;
+    return def?.type === 'boolean' ? <span className="muted">{t.no}</span> : <span className="muted">-</span>;
   }
   const one = (v: any, i: number) => {
     switch (def?.type) {
@@ -92,8 +92,8 @@ export function FieldInput({ def, value, onChange, id, size, suggested, autoFocu
     return (
       <div className="slider" id={id}>
         <input type="range" min={0} max={opts.length - 1} step={1} value={idx < 0 ? 0 : idx} className={idx < 0 ? 'slider-empty' : ''} autoFocus={autoFocus}
-          onChange={(e) => set(opts[Number(e.target.value)].id)} aria-valuetext={idx < 0 ? '—' : opts[idx].value} />
-        <span className="slider-value">{idx < 0 ? '—' : opts[idx].value}</span>
+          onChange={(e) => set(opts[Number(e.target.value)].id)} aria-valuetext={idx < 0 ? '-' : opts[idx].value} />
+        <span className="slider-value">{idx < 0 ? '-' : opts[idx].value}</span>
         {idx >= 0 && <button type="button" className="icon-btn icon-btn-xs" onClick={() => set('')} aria-label={t.remove}><X size={13} /></button>}
         <div className="slider-ticks">{opts.map((o, i) => <span key={o.id} style={{ left: `${(i / (opts.length - 1)) * 100}%` }}>{i % 2 === 0 ? o.value : ''}</span>)}</div>
       </div>
@@ -105,8 +105,8 @@ export function FieldInput({ def, value, onChange, id, size, suggested, autoFocu
     return (
       <div className="slider slider-percent" id={id}>
         <input type="range" min={0} max={100} step={5} value={n ?? 0} className={n === null ? 'slider-empty' : ''} autoFocus={autoFocus}
-          onChange={(e) => set(Number(e.target.value))} aria-valuetext={n === null ? '—' : `${n}%`} />
-        <span className="slider-value">{n === null ? '—' : `${n}%`}</span>
+          onChange={(e) => set(Number(e.target.value))} aria-valuetext={n === null ? '-' : `${n}%`} />
+        <span className="slider-value">{n === null ? '-' : `${n}%`}</span>
         {n !== null && <button type="button" className="icon-btn icon-btn-xs" onClick={() => set('')} aria-label={t.remove}><X size={13} /></button>}
         <div className="slider-ticks">{[0, 25, 50, 75, 100].map((x) => <span key={x} style={{ left: `${x}%` }}>{x}%</span>)}</div>
       </div>
@@ -130,14 +130,14 @@ export function FieldInput({ def, value, onChange, id, size, suggested, autoFocu
     case 'iblock_element':
       return (
         <select id={id} autoFocus={autoFocus} value={single === null || single === undefined ? '' : String(single)} onChange={(e) => set(e.target.value)}>
-          <option value="">{loading ? '…' : '—'}</option>
+          <option value="">{loading ? '…' : '-'}</option>
           {(options || []).map((o) => <option key={o.id} value={o.id}>{o.value}</option>)}
         </select>
       );
     case 'employee':
       return (
         <select id={id} autoFocus={autoFocus} value={single ? String(single) : ''} onChange={(e) => set(e.target.value ? Number(e.target.value) : '')}>
-          <option value="">—</option>
+          <option value="">-</option>
           {(users.data || []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </select>
       );
@@ -220,7 +220,7 @@ function ScoreInput({ id, value, onChange, autoFocus }: { id?: string; value: un
           </select>
           {r.test && SCORES[r.test] ? (
             <select aria-label={ux.scoreValue} value={r.score} onChange={(e) => put(i, { score: e.target.value })}>
-              <option value="">—</option>
+              <option value="">-</option>
               {SCORES[r.test]!.map((x) => <option key={x} value={x}>{x}</option>)}
             </select>
           ) : r.test ? (

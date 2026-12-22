@@ -236,7 +236,7 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
     onSuccess: () => { toast(a.programRemoved); qc.invalidateQueries({ queryKey: ['app', 'students'] }); },
     onError: programError,
   });
-  const name = `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '—';
+  const name = `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '-';
   const linked = !!s.bitrixDealId;
   const programIds = programsOf(s);
   const g = groups.find((x) => x.id === s.group);
@@ -279,12 +279,12 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
             {s.email && <><dt>{a.x.email}</dt><dd><button className="xcopy" onClick={() => copy(s.email!)} title={a.x.copy}>{s.email} <Copy size={12} /></button></dd></>}
             <dt>{a.x.group}</dt>
             <dd style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span>{[programIds.map(labelOf).join(' · ') || '—', pkg?.name].filter(Boolean).join(' · ')}</span>
+              <span>{[programIds.map(labelOf).join(' · ') || '-', pkg?.name].filter(Boolean).join(' · ')}</span>
               {canManagePrograms && (
                 <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                   {programIds.length > 1 && programIds.map((pid) => (
                     <button key={pid} type="button" className="btn btn-sm" disabled={busyProg} onClick={() => {
-                      if (window.confirm(`${labelOf(pid)} — ${a.removeProgram}?`)) removeProgram.mutate(pid);
+                      if (window.confirm(`${labelOf(pid)}: ${a.removeProgram}?`)) removeProgram.mutate(pid);
                     }}>
                       <X size={13} /> {labelOf(pid)} ({a.removeProgram})
                     </button>
@@ -406,7 +406,7 @@ function ChatInbox() {
               <button className={`app-conv ${c.id === id ? 'on' : ''} ${c.unread ? 'app-conv-unread' : ''}`} onClick={() => setSelected(c)}>
                 <Avatar name={c.studentName || '?'} size={34} />
                 <span className="app-conv-main">
-                  <b>{c.studentName || '—'}{c.program && twoChats.has(c.studentId) && <span className="xtag">{programName(c.program)}</span>}</b>
+                  <b>{c.studentName || '-'}{c.program && twoChats.has(c.studentId) && <span className="xtag">{programName(c.program)}</span>}</b>
                   <small>{c.lastMessage || ''}</small>
                 </span>
                 <span className="app-conv-side">
@@ -425,7 +425,7 @@ function ChatInbox() {
             <div className="app-chat-head">
               <Avatar name={cur.studentName || '?'} size={38} />
               <div className="app-chat-who">
-                <button className="app-chat-name" onClick={() => openStudent(cur.studentId)} title={a.x.studentCard}>{cur.studentName || '—'}</button>
+                <button className="app-chat-name" onClick={() => openStudent(cur.studentId)} title={a.x.studentCard}>{cur.studentName || '-'}</button>
                 <small className="muted">{[twoChats.has(cur.studentId) && programName(cur.program), cur.bitrixContactId ? a.inApp : a.x.notLinked].filter(Boolean).join(' · ')}</small>
               </div>
               <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {a.x.studentCard}</button>
@@ -731,7 +731,7 @@ type Audience = 'all' | 'groups' | 'students';
 interface PickedStudent { id: string; name: string }
 
 const studentName = (s: Pick<AppStudent, 'firstName' | 'lastName' | 'email' | 'phone'>) =>
-  `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '—';
+  `${s.lastName} ${s.firstName}`.trim() || s.email || s.phone || '-';
 
 /** "Bat, Saraa +3": a few names, then how many more. */
 function namesShort(names: string[], max = 3) {

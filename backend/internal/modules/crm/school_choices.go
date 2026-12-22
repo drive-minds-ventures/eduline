@@ -544,7 +544,7 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 	m.timelineComment(ctx, 2, dealID, fmt.Sprintf("%s: аппын сургуулийн сонголтыг зөвшөөрөв → %d дэх сургууль: %s", a.Name, slot.N, what), "")
 	// Its documents are in the student's box since they chose it (documents/schools.go): the alert opens the box.
 	m.notifyChoice(ctx, c.student.ID, "Сургуулийн сонголт зөвшөөрөгдлөө",
-		what+" — зөвлөх тань зөвшөөрлөө. Шаардлагатай бичиг баримтаа жагсаалтаас бүрдүүлээрэй.", "/documents")
+		what+": зөвлөх тань зөвшөөрлөө. Шаардлагатай бичиг баримтаа жагсаалтаас бүрдүүлээрэй.", "/documents")
 	list, err := schoolChoicesOf(ctx, m.d.DB, c.student.ID, false)
 	if err != nil {
 		return err
@@ -580,7 +580,7 @@ func (m *Module) declineSchoolChoice(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	m.logAction(ctx, "school_choice.decline", 2, c.info.dealID, LogData{})
-	body := choice.School.Name + " — зөвлөх тань өөр сургууль санал болгож байна."
+	body := choice.School.Name + ": зөвлөх тань өөр сургууль санал болгож байна."
 	if reason != "" {
 		body = choice.School.Name + ": " + reason
 	}

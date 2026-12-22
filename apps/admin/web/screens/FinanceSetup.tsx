@@ -367,7 +367,7 @@ function InfoForm({ emp, readOnly, onSaved }: { emp: Employee; readOnly: boolean
           <span className="muted small">{f.pBitrixHint}</span></label>
         <label className="form-row"><span className="form-label">{f.tabs.people} → login</span>
           <select disabled={readOnly} value={x.accountId} onChange={(e) => setX({ ...x, accountId: e.target.value })}>
-            <option value="">—</option>{(people.data || []).map((p) => <option key={p.id} value={p.id}>{p.name} · {p.email}</option>)}</select></label>
+            <option value="">-</option>{(people.data || []).map((p) => <option key={p.id} value={p.id}>{p.name} · {p.email}</option>)}</select></label>
         <label className="check"><input type="checkbox" disabled={readOnly} checked={x.active} onChange={(e) => setX({ ...x, active: e.target.checked })} />{f.pActive}</label>
       </div>
       <div className="form-row"><span className="form-label">{f.pTeams}</span>

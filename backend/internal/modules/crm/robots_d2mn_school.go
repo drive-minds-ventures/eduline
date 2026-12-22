@@ -363,7 +363,7 @@ var d2mnSchool1 = codePipeline{EntityTypeID: 1046, CategoryID: 25, Name: "1. С�
 			return err
 		}
 		if link == "" {
-			link = "—" // preview, or the document failed (its step in the log says why)
+			link = "-" // preview, or the document failed (its step in the log says why)
 		}
 		if err := x.TodoFor("post-todo", "user_1233", "[ШУУДАН] "+d2mnSchoolsPrinted+"  - {=Document:CONTACT_ID > printable}\n"+
 			"📌 ШУУДАНГИЙН ТУХАЙ ТЭМДЭГЛЭЛ: {=Document:UF_CRM_11_1786349816}\n• Илгээж буй сургууль:  "+d2mnSchoolsPrinted+

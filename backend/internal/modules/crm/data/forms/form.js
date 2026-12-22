@@ -411,7 +411,7 @@
     const sections = steps.map((s, i) => {
       const rows = s.questions
         .filter((q) => !['note', 'consent'].includes(q.type) && E.condMet(q.showIf, clean) && answers[q.id] !== undefined && answers[q.id] !== '')
-        .map((q) => h('div', { class: 'review-row' }, h('dt', { text: q.label }), h('dd', { text: displayAnswer(q, answers[q.id]) || '—' })));
+        .map((q) => h('div', { class: 'review-row' }, h('dt', { text: q.label }), h('dd', { text: displayAnswer(q, answers[q.id]) || '-' })));
       return h('section', { class: 'review-section' },
         h('div', { class: 'review-head' }, h('h3', { text: s.title }), h('button', { type: 'button', class: 'link', text: 'Засах', onclick: () => goto(i) })),
         h('dl', {}, rows));

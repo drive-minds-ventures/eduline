@@ -12,7 +12,7 @@ import { buildXlsx, download } from '../xlsx';
 
 const GROUPABLE = ['stage', 'employee', 'enumeration', 'iblock_element', 'boolean', 'pipeline', 'date', 'datetime', 'crm_status'];
 const SUMMABLE = ['money', 'double', 'integer'];
-const NONE = '—';
+const NONE = '-';
 
 /** The bucket a row falls into for a field: a month for dates, open / won / lost for OUTCOME, the shown text otherwise. */
 function bucket(r: Row, key: string, col: Col | undefined, ctx: Ctx, t: { outcomeOpen: string; outcomeWon: string; outcomeLost: string }): { label: string; order: number | string } {
@@ -90,7 +90,7 @@ export function SheetSummary({ rows, cols, ctx, et, cfg, setCfg, title }: {
     const body = table.rowKeys.map((a) => [a, ...(split ? table.colKeys.map((b) => String(value(table.cells.get(`${a}\u0000${b}`)) || '')) : []), String(value(rowsOf(a)))]);
     const foot = [t.total, ...(split ? table.colKeys.map((b) => String(value(rowsOf(undefined, b)))) : []), String(value(rows))];
     const data = buildXlsx({ title, table: [head, ...body, foot], numeric: head.map((_, i) => i > 0), freezeCols: 1 }, `${sumCol ? t.pivotSum(sumCol.label) : t.pivotCount}${split ? ` · ${label(pv.cols!)}` : ''}`);
-    download(`${title} — ${t.summaryView}.xlsx`.replace(/[\\/:*?"<>|]/g, '-'), data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    download(`${title} - ${t.summaryView}.xlsx`.replace(/[\\/:*?"<>|]/g, '-'), data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   };
 
   const cell = (list: Row[] | undefined, a?: string, b?: string, strong = false) => {

@@ -147,7 +147,7 @@ func (m *Module) formsIndex(w http.ResponseWriter, r *http.Request) {
 		s := regForms[slug].schema(formEnv{}, time.Now())
 		fmt.Fprintf(&items, `<li><a class="btn btn-primary" href="%s%s">%s</a></li>`, formsPath, slug, html.EscapeString(s.Title))
 	}
-	writeFormHTML(w, http.StatusOK, formHead("Эдүлайн — бүртгэлийн формууд")+`<body>`+formTopbar()+
+	writeFormHTML(w, http.StatusOK, formHead("Эдүлайн | бүртгэлийн формууд")+`<body>`+formTopbar()+
 		`<main class="wrap"><section class="intro"><h1>Бүртгэлийн формууд</h1></section><div class="card pad"><ul class="index">`+
 		items.String()+`</ul></div>`+formFooter()+`</main></body></html>`)
 }
@@ -202,7 +202,7 @@ func (m *Module) formPage(w http.ResponseWriter, r *http.Request) {
 				boot.Prefill = m.formPrefill(ctx, link.ContactID, schema)
 			}
 		case state == "expired":
-			banner = "Холбоосын хугацаа дууссан байна. Формыг бөглөж болно — мэдээлэл тань мөн адил хүрнэ."
+			banner = "Холбоосын хугацаа дууссан байна. Формыг бөглөж болно: мэдээлэл тань мөн адил хүрнэ."
 		}
 	}
 	name := ""
@@ -603,7 +603,7 @@ func (m *Module) processForm(ctx context.Context, def *formDef, schema formSchem
 		} else if !errors.Is(err, httpx.ErrNotFound) {
 			// Most links are for a Customer Center deal, which only Bitrix24 has. The form must not wait for it.
 			logWarn(ctx, "crm: forms: the link's deal not read", err)
-			notes = append(notes, fmt.Sprintf("Хувийн холбоосын хэлэлцээрийг (#%d) Bitrix24-өөс уншиж чадсангүй — гараар шалгаж хаана уу.", link.DealID))
+			notes = append(notes, fmt.Sprintf("Хувийн холбоосын хэлэлцээрийг (#%d) Bitrix24-өөс уншиж чадсангүй. Гараар шалгаж хаана уу.", link.DealID))
 		}
 		if link.ContactID != 0 {
 			c, _, err := m.formContact(ctx, link.ContactID)
@@ -663,7 +663,7 @@ func (m *Module) processForm(ctx context.Context, def *formDef, schema formSchem
 			}
 			if err != nil {
 				logWarn(ctx, "crm: forms: contact not updated", err)
-				notes = append(notes, "Харилцагчийн мэдээллийг Bitrix24 дээр шинэчилж чадсангүй — доорх хариултаас гараар оруулна уу.")
+				notes = append(notes, "Харилцагчийн мэдээллийг Bitrix24 дээр шинэчилж чадсангүй. Доорх хариултаас гараар оруулна уу.")
 			} else {
 				m.logAction(ctx, c.Action, contactType, contactID, d)
 			}
@@ -1011,7 +1011,7 @@ func (m *Module) formCompanyPhone(ctx context.Context, companyID int64, phone fo
 	}
 	if err != nil {
 		logWarn(ctx, "crm: forms: parent's phone not added to the company", err)
-		return "Эцэг/эхийн утас (" + phone.E164 + ") компанид нэмэгдсэнгүй — гараар нэмнэ үү."
+		return "Эцэг/эхийн утас (" + phone.E164 + ") компанид нэмэгдсэнгүй. Гараар нэмнэ үү."
 	}
 	return ""
 }
@@ -1026,7 +1026,7 @@ func (m *Module) formLookups(ctx context.Context, out formOutcome) []string {
 			opts, err := m.listOptions(ctx, l.Iblock)
 			if err != nil {
 				logWarn(ctx, "crm: forms: list not read", err)
-				notes = append(notes, fmt.Sprintf("\"%s\" жагсаалтаас тохируулж чадсангүй — талбарыг гараар сонгоно уу.", strings.Join(l.Names, "")))
+				notes = append(notes, fmt.Sprintf("\"%s\" жагсаалтаас тохируулж чадсангүй. Талбарыг гараар сонгоно уу.", strings.Join(l.Names, "")))
 				continue
 			}
 			i := slices.IndexFunc(opts, func(o Option) bool { return strings.ToLower(o.Value) == want })
@@ -1034,7 +1034,7 @@ func (m *Module) formLookups(ctx context.Context, out formOutcome) []string {
 				i = slices.IndexFunc(opts, func(o Option) bool { return strings.HasPrefix(strings.ToLower(o.Value), want) })
 			}
 			if i < 0 {
-				notes = append(notes, fmt.Sprintf("\"%s\" жагсаалтаас олдсонгүй — талбарыг гараар сонгоно уу.", strings.Join(l.Names, "")))
+				notes = append(notes, fmt.Sprintf("\"%s\" жагсаалтаас олдсонгүй. Талбарыг гараар сонгоно уу.", strings.Join(l.Names, "")))
 				continue
 			}
 			out.Deal[l.Field] = opts[i].ID
@@ -1042,7 +1042,7 @@ func (m *Module) formLookups(ctx context.Context, out formOutcome) []string {
 		}
 		opts := m.fieldOptions(ctx, p, l.Field)
 		if len(opts) == 0 {
-			notes = append(notes, fmt.Sprintf("\"%s\" талбарыг тохируулж чадсангүй — гараар сонгоно уу.", l.Label))
+			notes = append(notes, fmt.Sprintf("\"%s\" талбарыг тохируулж чадсангүй. Гараар сонгоно уу.", l.Label))
 			continue
 		}
 		byName := func(n string) *Option {

@@ -112,11 +112,11 @@ export function AdvisorForms({ et, id, studentId, expanded, admissions, checklis
           <span className="muted small">{t[f.status]}</span>
           {f.feedback && <p>{f.feedback}</p>}
           {admissions && !f.canReview ? <span>{t.restricted}</span> : admissions ? <dl className="advisor-answers">{visibleAdmissionFields(f).map(({ field, value }) =>
-            <div key={field.code}><dt>{field.label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+            <div key={field.code}><dt>{field.label}</dt><dd>{value || '-'}</dd></div>)}</dl>
             : ['submitted', 'approved'].includes(f.status) && (f.canReview ?
             <dl className="advisor-answers">{f.fields.filter(({ showIf }) =>
               !showIf || f.answers[showIf.code]?.[0]?.toLowerCase() === showIf.value).map(field => <div key={field.code}>
-              <dt>{field.label}</dt><dd>{f.answers[field.code]?.join(', ') || '—'}</dd>
+              <dt>{field.label}</dt><dd>{f.answers[field.code]?.join(', ') || '-'}</dd>
             </div>)}</dl> : <span>{t.restricted}</span>)}
           {f.status === 'submitted' && f.canReview && <>
             <textarea className="input" placeholder={t.feedback} aria-label={t.feedback} maxLength={500}

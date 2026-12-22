@@ -208,7 +208,7 @@ func renderTraining(p Party, tr *TrainingTerms, today time.Time) Document {
 		courseLabel = "Солонгос хэлний сургалт"
 	}
 
-	classDetails := []string{fmt.Sprintf("Сонгосон түвшин, анги: %s — %s.", courseLabel, tr.ClassName)}
+	classDetails := []string{fmt.Sprintf("Сонгосон түвшин, анги: %s, %s.", courseLabel, tr.ClassName)}
 	var schedParts []string
 	for _, s := range []string{tr.ScheduleLabel, tr.ScheduleDays, tr.ScheduleTime} {
 		if v := strings.TrimSpace(s); v != "" {

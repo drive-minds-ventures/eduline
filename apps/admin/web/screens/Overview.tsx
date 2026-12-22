@@ -87,7 +87,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
                 <td><b>{l.team.name[lang]}</b></td>
                 <td className="num">{l.loading ? '…' : l.active}</td>
                 <td className="num">{l.wonLoading ? '…' : l.contracts}</td>
-                <td className="num tnum">{l.wonLoading ? '…' : l.fees ? money(l.fees) : '—'}</td>
+                <td className="num tnum">{l.wonLoading ? '…' : l.fees ? money(l.fees) : '-'}</td>
                 <td className="num">{l.loading ? '…' : l.late ? <Badge tone="warning">{l.late}</Badge> : <span className="muted">0</span>}</td>
                 <td className="num">{l.loading ? '…' : l.soon ? <Badge tone="danger">{l.soon}</Badge> : <span className="muted">0</span>}</td>
               </tr>

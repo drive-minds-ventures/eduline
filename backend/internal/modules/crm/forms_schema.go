@@ -260,7 +260,7 @@ func eligibilityQuestions() []regQuestion {
 		{ID: "parentsIllegalWarning", Type: "note", Tone: "warning",
 			Text: "Дараах асуултад заавал үнэн зөв хариулна уу. Үүнийг нуувал виз мэдүүлэх шатанд татгалзсан хариу авч, таны цаг хугацаа, зардал дэмий үрэгдэнэ."},
 		{ID: "parentsIllegal", Type: "choice", Label: "Эцэг, эх тань Солонгост хууль бусаар оршин сууж байсан уу?",
-			Hint: "Заавал үнэн зөв хариулна уу — виз олгогдох эсэхийг шийднэ.", Required: true,
+			Hint: "Заавал үнэн зөв хариулна уу: виз олгогдох эсэхийг шийднэ.", Required: true,
 			Options: opts([3]string{"no", "Үгүй", "159"}, [3]string{"past", "Тийм, өмнө нь", "157"}, [3]string{"now", "Одоо оршин сууж байгаа", "161"})},
 		{ID: "parentsG1", Type: "choice", Layout: "row",
 			Label: "Эцэг, эх эсвэл асран хамгаалагч тань Солонгост G1 (цагаачлалын) виз хүсэж байсан уу?", Required: true,
@@ -507,7 +507,7 @@ func undsenSchema(env formEnv, now time.Time) formSchema {
 	)
 
 	visa := append(eligibilityQuestions(), sourceQuestion(), consentQuestion(env.PrivacyURL))
-	return formSchema{Slug: "undsen", Title: "Үндсэн анги — бүртгэл", Subtitle: "Солонгосын их, дээд сургуульд элсэх (D-2 виз)",
+	return formSchema{Slug: "undsen", Title: "Үндсэн анги: бүртгэл", Subtitle: "Солонгосын их, дээд сургуульд элсэх (D-2 виз)",
 		Steps: []formStep{
 			{ID: "personal", Title: "Хувийн мэдээлэл", Questions: personal},
 			{ID: "education", Title: "Боловсрол", Questions: education},
@@ -588,7 +588,7 @@ func seoulSchema(env formEnv, now time.Time) formSchema {
 	}
 	plans := append([]regQuestion{programQuestion(false)}, languageQuestions()...)
 	plans = append(plans, consentQuestion(env.PrivacyURL))
-	return formSchema{Slug: "seoul", Title: "Сөүл салбар — бүртгэл", Subtitle: "Солонгост хэлний бэлтгэлд сурч буй оюутнуудад",
+	return formSchema{Slug: "seoul", Title: "Сөүл салбар: бүртгэл", Subtitle: "Солонгост хэлний бэлтгэлд сурч буй оюутнуудад",
 		Steps: []formStep{
 			{ID: "personal", Title: "Хувийн мэдээлэл", Questions: personalQuestions("82")},
 			{ID: "langschool", Title: "Хэлний бэлтгэл", Questions: []regQuestion{
@@ -643,7 +643,7 @@ const (
 )
 
 func d4Schema(env formEnv, now time.Time) formSchema {
-	return formSchema{Slug: "d4", Title: "Хэлний бэлтгэл — бүртгэл", Subtitle: "Солонгосын их сургуулийн хэлний бэлтгэлд суралцах (D-4 виз)",
+	return formSchema{Slug: "d4", Title: "Хэлний бэлтгэл: бүртгэл", Subtitle: "Солонгосын их сургуулийн хэлний бэлтгэлд суралцах (D-4 виз)",
 		Steps: []formStep{
 			{ID: "personal", Title: "Хувийн мэдээлэл", Questions: personalQuestions("976")},
 			{ID: "status", Title: "Сургууль, ажил", Questions: []regQuestion{

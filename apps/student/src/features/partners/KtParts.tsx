@@ -169,7 +169,7 @@ export function MyNumber({ deal }: { deal: KtStudentDeal }) {
         Миний KT дугаар
       </Text>
       <Text variant="h2" color={palette.white} selectable>
-        {deal.koreanNumber ?? '—'}
+        {deal.koreanNumber ?? '-'}
       </Text>
       <Text variant="caption" color={palette.onNavyMuted}>
         {[name, deal.contractEndsOn ? `Гэрээ ${dayLabel(deal.contractEndsOn, true)} хүртэл` : null].filter(Boolean).join(' · ')}
@@ -325,7 +325,7 @@ export function PastBills({ bills }: { bills: KtBill[] }) {
             <Text variant="body" style={{ flex: 1 }}>
               {monthLabel(b.billMonth)}
             </Text>
-            <Text variant="bodyStrong">{b.nothingToPay ? '—' : won(b.amountKrw)}</Text>
+            <Text variant="bodyStrong">{b.nothingToPay ? '-' : won(b.amountKrw)}</Text>
             <Tag label={look.label} tone={look.tone} size="sm" />
           </View>
         );

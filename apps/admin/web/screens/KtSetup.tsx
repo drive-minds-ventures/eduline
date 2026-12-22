@@ -57,7 +57,7 @@ export function PlansTab({ me }: { me: KtMe }) {
                     <td>{k.kind[p.kind] || p.kind}</td>
                     <td className="num">{won(p.monthlyKrw)}</td>
                     <td className="num">{feeText(p.connectionFee, p.connectionFeeCurrency, k.free)}</td>
-                    <td className="kt-nowrap">{p.availableUntil || '—'}</td>
+                    <td className="kt-nowrap">{p.availableUntil || '-'}</td>
                     <td>{expired ? <Badge tone="neutral">{k.expired}</Badge> : p.active ? <Badge tone="success">{k.on}</Badge> : <Badge>{k.off}</Badge>}</td>
                     <td className="num">{p.deals ?? 0}</td>
                     <td className="muted small">{p.updatedBy ? `${p.updatedBy} · ` : ''}{whenText(p.updatedAt, lang)}</td>
@@ -180,10 +180,10 @@ export function OffersTab({ me }: { me: KtMe }) {
                     <td className="kt-nowrap muted small">{whenText(o.createdAt, lang)}</td>
                     <td><b>{o.title}</b><div className="muted small kt-pre">{o.body}</div></td>
                     <td>{o.plans.length ? o.plans.join(', ') : k.everyone}</td>
-                    <td>{o.planName || '—'}</td>
-                    <td className="kt-nowrap">{o.showUntil || '—'}</td>
+                    <td>{o.planName || '-'}</td>
+                    <td className="kt-nowrap">{o.showUntil || '-'}</td>
                     <td className="num">{o.read}/{o.recipients}</td>
-                    <td className="muted small">{o.sentBy || '—'}</td>
+                    <td className="muted small">{o.sentBy || '-'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -326,8 +326,8 @@ export function CommissionTab() {
               {r.items.map((it) => (
                 <tr key={it.dealId}>
                   <td>{it.student}</td>
-                  <td className="tnum kt-nowrap">{localNumber(it.koreanNumber) || '—'}</td>
-                  <td>{it.plan || '—'}</td>
+                  <td className="tnum kt-nowrap">{localNumber(it.koreanNumber) || '-'}</td>
+                  <td>{it.plan || '-'}</td>
                   <td><StatusBadge status={it.status} /></td>
                   <td className="kt-nowrap">{it.signedOn}</td>
                   <td className="num">{it.amount === null ? <span className="kt-urgent small">{k.commissionNone}</span> : money(it.amount, it.currency)}</td>
@@ -447,13 +447,13 @@ function SettingsForm({ value, canEdit }: { value: KtSettings; canEdit: boolean 
 
 function PayToLines({ p }: { p: KtPayTo | null }) {
   const k = useKtT();
-  if (!p) return <span className="muted">—</span>;
+  if (!p) return <span className="muted">-</span>;
   return (
     <dl className="fin-dl">
-      <dt>{k.bank}</dt><dd>{p.bank || '—'}</dd>
-      <dt>{k.accountName}</dt><dd>{p.accountName || '—'}</dd>
-      <dt>{k.accountNumber}</dt><dd className="tnum">{p.accountNumber || '—'}</dd>
-      <dt>{k.payNote}</dt><dd>{p.note || '—'}</dd>
+      <dt>{k.bank}</dt><dd>{p.bank || '-'}</dd>
+      <dt>{k.accountName}</dt><dd>{p.accountName || '-'}</dd>
+      <dt>{k.accountNumber}</dt><dd className="tnum">{p.accountNumber || '-'}</dd>
+      <dt>{k.payNote}</dt><dd>{p.note || '-'}</dd>
     </dl>
   );
 }

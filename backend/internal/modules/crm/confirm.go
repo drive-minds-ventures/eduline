@@ -415,5 +415,5 @@ textarea{width:100%;box-sizing:border-box;border:1px solid #c9d3c6;border-radius
 <label for="reason">Шалтгаан (заавал биш)</label>
 <textarea id="reason" name="reason" rows="3" maxlength="500" placeholder="Жишээ: төлбөрийн нөхцөл, сургуулиа өөрчлөх гэх мэт"></textarea>
 <button class="btn danger" type="submit">Тийм, гэрээнээс татгалзах</button></form>
-<p><a href="?">Буцах — гэрээг баталгаажуулах</a></p>{{template "foot"}}{{end}}
+<p><a href="?">Буцах: гэрээг баталгаажуулах</a></p>{{template "foot"}}{{end}}
 `))

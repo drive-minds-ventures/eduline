@@ -50,7 +50,7 @@ var dealD2MN = codePipeline{EntityTypeID: 2, CategoryID: 7, Name: "ҮНДСЭН 
 			}
 		}
 		if c7VisaRisk(x) {
-			if err := x.Todo("check-visa-history", "Анхаар: [{=Document:ID}] {=Document:TITLE} — визний түүхийн хариултад "+
+			if err := x.Todo("check-visa-history", "Анхаар: [{=Document:ID}] {=Document:TITLE}. Визний түүхийн хариултад "+
 				"хууль бус оршин суулт эсвэл G1 хүсэлт байна. Гэрээ \"3. Бүртгэх боломжтой\" руу автоматаар шилжихгүй. "+
 				"Шалгаад шийдвэрлэнэ үү.", 0); err != nil {
 				return err

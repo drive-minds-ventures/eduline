@@ -79,7 +79,7 @@ function CheerLine() {
   return (
     <p className="cheer-line" onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }}>
       <span key={i} className="cheer-line-text">
-        {line.who ? <>“{line.text}” <span className="cheer-who">— {line.who}</span></> : line.text}
+        {line.who ? <>“{line.text}” <span className="cheer-who">· {line.who}</span></> : line.text}
       </span>
     </p>
   );

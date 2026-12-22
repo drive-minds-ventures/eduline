@@ -158,7 +158,7 @@ var robotScenarios = []robotScenario{
 	{stage: "DT1042_43:UC_B2PLD6", name: "a degree deal", with: map[string]any{"UF_CRM_9_1787655637": "611", "UF_CRM_9_1790892350930": "2163"},
 		want: []string{"new 2 item \"Бат Тест - Эдүлайн оюутан\""}},
 	{stage: "DT1042_47:NEW", name: "new number",
-		want: []string{"to-do for [5]: Солонгос дугаар: test robots — оюутан Солонгос д"}},
+		want: []string{"to-do for [5]: Солонгос дугаар: test robots. Оюутан Солонгос д"}},
 	{stage: "DT1042_47:SUCCESS", name: "the number is in", with: map[string]any{"UF_CRM_9_KR_NUMBER": "010-1234-5678"},
 		want: []string{"e-mail 1042-705-0"}},
 	{stage: "DT1042_47:SUCCESS", name: "no number"},

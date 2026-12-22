@@ -200,7 +200,7 @@ func (m *Module) feePaid(w http.ResponseWriter, r *http.Request) error {
 		sent := m.sendPaidEmail(ctx, merged(it, fee))
 		emailSent = &sent
 		if !sent {
-			m.timelineComment(ctx, 2, id, a.Name+": хураамж төлөгдсөн ("+date+"). «Төлбөр баталгаажлаа» и-мэйл автоматаар явсангүй — гараар илгээнэ үү.", "")
+			m.timelineComment(ctx, 2, id, a.Name+": хураамж төлөгдсөн ("+date+"). «Төлбөр баталгаажлаа» и-мэйл автоматаар явсангүй. Гараар илгээнэ үү.", "")
 		}
 	default:
 		return httpx.NewError(http.StatusBadRequest, "bad_stage", "This deal is not waiting for a payment.")

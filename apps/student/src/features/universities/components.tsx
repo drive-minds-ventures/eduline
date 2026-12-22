@@ -156,8 +156,8 @@ export function UniversityCard({ university: u, user }: { university: University
           </View>
           <View style={styles.tiles}>
             <FactTile size="sm" tint={palette.blueSoft} label="Хэлний шаардлага" value={topikShort(u.lang)} />
-            <FactTile size="sm" tint={palette.greenSoft} label="Тэтгэлэг" value={u.scholMax ? `${u.scholMax}% хүртэл` : '—'} />
-            <FactTile size="sm" tint={palette.eggshell} label="Дотуур байр" value={u.dormMin ? krwShort(u.dormMin) : '—'} />
+            <FactTile size="sm" tint={palette.greenSoft} label="Тэтгэлэг" value={u.scholMax ? `${u.scholMax}% хүртэл` : '-'} />
+            <FactTile size="sm" tint={palette.eggshell} label="Дотуур байр" value={u.dormMin ? krwShort(u.dormMin) : '-'} />
           </View>
           <KeyValueRow label="Сургалтын төлбөр / улирал" value={tuitionRange(u)} strong divider={false} />
         </View>
