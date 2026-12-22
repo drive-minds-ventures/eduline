@@ -298,7 +298,20 @@ func TestContractFollowsDealStage(t *testing.T) {
 	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", s.Contract.Hash)); res.Code != http.StatusBadGateway {
 		t.Fatalf("sign with a newer document unread: want 502, got %d %s", res.Code, res.Body)
 	}
+	// Nor when Bitrix24 goes down after that. It can be read meanwhile.
+	down.Store(true)
+	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", s.Contract.Hash)); res.Code != http.StatusBadGateway {
+		t.Fatalf("sign while down, after a newer document was seen: want 502, got %d %s", res.Code, res.Body)
+	}
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Contract == nil || s.Contract.Version != "bitrix-77" {
+		t.Fatalf("read while down: want document 77, got %+v", s.Contract)
+	}
+	// Staff delete the newer document: once Bitrix24 says so, 77 is the contract again.
+	down.Store(false)
 	docs = docs[:2]
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Contract == nil || s.Contract.Version != "bitrix-77" {
+		t.Fatalf("after the newer document is deleted: want document 77, got %+v", s.Contract)
+	}
 	// Bitrix24 down: the copy we hold is signed, but only the one the student read.
 	down.Store(true)
 	if res := e.Do(t, "POST", "/v1/contract/sign", tok, signBody("bitrix-77", first)); res.Code != http.StatusConflict {
