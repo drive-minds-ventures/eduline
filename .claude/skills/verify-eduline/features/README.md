@@ -64,7 +64,7 @@ first drive it.
 | Staff | Sign-in, overview, students, search | — | `/admin/`, `/admin/students`, `/admin/search` | [staff/dashboard.md](./staff/dashboard.md) |
 | Staff | Admin files & student document index | — | `/admin/files` | [staff/admin-files.md](./staff/admin-files.md) |
 | Staff | Calendar, busy times, hours | — | `/admin/calendar` | [student/meetings.md](./student/meetings.md) (hours by API only) |
-| Staff | Training classes and attendance | — | `/admin/training/classes` | [student/training.md](./student/training.md) (placement tab by API only) |
+| Staff | Training workspace (classes, attendance, levels, sheet, settings) | — | `/admin/`, `/admin/classes`, `/admin/students`, `/admin/calendar`, `/admin/sheet`, `/admin/settings/training` | [staff/training-admin.md](./staff/training-admin.md) |
 | Staff | Mobile-app posts and push | — | `/admin/app/…` | — |
 | Staff | Record page and CRM writes | — | `/admin/r/<type>/<id>` | — |
 | Staff | Finance | — | `/admin/finance/…` | — |
