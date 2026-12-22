@@ -1,7 +1,7 @@
 // The warm top of every home screen: a greeting on the team's own clock (Seoul or Ulaanbaatar) over a soft
 // time-of-day gradient, a rotating line of thanks, a gentle "you helped N students" count, a seasonal city scene,
 // and this week's wins. Nothing here ranks people.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Sun } from 'lucide-react';
 import { api, qs } from '../api';
@@ -11,18 +11,27 @@ import { firstName, longDate, type Me } from '../lib';
 import { timeZoneFor, type Milestone } from '../../shared/milestones';
 import type { Team } from '../../shared/teams';
 import { FlagKR, SproutArt, seasonOf } from './Art';
-import { SeoulScene } from './SeoulScene';
+import { moversOf, Scene } from '../home/scenes';
+import { previewHoliday, useHero, useHolidayPreview, useWeather } from '../home/hero';
+import { holidayOn } from '../home/holidays';
+import { useHomeText } from '../home/text';
+import { photoUrl } from '../prefs/photos';
+import type { ScenePart, Weather } from '../prefs/home';
 
 export interface Win { key: string; first: string; school: string | null; milestone: Milestone; at: string; mine: boolean; dest: 'KR' | 'MN' }
 interface CheerData { wins: Win[]; helped: { count: number; scope: 'me' | 'team' | 'all' } }
 
-type DayPart = 'morning' | 'afternoon' | 'sunset' | 'night';
+// Only for people who turned them on
+const WeatherLayer = lazy(() => import('../home/Weather').then((m) => ({ default: m.WeatherLayer })));
+const Dress = lazy(() => import('../home/Dress').then((m) => ({ default: m.Dress })));
+
+type DayPart = ScenePart;
 const PART_EMOJI: Record<DayPart, string> = { morning: '☀️', afternoon: '🌤️', sunset: '🌇', night: '🌙' };
 
 export const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Wall-clock time in a time zone, ticking once a minute. */
-function useZonedNow(timeZone: string) {
+export function useZonedNow(timeZone: string) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 60_000);
@@ -58,17 +67,18 @@ export function useCountUp(target: number, ms = 900) {
 }
 
 /** One line of thanks or motivation, now and then a student's words. Changes every half minute; pauses on hover. */
-function CheerLine() {
+function CheerLine({ own, others }: { own: string; others: boolean }) {
   const { t } = useT();
   const lines = useMemo(() => {
     // Every third line is a student's quote
     const out: { text: string; who?: string }[] = [];
+    if (own && !others) return [{ text: own }];
     const q = t.cheerQuotes as { text: string; who: string }[];
-    (t.cheerLines as string[]).forEach((text, i) => { out.push({ text }); if (i % 2 === 1 && q[(i >> 1) % q.length]) out.push(q[(i >> 1) % q.length]); });
+    (t.cheerLines as string[]).forEach((text, i) => { out.push({ text }); if (i % 2 === 1 && q[(i >> 1) % q.length]) out.push(q[(i >> 1) % q.length]); if (own && i % 2 === 0) out.push({ text: own }); });
     return out;
-  }, [t]);
+  }, [t, own, others]);
   const day = Math.floor(Date.now() / 864e5);
-  const [i, setI] = useState(() => (day * 7 + Math.floor(Math.random() * 3)) % lines.length);
+  const [i, setI] = useState(() => (own ? 1 : day * 7 + Math.floor(Math.random() * 3)) % lines.length);
   const paused = useRef(false);
   useEffect(() => {
     if (prefersReducedMotion()) return;
@@ -120,54 +130,121 @@ function usePauseOffscreen() {
   return ref;
 }
 
-/** The top of a home screen: the Seoul scene across the full width, with the greeting written over the sky. */
-/** The full Seoul scene greets each person once a day (the first home visit); after that a slim band keeps the
- *  greeting and the clock, and the scene is one click away. */
+/** The full picture greets each person once a day (the first home visit), or on every visit when they chose so; after
+ *  that a slim band keeps the greeting and the clock, and the picture is one click away. */
 const SCENE_KEY = 'et_scene_day';
-function useSceneOnceADay(): [boolean, (v: boolean) => void] {
+function useSceneOnceADay(everyVisit: boolean): [boolean, (v: boolean) => void] {
   const today = new Date().toDateString();
-  const [full, setFull] = useState(() => { try { return localStorage.getItem(SCENE_KEY) !== today; } catch { return true; } });
+  const [full, setFull] = useState(() => { if (everyVisit) return true; try { return localStorage.getItem(SCENE_KEY) !== today; } catch { return true; } });
   // Remember the visit once the scene has shown (an effect, so React's double render in development doesn't eat it)
   useEffect(() => { if (full) try { localStorage.setItem(SCENE_KEY, today); } catch { /* ignore */ } }, [full, today]);
   return [full, setFull];
 }
 
-export function HomeHero({ me, team, children }: { me: Me; team?: Team; children?: ReactNode }) {
+/** A person's own photos instead of a drawn place: one after another when there are several, each slowly growing. */
+function Photos({ ids, zoom, onFail }: { ids: string[]; zoom: boolean; onFail: (id: string) => void }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (ids.length < 2) return;
+    const id = setInterval(() => { if (document.visibilityState === 'visible') setI((x) => x + 1); }, 14_000);
+    return () => clearInterval(id);
+  }, [ids.length]);
+  const at = i % ids.length;
+  return (
+    <div className={`scene-photos ${zoom ? 'scene-photos-zoom' : ''}`} aria-hidden>
+      {ids.map((id, k) => (k === at || k === (at + 1) % ids.length || k === (at - 1 + ids.length) % ids.length)
+        && <img key={id} src={photoUrl(id)} alt="" className={k === at ? 'on' : ''} onError={() => onFail(id)} />)}
+    </div>
+  );
+}
+
+const WEATHER_SIGN = { clear: '☀️', cloudy: '☁️', rain: '🌧️', snow: '🌨️', fog: '🌫️' } as const;
+
+/** The top of a home screen: the picture across the full width, with the greeting written over the sky. Which place,
+ *  its weather, what moves and how big it is are each person's choice (Make it yours, Home). */
+export function HomeHero({ me, team, quiet, children }: { me: Me; team?: Team; /** a page without a picture unless the person asks for one */ quiet?: boolean; children?: ReactNode }) {
+  const hero = useHero();
+  if (hero.size === 'off' || (quiet && !hero.sizeSet)) return null;
+  return <Hero me={me} team={team}>{children}</Hero>;
+}
+
+function Hero({ me, team, children }: { me: Me; team?: Team; children?: ReactNode }) {
   const { t, lang } = useT();
   const ux = useUX();
+  const h = useHomeText();
+  const hero = useHero();
   const tz = timeZoneFor(team?.id);
   const now = useZonedNow(tz);
-  const part = partOf(now.hour);
-  const who = firstName(me.persona.viewAs ? me.persona.viewAs.label.split('·').pop()!.trim() : me.actual.name);
-  const greet = part === 'morning' ? t.morning(who) : part === 'afternoon' ? t.afternoon(who) : part === 'sunset' ? t.evening(who) : t.night(who);
+  const other = useZonedNow(tz === 'Asia/Seoul' ? 'Asia/Ulaanbaatar' : 'Asia/Seoul');
+  const real = partOf(now.hour);
+  const part = hero.time === 'auto' ? real : hero.time;
+  const who = me.persona.viewAs ? firstName(me.persona.viewAs.label.split('·').pop()!.trim()) : hero.nickname || firstName(me.actual.name);
+  const greet = real === 'morning' ? t.morning(who) : real === 'afternoon' ? t.afternoon(who) : real === 'sunset' ? t.evening(who) : t.night(who);
   const cheer = useCheer(me, team);
-  const season = seasonOf(now.local.getMonth() + 1);
+  const season = hero.season === 'auto' ? seasonOf(now.local.getMonth() + 1) : hero.season;
   const sceneRef = usePauseOffscreen();
-  const [full, setFull] = useSceneOnceADay();
-  const when = <div className="scene-when">{longDate(lang, now.local)} · <span title={tz}>{tz === 'Asia/Seoul' ? t.citySeoul : t.cityUb} {now.time}</span></div>;
-  if (!full) {
+  const [full, setFull] = useSceneOnceADay(hero.every === 'visit' && hero.size !== 'slim');
+  const [failed, setFailed] = useState<string[]>([]);
+  const preview = useHolidayPreview();
+
+  // Something about the picture was changed in the panel: show it, also when it was folded for today
+  const look = JSON.stringify([hero.place, hero.photos, hero.time, hero.season, hero.weather, hero.size, hero.moving, hero.speed, preview]);
+  const before = useRef(look);
+  useEffect(() => { if (before.current !== look) { before.current = look; setFull(hero.size !== 'slim'); } }, [look, hero.size, setFull]);
+
+  const wantsWeather = hero.weather === 'real';
+  const sky = useWeather(hero.city, wantsWeather).data;
+  const weather: Weather = wantsWeather ? (sky?.kind === 'rain' || sky?.kind === 'snow' || sky?.kind === 'fog' ? sky.kind : 'none') : (hero.weather as Weather);
+  const holiday = preview || (hero.holidays ? holidayOn(now.local, hero.birthday, tz === 'Asia/Seoul') : null);
+  const moving = useMemo(() => {
+    const m = moversOf(hero.place, hero.moving);
+    if (wantsWeather && sky?.kind === 'cloudy') m.clouds = true;
+    if (holiday === 'newYear') m.fireworks = true;
+    return m;
+  }, [hero.place, hero.moving, wantsWeather, sky?.kind, holiday]); // eslint-disable-line react-hooks/exhaustive-deps
+  const photos = hero.photos.filter((id) => !failed.includes(id));
+
+  const cityOf = (zone: string) => (zone === 'Asia/Seoul' ? t.citySeoul : t.cityUb);
+  const when = (
+    <div className="scene-when">{longDate(lang, now.local)} · <span title={tz}>{cityOf(tz)} {now.time}</span>
+      {hero.clocks && <> · <span>{cityOf(tz === 'Asia/Seoul' ? 'Asia/Ulaanbaatar' : 'Asia/Seoul')} {other.time}</span></>}
+      {wantsWeather && sky && sky.tempC !== null && <> · <span title={h.weatherCredit}>{sky.kind && <span aria-hidden>{WEATHER_SIGN[sky.kind]} </span>}{hero.city === 'seoul' ? t.citySeoul : t.cityUb} {Math.round(sky.tempC)}°</span></>}
+    </div>
+  );
+  const previewBar = preview && <span className="scene-preview">{h.preview(h.holidayNames[preview])}<button type="button" onClick={() => previewHoliday(null)}>{h.stopPreview}</button></span>;
+  if (!full || hero.size === 'slim' && !preview) {
     return (
       <section className={`scene-slim scene-slim-${part}`} aria-label={greet}>
         <div className="scene-slim-text">
-          <h1 className="scene-slim-greet">{greet} <span className="scene-emoji" aria-hidden>{PART_EMOJI[part]}</span></h1>
+          <h1 className="scene-slim-greet">{greet} <span className="scene-emoji" aria-hidden>{PART_EMOJI[real]}</span></h1>
           {when}
         </div>
         {children}
-        <button type="button" className="btn btn-ghost btn-sm scene-toggle" onClick={() => setFull(true)}><Sun size={15} /> {ux.sceneOpen}</button>
+        {hero.size !== 'slim' && <button type="button" className="btn btn-ghost btn-sm scene-toggle" onClick={() => setFull(true)}><Sun size={15} /> {ux.sceneOpen}</button>}
       </section>
     );
   }
+  const half = hero.size === 'half';
   return (
-    <section ref={sceneRef} className={`scene scene-${part}`} aria-label={greet}>
-      <SeoulScene part={part} season={season} />
+    <section ref={sceneRef} className={`scene scene-${photos.length ? 'night scene-photo' : part} ${half ? 'scene-half' : ''}`} data-speed={hero.speed === 'normal' ? undefined : hero.speed} aria-label={greet}>
+      {photos.length ? <Photos ids={photos} zoom={hero.zoom && hero.speed !== 'still'} onFail={(id) => setFailed((x) => [...x, id])} />
+        : <Scene place={hero.place} part={part} season={season} on={moving} half={half} />}
+      {(weather !== 'none' || (wantsWeather && sky?.kind === 'cloudy') || holiday) && (
+        <Suspense fallback={null}>
+          <WeatherLayer kind={weather} grey={wantsWeather && sky?.kind === 'cloudy'} />
+          {holiday && <Dress holiday={holiday} part={photos.length ? 'night' : part} half={half} year={now.local.getMonth() === 11 ? now.local.getFullYear() + 1 : now.local.getFullYear()} />}
+        </Suspense>
+      )}
       <div className="scene-scrim" aria-hidden />
       <button type="button" className="btn btn-sm scene-close" onClick={() => setFull(false)}><ChevronUp size={15} /> {ux.sceneClose}</button>
       <div className="scene-inner">
         {when}
-        <h1 className="scene-greet">{greet} <span className="scene-emoji" aria-hidden>{PART_EMOJI[part]}</span></h1>
-        <CheerLine />
+        <h1 className="scene-greet">{greet} <span className="scene-emoji" aria-hidden>{PART_EMOJI[real]}</span></h1>
+        {holiday && <p className="scene-wish">{h.wishes[holiday]}</p>}
+        {(hero.quotes || hero.quote) && <CheerLine key={`${hero.quotes}${hero.quote}`} own={hero.quote} others={hero.quotes} />}
         <Helped data={cheer.data?.helped} />
         {children}
+        {previewBar}
       </div>
     </section>
   );

@@ -4,8 +4,8 @@
 // Everything is drawn here: no images to load or license.
 import { memo, useMemo } from 'react';
 import type { Season } from './Art';
-
-export type ScenePart = 'morning' | 'afternoon' | 'sunset' | 'night';
+import { CANOPY, CANOPY_DIM, Cloud, H, Lamp, rng, STARS, Tree, W, Walker, type ScenePart, type SceneProps } from '../home/scenes/kit';
+import { Extras, type Lanes } from '../home/scenes/life';
 
 interface Palette {
   sky: [string, string, string];
@@ -62,20 +62,6 @@ const P: Record<ScenePart, Palette> = {
   },
 };
 
-/** Tree canopies: the season in daylight, the time's own tone at sunset and night. */
-const CANOPY: Record<Season, [string, string]> = {
-  spring: ['#f6b6cd', '#ee9ab8'],
-  summer: ['#5ea85a', '#4a9449'],
-  autumn: ['#ee9a48', '#d9663a'],
-  winter: ['#dfe7f0', '#c9d5e3'],
-};
-const CANOPY_DIM: Record<'sunset' | 'night', [string, string]> = { sunset: ['#56603f', '#454e33'], night: ['#163226', '#10271d'] };
-
-function rng(seed: number) {
-  return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-
-const W = 1600, H = 560;
 const SHORE = 410;          // where the skyline meets the river
 const BANK = 474;           // the near riverbank
 const TOWER_X = 1120;
@@ -105,7 +91,6 @@ function skyline(): Bldg[] {
   return out;
 }
 
-const STARS = (() => { const r = rng(7); return Array.from({ length: 90 }, () => [r() * W, r() * 300, 0.6 + r() * 1.3, r()] as const); })();
 const LIT = (() => { const r = rng(42); return Array.from({ length: 4000 }, () => r()); })();
 
 function Tower({ p, glow }: { p: Palette; glow: string }) {
@@ -141,66 +126,19 @@ function Lotte({ p }: { p: Palette }) {
   );
 }
 
-function Cloud({ x, y, s, fill }: { x: number; y: number; s: number; fill: string }) {
-  return (
-    <g transform={`translate(${x} ${y}) scale(${s})`} fill={fill}>
-      <ellipse cx="0" cy="0" rx="60" ry="16" />
-      <ellipse cx="-22" cy="-10" rx="26" ry="18" />
-      <ellipse cx="14" cy="-16" rx="30" ry="22" />
-    </g>
-  );
-}
+/** What a person can switch on besides what moves here anyway: the KTX on the railway bridge, kites, lanterns, fireworks. */
+const LANES: Lanes = {
+  train: { y: SHORE + 7, s: 0.62, kind: 'ktx' }, kites: [[1010, 178], [820, 226]], lanterns: [[760, 0.8], [980, 0.6], [1090, 0.9], [1260, 0.7], [1420, 1], [640, 0.55]],
+  fireworks: [[1300, 130, 62], [900, 150, 48], [1450, 210, 44]],
+};
+const STANDARD: SceneProps['on'] = { boat: true, birds: true, plane: true, walkers: true, clouds: true };
 
-function Tree({ x, y, s, c, trunk, bare }: { x: number; y: number; s: number; c: [string, string]; trunk: string; bare?: boolean }) {
-  return (
-    <g transform={`translate(${x} ${y}) scale(${s})`}>
-      <rect x="-3.5" y="-40" width="7" height="42" rx="2" fill={trunk} />
-      {bare ? (
-        <g stroke={trunk} strokeWidth="3" strokeLinecap="round" fill="none">
-          <path d="M0 -30 L-18 -58 M0 -36 L16 -64 M-9 -44 L-24 -50 M8 -50 L24 -56 M0 -40 L2 -76" />
-          <ellipse cx="0" cy="-62" rx="30" ry="22" fill={c[0]} stroke="none" opacity=".55" />
-        </g>
-      ) : (
-        <>
-          <circle cx="-14" cy="-50" r="20" fill={c[1]} />
-          <circle cx="14" cy="-52" r="21" fill={c[1]} />
-          <circle cx="0" cy="-66" r="24" fill={c[0]} />
-          <circle cx="-8" cy="-48" r="16" fill={c[0]} />
-        </>
-      )}
-    </g>
-  );
-}
-
-function Lamp({ x, p, glow }: { x: number; p: Palette; glow: string }) {
-  const y = 500;
-  return (
-    <g>
-      {p.glow && <circle cx={x} cy={y - 72} r="34" fill={glow} />}
-      {p.glow && <ellipse cx={x} cy={y + 4} rx="46" ry="9" fill={glow} />}
-      <rect x={x - 1.6} y={y - 70} width="3.2" height="72" fill={p.lamp} />
-      <path d={`M${x - 8} ${y - 70} h16 l-3 -9 h-10 Z`} fill={p.lamp} />
-      <rect x={x - 5} y={y - 70} width="10" height="4" rx="1" fill={p.glow || '#f5f0e0'} opacity={p.glow ? 1 : 0.7} />
-    </g>
-  );
-}
-
-function Walker({ x, y, s, fill, flip }: { x: number; y: number; s: number; fill: string; flip?: boolean }) {
-  return (
-    <g transform={`translate(${x} ${y}) scale(${flip ? -s : s} ${s})`} fill={fill}>
-      <circle cx="0" cy="-34" r="4.5" />
-      <path d="M-4 -28 h8 l2 16 h-12 Z" />
-      <path d="M-3 -12 l-4 12 h3 l4 -10 Z M3 -12 l3 12 h3 l-3 -12 Z" />
-    </g>
-  );
-}
-
-export const SeoulScene = memo(function SeoulScene({ part, season }: { part: ScenePart; season: Season }) {
-  return <><SceneStill part={part} season={season} /><SceneLife part={part} /></>;
+export const SeoulScene = memo(function SeoulScene({ part, season, on = STANDARD, still, half }: Partial<SceneProps> & { part: ScenePart; season: Season }) {
+  return <><SceneStill part={part} season={season} half={half} />{!still && <SceneLife part={part} on={on} half={half} />}</>;
 });
 
 /** The still picture. It never changes while the page is open, so the browser paints it once. */
-const SceneStill = memo(function SceneStill({ part, season }: { part: ScenePart; season: Season }) {
+const SceneStill = memo(function SceneStill({ part, season, half }: { part: ScenePart; season: Season; half?: boolean }) {
   const p = P[part];
   const blds = useMemo(skyline, []);
   const canopy: [string, string] = part === 'sunset' || part === 'night' ? CANOPY_DIM[part] : CANOPY[season];
@@ -209,7 +147,7 @@ const SceneStill = memo(function SceneStill({ part, season }: { part: ScenePart;
   const layerFill = [p.back, p.mid, p.front];
   const id = `sc-${part}`;
   return (
-    <svg className={`scene-svg scene-still scene-svg-${part}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMaxYMax slice" role="img"
+    <svg className={`scene-svg scene-still scene-svg-${part}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={half ? 'xMaxYMid slice' : 'xMaxYMax slice'} role="img"
       aria-label={`Seoul: N Seoul Tower, the skyline and the Han River from a riverside park (${part})`}>
       <defs>
         <linearGradient id={`${id}-sky`} x1="0" y1="0" x2="0" y2="1">
@@ -282,7 +220,7 @@ const SceneStill = memo(function SceneStill({ part, season }: { part: ScenePart;
       <path d={`M0 ${BANK + 22} C400 ${BANK + 16} 1000 ${BANK + 30} ${W} ${BANK + 20} L${W} ${BANK + 50} C1000 ${BANK + 60} 400 ${BANK + 44} 0 ${BANK + 52} Z`} fill={p.path} />
       <path d={`M0 ${BANK + 37} C400 ${BANK + 30} 1000 ${BANK + 45} ${W} ${BANK + 35}`} stroke={p.pathLine} strokeWidth="2" strokeDasharray="18 14" fill="none" />
 
-      {[220, 520, 820, 1120, 1420].map((x) => <Lamp key={x} x={x} p={p} glow={`url(#${id}-glow)`} />)}
+      {[220, 520, 820, 1120, 1420].map((x) => <Lamp key={x} x={x} lamp={p.lamp} light={p.glow} glow={`url(#${id}-glow)`} />)}
       {/* a bench */}
       <g fill={p.lamp}>
         <rect x="652" y="486" width="62" height="5" rx="2" />
@@ -302,20 +240,20 @@ const SceneStill = memo(function SceneStill({ part, season }: { part: ScenePart;
  *  birds by day, a river cruise boat, people strolling on the walkway, glints on the water, and at night a few
  *  twinkling stars, the tower's beacon and a plane. Only transform and opacity animate (CSS), slowly; it all
  *  pauses when the scene scrolls out of view and stops for reduced motion. */
-const SceneLife = memo(function SceneLife({ part }: { part: ScenePart }) {
+const SceneLife = memo(function SceneLife({ part, on, half }: { part: ScenePart; on: SceneProps['on']; half?: boolean }) {
   const p = P[part];
   const day = part === 'morning' || part === 'afternoon';
   const lit = !!p.windows;
   return (
-    <svg className="scene-svg scene-life" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
-      {p.clouds && (
+    <svg className="scene-svg scene-life" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={half ? 'xMaxYMid slice' : 'xMaxYMax slice'} aria-hidden="true">
+      {on.clouds && p.clouds && (
         <g opacity={part === 'sunset' ? 0.55 : 0.85}>
-          <g className="life-cloud" style={{ animationDuration: '70s' }}><Cloud x={260} y={92} s={1.1} fill={p.clouds} /></g>
-          <g className="life-cloud" style={{ animationDuration: '90s', animationDelay: '-30s' }}><Cloud x={700} y={150} s={0.8} fill={p.clouds} /></g>
-          <g className="life-cloud" style={{ animationDuration: '80s', animationDelay: '-55s' }}><Cloud x={1300} y={64} s={0.9} fill={p.clouds} /></g>
+          <g className="life-cloud" style={{ animationDuration: 'calc(70s * var(--life, 1))' }}><Cloud x={260} y={92} s={1.1} fill={p.clouds} /></g>
+          <g className="life-cloud" style={{ animationDuration: 'calc(90s * var(--life, 1))', animationDelay: '-30s' }}><Cloud x={700} y={150} s={0.8} fill={p.clouds} /></g>
+          <g className="life-cloud" style={{ animationDuration: 'calc(80s * var(--life, 1))', animationDelay: '-55s' }}><Cloud x={1300} y={64} s={0.9} fill={p.clouds} /></g>
         </g>
       )}
-      {part !== 'night' && (
+      {on.birds && part !== 'night' && (
         <g className="life-birds" fill="none" stroke={day ? '#4a5568' : '#3a2f4d'} strokeWidth="2" strokeLinecap="round" opacity=".7">
           <path d="M0 0 q5 -5 10 0 q5 -5 10 0" />
           <path d="M26 10 q4 -4 8 0 q4 -4 8 0" />
@@ -324,7 +262,7 @@ const SceneLife = memo(function SceneLife({ part }: { part: ScenePart }) {
       )}
       {p.stars && STARS.map(([x, y, r, t], i) => (i % 6 ? null
         : <circle key={i} cx={x} cy={y} r={r} fill="#fff" className="life-twinkle" style={{ animationDelay: `${-t * 5}s` }} />))}
-      {part === 'night' && <g className="life-plane"><circle cx="0" cy="0" r="1.8" fill="#fff" /><circle cx="-5" cy="0" r="1.4" fill="#ff6b6b" className="life-blink" /></g>}
+      {on.plane && part === 'night' && <g className="life-plane"><circle cx="0" cy="0" r="1.8" fill="#fff" /><circle cx="-5" cy="0" r="1.4" fill="#ff6b6b" className="life-blink" /></g>}
       {lit && <circle cx={TOWER_X} cy={52} r="2.8" fill="#ff6b6b" className="life-blink" />}
       {lit && <circle cx={1490} cy={130} r="2.4" fill="#ff6b6b" className="life-blink" style={{ animationDelay: '-.8s' }} />}
 
@@ -332,21 +270,22 @@ const SceneLife = memo(function SceneLife({ part }: { part: ScenePart }) {
       {[[180, 440], [460, 452], [760, 444], [1010, 458], [1300, 448], [1520, 456]].map(([x, y], i) => (
         <rect key={i} x={x} y={y} width="26" height="1.8" rx="1" fill={p.glint} className="life-glint" style={{ animationDelay: `${-i * 1.3}s` }} />
       ))}
+      <Extras part={part} on={on} lanes={LANES} />
       {/* a Han River cruise boat */}
-      <g className="life-boat">
+      {on.boat && <g className="life-boat">
         <path d="M0 0 h86 l-8 9 h-72 Z" fill={part === 'night' ? '#e9eef7' : '#ffffff'} opacity=".95" />
         <rect x="14" y="-11" width="56" height="11" rx="3" fill={part === 'night' ? '#cfd8ea' : '#e6edf7'} />
         {[20, 32, 44, 56].map((x) => <rect key={x} x={x} y="-8" width="8" height="5" rx="1" fill={lit ? '#ffd77a' : '#7fa6cf'} />)}
         <rect x="0" y="9" width="86" height="2" rx="1" fill={p.ripple} opacity=".7" />
-      </g>
+      </g>}
       {/* people strolling along the walkway */}
-      <g className="life-walk" style={{ animationDuration: '140s', animationDelay: '-35s' }}>
+      {on.walkers && <><g className="life-walk" style={{ animationDuration: 'calc(140s * var(--life, 1))', animationDelay: '-35s' }}>
         <Walker x={0} y={503} s={0.95} fill={p.people} />
         <Walker x={20} y={505} s={0.85} fill={p.people} />
       </g>
-      <g className="life-walk life-walk-back" style={{ animationDuration: '170s', animationDelay: '-60s' }}>
+      <g className="life-walk life-walk-back" style={{ animationDuration: 'calc(170s * var(--life, 1))', animationDelay: '-60s' }}>
         <Walker x={0} y={510} s={0.9} fill={p.people} flip />
-      </g>
+      </g></>}
     </svg>
   );
 });

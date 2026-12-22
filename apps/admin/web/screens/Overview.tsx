@@ -13,6 +13,11 @@ import { STEPS, countBySteps } from '../../shared/journey';
 import { TEAMS, type Team } from '../../shared/teams';
 import { pipelineOf, type Portal } from '../../shared/portal';
 import { STALE_DAYS } from '../nextStep';
+import { HomeHero } from '../components/Cheer';
+import { EditHome, HomePage, useHomePage, type Block } from '../home/HomePage';
+import type { BlockRule } from '../home/layout';
+
+const BLOCKS: BlockRule[] = [{ id: 'teams', must: true }, { id: 'journey' }];
 
 const DAY = 864e5;
 const WEEK = 7 * DAY;
@@ -30,6 +35,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
   const ux = useUX();
   const cal = useCal();
   const nav = useNavigate();
+  const page = useHomePage('overview', BLOCKS);
   const portal = usePortal().data;
   const teams = TEAMS.filter((t) => t.workspace === 'consultant' && me.teams.some((x) => x.id === t.id));
   const since = Date.now() - WEEK;
@@ -65,57 +71,68 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
   const open = (id: string) => { setTeam(id); nav('/team'); };
   const openStudents = (id: string) => { setTeam(id); nav('/students'); };
 
+  const blocks: Block[] = [
+    {
+      id: 'teams', node: (
+        <>
+          <Card flush>
+            <table className="table table-click overview-table">
+              <thead>
+                <tr>
+                  <th>{ux.colTeam}</th>
+                  <th className="num">{ux.colActive}</th>
+                  <th className="num">{ux.colContracts}</th>
+                  <th className="num" title={ux.feesHint}>{ux.colFees}</th>
+                  <th className="num" title={ux.lateHint}>{ux.colLate}</th>
+                  <th className="num" title={cal.soonHint}>{cal.colSoon}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l) => (
+                  <tr key={l.team.id} onClick={() => open(l.team.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(l.team.id); }}>
+                    <td><b>{l.team.name[lang]}</b></td>
+                    <td className="num">{l.loading ? '…' : l.active}</td>
+                    <td className="num">{l.wonLoading ? '…' : l.contracts}</td>
+                    <td className="num tnum">{l.wonLoading ? '…' : l.fees ? money(l.fees) : '-'}</td>
+                    <td className="num">{l.loading ? '…' : l.late ? <Badge tone="warning">{l.late}</Badge> : <span className="muted">0</span>}</td>
+                    <td className="num">{l.loading ? '…' : l.soon ? <Badge tone="danger">{l.soon}</Badge> : <span className="muted">0</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!teams.length && <Skeleton lines={3} />}
+          </Card>
+          <p className="muted small">{ux.feesHint}. {ux.lateHint}. {cal.soonHint}.</p>
+        </>
+      ),
+    },
+    {
+      id: 'journey', node: (
+        <Card title={cal.journeyTitle} flush>
+          <p className="muted small journey-sub">{cal.journeySub}</p>
+          <table className="table table-click journey-table">
+            <thead>
+              <tr>
+                <th>{ux.colTeam}</th>
+                {STEPS.map((s) => <th key={s} className="num" title={cal.stepHints[s]}>{cal.steps[s]}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {lines.map((l) => (
+                <tr key={l.team.id} onClick={() => openStudents(l.team.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openStudents(l.team.id); }}>
+                  <td><b>{l.team.name[lang]}</b></td>
+                  {STEPS.map((s) => <td key={s} className="num">{l.loading ? '…' : l.steps[s] ? l.steps[s] : <span className="journey-zero">·</span>}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      ),
+    },
+  ];
+
   return (
-    <div className="page home-focus">
-      <PageHeader title={ux.overviewAll} subtitle={ux.overviewSub} help={ux.tips.overview} />
-      {err && <ErrorBox error={err} />}
-      <Card flush>
-        <table className="table table-click overview-table">
-          <thead>
-            <tr>
-              <th>{ux.colTeam}</th>
-              <th className="num">{ux.colActive}</th>
-              <th className="num">{ux.colContracts}</th>
-              <th className="num" title={ux.feesHint}>{ux.colFees}</th>
-              <th className="num" title={ux.lateHint}>{ux.colLate}</th>
-              <th className="num" title={cal.soonHint}>{cal.colSoon}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.team.id} onClick={() => open(l.team.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') open(l.team.id); }}>
-                <td><b>{l.team.name[lang]}</b></td>
-                <td className="num">{l.loading ? '…' : l.active}</td>
-                <td className="num">{l.wonLoading ? '…' : l.contracts}</td>
-                <td className="num tnum">{l.wonLoading ? '…' : l.fees ? money(l.fees) : '-'}</td>
-                <td className="num">{l.loading ? '…' : l.late ? <Badge tone="warning">{l.late}</Badge> : <span className="muted">0</span>}</td>
-                <td className="num">{l.loading ? '…' : l.soon ? <Badge tone="danger">{l.soon}</Badge> : <span className="muted">0</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!teams.length && <Skeleton lines={3} />}
-      </Card>
-      <p className="muted small">{ux.feesHint}. {ux.lateHint}. {cal.soonHint}.</p>
-      <Card title={cal.journeyTitle} flush>
-        <p className="muted small journey-sub">{cal.journeySub}</p>
-        <table className="table table-click journey-table">
-          <thead>
-            <tr>
-              <th>{ux.colTeam}</th>
-              {STEPS.map((s) => <th key={s} className="num" title={cal.stepHints[s]}>{cal.steps[s]}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.team.id} onClick={() => openStudents(l.team.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openStudents(l.team.id); }}>
-                <td><b>{l.team.name[lang]}</b></td>
-                {STEPS.map((s) => <td key={s} className="num">{l.loading ? '…' : l.steps[s] ? l.steps[s] : <span className="journey-zero">·</span>}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
-    </div>
+    <HomePage state={page} me={me} className="page home-focus" hero={<HomeHero me={me} quiet />} top={err && <ErrorBox error={err} />} blocks={blocks}
+      header={<PageHeader title={ux.overviewAll} subtitle={ux.overviewSub} help={ux.tips.overview} actions={<EditHome state={page} />} />} />
   );
 }
