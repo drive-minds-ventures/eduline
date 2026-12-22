@@ -13,6 +13,10 @@ create table if not exists app.crm_stage_moves (
 );
 create index if not exists crm_stage_moves_item on app.crm_stage_moves (entity_type_id, item_id, id);
 
+-- When one of our changes last reached Bitrix24: a read that started before then doesn't overwrite the record
+-- (crmsync read.go save), or our copy would go back to the old stage and forward again, running its robots twice.
+alter table app.crm_records add column if not exists sent_at timestamptz;
+
 -- The last move each entry was made from. Null: noted by comparing stages, as before.
 alter table app.crm_rule_entries add column if not exists move_id bigint;
 
@@ -58,4 +62,5 @@ drop trigger if exists crm_records_stage_added on app.crm_records;
 drop trigger if exists crm_records_stage_moved on app.crm_records;
 drop function if exists app.crm_note_stage_move();
 alter table app.crm_rule_entries drop column if exists move_id;
+alter table app.crm_records drop column if exists sent_at;
 drop table if exists app.crm_stage_moves;

@@ -463,6 +463,10 @@ func TestEveryRobotStage(t *testing.T) {
 	}
 	call("demo.copyRobots.off", map[string]any{}, nil) // Bitrix24's own robots are off
 	for _, p := range page.Pipelines {
+		if p.Pipeline == "2-1" { // the dashboard refuses (Customer Center deals aren't copied); its robots' code is still checked
+			l.s.Exec(t, `insert into app.crm_rule_pipelines (pipeline, mode, since) values ('2-1', 'on', now()) on conflict (pipeline) do update set mode = 'on', since = now()`)
+			continue
+		}
 		l.s.json(t, "PUT", "/admin/v1/crm/automation/"+p.Pipeline, map[string]any{"mode": "on"}, nil)
 	}
 	l.s.Exec(t, `update app.crm_rule_pipelines set since = since - interval '2 seconds'`)

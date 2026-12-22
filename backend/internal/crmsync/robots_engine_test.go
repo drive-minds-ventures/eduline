@@ -278,3 +278,38 @@ func TestRobotsPassedStageDoesNotMoveTheRecord(t *testing.T) {
 		t.Errorf("e-mails %q, want the contract once", got)
 	}
 }
+
+// A read that fetched the record before our stage move reached Bitrix24 mustn't take our copy back to the old stage:
+// it would move on again with the next read, and the stage's robots would run twice.
+func TestRobotsReadDuringSendDoesNotRepeatAStage(t *testing.T) {
+	l, box := openLiveRobots(t)
+	_, id := l.student(t, "read.race@example.com", 21, "DT1042_21:UC_41LF8J", nil)
+	l.on(t, "1042-21")
+	l.sweep(t)
+	l.drain(t)
+	l.staffMove(t, id, "DT1042_21:FAIL")
+	l.s.Exec(t, `update app.jobs set run_at = now() + interval '1 hour' where kind = 'crm.sync.send' and done_at is null`)
+	l.s.bx.mu.Lock()
+	l.s.bx.meanwhile.method, l.s.bx.meanwhile.do = "crm.timeline.comment.list", func() { // the move arrives mid-read
+		l.s.Exec(t, `update app.jobs set run_at = now() where kind = 'crm.sync.send' and done_at is null`)
+		if _, err := l.s.Deps.Jobs.RunOnce(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}
+	l.s.bx.mu.Unlock()
+	theirs := get[int64](t, l.s.env, `select coalesce((select bitrix_id from app.crm_ids where own_id = $1), $1)`, id)
+	l.s.webhook(t, "ONCRMDYNAMICITEMUPDATE", theirs, 1042)
+	if l.s.bx.meanwhile.do != nil {
+		t.Fatal("the read never asked for comments: the move wasn't sent during it")
+	}
+	l.sweep(t)
+	l.drain(t)
+	l.sweep(t)
+	l.drain(t)
+	if got := subjects(box, "read.race@example.com"); len(got) != 1 {
+		t.Errorf("e-mails %q, want the refusal once", got)
+	}
+	if n := get[int](t, l.s.env, `select count(*) from app.crm_stage_moves where item_id = $1 and stage_id = 'DT1042_21:FAIL'`, id); n != 1 {
+		t.Errorf("our copy went back to the old stage and on again: %d moves to FAIL, want 1", n)
+	}
+}

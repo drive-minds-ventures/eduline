@@ -25,7 +25,7 @@ type env struct {
 func open(t *testing.T) env {
 	t.Helper()
 	e := testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMMirror, c.BitrixAppToken = true, "app-token" })
-	e.Exec(t, `truncate app.crm_records, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.jobs`)
+	e.Exec(t, `truncate app.crm_records, app.crm_stage_moves, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.jobs`)
 	x := env{e, crmsync.New(e.Deps)}
 	x.run(t)
 	return x
@@ -126,7 +126,7 @@ func TestImport(t *testing.T) {
 
 func TestImportContinuesWhereItStopped(t *testing.T) {
 	e := open(t)
-	e.Exec(t, `truncate app.crm_records, app.crm_sync_state`)
+	e.Exec(t, `truncate app.crm_records, app.crm_stage_moves, app.crm_sync_state`)
 	ctx := context.Background()
 	if done, err := e.sync.Run(ctx, 0); err != nil || done {
 		t.Fatalf("out of time: done %v, err %v; want to go on later", done, err)
