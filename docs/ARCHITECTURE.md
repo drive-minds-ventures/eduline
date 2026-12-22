@@ -298,6 +298,14 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   contacts): it looks in our copy, then asks Bitrix24, and when Bitrix24 can't answer it makes them here anyway
   (`Sync.Create`); the send job makes them in Bitrix24 later. Guardians' company writes and the sealed passport
   numbers go through `Sync.LiveReader` / `m.live()` so these numbers reach Bitrix24 as its own.
+- Our database is the main record (step 3 of "Running Eduline without Bitrix24"), while staff still edit in
+  Bitrix24 and its changes come in by events and the pending/nightly reads. Once a type has been copied in full, the
+  copy answers for it however long Bitrix24 has been away or behind (`Sync.fresh`; Health shows the lag). Two people
+  changing the same field on both sides: a change remembers what our copy had in its fields when it was saved
+  (`crm_unsent.was`, migration 00073); just before sending, Bitrix24's values are read, and a plain field changed
+  there meanwhile is not overwritten (`crmsync/conflicts.go`). The rest is sent; that field stays on the card as
+  refused with Bitrix24's value (`theirs`): "Keep mine" sends it again over Bitrix24's, "Take Bitrix24's" drops it.
+  The stage has its own check (`stage_before`); references and files aren't compared.
 - Files Bitrix24 has (added on the portal): the first time one is opened on the card or attached to an e-mail it is
   read from Bitrix24 and kept here (`app.crm_files` with its Bitrix24 id), so later opens don't ask Bitrix24.
 - `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS`, `CRM_INVOICES`, `CRM_RULES` and `CRM_OWN_IDS` means a student whose contact has an e-mail ending in

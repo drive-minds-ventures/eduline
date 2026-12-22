@@ -9,11 +9,14 @@ import { Callout, useToast } from './ui';
 export interface UnsentChange {
   id: number; entityTypeId: number; itemId: number; title: string; status: 'waiting' | 'refused'; error: string; at: string; by: string;
   changes: { code: string; label: string; before: unknown; after: unknown }[]; comment: string;
+  /** Fields someone changed in Bitrix24 while this change waited, with Bitrix24's values. */
+  theirs?: Record<string, unknown>;
 }
 
 interface Text {
   waiting: (n: number) => string; refused: string; refusedHint: string; note: string; reason: string;
   again: string; drop: string; dropAsk: string; sentAgain: string; dropped: string; bar: (n: number) => string; open: string;
+  conflict: string; conflictHint: string; there: string; yours: string; keepMine: string; takeTheirs: string; takeAsk: string;
 }
 const TEXT: Record<'mn' | 'en' | 'ko', Text> = {
   mn: {
@@ -22,6 +25,9 @@ const TEXT: Record<'mn' | 'en' | 'ko', Text> = {
     note: 'Тэмдэглэл', reason: 'Шалтгаан', again: 'Дахин илгээх', drop: 'Болих',
     dropAsk: 'Энэ өөрчлөлтийг болих уу? Bitrix24 дээрх утга хэвээр үлдэнэ.', sentAgain: 'Дахин илгээж байна', dropped: 'Өөрчлөлтийг болилоо',
     bar: (n) => `Bitrix24 таны хадгалсан ${n} өөрчлөлтийг хүлээж авсангүй`, open: 'Нээх',
+    conflict: 'Энэ хооронд Bitrix24 дээр өөрчлөгдсөн', conflictHint: 'Хэн нэгэн Bitrix24 дээр ижил талбарыг өөрчилсөн. Аль утгыг үлдээхээ сонгоно уу.',
+    there: 'Bitrix24 дээр', yours: 'Таны утга', keepMine: 'Миний утгыг үлдээх', takeTheirs: 'Bitrix24-ийнхийг авах',
+    takeAsk: 'Bitrix24 дээрх утгыг авах уу? Таны өөрчлөлт болино.',
   },
   en: {
     waiting: (n) => `Saved. Sending ${n} ${n === 1 ? 'change' : 'changes'} to Bitrix24.`,
@@ -29,6 +35,9 @@ const TEXT: Record<'mn' | 'en' | 'ko', Text> = {
     note: 'Note', reason: 'Reason', again: 'Send again', drop: 'Drop it',
     dropAsk: 'Drop this change? Bitrix24 keeps the value it has.', sentAgain: 'Sending again', dropped: 'Change dropped',
     bar: (n) => `Bitrix24 did not accept ${n} saved ${n === 1 ? 'change' : 'changes'}`, open: 'Open',
+    conflict: 'Changed in Bitrix24 meanwhile', conflictHint: 'Someone changed the same field in Bitrix24. Choose which value to keep.',
+    there: 'In Bitrix24', yours: 'Yours', keepMine: 'Keep mine', takeTheirs: "Take Bitrix24's",
+    takeAsk: "Take Bitrix24's value? Your change is dropped.",
   },
   ko: {
     waiting: (n) => `저장했습니다. 변경 ${n}건을 Bitrix24로 보내는 중입니다.`,
@@ -36,8 +45,21 @@ const TEXT: Record<'mn' | 'en' | 'ko', Text> = {
     note: '메모', reason: '이유', again: '다시 보내기', drop: '취소',
     dropAsk: '이 변경을 취소할까요? Bitrix24의 값이 그대로 유지됩니다.', sentAgain: '다시 보내는 중', dropped: '변경을 취소했습니다',
     bar: (n) => `Bitrix24가 저장된 변경 ${n}건을 받아들이지 않았습니다`, open: '열기',
+    conflict: '그사이 Bitrix24에서 변경됨', conflictHint: '누군가 Bitrix24에서 같은 항목을 변경했습니다. 남길 값을 선택하세요.',
+    there: 'Bitrix24 값', yours: '내 값', keepMine: '내 값 유지', takeTheirs: 'Bitrix24 값 사용',
+    takeAsk: 'Bitrix24의 값을 사용할까요? 내 변경은 취소됩니다.',
   },
 };
+
+const shown = (v: unknown) => (v == null || v === '' ? '—' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+/** Each field changed on both sides: its name, Bitrix24's value and the person's. */
+function bothSides(c: UnsentChange) {
+  return Object.entries(c.theirs || {}).map(([code, there]) => {
+    const mine = c.changes.find((x) => x.code === code || x.code === `CONTACT.${code}`);
+    return { code, label: mine?.label || code, there, yours: mine?.after };
+  });
+}
 
 const what = (c: UnsentChange, tx: Text) => (c.comment ? `${tx.note}: ${c.comment}` : c.changes.map((x) => x.label).join(', '));
 
@@ -56,7 +78,19 @@ export function UnsentNotice({ list }: { list?: UnsentChange[] }) {
   const refused = (list || []).filter((c) => c.status === 'refused');
   return (
     <>
-      {refused.map((c) => (
+      {refused.map((c) => c.theirs && Object.keys(c.theirs).length > 0 ? (
+        <Callout key={c.id} tone="warning" title={tx.conflict} action={(
+          <div className="row-actions">
+            <button className="btn btn-sm btn-primary" disabled={act.isPending} onClick={() => act.mutate({ id: c.id, again: true })}>{tx.keepMine}</button>
+            <button className="btn btn-sm" disabled={act.isPending} onClick={() => { if (window.confirm(tx.takeAsk)) act.mutate({ id: c.id, again: false }); }}>{tx.takeTheirs}</button>
+          </div>
+        )}>
+          {tx.conflictHint}{c.by && ` · ${c.by}`}
+          {bothSides(c).map((f) => (
+            <div key={f.code}><b>{f.label}</b>: {tx.there} <b>{shown(f.there)}</b> · {tx.yours} <b>{shown(f.yours)}</b></div>
+          ))}
+        </Callout>
+      ) : (
         <Callout key={c.id} tone="danger" title={tx.refused} action={(
           <div className="row-actions">
             <button className="btn btn-sm btn-primary" disabled={act.isPending} onClick={() => act.mutate({ id: c.id, again: true })}>{tx.again}</button>

@@ -17989,6 +17989,10 @@ export interface components {
             }[];
             /** @description the note, when the change is one */
             comment: string;
+            /** @description fields someone changed in Bitrix24 while this change waited, with Bitrix24's values (only on the card) */
+            theirs?: {
+                [key: string]: unknown;
+            };
         };
         CrmWrite: {
             ok: boolean;

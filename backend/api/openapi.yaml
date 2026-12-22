@@ -557,6 +557,7 @@ components:
         by: { type: string }
         changes: { type: array, items: { type: object, additionalProperties: true } }
         comment: { type: string, description: "the note, when the change is one" }
+        theirs: { type: object, additionalProperties: true, description: "fields someone changed in Bitrix24 while this change waited, with Bitrix24's values (only on the card)" }
     CrmWrite:
       type: object
       required: [ok, changes, via]

@@ -117,9 +117,10 @@ type cardView struct {
 		Text string `json:"text"`
 	} `json:"comments"`
 	Unsent []struct {
-		ID     int64  `json:"id"`
-		Status string `json:"status"`
-		Error  string `json:"error"`
+		ID     int64          `json:"id"`
+		Status string         `json:"status"`
+		Error  string         `json:"error"`
+		Theirs map[string]any `json:"theirs"`
 	} `json:"unsent"`
 }
 
@@ -196,13 +197,43 @@ func TestSaveShowsAtOnceAndIsSentLater(t *testing.T) {
 	if c := s.card(t); c.Title != "ours" || c.Values["COMMENTS"] != "from Bitrix24" {
 		t.Fatalf("after the sync: title %q, comments %v; want ours and theirs", c.Title, c.Values["COMMENTS"])
 	}
+	// The same field was changed on both sides: Bitrix24's value isn't overwritten; the person chooses on the card.
+	s.due(t)
+	s.work(t)
+	if it := s.inBitrix(t); it["title"] != "theirs" || it["comments"] != "from Bitrix24" {
+		t.Fatalf("in Bitrix24: %v, %v; want theirs kept", it["title"], it["comments"])
+	}
+	c := s.card(t)
+	if c.Title != "theirs" || len(c.Unsent) != 1 || c.Unsent[0].Status != "refused" || c.Unsent[0].Theirs["title"] != "theirs" {
+		t.Fatalf("after sending: %+v; want Bitrix24's title and our change waiting for a choice", c)
+	}
+	// "Keep mine": sent again, now over Bitrix24's value.
+	if w := s.Do(t, "POST", fmt.Sprintf("/admin/v1/crm/unsent/%d/retry", c.Unsent[0].ID), s.tok, nil); w.Code != 200 {
+		t.Fatalf("retry: %d %s", w.Code, w.Body)
+	}
+	s.work(t)
+	if it := s.inBitrix(t); it["title"] != "ours" || it["comments"] != "from Bitrix24" {
+		t.Fatalf("in Bitrix24 after keeping ours: %v, %v", it["title"], it["comments"])
+	}
+	if c := s.card(t); c.Title != "ours" || len(c.Unsent) != 0 {
+		t.Fatalf("after sending: %+v", c)
+	}
+}
+
+// A change saved while nobody touched the field in Bitrix24 goes through, and another field changed there is kept.
+func TestSaveKeepsOtherFieldsChangedInBitrix(t *testing.T) {
+	s := openSaver(t, "fields")
+	s.bx.set("down")
+	s.edit(t, "TITLE", "ours")
+	s.bx.set("")
+	s.call(t, "crm.item.update", map[string]any{"entityTypeId": 2, "id": s.id, "fields": map[string]any{"comments": "from Bitrix24"}})
 	s.due(t)
 	s.work(t)
 	if it := s.inBitrix(t); it["title"] != "ours" || it["comments"] != "from Bitrix24" {
 		t.Fatalf("in Bitrix24: %v, %v", it["title"], it["comments"])
 	}
-	if c := s.card(t); c.Title != "ours" || len(c.Unsent) != 0 {
-		t.Fatalf("after sending: %+v", c)
+	if c := s.card(t); len(c.Unsent) != 0 {
+		t.Fatalf("still unsent: %+v", c.Unsent)
 	}
 	if n := get[int](t, s.env, `select count(*) from app.audit_log where target = $1 and action = 'update' and data->'changes'->0->>'after' = 'ours'`, fmt.Sprintf("crm:2:%d", s.id)); n != 1 {
 		t.Errorf("%d log rows for one change", n)
