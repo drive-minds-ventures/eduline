@@ -31,7 +31,8 @@ export function sensitiveGroup(code: string, label = '', type = ''): SensitiveGr
  * The file fields whose files also go to Bitrix24: paperwork its robots, triggers and staff there use. A file added
  * to any other file field (the student's materials, visa papers, and any field added later) stays on our server:
  * passport, ARC card and bank scans must not reach Bitrix24 (contract, Annex 3, 7б). Codes are from
- * docs/bitrix-architecture/fields.csv.
+ * docs/bitrix-architecture/fields.csv. Not here on purpose: UF_CRM_9_COLL_PROOF, the photo that proves the collateral
+ * can be released, is often of the residence card or a passport page.
  */
 export const FILES_TO_BITRIX: Record<string, string[]> = {
   1042: [
@@ -47,7 +48,6 @@ export const FILES_TO_BITRIX: Record<string, string[]> = {
     'UF_CRM_9_1790879301988', // Тэтгэлэг баталгаажуулах баримт
     'UF_CRM_9_DORM_INVOICE',  // Дотуур байрны нэхэмжлэл
     'UF_CRM_9_DORM_RECEIPT',  // Дотуур байрны төлбөр төлсөн баримт
-    'UF_CRM_9_COLL_PROOF',    // Барьцаа чөлөөлөх нотлох зураг
   ],
   1046: [
     'UF_CRM_11_1786435762',    // Сургуулийн урилга
