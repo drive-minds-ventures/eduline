@@ -10,7 +10,7 @@ import { colInfo, type Col, type Dataset } from '../sheet';
 import type { Me } from '../lib';
 import type { Portal } from '../../shared/portal';
 import type { Cond } from '../../shared/presets';
-import { useLocalState } from '../lib';
+import { useRemembered } from '../data/remember';
 
 const TYPE_ICON: Record<string, typeof List> = {
   enumeration: List, iblock_element: List, crm_status: List, boolean: ToggleLeft, date: Calendar, datetime: Calendar,
@@ -28,10 +28,13 @@ type Props = {
   | { mode: 'group'; groupBy?: string; onGroup: (k?: string) => void }
 );
 
+// Where the choice was kept before it followed the person to other computers
+const OLD_LAYOUT = (() => { try { return JSON.parse(localStorage.getItem('et_field_layout') || '') === 'topic' ? 'topic' : 'stage'; } catch { return 'stage'; } })();
+
 /** A large, colour-coded picker of every field, grouped by the stage that needs it or by topic. */
 export function FieldBrowser(p: Props) {
   const { t, lang } = useT();
-  const [layout, setLayout] = useLocalState<'stage' | 'topic'>('et_field_layout', 'stage');
+  const [layout, setLayout] = useRemembered<'stage' | 'topic'>('fields/layout', OLD_LAYOUT, { valid: (v) => v === 'stage' || v === 'topic' });
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<Col | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);

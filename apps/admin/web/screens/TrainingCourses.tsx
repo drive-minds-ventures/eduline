@@ -5,6 +5,7 @@ import {
   Archive, ArrowDown, ArrowRight, ArrowUp, BookOpen, ChevronDown, GraduationCap, Pencil, Plus, Trash2,
 } from 'lucide-react';
 import { api } from '../api';
+import { useRemembered } from '../data/remember';
 import { useAppT } from '../appText';
 import { useT } from '../i18n';
 import { useTrainingError, useTrainingT } from '../trainingText';
@@ -21,7 +22,7 @@ export function CoursesTab({ canManage, readOnly }: { canManage: boolean; readOn
   const a = useAppT();
   const tr = useTrainingT();
   const list = useQuery({ queryKey: ['training', 'courses'], queryFn: () => api.get<TrainingOverview>('/api/app/training/courses') });
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useRemembered('training/course', '');
   const [courseModal, setCourseModal] = useState<TrainingCourse | 'new' | null>(null);
   const [addClassCourse, setAddClassCourse] = useState<TrainingCourse | null>(null);
 
@@ -58,7 +59,7 @@ export function CoursesTab({ canManage, readOnly }: { canManage: boolean; readOn
                     type="button"
                     style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 0, border: 0, background: 'none', font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', padding: 0 }}
                     aria-expanded={on}
-                    onClick={() => setOpen(on ? null : c.id)}>
+                    onClick={() => setOpen(on ? '' : c.id)}>
                     <span className="xcourse-level">{c.levelCode || '–'}</span>
                     <span className="xrow-text">
                       <span className="xrow-name">{c.title}</span>
@@ -128,7 +129,7 @@ function CourseTemplatePanel({ course, canManage, readOnly, onAddClass }: {
       {/* Template curriculum steps section */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 'calc(13px * var(--fs))', fontWeight: 600 }}>
             <BookOpen size={14} /> {tr.curriculumTitle}
             <span className="xtag">{tr.versionBadge(detail.curriculumVersion)}</span>
           </span>
@@ -141,7 +142,7 @@ function CourseTemplatePanel({ course, canManage, readOnly, onAddClass }: {
         {detail.steps.length === 0 ? (
           <p className="muted small" style={{ margin: 0 }}>{tr.curriculumNoSteps}</p>
         ) : (
-          <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+          <ol style={{ margin: 0, paddingLeft: 20, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 'calc(13px * var(--fs))' }}>
             {detail.steps.map((s) => (
               <li key={s.id}>
                 <b>{s.title}</b>
@@ -155,7 +156,7 @@ function CourseTemplatePanel({ course, canManage, readOnly, onAddClass }: {
       {/* Instantiated classes under this course */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>{tr.tabs.classes} ({classes.length})</span>
+          <span style={{ fontSize: 'calc(13px * var(--fs))', fontWeight: 600 }}>{tr.tabs.classes} ({classes.length})</span>
           {canManage && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={onAddClass}>
               <Plus size={13} /> {tr.addClass}
@@ -395,7 +396,7 @@ function CourseModal({ course, courses, onClose }: { course: TrainingCourse | nu
           <label className="form-row"><span className="form-label">{tr.initialSteps}</span>
             <textarea className="input" rows={4} value={stepsText} placeholder={tr.initialStepsPh} onChange={(e) => setStepsText(e.target.value)} /></label>
         )}
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'calc(13px * var(--fs))' }}>
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           <span>{tr.active}</span>
         </label>

@@ -8,6 +8,8 @@ import { shortDate, type Me } from '../lib';
 import { useOpenRecord } from './RecordView';
 import { downloadFsFile, FilePreviewModal, formatBytes, type PreviewItem } from './FilePreviewModal';
 import { IndexFilterBar, type FilterFieldDef, type IndexFilterKey } from './IndexFilterBar';
+import { obj } from '../data/clean';
+import { KeptNote, useRemembered } from '../data/remember';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Segmented, Skeleton, useToast } from './ui';
 
 type GroupMode = 'flat' | 'student' | 'school';
@@ -39,16 +41,17 @@ export function StudentFilesView() {
   const toast = useToast();
   const openRecord = useOpenRecord();
 
-  const [school, setSchool] = useState('');
-  const [pipeline, setPipeline] = useState('');
-  const [stage, setStage] = useState('');
-  const [source, setSource] = useState('');
-  const [docType, setDocType] = useState('');
-  const [assignedBy, setAssignedBy] = useState('');
-  const [activeKeys, setActiveKeys] = useState<IndexFilterKey[]>([]);
+  // The filters are remembered together; the chips on the bar are the ones with a value or just added
+  const [picked, setPicked] = useRemembered<Partial<Record<IndexFilterKey, string>>>('studentfiles', {});
+  const [added, setAdded] = useState<IndexFilterKey[]>([]);
+  const at = (k: IndexFilterKey) => (typeof picked[k] === 'string' ? picked[k]! : '');
+  const put = (k: IndexFilterKey, v: string) => setPicked((now) => { const { [k]: _was, ...rest } = obj(now); return v ? { ...rest, [k]: v } : rest; });
+  const [school, pipeline, stage, source, docType, assignedBy] = (['school', 'pipeline', 'stage', 'source', 'docType', 'assignedBy'] as const).map(at);
+  const setStage = (v: string) => put('stage', v);
+  const activeKeys = [...new Set([...(Object.keys(picked) as IndexFilterKey[]).filter(at), ...added])];
   const [searchInput, setSearchInput] = useState('');
   const [q, setQ] = useState('');
-  const [groupBy, setGroupBy] = useState<GroupMode>('flat');
+  const [groupBy, setGroupBy] = useRemembered<GroupMode>('studentfiles/group', 'flat', { valid: (v) => ['student', 'school'].includes(v) });
 
   useEffect(() => {
     const h = setTimeout(() => setQ(searchInput.trim()), 250);
@@ -73,13 +76,13 @@ export function StudentFilesView() {
       {
         key: 'school',
         label: ft.school,
-        color: '#2563eb',
+        color: 'var(--hue-blue)',
         options: (data?.schools || []).map((s) => ({ value: s.key, label: s.name, count: s.count })),
       },
       {
         key: 'pipeline',
         label: ft.pipeline,
-        color: '#0f766e',
+        color: 'var(--hue-teal)',
         options: pipelines.map((p) => ({ value: p.key, label: p.name })),
       },
     ];
@@ -88,7 +91,7 @@ export function StudentFilesView() {
       list.push({
         key: 'stage',
         label: ft.stage,
-        color: '#7c3aed',
+        color: 'var(--hue-purple)',
         options: stageOptions,
       });
     }
@@ -96,7 +99,7 @@ export function StudentFilesView() {
     list.push({
       key: 'source',
       label: ft.source,
-      color: '#b45309',
+      color: 'var(--hue-yellow)',
       options: [
         { value: 'student_doc', label: ft.srcStudentDoc },
         { value: 'staff_file', label: ft.srcStaffFile },
@@ -108,7 +111,7 @@ export function StudentFilesView() {
       list.push({
         key: 'docType',
         label: ft.docType,
-        color: '#0e7490',
+        color: 'var(--hue-cyan)',
         options: data!.docTypes.map((dt) => ({ value: dt, label: dt })),
       });
     }
@@ -117,7 +120,7 @@ export function StudentFilesView() {
       list.push({
         key: 'assignedBy',
         label: ft.consultant,
-        color: '#4f46e5',
+        color: 'var(--cal-meeting)',
         options: data.consultants.map((c) => ({ value: String(c.id), label: c.name })),
       });
     }
@@ -135,14 +138,13 @@ export function StudentFilesView() {
   };
 
   const handleAddField = (key: IndexFilterKey) => {
-    setActiveKeys((cur) => (cur.includes(key) ? cur : [...cur, key]));
+    setAdded((cur) => (cur.includes(key) ? cur : [...cur, key]));
   };
 
   const handleChangeValue = (key: IndexFilterKey, value: string) => {
     switch (key) {
-      case 'school': setSchool(value); break;
       case 'pipeline': {
-        setPipeline(value);
+        put('pipeline', value);
         if (stage) {
           const nextPipe = filtersQ.data?.pipelines.find((p) => p.key === value);
           if (!nextPipe || !nextPipe.stages.some((st) => st.id === stage)) {
@@ -151,23 +153,13 @@ export function StudentFilesView() {
         }
         break;
       }
-      case 'stage': setStage(value); break;
-      case 'source': setSource(value); break;
-      case 'docType': setDocType(value); break;
-      case 'assignedBy': setAssignedBy(value); break;
+      default: put(key, value);
     }
   };
 
   const handleRemoveField = (key: IndexFilterKey) => {
-    setActiveKeys((cur) => cur.filter((k) => k !== key));
-    switch (key) {
-      case 'school': setSchool(''); break;
-      case 'pipeline': setPipeline(''); break;
-      case 'stage': setStage(''); break;
-      case 'source': setSource(''); break;
-      case 'docType': setDocType(''); break;
-      case 'assignedBy': setAssignedBy(''); break;
-    }
+    setAdded((cur) => cur.filter((k) => k !== key));
+    put(key, '');
   };
 
   const queryParams = { school, pipeline, stage, source, docType, assignedBy, q, limit: 50 };
@@ -196,7 +188,7 @@ export function StudentFilesView() {
   const [previewItem, setPreviewItem] = useState<PreviewItem | null>(null);
 
   const clearFilters = () => {
-    setActiveKeys([]); setSchool(''); setPipeline(''); setStage(''); setSource(''); setDocType(''); setAssignedBy('');
+    setAdded([]); setPicked({});
   };
 
   const groups = useMemo(() => {
@@ -256,6 +248,8 @@ export function StudentFilesView() {
           />
         }
       />
+
+      <KeptNote on={[school, pipeline, stage, source, docType, assignedBy].filter(Boolean).join()} onClear={clearFilters} />
 
       <Card flush>
         {listQ.isLoading && <div style={{ padding: 16 }}><Skeleton lines={5} height={44} /></div>}

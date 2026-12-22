@@ -4,6 +4,8 @@ import { ArrowRight, ChevronRight, ChevronDown, ChevronUp, Check, PenLine } from
 import { api, ApiError } from '../api';
 import { useT } from '../i18n';
 import { usePortal, stageInfo, daysSince, pipelineName, pipelineShort, fieldDef, type Row } from '../lib';
+import { useMarks } from '../data/marks';
+import { RowMarks } from '../data/Marks';
 import { Avatar, StageBadge, useToast, EmptyState, Modal, useMode } from './ui';
 import { useOpenRecord } from './RecordView';
 import { FieldInput, FieldLabel, editable, useSuggestions, useWidget } from './Field';
@@ -36,6 +38,7 @@ export function WorkRow({ r, aside, action, showPipeline, below, also, sub, tag,
   const { t } = useT();
   const portal = usePortal().data;
   const open = useOpenRecord();
+  const marks = useMarks();
   const [moreOpen, setMoreOpen] = useState(false);
   const info = stageInfo(portal, r.stageId);
   const d = daysSince(r.movedTime || r.updatedTime);
@@ -45,7 +48,7 @@ export function WorkRow({ r, aside, action, showPipeline, below, also, sub, tag,
       <div className="wrow" onClick={() => open(r)}>
         <Avatar name={name} size={36} />
         <div className="wrow-who">
-          <span className="wrow-name-line"><button type="button" className="wrow-name" onClick={(e) => { e.stopPropagation(); open(r); }}>{name}</button>{tag}</span>
+          <span className="wrow-name-line"><button type="button" className="wrow-name" onClick={(e) => { e.stopPropagation(); open(r); }}>{name}</button>{tag}<RowMarks marks={marks} r={r} /></span>
           <div className="wrow-sub">
             {r.contact?.phone && <span>{r.contact.phone}</span>}
             {sub !== undefined ? sub : showPipeline ? <span>{pipelineName(portal, r.entityTypeId, r.categoryId)}</span>

@@ -11,6 +11,7 @@ import {
   BookOpen, Calendar, CalendarClock, Check, ClipboardCheck, ExternalLink, GraduationCap, Pencil, Plus, SlidersHorizontal, Users, X,
 } from 'lucide-react';
 import { api, qs } from '../api';
+import { useRemembered } from '../data/remember';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
@@ -88,7 +89,7 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
   const toast = useToast();
   const errText = useTrainingError();
   const qc = useQueryClient();
-  const [filter, setFilter] = useState<'open' | '' | 'requested' | 'scheduled' | 'completed' | 'cancelled'>('open');
+  const [filter, setFilter] = useRemembered<'open' | '' | 'requested' | 'scheduled' | 'completed' | 'cancelled'>('training/tests', 'open', { valid: (v) => ['', 'requested', 'scheduled', 'completed', 'cancelled'].includes(v) });
   const q = useQuery({
     queryKey: ['training', 'assessments', filter],
     queryFn: () => api.get<Page<PlacementAssessment>>(`/api/app/training/assessments${filter ? `?${qs({ status: filter })}` : ''}`),
@@ -146,7 +147,7 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
                   ].filter(Boolean).join(' · ')}
                 </small>
                 {x.testUrl && (
-                  <a href={x.testUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+                  <a href={x.testUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'calc(12px * var(--fs))' }}>
                     <ExternalLink size={12} /> {tr.openTest}
                   </a>
                 )}
@@ -424,11 +425,11 @@ function ScheduleModal({ item, nextOrder, onClose }: { item: TrainingScheduleTyp
           <label className="form-row"><span className="form-label">{tr.bitrixOptionId}</span>
             <input className="input" type="number" min={1} step={1} value={bitrixOptionId} onChange={(e) => setBitrixOptionId(e.target.value)} /></label>
         </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'calc(13px * var(--fs))' }}>
           <input type="checkbox" checked={comingSoon} onChange={(e) => setComingSoon(e.target.checked)} />
           <span>{tr.comingSoon}</span>
         </label>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'calc(13px * var(--fs))' }}>
           <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
           <span>{tr.active}</span>
         </label>

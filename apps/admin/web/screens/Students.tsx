@@ -2,7 +2,6 @@
 // A row of buttons on top filters by part of the journey, and the list comes in sections by stage, each with its count
 // (or as one list, if the person turns that off). Nothing on a row moves a student; the card does that.
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Layers, Search } from 'lucide-react';
 import { api } from '../api';
@@ -18,10 +17,13 @@ import { SortControl } from '../components/SortControl';
 import { readSort, sortRows, type SortDir, type SortKey } from '../listSort';
 import { teamRowsQuery, universityOptions, useUniversityOf } from '../university';
 import { describe, kindOf, rankOf, urgency } from '../nextStep';
-import { Fold, TodayRow } from './Homes';
 import { stageSections } from '../stageSections';
 import { phoneMatches } from '../../shared/text';
 import type { Team } from '../../shared/teams';
+import { KeptNote, useCameWithChoices, useKeptParams, useRemembered } from '../data/remember';
+import { markOk, useMarks } from '../data/marks';
+import { MarkFilter } from '../data/Marks';
+import { KeptFold, StudentBoard, StudentLine, StudentsLookButton, StudentTiles, useStudentsLook, type Shown } from '../data/Students';
 
 const groupOf = (r: Row) => (r.entityTypeId === 2 ? 'deal' : `${r.entityTypeId}:${r.categoryId}`);
 
@@ -29,16 +31,22 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const ux = useUX();
   const { lang } = useT();
   const reviewLabel = { mn: 'Гараар шалгах', en: 'Manual review', ko: '수동 검토' }[lang];
-  const [reviewOnly, setReviewOnly] = useState(false);
+  // A link with its own choices starts from those, and leaves what I had alone
+  const linked = useCameWithChoices();
+  const [reviewOnly, setReviewOnly] = useRemembered(`students/${team.id}/review`, false, { skip: linked });
+  const look = useStudentsLook();
+  const marks = useMarks();
+  const [markFilter, setMarkFilter] = useRemembered<string[]>(`students/${team.id}/marks`, [], { skip: linked });
+  const [closed, setClosed] = useRemembered<string[]>(`students/${team.id}/closed`, []);
   const portal = usePortal().data;
   const users = useUsers().data;
   const open = useOpenRecord();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptParams(`students/${team.id}`, ['uni', 'sort', 'dir', 'view']);
   const assigned = Number(params.get('assigned')) || undefined;
   const uni = params.get('uni') || '';
   const byStage = params.get('view') !== 'list';
   const setByStage = (on: boolean) => { if (on) params.delete('view'); else params.set('view', 'list'); setParams(params, { replace: true }); };
-  const [group, setGroup] = useState('');
+  const [group, setGroup] = useRemembered(`students/${team.id}/group`, '', { skip: linked });
   const [text, setText] = useState('');
   // The school fields of the team's university items (the API keeps only those of the types it reads)
   const query = teamRowsQuery(team.id, assigned) + '&reviews=1';
@@ -70,7 +78,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const reviewStudents = new Set(rows.filter(r => r.reviewCount).map(r => studentKey(r))).size;
   const list = useMemo(() => {
     const needle = text.trim().toLowerCase();
-    const pick = rows.filter((r) => (!reviewOnly || r.reviewCount) && (!group || groupOf(r) === group) && (!needle || (r.contact?.name || r.title || '').toLowerCase().includes(needle) || phoneMatches(r.contact?.phone, needle)));
+    const pick = rows.filter((r) => (!reviewOnly || r.reviewCount) && markOk(marks, markFilter, r) && (!group || groupOf(r) === group) && (!needle || (r.contact?.name || r.title || '').toLowerCase().includes(needle) || phoneMatches(r.contact?.phone, needle)));
     // One line per student: their most urgent item
     const by = new Map<string, Row>();
     for (const r of pick) {
@@ -80,21 +88,26 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
     }
     const urgentFirst = [...by.values()].sort((a, b) => rankOf(kindOf(a)) - rankOf(kindOf(b)) || urgency(b) - urgency(a));
     return sortRows(urgentFirst, sort, dir, universityOf);
-  }, [rows, reviewOnly, group, text, sort, dir, universityOf]);
+  }, [rows, reviewOnly, group, text, sort, dir, universityOf, markFilter, marks.stars, marks.tags]);
 
   const who = assigned ? users?.find((u) => u.id === assigned)?.name : undefined;
   const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
   const shown = useMemo(() => list.slice(0, 300), [list]);
   // Sections count every student (the plain list stops at 300); each can be folded away
-  const sections = useMemo(() => (byStage ? stageSections(list, portal, journey) : []), [byStage, list, portal, journey]);
+  const sections = useMemo(() => (byStage || look.as === 'board' ? stageSections(list, portal, journey) : []), [byStage, look.as, list, portal, journey]);
   const manyPipes = new Set(sections.map((x) => x.pipeline)).size > 1;
-  const rowOf = (r: Row) => {
+  const titleOf = (x: (typeof sections)[number]) => (manyPipes && x.pipeline ? `${plainStage(x.pipeline)} · ${x.name}` : x.name);
+  const shownOf = (r: Row): Shown => {
     const step = describe(r, portal, ux);
     const u = universityOf(r);
-    const context = u && !uni ? `${u.name} · ${step.text}` : step.text;
+    const context = u && !uni && !look.extra.includes('school') ? `${u.name} · ${step.text}` : step.text;
     const text = r.reviewCount ? `${context} · ${reviewLabel} · ${r.reviewCount}` : context;
-    return <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text, when: step.when, late: step.late, row: r, rank: 0, urgency: 0 }} onOpen={() => open(r)} />;
+    return { row: r, name: nameOf(r), text, when: step.when, late: step.late };
   };
+  const facts = { look, portal, users, schoolOf: (r: Row) => universityOf(r)?.name || '' };
+  const listOf = (rs: Row[]) => (look.as === 'cards' ? <StudentTiles list={rs.map(shownOf)} marks={marks} onOpen={open} {...facts} />
+    : <ul className="today-list today-list-plain students-list">{rs.map((r) => <StudentLine key={r.key} s={shownOf(r)} marks={marks} onOpen={() => open(r)} {...facts} />)}</ul>);
+  const clear = () => { setGroup(''); setReviewOnly(false); setMarkFilter([]); if (uni) pickUni(''); };
 
   return (
     <div className="page home-focus">
@@ -120,25 +133,26 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
         </label>
         <UniversityFilter options={unis} value={uni} onChange={pickUni} />
         <SortControl keys={sortKeys} sort={sort} dir={dir} onChange={setSort} />
-        <button type="button" className={`chip ${byStage ? 'chip-on' : ''}`} aria-pressed={byStage} onClick={() => setByStage(!byStage)}>
+        {look.as !== 'board' && <button type="button" className={`chip ${byStage ? 'chip-on' : ''}`} aria-pressed={byStage} onClick={() => setByStage(!byStage)}>
           <Layers size={15} aria-hidden /> {ux.byStageView}
-        </button>
+        </button>}
+        <StudentsLookButton look={look} />
+        <MarkFilter marks={marks} value={markFilter} onChange={setMarkFilter} />
       </div>
+      <KeptNote on={linked ? '' : [uni, group, reviewOnly && 'review', ...markFilter].filter(Boolean).join()} onClear={clear} />
       <Card flush>
         {q.isLoading || (uni && !ready) ? <Skeleton lines={6} height={52} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : !list.length ? (
           <EmptyState title={ux.noStudents} />
         ) : (
-          byStage ? (
-            <div className="students-sections">
-              {sections.map((x) => (
-                <Fold key={x.id} defaultOpen title={manyPipes && x.pipeline ? `${plainStage(x.pipeline)} · ${x.name}` : x.name} hint={ux.studentCount(x.rows.length)}>
-                  <ul className="today-list today-list-plain students-list">{x.rows.map(rowOf)}</ul>
-                </Fold>
-              ))}
-            </div>
-          ) : (
-            <ul className="today-list today-list-plain students-list">{shown.map(rowOf)}</ul>
-          )
+          look.as === 'board' ? <StudentBoard sections={sections} titleOf={titleOf} shown={shownOf} marks={marks} onOpen={open} {...facts} />
+            : byStage ? (
+              <div className="students-sections">
+                {sections.map((x) => (
+                  <KeptFold key={x.id} title={titleOf(x)} hint={ux.studentCount(x.rows.length)} open={!closed.includes(x.id)}
+                    onToggle={() => setClosed(closed.includes(x.id) ? closed.filter((y) => y !== x.id) : [...closed, x.id])}>{listOf(x.rows)}</KeptFold>
+                ))}
+              </div>
+            ) : listOf(shown)
         )}
       </Card>
     </div>

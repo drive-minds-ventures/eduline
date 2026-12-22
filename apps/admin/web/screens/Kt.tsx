@@ -9,6 +9,7 @@ import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CalendarClock, Check, ExternalLink, Plus, RefreshCw, Search, Smartphone, X } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
+import { useRemembered } from '../data/remember';
 import { Avatar, Badge, Callout, Card, Drawer, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { useT } from '../i18n';
@@ -181,7 +182,7 @@ export function OneStudent({ value, onChange }: { value: { id: string; name: str
 function QueueTab({ me }: { me: KtMe }) {
   const k = useKtT();
   const { lang } = useT();
-  const [tab, setTab] = useState<QueueTab>('requested');
+  const [tab, setTab] = useRemembered<QueueTab>('kt/queue', 'requested', { valid: (v) => QUEUE_TABS.includes(v) });
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);

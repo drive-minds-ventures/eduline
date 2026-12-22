@@ -1,9 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent } from 'react';
-import { useSearchParams } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronRight, Download, File, FileText, Film, Folder, FolderInput, FolderPlus,
-  Image as ImageIcon, Loader2, MoreHorizontal, Music, Pencil, Search, Share2, Table, Tag, Trash2, Upload,
+  Image as ImageIcon, Loader2, MoreHorizontal, Music, Pencil, Pin, PinOff, Search, Share2, Table, Tag, Trash2, Upload,
 } from 'lucide-react';
 import type { FsListing, FsNode } from '@eduline/api';
 import { api, qs } from '../api';
@@ -14,6 +13,9 @@ import { downloadFsFile, FilePreviewModal, formatBytes, nodeToPreview } from '..
 import { FileShareModal } from '../components/FileShareModal';
 import { FileMetaModal } from '../components/FileMetaModal';
 import { StudentFilesView } from '../components/StudentFilesView';
+import { useKeptParams } from '../data/remember';
+import { useDT } from '../data/text';
+import { usePins } from '../prefs/mine';
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 type Scope = 'mine' | 'shared' | 'all' | 'indexed';
@@ -36,7 +38,9 @@ export function FilesScreen({ me }: { me: Me }) {
   const ft = useFilesT();
   const qc = useQueryClient();
   const toast = useToast();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptParams('files', ['scope']);
+  const pins = usePins();
+  const dt = useDT();
   const isAdmin = me.actual.role === 'admin' || me.actual.appRole === 'admin';
   const isViewer = me.actual.appRole === 'viewer';
 
@@ -107,6 +111,8 @@ export function FilesScreen({ me }: { me: Me }) {
     if (id) next.folder = id;
     setParams(next);
   };
+
+  const pinPath = `/files?${qs({ scope: scope === 'mine' ? undefined : scope, folder: folderId })}`;
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['files'] });
 
@@ -226,6 +232,11 @@ export function FilesScreen({ me }: { me: Me }) {
         {firstPage?.folder && canShareRow(firstPage.folder) && (
           <button type="button" className="btn btn-sm fs-crumb-share" onClick={() => setShareNode(firstPage.folder)}>
             <Share2 size={14} /> {ft.share}
+          </button>
+        )}
+        {firstPage?.folder && (
+          <button type="button" className="btn btn-sm btn-ghost" aria-pressed={pins.has(pinPath)} onClick={() => pins.toggle({ path: pinPath, label: firstPage.folder!.name.slice(0, 60), kind: 'folder' })}>
+            {pins.has(pinPath) ? <PinOff size={14} /> : <Pin size={14} />} {pins.has(pinPath) ? dt.unpinSide : dt.pinSide}
           </button>
         )}
       </nav>

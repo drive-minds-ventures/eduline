@@ -17,6 +17,8 @@ import { timeZoneFor } from '../../shared/milestones';
 import { nice } from '../../shared/text';
 import type { Portal } from '../../shared/portal';
 import { TEAMS, type Team } from '../../shared/teams';
+import { CAL_VIEWS, CalendarLookButton, HiddenKinds, useMyCalendar, type CalView } from '../data/calendarMine';
+import { KeptNote, useRemembered } from '../data/remember';
 
 // FullCalendar loads only when someone opens the grid
 const CalendarGrid = lazy(() => import('./CalendarGrid'));
@@ -117,28 +119,37 @@ export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
   const teams = useMemo(() => (director || !team
     ? TEAMS.filter((t) => t.workspace === 'consultant' && me.teams.some((x) => x.id === t.id))
     : [team]), [director, team, me.teams]);
-  const [view, setView] = useState<'list' | 'month' | 'week' | 'days3'>('week');
-  const [kind, setKind] = useState<DateKind | ''>('');
-  const [teamId, setTeamId] = useState('');
+  const my = useMyCalendar();
+  // Opens the way this person chose, else the way they left it; a change only lasts for this visit when they chose
+  const [lastView, setLastView] = useRemembered<CalView>('calendar/view', 'week', { valid: (v) => CAL_VIEWS.includes(v) });
+  const [now, setNow] = useState<{ of: CalView; view: CalView } | null>(null);
+  const view = my.view ? (now?.of === my.view ? now.view : my.view) : lastView;
+  const setView = (v: CalView) => (my.view ? setNow({ of: my.view, view: v }) : setLastView(v));
+  const [keptKind, setKind] = useRemembered<DateKind | ''>('calendar/kind', '', { valid: (v) => DATE_KINDS.includes(v) });
+  const kind = keptKind && my.hide.includes(keptKind) ? '' : keptKind;
+  const [keptTeam, setTeamId] = useRemembered('calendar/team', '');
+  const teamId = advanced && teams.length > 1 && teams.some((x) => x.id === keptTeam) ? keptTeam : '';
   const d = useTeamDates(teams, { ahead: 60 });
   const hasExpiry = d.fields.some((f) => f.kind === 'expiry');
 
-  const shown = d.items.filter((x) => (!kind || x.field.kind === kind) && (!teamId || x.team.id === teamId));
+  const hidden = d.items.filter((x) => my.hide.includes(x.field.kind) && (!teamId || x.team.id === teamId));
+  const shown = d.items.filter((x) => !my.hide.includes(x.field.kind) && (!kind || x.field.kind === kind) && (!teamId || x.team.id === teamId));
   const counts = new Map<DateKind, number>();
-  for (const x of d.items) if (!teamId || x.team.id === teamId) counts.set(x.field.kind, (counts.get(x.field.kind) || 0) + 1);
+  for (const x of d.items) if (!my.hide.includes(x.field.kind) && (!teamId || x.team.id === teamId)) counts.set(x.field.kind, (counts.get(x.field.kind) || 0) + 1);
 
   return (
     <div className="page home-focus">
       <PageHeader title={c.title} subtitle={c.sub} help={c.tip}
         actions={<>
           <Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
+          <CalendarLookButton my={my} />
         </>} />
       <div className="students-tools">
         <div className="card-chips" role="group" aria-label={c.title}>
           <button className={`chip ${kind === '' ? 'chip-on' : ''}`} aria-pressed={kind === ''} onClick={() => setKind('')}>{c.all}<span className="chip-n">{[...counts.values()].reduce((a, b) => a + b, 0)}</span></button>
-          {DATE_KINDS.filter((k) => counts.get(k)).map((k) => (
+          {DATE_KINDS.filter((k) => counts.get(k) || kind === k).map((k) => (
             <button key={k} className={`chip ${kind === k ? 'chip-on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(kind === k ? '' : k)}>
-              {c.kinds[k]}<span className="chip-n">{counts.get(k)}</span>
+              {c.kinds[k]}<span className="chip-n">{counts.get(k) || 0}</span>
             </button>
           ))}
         </div>
@@ -152,10 +163,12 @@ export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
           </label>
         )}
       </div>
+      <KeptNote on={[kind, teamId].filter(Boolean).join()} onClear={() => { setKind(''); setTeamId(''); }} />
+      <HiddenKinds my={my} urgent={hidden.filter(isUrgent).length} />
       {d.error && <ErrorBox error={d.error} onRetry={d.refetch} />}
       {d.loading && !d.items.length ? <Card flush><Skeleton lines={6} height={56} /></Card> : (
         <Suspense fallback={<Card flush><Skeleton lines={6} height={56} /></Card>}>
-          <CalendarGrid items={shown} view={view} timeZone={timeZoneFor(team?.id)} readOnly={me.actual.appRole === 'viewer'} />
+          <CalendarGrid my={my} items={shown} view={view} timeZone={timeZoneFor(team?.id)} readOnly={me.actual.appRole === 'viewer'} />
         </Suspense>
       )}
       {advanced && !hasExpiry && <Callout tone="info" title={c.expirySetupTitle}>{c.expirySetup}</Callout>}

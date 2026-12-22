@@ -133,7 +133,7 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
       {!readOnly && activeCount > 0 && steps.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 8, background: 'var(--surface-2)' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 220 }}>
-            <span className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{tr.bulkPacingLabel}</span>
+            <span className="muted" style={{ fontSize: 'calc(12px * var(--fs))', whiteSpace: 'nowrap' }}>{tr.bulkPacingLabel}</span>
             <select
               className="input"
               style={{ flex: 1, minWidth: 160, height: 32, padding: '0 8px' }}
@@ -270,7 +270,7 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
                   </span>
                 )}
                 {canEditProgress ? (
-                  <label className="att-reason" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                  <label className="att-reason" style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'calc(12px * var(--fs))' }}>
                     <span className="muted">{tr.chapter}:</span>
                     <select
                       className="input"
@@ -285,7 +285,7 @@ export function ClassPeople({ detail, readOnly, closePanelRef }: {
                     </select>
                   </label>
                 ) : e.lastCompletedStepId ? (
-                  <span className="att-reason muted" style={{ fontSize: 12 }}>
+                  <span className="att-reason muted" style={{ fontSize: 'calc(12px * var(--fs))' }}>
                     {tr.chapter}: {(() => {
                       const s = steps.find((st) => st.id === e.lastCompletedStepId);
                       return s ? `${s.stepOrder}. ${s.title}` : e.lastCompletedStepId;

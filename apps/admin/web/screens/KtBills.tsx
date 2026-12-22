@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Download, FileSpreadsheet, Link2, Plus, Search, Upload } from 'lucide-react';
 import { api, ApiError } from '../api';
+import { KeptNote, useRemembered } from '../data/remember';
 import { Badge, Callout, Card, EmptyState, Modal, Skeleton, Stat, useToast } from '../components/ui';
 import { useT } from '../i18n';
 import { useKtT } from '../ktText';
@@ -113,7 +114,7 @@ type StateFilter = '' | 'due' | 'overdue' | 'marked_paid' | 'withdrawn';
 
 function BillsCard({ me, month }: { me: KtMe; month: string }) {
   const k = useKtT();
-  const [state, setState] = useState<StateFilter>('');
+  const [state, setState] = useRemembered<StateFilter>('kt/bills', '', { valid: (v) => ['due', 'overdue', 'marked_paid', 'withdrawn'].includes(v) });
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h); }, [text]);
@@ -147,6 +148,7 @@ function BillsCard({ me, month }: { me: KtMe; month: string }) {
       </>
     }>
       <div className="stack card-note">
+        <KeptNote on={state} onClear={() => setState('')} />
         <div className="kt-stats">
           <Stat label={k.totalsDue} value={won(t.due ?? 0)} active={state === 'due'} onClick={() => setState(state === 'due' ? '' : 'due')} />
           <Stat label={k.totalsOverdue} value={won(t.overdue ?? 0)} tone={(t.overdue ?? 0) > 0 ? 'danger' : 'neutral'} active={state === 'overdue'} onClick={() => setState(state === 'overdue' ? '' : 'overdue')} />

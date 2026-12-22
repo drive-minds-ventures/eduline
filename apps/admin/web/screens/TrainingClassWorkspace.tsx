@@ -19,7 +19,7 @@ export function InlinePanel({ title, onClose, children }: { title: string; onClo
   return (
     <div className="tr-panel">
       <div className="tr-panel-head">
-        <b style={{ fontSize: 13 }}>{title}</b>
+        <b style={{ fontSize: 'calc(13px * var(--fs))' }}>{title}</b>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label={t.close}><X size={14} /></button>
       </div>
       {children}
@@ -55,7 +55,7 @@ export function ClassWorkspaceModal({ classId, initialTitle, readOnly, onClose }
         <AppError error={detailQ.error} onRetry={() => detailQ.refetch()} />
       ) : detail ? (
         <div className="stack">
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 12 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', fontSize: 'calc(12px * var(--fs))' }}>
             <Badge tone="brand">{detail.levelCode || detail.courseTitle}</Badge>
             <span className="xtag">{tr.pinnedCurriculum(detail.curriculumVersion, detail.steps.length)}</span>
             {detail.teacherName && <span className="muted">{a.teacher}: {detail.teacherName}</span>}
