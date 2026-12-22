@@ -436,7 +436,11 @@ func (m *Module) noteItemMoves(ctx context.Context, et int, id int64, was string
 		}
 		if it == nil {
 			var raw []byte
-			if err := m.d.DB.QueryRow(ctx, `select fields from app.crm_records where entity_type_id = $1 and id = $2`, et, id).Scan(&raw); err != nil {
+			err := m.d.DB.QueryRow(ctx, `select fields from app.crm_records where entity_type_id = $1 and id = $2 and deleted_at is null`, et, id).Scan(&raw)
+			if db.IsNoRows(err) {
+				break // deleted since: no robots, the moves are only noted
+			}
+			if err != nil {
 				return err
 			}
 			dec := json.NewDecoder(bytes.NewReader(raw))
