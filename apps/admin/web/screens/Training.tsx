@@ -1,27 +1,30 @@
 // Top-level Сургалт (/training) workspace shell for teachers (surgalt staff), managers, and admins.
-// Organized around the OOP Template -> Instance model:
-//   - Ангиуд (/training/classes): live class cohorts, roster controls, sessions, and daily attendance
-//   - Курс & Хөтөлбөр (/training/courses): course blueprints & versioned curriculum templates
+// Organized left-to-right around the training flow:
+//   - Ангиуд (/training/classes): live class cohorts grouped by lifecycle stage
 //   - Түвшин тогтоох (/training/assessments): placement assessment queue
-//   - Хуваарийн төрөл (/training/schedules): dynamic schedule presets (managers/admins)
+//   - Хөтөлбөр & Тохиргоо (/training/setup): course templates & schedule types (read-only curriculum for teachers)
+// A single URL-driven right-hand <Drawer> (?class=<id>&student=<id>) hosts Class and Student side cards.
 import { useState } from 'react';
-import { NavLink, Navigate, Route, Routes } from 'react-router';
+import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BookOpen, Calendar, CalendarClock, Check, ClipboardCheck, ExternalLink, GraduationCap, Pencil, Plus, SlidersHorizontal, Users, X,
+  BookOpen, Calendar, CalendarClock, Check, ClipboardCheck, ExternalLink, GraduationCap, Pencil, Plus, Users, X,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { shortDate, toLocalInput, type Me } from '../lib';
-import { Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useToast } from '../components/ui';
+import { Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
 import { AppError, useAppAccess } from '../components/AppPanel';
+import { TrainingConfirmModal } from '../components/TrainingConfirm';
+import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { ClassesTab } from './TrainingClasses';
 import { CoursesTab } from './TrainingCourses';
-import { localeFor, parseOptionalInt } from './trainingHelpers';
+import { LevelsBoard } from './TrainingStudentsHub';
+import { localeFor, parseOptionalInt, trainingPerms } from './trainingHelpers';
 import type {
-  Page, PlacementAssessment, TrainingCourse, TrainingOverview, TrainingScheduleType,
+  AdminTrainingSession, Page, PlacementAssessment, TrainingCourse, TrainingOverview, TrainingScheduleType,
 } from '../../shared/appapi';
 
 const ASSESS_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
@@ -37,10 +40,21 @@ export function useOpenAssessments(enabled: boolean) {
   });
 }
 
+export function useUnmarkedSessions(enabled: boolean, mine: boolean) {
+  return useQuery({
+    queryKey: ['training', 'sessions', 'unmarked', mine ? 'mine' : 'all'],
+    enabled,
+    refetchInterval: 60_000,
+    queryFn: () => api.get<Page<AdminTrainingSession>>(`/api/app/training/sessions?${qs({ unmarked: 1, ...(mine ? { mine: 1 } : {}), limit: 100 })}`),
+  });
+}
+
 export function TrainingScreen({ me }: { me: Me }) {
   const tr = useTrainingT();
   const access = useAppAccess();
   const openAssess = useOpenAssessments(!!access.data?.training);
+  const { openClass, openStudent } = useOpenTraining();
+
   if (access.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (access.error) return <div className="page"><ErrorBox error={access.error} /></div>;
   if (!access.data?.training) {
@@ -50,9 +64,8 @@ export function TrainingScreen({ me }: { me: Me }) {
       </div>
     );
   }
-  const canManage = me.persona.role === 'admin' || (me.persona.role === 'manager' && me.persona.teams.includes('surgalt'));
-  // Viewers and accountants only read here: the API's operate routes refuse both (training/access.go canOperate).
-  const readOnly = me.actual.appRole === 'viewer' || me.persona.role === 'accountant';
+
+  const { canManage, readOnly, canManageClass, canViewAll } = trainingPerms(me);
   const openCount = openAssess.data?.items.length || 0;
 
   return (
@@ -61,28 +74,122 @@ export function TrainingScreen({ me }: { me: Me }) {
       {readOnly && <Callout tone="info">{tr.readOnly}</Callout>}
       <nav className="tabs tabs-nav" aria-label={tr.title}>
         <NavLink to="/training/classes"><Users size={15} /> {tr.tabs.classes}</NavLink>
-        <NavLink to="/training/courses"><BookOpen size={15} /> {tr.tabs.courses}</NavLink>
         <NavLink to="/training/assessments">
           <ClipboardCheck size={15} /> {tr.tabs.assessments}
           {openCount > 0 && <span className="xtab-badge">{openCount}</span>}
         </NavLink>
-        {canManage && <NavLink to="/training/schedules"><SlidersHorizontal size={15} /> {tr.tabs.schedules}</NavLink>}
+        <NavLink to="/training/setup">
+          <BookOpen size={15} /> {canManage ? tr.tabs.setup : tr.tabs.curriculum}
+        </NavLink>
       </nav>
       <Routes>
         <Route index element={<Navigate to="/training/classes" replace />} />
-        <Route path="classes" element={<ClassesTab canManage={canManage && !readOnly} readOnly={readOnly} />} />
-        <Route path="courses" element={<CoursesTab canManage={canManage && !readOnly} readOnly={readOnly} />} />
-        <Route path="assessments" element={<AssessmentsTab readOnly={readOnly} />} />
-        {canManage && <Route path="schedules" element={<SchedulesTab readOnly={readOnly} />} />}
+        <Route
+          path="classes"
+          element={<ClassesTab canManageClass={canManageClass} canViewAll={canViewAll} openAssessCount={openCount} onOpenClass={openClass} />}
+        />
+        <Route
+          path="assessments"
+          element={<AssessmentsTab canViewAll={canViewAll} canManageClass={canManageClass} readOnly={readOnly} openCount={openCount} onOpenStudent={(id) => openStudent(id)} />}
+        />
+        <Route
+          path="setup"
+          element={<SetupTab canManage={canManage} canManageClass={canManageClass} readOnly={readOnly} classesPath="/training/classes" />}
+        />
+        <Route path="courses" element={<Navigate to="/training/setup" replace />} />
+        <Route path="schedules" element={<Navigate to={canManage ? '/training/setup?sub=schedules' : '/training/setup'} replace />} />
         <Route path="*" element={<Navigate to="/training/classes" replace />} />
       </Routes>
     </div>
   );
 }
 
-/* ───────────── Placement Assessments Queue ───────────── */
+/* ───────────── Setup Tab (Courses & Curriculum + Schedule Types) ───────────── */
 
-function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
+export function TrainingCurriculumPage({ me }: { me: Me }) {
+  const tr = useTrainingT();
+  const { canManage, canManageClass, readOnly } = trainingPerms(me);
+  return (
+    <div className="page">
+      <PageHeader title={canManage ? tr.tabs.setup : tr.tabs.curriculum} subtitle={tr.coursesIntro} />
+      <SetupTab canManage={canManage} canManageClass={canManageClass} readOnly={readOnly} />
+    </div>
+  );
+}
+
+export function SetupTab({ canManage, canManageClass, readOnly, classesPath = '/classes' }: {
+  canManage: boolean; canManageClass: boolean; readOnly: boolean; classesPath?: string;
+}) {
+  const tr = useTrainingT();
+  const [params, setParams] = useSearchParams();
+  const sub = canManage && params.get('sub') === 'schedules' ? 'schedules' : 'courses';
+  const setSub = (nextSub: 'courses' | 'schedules') => {
+    const next = new URLSearchParams(params);
+    if (nextSub === 'schedules') next.set('sub', 'schedules');
+    else next.delete('sub');
+    setParams(next, { replace: true });
+  };
+
+  if (!canManage) {
+    return <CoursesTab canManage={false} classesPath={classesPath} />;
+  }
+
+  return (
+    <div className="tr-setup-panel">
+      <Segmented
+        value={sub}
+        onChange={setSub}
+        options={[
+          { value: 'courses', label: tr.tabs.courses },
+          { value: 'schedules', label: tr.tabs.schedules },
+        ]}
+      />
+      {sub === 'courses'
+        ? <CoursesTab canManage={canManageClass} classesPath={classesPath} />
+        : <SchedulesTab readOnly={readOnly} />}
+    </div>
+  );
+}
+
+/* ───────────── Students & Levels + Placement Appointments Hub ───────────── */
+
+function AssessmentsTab({ canViewAll, canManageClass, readOnly, openCount, onOpenStudent }: {
+  canViewAll: boolean;
+  canManageClass: boolean;
+  readOnly: boolean;
+  openCount: number;
+  onOpenStudent: (studentId: string) => void;
+}) {
+  const tr = useTrainingT();
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'appointments' ? 'appointments' : 'levels';
+  const setView = (nextView: 'levels' | 'appointments') => {
+    const next = new URLSearchParams(params);
+    if (nextView === 'appointments') next.set('view', 'appointments');
+    else next.delete('view');
+    setParams(next, { replace: true });
+  };
+
+  return (
+    <div className="stack">
+      <Segmented
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'levels', label: tr.assessSubTabs.levels },
+          { value: 'appointments', label: `${tr.assessSubTabs.appointments}${openCount > 0 ? ` (${openCount})` : ''}` },
+        ]}
+      />
+      {view === 'levels' ? (
+        <LevelsBoard canViewAll={canViewAll} canManageClass={canManageClass} readOnly={readOnly} />
+      ) : (
+        <AppointmentsSubTab readOnly={readOnly} onOpenStudent={onOpenStudent} />
+      )}
+    </div>
+  );
+}
+
+export function AppointmentsSubTab({ readOnly, onOpenStudent }: { readOnly: boolean; onOpenStudent: (studentId: string) => void }) {
   const tr = useTrainingT();
   const { lang } = useT();
   const toast = useToast();
@@ -95,6 +202,7 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
   });
   const courses = useQuery({ queryKey: ['training', 'courses'], queryFn: () => api.get<TrainingOverview>('/api/app/training/courses') });
   const [modal, setModal] = useState<{ item: PlacementAssessment; mode: 'schedule' | 'complete' } | null>(null);
+  const [confirmCancel, setConfirmCancel] = useState<PlacementAssessment | null>(null);
 
   const cancelMut = useMutation({
     mutationFn: (id: string) => api.patch(`/api/app/training/assessments/${id}`, { status: 'cancelled' }),
@@ -118,7 +226,7 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
 
   return (
     <div className="stack">
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      <div className="tr-chips">
         {filters.map((f) => (
           <button key={f.value || 'all'} type="button" className={`chip ${filter === f.value ? 'chip-on' : ''}`} aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
             {f.label}
@@ -133,7 +241,9 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
             <li key={x.id} className="att-row" style={{ gridTemplateColumns: 'minmax(200px, 1fr) auto', padding: '12px 14px' }}>
               <span className="att-who" style={{ gap: 4 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <b>{x.studentName || x.studentId}</b>
+                  <button type="button" className="link-btn" onClick={() => onOpenStudent(x.studentId)}>
+                    <b>{x.studentName || x.studentId}</b>
+                  </button>
                   <Badge tone={ASSESS_TONE[x.status] || 'neutral'}>{tr.assessStatus[x.status] || x.status}</Badge>
                   <span className="xtag">{tr.assessFormat[x.format] || x.format}</span>
                   {x.placedLevelCode && <Badge tone="success">{x.placedLevelCode} · {x.placedCourseTitle}</Badge>}
@@ -162,7 +272,7 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
                         <Check size={14} /> {tr.placeStudent}
                       </button>
                       <button type="button" className="btn btn-ghost btn-sm" disabled={cancelMut.isPending}
-                        onClick={() => { if (window.confirm(tr.cancelAssessConfirm(x.studentName || x.studentId))) cancelMut.mutate(x.id); }}>
+                        onClick={() => setConfirmCancel(x)}>
                         <X size={14} /> {tr.cancelAssess}
                       </button>
                     </>
@@ -189,11 +299,23 @@ function AssessmentsTab({ readOnly }: { readOnly: boolean }) {
           onClose={() => setModal(null)}
         />
       )}
+      <TrainingConfirmModal
+        open={!!confirmCancel}
+        danger
+        message={confirmCancel ? tr.cancelAssessConfirm(confirmCancel.studentName || confirmCancel.studentId) : ''}
+        busy={cancelMut.isPending}
+        onClose={() => setConfirmCancel(null)}
+        onConfirm={() => {
+          const id = confirmCancel?.id;
+          setConfirmCancel(null);
+          if (id) cancelMut.mutate(id);
+        }}
+      />
     </div>
   );
 }
 
-function AssessmentModal({ item, mode, courses, coursesLoading, coursesError, onRetryCourses, onClose }: {
+export function AssessmentModal({ item, mode, courses, coursesLoading, coursesError, onRetryCourses, onClose }: {
   item: PlacementAssessment;
   mode: 'schedule' | 'complete';
   courses: TrainingCourse[];
@@ -235,6 +357,7 @@ function AssessmentModal({ item, mode, courses, coursesLoading, coursesError, on
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
       qc.invalidateQueries({ queryKey: ['training', 'students'] });
+      qc.invalidateQueries({ queryKey: ['training', 'student', item.studentId] });
       toast(tr.assessSaved);
       onClose();
     },
@@ -281,7 +404,7 @@ function AssessmentModal({ item, mode, courses, coursesLoading, coursesError, on
 
 /* ───────────── Dynamic Schedule Types (Manager / Admin) ───────────── */
 
-function SchedulesTab({ readOnly }: { readOnly: boolean }) {
+export function SchedulesTab({ readOnly }: { readOnly: boolean }) {
   const a = useAppT();
   const tr = useTrainingT();
   const toast = useToast();
