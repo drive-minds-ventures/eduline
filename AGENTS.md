@@ -26,6 +26,9 @@ Student journey app for Mongolian students heading to Korea. Read this first, th
 `docs/USER_FLOWS.md` says who does what at each stage, what the student sees, and the known gaps. Update it when a
 stage, a step's wording or a key date changes.
 
+`docs/staff-guide/` is the staff's own guide, in Mongolian, one short part per team. Update the team's part when you
+change what that team does in the dashboard or what the student sees after a staff action.
+
 `docs/BITRIX24_FIELDS.md` is the older (24 Nov) student-app view of the same portal: which fields the app may **Show / Collect**, and which are **Staff** or **Never**. The `bitrix-architecture` files say what exists; `BITRIX24_FIELDS.md` says what the app may expose. Where they disagree on facts (codes, stages), `bitrix-architecture` is newer.
 
 Rules that follow from it:
