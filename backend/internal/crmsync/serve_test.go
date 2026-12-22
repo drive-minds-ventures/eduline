@@ -293,15 +293,18 @@ func TestOwnChangeShowsAtOnce(t *testing.T) {
 	}
 }
 
-func TestOldCopyIsNotUsed(t *testing.T) {
+// Our database is the main record: a copy Bitrix24 hasn't refreshed for hours still answers. What Bitrix24 changed
+// meanwhile comes in when the sync catches up.
+func TestOldCopyStillAnswers(t *testing.T) {
 	p := openPair(t)
 	tok := p.staff(t, "admin", 1)
 	id := p.deal(t)
 	path := fmt.Sprintf("/admin/v1/crm/record/2/%d", id)
 	p.rename(t, id, "changed in Bitrix24")
 	p.Exec(t, `update app.crm_sync_state set checked_at = now() - interval '2 hours' where entity_type_id = 2`)
-	if body := p.Do(t, "GET", path, tok, nil).Body.String(); !strings.Contains(body, "changed in Bitrix24") {
-		t.Fatalf("a copy two hours old was used: %.300s", body)
+	w := p.Do(t, "GET", path, tok, nil)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "changed in Bitrix24") {
+		t.Fatalf("a copy two hours old wasn't used: %d %.300s", w.Code, w.Body)
 	}
 }
 

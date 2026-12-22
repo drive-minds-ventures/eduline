@@ -78,6 +78,7 @@ func (m *Module) issueConfirmation(ctx context.Context, dealID int64, fields map
 func (m *Module) PublicRoutes(r chi.Router) {
 	r.Get("/contract/confirm/{token}", httpx.H(m.confirmPage))
 	r.Post("/contract/confirm/{token}", httpx.H(m.confirmAnswer))
+	m.formRoutes(r) // the registration forms (forms.go)
 }
 
 type confirmation struct {
@@ -250,11 +251,21 @@ func (m *Module) tellBitrix(ctx context.Context, deal item, fields map[string]an
 		changes = append(changes, Change{Code: k, Label: k, Before: deal[k], After: fields[k]})
 	}
 	d := LogData{Title: str(deal["title"]), Changes: changes, Via: "webhook"}
+	if len(fields) == 0 && note == "" {
+		return nil
+	}
 	if m.copy.Holds(ctx, 2) {
 		change := Unsent{EntityTypeID: 2, ItemID: id, ContactID: num(deal["contactId"]), Fields: fields, Via: "webhook", Action: action, Log: d}
 		comment := change
 		comment.Fields, comment.Comment, comment.Action = nil, note, "note"
-		saved, err := m.copy.Save(ctx, []Unsent{change, comment}, func(tx pgx.Tx) error { return m.logTx(ctx, tx, action, 2, id, d) })
+		var save []Unsent
+		if len(fields) > 0 {
+			save = append(save, change)
+		}
+		if note != "" {
+			save = append(save, comment)
+		}
+		saved, err := m.copy.Save(ctx, save, func(tx pgx.Tx) error { return m.logTx(ctx, tx, action, 2, id, d) })
 		if err != nil || saved {
 			if saved {
 				m.Bump(2)
@@ -263,7 +274,7 @@ func (m *Module) tellBitrix(ctx context.Context, deal item, fields map[string]an
 		}
 	}
 	err := m.copy.Settle(ctx, 2, id)
-	if err == nil {
+	if err == nil && len(fields) > 0 {
 		err = m.copy.CallAs(ctx, "", "crm.item.update", map[string]any{"entityTypeId": 2, "id": id, "fields": fields, "useOriginalUfNames": "Y"}, nil)
 	}
 	if err != nil {
@@ -274,7 +285,9 @@ func (m *Module) tellBitrix(ctx context.Context, deal item, fields map[string]an
 	}
 	m.logAction(ctx, action, 2, id, d)
 	m.Bump(2)
-	m.timelineComment(ctx, 2, id, note, "")
+	if note != "" {
+		m.timelineComment(ctx, 2, id, note, "")
+	}
 	return nil
 }
 

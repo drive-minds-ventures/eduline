@@ -6,7 +6,9 @@ package crm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -31,7 +33,13 @@ type Unsent struct {
 	Via          string // person | webhook
 	Action       string
 	Log          LogData // for the log, if Bitrix24 refuses
+	// IfStage: save only while the record is still at this stage (robots stop when their record leaves the stage);
+	// ErrLeftStage otherwise.
+	IfStage string
 }
+
+// ErrLeftStage: the record left the stage the change was meant for, so nothing was saved.
+var ErrLeftStage = errors.New("crm: the record has left the stage")
 
 // UnsentChange is how the dashboard shows one.
 type UnsentChange struct {
@@ -45,6 +53,9 @@ type UnsentChange struct {
 	By           string    `json:"by"`
 	Changes      []Change  `json:"changes"`
 	Comment      string    `json:"comment"`
+	// Theirs: fields someone changed in Bitrix24 while this change waited, with Bitrix24's values (crmsync/conflicts.go).
+	// Sending again keeps ours over them; dropping takes Bitrix24's.
+	Theirs map[string]any `json:"theirs,omitempty"`
 
 	account, via string
 	bitrixUser   *int64
@@ -52,7 +63,7 @@ type UnsentChange struct {
 
 func (m *Module) unsentWhere(ctx context.Context, where string, args ...any) ([]UnsentChange, error) {
 	rows, err := m.d.DB.Query(ctx, `select u.id, u.entity_type_id, u.item_id, u.status, u.error, u.created_at, coalesce(s.display_name, ''),
-			u.comment, u.log, coalesce(u.account_id::text, ''), u.via, s.bitrix_user_id
+			u.comment, u.log, coalesce(u.account_id::text, ''), u.via, s.bitrix_user_id, u.theirs
 		from app.crm_unsent u left join app.staff_members s on s.account_id = u.account_id where `+where+` order by u.id desc limit 100`, args...)
 	if err != nil {
 		return nil, err
@@ -62,7 +73,7 @@ func (m *Module) unsentWhere(ctx context.Context, where string, args ...any) ([]
 	for rows.Next() {
 		var c UnsentChange
 		var log []byte
-		if err := rows.Scan(&c.ID, &c.EntityTypeID, &c.ItemID, &c.Status, &c.Error, &c.At, &c.By, &c.Comment, &log, &c.account, &c.via, &c.bitrixUser); err != nil {
+		if err := rows.Scan(&c.ID, &c.EntityTypeID, &c.ItemID, &c.Status, &c.Error, &c.At, &c.By, &c.Comment, &log, &c.account, &c.via, &c.bitrixUser, &c.Theirs); err != nil {
 			return nil, err
 		}
 		var d LogData
@@ -95,6 +106,11 @@ func (m *Module) addUnsent(ctx context.Context, portal *Portal, p Persona, rec *
 			code, ofContact := strings.CutPrefix(x.Code, "CONTACT.")
 			return (ofContact && contactHidden[code]) || (!ofContact && hidden[code])
 		})
+		h := hidden
+		if c.EntityTypeID == 3 {
+			h = contactHidden
+		}
+		maps.DeleteFunc(list[i].Theirs, func(code string, _ any) bool { return h[code] })
 		if c.Comment != "" && c.Status == "waiting" {
 			n := comment{ID: -c.ID, At: c.At.UTC().Format(time.RFC3339), Text: c.Comment}
 			if c.via == "person" {
@@ -113,6 +129,9 @@ func (m *Module) refusedChanges(w http.ResponseWriter, r *http.Request) error {
 	list, err := m.unsentWhere(r.Context(), `u.status = 'refused' and ($1::bool or u.account_id::text = $2)`, a.IsAdmin(), a.AccountID)
 	if err != nil {
 		return err
+	}
+	for i := range list {
+		list[i].Theirs = nil // the bar names the records; the card shows the values, hidden fields left out
 	}
 	return httpx.OK(w, map[string]any{"refused": list})
 }

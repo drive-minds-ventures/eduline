@@ -2422,6 +2422,15 @@ button.contact-chat { cursor: pointer; }
   .kt-drawer-head, .kt-drawer-body { padding-left: 16px; padding-right: 16px; }
   .kt-search { min-width: 0; flex: 1; }
 }
+
+/* Settings → Automation */
+.automation-row { list-style: none; border-bottom: 1px solid var(--border, #e5e7eb); }
+.automation-row:last-child { border-bottom: 0; }
+.automation-row > .wrow { border-bottom: 0; }
+.automation-detail { padding: 0 16px 16px 56px; }
+.today-item { display: flex; align-items: center; gap: 4px; }
+.today-item > .today-row { flex: 1; min-width: 0; }
+
 .uni-foldable { padding: 0; gap: 0; overflow: hidden; }
 .uni-foldable > :not(.uni-fold) { margin: 0 16px 14px; }
 .uni-foldable:not(.uni-folded) .unistack-chev { transform: rotate(90deg); }
@@ -2523,3 +2532,6 @@ button.contact-chat { cursor: pointer; }
 .dot-turn { color: var(--brand); } .dot-turn::before { background: var(--brand); }
 .dot-late { color: var(--warning); } .dot-late::before { background: var(--warning); }
 .more-link { justify-self: start; margin: 4px 2px; color: var(--text-3); font-size: 14px; }
+
+/* Documents robots made, on the student card */
+.made-docs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }

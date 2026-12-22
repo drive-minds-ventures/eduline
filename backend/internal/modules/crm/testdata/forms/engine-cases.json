@@ -1,0 +1,856 @@
+{
+ "phones": [
+  {
+   "cc": "976",
+   "n": "9911 2233",
+   "r": {
+    "cc": "976",
+    "e164": "+97699112233",
+    "national": "99112233"
+   }
+  },
+  {
+   "cc": "976",
+   "n": "+976 99112233",
+   "r": {
+    "cc": "976",
+    "e164": "+97699112233",
+    "national": "99112233"
+   }
+  },
+  {
+   "cc": "976",
+   "n": "01012345678",
+   "r": {
+    "error": "Энэ Солонгос дугаар шиг байна. Улсын кодоос +82 сонгоно уу."
+   }
+  },
+  {
+   "cc": "976",
+   "n": "1234",
+   "r": {
+    "error": "Монгол дугаар 8 оронтой байна. Жишээ: 9911 2233"
+   }
+  },
+  {
+   "cc": "976",
+   "n": "+1 2025550123",
+   "r": {
+    "error": "Монгол дугаар 8 оронтой байна. Жишээ: 9911 2233"
+   }
+  },
+  {
+   "cc": "82",
+   "n": "010-1234-5678",
+   "r": {
+    "cc": "82",
+    "e164": "+821012345678",
+    "national": "01012345678"
+   }
+  },
+  {
+   "cc": "82",
+   "n": "+82 10 1234 5678",
+   "r": {
+    "cc": "82",
+    "e164": "+821012345678",
+    "national": "01012345678"
+   }
+  },
+  {
+   "cc": "82",
+   "n": "10 1234 5678",
+   "r": {
+    "cc": "82",
+    "e164": "+821012345678",
+    "national": "01012345678"
+   }
+  },
+  {
+   "cc": "82",
+   "n": "99112233",
+   "r": {
+    "error": "Энэ Монгол дугаар шиг байна. Улсын кодоос +976 сонгоно уу."
+   }
+  },
+  {
+   "cc": "82",
+   "n": "02-123",
+   "r": {
+    "error": "Солонгос дугаар 010-1234-5678 хэлбэртэй байна."
+   }
+  },
+  {
+   "cc": "other",
+   "n": "+1 202 555 0123",
+   "r": {
+    "cc": "other",
+    "e164": "+12025550123",
+    "national": "12025550123"
+   }
+  },
+  {
+   "cc": "other",
+   "n": "123",
+   "r": {
+    "error": "Улсын кодтой нь бүтэн бичнэ үү. Жишээ: +1 202 555 0123"
+   }
+  },
+  {
+   "cc": "976",
+   "n": "",
+   "r": {
+    "error": "Энэ асуултад хариулна уу."
+   }
+  },
+  {
+   "cc": "82",
+   "n": "  ",
+   "r": {
+    "error": "Энэ асуултад хариулна уу."
+   }
+  }
+ ],
+ "emails": [
+  {
+   "e": " Bold@Gmail.com ",
+   "r": {
+    "value": "bold@gmail.com"
+   }
+  },
+  {
+   "e": "a b@c.mn",
+   "r": {
+    "value": "ab@c.mn"
+   }
+  },
+  {
+   "e": "x@y",
+   "r": {
+    "error": "И-мэйл хаяг буруу байна. Жишээ: bold@gmail.com"
+   }
+  },
+  {
+   "e": "x@y.c",
+   "r": {
+    "error": "И-мэйл хаяг буруу байна. Жишээ: bold@gmail.com"
+   }
+  },
+  {
+   "e": "ok@ok.org",
+   "r": {
+    "value": "ok@ok.org"
+   }
+  }
+ ],
+ "cases": [
+  {
+   "slug": "d4",
+   "raw": {},
+   "answers": {},
+   "errors": {
+    "lastName": "Энэ асуултад хариулна уу.",
+    "firstName": "Энэ асуултад хариулна уу.",
+    "birthdate": "Энэ асуултад хариулна уу.",
+    "gender": "Нэг хариулт сонгоно уу.",
+    "phone": "Энэ асуултад хариулна уу.",
+    "email": "Энэ асуултад хариулна уу.",
+    "eduStatus": "Нэг хариулт сонгоно уу.",
+    "visaHistory": "Нэг хариулт сонгоно уу.",
+    "parentsIllegal": "Нэг хариулт сонгоно уу.",
+    "parentsG1": "Нэг хариулт сонгоно уу.",
+    "source": "Нэг хариулт сонгоно уу.",
+    "consent": "Үргэлжлүүлэхийн тулд зөвшөөрнө үү."
+   }
+  },
+  {
+   "slug": "d4",
+   "raw": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "number": "99112233"
+    },
+    "email": "a@b.mn",
+    "eduStatus": "hs_student",
+    "gradYear": "2027",
+    "visaHistory": "never",
+    "parentsIllegal": "now",
+    "parentsG1": "no",
+    "source": "tiktok",
+    "consent": true
+   },
+   "answers": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "e164": "+97699112233",
+     "national": "99112233"
+    },
+    "email": "a@b.mn",
+    "eduStatus": "hs_student",
+    "gradYear": "2027",
+    "visaHistory": "never",
+    "parentsIllegal": "now",
+    "parentsG1": "no",
+    "source": "tiktok",
+    "consent": true
+   },
+   "errors": {},
+   "build": {
+    "categoryId": "5",
+    "stageId": "C5:UC_41CK1S",
+    "titleSuffix": "Хэлний бэлтгэл форм",
+    "contact": {
+     "LAST_NAME": "Tumurbaatar",
+     "NAME": "Oyun-Erdene",
+     "BIRTHDATE": "2005-03-04",
+     "UF_CRM_1788404690": "1761"
+    },
+    "phone": {
+     "cc": "976",
+     "e164": "+97699112233",
+     "national": "99112233"
+    },
+    "email": "a@b.mn",
+    "deal": {
+     "UF_CRM_1779887855": "149",
+     "UF_CRM_1779949846": "161",
+     "UF_CRM_1792212830688": "2639",
+     "UF_CRM_1779886499": "95",
+     "UF_CRM_1782214436": 2027,
+     "STAGE_ID": "C5:UC_41CK1S",
+     "UF_CRM_1788509955192": "1783"
+    },
+    "lookups": [
+     {
+      "kind": "dealEnum",
+      "field": "UF_CRM_1785636873",
+      "names": [
+       "2027 онд ЕБС төгсөх сурагч"
+      ],
+      "fallback": "ЕБС сурагч",
+      "single": true,
+      "quiet": true,
+      "label": "Ажил эрхлэлтийн байдал"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "d4",
+   "raw": {
+    "lastName": "T.",
+    "firstName": "T.Bat",
+    "birthdate": "2015-01-01",
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "number": "99112233"
+    },
+    "email": "a@b.mn",
+    "eduStatus": "x",
+    "consent": "yes"
+   },
+   "answers": {
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "e164": "+97699112233",
+     "national": "99112233"
+    },
+    "email": "a@b.mn"
+   },
+   "errors": {
+    "lastName": "Товчилж болохгүй. Паспорт дээрх бүтэн нэрийг бичнэ үү. Жишээ: «T.» биш «Tumurbaatar».",
+    "firstName": "Цэг (.) болон товчлол бичихгүй. «T.Batbaatar» биш: овог талбарт «Tumurbaatar», нэр талбарт «Batbaatar».",
+    "birthdate": "Төрсөн он 1966–2012 хооронд байх ёстой.",
+    "eduStatus": "Нэг хариулт сонгоно уу.",
+    "visaHistory": "Нэг хариулт сонгоно уу.",
+    "parentsIllegal": "Нэг хариулт сонгоно уу.",
+    "parentsG1": "Нэг хариулт сонгоно уу.",
+    "source": "Нэг хариулт сонгоно уу.",
+    "consent": "Үргэлжлүүлэхийн тулд зөвшөөрнө үү."
+   }
+  },
+  {
+   "slug": "d4",
+   "raw": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Бат",
+    "birthdate": "2005-02-30",
+    "gender": "female",
+    "phone": {
+     "cc": "82",
+     "number": "99112233"
+    },
+    "email": "bad",
+    "gradYear": "2027"
+   },
+   "answers": {
+    "lastName": "Tumurbaatar",
+    "gender": "female"
+   },
+   "errors": {
+    "firstName": "Латин үсгээр бичнэ үү (кирилл үсэг болохгүй). Жишээ: Batbaatar",
+    "birthdate": "Ийм огноо байхгүй байна.",
+    "phone": "Энэ Монгол дугаар шиг байна. Улсын кодоос +976 сонгоно уу.",
+    "email": "И-мэйл хаяг буруу байна. Жишээ: bold@gmail.com",
+    "eduStatus": "Нэг хариулт сонгоно уу.",
+    "visaHistory": "Нэг хариулт сонгоно уу.",
+    "parentsIllegal": "Нэг хариулт сонгоно уу.",
+    "parentsG1": "Нэг хариулт сонгоно уу.",
+    "source": "Нэг хариулт сонгоно уу.",
+    "consent": "Үргэлжлүүлэхийн тулд зөвшөөрнө үү."
+   }
+  },
+  {
+   "slug": "undsen",
+   "raw": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "82",
+     "number": "01012345678"
+    },
+    "email": "a@b.mn",
+    "livingIn": "kr",
+    "parentPhone": {
+     "number": "88112233"
+    },
+    "program": "ma",
+    "eduStatus": "hs_student",
+    "gpa": "3,4",
+    "langLevel": "3",
+    "langTests": [
+     "TOPIK",
+     "NONE"
+    ],
+    "noScorePlan": "waiting",
+    "studiedKorean": "yes",
+    "krCentre": "other",
+    "krCentreOther": "  My   centre ",
+    "visaHistory": "never",
+    "parentsIllegal": "no",
+    "parentsG1": "yes",
+    "source": "other",
+    "consent": true
+   },
+   "answers": {
+    "livingIn": "kr",
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "82",
+     "e164": "+821012345678",
+     "national": "01012345678"
+    },
+    "email": "a@b.mn",
+    "parentPhone": {
+     "cc": "976",
+     "e164": "+97688112233",
+     "national": "88112233"
+    },
+    "program": "ma",
+    "langLevel": "3",
+    "langTests": [
+     "NONE"
+    ],
+    "noScorePlan": "waiting",
+    "studiedKorean": "yes",
+    "krCentre": "other",
+    "krCentreOther": "My centre",
+    "visaHistory": "never",
+    "parentsIllegal": "no",
+    "parentsG1": "yes",
+    "source": "other",
+    "consent": true
+   },
+   "errors": {
+    "eduStatus": "Сонголт өөрчлөгдсөн тул дахин сонгоно уу."
+   }
+  },
+  {
+   "slug": "undsen",
+   "raw": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "number": "99112233"
+    },
+    "email": "a@b.mn",
+    "livingIn": "mn",
+    "parentPhone": {
+     "cc": "976",
+     "number": "88112233"
+    },
+    "program": "ba",
+    "eduStatus": "uni_student",
+    "gradYear": "2028",
+    "gpa": "101",
+    "langTests": [
+     "TOPIK",
+     "IELTS",
+     "TOEFL"
+    ],
+    "topikLevel": "3",
+    "ieltsScore": "6.5",
+    "toeflScore": "90.5",
+    "studiedKorean": "no",
+    "visaHistory": "visited",
+    "parentsIllegal": "past",
+    "parentsG1": "no",
+    "source": "friend",
+    "consent": true
+   },
+   "answers": {
+    "livingIn": "mn",
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "e164": "+97699112233",
+     "national": "99112233"
+    },
+    "email": "a@b.mn",
+    "parentPhone": {
+     "cc": "976",
+     "e164": "+97688112233",
+     "national": "88112233"
+    },
+    "program": "ba",
+    "eduStatus": "uni_student",
+    "gradYear": "2028",
+    "langTests": [
+     "TOPIK",
+     "IELTS",
+     "TOEFL"
+    ],
+    "topikLevel": "3",
+    "ieltsScore": "6.5",
+    "studiedKorean": "no",
+    "visaHistory": "visited",
+    "parentsIllegal": "past",
+    "parentsG1": "no",
+    "source": "friend",
+    "consent": true
+   },
+   "errors": {
+    "gpa": "0–100 хооронд байх ёстой.",
+    "toeflScore": "Тоо оруулна уу."
+   }
+  },
+  {
+   "slug": "undsen",
+   "raw": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "number": "99112233"
+    },
+    "email": "a@b.mn",
+    "livingIn": "mn",
+    "parentPhone": {
+     "cc": "976",
+     "number": "88112233"
+    },
+    "program": "phd",
+    "eduStatus": "ma_grad",
+    "gradYear": "2020",
+    "langTests": [
+     "TOEFL"
+    ],
+    "toeflScore": 100,
+    "studiedKorean": "no",
+    "visaHistory": "visited",
+    "parentsIllegal": "past",
+    "parentsG1": "no",
+    "source": "friend",
+    "consent": true
+   },
+   "answers": {
+    "livingIn": "mn",
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "e164": "+97699112233",
+     "national": "99112233"
+    },
+    "email": "a@b.mn",
+    "parentPhone": {
+     "cc": "976",
+     "e164": "+97688112233",
+     "national": "88112233"
+    },
+    "program": "phd",
+    "eduStatus": "ma_grad",
+    "gradYear": "2020",
+    "langTests": [
+     "TOEFL"
+    ],
+    "toeflScore": 100,
+    "studiedKorean": "no",
+    "visaHistory": "visited",
+    "parentsIllegal": "past",
+    "parentsG1": "no",
+    "source": "friend",
+    "consent": true
+   },
+   "errors": {},
+   "build": {
+    "categoryId": "7",
+    "stageId": "C7:NEW",
+    "titleSuffix": "Үндсэн анги форм",
+    "contact": {
+     "LAST_NAME": "Tumurbaatar",
+     "NAME": "Oyun-Erdene",
+     "BIRTHDATE": "2005-03-04",
+     "UF_CRM_1788404690": "1761"
+    },
+    "phone": {
+     "cc": "976",
+     "e164": "+97699112233",
+     "national": "99112233"
+    },
+    "email": "a@b.mn",
+    "parentPhone": {
+     "cc": "976",
+     "e164": "+97688112233",
+     "national": "88112233"
+    },
+    "deal": {
+     "UF_CRM_1782214266": "789",
+     "UF_CRM_1782214436": 2020,
+     "UF_CRM_1785636278": "TOEFL 100",
+     "UF_CRM_1795355714": 100,
+     "UF_CRM_1779887855": "155",
+     "UF_CRM_1779949846": "157",
+     "UF_CRM_1792212830688": "2639",
+     "UF_CRM_1779886499": "97"
+    },
+    "lookups": [
+     {
+      "kind": "dealEnum",
+      "field": "UF_CRM_1795068345",
+      "names": [
+       "TOEFL"
+      ],
+      "fallback": "Бусад",
+      "label": "Хэлний онооны төрөл",
+      "hint": "Оноо нь \"Хэлний оноо\" талбарт бий."
+     },
+     {
+      "kind": "dealEnum",
+      "field": "UF_CRM_1785636873",
+      "names": [
+       "Их сургууль төгссөн"
+      ],
+      "fallback": "Их сургууль төгссөн",
+      "single": true,
+      "quiet": false,
+      "label": "Ажил эрхлэлтийн байдал"
+     },
+     {
+      "field": "UF_CRM_1785657202",
+      "iblockVar": "PROGRAM_IBLOCK_ID",
+      "name": "Доктор"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "undsen",
+   "raw": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "82",
+     "number": "01012345678"
+    },
+    "email": "a@b.mn",
+    "livingIn": "kr",
+    "parentPhone": {
+     "number": "88112233"
+    },
+    "program": "ma",
+    "eduStatus": "ba_grad",
+    "gradYear": "2024",
+    "gpa": "3,4",
+    "langLevel": "3",
+    "langTests": [
+     "TOPIK",
+     "NONE"
+    ],
+    "noScorePlan": "waiting",
+    "studiedKorean": "yes",
+    "krCentre": "other",
+    "krCentreOther": "  My   centre ",
+    "visaHistory": "never",
+    "parentsIllegal": "no",
+    "parentsG1": "yes",
+    "source": "other",
+    "consent": true
+   },
+   "answers": {
+    "livingIn": "kr",
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "82",
+     "e164": "+821012345678",
+     "national": "01012345678"
+    },
+    "email": "a@b.mn",
+    "parentPhone": {
+     "cc": "976",
+     "e164": "+97688112233",
+     "national": "88112233"
+    },
+    "program": "ma",
+    "eduStatus": "ba_grad",
+    "gradYear": "2024",
+    "gpa": 3.4,
+    "langLevel": "3",
+    "langTests": [
+     "NONE"
+    ],
+    "noScorePlan": "waiting",
+    "studiedKorean": "yes",
+    "krCentre": "other",
+    "krCentreOther": "My centre",
+    "visaHistory": "never",
+    "parentsIllegal": "no",
+    "parentsG1": "yes",
+    "source": "other",
+    "consent": true
+   },
+   "errors": {},
+   "build": {
+    "categoryId": "9",
+    "stageId": "C9:NEW",
+    "titleSuffix": "Үндсэн анги форм",
+    "contact": {
+     "LAST_NAME": "Tumurbaatar",
+     "NAME": "Oyun-Erdene",
+     "BIRTHDATE": "2005-03-04",
+     "UF_CRM_1788404690": "1761"
+    },
+    "phone": {
+     "cc": "82",
+     "e164": "+821012345678",
+     "national": "01012345678"
+    },
+    "email": "a@b.mn",
+    "parentPhone": {
+     "cc": "976",
+     "e164": "+97688112233",
+     "national": "88112233"
+    },
+    "deal": {
+     "UF_CRM_1782214266": "791",
+     "UF_CRM_1782214436": 2024,
+     "UF_CRM_1785636985": "3.4",
+     "UF_CRM_1785636278": "",
+     "UF_CRM_1785636401": "1509",
+     "UF_CRM_1779950008": "181",
+     "UF_CRM_1779951119": "221",
+     "UF_CRM_1779887855": "149",
+     "UF_CRM_1779949846": "159",
+     "UF_CRM_1792212830688": "2637",
+     "UF_CRM_1779886499": "103"
+    },
+    "lookups": [
+     {
+      "kind": "dealEnum",
+      "field": "UF_CRM_1795068345",
+      "names": [
+       "Байхгүй"
+      ],
+      "fallback": "Бусад",
+      "label": "Хэлний онооны төрөл",
+      "hint": "Оноо нь \"Хэлний оноо\" талбарт бий."
+     },
+     {
+      "kind": "dealEnum",
+      "field": "UF_CRM_1785636873",
+      "names": [
+       "Их сургууль төгссөн"
+      ],
+      "fallback": "Их сургууль төгссөн",
+      "single": true,
+      "quiet": false,
+      "label": "Ажил эрхлэлтийн байдал"
+     },
+     {
+      "field": "UF_CRM_1785657202",
+      "iblockVar": "PROGRAM_IBLOCK_ID",
+      "name": "Магистр"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "seoul",
+   "raw": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "82",
+     "number": "010 1234 5678"
+    },
+    "email": "a@b.mn",
+    "agency": "eduline",
+    "langSchool": "Sogang",
+    "langLevel": "other",
+    "program": "ba",
+    "langTests": [
+     "IELTS"
+    ],
+    "ieltsScore": "7.0",
+    "consent": true
+   },
+   "answers": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "82",
+     "e164": "+821012345678",
+     "national": "01012345678"
+    },
+    "email": "a@b.mn",
+    "agency": "eduline",
+    "langSchool": "Sogang",
+    "langLevel": "other",
+    "program": "ba",
+    "langTests": [
+     "IELTS"
+    ],
+    "ieltsScore": "7.0",
+    "consent": true
+   },
+   "errors": {},
+   "build": {
+    "categoryId": "9",
+    "stageId": "C9:NEW",
+    "titleSuffix": "Сөүл салбар форм",
+    "contact": {
+     "LAST_NAME": "Tumurbaatar",
+     "NAME": "Oyun-Erdene",
+     "BIRTHDATE": "2005-03-04",
+     "UF_CRM_1788404690": "1761"
+    },
+    "phone": {
+     "cc": "82",
+     "e164": "+821012345678",
+     "national": "01012345678"
+    },
+    "email": "a@b.mn",
+    "deal": {
+     "UF_CRM_1779951164": "1833",
+     "UF_CRM_1779951046": "Sogang",
+     "UF_CRM_1779951119": "229",
+     "UF_CRM_1785636278": "IELTS 7.0"
+    },
+    "lookups": [
+     {
+      "kind": "dealEnum",
+      "field": "UF_CRM_1795068345",
+      "names": [
+       "IELTS"
+      ],
+      "fallback": "Бусад",
+      "label": "Хэлний онооны төрөл",
+      "hint": "Оноо нь \"Хэлний оноо\" талбарт бий."
+     },
+     {
+      "kind": "dealEnum",
+      "field": "UF_CRM_1795355675",
+      "names": [
+       "7.0"
+      ],
+      "single": true,
+      "label": "IELTS оноо"
+     },
+     {
+      "field": "UF_CRM_1785657202",
+      "iblockVar": "PROGRAM_IBLOCK_ID",
+      "name": "Бакалавр"
+     }
+    ]
+   }
+  },
+  {
+   "slug": "seoul",
+   "raw": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "number": "99112233"
+    },
+    "email": "a@b.mn",
+    "agency": "nope",
+    "langSchool": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "langLevel": "7",
+    "program": "phd",
+    "langTests": "NONE",
+    "noScorePlan": "placement",
+    "consent": true
+   },
+   "answers": {
+    "lastName": "Tumurbaatar",
+    "firstName": "Oyun-Erdene",
+    "birthdate": "2005-03-04",
+    "gender": "female",
+    "phone": {
+     "cc": "976",
+     "e164": "+97699112233",
+     "national": "99112233"
+    },
+    "email": "a@b.mn",
+    "langTests": [
+     "NONE"
+    ],
+    "noScorePlan": "placement",
+    "consent": true
+   },
+   "errors": {
+    "agency": "Нэг хариулт сонгоно уу.",
+    "langSchool": "Хэт урт байна.",
+    "langLevel": "Нэг хариулт сонгоно уу.",
+    "program": "Нэг хариулт сонгоно уу."
+   }
+  }
+ ]
+}

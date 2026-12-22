@@ -1,0 +1,824 @@
+{
+ "slug": "undsen",
+ "title": "Үндсэн анги — бүртгэл",
+ "subtitle": "Солонгосын их, дээд сургуульд элсэх (D-2 виз)",
+ "steps": [
+  {
+   "id": "personal",
+   "title": "Хувийн мэдээлэл",
+   "questions": [
+    {
+     "id": "livingIn",
+     "type": "choice",
+     "layout": "row",
+     "label": "Та одоо хаана амьдарч байна?",
+     "required": true,
+     "options": [
+      {
+       "value": "mn",
+       "label": "Монголд",
+       "b24": "789"
+      },
+      {
+       "value": "kr",
+       "label": "Солонгост",
+       "b24": "791"
+      }
+     ]
+    },
+    {
+     "id": "krNote",
+     "type": "note",
+     "showIf": {
+      "q": "livingIn",
+      "in": [
+       "kr"
+      ]
+     },
+     "text": "Солонгост байгаа бол Сөүл салбарын формыг бөглөвөл илүү тохиромжтой.",
+     "link": {
+      "href": "/f/seoul",
+      "text": "Сөүл салбарын форм руу шилжих"
+     }
+    },
+    {
+     "id": "lastName",
+     "type": "name",
+     "label": "Овог (латинаар)",
+     "hint": "Эцэг/эхийн бүтэн нэр, паспорт дээрхтэй адил. Жишээ: Tumurbaatar",
+     "autocomplete": "family-name",
+     "required": true
+    },
+    {
+     "id": "firstName",
+     "type": "name",
+     "label": "Нэр (латинаар)",
+     "hint": "Зөвхөн өөрийн нэр, паспорт дээрхтэй адил. Жишээ: Oyun-Erdene",
+     "autocomplete": "given-name",
+     "required": true
+    },
+    {
+     "id": "birthdate",
+     "type": "date",
+     "label": "Төрсөн огноо",
+     "birthdate": true,
+     "minAge": 14,
+     "maxAge": 60,
+     "required": true
+    },
+    {
+     "id": "gender",
+     "type": "choice",
+     "layout": "row",
+     "label": "Хүйс",
+     "required": true,
+     "options": [
+      {
+       "value": "male",
+       "label": "Эрэгтэй",
+       "b24": "1759"
+      },
+      {
+       "value": "female",
+       "label": "Эмэгтэй",
+       "b24": "1761"
+      }
+     ]
+    },
+    {
+     "id": "phone",
+     "type": "phone",
+     "label": "Утасны дугаар",
+     "hint": "Монгол дугаар: 9911 2233",
+     "defaultCc": "976",
+     "required": true,
+     "ccFrom": {
+      "q": "livingIn",
+      "map": {
+       "kr": "82",
+       "mn": "976"
+      }
+     }
+    },
+    {
+     "id": "email",
+     "type": "email",
+     "label": "И-мэйл",
+     "hint": "Байнга ашигладаг хаягаа бичнэ үү. Гэрээ, мэдэгдэл энэ хаяг руу очно.",
+     "autocomplete": "email",
+     "required": true
+    },
+    {
+     "id": "parentPhone",
+     "type": "phone",
+     "label": "Эцэг эсвэл эхийн утасны дугаар",
+     "hint": "Яаралтай үед холбогдох дугаар",
+     "defaultCc": "976",
+     "required": true
+    }
+   ]
+  },
+  {
+   "id": "education",
+   "title": "Боловсрол",
+   "questions": [
+    {
+     "id": "program",
+     "type": "choice",
+     "layout": "row",
+     "label": "Ямар хөтөлбөрт элсэх вэ?",
+     "required": true,
+     "options": [
+      {
+       "value": "ba",
+       "label": "Бакалавр"
+      },
+      {
+       "value": "ma",
+       "label": "Магистр"
+      },
+      {
+       "value": "phd",
+       "label": "Доктор"
+      }
+     ]
+    },
+    {
+     "id": "eduStatus",
+     "type": "choice",
+     "label": "Одоогийн байдал",
+     "required": true,
+     "showIf": {
+      "q": "program",
+      "filled": true
+     },
+     "options": [
+      {
+       "value": "hs_student",
+       "label": "Ерөнхий боловсролын сургуульд (ЕБС) сурч байгаа",
+       "showIf": {
+        "q": "program",
+        "in": [
+         "ba"
+        ]
+       }
+      },
+      {
+       "value": "hs_grad",
+       "label": "ЕБС төгссөн",
+       "showIf": {
+        "q": "program",
+        "in": [
+         "ba"
+        ]
+       }
+      },
+      {
+       "value": "uni_student",
+       "label": "Их сургуульд сурч байгаа",
+       "showIf": {
+        "q": "program",
+        "in": [
+         "ba"
+        ]
+       }
+      },
+      {
+       "value": "ba_student",
+       "label": "Бакалаврт сурч байгаа",
+       "showIf": {
+        "q": "program",
+        "in": [
+         "ma"
+        ]
+       }
+      },
+      {
+       "value": "ba_grad",
+       "label": "Бакалавр төгссөн",
+       "showIf": {
+        "q": "program",
+        "in": [
+         "ma"
+        ]
+       }
+      },
+      {
+       "value": "ma_student",
+       "label": "Магистрт сурч байгаа",
+       "showIf": {
+        "q": "program",
+        "in": [
+         "phd"
+        ]
+       }
+      },
+      {
+       "value": "ma_grad",
+       "label": "Магистр төгссөн",
+       "showIf": {
+        "q": "program",
+        "in": [
+         "phd"
+        ]
+       }
+      },
+      {
+       "value": "working",
+       "label": "Ажил эрхэлдэг"
+      }
+     ]
+    },
+    {
+     "id": "gradYear",
+     "type": "select",
+     "label": "Төгссөн эсвэл төгсөх он",
+     "hint": "Хамгийн сүүлд төгссөн (эсвэл төгсөх) сургуулийнхаа он",
+     "required": true,
+     "showIf": {
+      "q": "eduStatus",
+      "filled": true
+     },
+     "options": [
+      {
+       "value": "2030",
+       "label": "2030"
+      },
+      {
+       "value": "2029",
+       "label": "2029"
+      },
+      {
+       "value": "2028",
+       "label": "2028"
+      },
+      {
+       "value": "2027",
+       "label": "2027"
+      },
+      {
+       "value": "2026",
+       "label": "2026"
+      },
+      {
+       "value": "2025",
+       "label": "2025"
+      },
+      {
+       "value": "2024",
+       "label": "2024"
+      },
+      {
+       "value": "2023",
+       "label": "2023"
+      },
+      {
+       "value": "2022",
+       "label": "2022"
+      },
+      {
+       "value": "2021",
+       "label": "2021"
+      },
+      {
+       "value": "2020",
+       "label": "2020"
+      },
+      {
+       "value": "2019",
+       "label": "2019"
+      },
+      {
+       "value": "2018",
+       "label": "2018"
+      },
+      {
+       "value": "2017",
+       "label": "2017"
+      },
+      {
+       "value": "2016",
+       "label": "2016"
+      },
+      {
+       "value": "2015",
+       "label": "2015"
+      },
+      {
+       "value": "2014",
+       "label": "2014"
+      },
+      {
+       "value": "2013",
+       "label": "2013"
+      },
+      {
+       "value": "2012",
+       "label": "2012"
+      },
+      {
+       "value": "2011",
+       "label": "2011"
+      }
+     ]
+    },
+    {
+     "id": "gpa",
+     "type": "number",
+     "label": "Голч дүн",
+     "hint": "Жишээ: 3.4 (4-өөр) эсвэл 85 (100-аар). Мэдэхгүй бол хоосон орхино уу.",
+     "min": 0,
+     "max": 100,
+     "showIf": {
+      "q": "eduStatus",
+      "filled": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "language",
+   "title": "Хэлний мэдлэг",
+   "questions": [
+    {
+     "id": "langLevel",
+     "type": "choice",
+     "layout": "row",
+     "label": "Хэлний бэлтгэлийн одоогийн түвшин (лэвэл)",
+     "required": true,
+     "options": [
+      {
+       "value": "1",
+       "label": "1",
+       "b24": "217"
+      },
+      {
+       "value": "2",
+       "label": "2",
+       "b24": "219"
+      },
+      {
+       "value": "3",
+       "label": "3",
+       "b24": "221"
+      },
+      {
+       "value": "4",
+       "label": "4",
+       "b24": "223"
+      },
+      {
+       "value": "5",
+       "label": "5",
+       "b24": "225"
+      },
+      {
+       "value": "6",
+       "label": "6",
+       "b24": "227"
+      },
+      {
+       "value": "other",
+       "label": "Бусад",
+       "b24": "229"
+      }
+     ],
+     "showIf": {
+      "q": "livingIn",
+      "in": [
+       "kr"
+      ]
+     }
+    },
+    {
+     "id": "langTests",
+     "type": "multi",
+     "label": "Танд ямар хэлний оноо байна вэ?",
+     "hint": "Хэд хэдийг сонгож болно.",
+     "required": true,
+     "options": [
+      {
+       "value": "TOPIK",
+       "label": "TOPIK (солонгос хэл)"
+      },
+      {
+       "value": "IELTS",
+       "label": "IELTS (англи хэл)"
+      },
+      {
+       "value": "TOEFL",
+       "label": "TOEFL (англи хэл)"
+      },
+      {
+       "value": "NONE",
+       "label": "Одоогоор оноо байхгүй",
+       "exclusive": true
+      }
+     ]
+    },
+    {
+     "id": "topikLevel",
+     "type": "choice",
+     "layout": "row",
+     "label": "TOPIK түвшин",
+     "required": true,
+     "showIf": {
+      "q": "langTests",
+      "in": [
+       "TOPIK"
+      ]
+     },
+     "options": [
+      {
+       "value": "1",
+       "label": "1"
+      },
+      {
+       "value": "2",
+       "label": "2"
+      },
+      {
+       "value": "3",
+       "label": "3"
+      },
+      {
+       "value": "4",
+       "label": "4"
+      },
+      {
+       "value": "5",
+       "label": "5"
+      },
+      {
+       "value": "6",
+       "label": "6"
+      }
+     ]
+    },
+    {
+     "id": "ieltsScore",
+     "type": "select",
+     "label": "IELTS оноо",
+     "required": true,
+     "showIf": {
+      "q": "langTests",
+      "in": [
+       "IELTS"
+      ]
+     },
+     "options": [
+      {
+       "value": "4.0",
+       "label": "4.0"
+      },
+      {
+       "value": "4.5",
+       "label": "4.5"
+      },
+      {
+       "value": "5.0",
+       "label": "5.0"
+      },
+      {
+       "value": "5.5",
+       "label": "5.5"
+      },
+      {
+       "value": "6.0",
+       "label": "6.0"
+      },
+      {
+       "value": "6.5",
+       "label": "6.5"
+      },
+      {
+       "value": "7.0",
+       "label": "7.0"
+      },
+      {
+       "value": "7.5",
+       "label": "7.5"
+      },
+      {
+       "value": "8.0",
+       "label": "8.0"
+      },
+      {
+       "value": "8.5",
+       "label": "8.5"
+      },
+      {
+       "value": "9.0",
+       "label": "9.0"
+      }
+     ]
+    },
+    {
+     "id": "toeflScore",
+     "type": "number",
+     "label": "TOEFL оноо",
+     "hint": "0–120",
+     "integer": true,
+     "min": 0,
+     "max": 120,
+     "required": true,
+     "showIf": {
+      "q": "langTests",
+      "in": [
+       "TOEFL"
+      ]
+     }
+    },
+    {
+     "id": "noScorePlan",
+     "type": "choice",
+     "label": "Оноогүй бол яаж элсэхээр төлөвлөж байна вэ?",
+     "required": true,
+     "showIf": {
+      "q": "langTests",
+      "in": [
+       "NONE"
+      ]
+     },
+     "options": [
+      {
+       "value": "placement",
+       "label": "Сургуулийн түвшин тогтоох шалгалт өгнө",
+       "b24": "1507"
+      },
+      {
+       "value": "waiting",
+       "label": "TOPIK өгсөн, хариу хүлээж байна",
+       "b24": "1509"
+      },
+      {
+       "value": "will_take",
+       "label": "TOPIK шалгалт өгнө",
+       "b24": "1511"
+      },
+      {
+       "value": "lang_level",
+       "label": "Хэлний бэлтгэлийн түвшингээр элсэнэ",
+       "b24": "1513"
+      }
+     ]
+    },
+    {
+     "id": "studiedKorean",
+     "type": "choice",
+     "layout": "row",
+     "label": "Солонгос хэлний сургалтад суралцаж байсан уу?",
+     "required": true,
+     "options": [
+      {
+       "value": "yes",
+       "label": "Тийм"
+      },
+      {
+       "value": "no",
+       "label": "Үгүй"
+      }
+     ]
+    },
+    {
+     "id": "krCentre",
+     "type": "select",
+     "label": "Аль сургалтын төвд?",
+     "required": true,
+     "showIf": {
+      "q": "studiedKorean",
+      "in": [
+       "yes"
+      ]
+     },
+     "options": [
+      {
+       "value": "eduline",
+       "label": "Эдүлайн",
+       "b24": "169"
+      },
+      {
+       "value": "molly",
+       "label": "Molly class",
+       "b24": "171"
+      },
+      {
+       "value": "bolomj",
+       "label": "Боломж",
+       "b24": "173"
+      },
+      {
+       "value": "ido",
+       "label": "Ido",
+       "b24": "175"
+      },
+      {
+       "value": "ganada",
+       "label": "Ganada",
+       "b24": "177"
+      },
+      {
+       "value": "sejong",
+       "label": "Сэжүн Хагдан",
+       "b24": "179"
+      },
+      {
+       "value": "other",
+       "label": "Бусад",
+       "b24": "181"
+      }
+     ]
+    },
+    {
+     "id": "krCentreOther",
+     "type": "text",
+     "label": "Сургалтын төвийн нэр",
+     "maxLength": 100,
+     "required": true,
+     "showIf": {
+      "q": "krCentre",
+      "in": [
+       "other"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "visa",
+   "title": "Виз ба бусад",
+   "questions": [
+    {
+     "id": "visaNote",
+     "type": "note",
+     "text": "Дараах асуултууд виз мэдүүлэх боломжийг урьдчилан шалгахад хэрэгтэй. Мэдээлэл зөвхөн таны зөвлөхөд харагдана."
+    },
+    {
+     "id": "visaHistory",
+     "type": "choice",
+     "label": "Та өмнө нь Солонгос руу виз мэдүүлж байсан уу?",
+     "required": true,
+     "options": [
+      {
+       "value": "never",
+       "label": "Үгүй, огт мэдүүлж байгаагүй",
+       "b24": "149"
+      },
+      {
+       "value": "tourist_refused",
+       "label": "Аялалын виз мэдүүлээд татгалзсан",
+       "b24": "151"
+      },
+      {
+       "value": "study_refused",
+       "label": "Сургалтын виз мэдүүлээд татгалзсан",
+       "b24": "153"
+      },
+      {
+       "value": "visited",
+       "label": "Виз авч Солонгост очиж байсан",
+       "b24": "155"
+      },
+      {
+       "value": "overstayed",
+       "label": "Хууль бусаар оршин сууж байсан",
+       "b24": "2633"
+      }
+     ]
+    },
+    {
+     "id": "parentsIllegalWarning",
+     "type": "note",
+     "tone": "warning",
+     "text": "Дараах асуултад заавал үнэн зөв хариулна уу. Үүнийг нуувал виз мэдүүлэх шатанд татгалзсан хариу авч, таны цаг хугацаа, зардал дэмий үрэгдэнэ."
+    },
+    {
+     "id": "parentsIllegal",
+     "type": "choice",
+     "label": "Эцэг, эх тань Солонгост хууль бусаар оршин сууж байсан уу?",
+     "hint": "Заавал үнэн зөв хариулна уу — виз олгогдох эсэхийг шийднэ.",
+     "required": true,
+     "options": [
+      {
+       "value": "no",
+       "label": "Үгүй",
+       "b24": "159"
+      },
+      {
+       "value": "past",
+       "label": "Тийм, өмнө нь",
+       "b24": "157"
+      },
+      {
+       "value": "now",
+       "label": "Одоо оршин сууж байгаа",
+       "b24": "161"
+      }
+     ]
+    },
+    {
+     "id": "parentsG1",
+     "type": "choice",
+     "layout": "row",
+     "label": "Эцэг, эх эсвэл асран хамгаалагч тань Солонгост G1 (цагаачлалын) виз хүсэж байсан уу?",
+     "required": true,
+     "options": [
+      {
+       "value": "no",
+       "label": "Үгүй",
+       "b24": "2639"
+      },
+      {
+       "value": "yes",
+       "label": "Тийм",
+       "b24": "2637"
+      }
+     ]
+    },
+    {
+     "id": "source",
+     "type": "select",
+     "label": "Эдүлайны тухай хаанаас мэдсэн бэ?",
+     "required": true,
+     "options": [
+      {
+       "value": "facebook",
+       "label": "Facebook",
+       "b24": "91"
+      },
+      {
+       "value": "instagram",
+       "label": "Instagram",
+       "b24": "93"
+      },
+      {
+       "value": "tiktok",
+       "label": "TikTok",
+       "b24": "95"
+      },
+      {
+       "value": "website",
+       "label": "Вэбсайт",
+       "b24": "1011"
+      },
+      {
+       "value": "google",
+       "label": "Google хайлт",
+       "b24": "1013"
+      },
+      {
+       "value": "friend",
+       "label": "Танил",
+       "b24": "97"
+      },
+      {
+       "value": "course",
+       "label": "Эдүлайн сургалт",
+       "b24": "1015"
+      },
+      {
+       "value": "expo",
+       "label": "Үзэсгэлэн (экспо)",
+       "b24": "99"
+      },
+      {
+       "value": "agent",
+       "label": "Зуучлалын зөвлөх (D2, D4)",
+       "b24": "101"
+      },
+      {
+       "value": "print",
+       "label": "Хэвлэмэл зар",
+       "b24": "1017"
+      },
+      {
+       "value": "fb_group",
+       "label": "Facebook групп",
+       "b24": "1019"
+      },
+      {
+       "value": "school_staff",
+       "label": "Сургуулийн монгол ажилтан",
+       "b24": "1021"
+      },
+      {
+       "value": "other",
+       "label": "Бусад",
+       "b24": "103"
+      }
+     ]
+    },
+    {
+     "id": "consent",
+     "type": "consent",
+     "label": "Миний оруулсан мэдээлэл үнэн зөв бөгөөд Эдүлайн ХХК энэ мэдээллийг бүртгэл, зөвлөгөөний зорилгоор ашиглахыг зөвшөөрч байна.",
+     "link": {
+      "href": "PRIVACY_URL",
+      "text": "Нууцлалын бодлого"
+     },
+     "required": true
+    }
+   ]
+  }
+ ]
+}

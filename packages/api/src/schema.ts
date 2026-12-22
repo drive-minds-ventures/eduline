@@ -222,6 +222,8 @@ export interface paths {
                             bitrix: boolean;
                             /** @description dev and demo only */
                             password: boolean;
+                            /** @description sign-in with a code sent by e-mail (STAFF_EMAIL_CODES) */
+                            emailCode?: boolean;
                         };
                     };
                 };
@@ -349,6 +351,128 @@ export interface paths {
                     content?: never;
                 };
                 /** @description not_staff */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description rate_limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/staff/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a 6-digit sign-in code to an active staff member's e-mail (STAFF_EMAIL_CODES; send X-Requested-With eduline-admin). Always 202. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        email: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description sent if the e-mail is an active staff member's */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            status?: string;
+                        };
+                    };
+                };
+                /** @description bad_origin */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description rate_limited */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/staff/code/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign in with the e-mailed code (STAFF_EMAIL_CODES; send X-Requested-With eduline-admin). Sets the staff cookies. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        email: string;
+                        code: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Signed in */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffSession"];
+                    };
+                };
+                /** @description invalid_code: wrong, used, expired or too many tries */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description bad_origin */
                 403: {
                     headers: {
                         [name: string]: unknown;
@@ -4424,6 +4548,444 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/forms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The registration forms, for staff (an HTML page; no bearer token) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/html": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/forms/assets/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The forms' browser code and style (eduline-forms' own) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    file: "form.js" | "form.css";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/javascript": string;
+                        "text/css": string;
+                    };
+                };
+                /** @description No such file */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/forms/issue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bitrix24's robot asks for a deal's personal form link (key: FORMS_ISSUE_KEY); it is saved on the deal (UF_CRM_1795011715) */
+        get: {
+            parameters: {
+                query: {
+                    deal: string;
+                    form: "undsen" | "seoul" | "d4";
+                    key?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Made and saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormIssued"];
+                    };
+                };
+                /** @description unknown_form or invalid_deal */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description Wrong key */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description deal_not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** The same, with deal, form and key in the query or a form body (or the key in X-Issue-Key) */
+        post: {
+            parameters: {
+                query?: {
+                    deal?: string;
+                    form?: string;
+                    key?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/x-www-form-urlencoded": {
+                        deal?: string;
+                        form?: string;
+                        key?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Made and saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormIssued"];
+                    };
+                };
+                /** @description unknown_form or invalid_deal */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description Wrong key */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description deal_not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/forms/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A registration form (an HTML page; no bearer token). ?t= is a deal's personal link: pre-filled, saved onto that deal */
+        get: {
+            parameters: {
+                query?: {
+                    t?: string;
+                };
+                header?: never;
+                path: {
+                    slug: "undsen" | "seoul" | "d4";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The form */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/html": string;
+                    };
+                };
+                /** @description No such form */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/html": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/forms/{slug}/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A consultant's link to a form (code.tag): a new deal is theirs. A wrong or retired one still shows the form */
+        get: {
+            parameters: {
+                query?: {
+                    t?: string;
+                };
+                header?: never;
+                path: {
+                    slug: "undsen" | "seoul" | "d4";
+                    ref: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The form */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/html": string;
+                    };
+                };
+                /** @description No such form */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/html": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/forms/{slug}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A form's answers: checked again, then the contact and deal are saved here first (our own numbers) and sent to Bitrix24 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    slug: "undsen" | "seoul" | "d4";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        answers?: {
+                            [key: string]: unknown;
+                        };
+                        /** @description A personal link's token */
+                        token?: string | null;
+                        /** @description A consultant link's code.tag */
+                        consultant?: string | null;
+                        /** @description The hidden field: filled by bots only */
+                        hp?: string;
+                        /** @description Milliseconds the form was open */
+                        elapsed?: number;
+                        turnstile?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            /** @enum {string} */
+                            action?: "created" | "updated";
+                        };
+                    };
+                };
+                /** @description bad_request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description forbidden (another site) */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description unknown_form */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description too_large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description Not JSON */
+                415: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description invalid: errors per question */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description too_fast or too_many */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+                /** @description server_error: try again */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormFailed"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/uploads": {
         parameters: {
             query?: never;
@@ -5821,7 +6383,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself) */
+        /** One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it) */
         get: {
             parameters: {
                 query?: never;
@@ -6347,6 +6909,126 @@ export interface paths {
                     content?: never;
                 };
                 /** @description no such file for this student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description storage_unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/made-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The documents robots made for this record (and, for a deal, for its student's other items), newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Documents */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                id: number;
+                                entityTypeId: number;
+                                itemId: number;
+                                templateId: string;
+                                title: string;
+                                /** Format: date-time */
+                                madeAt: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such record */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/documents/{docID}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A document a robot made: redirects to the PDF (a link that works for 5 minutes). For whoever may open its record; every opening is logged */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    docID: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Redirect to the PDF */
+                302: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such document */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -8738,6 +9420,386 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/automation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The robot engine's pipelines: each stage's Bitrix24 robots, whether our app can run them, the pipeline's switch and the last week's steps (dashboard admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pipelines */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Automation"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/automation/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The robot engine's last 100 steps, newest first: done, previewed (would), waiting or failed (dashboard admin) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only this pipeline (entity type-category, e.g. 2-9) */
+                    pipeline?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Steps */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AutomationStep"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/automation/{pipeline}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pipeline: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Switch a pipeline's robots: off (Bitrix24 runs them), preview (our app writes down what it would do) or on (our app runs them). Logged (dashboard admin) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pipeline: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        mode: "off" | "preview" | "on";
+                    };
+                };
+            };
+            responses: {
+                /** @description Switched */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            mode: string;
+                        };
+                    };
+                };
+                /** @description bad_request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such pipeline */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/todos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's open to-dos from robots (as viewed), soonest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description To-dos */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffTodo"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/todos/{id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tick off one of the person's own to-dos. Logged */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not the person's open to-do */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/form-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consultants' own registration-form links, and each form's general link (dashboard admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Links */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormLinks"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Give a person from Bitrix24 their own form links (dashboard admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        userId: number;
+                        name?: string;
+                        forms: ("undsen" | "seoul" | "d4")[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormConsultant"];
+                    };
+                };
+                /** @description bad_request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description consultant_exists */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/form-links/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a consultant added by mistake (someone who leaves is switched off instead) (dashboard admin) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change a consultant's forms or name, switch them off or on, or make new links (rotate: the old ones stop assigning) (dashboard admin) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    code: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        forms?: string[];
+                        active?: boolean;
+                        name?: string;
+                        rotate?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FormConsultant"];
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/v1/crm/prices": {
         parameters: {
             query?: never;
@@ -10850,6 +11912,8 @@ export interface paths {
                     from?: string;
                     to?: string;
                     team?: string;
+                    /** @description Search every month: a contract code (or part of one), the student or the deal number */
+                    q?: string;
                 };
                 header?: never;
                 path?: never;
@@ -17113,6 +18177,10 @@ export interface components {
             }[];
             /** @description the note, when the change is one */
             comment: string;
+            /** @description fields someone changed in Bitrix24 while this change waited, with Bitrix24's values (only on the card) */
+            theirs?: {
+                [key: string]: unknown;
+            };
         };
         CrmWrite: {
             ok: boolean;
@@ -17673,6 +18741,98 @@ export interface components {
             updatedBy: string | null;
             /** Format: date-time */
             updatedAt: string;
+        };
+        Automation: {
+            /** @description CRM_RULES: empty (the engine is off), test or all */
+            engine: string;
+            pipelines: {
+                pipeline: string;
+                name: string;
+                entityTypeId: number;
+                categoryId: number;
+                /** @enum {string} */
+                mode: "off" | "preview" | "on";
+                /** Format: date-time */
+                since: string | null;
+                changedBy: string;
+                lastWeek: {
+                    [key: string]: number;
+                };
+                stages: {
+                    templateId: number;
+                    stage: string;
+                    stageName: string;
+                    runsHere: boolean;
+                    /** @description Why Bitrix24 keeps running this stage's robots */
+                    stays: string[];
+                }[];
+            }[];
+        };
+        AutomationStep: {
+            /** Format: date-time */
+            at: string;
+            entityTypeId: number;
+            itemId: number;
+            title: string;
+            stage: string;
+            templateId: number;
+            step: string;
+            /** @enum {string} */
+            status: "waiting" | "done" | "skipped" | "failed" | "would";
+            note: string;
+            /** Format: date-time */
+            dueAt: string | null;
+        };
+        StaffTodo: {
+            id: string;
+            entityTypeId: number;
+            itemId: number;
+            title: string;
+            text: string;
+            /** Format: date-time */
+            dueAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        FormIssued: {
+            ok: boolean;
+            deal?: number;
+            form?: string;
+            saved?: boolean;
+        };
+        FormFailed: {
+            ok: boolean;
+            error: string;
+            message?: string;
+            /** @description invalid: the message per question id */
+            errors?: {
+                [key: string]: string;
+            };
+        };
+        FormConsultant: {
+            code: string;
+            name: string;
+            /** @description Bitrix24 user */
+            userId: number;
+            forms: string[];
+            active: boolean;
+            /** @description form → link */
+            links: {
+                [key: string]: string;
+            };
+        };
+        FormLinks: {
+            /** @description Whether the forms are open (FORMS_ENABLED); until then the links open nothing */
+            enabled: boolean;
+            forms: {
+                slug: string;
+                title: string;
+            }[];
+            consultants: components["schemas"]["FormConsultant"][];
+            /** @description form → its general link */
+            general: {
+                [key: string]: string;
+            };
         };
         PriceTable: {
             categoryId: number;
@@ -18662,6 +19822,8 @@ export interface components {
             /** @description at the success stage but the fee isn't paid yet; no bonus or income until it is */
             feePending: boolean;
             note: string;
+            /** @description The newest contract code our app gave the deal (D2KR2709-000001: program and branch, intake year and month, number in that intake); empty when none */
+            code: string;
         };
         FinBudgetRequest: {
             /** Format: int64 */

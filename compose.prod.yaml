@@ -65,6 +65,13 @@ services:
       CRM_CONTRACTS: ${CRM_CONTRACTS:-}
       CRM_EMAILS: ${CRM_EMAILS:-}
       CRM_INVOICES: ${CRM_INVOICES:-}
+      CRM_RULES: ${CRM_RULES:-}
+      CRM_OWN_IDS: ${CRM_OWN_IDS:-}
+      STAFF_EMAIL_CODES: ${STAFF_EMAIL_CODES:-0}
+      FORMS_ENABLED: ${FORMS_ENABLED:-0}
+      FORMS_ISSUE_KEY: ${FORMS_ISSUE_KEY:-}
+      FORMS_PRIVACY_URL: ${FORMS_PRIVACY_URL:-}
+      FORMS_MIN_FILL_SECONDS: ${FORMS_MIN_FILL_SECONDS:-8}
       # The account students transfer their fee to (contracts/payment.go). Number and name empty = not shown.
       PAYMENT_BANK_NAME: ${PAYMENT_BANK_NAME:-}
       PAYMENT_ACCOUNT_NUMBER: ${PAYMENT_ACCOUNT_NUMBER:-}

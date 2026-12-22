@@ -73,27 +73,37 @@ func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var stage *string
-	err = tx.QueryRow(ctx, `select fields->>'stageId' from app.crm_records
-		where entity_type_id = $1 and id = $2 and deleted_at is null for update`, et, id).Scan(&stage)
+	var current map[string]any
+	err = tx.QueryRow(ctx, `select fields->>'stageId', fields from app.crm_records
+		where entity_type_id = $1 and id = $2 and deleted_at is null for update`, et, id).Scan(&stage, &current)
 	if db.IsNoRows(err) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
+	if want := changes[0].IfStage; want != "" && (stage == nil || *stage != want) {
+		return false, crm.ErrLeftStage
+	}
 	for _, c := range changes {
 		fields, keys := map[string]any{}, []string{}
 		for k, v := range c.Fields {
 			fields[k], keys = v, append(keys, k)
+		}
+		if spec, ok := fields[newItemKey].(map[string]any); ok {
+			if fields[newItemKey], err = s.ownNew(ctx, tx, c, spec); err != nil {
+				return false, err
+			}
 		}
 		// A newer value replaces a refused one: sending that again later mustn't bring it back.
 		if _, err := tx.Exec(ctx, `update app.crm_unsent set fields = fields - $3::text[]
 			where entity_type_id = $1 and item_id = $2 and status = 'refused'`, et, id, keys); err != nil {
 			return false, err
 		}
-		if _, err := tx.Exec(ctx, `insert into app.crm_unsent (entity_type_id, item_id, contact_id, fields, comment, stage_before, account_id, via, action, log)
-			values ($1, $2, nullif($3::bigint, 0), $4, $5, $6, nullif($7, '')::uuid, $8, $9, $10)`,
-			et, id, c.ContactID, fields, c.Comment, stage, c.AccountID, c.Via, c.Action, c.Log); err != nil {
+		was := wasValues(current, fields)
+		if _, err := tx.Exec(ctx, `insert into app.crm_unsent (entity_type_id, item_id, contact_id, fields, comment, stage_before, account_id, via, action, log, was)
+			values ($1, $2, nullif($3::bigint, 0), $4, $5, $6, nullif($7, '')::uuid, $8, $9, $10, $11)`,
+			et, id, c.ContactID, fields, c.Comment, stage, c.AccountID, c.Via, c.Action, c.Log, was); err != nil {
 			return false, err
 		}
 	}
@@ -113,6 +123,50 @@ func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) 
 	return true, tx.Commit(ctx)
 }
 
+// ownNew gives a new item our own number and puts it in our copy at once (CRM_OWN_IDS), so it can be opened before
+// Bitrix24 has made it. The spec carries the number to makeItem, which maps Bitrix24's to it.
+func (s *Sync) ownNew(ctx context.Context, tx pgx.Tx, c crm.Unsent, spec map[string]any) (map[string]any, error) {
+	if toInt(spec[ownIDKey]) != 0 || !s.ownsNew(ctx, tx, c.ContactID) {
+		return spec, nil
+	}
+	et := int(toInt(spec["entityTypeId"]))
+	f, _ := spec["fields"].(map[string]any)
+	if et == 0 || f == nil {
+		return spec, nil
+	}
+	var id int64
+	if err := tx.QueryRow(ctx, `select nextval('app.crm_own_id_seq')`).Scan(&id); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `insert into app.crm_ids (own_id, entity_type_id) values ($1, $2)`, id, et); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	rec := cloneMap(f)
+	rec["id"], rec["entityTypeId"], rec["createdTime"], rec["updatedTime"], rec["movedTime"] = id, et, now, now, now
+	if _, err := tx.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, comments, updated_at, synced_at)
+		values ($1, $2, $3, '[]', now(), now())`, et, id, rec); err != nil {
+		return nil, err
+	}
+	out := cloneMap(spec)
+	out[ownIDKey] = id
+	return out, nil
+}
+
+// ownsNew: a new record for this student gets our own number (CRM_OWN_IDS: all, or test students in test).
+func (s *Sync) ownsNew(ctx context.Context, tx pgx.Tx, contactID int64) bool {
+	switch s.d.Config.CRMOwnIDs {
+	case "all":
+		return true
+	case "test":
+		var yes bool
+		err := tx.QueryRow(ctx, `select exists (select 1 from app.crm_records c, jsonb_array_elements(coalesce(c.fields->'EMAIL', '[]')) e
+			where c.entity_type_id = 3 and c.id = $1 and lower(trim(e->>'VALUE')) like '%@example.com')`, contactID).Scan(&yes)
+		return err == nil && yes
+	}
+	return false
+}
+
 // overlay puts the waiting changes of these records on top of our copy.
 func overlay(ctx context.Context, q execer, et int, ids []int64) error {
 	_, err := q.Exec(ctx, `update app.crm_records r set fields = r.fields || w.fields from (
@@ -130,7 +184,9 @@ func (s *Sync) Resend(ctx context.Context, changeID int64) error {
 		var et int
 		var id int64
 		// From where the record is now: the person looked at it and wants the change anyway.
+		// was and theirs go: the person saw Bitrix24's value and keeps theirs over it.
 		err := tx.QueryRow(ctx, `update app.crm_unsent u set status = 'waiting', error = '', attempts = 0, next_try = now(), created_at = now(),
+				was = null, theirs = null,
 				stage_before = (select fields->>'stageId' from app.crm_records r where r.entity_type_id = u.entity_type_id and r.id = u.item_id)
 			where id = $1 and status = 'refused' returning entity_type_id, item_id`, changeID).Scan(&et, &id)
 		if db.IsNoRows(err) {

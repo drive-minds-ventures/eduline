@@ -180,7 +180,7 @@ func (m *Module) companySync(ctx context.Context, payload json.RawMessage) error
 		Phone []multiField `json:"PHONE"`
 		Email []multiField `json:"EMAIL"`
 	}
-	if err := m.d.Bitrix.Call(ctx, "crm.company.get", map[string]any{"id": companyID}, &cur); err != nil {
+	if err := m.bx.Call(ctx, "crm.company.get", map[string]any{"id": companyID}, &cur); err != nil {
 		return err
 	}
 	fields := map[string]any{
@@ -197,7 +197,7 @@ func (m *Module) companySync(ctx context.Context, payload json.RawMessage) error
 		// Staff removed the e-mail: an empty VALUE with its ID deletes it from the company.
 		fields["EMAIL"] = []map[string]any{{"ID": cur.Email[0].ID.String(), "VALUE": ""}}
 	}
-	if err := m.d.Bitrix.Call(ctx, "crm.company.update", map[string]any{"id": companyID, "fields": fields}, nil); err != nil {
+	if err := m.bx.Call(ctx, "crm.company.update", map[string]any{"id": companyID, "fields": fields}, nil); err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "guardian: company written", "link", j.LinkID, "company", companyID)
@@ -231,7 +231,7 @@ func (m *Module) companyFor(ctx context.Context, linkID, studentID string, linke
 	var deal struct {
 		CompanyID string `json:"COMPANY_ID"`
 	}
-	if err := m.d.Bitrix.Call(ctx, "crm.deal.get", map[string]any{"id": *dealID}, &deal); err != nil {
+	if err := m.bx.Call(ctx, "crm.deal.get", map[string]any{"id": *dealID}, &deal); err != nil {
 		return 0, err
 	}
 	id, _ := strconv.ParseInt(deal.CompanyID, 10, 64)

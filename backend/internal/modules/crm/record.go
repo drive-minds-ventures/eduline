@@ -93,8 +93,11 @@ type Record struct {
 	CanEdit      bool                `json:"canEdit"`
 	// SyncedAt: when our copy last read this record from Bitrix24; nil when the card came from Bitrix24 itself.
 	SyncedAt *time.Time `json:"syncedAt"`
-	IsTest   bool       `json:"isTest"`
-	Log      []logRow   `json:"log"`
+	// BitrixID: Bitrix24's number for the record, for "Open in Bitrix24". It differs from Id for a record made in our
+	// app (CRM_OWN_IDS), and is nil while Bitrix24 hasn't made it yet.
+	BitrixID *int64   `json:"bitrixId"`
+	IsTest   bool     `json:"isTest"`
+	Log      []logRow `json:"log"`
 }
 
 type comment struct {
@@ -387,6 +390,9 @@ func (m *Module) record(w http.ResponseWriter, r *http.Request) error {
 	}
 	if m.copy.Copied(r.Context(), [][2]int{{et, rec.CategoryID}}) {
 		rec.SyncedAt = m.copy.SyncedAt(r.Context(), et, id)
+	}
+	if b := m.copy.BitrixID(r.Context(), et, id); b != 0 {
+		rec.BitrixID = &b
 	}
 	return httpx.OK(w, rec)
 }
