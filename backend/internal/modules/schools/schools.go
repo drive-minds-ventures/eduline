@@ -30,10 +30,12 @@ func (m *Module) Routes(r chi.Router) {
 
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/schools", httpx.H(m.adminList)) // every school, hidden ones too, for the dashboard's Сургууль tab
+	r.Get("/schools/{id}", httpx.H(m.adminGet))
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireStaff(auth.RoleEditor))
-		r.Post("/schools", httpx.NotImplemented("Cyber"))
+		r.Post("/schools", httpx.H(m.adminCreate))
 		r.Patch("/schools/{id}", httpx.H(m.adminPatch))
+		r.Patch("/schools/{id}/pages/{pageID}", httpx.H(m.adminPatchPage))
 		r.Delete("/schools/{id}", httpx.NotImplemented("Cyber"))
 		r.Post("/schools/{id}/media", httpx.NotImplemented("Cyber")) // presigned upload → app.school_media
 		r.Delete("/schools/{id}/media/{mediaID}", httpx.NotImplemented("Cyber"))

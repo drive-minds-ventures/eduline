@@ -201,3 +201,5 @@ export type KtBillChange = Schemas['KtBillChange'];
 export type KtReview = Schemas['KtReview'];
 export type KtPayToChange = Schemas['KtPayToChange'];
 export type KtBackfillResult = Schemas['KtBackfillResult'];
+export type AdminSchoolDetail = Schemas['AdminSchoolDetail'];
+export type AdminSchoolPage = Schemas['AdminSchoolPage'];

@@ -11050,7 +11050,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Not built yet: add a school (editor) */
+        /**
+         * Add a school (editor). It starts hidden; a university or college gets an empty app page per level
+         * @description kind defaults to university. A university gets an undergrad page (degrees empty or with ba) and a grad page (ma or phd); a college one college page; a language centre or academy none (language centres are listed by /v1/language-schools). A page's region is the city, so for those kinds city must be one of the app's regions (Seoul, Incheon, Gyeonggi, Daegu, Busan, Daejeon, Chungnam, Gyeongbuk).
+         */
         post: {
             parameters: {
                 query?: never;
@@ -11058,16 +11061,34 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        nameKo?: string;
+                        city: string;
+                        /** @enum {string} */
+                        kind?: "university" | "college" | "language_school" | "academy";
+                        degrees?: ("ba" | "ma" | "phd" | "d4" | "college")[];
+                    };
+                };
+            };
             responses: {
-                /** @description Not built yet */
-                501: {
+                /** @description The new school */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["NotBuilt"];
+                        "application/json": components["schemas"]["AdminSchoolDetail"];
                     };
+                };
+                /** @description bad name, kind, city or degrees */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -11086,7 +11107,36 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** One school with its app pages (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description School */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSchoolDetail"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         /** Not built yet: delete a school (editor) */
@@ -11114,7 +11164,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Show or hide a school in the app, or fix its name, city and flags (editor) */
+        /**
+         * Show or hide a school in the app, fix its name, Korean name, city and flags, or a language centre's app details (editor)
+         * @description The app's university pages have their own name, region and fees (often the name with a campus): change those with PATCH /admin/v1/schools/{id}/pages/{pageID}. details is only for a language centre; a key set to null is removed.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -11129,9 +11182,15 @@ export interface paths {
                     "application/json": {
                         published?: boolean;
                         name?: string;
+                        /** @description empty clears it */
+                        nameKo?: string;
                         city?: string;
                         hasScholarship?: boolean;
                         hasDorm?: boolean;
+                        /** @description A language centre's app details: shortName, fullName, district, openTerm, dormNote, paymentNote (text), installments, noDorm (boolean), terms ([{term, month}]), fees ({registration, tuition, dorm}) */
+                        details?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -11145,7 +11204,7 @@ export interface paths {
                         "application/json": components["schemas"]["AdminSchool"];
                     };
                 };
-                /** @description bad name */
+                /** @description bad name, or details on a school that is not a language centre */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -11153,6 +11212,84 @@ export interface paths {
                     content?: never;
                 };
                 /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/pages/{pageID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description e.g. u-korea-university */
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change what the app shows on one university page (editor)
+         * @description Writes the page's summary (the app's list) and the same text in its overview (the app's page). Empty text clears a field (name and region can't be cleared); a fee may be null. The app reads the list again on its next launch, or after 15 minutes.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    /** @description e.g. u-korea-university */
+                    pageID: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        koreanName?: string;
+                        /** @enum {string} */
+                        region?: "Seoul" | "Incheon" | "Gyeonggi" | "Daegu" | "Busan" | "Daejeon" | "Chungnam" | "Gyeongbuk";
+                        campus?: string;
+                        intake?: string;
+                        /** @description text as the guide gives it: 2027-03-02, or 2027 оны 3-р сар */
+                        semesterStart?: string;
+                        tuitionMin?: number | null;
+                        tuitionMax?: number | null;
+                        appFee?: number | null;
+                        agencyFee?: number | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description The school with its pages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSchoolDetail"];
+                    };
+                };
+                /** @description a field that can't be set, or a bad value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such page on this school */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -20242,6 +20379,32 @@ export interface components {
             lastSeenAt: string | null;
             /** @description devices registered for push */
             devices: number;
+        };
+        /** @description A school with its app pages and (language centres) the details the app shows */
+        AdminSchoolDetail: components["schemas"]["AdminSchool"] & {
+            nameKo: string | null;
+            details: {
+                [key: string]: unknown;
+            };
+            pages: components["schemas"]["AdminSchoolPage"][];
+        };
+        /** @description The fields of one app university page that the dashboard edits */
+        AdminSchoolPage: {
+            id: string;
+            /** @enum {string} */
+            level: "undergrad" | "grad" | "college";
+            name: string;
+            koreanName?: string;
+            region: string;
+            campus?: string;
+            intake?: string;
+            semesterStart?: string;
+            tuitionMin?: number | null;
+            tuitionMax?: number | null;
+            appFee?: number | null;
+            agencyFee?: number | null;
+            position: number;
+            updatedAt?: string | null;
         };
         /** @description A school as the dashboard's school list shows it, hidden ones too. */
         AdminSchool: {
