@@ -31,7 +31,7 @@ What `up` does:
 2. Uses the repo's Postgres container (`compose.yaml` service `db`), starting it only if it is down, and creates
    `eduline_verify_<run>`.
 3. Builds the API from the checkout **as it is**, uncommitted changes included, and starts it with
-   `MIGRATE_ON_START=true SEED_DEMO=true BITRIX_DEMO=1`. It never reads `backend/.env`, which holds the live webhook.
+   `MIGRATE_ON_START=true SEED_DEMO=true BITRIX_DEMO=1 CRM_MIRROR=1`. It never reads `backend/.env`, which holds the live webhook.
    Pushes and e-mails go to the API log (`PUSH_DRIVER=log`, `MAIL_DRIVER=log`).
 4. Uses the Docker SeaweedFS on :9000 (bucket `eduline-verify`) for uploads when it runs; otherwise uploads answer
    503 and `doctor` shows `S3 off` (`docker compose up -d s3` fixes it).
@@ -60,6 +60,7 @@ whenever something looks off.
 | Main demo students | `test.academy@`, `test.language@`, `test.higher@example.com` |
 | Guardian / under-18 student | `test.guardian@example.com`, `test.minor@example.com` |
 | Staff (dashboard, admin role) | `dashboard@example.com` |
+| Staff (consultant, `surgalt` team) | `test.teacher@example.com` |
 
 Signing is once per account: after the contract recipe, `test.minor@` stays signed until a fresh `up`.
 
@@ -101,6 +102,8 @@ Everything goes in `$($V evidence)` (`~/.cache/eduline-verify/<run>/evidence/`):
   database to make a screen show it.
 - Capture the action and the state after it: a screenshot or text of the screen before and after, plus the API's
   answer.
+- Use a phone viewport (`390×844` at 2× DPR, `mobile: true`) for student-app (`:8083`) screenshots so they keep a phone
+  aspect ratio; use a desktop viewport (`1440×900`) for staff-dashboard (`:8084/admin/`) screenshots.
 - Check side effects with a second, read-only view: `GET` the record again, or `$V psql`.
 - Bitrix24 here is the demo portal (`BITRIX_DEMO=1`): writes land in memory and reset when the API restarts. A proof
   here says nothing about the live portal's robots. Never test against the live portal from this skill.

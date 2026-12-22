@@ -1,18 +1,24 @@
 package devseed_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/config"
+	"github.com/drive-minds-ventures/eduline/backend/internal/crmsync"
 	"github.com/drive-minds-ventures/eduline/backend/internal/devseed"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
@@ -331,5 +337,112 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSeedDocumentsIndexedAndPreviewable(t *testing.T) {
+	env := testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) {
+		c.CRMMirror = true
+	})
+	env.Deps.Storage = storage.NewMemory()
+	ctx := context.Background()
+
+	for i := 0; i < 2; i++ {
+		if err := devseed.Demo(ctx, env.Deps); err != nil {
+			t.Fatalf("Demo run %d: %v", i+1, err)
+		}
+	}
+
+	syncer := crmsync.New(env.Deps)
+	if _, err := syncer.Run(ctx, 30*time.Second); err != nil {
+		t.Fatalf("crmsync.Run: %v", err)
+	}
+	if err := crmsync.BackfillFacets(ctx, env.Pool); err != nil {
+		t.Fatalf("BackfillFacets: %v", err)
+	}
+
+	var dashID string
+	if err := env.Pool.QueryRow(ctx, `select id::text from app.accounts where lower(email) = 'dashboard@example.com' and deleted_at is null`).Scan(&dashID); err != nil {
+		t.Fatalf("dashboard account: %v", err)
+	}
+	token := env.Token(t, dashID)
+
+	rec := env.Do(t, "GET", "/admin/v1/files/index", token, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /admin/v1/files/index: %d %s", rec.Code, rec.Body.String())
+	}
+	var listing struct {
+		Items []struct {
+			Source     string `json:"source"`
+			ContentUrl string `json:"contentUrl"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listing); err != nil {
+		t.Fatalf("decode index: %v", err)
+	}
+	sources := map[string]string{}
+	for _, it := range listing.Items {
+		if _, ok := sources[it.Source]; !ok {
+			sources[it.Source] = it.ContentUrl
+		}
+	}
+	for _, want := range []string{"student_doc", "contract", "staff_file"} {
+		if sources[want] == "" {
+			t.Fatalf("expected source %q in index listing, got sources=%v", want, sources)
+		}
+	}
+
+	frec := env.Do(t, "GET", "/admin/v1/files/index/filters", token, nil)
+	if frec.Code != http.StatusOK {
+		t.Fatalf("GET /admin/v1/files/index/filters: %d %s", frec.Code, frec.Body.String())
+	}
+	var filters struct {
+		Schools   []any    `json:"schools"`
+		Pipelines []any    `json:"pipelines"`
+		DocTypes  []string `json:"docTypes"`
+	}
+	if err := json.Unmarshal(frec.Body.Bytes(), &filters); err != nil {
+		t.Fatalf("decode filters: %v", err)
+	}
+	if len(filters.Schools) == 0 || len(filters.Pipelines) == 0 || len(filters.DocTypes) == 0 {
+		t.Fatalf("expected non-empty filters, got schools=%d pipelines=%d docTypes=%d",
+			len(filters.Schools), len(filters.Pipelines), len(filters.DocTypes))
+	}
+
+	q := url.Values{"source": {"student_doc"}, "docType": {"Гадаад паспорт"}}.Encode()
+	drec := env.Do(t, "GET", "/admin/v1/files/index?"+q, token, nil)
+	if drec.Code != http.StatusOK {
+		t.Fatalf("GET filtered index: %d %s", drec.Code, drec.Body.String())
+	}
+	var filtered struct {
+		Items []struct {
+			ContentUrl string `json:"contentUrl"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(drec.Body.Bytes(), &filtered); err != nil {
+		t.Fatalf("decode filtered index: %v", err)
+	}
+	if len(filtered.Items) == 0 {
+		t.Fatalf("expected seeded student_doc items for Гадаад паспорт")
+	}
+
+	for _, tc := range []struct {
+		name string
+		url  string
+	}{
+		{"student_doc", filtered.Items[0].ContentUrl},
+		{"contract", sources["contract"]},
+	} {
+		route := strings.Replace(tc.url, "/api/files", "/admin/v1/files", 1)
+		crec := env.Do(t, "GET", route, token, nil)
+		if crec.Code != http.StatusOK {
+			t.Fatalf("GET %s (%s): %d %s", tc.name, tc.url, crec.Code, crec.Body.String())
+		}
+		body := crec.Body.Bytes()
+		isPDF := bytes.HasPrefix(body, []byte("%PDF-"))
+		isPNG := bytes.HasPrefix(body, []byte("\x89PNG\r\n\x1a\n"))
+		if !isPDF && !isPNG {
+			t.Fatalf("expected %s body to start with PDF or PNG magic bytes, got %q", tc.name, body[:min(16, len(body))])
+		}
 	}
 }

@@ -85,7 +85,10 @@ func Demo(ctx context.Context, d *deps.Deps) error {
 	if err := seedKT(ctx, d); err != nil {
 		return err
 	}
-	return seedContent(ctx, d, string(hash))
+	if err := seedContent(ctx, d, string(hash)); err != nil {
+		return err
+	}
+	return seedDocuments(ctx, d, string(hash))
 }
 
 // linkDemoStudents: on the made-up demo portal (BITRIX_DEMO=1), ties each demo app student to an open deal

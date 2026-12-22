@@ -14,6 +14,7 @@ matching feature file as the recipe. Commands assume `V=.claude/skills/verify-ed
 
 - Start every recipe from the baseline. A recipe that changes data says how to put it back, or needs a fresh `up`.
 - In the browser, find elements by accessible name (Claude in Chrome `find` / `read_page`), not by coordinates. Run `find` again after the page changes: old references go stale.
+- Capture student-app (`:8083`) screenshots at a phone aspect ratio (`390×844`, 2× DPR, mobile emulation); capture staff-dashboard (`:8084/admin/`) screenshots at desktop (`1440×900`).
 - The first visit to a route shows `Bundling... <route file>` for up to about 15 s. Wait and read again.
 - To switch student accounts, run `localStorage.clear(); sessionStorage.clear()` through `javascript_tool`, then open `/login`.
 - Names are Mongolian and literal: keep them exactly as written here. Kickers and labels in capitals (`ДАРААГИЙН АЛХАМ`, `БАТАЛГААЖСАН`) are capitals only through CSS: `innerText` shows them in capitals, `find` and `read_page` in mixed case.
@@ -60,6 +61,7 @@ first drive it.
 | Student | News and notifications | any | `/news`, `/notifications` | — |
 | Guardian | Guardian app (children, progress) | — | `/guardian` | — |
 | Staff | Sign-in, overview, students, search | — | `/admin/`, `/admin/students`, `/admin/search` | [staff/dashboard.md](./staff/dashboard.md) |
+| Staff | Admin files & student document index | — | `/admin/files` | [staff/admin-files.md](./staff/admin-files.md) |
 | Staff | Calendar, busy times, hours | — | `/admin/calendar` | [student/meetings.md](./student/meetings.md) (hours by API only) |
 | Staff | Training classes and attendance | — | `/admin/training/classes` | [student/training.md](./student/training.md) (placement tab by API only) |
 | Staff | Mobile-app posts and push | — | `/admin/app/…` | — |
