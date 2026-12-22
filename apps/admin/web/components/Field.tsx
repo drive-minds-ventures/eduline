@@ -38,7 +38,8 @@ export function FieldValue({ def, value }: { def?: FieldDef; value: unknown }) {
   const one = (v: any, i: number) => {
     switch (def?.type) {
       case 'boolean': return t.yes;
-      case 'enumeration': case 'iblock_element': return options?.find((x) => x.id === String(v))?.value ?? (def.type === 'iblock_element' ? '…' : String(v));
+      // A value its list no longer has (the option was deleted in Bitrix24) says so instead of a lasting "…"
+      case 'enumeration': case 'iblock_element': return options?.find((x) => x.id === String(v))?.value ?? (def.type === 'iblock_element' && !options ? '…' : t.goneOption(String(v)));
       case 'employee': return users.data?.find((u) => u.id === Number(v))?.name ?? `#${v}`;
       case 'date': return String(v).slice(0, 10);
       case 'datetime': return String(v).replace('T', ' ').slice(0, 16);
