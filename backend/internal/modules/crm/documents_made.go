@@ -29,8 +29,8 @@ import (
 //go:embed data/documents/*.docx
 var documentFiles embed.FS
 
-// robotDocuments: every Bitrix24 document template a robot here makes, read into our database at start (a template
-// with no file here is read from Bitrix24 then, once).
+// robotDocuments: every Bitrix24 document template a robot here makes (a template with no file here is read from
+// Bitrix24 into our database at start, once).
 var robotDocuments = []string{"21", "33", "35"}
 
 // embeddedTemplate: the template's paragraphs from data/documents, when we have its file.

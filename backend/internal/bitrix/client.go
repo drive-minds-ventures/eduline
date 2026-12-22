@@ -44,6 +44,15 @@ func (e *APIError) Error() string {
 	return strings.TrimSpace(fmt.Sprintf("bitrix %s: %d %s %s", e.Method, e.Status, e.Code, e.Description))
 }
 
+// ErrNetwork: Bitrix24 gave no answer at all.
+var ErrNetwork = errors.New("network error")
+
+// Unreachable: Bitrix24 is down (no answer, or a server error), as opposed to refusing what was asked.
+func Unreachable(err error) bool {
+	var apiErr *APIError
+	return errors.Is(err, ErrNetwork) || (errors.As(err, &apiErr) && apiErr.Status >= 500)
+}
+
 func (e *APIError) retryable() bool {
 	return e.Status >= 500 || e.Status == 429 || e.Code == "QUERY_LIMIT_EXCEEDED" || e.Code == "OPERATION_TIME_LIMIT"
 }
@@ -295,7 +304,7 @@ func (c *Client) once(ctx context.Context, url, method string, body []byte) (Res
 	res, err := c.http.Do(req)
 	if err != nil {
 		// Strip the URL (it contains the webhook secret) from network errors.
-		return Response{}, fmt.Errorf("bitrix %s: network error", method)
+		return Response{}, fmt.Errorf("bitrix %s: %w", method, ErrNetwork)
 	}
 	defer res.Body.Close()
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 20<<20))

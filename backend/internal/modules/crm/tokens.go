@@ -180,14 +180,14 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 	}
 }
 
-// queueTemplates books the copy of the contract templates (CRM_CONTRACTS) and the robots' document templates
-// (CRM_RULES) when we don't have them all yet.
+// queueTemplates books the copy of the templates we have no file of our own for (data/documents: today only the
+// robots' 33) when it isn't in our database yet.
 func (m *Module) queueTemplates(q *jobs.Queue) {
 	if (m.d.Config.CRMContracts == "" && m.d.Config.CRMRules == "") || !m.d.Bitrix.Configured() {
 		return
 	}
-	want := slices.Collect(maps.Values(contractTemplate))
-	for _, id := range robotDocuments {
+	var want []string
+	for _, id := range slices.Concat(slices.Collect(maps.Values(contractTemplate)), robotDocuments) {
 		if _, ours, _ := embeddedTemplate(id); !ours {
 			want = append(want, id)
 		}
