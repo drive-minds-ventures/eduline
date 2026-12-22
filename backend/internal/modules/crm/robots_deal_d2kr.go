@@ -1,9 +1,12 @@
 package crm
 
-// Deals, C9 ҮНДСЭН АНГИ (kr): D2 degree sales via Seoul (D2 Korea team), priced in won. 1.1 (a webhook), the contract
-// stage (contract, product rows, a document, webhooks) and won (CRM_WON_ITEMS) stay with Bitrix24.
+// Deals, C9 ҮНДСЭН АНГИ (kr): D2 degree sales via Seoul (D2 Korea team), priced in won. The contract stage (contract,
+// product rows, a document, webhooks) and won (CRM_WON_ITEMS) stay with Bitrix24.
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 // C9 deal fields and their options.
 const (
@@ -22,7 +25,26 @@ func dealFree(x *robot) bool {
 
 func init() { codePipelines = append(codePipelines, dealD2KR) }
 
+// seoulDesk: the Seoul consultants who keep the students they bring in at 1.1 (anyone else's go to user 47).
+var seoulDesk = []int64{1233, 15241, 1231, 43, 45}
+
 var dealD2KR = codePipeline{EntityTypeID: 2, CategoryID: 9, Name: "ҮНДСЭН АНГИ (kr)", Stages: []codeStage{
+	// 1.1. ШИНЭ БҮРТГЭЛ: a student not brought in by the Seoul desk goes to user 47; in won; a student who came from
+	// Facebook chat gets their personal link to the Сөүл form (once).
+	{Stage: "C9:NEW", Template: 407, Run: func(x *robot) error {
+		if !slices.Contains(seoulDesk, num(x.Value("ASSIGNED_BY_ID"))) {
+			if err := x.Responsible("seoul-intake", []any{"user_47"}); err != nil {
+				return err
+			}
+		}
+		if err := x.Set("currency-krw", map[string]any{fDealCurrency: "KRW"}); err != nil {
+			return err
+		}
+		if x.Text("SOURCE_ID") == "1|FACEBOOK" && x.Empty(fFormLink) {
+			return x.FormLink("seoul-link", "seoul")
+		}
+		return nil
+	}},
 	// 2. ЗӨВЛӨГӨӨ МЭДЭЭЛЭЛ ӨГӨХ: in won.
 	{Stage: "C9:PREPARATION", Template: 409, Run: c9Won},
 	// 4.2. ХУРААМЖ ТӨЛӨХ: in won; nothing to pay goes straight to БАТАЛГААЖСАН.
@@ -68,7 +90,6 @@ var dealD2KR = codePipeline{EntityTypeID: 2, CategoryID: 9, Name: "ҮНДСЭН 
 		return x.Email("not-confirmed-email", "deal-603-0")
 	}},
 }, Stays: []codeStay{
-	{Stage: "C9:NEW", Template: 407, Why: "calls a webhook"},
 	{Stage: "C9:EXECUTING", Template: 413, Why: "CRM_CONTRACTS makes its contract, fee rows and confirmation link; " +
 		"adds product rows; an e-mail not in crm/data/emails/robots.json (deal-413-0); calls a webhook; makes a Bitrix24 " +
 		"document; removes product rows"},

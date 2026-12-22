@@ -4,15 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 )
 
@@ -73,8 +77,7 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 		return LinkResult{}, err
 	}
 
-	bx := m.d.Bitrix
-	if !bx.WriteEnabled() {
+	if !m.d.Bitrix.WriteEnabled() {
 		_, err := conn.Exec(ctx, `
 			update app.students set bitrix_status = 'skipped'
 			where account_id = $1 and (bitrix_contact_id is null or bitrix_status = 'pending')`, accountID)
@@ -86,6 +89,7 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 		return LinkResult{}, err
 	}
 
+	l := m.linker(ctx, accountID, deref(email))
 	res := LinkResult{Status: "matched"}
 	if prevStatus == "created" {
 		res.Status = "created"
@@ -93,7 +97,7 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 	if contactID != nil {
 		res.ContactID = *contactID
 	} else {
-		cID, status, cErr := ensureContact(ctx, m.crm, bx, linkInput{
+		cID, status, cErr := ensureContact(ctx, l, linkInput{
 			email: deref(email), phone: deref(phone), first: first, last: last,
 		})
 		if cErr != nil {
@@ -130,7 +134,7 @@ func (m *Module) LinkBitrixGroup(ctx context.Context, accountID, targetGroup str
 		if tgt.group == "higher" && curApplyFrom != "" {
 			applyFrom = curApplyFrom
 		}
-		dealID, dErr := ensureDeal(ctx, m.crm, bx, res.ContactID, tgt.group, applyFrom, dealTitle(firstNonEmpty(name, deref(email)), deref(email)), tgt.dealID)
+		dealID, dErr := ensureDeal(ctx, l, res.ContactID, tgt.group, applyFrom, dealTitle(firstNonEmpty(name, deref(email)), deref(email)), tgt.dealID)
 		if dErr != nil {
 			return m.recordLinkError(ctx, conn, accountID, tgt.group, dErr)
 		}
@@ -277,17 +281,70 @@ type linkInput struct {
 	email, phone, first, last string
 }
 
+// OwnCRM is our copy of the CRM when it makes a new student's contact and deal itself (crmsync.Sync): saved here first
+// under our own number, sent to Bitrix24 after (step 2 of "Running Eduline without Bitrix24").
+type OwnCRM interface {
+	// OwnsSignUp: a student signing up with this e-mail gets their contact and deal made here (CRM_OWN_IDS).
+	OwnsSignUp(ctx context.Context, email string) bool
+	Create(ctx context.Context, et int, fields, find map[string]any, c crm.Unsent, log func(tx pgx.Tx, id int64) error) (int64, error)
+	// LiveReader asks Bitrix24 itself, with our own numbers translated.
+	LiveReader() crm.Reader
+}
+
+// linker is where sign-up linking looks for the student and makes what is new.
+type linker struct {
+	copy CRM // our copy where it knows, else Bitrix24 (bitrix.Client with no copy)
+	live CRM // Bitrix24 itself, for what the copy can't know; nil when copy is Bitrix24 already
+	// own makes new records here first. Bitrix24 is then only asked, never needed: when it can't answer, the student
+	// is made here anyway and staff merge a duplicate.
+	own       OwnCRM
+	accountID string
+}
+
+func (m *Module) linker(ctx context.Context, accountID, email string) linker {
+	l := linker{copy: m.crm, accountID: accountID}
+	if CRM(m.d.Bitrix) != m.crm {
+		l.live = m.d.Bitrix
+	}
+	if o, ok := m.crm.(OwnCRM); ok && o.OwnsSignUp(ctx, email) {
+		l.own, l.live = o, o.LiveReader()
+	}
+	return l
+}
+
+// ask runs a lookup in our copy, then in Bitrix24 if the copy found nothing. Saving here first, a Bitrix24 that
+// can't answer is logged and passed over.
+func (l linker) ask(ctx context.Context, what string, find func(CRM) (int64, error)) (int64, error) {
+	id, err := find(l.copy)
+	if err != nil || id != 0 || l.live == nil {
+		return id, err
+	}
+	id, err = find(l.live)
+	if err != nil && l.own != nil {
+		slog.WarnContext(ctx, "sign-up linking: Bitrix24 not asked, made here", "account", l.accountID, "what", what, "err", err)
+		return 0, nil
+	}
+	return id, err
+}
+
+func (l linker) create(ctx context.Context, et int, fields, find map[string]any, contactID int64) (int64, error) {
+	action := map[int]string{3: "student.crm_contact.create", 2: "student.crm_deal.create"}[et]
+	title, _ := fields["title"].(string)
+	if et == 3 {
+		last, _ := fields["LAST_NAME"].(string)
+		title = strings.TrimSpace(last + " " + fmt.Sprint(fields["NAME"]))
+	}
+	c := crm.Unsent{ContactID: contactID, Via: "webhook", Action: action, Log: crm.LogData{Title: title, Via: "webhook"}}
+	return l.own.Create(ctx, et, fields, find, c, func(tx pgx.Tx, id int64) error {
+		return audit.Log(ctx, tx, "", action, "student:"+l.accountID, map[string]any{"entityTypeId": et, "id": id})
+	})
+}
+
 // ensureContact finds the student's contact by phone, then e-mail, in our copy first. The copy only holds contacts
 // with a deal outside the Customer Center, so a number it doesn't know is asked of Bitrix24 before a contact is made:
 // people who only called or wrote are contacts there too.
-func ensureContact(ctx context.Context, crm CRM, bx *bitrix.Client, in linkInput) (int64, string, error) {
+func ensureContact(ctx context.Context, l linker, in linkInput) (int64, string, error) {
 	// Phone first, then e-mail (an e-mail may be a parent's); each in our copy, then in Bitrix24.
-	sources := []CRM{crm}
-	if CRM(bx) != crm {
-		sources = append(sources, bx)
-	}
-	var contactID int64
-	var err error
 	for _, by := range []struct {
 		typ    string
 		values []string
@@ -295,20 +352,13 @@ func ensureContact(ctx context.Context, crm CRM, bx *bitrix.Client, in linkInput
 		if by.values[0] == "" {
 			continue
 		}
-		for _, c := range sources {
-			if contactID, err = findContact(ctx, c, by.typ, by.values); err != nil || contactID != 0 {
-				break
-			}
+		contactID, err := l.ask(ctx, "contact", func(c CRM) (int64, error) { return findContact(ctx, c, by.typ, by.values) })
+		if err != nil {
+			return 0, "matched", err
 		}
-		if err != nil || contactID != 0 {
-			break
+		if contactID != 0 {
+			return contactID, "matched", nil
 		}
-	}
-	if err != nil {
-		return 0, "matched", err
-	}
-	if contactID != 0 {
-		return contactID, "matched", nil
 	}
 	fields := map[string]any{
 		"NAME":               firstNonEmpty(in.first, in.email, "Eduline app"),
@@ -324,11 +374,39 @@ func ensureContact(ctx context.Context, crm CRM, bx *bitrix.Client, in linkInput
 	if in.email != "" {
 		fields["EMAIL"] = []map[string]string{{"VALUE": in.email, "VALUE_TYPE": "HOME"}}
 	}
+	if l.own != nil {
+		find := map[string]any{"NAME": fields["NAME"]}
+		if in.last != "" {
+			find["LAST_NAME"] = in.last
+		}
+		id, err := l.create(ctx, 3, multiAsAny(fields), find, 0)
+		if err != nil {
+			return 0, "error", err
+		}
+		return id, "created", nil
+	}
 	var id json64
-	if err := crm.Call(ctx, "crm.contact.add", map[string]any{"fields": fields}, &id); err != nil {
+	if err := l.copy.Call(ctx, "crm.contact.add", map[string]any{"fields": fields}, &id); err != nil {
 		return 0, "error", err
 	}
 	return int64(id), "created", nil
+}
+
+// multiAsAny: our copy keeps fields as JSON gives them back ([]any of map[string]any), so a record made here reads
+// the same as one read from Bitrix24.
+func multiAsAny(fields map[string]any) map[string]any {
+	out := make(map[string]any, len(fields))
+	for k, v := range fields {
+		if list, ok := v.([]map[string]string); ok {
+			vals := make([]any, len(list))
+			for i, x := range list {
+				vals[i] = map[string]any{"VALUE": x["VALUE"], "VALUE_TYPE": x["VALUE_TYPE"]}
+			}
+			v = vals
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // dealTitle names the deal a sign-up makes. A test account (@example.com, as crm's isTestStudent) gets the [ТЕСТ]
@@ -342,8 +420,8 @@ func dealTitle(label, email string) string {
 }
 
 // ensureDeal reuses the contact's open deal in the program's pipeline, or its WON one, or makes one. Our copy is read
-// first; Bitrix24 is asked before a deal is made. A new deal is read back into the copy.
-func ensureDeal(ctx context.Context, crm CRM, bx *bitrix.Client, contactID int64, group, applyFrom, title string, existingDealID *int64) (int64, error) {
+// first; Bitrix24 is asked before a deal is made. A new deal is read back into the copy (or made here first).
+func ensureDeal(ctx context.Context, l linker, contactID int64, group, applyFrom, title string, existingDealID *int64) (int64, error) {
 	category := bitrix.DealPipeline(group, applyFrom)
 	openDeal := func(c CRM) (int64, error) {
 		var open struct {
@@ -362,11 +440,8 @@ func ensureDeal(ctx context.Context, crm CRM, bx *bitrix.Client, contactID int64
 		}
 		return int64(open.Items[0].ID), nil
 	}
-	id, err := openDeal(crm)
-	if err == nil && id == 0 && CRM(bx) != crm {
-		// None in our copy: a deal staff made minutes ago may not be copied yet, so Bitrix24 is asked before one is made.
-		id, err = openDeal(bx)
-	}
+	// None in our copy: a deal staff made minutes ago may not be copied yet, so Bitrix24 is asked before one is made.
+	id, err := l.ask(ctx, "deal", openDeal)
 	if err != nil || id != 0 {
 		return id, err
 	}
@@ -380,7 +455,7 @@ func ensureDeal(ctx context.Context, crm CRM, bx *bitrix.Client, contactID int64
 				StageID    string `json:"stageId"`
 			} `json:"item"`
 		}
-		err := crm.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": *existingDealID, "useOriginalUfNames": "Y"}, &got)
+		err := l.copy.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": 2, "id": *existingDealID, "useOriginalUfNames": "Y"}, &got)
 		if err != nil {
 			var apiErr *bitrix.APIError
 			if !errors.As(err, &apiErr) || (apiErr.Status != http.StatusNotFound && apiErr.Code != "NOT_FOUND") {
@@ -391,18 +466,22 @@ func ensureDeal(ctx context.Context, crm CRM, bx *bitrix.Client, contactID int64
 			return *existingDealID, nil
 		}
 	}
-	var made struct {
-		Item struct {
-			ID json64 `json:"id"`
-		} `json:"item"`
-	}
-	err = crm.Call(ctx, "crm.item.add", map[string]any{"entityTypeId": 2, "useOriginalUfNames": "Y", "fields": map[string]any{
+	fields := map[string]any{
 		"title":             title,
 		"categoryId":        category,
 		"contactId":         contactID,
 		"sourceDescription": "Eduline student app",
 		"comments":          "Eduline оюутны аппаас бүртгүүлсэн.",
-	}}, &made)
+	}
+	if l.own != nil {
+		return l.create(ctx, 2, fields, map[string]any{"categoryId": category, "contactId": contactID, "title": title}, contactID)
+	}
+	var made struct {
+		Item struct {
+			ID json64 `json:"id"`
+		} `json:"item"`
+	}
+	err = l.copy.Call(ctx, "crm.item.add", map[string]any{"entityTypeId": 2, "useOriginalUfNames": "Y", "fields": fields}, &made)
 	return int64(made.Item.ID), err
 }
 

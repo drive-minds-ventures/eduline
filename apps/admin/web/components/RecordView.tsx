@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ClipboardList, FileCheck2, Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw, Paperclip, Upload, Smartphone, Route, Info, NotebookPen,
+  ClipboardList, FileCheck2, Phone, Mail, Copy, ExternalLink, Maximize2, X, ArrowRight, Check, CircleDashed, ChevronDown, ChevronRight, ChevronLeft, Lock, FlaskConical, Pencil, MessageSquare, History, Link2, CircleCheck, School, Plus, MessageCircle, CircleX, SearchX, Clock, RefreshCw, Paperclip, Upload, Smartphone, Route, Info, NotebookPen, FileText,
 } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { goPath } from '../backend';
@@ -300,12 +300,39 @@ function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode;
       <RefFold icon={<Route size={16} />} tone="teal" title={t.journeyMap} summary={<JourneySummary r={r} />} open={open.has('map')} onToggle={toggle('map')}>{map}</RefFold>
       {requirements && <RefFold icon={<ClipboardList size={16} />} tone="amber" title={`${ft.materials}, ${ft.admissions}`} summary={t.fromApp} open={open.has('req')} onToggle={toggle('req')}>{requirements}</RefFold>}
       <div ref={box} tabIndex={-1} className="ref-details"><Details r={r} tile /></div>
+      <MadeDocuments r={r} open={open.has('docs')} onToggle={toggle('docs')} />
       <RefFold icon={<NotebookPen size={16} />} tone="violet" title={t.notesHistory} summary={notes ? String(notes) : t.noneYet} open={open.has('notes')} onToggle={toggle('notes')}><Notes r={r} me={me} /></RefFold>
       {appOn && <RefFold icon={<Smartphone size={16} />} tone="green" title={a.cardTab} open={open.has('app')} onToggle={toggle('app')}
         summary={unread ? <span className="count count-alert">{a.unreadMsgs(unread)}</span> : link?.student ? a.inApp : a.notInApp}>
         <AppPanel hideChat et={r.entityTypeId} id={r.id} /></RefFold>}
       <Dates r={r} />
     </section>
+  );
+}
+
+type MadeDocument = { id: number; entityTypeId: number; itemId: number; templateId: string; title: string; madeAt: string };
+
+/** The documents robots made for this student (contracts and papers to print), folded; hidden when there are none. */
+function MadeDocuments({ r, open, onToggle }: { r: Rec; open: boolean; onToggle: () => void }) {
+  const { t, lang } = useT();
+  const q = useQuery({
+    queryKey: ['made-documents', r.entityTypeId, r.id], staleTime: 60_000, retry: false,
+    queryFn: () => api.get<{ items: MadeDocument[] }>(`/api/record/${r.entityTypeId}/${r.id}/made-documents`),
+  });
+  const items = q.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <RefFold icon={<FileText size={16} />} tone="amber" title={t.madeDocs} summary={String(items.length)} open={open} onToggle={onToggle}>
+      <p className="muted small">{t.madeDocsHint}</p>
+      <ul className="made-docs">
+        {items.map((d) => (
+          <li key={d.id}>
+            <a href={goPath(`/api/documents/${d.id}/pdf`)} target="_blank" rel="noreferrer">{d.title}</a>
+            <span className="muted small"> · {shortDate(d.madeAt, lang)}</span>
+          </li>
+        ))}
+      </ul>
+    </RefFold>
   );
 }
 

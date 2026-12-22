@@ -28,7 +28,7 @@
 |---|---|---|
 | Server | Go modular monolith (`backend/`) | One deployable, one DB, module packages with owners. Split later only if a module needs it |
 | Database | Postgres 17, schema `app` | Local Docker for now; production host is still open (any managed Postgres works). Only the API connects to it |
-| Auth | Our own, in `modules/authn` | bcrypt passwords; 15-min HS256 access JWT + 30-day single-use refresh token (stored hashed; reuse revokes the sign-in); 6-digit reset codes (hashed, 15 min, 5 tries). Roles live in our tables, not in the token. Staff sign in to the dashboard with Bitrix24 (OAuth, local application) into httpOnly cookies; e-mail + password staff sign-in exists only outside prod |
+| Auth | Our own, in `modules/authn` | bcrypt passwords; 15-min HS256 access JWT + 30-day single-use refresh token (stored hashed; reuse revokes the sign-in); 6-digit reset codes (hashed, 15 min, 5 tries). Roles live in our tables, not in the token. Staff sign in to the dashboard with Bitrix24 (OAuth, local application) into httpOnly cookies, or, with `STAFF_EMAIL_CODES=1`, with a 6-digit code e-mailed to an active staff member (`authn/staffcode.go`, 10 min, 5 tries, one a minute; for when Bitrix24 goes; needs `MAIL_DRIVER=resend` in prod); e-mail + password staff sign-in exists only outside prod |
 | Bitrix | Server code only: the API (writes off by default, `BITRIX_WRITE_ENABLED`). The dashboard's routes (`/admin/v1/crm`) are the staff's Bitrix24 interface | Robots fire on writes. Student-app field allowlist in `internal/bitrix/fields.go`; the dashboard routes check Bitrix24 roles and triggers (rules from `apps/admin/shared/perms.ts`, `process.ts`). The portal allows ~2 req/s |
 | Background work | Postgres job table (`app.jobs`, SKIP LOCKED) | Retries without Redis. Bitrix events, Bitrix link, push, deletion |
 | Push | Expo Push Service | The app is Expo; EAS holds the APNs key and FCM credentials |
@@ -244,6 +244,15 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   (`deal-727-0/1`) is ours. The student's answer is saved here first, then Bitrix24 gets the status field (2757
   confirmed, 2759 declined) and its time; a decline also moves the deal to `C9:UC_2V8BP4`. Trigger 149 still moves a
   confirmed deal to 4.2. Robot 413's eduline-forms webhook step needs "`UF_CRM_EMAIL_BY_APP` is not `C9:EXECUTING`".
+- Registration forms (in place of eduline-forms; `crm/forms*.go`, public `/v1/forms/{undsen|seoul|d4}`): the same
+  questions, checks and browser code (`crm/data/forms/form.js`, eduline-forms' own; `forms_internal_test.go` checks
+  the Go port against its output in `testdata/forms`). A submission saves the contact (and the parent's company) and
+  the deal here first with our own numbers (`crmsync.Create`: a waiting change that makes the record, mapped in
+  `app.crm_ids` once Bitrix24 has it), matching by personal link, then phone, then e-mail, as eduline-forms did
+  (contacts we don't copy, such as Customer Center leads, are looked up and updated in Bitrix24).
+  Personal links (`app.form_links`) come from `/v1/forms/issue` (Bitrix24's robot 237, `FORMS_ISSUE_KEY`) or a
+  robot's `FormLink` (C9 1.1, 407). Consultants' own links (`app.form_consultants`) are managed in Settings → Form
+  links. Off until `FORMS_ENABLED=1` (every form address answers 404); needs `CRM_MIRROR`.
 - Robot rules (`CRM_RULES`: empty, `test`, `all`; `crm/stage_rules.go`, rules in `crm/data/robots/*.json`): the
   robot engine, Bitrix24 automation run by our app. A rule belongs to a stage and runs once per entry into it, on
   entry or at a time from a date field (Ulaanbaatar time), when its conditions hold then: it sets fields, moves the
@@ -285,7 +294,19 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   numbers, and a change for a record not made yet waits; records coming in are saved under ours; the nightly compare
   lists by Bitrix24's numbers. Reads that must go to Bitrix24 itself use `Sync.Live` (in crm: `m.live()`), never
   `d.Bitrix` with a record number. The card's "Open in Bitrix24" uses `bitrixId`. Records Bitrix24 made keep their
-  number and have no map row. Sign-up still makes the contact and deal in Bitrix24 first (not yet ours).
+  number and have no map row. Sign-up linking (`accounts/bitrixlink.go`) makes a new student's contact and deal here
+  first too (`Sync.OwnsSignUp`: `CRM_OWN_IDS` all, or @example.com students in test, and the copy holds deals and
+  contacts): it looks in our copy, then asks Bitrix24, and when Bitrix24 can't answer it makes them here anyway
+  (`Sync.Create`); the send job makes them in Bitrix24 later. Guardians' company writes and the sealed passport
+  numbers go through `Sync.LiveReader` / `m.live()` so these numbers reach Bitrix24 as its own.
+- Our database is the main record (step 3 of "Running Eduline without Bitrix24"), while staff still edit in
+  Bitrix24 and its changes come in by events and the pending/nightly reads. Once a type has been copied in full, the
+  copy answers for it however long Bitrix24 has been away or behind (`Sync.fresh`; Health shows the lag). Two people
+  changing the same field on both sides: a change remembers what our copy had in its fields when it was saved
+  (`crm_unsent.was`, migration 00073); just before sending, Bitrix24's values are read, and a plain field changed
+  there meanwhile is not overwritten (`crmsync/conflicts.go`). The rest is sent; that field stays on the card as
+  refused with Bitrix24's value (`theirs`): "Keep mine" sends it again over Bitrix24's, "Take Bitrix24's" drops it.
+  The stage has its own check (`stage_before`); references and files aren't compared.
 - Files Bitrix24 has (added on the portal): the first time one is opened on the card or attached to an e-mail it is
   read from Bitrix24 and kept here (`app.crm_files` with its Bitrix24 id), so later opens don't ask Bitrix24.
 - `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS`, `CRM_INVOICES`, `CRM_RULES` and `CRM_OWN_IDS` means a student whose contact has an e-mail ending in

@@ -40,7 +40,7 @@ func (a *asked) take() []string {
 // can't know (a contact with no deal outside the Customer Center) and to make what is new, which is then copied.
 func TestSignUpLinkReadsTheCopy(t *testing.T) {
 	e := testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMMirror, c.BitrixAppToken = true, "app-token" })
-	e.Exec(t, `truncate app.crm_records, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.jobs`)
+	e.Exec(t, `truncate app.crm_records, app.crm_reference, app.crm_sync_state, app.crm_record_changes, app.jobs, app.crm_ids`)
 	bx := &asked{portal: demo.New()}
 	e.Deps.Bitrix = bitrix.New(bitrix.Options{WebhookURL: demo.WebhookURL, RatePerSec: 1000, WriteEnabled: true, Transport: bx})
 	x := env{e, crmsync.New(e.Deps)}

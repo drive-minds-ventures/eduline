@@ -68,6 +68,15 @@ type Config struct {
 	// 90,000,000 at once, and Bitrix24's number is mapped to it once Bitrix24 has made them (crmsync/ids.go).
 	// empty = off (they wait for Bitrix24's number), test = test students' records, all = every record. Needs CRM_MIRROR=1.
 	CRMOwnIDs string
+	// The registration forms (crm/forms.go, /v1/forms/…), in place of eduline-forms. FormsIssueKey is the key
+	// Bitrix24's robot sends to /v1/forms/issue for a deal's personal link (eduline-forms' ISSUE_KEY); empty = that
+	// route refuses everyone. FormsPrivacyURL is linked under the consent box. FormsMinFillSeconds: a form sent
+	// sooner is taken for a bot.
+	// FormsEnabled (FORMS_ENABLED=1) opens the forms; off, every form route answers 404.
+	FormsEnabled        bool
+	FormsIssueKey       string
+	FormsPrivacyURL     string
+	FormsMinFillSeconds float64
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -81,6 +90,9 @@ type Config struct {
 	AdminPath           string // where the dashboard is served; sign-in returns here ("/admin")
 	AdminWebDir         string // the dashboard's built files (apps/admin, npm run build:go); empty = not served here
 	StaffPasswordLogin  bool   // e-mail + password staff sign-in (dev and demo only; never in prod)
+	// StaffEmailCodes: staff may sign in with a code sent to their e-mail (STAFF_EMAIL_CODES=1), for when Bitrix24
+	// sign-in goes. Off by default: the mail must really be sent (MAIL_DRIVER=resend) for anyone to get in.
+	StaffEmailCodes bool
 
 	// S3-compatible storage (R2, S3…; off while S3_ENDPOINT is empty).
 	StorageConfig
@@ -129,6 +141,10 @@ func Load() (Config, error) {
 		CRMInvoices:         os.Getenv("CRM_INVOICES"),
 		CRMRules:            os.Getenv("CRM_RULES"),
 		CRMOwnIDs:           os.Getenv("CRM_OWN_IDS"),
+		FormsEnabled:        get("FORMS_ENABLED", "0") == "1",
+		FormsIssueKey:       os.Getenv("FORMS_ISSUE_KEY"),
+		FormsPrivacyURL:     os.Getenv("FORMS_PRIVACY_URL"),
+		FormsMinFillSeconds: getFloat("FORMS_MIN_FILL_SECONDS", 8),
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
@@ -164,6 +180,7 @@ func Load() (Config, error) {
 		c.ChatServiceEmail = "dashboard@example.com"
 	}
 	c.StaffPasswordLogin = !c.IsProd() && get("STAFF_PASSWORD_LOGIN", "true") == "true"
+	c.StaffEmailCodes = get("STAFF_EMAIL_CODES", "0") == "1"
 	demoDefault := "0"
 	if c.Env == "dev" { // a developer's computer reaches the real portal only when asked to
 		demoDefault = "1"
@@ -206,6 +223,12 @@ func Load() (Config, error) {
 	}
 	if !slices.Contains([]string{"", "test", "all"}, c.CRMOwnIDs) {
 		return c, fmt.Errorf("CRM_OWN_IDS must be empty, test or all")
+	}
+	if c.StaffEmailCodes && c.IsProd() && c.MailDriver != "resend" {
+		return c, fmt.Errorf("STAFF_EMAIL_CODES needs MAIL_DRIVER=resend in prod: the sign-in codes must reach people")
+	}
+	if c.FormsEnabled && !c.CRMMirror {
+		return c, fmt.Errorf("FORMS_ENABLED needs CRM_MIRROR=1: the forms save in our copy")
 	}
 	if c.CRMOwnIDs != "" && !c.CRMMirror {
 		return c, fmt.Errorf("CRM_OWN_IDS needs CRM_MIRROR=1: records made here live in our copy")

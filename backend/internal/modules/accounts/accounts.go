@@ -37,11 +37,11 @@ type CRM interface {
 	Call(ctx context.Context, method string, params, out any) error
 }
 
-func New(d *deps.Deps, crm CRM) *Module {
-	if crm == nil {
-		crm = d.Bitrix
+func New(d *deps.Deps, c CRM) *Module {
+	if c == nil {
+		c = d.Bitrix
 	}
-	return &Module{d: d, crm: crm}
+	return &Module{d: d, crm: c}
 }
 
 func (m *Module) ObserveClientFailures(count func(operation, platform string)) {

@@ -23,11 +23,6 @@ import (
 )
 
 const (
-	// Older than this and the sync is in trouble: ask Bitrix24. (Records are checked every 15 minutes, reference
-	// data every hour.)
-	recordsCurrent   = time.Hour
-	referenceCurrent = 3 * time.Hour
-
 	noScope = "insufficient_scope" // Bitrix24's error when the webhook may not use a method
 )
 
@@ -41,12 +36,15 @@ func (s *Sync) fresh(ctx context.Context) map[int]bool {
 		slog.WarnContext(ctx, "crmsync: state not read, asking Bitrix24", "err", err)
 		return nil
 	}
+	// Our database is the main record (step 3 of "Running Eduline without Bitrix24"): once a type has been copied in
+	// full, the copy answers for it however long Bitrix24 has been away or behind. What Bitrix24 changed meanwhile comes
+	// in when it is back (the pending and nightly reads); Health shows how far behind it is.
 	out := map[int]bool{}
 	for et, st := range states {
 		if et == 0 {
-			out[et] = time.Since(st.checked) < referenceCurrent
+			out[et] = !st.checked.IsZero()
 		} else {
-			out[et] = !st.full.IsZero() && time.Since(st.checked) < recordsCurrent
+			out[et] = !st.full.IsZero()
 		}
 	}
 	return out

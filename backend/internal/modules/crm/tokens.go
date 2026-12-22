@@ -140,17 +140,24 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 	}
 }
 
-// queueTemplates books the contract templates' copy when CRM_CONTRACTS is on and we don't have them all yet.
+// queueTemplates books the copy of the contract templates (CRM_CONTRACTS) and the robots' document templates
+// (CRM_RULES) when we don't have them all yet.
 func (m *Module) queueTemplates(q *jobs.Queue) {
-	if m.d.Config.CRMContracts == "" || !m.d.Bitrix.Configured() {
+	if (m.d.Config.CRMContracts == "" && m.d.Config.CRMRules == "") || !m.d.Bitrix.Configured() {
 		return
+	}
+	want := slices.Collect(maps.Values(contractTemplate))
+	for _, id := range robotDocuments {
+		if _, ours, _ := embeddedTemplate(id); !ours {
+			want = append(want, id)
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var missing bool
 	if err := m.d.DB.QueryRow(ctx, `select (select count(*) from app.contract_templates where template_id = any($1)) < cardinality($1)
 		and not exists (select 1 from app.jobs where kind = $2 and done_at is null and failed_at is null)`,
-		slices.Collect(maps.Values(contractTemplate)), KindContractTemplates).Scan(&missing); err != nil || !missing {
+		want, KindContractTemplates).Scan(&missing); err != nil || !missing {
 		return
 	}
 	if err := q.Enqueue(ctx, KindContractTemplates, struct{}{}); err != nil {

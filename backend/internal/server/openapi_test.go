@@ -67,7 +67,7 @@ func specOperations(t *testing.T) map[string]bool {
 // When this fails, document the route in api/openapi.yaml (then `npm run api:generate` at the repo root), or
 // remove the stale operation.
 func TestOpenAPIMatchesRouter(t *testing.T) {
-	env := testutil.Open(t, testutil.WithDevTools(), func(c *config.Config) { c.StaffPasswordLogin = true })
+	env := testutil.Open(t, testutil.WithDevTools(), func(c *config.Config) { c.StaffPasswordLogin, c.StaffEmailCodes = true, true })
 	spec := specOperations(t)
 
 	routes := map[string]bool{}

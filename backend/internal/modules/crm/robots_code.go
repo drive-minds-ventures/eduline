@@ -179,6 +179,28 @@ func (x *robot) Read(name string, et int, filter [][]emailCond, fields ...string
 	return got, nil
 }
 
+// Document makes a document from one of our templates (data/documents, or one read from Bitrix24 once) filled in
+// from the record and its contact, and returns the link staff open it by ("" in preview or before it is made).
+func (x *robot) Document(name, template, title string) (string, error) {
+	if err := x.do(name, bpNode{Type: "document", Key: template, Name: title}); err != nil {
+		return "", err
+	}
+	s, ok := x.r.steps[x.r.key(bpNode{ID: name})]
+	if !ok || s.Status != "done" {
+		return "", nil
+	}
+	if id, err := strconv.ParseInt(s.Note, 10, 64); err == nil {
+		return x.r.m.documentLink(id), nil
+	}
+	return "", nil
+}
+
+// FormLink makes the deal's personal link to a registration form (forms.go) and saves it on the deal
+// (UF_CRM_1795011715), as Bitrix24's robots did by calling eduline-forms.
+func (x *robot) FormLink(name, form string) error {
+	return x.do(name, bpNode{Type: "formlink", Key: form})
+}
+
 // Update changes items of another type that match.
 func (x *robot) Update(name string, et int, filter [][]emailCond, fields map[string]any) error {
 	return x.do(name, bpNode{Type: "update", EntityTypeID: et, Filter: filter, Fields: fields})

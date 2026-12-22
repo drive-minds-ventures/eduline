@@ -28,14 +28,24 @@ type ApplicationsReader interface {
 	Applications(ctx context.Context, studentID string) (map[string]any, error)
 }
 
+// Bitrix is Bitrix24 itself for the guardian's company, with the records our app made asked for under Bitrix24's
+// numbers for them (crmsync.Sync.LiveReader).
+type Bitrix interface {
+	Call(ctx context.Context, method string, params, out any) error
+}
+
 type Module struct {
 	d      *deps.Deps
+	bx     Bitrix
 	status StatusReader
 	apps   ApplicationsReader
 }
 
-func New(d *deps.Deps, s StatusReader, a ApplicationsReader) *Module {
-	return &Module{d: d, status: s, apps: a}
+func New(d *deps.Deps, s StatusReader, a ApplicationsReader, bx Bitrix) *Module {
+	if bx == nil {
+		bx = d.Bitrix
+	}
+	return &Module{d: d, bx: bx, status: s, apps: a}
 }
 
 func (m *Module) Routes(r chi.Router) {

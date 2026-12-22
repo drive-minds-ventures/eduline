@@ -73,8 +73,9 @@ func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var stage *string
-	err = tx.QueryRow(ctx, `select fields->>'stageId' from app.crm_records
-		where entity_type_id = $1 and id = $2 and deleted_at is null for update`, et, id).Scan(&stage)
+	var current map[string]any
+	err = tx.QueryRow(ctx, `select fields->>'stageId', fields from app.crm_records
+		where entity_type_id = $1 and id = $2 and deleted_at is null for update`, et, id).Scan(&stage, &current)
 	if db.IsNoRows(err) {
 		return false, nil
 	}
@@ -99,9 +100,10 @@ func (s *Sync) Save(ctx context.Context, changes []crm.Unsent, log func(pgx.Tx) 
 			where entity_type_id = $1 and item_id = $2 and status = 'refused'`, et, id, keys); err != nil {
 			return false, err
 		}
-		if _, err := tx.Exec(ctx, `insert into app.crm_unsent (entity_type_id, item_id, contact_id, fields, comment, stage_before, account_id, via, action, log)
-			values ($1, $2, nullif($3::bigint, 0), $4, $5, $6, nullif($7, '')::uuid, $8, $9, $10)`,
-			et, id, c.ContactID, fields, c.Comment, stage, c.AccountID, c.Via, c.Action, c.Log); err != nil {
+		was := wasValues(current, fields)
+		if _, err := tx.Exec(ctx, `insert into app.crm_unsent (entity_type_id, item_id, contact_id, fields, comment, stage_before, account_id, via, action, log, was)
+			values ($1, $2, nullif($3::bigint, 0), $4, $5, $6, nullif($7, '')::uuid, $8, $9, $10, $11)`,
+			et, id, c.ContactID, fields, c.Comment, stage, c.AccountID, c.Via, c.Action, c.Log, was); err != nil {
 			return false, err
 		}
 	}
@@ -182,7 +184,9 @@ func (s *Sync) Resend(ctx context.Context, changeID int64) error {
 		var et int
 		var id int64
 		// From where the record is now: the person looked at it and wants the change anyway.
+		// was and theirs go: the person saw Bitrix24's value and keeps theirs over it.
 		err := tx.QueryRow(ctx, `update app.crm_unsent u set status = 'waiting', error = '', attempts = 0, next_try = now(), created_at = now(),
+				was = null, theirs = null,
 				stage_before = (select fields->>'stageId' from app.crm_records r where r.entity_type_id = u.entity_type_id and r.id = u.item_id)
 			where id = $1 and status = 'refused' returning entity_type_id, item_id`, changeID).Scan(&et, &id)
 		if db.IsNoRows(err) {

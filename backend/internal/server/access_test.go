@@ -54,6 +54,15 @@ var publicRoutes = map[string]bool{
 	// the random token in the address is the key.
 	"GET /v1/contract/confirm/{token}":  true,
 	"POST /v1/contract/confirm/{token}": true,
+	// The registration forms (crm/forms.go, replacing eduline-forms): public pages a student fills without an
+	// account. A personal link's token and a consultant link's tag are random keys; issue needs FORMS_ISSUE_KEY.
+	"GET /v1/forms":                true,
+	"GET /v1/forms/assets/{file}":  true,
+	"GET /v1/forms/issue":          true,
+	"POST /v1/forms/issue":         true,
+	"GET /v1/forms/{slug}":         true,
+	"GET /v1/forms/{slug}/{ref}":   true,
+	"POST /v1/forms/{slug}/submit": true,
 	// Staff dashboard sign-in (authn/staffweb.go): the way in, so no token yet. refresh and logout use the
 	// httpOnly refresh cookie plus the X-Requested-With CSRF header instead of a bearer token.
 	"GET /v1/auth/staff/methods":         true, // which sign-in buttons to show; two booleans, no data
@@ -61,7 +70,8 @@ var publicRoutes = map[string]bool{
 	"GET /v1/auth/staff/bitrix/callback": true, // Bitrix24 returns here; checked against the state cookie
 	"POST /v1/auth/staff/refresh":        true,
 	"POST /v1/auth/staff/logout":         true,
-	// POST /v1/auth/staff/login exists only with STAFF_PASSWORD_LOGIN (never in prod), so it's not listed.
+	// POST /v1/auth/staff/login exists only with STAFF_PASSWORD_LOGIN (never in prod), and POST /v1/auth/staff/code and
+	// …/code/verify only with STAFF_EMAIL_CODES (staff sign-in with an e-mailed code), so they're not listed.
 }
 
 // adminOnlyPrefixes are /admin/v1 areas that only the admin role may use.

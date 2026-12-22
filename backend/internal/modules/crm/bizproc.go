@@ -55,7 +55,7 @@ type bpNode struct {
 	Read []string `json:"read"`
 	// observers: add or remove.
 	Action string `json:"action"`
-	// email: its key in data/emails/robots.json.
+	// email: its key in data/emails/robots.json. document: the template. formlink: the form (forms.go).
 	Key string `json:"key"`
 	// wait: a length ("3d") or a time (a formula).
 	After string `json:"after"`
@@ -358,6 +358,10 @@ func (r *bpRun) act(n bpNode) error {
 		return r.read(n)
 	case "update":
 		return r.update(n)
+	case "document":
+		return r.document(n)
+	case "formlink":
+		return r.formLink(n)
 	}
 	change, note, err := r.plan(n)
 	if err != nil {

@@ -1,0 +1,380 @@
+{
+ "slug": "d4",
+ "title": "Хэлний бэлтгэл — бүртгэл",
+ "subtitle": "Солонгосын их сургуулийн хэлний бэлтгэлд суралцах (D-4 виз)",
+ "steps": [
+  {
+   "id": "personal",
+   "title": "Хувийн мэдээлэл",
+   "questions": [
+    {
+     "id": "lastName",
+     "type": "name",
+     "label": "Овог (латинаар)",
+     "hint": "Эцэг/эхийн бүтэн нэр, паспорт дээрхтэй адил. Жишээ: Tumurbaatar",
+     "autocomplete": "family-name",
+     "required": true
+    },
+    {
+     "id": "firstName",
+     "type": "name",
+     "label": "Нэр (латинаар)",
+     "hint": "Зөвхөн өөрийн нэр, паспорт дээрхтэй адил. Жишээ: Oyun-Erdene",
+     "autocomplete": "given-name",
+     "required": true
+    },
+    {
+     "id": "birthdate",
+     "type": "date",
+     "label": "Төрсөн огноо",
+     "birthdate": true,
+     "minAge": 14,
+     "maxAge": 60,
+     "required": true
+    },
+    {
+     "id": "gender",
+     "type": "choice",
+     "layout": "row",
+     "label": "Хүйс",
+     "required": true,
+     "options": [
+      {
+       "value": "male",
+       "label": "Эрэгтэй",
+       "b24": "1759"
+      },
+      {
+       "value": "female",
+       "label": "Эмэгтэй",
+       "b24": "1761"
+      }
+     ]
+    },
+    {
+     "id": "phone",
+     "type": "phone",
+     "label": "Утасны дугаар",
+     "hint": "Монгол дугаар: 9911 2233",
+     "defaultCc": "976",
+     "required": true
+    },
+    {
+     "id": "email",
+     "type": "email",
+     "label": "И-мэйл",
+     "hint": "Байнга ашигладаг хаягаа бичнэ үү. Гэрээ, мэдэгдэл энэ хаяг руу очно.",
+     "autocomplete": "email",
+     "required": true
+    }
+   ]
+  },
+  {
+   "id": "status",
+   "title": "Сургууль, ажил",
+   "questions": [
+    {
+     "id": "eduStatus",
+     "type": "choice",
+     "label": "Одоогийн байдал",
+     "required": true,
+     "options": [
+      {
+       "value": "hs_student",
+       "label": "Ерөнхий боловсролын сургуульд (ЕБС) сурч байгаа"
+      },
+      {
+       "value": "hs_grad",
+       "label": "ЕБС төгссөн"
+      },
+      {
+       "value": "uni_student",
+       "label": "Их сургуульд сурч байгаа"
+      },
+      {
+       "value": "uni_grad",
+       "label": "Их сургууль төгссөн"
+      },
+      {
+       "value": "ma_student",
+       "label": "Магистрт сурч байгаа"
+      },
+      {
+       "value": "working",
+       "label": "Ажил эрхэлдэг"
+      }
+     ]
+    },
+    {
+     "id": "gradYear",
+     "type": "select",
+     "label": "Төгссөн эсвэл төгсөх он",
+     "hint": "Хамгийн сүүлд төгссөн (эсвэл төгсөх) сургуулийнхаа он",
+     "required": true,
+     "showIf": {
+      "q": "eduStatus",
+      "filled": true
+     },
+     "options": [
+      {
+       "value": "2030",
+       "label": "2030"
+      },
+      {
+       "value": "2029",
+       "label": "2029"
+      },
+      {
+       "value": "2028",
+       "label": "2028"
+      },
+      {
+       "value": "2027",
+       "label": "2027"
+      },
+      {
+       "value": "2026",
+       "label": "2026"
+      },
+      {
+       "value": "2025",
+       "label": "2025"
+      },
+      {
+       "value": "2024",
+       "label": "2024"
+      },
+      {
+       "value": "2023",
+       "label": "2023"
+      },
+      {
+       "value": "2022",
+       "label": "2022"
+      },
+      {
+       "value": "2021",
+       "label": "2021"
+      },
+      {
+       "value": "2020",
+       "label": "2020"
+      },
+      {
+       "value": "2019",
+       "label": "2019"
+      },
+      {
+       "value": "2018",
+       "label": "2018"
+      },
+      {
+       "value": "2017",
+       "label": "2017"
+      },
+      {
+       "value": "2016",
+       "label": "2016"
+      },
+      {
+       "value": "2015",
+       "label": "2015"
+      },
+      {
+       "value": "2014",
+       "label": "2014"
+      },
+      {
+       "value": "2013",
+       "label": "2013"
+      },
+      {
+       "value": "2012",
+       "label": "2012"
+      },
+      {
+       "value": "2011",
+       "label": "2011"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "visa",
+   "title": "Виз ба бусад",
+   "questions": [
+    {
+     "id": "visaNote",
+     "type": "note",
+     "text": "Дараах асуултууд виз мэдүүлэх боломжийг урьдчилан шалгахад хэрэгтэй. Мэдээлэл зөвхөн таны зөвлөхөд харагдана."
+    },
+    {
+     "id": "visaHistory",
+     "type": "choice",
+     "label": "Та өмнө нь Солонгос руу виз мэдүүлж байсан уу?",
+     "required": true,
+     "options": [
+      {
+       "value": "never",
+       "label": "Үгүй, огт мэдүүлж байгаагүй",
+       "b24": "149"
+      },
+      {
+       "value": "tourist_refused",
+       "label": "Аялалын виз мэдүүлээд татгалзсан",
+       "b24": "151"
+      },
+      {
+       "value": "study_refused",
+       "label": "Сургалтын виз мэдүүлээд татгалзсан",
+       "b24": "153"
+      },
+      {
+       "value": "visited",
+       "label": "Виз авч Солонгост очиж байсан",
+       "b24": "155"
+      },
+      {
+       "value": "overstayed",
+       "label": "Хууль бусаар оршин сууж байсан",
+       "b24": "2633"
+      }
+     ]
+    },
+    {
+     "id": "parentsIllegalWarning",
+     "type": "note",
+     "tone": "warning",
+     "text": "Дараах асуултад заавал үнэн зөв хариулна уу. Үүнийг нуувал виз мэдүүлэх шатанд татгалзсан хариу авч, таны цаг хугацаа, зардал дэмий үрэгдэнэ."
+    },
+    {
+     "id": "parentsIllegal",
+     "type": "choice",
+     "label": "Эцэг, эх тань Солонгост хууль бусаар оршин сууж байсан уу?",
+     "hint": "Заавал үнэн зөв хариулна уу — виз олгогдох эсэхийг шийднэ.",
+     "required": true,
+     "options": [
+      {
+       "value": "no",
+       "label": "Үгүй",
+       "b24": "159"
+      },
+      {
+       "value": "past",
+       "label": "Тийм, өмнө нь",
+       "b24": "157"
+      },
+      {
+       "value": "now",
+       "label": "Одоо оршин сууж байгаа",
+       "b24": "161"
+      }
+     ]
+    },
+    {
+     "id": "parentsG1",
+     "type": "choice",
+     "layout": "row",
+     "label": "Эцэг, эх эсвэл асран хамгаалагч тань Солонгост G1 (цагаачлалын) виз хүсэж байсан уу?",
+     "required": true,
+     "options": [
+      {
+       "value": "no",
+       "label": "Үгүй",
+       "b24": "2639"
+      },
+      {
+       "value": "yes",
+       "label": "Тийм",
+       "b24": "2637"
+      }
+     ]
+    },
+    {
+     "id": "source",
+     "type": "select",
+     "label": "Эдүлайны тухай хаанаас мэдсэн бэ?",
+     "required": true,
+     "options": [
+      {
+       "value": "facebook",
+       "label": "Facebook",
+       "b24": "91"
+      },
+      {
+       "value": "instagram",
+       "label": "Instagram",
+       "b24": "93"
+      },
+      {
+       "value": "tiktok",
+       "label": "TikTok",
+       "b24": "95"
+      },
+      {
+       "value": "website",
+       "label": "Вэбсайт",
+       "b24": "1011"
+      },
+      {
+       "value": "google",
+       "label": "Google хайлт",
+       "b24": "1013"
+      },
+      {
+       "value": "friend",
+       "label": "Танил",
+       "b24": "97"
+      },
+      {
+       "value": "course",
+       "label": "Эдүлайн сургалт",
+       "b24": "1015"
+      },
+      {
+       "value": "expo",
+       "label": "Үзэсгэлэн (экспо)",
+       "b24": "99"
+      },
+      {
+       "value": "agent",
+       "label": "Зуучлалын зөвлөх (D2, D4)",
+       "b24": "101"
+      },
+      {
+       "value": "print",
+       "label": "Хэвлэмэл зар",
+       "b24": "1017"
+      },
+      {
+       "value": "fb_group",
+       "label": "Facebook групп",
+       "b24": "1019"
+      },
+      {
+       "value": "school_staff",
+       "label": "Сургуулийн монгол ажилтан",
+       "b24": "1021"
+      },
+      {
+       "value": "other",
+       "label": "Бусад",
+       "b24": "103"
+      }
+     ]
+    },
+    {
+     "id": "consent",
+     "type": "consent",
+     "label": "Миний оруулсан мэдээлэл үнэн зөв бөгөөд Эдүлайн ХХК энэ мэдээллийг бүртгэл, зөвлөгөөний зорилгоор ашиглахыг зөвшөөрч байна.",
+     "link": {
+      "href": "PRIVACY_URL",
+      "text": "Нууцлалын бодлого"
+     },
+     "required": true
+    }
+   ]
+  }
+ ]
+}

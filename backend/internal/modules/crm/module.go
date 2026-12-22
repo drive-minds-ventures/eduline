@@ -53,6 +53,9 @@ type Bitrix interface {
 	// BitrixID: Bitrix24's number for a record (the same number unless our app made it), 0 until Bitrix24 has made it.
 	BitrixID(ctx context.Context, et int, id int64) int64
 	Save(ctx context.Context, changes []Unsent, log func(pgx.Tx) error) (saved bool, err error)
+	// Create makes a new record here first with our own number (a registration form's contact and deal); find is
+	// how a retry recognises one an earlier try made in Bitrix24.
+	Create(ctx context.Context, et int, fields, find map[string]any, c Unsent, log func(tx pgx.Tx, id int64) error) (int64, error)
 	Resend(ctx context.Context, changeID int64) error
 	Settle(ctx context.Context, et int, id int64) error
 	// Pull reads a student from Bitrix24 into the copy now (the card's "Refresh from Bitrix24"); SyncedAt says when
@@ -121,6 +124,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/approve", httpx.H(m.approveSchoolChoice))
 		r.With(write).Post("/record/{et}/{id}/school-choices/{choiceID}/decline", httpx.H(m.declineSchoolChoice))
 		r.Get("/record/{et}/{id}/documents/{docID}/file", httpx.H(m.documentFile))
+		r.Get("/record/{et}/{id}/made-documents", httpx.H(m.madeDocuments))
+		r.Get("/documents/{docID}/pdf", httpx.H(m.madeDocumentPDF))
 		r.With(write).Post("/bitrix/disconnect", httpx.H(m.disconnect))
 		r.Get("/app/access", httpx.H(m.appAccess))
 		r.Get("/app/status", httpx.H(m.appStatus))
@@ -176,6 +181,12 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(requireActualAdmin, write).Post("/prices", httpx.H(m.addPrice))
 		r.With(requireActualAdmin, write).Patch("/prices/{id}", httpx.H(m.patchPrice))
 		r.With(requireActualAdmin, write).Delete("/prices/{id}", httpx.H(m.deletePrice))
+
+		// Settings → Form links: consultants' own registration-form links (forms_consultants.go), dashboard admins only.
+		r.With(requireActualAdmin).Get("/form-links", httpx.H(m.formLinks))
+		r.With(requireActualAdmin, write).Post("/form-links", httpx.H(m.addFormConsultant))
+		r.With(requireActualAdmin, write).Patch("/form-links/{code}", httpx.H(m.patchFormConsultant))
+		r.With(requireActualAdmin, write).Delete("/form-links/{code}", httpx.H(m.deleteFormConsultant))
 
 		// Settings → Automation: the robot engine's pipelines and switches (bizproc.go), dashboard admins only.
 		r.With(requireActualAdmin).Get("/automation", httpx.H(m.automation))

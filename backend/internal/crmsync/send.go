@@ -16,6 +16,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -95,21 +96,24 @@ type unsent struct {
 	createdAt time.Time
 	// local: our number for the record, for our own tables (uploaded files), when item is Bitrix24's (outChange).
 	local int64
+	was   map[string]any // our copy's values when it was saved (conflicts.go)
+	// theirs: fields someone changed in Bitrix24 meanwhile, with its values; deliver leaves them out.
+	theirs map[string]any
 }
 
 // claim takes the oldest change that is due, unless an older one of the same record still waits. With et: the oldest
 // of that record or student, due or not.
 func (s *Sync) claim(ctx context.Context, et int, id, student int64) (*unsent, error) {
 	var u unsent
-	var log, fields []byte
+	var log, fields, was []byte
 	err := s.d.DB.QueryRow(ctx, `update app.crm_unsent set claimed_until = now() + interval '3 minutes', attempts = attempts + 1 where id = (
 			select u.id from app.crm_unsent u where u.status = 'waiting' and coalesce(u.claimed_until, '-infinity') < now()
 				and case when $1::int = 0 then u.next_try <= now() else (u.entity_type_id = $1 and u.item_id = $2) or u.contact_id = $3 end
 				and not exists (select 1 from app.crm_unsent o where o.entity_type_id = u.entity_type_id and o.item_id = u.item_id
 					and o.status = 'waiting' and o.id < u.id)
 			order by u.next_try, u.id limit 1 for update skip locked)
-		returning id, entity_type_id, item_id, fields, comment, coalesce(stage_before, ''), coalesce(account_id::text, ''), via, action, log, attempts, created_at`,
-		et, id, student).Scan(&u.id, &u.et, &u.item, &fields, &u.comment, &u.before, &u.account, &u.via, &u.action, &log, &u.attempts, &u.createdAt)
+		returning id, entity_type_id, item_id, fields, comment, coalesce(stage_before, ''), coalesce(account_id::text, ''), via, action, log, attempts, created_at, was`,
+		et, id, student).Scan(&u.id, &u.et, &u.item, &fields, &u.comment, &u.before, &u.account, &u.via, &u.action, &log, &u.attempts, &u.createdAt, &was)
 	if db.IsNoRows(err) {
 		return nil, nil
 	}
@@ -120,6 +124,9 @@ func (s *Sync) claim(ctx context.Context, et int, id, student int64) (*unsent, e
 		return nil, err
 	}
 	u.fields = plain(json.RawMessage(fields))
+	if len(was) > 0 {
+		u.was = plain(json.RawMessage(was))
+	}
 	return &u, nil
 }
 
@@ -129,15 +136,17 @@ func (s *Sync) send(ctx context.Context, u *unsent) error {
 	out, err := s.outChange(sendCtx, u) // our numbers as Bitrix24's
 	var commentID int64
 	var movedOn string
+	var theirs map[string]any
 	if err == nil {
 		commentID, movedOn, err = s.deliver(sendCtx, out)
+		theirs = out.theirs
 	}
 	cancel()
 	// What happened is written down even when time ran out or the server stops.
 	ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if reason := refusal(err); reason != "" {
-		return s.keepRefused(ctx, u, u.fields, reason)
+		return s.keepRefused(ctx, u, u.fields, reason, nil)
 	}
 	if errors.Is(err, errNotMade) {
 		// Not a failure: the change before it (the record's making) goes first. The others go on meanwhile.
@@ -151,8 +160,18 @@ func (s *Sync) send(ctx context.Context, u *unsent) error {
 			u.id, wait.Seconds(), err.Error())
 		return errors.Join(err, dbErr)
 	}
-	if movedOn != "" { // the other fields are in Bitrix24 now
-		return s.keepRefused(ctx, u, map[string]any{"stageId": u.fields["stageId"]}, movedOn)
+	if movedOn != "" || len(theirs) > 0 { // the other fields are in Bitrix24 now
+		keep, reasons := map[string]any{}, []string{}
+		if movedOn != "" {
+			keep["stageId"], reasons = u.fields["stageId"], append(reasons, movedOn)
+		}
+		if len(theirs) > 0 {
+			for k := range theirs {
+				keep[k] = u.fields[k]
+			}
+			reasons = append(reasons, conflictReason(theirs))
+		}
+		return s.keepRefused(ctx, u, keep, strings.Join(reasons, " "), theirs)
 	}
 	err = pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `delete from app.crm_unsent where id = $1`, u.id); err != nil || commentID == 0 {
@@ -213,6 +232,9 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 		}
 	}
 	if v, ok := fields[crm.FieldNewItem]; ok {
+		if spec, _ := v.(map[string]any); spec[selfKey] == true {
+			return 0, "", s.makeOwn(ctx, token, u, spec, retry)
+		}
 		return 0, "", s.makeItem(ctx, token, u, v, retry)
 	}
 	if to, moves := fields["stageId"]; moves && retry {
@@ -230,6 +252,17 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 				movedOn = "The record is already at another stage in Bitrix24 (" + now + "). Check where it should be."
 			}
 		}
+	}
+	if len(fields) > 0 {
+		// A retry may find its own earlier try there: that is the value we want, so it never looks changed.
+		theirs, err := s.changedThere(ctx, u, fields)
+		if err != nil {
+			return 0, movedOn, err
+		}
+		for k := range theirs {
+			delete(fields, k)
+		}
+		u.theirs = theirs
 	}
 	if len(fields) == 0 {
 		return 0, movedOn, nil
@@ -363,10 +396,15 @@ func refusal(err error) string {
 }
 
 // keepRefused keeps the refused fields for the person to decide about, and logs it.
-func (s *Sync) keepRefused(ctx context.Context, u *unsent, fields map[string]any, reason string) error {
+// theirs: Bitrix24's values of fields changed there meanwhile (conflicts.go), nil for a refusal.
+func (s *Sync) keepRefused(ctx context.Context, u *unsent, fields map[string]any, reason string, theirs map[string]any) error {
+	var their any
+	if len(theirs) > 0 {
+		their = theirs
+	}
 	err := pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `update app.crm_unsent set status = 'refused', error = $2, claimed_until = null, fields = $3 where id = $1`,
-			u.id, reason, fields); err != nil {
+		if _, err := tx.Exec(ctx, `update app.crm_unsent set status = 'refused', error = $2, claimed_until = null, fields = $3, theirs = $4 where id = $1`,
+			u.id, reason, fields, their); err != nil {
 			return err
 		}
 		no := false

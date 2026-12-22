@@ -3,6 +3,7 @@ package crmsync_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
@@ -17,7 +18,7 @@ type dealBench struct {
 }
 
 func newDealBench(t *testing.T) dealBench {
-	s := openSaver(t, "", func(c *config.Config) { c.CRMRules = "all" })
+	s := openSaver(t, "", func(c *config.Config) { c.CRMRules, c.FormsEnabled = "all", true })
 	s.Exec(t, `truncate app.crm_rule_entries, app.crm_rule_runs, app.crm_rule_state, app.crm_rule_pipelines, app.crm_bizproc_steps, app.staff_todos`)
 	return dealBench{saver: s, t: t}
 }
@@ -238,7 +239,20 @@ func TestCodePipelineDealD2MN(t *testing.T) {
 func TestCodePipelineDealD2KR(t *testing.T) {
 	b := newDealBench(t)
 	id := b.deal(9, "C9:UC_3PNRTD", map[string]any{"opportunity": 1000000, "currencyId": "MNT"})
+	chat := b.deal(9, "C9:UC_3PNRTD", map[string]any{"sourceId": "1|FACEBOOK", "assignedById": 45})
 	b.on("2-9")
+	// 1.1: someone else's student goes to user 47; a student from Facebook chat gets their Сөүл form link, once.
+	b.enter(id, "C9:NEW", nil)
+	b.enter(chat, "C9:NEW", nil)
+	if b.field(id, "assignedById") != "47" || b.field(id, "currencyId") != "KRW" || b.field(id, "UF_CRM_1795011715") != "" {
+		t.Errorf("1.1: responsible %s, currency %s, link %q; want 47, KRW, none", b.field(id, "assignedById"), b.field(id, "currencyId"), b.field(id, "UF_CRM_1795011715"))
+	}
+	if link := b.field(chat, "UF_CRM_1795011715"); b.field(chat, "assignedById") != "45" || !strings.Contains(link, "/v1/forms/seoul?t=") {
+		t.Errorf("1.1 from chat: responsible %s, link %q; want 45 and a Сөүл link", b.field(chat, "assignedById"), link)
+	}
+	if n := get[int](t, b.env, `select count(*) from app.form_links where deal_id = $1`, chat); n != 1 {
+		t.Errorf("%d links, want 1", n)
+	}
 	b.enter(id, "C9:PREPAYMENT_INVOICE", nil)
 	if b.field(id, "currencyId") != "KRW" || b.field(id, "stageId") != "C9:PREPAYMENT_INVOICE" {
 		t.Errorf("4.2: currency %s, stage %s; want KRW, still at 4.2", b.field(id, "currencyId"), b.field(id, "stageId"))

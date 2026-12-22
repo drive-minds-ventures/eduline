@@ -1,6 +1,6 @@
 -- +goose Up
--- The robot engine runs Bitrix24's robot trees itself, pipeline by pipeline (crm/bizproc.go,
--- crm/data/robots/bizproc).
+-- The robot engine runs the pipelines' robots itself, pipeline by pipeline (crm/bizproc.go,
+-- crm/robots_<pipeline>.go).
 --
 -- crm_rule_pipelines: each pipeline's switch. off: Bitrix24's robots run it. preview: our app works out what the
 -- robots would do and writes it down, changing nothing. on: our app runs it (Bitrix24's robots for it are switched
@@ -15,9 +15,9 @@ create table if not exists app.crm_rule_pipelines (
 -- An entry worked out without changing anything (preview).
 alter table app.crm_rule_entries add column if not exists preview boolean not null default false;
 
--- crm_bizproc_steps: each step of a robot tree for one entry once it is reached. A pause waits (due_at) and is done
--- once its time has come; a condition notes the branch it took; an action is done in the same transaction as its
--- change, so it never runs twice. would: what the step would have done (preview).
+-- crm_bizproc_steps: each action or pause of a stage's robots for one entry, by its name. A pause waits (due_at) and
+-- is done once its time has come; an action is done in the same transaction as its change, so it never runs twice.
+-- would: what the step would have done (preview). entered: the stage's first run went through (".entered").
 create table if not exists app.crm_bizproc_steps (
     entry_id       uuid not null,
     step           text not null,
