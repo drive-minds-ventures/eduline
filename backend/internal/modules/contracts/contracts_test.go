@@ -18,6 +18,7 @@ import (
 )
 
 type state struct {
+	Needs            string  `json:"needs"`
 	Status           string  `json:"status"`
 	ClassID          *string `json:"classId"`
 	GuardianRequired bool    `json:"guardianRequired"`
@@ -92,6 +93,32 @@ func TestSignContract(t *testing.T) {
 	}
 	if !strings.Contains(got.Contract.Sections[0].Paragraphs[2], "Бат Болд") {
 		t.Fatalf("the student's name should be in the parties section: %q", got.Contract.Sections[0].Paragraphs[2])
+	}
+
+	// The under-18 rule (MU-1): without a birth date, then under 18 with nobody invited, the contract says what is
+	// missing and signing is refused; inviting a parent (accepted or not) is enough to sign.
+	signNow := func() *httptest.ResponseRecorder {
+		return e.Do(t, "POST", "/v1/contract/sign", tok, signBody(contracts.TemplateVersion, got.Contract.Hash))
+	}
+	e.Exec(t, `update app.students set birth_date = null where account_id = $1`, student)
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Needs != "birth_date" {
+		t.Fatalf("no birth date: needs %q", s.Needs)
+	}
+	if res := signNow(); res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "birth_date_required") {
+		t.Fatalf("sign without a birth date: %d %s", res.Code, res.Body)
+	}
+	e.Exec(t, `update app.students set birth_date = $2 where account_id = $1`, student, time.Now().AddDate(-17, 0, 0))
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Needs != "guardian" {
+		t.Fatalf("minor, nobody invited: needs %q", s.Needs)
+	}
+	if res := signNow(); res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "guardian_required") {
+		t.Fatalf("minor signing alone: %d %s", res.Code, res.Body)
+	}
+	if res := e.Do(t, "POST", "/v1/me/guardians", tok, map[string]any{"relation": "mother", "fullName": "Ээж", "phone": "99117701"}); res.Code != http.StatusCreated {
+		t.Fatalf("invite a parent: %d %s", res.Code, res.Body)
+	}
+	if s := decode(t, e.Do(t, "GET", "/v1/contract", tok, nil)); s.Needs != "" {
+		t.Fatalf("parent invited: needs %q", s.Needs)
 	}
 
 	// A hash of some other text is refused: the student must sign what they read.
