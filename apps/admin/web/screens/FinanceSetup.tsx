@@ -8,7 +8,7 @@ import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton,
 import { useT } from '../i18n';
 import { useFin, catLabel } from '../financeText';
 import {
-  F, branchToday, PLAN_PRESETS, addMonths, blankRule, branchCurrency, fmt, monthEnd, monthOf, monthStart, tierExample, useEmployees, usePeople,
+  F, branchToday, PLAN_PRESETS, addMonths, blankRule, branchCurrency, fmt, mnDeductions, monthEnd, monthOf, monthStart, tierExample, useEmployees, usePeople,
   type BonusPart, type BonusPlan, type Branch, type ContractRow, type Currency, type Employee, type FinMe, type FinSettings,
   type LedgerRow, type PayRule, type PlanVersion, type RuleVersion,
 } from '../finance';
@@ -164,6 +164,9 @@ function RuleForm({ emp, current, readOnly }: { emp: Employee; current?: RuleVer
   const [rule, setRule] = useState<PayRule>(current?.rule || blankRule(branchCurrency(emp.branch)));
   const [month, setMonth] = useState(monthOf());
   const [note, setNote] = useState('');
+  // A tax-free part or a cap changes someone's pay, so it shows in the simple view too once it is set.
+  const showFree = advanced || rule.deductions.some((d) => d.free);
+  const showCap = advanced || rule.deductions.some((d) => d.cap);
   const field = (k: keyof PayRule, label: string, hint?: string, step = '1') => (
     <label className="form-row"><span className="form-label">{label}</span>
       <input type="number" min={0} step={step} disabled={readOnly} value={String(rule[k] ?? 0)} onChange={(e) => setRule({ ...rule, [k]: num(e.target.value) })} />
@@ -184,7 +187,7 @@ function RuleForm({ emp, current, readOnly }: { emp: Employee; current?: RuleVer
       </div>
       <div className="form-row"><span className="form-label">{f.rDeductions}</span>
         <table className="table fin-mini">
-          <thead><tr><th>{f.dName}</th><th className="num">{f.dPct}</th><th>{f.dBase}</th>{advanced && <th className="num">{f.dCap}</th>}<th /></tr></thead>
+          <thead><tr><th>{f.dName}</th><th className="num">{f.dPct}</th><th>{f.dBase}</th>{showFree && <th className="num">{f.dFree}</th>}{showCap && <th className="num">{f.dCap}</th>}<th /></tr></thead>
           <tbody>
             {rule.deductions.map((d, i) => {
               const upd = (p: Partial<typeof d>) => setRule({ ...rule, deductions: rule.deductions.map((x, j) => (j === i ? { ...x, ...p } : x)) });
@@ -193,14 +196,15 @@ function RuleForm({ emp, current, readOnly }: { emp: Employee; current?: RuleVer
                   <td><input disabled={readOnly} value={d.name} onChange={(e) => upd({ name: e.target.value })} /></td>
                   <td className="num"><input type="number" min={0} max={100} step="0.1" disabled={readOnly} value={d.pct} onChange={(e) => upd({ pct: num(e.target.value) })} /></td>
                   <td><select disabled={readOnly} value={d.base} onChange={(e) => upd({ base: e.target.value as 'gross' | 'remaining' })}><option value="gross">{f.dGross}</option><option value="remaining">{f.dRemaining}</option></select></td>
-                  {advanced && <td className="num"><input type="number" min={0} disabled={readOnly} value={d.cap} onChange={(e) => upd({ cap: num(e.target.value) })} /></td>}
+                  {showFree && <td className="num"><input type="number" min={0} disabled={readOnly} value={d.free ?? 0} onChange={(e) => upd({ free: num(e.target.value) })} aria-label={`${d.name}: ${f.dFree}`} /></td>}
+                  {showCap && <td className="num"><input type="number" min={0} disabled={readOnly} value={d.cap} onChange={(e) => upd({ cap: num(e.target.value) })} /></td>}
                   <td>{!readOnly && <button className="icon-btn" onClick={() => setRule({ ...rule, deductions: rule.deductions.filter((_, j) => j !== i) })} aria-label={f.removePart}><Trash2 size={15} /></button>}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-        {!readOnly && <div><button className="btn btn-sm btn-ghost" onClick={() => setRule({ ...rule, deductions: [...rule.deductions, { name: '', pct: 0, base: 'gross', cap: 0 }] })}><Plus size={14} />{f.addDeduction}</button></div>}
+        {!readOnly && <div className="row-actions">{rule.currency === 'MNT' && <button className="btn btn-sm" onClick={() => setRule({ ...rule, deductions: mnDeductions(month) })}>{f.useMnRates(month)}</button>}<button className="btn btn-sm btn-ghost" onClick={() => setRule({ ...rule, deductions: [...rule.deductions, { name: '', pct: 0, base: 'gross', cap: 0, free: 0 }] })}><Plus size={14} />{f.addDeduction}</button></div>}
       </div>
       {!readOnly && (
         <>
@@ -380,6 +384,9 @@ function InfoForm({ emp, readOnly, onSaved }: { emp: Employee; readOnly: boolean
 
 /* ───────────── Contracts ───────────── */
 
+/** A contract's day in its branch's own time; the UTC date can be the day before. */
+const branchDay = (c: ContractRow, at: string) => branchToday(c.branch as Branch, new Date(at));
+
 export function ContractsTab({ me }: { me: FinMe }) {
   const f = useFin();
   const { lang } = useT();
@@ -427,8 +434,8 @@ export function ContractsTab({ me }: { me: FinMe }) {
                   <td>{books ? <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); setEditing(c); }}><b>{c.title}</b></button> : <b>{c.title}</b>}{c.code && <span className="small"> {c.code}</span>}{c.bitrixDealId && <span className="muted small"> #{c.bitrixDealId}</span>}{c.excluded && <Badge tone="neutral">{f.cExcluded}</Badge>}{c.feePending && <Badge tone="warning" title={f.cFeePendingHint}>{f.cFeePending}</Badge>}</td>
                   <td>{teamName(c.team)}</td>
                   <td>{c.creditedName || <span className="muted">{f.cNobody}</span>}</td>
-                  <td>{c.signedAt.slice(0, 10)}</td>
-                  <td>{c.cancelledAt ? <span title={c.cancelReason}>{c.cancelledAt.slice(0, 10)}</span> : ''}</td>
+                  <td>{branchDay(c, c.signedAt)}</td>
+                  <td>{c.cancelledAt ? <span title={c.cancelReason}>{branchDay(c, c.cancelledAt)}</span> : ''}</td>
                   <td className="num">{c.amount ? fmt(c.amount, c.currency) : ''}</td>
                 </tr>
               ))}
@@ -446,10 +453,13 @@ function ContractModal({ c, onClose }: { c: ContractRow; onClose: () => void }) 
   const f = useFin();
   const s = useSave();
   const emps = useEmployees();
-  const [x, setX] = useState({ employeeId: c.employeeId || '', excluded: c.excluded, note: c.note, cancelledOn: c.cancelledAt?.slice(0, 10) || '', cancelReason: c.cancelReason });
+  const was = { employeeId: c.employeeId || '', excluded: c.excluded, note: c.note, cancelledOn: c.cancelledAt ? branchDay(c, c.cancelledAt) : '', cancelReason: c.cancelReason };
+  const [x, setX] = useState(was);
+  // Only what changed: the credit and the bonus are settled once the signing month's payroll is approved.
+  const changed = Object.fromEntries(Object.entries(x).filter(([k, v]) => v !== was[k as keyof typeof was]));
   return (
     <Modal title={c.title} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{f.cancel}</button>
-      <button className="btn btn-primary" disabled={s.busy} onClick={async () => { if (await s.run(() => api.patch(`${F}/contracts/${c.id}`, x))) onClose(); }}>{f.save}</button></>}>
+      <button className="btn btn-primary" disabled={s.busy} onClick={async () => { if (await s.run(() => api.patch(`${F}/contracts/${c.id}`, 'cancelledOn' in changed ? { ...changed, cancelReason: x.cancelReason } : changed))) onClose(); }}>{f.save}</button></>}>
       <div className="stack">
         <label className="form-row"><span className="form-label">{f.cCredited}</span>
           <select value={x.employeeId} onChange={(e) => setX({ ...x, employeeId: e.target.value })}>

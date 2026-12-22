@@ -209,7 +209,7 @@ func (m *Module) addPayment(w http.ResponseWriter, r *http.Request) error {
 }
 
 // POST /finance/payments/{id}/void {reason}: a wrong line is voided with a reason, never deleted. Accounting only,
-// and not by the person who recorded it.
+// and not by the person who recorded it. A payroll's payment takes the payroll back to approved.
 func (m *Module) voidPayment(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
@@ -246,6 +246,11 @@ func (m *Module) voidPayment(w http.ResponseWriter, r *http.Request) error {
 		}
 		if tag.RowsAffected() == 0 {
 			return conflict("already_voided", "This payment is already voided.")
+		}
+		// A payroll whose payment is voided is no longer paid: back to approved, so the accountant can pay it again.
+		if _, err := tx.Exec(r.Context(), `update app.fin_payroll_runs set status = 'approved', paid_by = null, paid_at = null
+			where id = (select payroll_run_id from app.fin_payments where id = $1) and status = 'paid'`, id); err != nil {
+			return err
 		}
 		return audit.Log(r.Context(), tx, a.AccountID, "finance.payment.void", target("payment", id), map[string]any{"reason": reason})
 	})

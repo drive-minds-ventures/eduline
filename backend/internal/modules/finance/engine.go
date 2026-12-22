@@ -37,6 +37,8 @@ type Deduction struct {
 	Base string `json:"base"`
 	// Cap: the most this deduction can be in a month (0 = no cap).
 	Cap int64 `json:"cap"`
+	// Free: the part of the base that isn't charged each month, e.g. the first 792,000₮ for ХХОАТ from 2027.
+	Free int64 `json:"free"`
 }
 
 // Tier: the amount paid for each student while the count is at or under UpToPct of the quota.
@@ -84,7 +86,7 @@ func (r PayRule) Validate() error {
 		return errors.New("at most 10 deductions")
 	}
 	for _, d := range r.Deductions {
-		if strings.TrimSpace(d.Name) == "" || d.Pct < 0 || d.Pct > 100 || d.Cap < 0 {
+		if strings.TrimSpace(d.Name) == "" || d.Pct < 0 || d.Pct > 100 || d.Cap < 0 || d.Free < 0 {
 			return errors.New("each deduction needs a name and a percentage from 0 to 100")
 		}
 		if d.Base != "gross" && d.Base != "remaining" {
@@ -301,7 +303,10 @@ type PayLine struct {
 	LatePenalty     int64 `json:"latePenalty"`
 	AbsencePenalty  int64 `json:"absencePenalty"`
 	OtherDeductions int64 `json:"otherDeductions"`
+	CarriedIn       int64 `json:"carriedIn"` // ≤ 0: what an earlier month left owing, taken off this one
 	Gross           int64 `json:"gross"`
+	// CarriedOut (≥ 0): when more comes off than was earned, gross and net are 0 and this is taken off the next payroll.
+	CarriedOut int64 `json:"carriedOut"`
 
 	Deductions []DeductionLine `json:"deductions"`
 	Net        int64           `json:"net"`
@@ -369,6 +374,23 @@ func Reversal(m PriorMonth, cancelled map[int64]time.Time, p Period) []ReversalL
 	return out
 }
 
+// Owed is what a person's last approved payroll couldn't take off because they earned too little.
+type Owed struct {
+	Amount   int64
+	Currency string
+}
+
+// owes: what this line leaves for the next payroll. Lines approved before carrying existed kept a negative net instead.
+func (l PayLine) owes() Owed {
+	if l.CarriedOut > 0 {
+		return Owed{l.CarriedOut, l.Currency}
+	}
+	if l.Net < 0 {
+		return Owed{-l.Net, l.Currency}
+	}
+	return Owed{}
+}
+
 // Input is everything one person's month is worked out from.
 type Input struct {
 	EmployeeID, Name, Position string
@@ -382,6 +404,7 @@ type Input struct {
 	Period                     Period
 	Prior                      []PriorMonth
 	Cancelled                  map[int64]time.Time // every cancelled contract → when
+	Owed                       Owed                // left over from the person's last settled payroll
 }
 
 // Compute works out one person's month.
@@ -440,9 +463,22 @@ func Compute(in Input) PayLine {
 		}
 	}
 
-	l.Gross = l.Base + l.Overtime + l.Bonus + l.Reversal + l.Additions - l.LatePenalty - l.AbsencePenalty - l.OtherDeductions
+	if in.Owed.Amount > 0 {
+		if l.Currency == "" {
+			l.Currency = in.Owed.Currency
+		}
+		if in.Owed.Currency == l.Currency {
+			l.CarriedIn = -in.Owed.Amount
+		} else {
+			l.Warnings = append(l.Warnings, "carry_currency_differs")
+		}
+	}
+
+	l.Gross = l.Base + l.Overtime + l.Bonus + l.Reversal + l.Additions + l.CarriedIn - l.LatePenalty - l.AbsencePenalty - l.OtherDeductions
 	if l.Gross < 0 {
+		// It comes off before tax, as it would have this month, so tax over the two months comes out right.
 		l.Warnings = append(l.Warnings, "negative_gross")
+		l.CarriedOut, l.Gross = -l.Gross, 0
 	}
 	if in.Rule != nil && l.Gross > 0 {
 		var taken int64
@@ -451,7 +487,7 @@ func Compute(in Input) PayLine {
 			if d.Base == "remaining" {
 				base = l.Gross - taken
 			}
-			amt := round(float64(base) * d.Pct / 100)
+			amt := round(float64(max(base-d.Free, 0)) * d.Pct / 100)
 			if d.Cap > 0 && amt > d.Cap {
 				amt = d.Cap
 			}

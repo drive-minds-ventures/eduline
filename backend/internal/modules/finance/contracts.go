@@ -209,7 +209,8 @@ func (m *Module) addContract(w http.ResponseWriter, r *http.Request) error {
 }
 
 // PATCH /finance/contracts/{id} {employeeId?, excluded?, note?, cancelledOn?, cancelReason?}
-// cancelledOn "" un-cancels. Signed and cancelled dates inside an approved payroll can't move.
+// cancelledOn "" un-cancels. Signed and cancelled dates inside an approved payroll can't move; a contract signed in one
+// can still be cancelled on a later day. Only a field whose value changes is checked, as the form sends them all.
 func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
@@ -230,7 +231,7 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 	}
 	before := c
 	ctx := r.Context()
-	if in.EmployeeID != nil || in.Excluded != nil {
+	if (in.EmployeeID != nil && *in.EmployeeID != deref(c.EmployeeID)) || (in.Excluded != nil && *in.Excluded != c.Excluded) {
 		// Who gets the bonus, and whether it counts, are settled once the signing month's payroll is approved.
 		if err := m.checkContractOpen(ctx, c.Branch, monthOf(c.SignedAt, c.Branch)); err != nil {
 			return err
@@ -252,7 +253,15 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 	if in.Note != nil {
 		c.Note = textIn(*in.Note, 500)
 	}
-	if in.CancelledOn != nil {
+	// The same day sent again changes nothing, so it isn't checked either.
+	day := ""
+	if c.CancelledAt != nil {
+		day = c.CancelledAt.In(Zone(c.Branch)).Format("2006-01-02")
+	}
+	if in.CancelReason != nil && c.CancelledAt != nil {
+		c.CancelReason = textIn(*in.CancelReason, 300)
+	}
+	if in.CancelledOn != nil && *in.CancelledOn != day {
 		if c.CancelledAt != nil {
 			if err := m.checkContractOpen(ctx, c.Branch, monthOf(*c.CancelledAt, c.Branch)); err != nil {
 				return err
@@ -268,8 +277,12 @@ func (m *Module) patchContract(w http.ResponseWriter, r *http.Request) error {
 			if t.Before(c.SignedAt) {
 				return httpx.BadRequest("a contract can't be cancelled before it was signed")
 			}
-			if err := m.checkContractOpen(ctx, c.Branch, monthOf(t, c.Branch)); err != nil {
-				return err
+			if m.checkContractOpen(ctx, c.Branch, monthOf(t, c.Branch)) != nil {
+				first, err := m.firstOpenMoment(ctx, c.Branch, t)
+				if err != nil {
+					return err
+				}
+				return conflict("month_locked", "The payroll for "+monthKey(monthOf(t, c.Branch))+" is already approved. Choose a cancellation day from "+first.In(Zone(c.Branch)).Format("2006-01-02")+" on.")
 			}
 			c.CancelledAt = &t
 			c.CancelReason = textIn(deref(in.CancelReason), 300)

@@ -157,3 +157,44 @@ func TestTotals(t *testing.T) {
 		t.Fatalf("%+v", ts)
 	}
 }
+
+// When more comes off than was earned, nothing is paid and the rest comes off the next month, before tax.
+func TestNegativePayIsCarriedOver(t *testing.T) {
+	rule := &PayRule{Currency: "MNT", HourlyWage: 10_000, Deductions: []Deduction{{Name: "НДШ", Pct: 10, Base: "gross"}}}
+	first := Compute(Input{Rule: rule, Timesheet: Timesheet{RegularHours: 1, OtherDeductions: 60_000}})
+	if first.Gross != 0 || first.Net != 0 || first.CarriedOut != 50_000 || len(first.Deductions) != 0 {
+		t.Fatalf("first month = gross %d net %d carried %d deductions %v", first.Gross, first.Net, first.CarriedOut, first.Deductions)
+	}
+	next := Compute(Input{Rule: rule, Timesheet: Timesheet{RegularHours: 10}, Owed: first.owes()})
+	if next.CarriedIn != -50_000 || next.Gross != 50_000 || next.Net != 45_000 || next.CarriedOut != 0 {
+		t.Fatalf("next month = in %d gross %d net %d out %d", next.CarriedIn, next.Gross, next.Net, next.CarriedOut)
+	}
+	// Still not enough: what is left goes on.
+	if again := Compute(Input{Rule: rule, Timesheet: Timesheet{RegularHours: 2}, Owed: first.owes()}); again.CarriedOut != 30_000 || again.Net != 0 {
+		t.Fatalf("again = %d net %d", again.CarriedOut, again.Net)
+	}
+	// Nobody's negative pay makes the total smaller for the others.
+	if tot := Totals([]PayLine{first, next}); tot[0].Net != 45_000 {
+		t.Fatalf("totals = %+v", tot)
+	}
+	// A payroll approved before this rule holds the negative amount as its net.
+	if o := (PayLine{Currency: "MNT", Gross: -7, Net: -7}).owes(); o.Amount != 7 {
+		t.Fatalf("old line owes %+v", o)
+	}
+	// Owed in another currency can't be taken off; the line says so.
+	if other := Compute(Input{Rule: rule, Timesheet: Timesheet{RegularHours: 1}, Owed: Owed{5, "KRW"}}); other.CarriedIn != 0 || other.Warnings[0] != "carry_currency_differs" {
+		t.Fatalf("other currency = %+v", other)
+	}
+}
+
+// Mongolia from January 2027: НДШ is capped, and the first 792,000₮ isn't charged ХХОАТ.
+func TestCapAndTaxFreeAmount(t *testing.T) {
+	rule := &PayRule{Currency: "MNT", HourlyWage: 1, Deductions: []Deduction{
+		{Name: "НДШ", Pct: 11.5, Base: "gross", Cap: 1_150_000}, {Name: "ХХОАТ", Pct: 10, Base: "remaining", Free: 792_000}}}
+	for _, c := range []struct{ gross, ndsh, tax int64 }{{12_000_000, 1_150_000, 1_005_800}, {2_000_000, 230_000, 97_800}, {800_000, 92_000, 0}} {
+		l := Compute(Input{Rule: rule, Timesheet: Timesheet{RegularHours: float64(c.gross)}})
+		if l.Deductions[0].Amount != c.ndsh || l.Deductions[1].Amount != c.tax || l.Net != c.gross-c.ndsh-c.tax {
+			t.Fatalf("gross %d: %+v net %d", c.gross, l.Deductions, l.Net)
+		}
+	}
+}

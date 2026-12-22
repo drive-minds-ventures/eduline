@@ -12119,7 +12119,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Credit it to someone else, leave it out of bonuses, or mark it cancelled (cancelledOn "" undoes). Not inside an approved month. */
+        /** Credit it to someone else, leave it out of bonuses, or mark it cancelled (cancelledOn "" undoes). Not inside an approved month; a contract signed in one can be cancelled on a later day. Fields sent unchanged are ignored. */
         patch: {
             parameters: {
                 query?: never;
@@ -12356,7 +12356,17 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date-time
+                         * @description the calculation the approver looked at; refused (409 recalculated) if there is a newer one
+                         */
+                        calculatedAt?: string;
+                    };
+                };
+            };
             responses: {
                 /** @description Payroll */
                 200: {
@@ -12367,7 +12377,7 @@ export interface paths {
                         "application/json": components["schemas"]["FinRunAnswer"];
                     };
                 };
-                /** @description wrong_status or own_calculation */
+                /** @description wrong_status, own_calculation, stale_calculation, recalculated or later_month_approved */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -12828,7 +12838,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Void a payment with a reason (the branch's accountant, not whoever recorded it; never deleted) */
+        /** Void a payment with a reason (the branch's accountant, not whoever recorded it; never deleted). A payroll goes back to approved, to be paid again. */
         post: {
             parameters: {
                 query?: never;
@@ -19720,6 +19730,11 @@ export interface components {
              * @description most per month, 0 = none
              */
             cap: number;
+            /**
+             * Format: int64
+             * @description the part of the base that isn't charged each month (0 = none)
+             */
+            free?: number;
         };
         FinPayRule: {
             currency: components["schemas"]["FinCurrency"];
@@ -19883,8 +19898,18 @@ export interface components {
             absencePenalty: number;
             /** Format: int64 */
             otherDeductions: number;
+            /**
+             * Format: int64
+             * @description ≤ 0: owed from an earlier payroll, taken off this one before tax
+             */
+            carriedIn: number;
             /** Format: int64 */
             gross: number;
+            /**
+             * Format: int64
+             * @description ≥ 0: what this month couldn't take off (gross and net are 0), taken off the next payroll
+             */
+            carriedOut: number;
             deductions: {
                 name: string;
                 /** Format: int64 */
@@ -19964,6 +19989,14 @@ export interface components {
                 by: string | null;
                 /** Format: date-time */
                 at: string;
+            }[];
+            /** @description a draft whose hours, contracts or pay settings changed since it was calculated: it can't be approved until it is calculated again */
+            stale: boolean;
+            /** @description take-home pay per currency that no standing payment covers yet */
+            toPay: {
+                currency: string;
+                /** Format: int64 */
+                amount: number;
             }[];
             can: {
                 calculate: boolean;
