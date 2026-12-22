@@ -1,7 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowRight } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { BackHandler, Keyboard, Platform } from 'react-native';
+import { BackHandler, Platform } from 'react-native';
 
 import { confirmSignupEmail } from '@/features/account';
 import { goBack } from '@/features/navigation';
@@ -47,12 +47,11 @@ export function SignupEmail({ initialEmail, verified }: { initialEmail: string; 
     const result = await confirmSignupEmail(otp.address, otp.code);
     setChecking(false);
     if ('error' in result) return setError(result.error);
-    Keyboard.dismiss();
     verified(otp.address, result.signupToken);
   };
 
   return (
-    <SignupSheet key={showingCode ? 'code' : 'email'} step={showingCode ? 2 : 1} back={back}
+    <SignupSheet step={showingCode ? 2 : 1} back={back}
       title={showingCode ? 'Имэйлээ баталгаажуулах' : 'Имэйлээ оруулна уу'}
       actions={<>
         <Button variant="primary" label={showingCode ? 'Баталгаажуулах' : 'Үргэлжлүүлэх'} iconRight={ArrowRight}
@@ -67,7 +66,7 @@ export function SignupEmail({ initialEmail, verified }: { initialEmail: string; 
           onPress={() => { setError(''); void otp.send(); }} />
       </> : <>
         <Text color="textMuted">Баталгаажуулах кодыг таны имэйл рүү илгээнэ.</Text>
-        <TextField underline autoFocus editable={!busy} accessibilityLabel="Имэйл" placeholder="ner@gmail.com"
+        <TextField underline autoFocus submitBehavior="submit" editable={!busy} accessibilityLabel="Имэйл" placeholder="ner@gmail.com"
           keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress"
           value={email} onChangeText={value => { setEmail(value); if (otp.sent && value.trim().toLowerCase() !== otp.address) otp.reset(); else otp.change(''); }} onSubmitEditing={submit} />
         {valid && <Button variant="ghost" size="sm" label="Авсан кодоо оруулах" disabled={busy}

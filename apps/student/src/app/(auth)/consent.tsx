@@ -31,7 +31,7 @@ export default function ConsentScreen() {
   };
 
   return (
-    <SignupSheet key={Number(offers)} step={offers ? 11 : 10}
+    <SignupSheet step={offers ? 11 : 10}
       title={offers ? 'Мэдэгдэл авах уу?' : 'Мэдээллийн зөвшөөрөл'}
       back={() => offers ? setOffers(false) : router.back()}
       actions={<>

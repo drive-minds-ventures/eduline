@@ -38,7 +38,7 @@ export default function SignUpScreen() {
 
   const [page, setPage] = useState(0);
   const back = useCallback(() => {
-    Keyboard.dismiss();
+    if (page === 4) Keyboard.dismiss();
     setConfirmation('');
     if (page === 0) { setSignupToken(''); setPassword(''); }
     setSubmitted(false);
@@ -65,7 +65,7 @@ export default function SignUpScreen() {
   const submit = () => {
     setSubmitted(true);
     if ([lastNameError, nameError, birthError, undefined, phoneError, passwordError, confirmationError][page]) return;
-    Keyboard.dismiss();
+    if (page === 1 || page === titles.length - 1) Keyboard.dismiss();
     if (page < titles.length - 1) {
       setSubmitted(false);
       setPage(page + 1);
@@ -82,17 +82,17 @@ export default function SignUpScreen() {
   }} />;
 
   return (
-    <SignupSheet key={page} step={page + 3} title={titles[page]} back={back}
+    <SignupSheet step={page + 3} title={titles[page]} back={back}
       actions={<Button variant="primary" label={page === 4 && !phone ? 'Алгасах' : 'Үргэлжлүүлэх'}
         style={{ borderRadius: radius.card }} iconRight={ArrowRight} onPress={submit} />}>
       {page === 0 && (
-        <TextField underline autoFocus accessibilityLabel="Овог" placeholder="Батболд"
+        <TextField underline autoFocus submitBehavior="submit" accessibilityLabel="Овог" placeholder="Батболд"
           textContentType="familyName" autoComplete="family-name" returnKeyType="next"
           value={lastName} onChangeText={setLastName} onSubmitEditing={submit}
           error={submitted ? lastNameError : undefined} />
       )}
       {page === 1 && (
-        <TextField underline autoFocus accessibilityLabel="Нэр" placeholder="Анужин"
+        <TextField underline autoFocus submitBehavior="submit" accessibilityLabel="Нэр" placeholder="Анужин"
           textContentType="givenName" autoComplete="given-name" returnKeyType="next"
           value={firstName} onChangeText={setFirstName} onSubmitEditing={submit}
           error={submitted ? nameError : undefined} />
@@ -108,20 +108,20 @@ export default function SignUpScreen() {
           options={[{ value: 'mn', label: 'Монголд · +976' }, { value: 'kr', label: 'Солонгост · +82' }]} />
       )}
       {page === 4 && (
-        <TextField underline autoFocus accessibilityLabel="Утасны дугаар" hint="Зөвлөх тантай холбогдоход ашиглана. Код илгээхгүй."
+        <TextField underline autoFocus submitBehavior="submit" accessibilityLabel="Утасны дугаар" hint="Зөвлөх тантай холбогдоход ашиглана. Код илгээхгүй."
           prefix={country === 'mn' ? '+976' : '+82'} placeholder={country === 'mn' ? '9911 2233' : '10 1234 5678'}
           keyboardType="phone-pad" textContentType="telephoneNumber" value={phone}
           onChangeText={setPhone} onSubmitEditing={submit} error={submitted ? phoneError : undefined} />
       )}
       {page === 5 && <>
-        <TextField underline autoFocus accessibilityLabel="Нууц үг" password
+        <TextField underline autoFocus submitBehavior="submit" accessibilityLabel="Нууц үг" password
           placeholder="8+ тэмдэгт, 1 тоо" autoComplete="new-password" textContentType="newPassword"
           autoCapitalize="none" autoCorrect={false} value={password} onChangeText={setPassword} onSubmitEditing={submit}
           error={submitted ? passwordError : undefined} />
         <PasswordStrength score={passwordScore(password)} />
       </>}
       {page === 6 && (
-        <TextField underline autoFocus password accessibilityLabel="Нууц үгээ давтах"
+        <TextField underline autoFocus submitBehavior="submit" password accessibilityLabel="Нууц үгээ давтах"
           placeholder="Нууц үгээ давтах" autoComplete="new-password" textContentType="newPassword"
           autoCapitalize="none" autoCorrect={false} value={confirmation} onChangeText={setConfirmation}
           onSubmitEditing={submit} error={submitted ? confirmationError : undefined} />

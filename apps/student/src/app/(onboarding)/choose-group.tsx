@@ -52,7 +52,7 @@ export default function ChooseGroupScreen() {
   };
 
   return (
-    <SignupSheet key={page} step={12 + page} total={group === 'higher' ? 14 : 12}
+    <SignupSheet step={12 + page} total={group === 'higher' ? 14 : 12}
       title={['Та аль бүлэгт хамаарах вэ?', 'Хаанаас өргөдөл гаргах вэ?', 'Ямар түвшинд сурах вэ?'][page]} back={back}
       actions={<Button variant="primary" label={final ? 'Бүртгүүлэх' : 'Үргэлжлүүлэх'} iconRight={ArrowRight}
         style={{ borderRadius: radius.card }} loading={busy} onPress={submit} />}>

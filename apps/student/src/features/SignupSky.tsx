@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { Sparkle } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -9,29 +9,22 @@ import { mascots, palette } from '@/theme';
 import { Icon } from '@/ui';
 
 /** A short drift on each question. Stop at rest so the fields stay easy to read. */
-export function SignupSky({ step }: { step: number }) {
+export function SignupSky({ step, motion }: { step: number; motion: boolean }) {
   const [drift] = useState(() => new Animated.Value(0));
   useEffect(() => {
-    let active = true;
-    const stop = () => {
-      active = false;
-      drift.stopAnimation();
-      drift.setValue(0);
-    };
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', stop);
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduced => {
-      if (!active || reduced) return;
-      Animated.timing(drift, {
-        toValue: 1, duration: 4600, easing: Easing.inOut(Easing.sin), useNativeDriver: Platform.OS !== 'web',
-      }).start();
-    }).catch(stop);
-    return () => { sub.remove(); stop(); };
-  }, [drift, step]);
+    if (!motion) return;
+    const animation = Animated.timing(drift, {
+      toValue: step % 2 === 0 ? 1 : -1, duration: 1800,
+      easing: Easing.out(Easing.sin), useNativeDriver: Platform.OS !== 'web', isInteraction: false,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [drift, motion, step]);
 
   return (
     <View pointerEvents="none" aria-hidden style={StyleSheet.absoluteFill}>
       <Animated.View style={[styles.gradient, {
-        transform: [{ translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, -48] }) }],
+        transform: [{ translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [-24, -48] }) }],
       }]}>
         <Svg width="100%" height="100%">
           <Defs>
@@ -54,22 +47,12 @@ const characters = [
   { source: mascots.higher, label: 'Төгсөгч үлэг гүрвэл' },
 ];
 
-export function SignupDino({ step }: { step: number }) {
+export function SignupDino({ step, motion }: { step: number; motion: boolean }) {
   const stage = step <= 2 ? 0 : step <= 9 ? 1 : 2;
   const character = characters[stage];
   const [bob] = useState(() => new Animated.Value(0));
   const [hop] = useState(() => new Animated.Value(0));
   const [height, setHeight] = useState(0);
-  const [motion, setMotion] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    const update = (reduced: boolean) => { if (active) setMotion(!reduced); };
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', update);
-    void AccessibilityInfo.isReduceMotionEnabled().then(update).catch(() => update(true));
-    return () => { active = false; sub.remove(); };
-  }, []);
-
   useEffect(() => {
     if (!motion) return;
     const move = (toValue: number) => Animated.timing(bob, {
@@ -85,9 +68,9 @@ export function SignupDino({ step }: { step: number }) {
     if (!motion) return;
     hop.setValue(0);
     Animated.sequence([Animated.timing(hop, {
-      toValue: 1, duration: 220, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web',
+      toValue: 1, duration: 145, easing: Easing.out(Easing.quad), useNativeDriver: Platform.OS !== 'web',
     }), Animated.spring(hop, {
-      toValue: 0, speed: 22, bounciness: 8, useNativeDriver: Platform.OS !== 'web',
+      toValue: 0, speed: 28, bounciness: 8, useNativeDriver: Platform.OS !== 'web',
     })]).start();
   };
 
