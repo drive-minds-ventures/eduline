@@ -2,6 +2,7 @@ package crm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 
@@ -111,4 +112,36 @@ func containsInt(list []int, n int) bool {
 		}
 	}
 	return false
+}
+
+// live is Bitrix24 itself for a read or change that must not come from our copy (a file link, a template, a
+// record a change depends on). Unlike m.d.Bitrix, it knows our own record numbers (CRM_OWN_IDS): a record made in
+// our app is asked for under Bitrix24's number for it.
+func (m *Module) live() liveBitrix { return liveBitrix{m} }
+
+type liveBitrix struct{ m *Module }
+
+func (l liveBitrix) CallFull(ctx context.Context, method string, params any) (bitrix.Response, error) {
+	if l.m.copy == nil {
+		return l.m.d.Bitrix.CallFull(ctx, method, params)
+	}
+	return l.m.copy.Live(ctx, method, params)
+}
+
+func (l liveBitrix) Call(ctx context.Context, method string, params, out any) error {
+	res, err := l.CallFull(ctx, method, params)
+	if err != nil || out == nil {
+		return err
+	}
+	return json.Unmarshal(res.Result, out)
+}
+
+// Batch goes to Bitrix24 as it is: no caller sends our numbers in one.
+func (l liveBitrix) Batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.BatchResult, error) {
+	return l.m.d.Bitrix.Batch(ctx, cmds)
+}
+
+// Reader is one call to Bitrix24 (bitrix.Client.Call and the like).
+type Reader interface {
+	Call(ctx context.Context, method string, params, out any) error
 }

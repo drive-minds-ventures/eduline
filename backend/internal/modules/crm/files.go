@@ -147,8 +147,9 @@ func (m *Module) fileFieldViews(ctx context.Context, p *Portal, et int, id int64
 
 // ResolveAppFiles turns the fields' files uploaded here into what Bitrix24 takes: ["name", "<base64>"]. A multiple
 // field (Bitrix24 shows it as a list) keeps the files it has ({"id": n} each, read from Bitrix24 now) and gets the new
-// one too. A file is only found on the record and field it was uploaded to.
-func ResolveAppFiles(ctx context.Context, d *deps.Deps, et int, id int64, fields map[string]any) (map[string]any, error) {
+// one too. A file is only found on the record and field it was uploaded to. id is our number for the record; live
+// reads it from Bitrix24 under Bitrix24's (Module.live, crmsync's Sync.LiveReader).
+func ResolveAppFiles(ctx context.Context, d *deps.Deps, bx Reader, et int, id int64, fields map[string]any) (map[string]any, error) {
 	var out, live map[string]any
 	for code, v := range fields {
 		fileID, _, ok := appFileOf(v)
@@ -173,7 +174,7 @@ func ResolveAppFiles(ctx context.Context, d *deps.Deps, et int, id int64, fields
 			var got struct {
 				Item map[string]any `json:"item"`
 			}
-			if err := d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"}, &got); err != nil {
+			if err := bx.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"}, &got); err != nil {
 				return nil, err
 			}
 			live = got.Item
@@ -427,7 +428,7 @@ func (m *Module) bitrixFileLink(ctx context.Context, et int, id int64, field str
 	var got struct {
 		Item map[string]any `json:"item"`
 	}
-	if err := m.d.Bitrix.Call(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"}, &got); err != nil {
+	if err := m.live().Call(ctx, "crm.item.get", map[string]any{"entityTypeId": et, "id": id, "useOriginalUfNames": "Y"}, &got); err != nil {
 		return "", err
 	}
 	list, ok := got.Item[field].([]any)

@@ -59,6 +59,15 @@ type Config struct {
 	// made" flag, so the robot skips it (crm/invoices.go). "" = off; test = students with an @example.com contact
 	// e-mail; all = everyone. Needs nothing changed in Bitrix24: the robots already check their flags.
 	CRMInvoices string
+	// CRMRules: the robot engine (modules/crm/stage_rules.go, bizproc.go): empty = runs nothing, test = only records
+	// whose contact e-mail ends in @example.com (other records in a pipeline switched on are only previewed), all =
+	// every record. The course rules (data/robots/course.json) follow it alone; Bitrix24's robots for those stages
+	// skip what we run (UF_CRM_7_RULES_BY_APP). The other pipelines also need their switch in Settings → Automation.
+	CRMRules string
+	// CRMOwnIDs: records our app makes (school items, invoices) get our own number from
+	// 90,000,000 at once, and Bitrix24's number is mapped to it once Bitrix24 has made them (crmsync/ids.go).
+	// empty = off (they wait for Bitrix24's number), test = test students' records, all = every record. Needs CRM_MIRROR=1.
+	CRMOwnIDs string
 
 	// Staff sign in to the dashboard with Bitrix24 (a local application: Developer resources → Other →
 	// Local application, server-side, redirect URL = PublicURL + /v1/auth/staff/bitrix/callback).
@@ -118,6 +127,8 @@ func Load() (Config, error) {
 		CRMContracts:        os.Getenv("CRM_CONTRACTS"),
 		CRMEmails:           os.Getenv("CRM_EMAILS"),
 		CRMInvoices:         os.Getenv("CRM_INVOICES"),
+		CRMRules:            os.Getenv("CRM_RULES"),
+		CRMOwnIDs:           os.Getenv("CRM_OWN_IDS"),
 		BitrixPortalURL:     strings.TrimRight(os.Getenv("BITRIX_PORTAL_URL"), "/"),
 		BitrixClientID:      os.Getenv("BITRIX_CLIENT_ID"),
 		BitrixClientSecret:  os.Getenv("BITRIX_CLIENT_SECRET"),
@@ -189,6 +200,15 @@ func Load() (Config, error) {
 	}
 	if !slices.Contains([]string{"", "test", "all"}, c.CRMInvoices) {
 		return c, fmt.Errorf("CRM_INVOICES must be empty, test or all")
+	}
+	if !slices.Contains([]string{"", "test", "all"}, c.CRMRules) {
+		return c, fmt.Errorf("CRM_RULES must be empty, test or all")
+	}
+	if !slices.Contains([]string{"", "test", "all"}, c.CRMOwnIDs) {
+		return c, fmt.Errorf("CRM_OWN_IDS must be empty, test or all")
+	}
+	if c.CRMOwnIDs != "" && !c.CRMMirror {
+		return c, fmt.Errorf("CRM_OWN_IDS needs CRM_MIRROR=1: records made here live in our copy")
 	}
 	if c.CRMSaveFirst != "" && !c.CRMMirror {
 		return c, fmt.Errorf("CRM_SAVE_FIRST needs CRM_MIRROR=1: changes are saved in our copy")

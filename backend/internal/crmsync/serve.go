@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
@@ -133,7 +134,28 @@ func (s *Sync) Batch(ctx context.Context, cmds map[string]bitrix.Cmd) (bitrix.Ba
 	if len(live) == 0 {
 		return out, nil
 	}
+	for k, c := range live {
+		p, err := s.liveParams(ctx, c.Method, c.Params)
+		if errors.Is(err, errNotMade) {
+			out.Errors[k] = "Not found"
+			delete(live, k)
+			continue
+		}
+		if err != nil {
+			return out, err
+		}
+		live[k] = bitrix.Cmd{Method: c.Method, Params: p}
+	}
+	if len(live) == 0 {
+		return out, nil
+	}
 	res, err := s.d.Bitrix.Batch(ctx, live)
+	for k, raw := range res.Results {
+		var terr error
+		if res.Results[k], terr = s.liveResult(ctx, live[k].Method, live[k].Params, raw); terr != nil {
+			return out, terr
+		}
+	}
 	maps.Copy(out.Results, res.Results)
 	maps.Copy(out.Totals, res.Totals)
 	maps.Copy(out.Errors, res.Errors)
@@ -167,7 +189,25 @@ func (s *Sync) CallFull(ctx context.Context, method string, params any) (bitrix.
 	} else if raw, ok, err := s.one(ctx, c, fresh); err != nil || ok {
 		return bitrix.Response{Result: raw}, err
 	}
-	return s.d.Bitrix.CallFull(ctx, method, params)
+	return s.Live(ctx, method, params)
+}
+
+// Live asks Bitrix24 itself, never our copy: our numbers in the call become Bitrix24's, and the records in its answer
+// that are ours come back under our numbers. A record of ours Bitrix24 hasn't made yet is "Not found" there.
+func (s *Sync) Live(ctx context.Context, method string, params any) (bitrix.Response, error) {
+	p, err := s.liveParams(ctx, method, params)
+	if errors.Is(err, errNotMade) {
+		return bitrix.Response{}, &bitrix.APIError{Method: method, Code: "NOT_FOUND", Status: http.StatusNotFound, Description: "Not found"}
+	}
+	if err != nil {
+		return bitrix.Response{}, err
+	}
+	res, err := s.d.Bitrix.CallFull(ctx, method, p)
+	if err != nil {
+		return res, err
+	}
+	res.Result, err = s.liveResult(ctx, method, p, res.Result)
+	return res, err
 }
 
 // Call is bitrix.Client.Call: reads from our copy where it can, and a change is read back (see CallAs).
@@ -246,6 +286,10 @@ func (s *Sync) CallAs(ctx context.Context, token, method string, params, out any
 	if !s.on {
 		return s.d.Bitrix.CallAs(ctx, token, method, params, out)
 	}
+	params, err := s.liveParams(ctx, method, params)
+	if err != nil {
+		return err
+	}
 	var raw json.RawMessage
 	if err := s.d.Bitrix.CallAs(ctx, token, method, params, &raw); err != nil {
 		return err
@@ -260,6 +304,9 @@ func (s *Sync) CallAs(ctx context.Context, token, method string, params, out any
 	}
 	if out == nil {
 		return nil
+	}
+	if raw, err = s.liveResult(ctx, method, params, raw); err != nil {
+		return err
 	}
 	return json.Unmarshal(raw, out)
 }

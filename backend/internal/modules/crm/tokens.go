@@ -89,7 +89,8 @@ func (m *Module) disconnect(w http.ResponseWriter, r *http.Request) error {
 	return httpx.OK(w, map[string]bool{"ok": true})
 }
 
-// RegisterJobs: the student e-mails (emails.go), register and passport numbers for Bitrix24 (secret_writes.go) and the daily token keep-alive. The first run is scheduled when none is pending.
+// RegisterJobs: the student e-mails (emails.go), register and passport numbers for Bitrix24 (secret_writes.go), the robot
+// rules (stage_rules.go) and the daily token keep-alive. The first run is scheduled when none is pending.
 func (m *Module) RegisterJobs(q *jobs.Queue) {
 	q.Handle(KindCRMEmail, m.sendDealEmail)
 	q.Handle(KindCRMSecret, m.sendSecret)
@@ -97,6 +98,20 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 	m.queueSealBacklog(q)
 	q.Handle(KindContractTemplates, m.loadTemplates)
 	m.queueTemplates(q)
+	q.Handle(KindStageRules, func(ctx context.Context, _ json.RawMessage) error {
+		// Never retried: the next run is the retry (queueRules counts only runs not yet started).
+		// One sweep at a time: during a deploy the old server's run and the new one's can overlap.
+		if unlock, ok := m.lockSweep(ctx); ok {
+			if err := m.runRules(ctx); err != nil {
+				slog.WarnContext(ctx, "crm: rules", "err", err)
+			}
+			unlock()
+		}
+		// The handler's own time limit may have run out during a long sweep: the next run is queued regardless.
+		m.queueRules(context.WithoutCancel(ctx), q, time.Now().Add(ruleSweepEvery))
+		return nil
+	})
+	m.startRules(q)
 	q.Handle(KindTokenKeepAlive, func(ctx context.Context, _ json.RawMessage) error {
 		n, err := m.keepAlive(ctx)
 		if err != nil {

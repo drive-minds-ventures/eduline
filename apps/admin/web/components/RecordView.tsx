@@ -45,6 +45,8 @@ export interface Rec {
   canEdit: boolean; isTest: boolean;
   /** When our copy last read the record from Bitrix24; null when the card came from Bitrix24 itself. */
   syncedAt?: string | null;
+  /** Bitrix24's number for the record (ours start at 90,000,000); null until Bitrix24 has made it. */
+  bitrixId?: number | null;
   unsent?: UnsentChange[];
   comments: { id: number; at: string; authorId: number | null; text: string }[];
   log: { id: number; at: string; actor_name: string; view_as: string | null; action: string; changes: { code: string; label: string; before: unknown; after: unknown }[]; via: string; ok: number; error: string | null }[];
@@ -389,7 +391,7 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
       {contactIcons}
       <div className="record-head-actions">
         {r.syncedAt && me.actual.appRole !== 'viewer' && <SyncButton r={r} />}
-        <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>
+        {r.bitrixId !== null && <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.bitrixId ?? r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>}
         {variant === 'drawer' && <Link className="icon-btn" to={recordPath(r)} title={t.openFull} aria-label={t.openFull}><Maximize2 size={18} /></Link>}
         {onClose && <button className="icon-btn" onClick={onClose} title={t.close} aria-label={t.close}><X size={20} /></button>}
       </div>

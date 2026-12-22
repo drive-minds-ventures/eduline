@@ -57,7 +57,7 @@ type writeResult struct {
 
 // loadItem reads one record from Bitrix24 itself (crm.item.get, original UF names), for a change that depends on it.
 func (m *Module) loadItem(ctx context.Context, et int, id int64) (item, RecordRef, error) {
-	return loadItemFrom(ctx, m.d.Bitrix, et, id)
+	return loadItemFrom(ctx, m.live(), et, id)
 }
 
 // ownItem is the record an action decides on: our copy when it holds this kind of record (it shows every change
@@ -72,7 +72,7 @@ func (m *Module) own(ctx context.Context, et int) lister {
 	if m.copy.Holds(ctx, et) {
 		return m.copy
 	}
-	return m.d.Bitrix
+	return m.live()
 }
 
 // ours: an action's own changes are saved in our database first and sent to Bitrix24 after, like a plain edit.
@@ -427,7 +427,7 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	var out struct {
 		Item item `json:"item"`
 	}
-	send, err := ResolveAppFiles(ctx, m.d, et, id, fields)
+	send, err := ResolveAppFiles(ctx, m.d, m.live(), et, id, fields)
 	if err == nil {
 		err = m.copy.CallAs(ctx, token, "crm.item.update", map[string]any{"entityTypeId": et, "id": id, "fields": send, "useOriginalUfNames": "Y"}, &out)
 	}
@@ -609,7 +609,7 @@ func (m *Module) writeContact(ctx context.Context, portal *Portal, et int, id in
 		return nil, "", httpx.NewError(http.StatusBadRequest, "bad_fields", "This field can't be changed here: "+k)
 	}
 	var before map[string]any
-	read := m.d.Bitrix.Call
+	read := m.live().Call
 	if first {
 		read = m.copy.Call
 	}

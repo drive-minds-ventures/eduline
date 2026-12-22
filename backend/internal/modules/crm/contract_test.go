@@ -2,6 +2,7 @@ package crm_test
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -32,6 +33,9 @@ func (e env) contractDeal(t *testing.T, admin string, cat int, stage string, ext
 	return made.ID
 }
 
+// contractCode: program and branch, intake year and month, then the number in that intake.
+var contractCode = regexp.MustCompile(`^(D2KR|D2MN|D4MN|ACMN)\d{4}-\d{6}$`)
+
 // checkContract moves the deal to its contract stage and checks the app made the contract: the robot's skip flag,
 // the stored PDF and its public link.
 func (e env) checkContract(t *testing.T, admin string, deal int64, stage string) cardOut {
@@ -59,10 +63,10 @@ func (e env) checkContract(t *testing.T, admin string, deal int64, stage string)
 	if r := e.do(t, "GET", "/v1/contract/file/"+strings.Repeat("x", 32), "", nil); r.Code != 404 {
 		t.Fatalf("unknown contract link answered %d", r.Code)
 	}
-	var title string
-	if err := e.Pool.QueryRow(t.Context(), `select title from app.contract_app_documents where deal_id = $1 order by id desc limit 1`, deal).
-		Scan(&title); err != nil || !strings.HasPrefix(title, "Гэрээ ") {
-		t.Fatalf("stored contract: %q %v", title, err)
+	var title, code string
+	if err := e.Pool.QueryRow(t.Context(), `select title, coalesce(code, '') from app.contract_app_documents where deal_id = $1 order by id desc limit 1`, deal).
+		Scan(&title, &code); err != nil || !contractCode.MatchString(code) || title != "Гэрээ "+code {
+		t.Fatalf("stored contract: %q %q %v", title, code, err)
 	}
 	return c
 }

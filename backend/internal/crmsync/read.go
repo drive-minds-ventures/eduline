@@ -86,6 +86,11 @@ func (s *Sync) list(ctx context.Context, et int, filter map[string]any) (map[int
 // read copies these records (at most readSize) as they are in Bitrix24 now. One it doesn't return is gone, or is a
 // deal that moved to the Customer Center.
 func (s *Sync) read(ctx context.Context, et int, ids []int64) error {
+	// Bitrix24 knows our records by its own numbers; ours it hasn't made yet aren't asked for.
+	ids, err := s.bitrixSide(ctx, ids)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
 	cmds := map[string]bitrix.Cmd{}
 	for part := range slices.Chunk(ids, pageSize) {
 		c := bitrix.Cmd{Method: "crm.item.list", Params: map[string]any{"entityTypeId": et, "filter": copied(et, map[string]any{"@id": part}),
@@ -120,6 +125,9 @@ func (s *Sync) read(ctx context.Context, et int, ids []int64) error {
 	}
 	// Before the records themselves: if this fails they still count as different, and the next run tries both again.
 	if err := s.readContacts(ctx, et, rows); err != nil {
+		return err
+	}
+	if rows, missing, err = s.inRows(ctx, et, rows, missing); err != nil {
 		return err
 	}
 	return s.save(ctx, et, rows, missing)

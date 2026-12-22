@@ -33,8 +33,8 @@ import (
 // The e-mails with a file attached (tuition invoice, flight ticket, admission letter) attach the record's file, read
 // from Bitrix24 when the e-mail goes out (the files are uploaded there).
 //
-// Left with the robots for now: the course (1038) invoices, which are timed from the course start date; the C3
-// contract e-mail, which links a document a robot makes in the same run; and e-mail 727 (the D2 contract link),
+// The course (1038) invoices, timed from the course start date, are robot rules (stage_rules.go). Left with the
+// robots for now: the C3 contract e-mail, which links a document a robot makes in the same run; and e-mail 727 (the D2 contract link),
 // which eduline-forms starts.
 
 //go:embed data/emails/*.html data/emails/robots.json
@@ -77,8 +77,9 @@ type emailCond struct {
 	Value string `json:"value"`
 }
 
-// emailPause: wait After ("14d", "5m"); with Hour, then set the time of day to Hour:Minute at UTC+Offset seconds
-// (Bitrix24's settime(dateadd(Now, After), Hour, Minute, Offset)).
+// emailPause: wait After ("14d", "5m"); with Hour, then set the time of day to Hour:Minute (Bitrix24's
+// settime(dateadd(Now, After), Hour, Minute, Offset)). Offset is seconds from the portal server's time, UTC+3: 21600
+// is Seoul (UTC+9), 18000 Ulaanbaatar (UTC+8).
 type emailPause struct {
 	After  string `json:"after"`
 	Hour   *int   `json:"hour,omitempty"`
@@ -114,13 +115,16 @@ func (e robotEmail) due(t time.Time) time.Time {
 	for _, p := range e.Pauses {
 		t = t.Add(pauseLength(p.After))
 		if p.Hour != nil {
-			z := time.FixedZone("", p.Offset)
+			z := time.FixedZone("", portalOffset+p.Offset)
 			l := t.In(z)
 			t = time.Date(l.Year(), l.Month(), l.Day(), *p.Hour, p.Minute, 0, 0, z)
 		}
 	}
 	return t
 }
+
+// portalOffset: the portal server's UTC offset (Moscow time), in seconds.
+const portalOffset = 3 * 3600
 
 func pauseLength(s string) time.Duration {
 	if s == "" {
@@ -139,22 +143,7 @@ func pauseLength(s string) time.Duration {
 }
 
 // holds: the robot would send it for this record.
-func (e robotEmail) holds(it item) bool {
-	for _, block := range e.When {
-		ok := len(block) == 0
-		for _, group := range block {
-			all := true
-			for _, c := range group {
-				all = all && c.holds(it)
-			}
-			ok = ok || all
-		}
-		if !ok {
-			return false
-		}
-	}
-	return true
-}
+func (e robotEmail) holds(it item) bool { return whenHolds(e.When, it) }
 
 func (c emailCond) holds(it item) bool {
 	v := it[c.Field]
@@ -216,6 +205,10 @@ func emailStage(et int, stageID string) bool {
 // made the contract here (CRM_CONTRACTS); the 4.1 C7 e-mail links to it, so without it the robot keeps the e-mail.
 func (m *Module) emailsTakenOver(ctx context.Context, et int, it item, stageID string, madeContract bool) bool {
 	if emailByApp[et] == "" || stageID == "" || str(it["stageId"]) == stageID || !emailStage(et, stageID) {
+		return false
+	}
+	// The robot engine runs this stage's robots, e-mails included (bizproc.go).
+	if m.bizprocRuns(ctx, et, it, stageID) {
 		return false
 	}
 	// The contract e-mails link our contract: only ours when we made it.
@@ -357,7 +350,7 @@ func (m *Module) emailAttachments(ctx context.Context, j emailJob, e *robotEmail
 	}
 	// The files on the record now, from Bitrix24 (staff may have just replaced one there); each file's bytes come
 	// from here once it has been read before (bitrixFile).
-	rec, _, err := loadItemFrom(ctx, m.d.Bitrix, j.ET, j.DealID)
+	rec, _, err := loadItemFrom(ctx, m.live(), j.ET, j.DealID)
 	if err != nil {
 		return nil, err
 	}

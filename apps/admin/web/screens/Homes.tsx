@@ -1,9 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { StaffTodo } from '@eduline/api';
+import { useAutomationText } from '../automationText';
 import {
   Users, AlarmClock, Table2, ArrowRight, Sparkles, TrendingUp, Link2, Wallet, Inbox, Clock,
-  FileCheck, Smartphone, ListTodo, Play, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine,
+  FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { bitrixSignInHref } from '../backend';
@@ -60,7 +62,9 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 const daysLate = (iso: string) => Math.max(0, Math.round((Date.parse(todayIso()) - Date.parse(iso)) / 864e5));
 
 /** One thing to do: a student (with the row to open) or a Bitrix24 task (with its link). */
-export interface Item { key: string; name: string; text: string; when?: string; late?: boolean; row?: Row; href?: string; rank: number; urgency: number }
+export interface Item { key: string; name: string; text: string; when?: string; late?: boolean; row?: Row; href?: string; rank: number; urgency: number;
+  /** A robot's to-do: opens its record, and can be ticked off. */
+  open?: () => void; done?: { label: string; run: () => void } }
 
 interface Student { key: string; head: Row; also: Row[]; kind: Kind }
 
@@ -90,9 +94,10 @@ export function TodayRow({ n, item, onOpen }: { n?: number; item: Item; onOpen: 
     </>
   );
   return (
-    <li>
+    <li className={item.done ? 'today-item' : undefined}>
       {item.href ? <a className="today-row" href={item.href} target="_blank" rel="noreferrer noopener">{body}</a>
-        : <button type="button" className="today-row" onClick={onOpen}>{body}</button>}
+        : <button type="button" className="today-row" onClick={item.open || onOpen}>{body}</button>}
+      {item.done && <button type="button" className="icon-btn" title={item.done.label} aria-label={item.done.label} onClick={item.done.run}><Check size={18} /></button>}
     </li>
   );
 }
@@ -121,6 +126,13 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const fu = useQuery({ queryKey: ['kr-followups', `${me.persona.bitrixUserId}:${me.persona.viewAs?.label || ''}`], enabled: team.id === 'd2kr', queryFn: () => api.get<Followups>('/api/flow/kr/followups'), refetchInterval: 300_000 });
   const rows = useMemo(() => (q.data?.rows || []).filter((r) => inTeam(team, r)), [q.data, team]);
   const students = useStudents(rows);
+  const at = useAutomationText();
+  const qc = useQueryClient();
+  const todos = useQuery({ queryKey: ['todos', me.persona.bitrixUserId], queryFn: () => api.get<StaffTodo[]>('/api/todos'), refetchInterval: 300_000 });
+  const tick = useMutation({ mutationFn: (id: string) => api.post(`/api/todos/${encodeURIComponent(id)}/done`), onSettled: () => qc.invalidateQueries({ queryKey: ['todos'] }) });
+  const allTodos = todos.data || [];
+  const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= todayIso());
+  const laterTodos = allTodos.filter((x) => !dueTodos.includes(x));
   const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /></>;
 
   if (q.isLoading) return <div className="page home-focus home-anim">{hero}<Skeleton lines={5} height={56} /></div>;
@@ -145,6 +157,12 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     const d = daysLate(r.date!);
     fuKeys.add(studentKey(r));
     items.push({ key: `due:${r.key}`, name: nameOf(r), text: r.reason ? `${ux.doDue} · ${r.reason}` : ux.doDue, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, row: r, rank: 0, urgency: d });
+  }
+  // What robots asked of the person (Settings → Automation): due ones on the list, the rest folded below.
+  for (const x of dueTodos) {
+    const d = x.dueAt ? daysLate(x.dueAt.slice(0, 10)) : 0;
+    items.push({ key: `todo:${x.id}`, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: d > 0 ? ux.whenLate(d) : ux.whenToday, late: d > 0, rank: 1, urgency: d,
+      open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } });
   }
   const tasks = q.data?.tasks || [];
   const taskLink = (x: MyWork['tasks'][number]) => `${me.config.portalUrl}/company/personal/user/${me.persona.bitrixUserId}/tasks/task/view/${x.id}/`;
@@ -220,6 +238,14 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
         {quiet.length > 0 && (
           <Fold title={ux.quietFold(quiet.length)} hint={ux.quietFoldHint}>
             <ul className="today-list today-list-plain">{quiet.map((s) => <TodayRow key={s.key} item={plain(s)} onOpen={() => open(s.head)} />)}</ul>
+          </Fold>
+        )}
+        {laterTodos.length > 0 && (
+          <Fold title={at.todosFold(laterTodos.length)}>
+            <ul className="today-list today-list-plain">
+              {laterTodos.map((x) => <TodayRow key={x.id} item={{ key: x.id, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: x.dueAt?.slice(0, 10), rank: 9, urgency: 0,
+                open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } }} onOpen={() => {}} />)}
+            </ul>
           </Fold>
         )}
         {otherTasks.length > 0 && (
@@ -333,6 +359,26 @@ function StageBars({ rows, portal, onPick, title, count, actions, className }: {
 // =====================================================================================
 // Manager: "how is my team doing, and who needs help?"
 // =====================================================================================
+// What robots asked of the person, on the home pages that have no "today" list of their own (Settings → Automation).
+// Nothing shows while there is none.
+function RobotTodos({ me }: { me: Me }) {
+  const at = useAutomationText();
+  const qc = useQueryClient();
+  const open = useOpenRecord();
+  const todos = useQuery({ queryKey: ['todos', me.persona.bitrixUserId], enabled: !!me.persona.bitrixUserId, queryFn: () => api.get<StaffTodo[]>('/api/todos'), refetchInterval: 300_000 });
+  const tick = useMutation({ mutationFn: (id: string) => api.post(`/api/todos/${encodeURIComponent(id)}/done`), onSettled: () => qc.invalidateQueries({ queryKey: ['todos'] }) });
+  const list = todos.data || [];
+  if (!list.length) return null;
+  return (
+    <Card title={at.todoDo} count={list.length} flush>
+      <ul className="today-list today-list-plain">
+        {list.map((x) => <TodayRow key={x.id} item={{ key: x.id, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: x.dueAt?.slice(0, 10), rank: 9, urgency: 0,
+          open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } }} onOpen={() => {}} />)}
+      </ul>
+    </Card>
+  );
+}
+
 export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const { t, lang } = useT();
   const ux = useUX();
@@ -366,6 +412,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={t.overview} subtitle={team.name[lang]} help={ux.tips.manager} />
       <ConnectCallout me={me} />
+      <RobotTodos me={me} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
       <WeekStats rows={rows} loading={q.isLoading} />
       <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
@@ -622,6 +669,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={META.title} subtitle={META.lead} help={ux.tips[ws as keyof typeof ux.tips]} />
       <ConnectCallout me={me} />
+      <RobotTodos me={me} />
       {ws === 'phones' && <KtHomeHint />}
       <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
         actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>

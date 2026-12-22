@@ -48,6 +48,10 @@ type Bitrix interface {
 	SavesFirst(ctx context.Context, et int, id int64, stage bool) bool
 	// Holds reports whether a change to this entity type can be saved in our copy first at all.
 	Holds(ctx context.Context, et int) bool
+	// Live asks Bitrix24 itself, never the copy, with our own record numbers (CRM_OWN_IDS) translated both ways.
+	Live(ctx context.Context, method string, params any) (bitrix.Response, error)
+	// BitrixID: Bitrix24's number for a record (the same number unless our app made it), 0 until Bitrix24 has made it.
+	BitrixID(ctx context.Context, et int, id int64) int64
 	Save(ctx context.Context, changes []Unsent, log func(pgx.Tx) error) (saved bool, err error)
 	Resend(ctx context.Context, changeID int64) error
 	Settle(ctx context.Context, et int, id int64) error
@@ -172,6 +176,14 @@ func (m *Module) AdminRoutes(r chi.Router) {
 		r.With(requireActualAdmin, write).Post("/prices", httpx.H(m.addPrice))
 		r.With(requireActualAdmin, write).Patch("/prices/{id}", httpx.H(m.patchPrice))
 		r.With(requireActualAdmin, write).Delete("/prices/{id}", httpx.H(m.deletePrice))
+
+		// Settings → Automation: the robot engine's pipelines and switches (bizproc.go), dashboard admins only.
+		r.With(requireActualAdmin).Get("/automation", httpx.H(m.automation))
+		r.With(requireActualAdmin).Get("/automation/log", httpx.H(m.automationLog))
+		r.With(requireActualAdmin, write).Put("/automation/{pipeline}", httpx.H(m.switchAutomation))
+		// The person's to-dos from robots (home page).
+		r.Get("/todos", httpx.H(m.todos))
+		r.With(write).Post("/todos/{id}/done", httpx.H(m.todoDone))
 
 		// Admin → Test students (the person's own role, as above).
 		r.Route("/test", func(r chi.Router) {

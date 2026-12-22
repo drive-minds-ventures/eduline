@@ -189,7 +189,12 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   `UF_CRM_CONTRACT_PDF_URL` = our public link (`GET /v1/contract/file/{token}`, a redirect to the file). Robots 349 and
   413 need a "BY_APP is empty" condition on their fee, text and document steps, and their e-mails and the
   eduline-forms webhook must use `UF_CRM_CONTRACT_PDF_URL`; until that is done in Bitrix24, leave it empty. The student
-  app's contract shows this PDF when it is newer than the Bitrix24 one.
+  app's contract shows this PDF when it is newer than the Bitrix24 one. Each contract made here gets a code, printed as
+  its number (`{Id}`) and title: program and branch (C9 `D2KR`, C7 `D2MN`, C5 `D4MN`, C3 `ACMN`), the intake's year and
+  month from the deal's Элсэлтийн он/улирал (Хавар = 03, Намар = 09; the academy and a deal without an intake use the
+  month it is made), then a 6-digit number that starts again in each series (`D2KR2709-000001`). The number is taken
+  in the same transaction that keeps the contract (`app.contract_code_counters`), so a failed contract leaves no gap; a
+  voided one keeps its code. Finance → Contracts shows the code and searches every month by code, student or deal.
 - Our database first: a move whose contract, school items or e-mails we make is saved in the copy at once whenever
   the copy holds the record, whatever `CRM_SAVE_FIRST` says. Bitrix24 is told afterwards through `app.crm_unsent`: first
   the fee's product rows (`productRows`, sent with `crm.item.productrow.set`) and the school items (`newItem`, made with
@@ -213,8 +218,8 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   record saves first) and sent to Bitrix24 as the file itself (`ResolveAppFiles`; a multiple field keeps its other
   files); Bitrix24's answer gives each its id there (`NoteFilesSent`), so the card and the e-mails read our files from
   here. The card shows file fields as `CrmFile` lists and opens them through the API: Bitrix24's file links hold a
-  token and never reach the browser. Left with the robots: course (1038) e-mails (they wait on the training
-  module's fees). Each robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
+  token and never reach the browser. The course (1038) invoice e-mails are robot rules (`CRM_RULES`, below). Each
+  robot e-mail step taken over needs "`…EMAIL_BY_APP` is not this stage".
 - Smart invoices (`CRM_INVOICES`: empty, `test`, `all`; `crm/invoices.go`). A dashboard move to a stage where a robot
   makes the accounting invoice (smart process 31, category 11, stage `DT31_11:N`) makes it here first: robot 555
   (`C3:UC_OQQN2T`, only when the contract and e-mail are ours too: 555's flag also skips its rows, document and
@@ -239,9 +244,51 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   (`deal-727-0/1`) is ours. The student's answer is saved here first, then Bitrix24 gets the status field (2757
   confirmed, 2759 declined) and its time; a decline also moves the deal to `C9:UC_2V8BP4`. Trigger 149 still moves a
   confirmed deal to 4.2. Robot 413's eduline-forms webhook step needs "`UF_CRM_EMAIL_BY_APP` is not `C9:EXECUTING`".
+- Robot rules (`CRM_RULES`: empty, `test`, `all`; `crm/stage_rules.go`, rules in `crm/data/robots/*.json`): the
+  robot engine, Bitrix24 automation run by our app. A rule belongs to a stage and runs once per entry into it, on
+  entry or at a time from a date field (Ulaanbaatar time), when its conditions hold then: it sets fields, moves the
+  record (our copy first, then `app.crm_unsent`) or sends an e-mail. A job every 5 minutes compares each record's
+  stage in our copy with `app.crm_rule_entries` to find entries, and `app.crm_rule_runs` holds each rule's run (in
+  the same transaction as its change). Records already at their stage when the mode was switched on stay with
+  Bitrix24's robots. For a record we run, the stage goes into `UF_CRM_7_RULES_BY_APP` at once; Bitrix24's robots on
+  those stages need "`UF_CRM_7_RULES_BY_APP` is not this stage" (handoff: `bitrix-sync/course-rules-handoff.md`).
+  First rules: the Сургалт course, levels 1–6 (`course.json`: wait for the start date, reset the paid flag and set
+  the level, the invoice e-mail at start + 21 days 11:00, unpaid at + 28 → the inactive stage, paid at + 30 → the
+  next half or the exam with the start date + 30).
+- Pipeline robots (`crm/bizproc.go`, `crm/robots_code.go`, one `crm/robots_<pipeline>.go` per pipeline, migration
+  00070): the engine also runs the pipelines' robots, written as Go. Each stage's robots are a function that reads
+  the record (`x.Is`, `x.Empty`, `x.Text`) and calls named actions (`x.Set`, `x.Move`, `x.Email`, `x.Todo`,
+  `x.Create`, `x.Copy`, `x.Read`, `x.Update`…) and pauses (`x.Wait`, `x.WaitUntil`); per-school lookups are Go tables
+  beside it. A stage whose robots do something the engine doesn't (a Bitrix24 document, a webhook…), or whose
+  contract, invoice or school items another switch makes on dashboard moves, is listed in the pipeline's `Stays` with
+  the reason, and Bitrix24 keeps running it. Each pipeline has a switch in Settings → Automation
+  (`app.crm_rule_pipelines`): off, preview (writes down what it would do) or on (Cyberio switches that pipeline's
+  robots off on the portal the same day; only with `CRM_RULES=all`, test only previews). A record stays with whoever
+  had its pipeline when it entered the stage. One sweep runs at a time (an advisory lock), and a change is saved only
+  while the record is still at the stage (`Unsent.IfStage`). Each action is done once per entry: a row in
+  `app.crm_bizproc_steps` under its name, in the same transaction as its change; a pause waits there until its time.
+  As in Bitrix24, conditions count when the robots reach them: actions are done only in the run after the record
+  enters (`.entered` is written once it went through) or after a pause comes due, so a field filled in later doesn't
+  fire an action late. What is left is dropped when the record moves on. Actions: set fields and move (our copy
+  first), e-mails (the keys in `data/emails/robots.json`, sent once per entry; `CRM_EMAILS` leaves a stage run here
+  to the engine), new items (`newItem`, own numbers with `CRM_OWN_IDS`), copies into another pipeline and moves to
+  another pipeline, the responsible person and observers, reading and changing other items (found in our copy,
+  `crm/bizproc_items.go`), and staff to-dos (`app.staff_todos`, on the person's home page) for the robots' messages,
+  tasks, to-dos, planned calls and notices to the responsible person's head. `TestBizprocDataIsRunnable` runs every
+  stage without doing anything, once per option value it asks about, and checks each action's e-mail key, formulas
+  and pauses.
+- Our own record numbers (`CRM_OWN_IDS`: empty, `test`, `all`; needs `CRM_MIRROR`; `crmsync/ids.go`, migration
+  00069): a record our app makes (a school item, a smart invoice: a `crm.FieldNewItem` change) gets a number from
+  90,000,000 up (`app.crm_own_id_seq`) when it is saved, and is in our copy under it at once, even while Bitrix24 is
+  down. `app.crm_ids` maps it to Bitrix24's number once Bitrix24 has made it. Our app only ever uses our number;
+  crmsync translates at the edge: changes going out (and the fields pointing to other records) get Bitrix24's
+  numbers, and a change for a record not made yet waits; records coming in are saved under ours; the nightly compare
+  lists by Bitrix24's numbers. Reads that must go to Bitrix24 itself use `Sync.Live` (in crm: `m.live()`), never
+  `d.Bitrix` with a record number. The card's "Open in Bitrix24" uses `bitrixId`. Records Bitrix24 made keep their
+  number and have no map row. Sign-up still makes the contact and deal in Bitrix24 first (not yet ours).
 - Files Bitrix24 has (added on the portal): the first time one is opened on the card or attached to an e-mail it is
   read from Bitrix24 and kept here (`app.crm_files` with its Bitrix24 id), so later opens don't ask Bitrix24.
-- `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS` and `CRM_INVOICES` means a student whose contact has an e-mail ending in
+- `test` in `CRM_WON_ITEMS`, `CRM_CONTRACTS`, `CRM_EMAILS`, `CRM_INVOICES`, `CRM_RULES` and `CRM_OWN_IDS` means a student whose contact has an e-mail ending in
   `@example.com` (`isTestStudent`, read live from Bitrix24). Mail to `@example.com`/`.org`/`.net` never goes to Resend
   (it would bounce): `mail.Undeliverable` sends it to the log. `CRM_SAVE_FIRST=test` still means `[ТЕСТ]` titles.
 

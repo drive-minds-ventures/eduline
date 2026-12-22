@@ -54,9 +54,9 @@ func TestRobotEmailRules(t *testing.T) {
 	if paid.holds(item{"opportunity": "1", "UF_CRM_AUTO_WON_RAN": "C7:WON"}) {
 		t.Fatal("355 ran twice")
 	}
-	// 603: 7 days, then 12:00 (UTC+6) 7 days later.
+	// 603: 7 days, then 12:00 Seoul time (offset 21600 from the portal's UTC+3) 7 days later.
 	move := time.Date(2026, 12, 19, 20, 0, 0, 0, time.UTC)
-	if got := robotEmailByKey("deal-603-0").due(move); !got.Equal(time.Date(2027, 1, 3, 6, 0, 0, 0, time.UTC)) {
+	if got := robotEmailByKey("deal-603-0").due(move); !got.Equal(time.Date(2027, 1, 3, 3, 0, 0, 0, time.UTC)) {
 		t.Fatalf("603 due %v", got)
 	}
 	if got := robotEmailByKey("deal-557-0").due(move); !got.Equal(move.Add(28 * 24 * time.Hour)) {

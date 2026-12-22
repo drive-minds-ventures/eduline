@@ -93,6 +93,8 @@ type unsent struct {
 	log       crm.LogData
 	attempts  int // this one included
 	createdAt time.Time
+	// local: our number for the record, for our own tables (uploaded files), when item is Bitrix24's (outChange).
+	local int64
 }
 
 // claim takes the oldest change that is due, unless an older one of the same record still waits. With et: the oldest
@@ -124,13 +126,24 @@ func (s *Sync) claim(ctx context.Context, et int, id, student int64) (*unsent, e
 // send gives one claimed change to Bitrix24. An error means it is tried again later; a refusal is not an error.
 func (s *Sync) send(ctx context.Context, u *unsent) error {
 	sendCtx, cancel := context.WithTimeout(bitrix.Once(ctx), sendTimeout)
-	commentID, movedOn, err := s.deliver(sendCtx, u)
+	out, err := s.outChange(sendCtx, u) // our numbers as Bitrix24's
+	var commentID int64
+	var movedOn string
+	if err == nil {
+		commentID, movedOn, err = s.deliver(sendCtx, out)
+	}
 	cancel()
 	// What happened is written down even when time ran out or the server stops.
 	ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if reason := refusal(err); reason != "" {
 		return s.keepRefused(ctx, u, u.fields, reason)
+	}
+	if errors.Is(err, errNotMade) {
+		// Not a failure: the change before it (the record's making) goes first. The others go on meanwhile.
+		_, dbErr := s.d.DB.Exec(ctx, `update app.crm_unsent set claimed_until = null, attempts = attempts - 1, next_try = now() + interval '5 seconds'
+			where id = $1`, u.id)
+		return dbErr
 	}
 	if err != nil {
 		wait := min(5*time.Minute, time.Second<<min(u.attempts, 10))
@@ -225,7 +238,7 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 		return 0, movedOn, s.d.Bitrix.CallAs(ctx, token, "crm.contact.update", map[string]any{"id": u.item, "fields": fields}, nil)
 	}
 	// Files uploaded on the dashboard go as the files themselves; Bitrix24's answer says which id each got.
-	send, err := crm.ResolveAppFiles(ctx, s.d, u.et, u.item, fields)
+	send, err := crm.ResolveAppFiles(ctx, s.d, s.LiveReader(), u.et, u.ours(), fields)
 	if err != nil {
 		return 0, movedOn, err
 	}
@@ -236,7 +249,7 @@ func (s *Sync) deliver(ctx context.Context, u *unsent) (commentID int64, movedOn
 		map[string]any{"entityTypeId": u.et, "id": u.item, "fields": send, "useOriginalUfNames": "Y"}, &out); err != nil {
 		return 0, movedOn, err
 	}
-	crm.NoteFilesSent(ctx, s.d, u.et, u.item, fields, out.Item)
+	crm.NoteFilesSent(ctx, s.d, u.et, u.ours(), fields, out.Item)
 	return 0, movedOn, nil
 }
 
@@ -273,6 +286,9 @@ func (s *Sync) makeItem(ctx context.Context, token string, u *unsent, v any, ret
 				continue
 			}
 			if at, err := time.Parse(time.RFC3339, it.CreatedAt); err == nil && at.After(u.createdAt.Add(-time.Minute)) {
+				if err := s.mapNew(ctx, et, spec, it.ID); err != nil {
+					return err
+				}
 				if err := crm.CopyProductRows(ctx, s.d.Bitrix, token, spec, it.ID); err != nil {
 					return err
 				}
@@ -288,6 +304,9 @@ func (s *Sync) makeItem(ctx context.Context, token string, u *unsent, v any, ret
 	if err := s.d.Bitrix.CallAs(ctx, token, "crm.item.add", map[string]any{"entityTypeId": et, "fields": fields, "useOriginalUfNames": "Y"}, &out); err != nil {
 		return err
 	}
+	if err := s.mapNew(ctx, et, spec, out.Item.ID); err != nil {
+		return err
+	}
 	// A smart invoice gets the deal's product rows, as Bitrix24's "Create using source" does. If that fails the
 	// invoice stays (a retry finds it and copies them then).
 	if err := crm.CopyProductRows(ctx, s.d.Bitrix, token, spec, out.Item.ID); err != nil {
@@ -300,6 +319,15 @@ func (s *Sync) makeItem(ctx context.Context, token string, u *unsent, v any, ret
 		}
 	}
 	return nil
+}
+
+// mapNew notes Bitrix24's number for a new item that has our own (CRM_OWN_IDS).
+func (s *Sync) mapNew(ctx context.Context, et int, spec map[string]any, bitrixID int64) error {
+	own := toInt(spec[ownIDKey])
+	if own == 0 || bitrixID == 0 {
+		return nil
+	}
+	return s.mapMade(ctx, et, own, bitrixID)
 }
 
 // findComment is the id of this comment if an earlier try did arrive.
@@ -351,4 +379,12 @@ func (s *Sync) keepRefused(ctx context.Context, u *unsent, fields map[string]any
 	slog.WarnContext(ctx, "crmsync: Bitrix24 refused a change", "et", u.et, "id", u.item, "err", reason)
 	s.readAgain(ctx, u)
 	return nil
+}
+
+// ours: our number for the change's record.
+func (u *unsent) ours() int64 {
+	if u.local != 0 {
+		return u.local
+	}
+	return u.item
 }

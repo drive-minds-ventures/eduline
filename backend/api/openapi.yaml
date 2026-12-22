@@ -1061,6 +1061,61 @@ components:
         discount: { type: number, description: "% off" }
         updatedBy: { type: [string, 'null'] }
         updatedAt: { type: string, format: date-time }
+    Automation:
+      type: object
+      required: [engine, pipelines]
+      properties:
+        engine: { type: string, description: "CRM_RULES: empty (the engine is off), test or all" }
+        pipelines:
+          type: array
+          items:
+            type: object
+            required: [pipeline, name, entityTypeId, categoryId, mode, since, changedBy, stages, lastWeek]
+            properties:
+              pipeline: { type: string }
+              name: { type: string }
+              entityTypeId: { type: integer }
+              categoryId: { type: integer }
+              mode: { type: string, enum: ['off', preview, 'on'] }
+              since: { type: [string, 'null'], format: date-time }
+              changedBy: { type: string }
+              lastWeek: { type: object, additionalProperties: { type: integer } }
+              stages:
+                type: array
+                items:
+                  type: object
+                  required: [templateId, stage, stageName, runsHere, stays]
+                  properties:
+                    templateId: { type: integer }
+                    stage: { type: string }
+                    stageName: { type: string }
+                    runsHere: { type: boolean }
+                    stays: { type: array, items: { type: string }, description: "Why Bitrix24 keeps running this stage's robots" }
+    AutomationStep:
+      type: object
+      required: [at, entityTypeId, itemId, title, stage, templateId, step, status, note, dueAt]
+      properties:
+        at: { type: string, format: date-time }
+        entityTypeId: { type: integer }
+        itemId: { type: integer }
+        title: { type: string }
+        stage: { type: string }
+        templateId: { type: integer }
+        step: { type: string }
+        status: { type: string, enum: [waiting, done, skipped, failed, would] }
+        note: { type: string }
+        dueAt: { type: [string, 'null'], format: date-time }
+    StaffTodo:
+      type: object
+      required: [id, entityTypeId, itemId, title, text, dueAt, createdAt]
+      properties:
+        id: { type: string }
+        entityTypeId: { type: integer }
+        itemId: { type: integer }
+        title: { type: string }
+        text: { type: string }
+        dueAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
     PriceTable:
       type: object
       required: [categoryId, currency, rows, schools, programs]
@@ -1853,7 +1908,7 @@ components:
           properties: { calculate: { type: boolean }, approve: { type: boolean }, paid: { type: boolean }, reopen: { type: boolean } }
     FinContract:
       type: object
-      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note]
+      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note, code]
       properties:
         id: { type: integer, format: int64 }
         source: { type: string, enum: [bitrix, manual] }
@@ -1874,6 +1929,7 @@ components:
         excluded: { type: boolean }
         feePending: { type: boolean, description: at the success stage but the fee isn't paid yet; no bonus or income until it is }
         note: { type: string }
+        code: { type: string, description: 'The newest contract code our app gave the deal (D2KR2709-000001: program and branch, intake year and month, number in that intake); empty when none' }
     FinBudgetRequest:
       type: object
       required: [id, branch, team, category, title, description, vendor, amount, currency, neededBy, status, requestedBy, requesterName, paidAmount, paidOn, createdAt, updatedAt, can]
@@ -3865,7 +3921,7 @@ paths:
         '404': { description: no such refused change }
   /admin/v1/crm/record/{et}/{id}:
     get:
-      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself)"
+      summary: "One record with its student, parent deal, children, siblings, comments, required fields per stage and the dashboard's log. syncedAt: when our copy last read it from Bitrix24 (null when the card came from Bitrix24 itself). bitrixId: Bitrix24's number for it (differs from id for a record made in our app; null until Bitrix24 has made it)"
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -4620,6 +4676,43 @@ paths:
       responses:
         '200': { description: Filled, content: { application/json: { schema: { type: object, required: [stageId, values, skipped], properties: { stageId: { type: [string, 'null'] }, values: { type: object, additionalProperties: true }, skipped: { type: array, items: { type: string } } } } } } }
         '400': { description: not_test }
+  /admin/v1/crm/automation:
+    get:
+      summary: "The robot engine's pipelines: each stage's Bitrix24 robots, whether our app can run them, the pipeline's switch and the last week's steps (dashboard admin)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Pipelines, content: { application/json: { schema: { $ref: '#/components/schemas/Automation' } } } }
+  /admin/v1/crm/automation/log:
+    get:
+      summary: "The robot engine's last 100 steps, newest first: done, previewed (would), waiting or failed (dashboard admin)"
+      tags: [admin, crm]
+      parameters: [{ name: pipeline, in: query, description: "Only this pipeline (entity type-category, e.g. 2-9)", schema: { type: string } }]
+      responses:
+        '200': { description: Steps, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AutomationStep' } } } } }
+  /admin/v1/crm/automation/{pipeline}:
+    parameters: [{ name: pipeline, in: path, required: true, schema: { type: string } }]
+    put:
+      summary: "Switch a pipeline's robots: off (Bitrix24 runs them), preview (our app writes down what it would do) or on (our app runs them). Logged (dashboard admin)"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [mode], properties: { mode: { type: string, enum: ['off', preview, 'on'] } } } } } }
+      responses:
+        '200': { description: Switched, content: { application/json: { schema: { type: object, required: [mode], properties: { mode: { type: string } } } } } }
+        '400': { description: bad_request }
+        '404': { description: no such pipeline }
+  /admin/v1/crm/todos:
+    get:
+      summary: "The person's open to-dos from robots (as viewed), soonest first"
+      tags: [admin, crm]
+      responses:
+        '200': { description: To-dos, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/StaffTodo' } } } } }
+  /admin/v1/crm/todos/{id}/done:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Tick off one of the person's own to-dos. Logged"
+      tags: [admin, crm]
+      responses:
+        '204': { description: Done }
+        '404': { description: not the person's open to-do }
   /admin/v1/crm/prices:
     get:
       summary: "The contract fee table of one pipeline, with the schools and programs for a new row (dashboard admin)"
@@ -5106,6 +5199,7 @@ paths:
         - { name: from, in: query, schema: { type: string, format: date } }
         - { name: to, in: query, schema: { type: string, format: date } }
         - { name: team, in: query, schema: { type: string } }
+        - { name: q, in: query, description: 'Search every month: a contract code (or part of one), the student or the deal number', schema: { type: string } }
       responses:
         '200': { description: Contracts, content: { application/json: { schema: { type: object, required: [contracts, lastSync, feed], properties: { contracts: { type: array, items: { $ref: '#/components/schemas/FinContract' } }, lastSync: { type: [string, 'null'], format: date-time }, feed: { type: boolean } } } } } }
     post:
