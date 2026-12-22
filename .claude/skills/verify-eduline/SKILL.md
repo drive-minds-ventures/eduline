@@ -26,6 +26,10 @@ $V up --no-web   # API only, for API-level checks
 $V up --robots   # also our own copies of Bitrix24's robots (add to any of the above)
 ```
 
+Needs Docker, Node, Python 3.8+, `npm install` at the repo root (student app) and in `apps/admin` (dashboard, its
+own lockfile). Without Go the API is built in Docker. On Windows run it from Git Bash: ports are read with `netstat`
+and `down` ends each Windows process tree it started (`taskkill /T`); elsewhere it needs `lsof`.
+
 What `up` does:
 
 1. Refuses if a port it needs is already taken (it never drives an instance it did not start), or if a run is still up.

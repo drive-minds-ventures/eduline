@@ -119,6 +119,28 @@ func TestPipelineRobotsRunHere(t *testing.T) {
 	if len(log) == 0 {
 		t.Error("automation log is empty")
 	}
+
+	// The record moves on: what the robots did at the stage it left stays in the pipeline's log and its counts.
+	s.call(t, "crm.item.update", map[string]any{"entityTypeId": 2, "id": seen, "fields": map[string]any{"stageId": "C7:NEW"}})
+	s.run(t)
+	s.rules(t)
+	log = nil
+	s.json(t, "GET", "/admin/v1/crm/automation/log?pipeline=2-7", nil, &log)
+	left := 0
+	for _, x := range log {
+		if fmt.Sprint(x["itemId"]) == fmt.Sprint(seen) && x["stage"] == "C7:PREPARATION" && x["status"] == "would" {
+			left++
+		}
+	}
+	if left == 0 {
+		t.Errorf("after the record left C7:PREPARATION its preview steps are gone from the log: %v", log)
+	}
+	s.json(t, "GET", "/admin/v1/crm/automation", nil, &page)
+	for _, p := range page.Pipelines {
+		if p.Pipeline == "2-7" && p.LastWeek["would"] == 0 {
+			t.Errorf("after the record moved on, the week's previews: %+v", p.LastWeek)
+		}
+	}
 }
 
 // Robots that reach past their record: C7 "ХЭЛНИЙ БЭЛТГЭЛД ШИЛЖҮҮЛЭХ" (template 357) adds the responsible person as

@@ -98,7 +98,7 @@ function RecentSteps({ pipeline }: { pipeline: string }) {
   const a = useAutomationText();
   const { lang } = useT();
   const openRec = useOpenRecord();
-  const q = useQuery({ queryKey: ['automation-log', pipeline], queryFn: () => api.get<AutomationStep[]>(`/api/automation/log${qs({ pipeline })}`), refetchInterval: 60_000 });
+  const q = useQuery({ queryKey: ['automation-log', pipeline], queryFn: () => api.get<AutomationStep[]>(`/api/automation/log?${qs({ pipeline })}`), refetchInterval: 60_000 });
   if (q.isLoading) return <Skeleton lines={3} />;
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data!.length) return <EmptyState title={a.noSteps} />;

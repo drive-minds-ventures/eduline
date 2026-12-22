@@ -21,7 +21,9 @@ AUTOMATION = "/admin/v1/crm/automation"
 
 def sql(query):
     """Rows as JSON, from this run's database."""
-    out = subprocess.run([os.environ["EDULINE_VERIFY"], "psql", "-qAt", "-v", "ON_ERROR_STOP=1", "-c", query], capture_output=True, text=True)
+    # docker directly, not the bash helper: Windows can't run a bash script as a program.
+    out = subprocess.run(["docker", "exec", "-i", os.environ["EDULINE_DB_CONTAINER"], "psql", "-U", "eduline", "-d", os.environ["EDULINE_DB"],
+                          "-qAt", "-v", "ON_ERROR_STOP=1", "-c", query], capture_output=True, text=True, encoding="utf-8")
     if out.returncode:
         sys.exit(out.stderr)
     return [json.loads(line) for line in out.stdout.splitlines() if line.startswith("{")]
@@ -150,8 +152,13 @@ def main(cmd, args):
             print(f'{p["pipeline"]:8} {p["mode"]:8} {p["name"]}: {" ".join(here)}')
     elif cmd == "switch" and len(args) == 2 and args[1] in ("off", "preview", "on"):
         for p in chosen(args[0]):
-            call("PUT", f'{AUTOMATION}/{p["pipeline"]}', {"mode": args[1]}, opener=staff)
-            print(f'{p["pipeline"]} {args[1]}')
+            try:  # the server refuses some (2-1 on: Customer Center deals aren't in our copy)
+                call("PUT", f'{AUTOMATION}/{p["pipeline"]}', {"mode": args[1]}, opener=staff)
+                print(f'{p["pipeline"]} {args[1]}')
+            except ApiError as e:
+                if args[0] != "all":
+                    raise
+                print(f'{p["pipeline"]} refused: {e}')
     elif cmd == "enter" and len(args) in (3, 4):
         pipelines()
         report(enter([(int(args[0]), int(args[1]), args[2], json.loads(args[3]) if len(args) == 4 else None)]))

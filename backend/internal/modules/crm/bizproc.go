@@ -103,6 +103,32 @@ var bizprocPipelines = sync.OnceValue(func() []bpPipeline {
 	return out
 })
 
+// templateStages: the stage each robot template runs at, per entity type. The log goes by it because
+// app.crm_rule_entries keeps only a record's latest stage, so a step's entry no longer names the stage once the record
+// has moved on. A template at two stages of one type maps to "" (the entry's stage is used then).
+var templateStages = sync.OnceValue(func() map[[2]int]string {
+	out := map[[2]int]string{}
+	for _, p := range bizprocPipelines() {
+		for _, t := range p.Templates {
+			k := [2]int{p.EntityTypeID, t.ID}
+			if s, seen := out[k]; !seen {
+				out[k] = t.Stage
+			} else if s != t.Stage {
+				out[k] = ""
+			}
+		}
+	}
+	return out
+})
+
+// stepStage: the stage a logged step belongs to: its template's, else the one its entry names (entryStage, maybe "").
+func stepStage(et, template int, entryStage string) string {
+	if s := templateStages()[[2]int{et, template}]; s != "" {
+		return s
+	}
+	return entryStage
+}
+
 // pipelineKey: "<entity type>-<category>".
 func pipelineKey(et int, stage string) string {
 	cat := 0
@@ -193,6 +219,8 @@ func (m *Module) runBizproc(ctx context.Context) error {
 				return false, false
 			}
 			return true, s.Mode == "preview" || m.d.Config.CRMRules != "all"
+		}, func(e ruleEntry) error {
+			return m.runTemplate(ctx, e, bpTemplateAt(et, e.Stage), time.Now())
 		})
 		if err != nil {
 			errs = append(errs, err)
@@ -315,6 +343,12 @@ func (r *bpRun) wait(n bpNode) (bool, error) {
 		if !r.live {
 			return false, nil
 		}
+		if r.e.Passed { // a paused robot is dropped when the record moves on
+			if err := r.mark(r.m.d.DB, n, "skipped", nil, "the record had moved on"); err != nil && !errors.Is(err, errRuleRan) {
+				return false, err
+			}
+			return false, nil
+		}
 		due, note := r.waitUntil(n)
 		if err := r.mark(r.m.d.DB, n, "waiting", &due, note); err != nil && !errors.Is(err, errRuleRan) {
 			return false, err
@@ -364,8 +398,14 @@ func (r *bpRun) act(n bpNode) error {
 		return r.formLink(n)
 	}
 	change, note, err := r.plan(n)
+	if errors.Is(err, errNobody) { // as in Bitrix24: a robot with nobody to give it to does nothing
+		return r.mark(r.m.d.DB, n, "skipped", nil, err.Error())
+	}
 	if err != nil {
 		return r.mark(r.m.d.DB, n, "failed", nil, err.Error())
+	}
+	if r.e.Passed && n.Type == "move" {
+		return r.mark(r.m.d.DB, n, "skipped", nil, note+": the record had moved on")
 	}
 	if r.e.Preview {
 		if n.Type == "move" {
@@ -401,6 +441,9 @@ func (r *bpRun) act(n bpNode) error {
 	}
 	return r.save(n, change, note)
 }
+
+// errNobody: the person a step is for is empty on the record (a deal with no consultant).
+var errNobody = errors.New("nobody is set on the record")
 
 // plan works out an action: the record's changed fields (or, for a to-do, who and what), and a line saying what it
 // does.
@@ -475,7 +518,7 @@ func (r *bpRun) plan(n bpNode) (map[string]any, string, error) {
 			return nil, "", fmt.Errorf("no responsible person: %w", err)
 		}
 		if len(users) == 0 {
-			return nil, "", errors.New("no responsible person")
+			return nil, "", fmt.Errorf("no responsible person, %w", errNobody)
 		}
 		return map[string]any{"assignedById": users[0]}, fmt.Sprintf("responsible → %d", users[0]), nil
 	case "email":
@@ -502,7 +545,7 @@ func (r *bpRun) plan(n bpNode) (map[string]any, string, error) {
 			return nil, "", fmt.Errorf("nobody to ask: %w", err)
 		}
 		if len(users) == 0 {
-			return nil, "", errors.New("nobody to ask")
+			return nil, "", fmt.Errorf("nobody to ask, %w", errNobody)
 		}
 		text, err := bpValue(n.Text, r.ref)
 		if err != nil {
@@ -522,6 +565,15 @@ func (r *bpRun) plan(n bpNode) (map[string]any, string, error) {
 	return nil, "", fmt.Errorf("the engine doesn't do %q steps", n.Type)
 }
 
+// stageGuard: a change is saved only while the record is at the entry's stage, as a robot's step is dropped once it
+// moves on. A passed stage's (Passed) is saved anyway: Bitrix24 made it on entry, before the record left.
+func stageGuard(e ruleEntry) string {
+	if e.Passed {
+		return ""
+	}
+	return e.Stage
+}
+
 // save makes the record's change: in our copy first, then Bitrix24 through app.crm_unsent, with the step's row in the
 // same transaction.
 func (r *bpRun) save(n bpNode, fields map[string]any, note string) error {
@@ -532,7 +584,7 @@ func (r *bpRun) save(n bpNode, fields map[string]any, note string) error {
 	d := LogData{Title: str(r.e.Item["title"]), Changes: changes, Via: "webhook"}
 	action := "robot:" + r.key(n)
 	saved, err := r.m.copy.Save(r.ctx, []Unsent{{EntityTypeID: r.e.ET, ItemID: r.e.ID, ContactID: num(r.e.Item["contactId"]), Fields: fields,
-		Via: "webhook", Action: action, Log: d, IfStage: r.e.Stage}}, func(tx pgx.Tx) error {
+		Via: "webhook", Action: action, Log: d, IfStage: stageGuard(r.e)}}, func(tx pgx.Tx) error {
 		if err := r.mark(tx, n, "done", nil, note); err != nil {
 			return err
 		}

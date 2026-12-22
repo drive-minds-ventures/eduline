@@ -25,10 +25,50 @@ state_dir() { echo "$BASE/$(run_id)/state"; }
 evidence_dir() { echo "$BASE/$(run_id)/evidence"; }
 get() { local f; f="$(state_dir)/$1"; [[ -f "$f" ]] && cat "$f" || true; }
 
-port_pid() { lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1 || true; }
+# Git Bash on Windows: native programs (the API, node) are Windows processes. A process group holds only the Git Bash
+# side, so ownership and `down` go by Windows pid and process tree instead.
+case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) WIN=1 ;; *) WIN=0 ;; esac
+EXE=""; ((WIN)) && EXE=.exe
+# The pid listening on a TCP port (a Windows pid on Windows). Never guess "free": without a tool to look, stop.
+port_pid() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -t -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1 || true
+  elif ((WIN)); then
+    netstat -ano | tr -d '\r' | awk -v p=":$1" '$1 == "TCP" && $4 == "LISTENING" && substr($2, length($2) - length(p) + 1) == p { print $5; exit }'
+  else
+    die "lsof is missing, so I can't see who holds a port. Install it (apt install lsof)."
+  fi
+}
 pgid_of() { ps -o pgid= -p "$1" 2>/dev/null | tr -d ' ' || true; }
+# Windows: is pid $1 the Windows process our group $2 became, or one of its children (npx starts expo as a child)?
+win_owned() {
+  local root pid="$1" i; root="$(cat "/proc/$2/winpid" 2>/dev/null)" || return 1
+  local -A parent=()
+  while read -r c p; do parent[$c]="$p"; done < <(powershell.exe -NoProfile -Command \
+    'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }' | tr -d '\r')
+  for ((i = 0; i < 20; i++)); do
+    [[ -n "$pid" ]] || return 1
+    [[ "$pid" == "$root" ]] && return 0
+    pid="${parent[$pid]:-}"
+  done
+  return 1
+}
 # True when whatever listens on the port belongs to the process group we started.
-owned() { local pid; pid="$(port_pid "$1")"; [[ -n "$pid" && -n "$2" && "$(pgid_of "$pid")" == "$2" ]]; }
+owned() {
+  local pid; pid="$(port_pid "$1")"
+  [[ -n "$pid" && -n "$2" ]] || return 1
+  if ((WIN)); then win_owned "$pid" "$2"; else [[ "$(pgid_of "$pid")" == "$2" ]]; fi
+}
+# A path Docker (a Windows program on Windows) can mount.
+host_path() { if ((WIN)); then cygpath -m "$1"; else echo "$1"; fi; }
+
+# Python 3 under any of its names. On Windows `python3` may be the Microsoft Store stub, which only prints a hint.
+PY=""
+for c in python3 python py; do
+  if "$c" -c 'import sys; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1; then PY="$c"; break; fi
+done
+export PYTHONUTF8=1 # the CSV, JSON and psql output are UTF-8; Windows' default code page is not
+run_py() { [[ -n "$PY" ]] || die "Python 3.8+ not found (Windows: winget install Python.Python.3.13)"; "$PY" "$@"; }
 
 db_container() {
   local id; id="$(docker compose -f "$REPO/compose.yaml" ps -q db 2>/dev/null || true)"
@@ -46,8 +86,8 @@ spawn() { # spawn <logfile> <pidfile> <dir> <cmd...>
 
 # The code the instance runs: tracked changes and new files, leaving out .claude/ (this skill) and screenshots/.
 tree_hash() {
-  { git -C "$REPO" diff HEAD -- . ':!.claude' ':!screenshots'
-    git -C "$REPO" status --porcelain -- . ':!.claude' ':!screenshots'; } | shasum | cut -c1-12
+  { git -C "$REPO" -c core.safecrlf=false diff HEAD -- . ':!.claude' ':!screenshots'
+    git -C "$REPO" -c core.safecrlf=false status --porcelain -- . ':!.claude' ':!screenshots'; } | shasum | cut -c1-12
 }
 
 wait_http() { # wait_http <url> <seconds> <what>
@@ -76,6 +116,13 @@ cmd_up() {
     [[ -z "$(port_pid "$p")" ]] || die "port $p is in use by pid $(port_pid "$p"), which this run did not start. Refusing to share it."
   done
   docker info >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop."
+  # Without it npx fetches the newest expo or vite instead of the project's own.
+  if ((want_web)) && [[ ! -d "$REPO/node_modules" ]]; then
+    die "no node_modules: run 'npm install' at the repo root first"
+  fi
+  if ((want_admin)) && [[ ! -d "$REPO/apps/admin/node_modules" ]]; then # the dashboard is not in the root workspace
+    die "no apps/admin/node_modules: run 'npm install' in apps/admin first"
+  fi
 
   local id; id="$(date +%Y%m%d-%H%M%S)"
   local sd="$BASE/$id/state" ev="$BASE/$id/evidence"
@@ -96,18 +143,20 @@ cmd_up() {
   # The API, built from this checkout as it is now (uncommitted changes included).
   say "building the API from $(git -C "$REPO" rev-parse --short HEAD)"
   if command -v go >/dev/null 2>&1; then
-    (cd "$REPO/backend" && go build -o "$sd/eduline" ./cmd/eduline)
+    (cd "$REPO/backend" && go build -o "$sd/eduline$EXE" ./cmd/eduline)
   else
-    local host_os host_arch
+    local host_os host_arch user=()
     host_os="$(uname -s | tr '[:upper:]' '[:lower:]')"
     host_arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+    # Docker Desktop on Windows: mounts need C:/ paths, Git Bash must not rewrite /src, and files need no owner.
+    if ((WIN)); then host_os=windows; else user=(-u "$(id -u):$(id -g)"); fi
     mkdir -p "$BASE/gomod" "$BASE/gocache"
-    docker run --rm -u "$(id -u):$(id -g)" \
+    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' docker run --rm ${user[@]+"${user[@]}"} \
       -e CGO_ENABLED=0 -e GOOS="$host_os" -e GOARCH="$host_arch" \
       -e GOCACHE=/gocache -e GOMODCACHE=/gomod \
-      -v "$BASE/gomod:/gomod" -v "$BASE/gocache:/gocache" \
-      -v "$REPO/backend:/src" -v "$sd:/out" -w /src \
-      golang:1.27-alpine go build -o /out/eduline ./cmd/eduline
+      -v "$(host_path "$BASE/gomod"):/gomod" -v "$(host_path "$BASE/gocache"):/gocache" \
+      -v "$(host_path "$REPO/backend"):/src" -v "$(host_path "$sd"):/out" -w /src \
+      golang:1.27-alpine go build -o "/out/eduline$EXE" ./cmd/eduline
   fi
   git -C "$REPO" rev-parse HEAD >"$sd/build_head"
   tree_hash >"$sd/build_tree"
@@ -136,7 +185,11 @@ cmd_up() {
     env+=(CRM_MIRROR=1 CRM_RULES=all CRM_EMAILS=all CRM_OWN_IDS=all)
     echo on >"$sd/robots"
   fi
-  spawn "$ev/logs/api.log" "$sd/api_pgid" "$REPO/backend" env -i PATH="$PATH" HOME="$HOME" "${env[@]}" "$sd/eduline" serve
+  # A Windows program needs a few of the system's variables (Go's networking fails without SYSTEMROOT).
+  local v
+  if ((WIN)); then for v in SYSTEMROOT WINDIR TEMP TMP USERPROFILE LOCALAPPDATA APPDATA; do
+    [[ -n "${!v:-}" ]] && env+=("$v=${!v}"); done; fi
+  spawn "$ev/logs/api.log" "$sd/api_pgid" "$REPO/backend" env -i PATH="$PATH" HOME="$HOME" "${env[@]}" "$sd/eduline$EXE" serve
   say "API starting on $API (migrate + demo seed first)"
   wait_http "$API/readyz" 120 api || { tail -20 "$ev/logs/api.log" >&2; die "API did not become ready; see $ev/logs/api.log"; }
   token test.higher@example.com >/dev/null || die "API is up but the demo login failed; see $ev/logs/api.log"
@@ -218,7 +271,7 @@ token() { # token <email>: a student or guardian access token
   local body
   body="$(curl -fsS --max-time 10 -H 'Content-Type: application/json' \
     -d "{\"email\":\"$1\",\"password\":\"$PASSWORD\"}" "$API/v1/auth/login")" || return 1
-  printf '%s' "$body" | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])'
+  printf '%s' "$body" | run_py -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])'
 }
 
 staff_jar() { # staff_jar <email>: sign in as staff the way the dashboard does; prints the cookie jar's path
@@ -281,13 +334,13 @@ cmd_upload() {
   start="$(curl -sS --max-time 30 -H "Authorization: Bearer $t" -H 'Content-Type: application/json' \
     --data "{\"requirement\":\"$req\",\"filename\":\"$name\",\"contentType\":\"$ct\",\"sizeBytes\":$size}" \
     "$API/v1/documents/uploads")"
-  id="$(printf '%s' "$start" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
+  id="$(printf '%s' "$start" | run_py -c 'import json,sys; print(json.load(sys.stdin).get("id",""))' 2>/dev/null || true)"
   [[ -n "$id" ]] || die "start upload failed: $start"
-  url="$(printf '%s' "$start" | python3 -c 'import json,sys; print(json.load(sys.stdin)["url"])')"
+  url="$(printf '%s' "$start" | run_py -c 'import json,sys; print(json.load(sys.stdin)["url"])')"
   put="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 -X PUT -H "Content-Type: $ct" --data-binary @"$file" "$url")"
   [[ "$put" == 200 ]] || die "PUT to storage answered $put"
   done="$(curl -sS --max-time 30 -X POST -H "Authorization: Bearer $t" -w ' HTTP %{http_code}' "$API/v1/documents/$id/complete")"
-  box="$(curl -sS --max-time 30 -H "Authorization: Bearer $t" "$API/v1/documents" | python3 -c '
+  box="$(curl -sS --max-time 30 -H "Authorization: Bearer $t" "$API/v1/documents" | run_py -c '
 import json, sys
 req = sys.argv[1]
 b = json.load(sys.stdin)
@@ -303,10 +356,12 @@ print(json.dumps({"outstanding": b["outstanding"], "line": line[0] if line else 
 cmd_down() {
   local id sd; id="$(run_id)"; sd="$(state_dir)"
   [[ -d "$sd" ]] || { say "run $id is already down"; rm -f "$BASE/current"; return; }
-  local name pg
+  local name pg w
   for name in admin web api; do
     pg="$(get "${name}_pgid")"
     [[ -n "$pg" ]] || continue
+    # Windows: the group holds only Git Bash's side; the API and node (and node's children) go by process tree.
+    if ((WIN)) && w="$(cat "/proc/$pg/winpid" 2>/dev/null)"; then taskkill //PID "$w" //T //F >/dev/null 2>&1 || true; fi
     kill -TERM -- "-$pg" 2>/dev/null || true
   done
   sleep 2
@@ -337,9 +392,9 @@ case "${1:-help}" in
   token) token "${2:?email}" ;;
   api) shift; cmd_api "$@" ;;
   upload) shift; cmd_upload "$@" ;;
-  move) shift; EDULINE_API="$API" EDULINE_PASSWORD="$PASSWORD" python3 "$REPO/.claude/skills/verify-eduline/bin/journey.py" move "$@" ;;
-  walk) shift; EDULINE_API="$API" EDULINE_PASSWORD="$PASSWORD" EDULINE_EVIDENCE="$(evidence_dir)" python3 "$REPO/.claude/skills/verify-eduline/bin/journey.py" walk "$@" ;;
-  robots) shift; EDULINE_VERIFY="${BASH_SOURCE[0]}" EDULINE_API="$API" EDULINE_PASSWORD="$PASSWORD" python3 -B "$REPO/.claude/skills/verify-eduline/bin/robots.py" "$@" ;;
+  move) shift; EDULINE_API="$API" EDULINE_PASSWORD="$PASSWORD" run_py "$REPO/.claude/skills/verify-eduline/bin/journey.py" move "$@" ;;
+  walk) shift; EDULINE_API="$API" EDULINE_PASSWORD="$PASSWORD" EDULINE_EVIDENCE="$(evidence_dir)" run_py "$REPO/.claude/skills/verify-eduline/bin/journey.py" walk "$@" ;;
+  robots) shift; EDULINE_DB_CONTAINER="$(db_container)" EDULINE_DB="$(get db)" EDULINE_API="$API" EDULINE_PASSWORD="$PASSWORD" run_py -B "$REPO/.claude/skills/verify-eduline/bin/robots.py" "$@" ;;
   psql) shift; docker exec -i "$(db_container)" psql -U eduline -d "$(get db)" "$@" ;;
   logs) tail -n "${3:-80}" "$(evidence_dir)/logs/${2:?api|web|admin}.log" ;;
   evidence) echo "$(evidence_dir)" ;;

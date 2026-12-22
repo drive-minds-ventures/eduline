@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import { writeFileSync } from 'node:fs';
 import { unzipSync, strFromU8 } from 'fflate';
 import { buildXlsx } from '../web/xlsx';
 
@@ -11,7 +10,6 @@ describe('Excel download', () => {
       tones: [['none', 'none', 'none', 'none', 'good'], ['none', 'none', 'none', 'none', 'none']],
       numeric: [true, false, false, false, true], freezeCols: 2,
     }, 'Хэлний бэлтгэл · 2 мөр');
-    writeFileSync('/tmp/et-test.xlsx', data);
     const files = unzipSync(data);
     expect(Object.keys(files)).toEqual(expect.arrayContaining(['[Content_Types].xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml', 'xl/styles.xml']));
     const ws = strFromU8(files['xl/worksheets/sheet1.xml']);

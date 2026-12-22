@@ -298,7 +298,7 @@ var robotScenarios = []robotScenario{
 	{stage: "C5:UC_8O3XVR", name: "a consultant", with: map[string]any{"UF_CRM_1785660288": "7"},
 		want: []string{"responsible → 7", "e-mail deal-495-0"}},
 	{stage: "C5:UC_8O3XVR", name: "no consultant",
-		want: []string{"failed: no responsible person", "e-mail deal-495-0"}},
+		want: []string{"skipped: no responsible person, nobody is set on the record", "e-mail deal-495-0"}},
 	{stage: "C5:UC_ACIQ3T", name: "two weeks later",
 		want:  []string{"wait"},
 		later: [][]string{{"to-do for [5]: Бүртгэх боломжтой оюутантай холбогдох"}}},

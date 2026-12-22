@@ -167,12 +167,15 @@ func (s *Sync) ownsNew(ctx context.Context, tx pgx.Tx, contactID int64) bool {
 	return false
 }
 
-// overlay puts the waiting changes of these records on top of our copy.
+// overlay puts the waiting changes of these records on top of our copy. A move also sets movedTime and
+// previousStageId as Bitrix24 will, so a robot that sends a record back (ХУГАЦАА ЗАСВАРЛАХ) finds the stage staff took
+// it from before Bitrix24 has answered.
 func overlay(ctx context.Context, q execer, et int, ids []int64) error {
 	_, err := q.Exec(ctx, `update app.crm_records r set fields = r.fields || w.fields from (
 			select u.item_id, jsonb_object_agg(e.key, e.value order by u.id) as fields
 			from app.crm_unsent u, jsonb_each(u.fields - array['productRows', 'newItem'] || case when u.fields ? 'stageId'
-				then jsonb_build_object('movedTime', to_char(u.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) else '{}' end) e
+				then jsonb_strip_nulls(jsonb_build_object('movedTime', to_char(u.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+					'previousStageId', nullif(u.stage_before, u.fields->>'stageId'))) else '{}' end) e
 			where u.entity_type_id = $1 and u.item_id = any($2) and u.status = 'waiting' group by u.item_id) w
 		where r.entity_type_id = $1 and r.id = w.item_id`, et, ids)
 	return err

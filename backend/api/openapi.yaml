@@ -4897,6 +4897,7 @@ paths:
         '200': { description: Switched, content: { application/json: { schema: { type: object, required: [mode], properties: { mode: { type: string } } } } } }
         '400': { description: bad_request }
         '404': { description: no such pipeline }
+        '409': { description: "engine_not_all (CRM_RULES isn't all), or not_copied (Customer Center deals aren't in our copy: on is refused)" }
   /admin/v1/crm/todos:
     get:
       summary: "The person's open to-dos from robots (as viewed), soonest first"

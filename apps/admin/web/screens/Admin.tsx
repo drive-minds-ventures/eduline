@@ -30,14 +30,14 @@ export function AdminScreen({ me }: { me: Me }) {
     <div className="page">
       <PageHeader title={t.settings} />
       <div className="tabs tabs-nav">
-        <NavLink to="/admin" end><Eye size={15} /> {t.viewAs}</NavLink>
-        <NavLink to="/admin/test"><FlaskConical size={15} /> {t.testStudents}</NavLink>
-        <NavLink to="/admin/staff"><Users size={15} /> {t.staff}{waiting > 0 && <> <Badge tone="warning" title={t.noTeamCallout(waiting)}>{waiting}</Badge></>}</NavLink>
-        <NavLink to="/admin/prices"><Tag size={15} /> {prices.nav}</NavLink>
-        <NavLink to="/admin/automation"><Bot size={15} /> {automation.nav}</NavLink>
-        <NavLink to="/admin/form-links"><Link2 size={15} /> {formLinks.nav}</NavLink>
-        <NavLink to="/admin/log"><History size={15} /> {t.log}</NavLink>
-        <NavLink to="/admin/health"><Activity size={15} /> {t.health}</NavLink>
+        <NavLink to="/settings" end><Eye size={15} /> {t.viewAs}</NavLink>
+        <NavLink to="/settings/test"><FlaskConical size={15} /> {t.testStudents}</NavLink>
+        <NavLink to="/settings/staff"><Users size={15} /> {t.staff}{waiting > 0 && <> <Badge tone="warning" title={t.noTeamCallout(waiting)}>{waiting}</Badge></>}</NavLink>
+        <NavLink to="/settings/prices"><Tag size={15} /> {prices.nav}</NavLink>
+        <NavLink to="/settings/automation"><Bot size={15} /> {automation.nav}</NavLink>
+        <NavLink to="/settings/form-links"><Link2 size={15} /> {formLinks.nav}</NavLink>
+        <NavLink to="/settings/log"><History size={15} /> {t.log}</NavLink>
+        <NavLink to="/settings/health"><Activity size={15} /> {t.health}</NavLink>
       </div>
       <Routes>
         <Route index element={<ViewAs me={me} />} />

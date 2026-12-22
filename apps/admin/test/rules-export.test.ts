@@ -257,7 +257,7 @@ describe('rules shared with the Go API (backend/internal/modules/crm)', () => {
         return;
       }
       let have = '';
-      try { have = readFileSync(path, 'utf8'); } catch { /* missing */ }
+      try { have = readFileSync(path, 'utf8').replace(/\r\n/g, '\n'); } catch { /* missing */ } // a Windows checkout has CRLF
       expect(have === want, `${name} is stale: run npm run export-rules in apps/admin, then port any logic change to Go`).toBe(true);
     });
   }

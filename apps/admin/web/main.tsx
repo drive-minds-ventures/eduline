@@ -1,7 +1,7 @@
 import { ActiveTeam } from './components/StudentWorkspace';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Routes, Route } from 'react-router';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@fontsource-variable/inter';
 import { I18nProvider, useT } from './i18n';
@@ -87,7 +87,8 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         {team && <Route path="/flow/:phase" element={<FlowScreen key={team.id} me={me} team={team} />} />}
         <Route path="/r/:et/:id" element={<RecordPage me={me} />} />
         <Route path="/search" element={<SearchScreen />} />
-        {isAdmin && <Route path="/admin/*" element={<AdminScreen me={me} />} />}
+        {isAdmin && <Route path="/settings/*" element={<AdminScreen me={me} />} />}
+        {isAdmin && <Route path="/admin/*" element={<OldSettings />} />}
         <Route path="/app/*" element={<MobileAppScreen me={me} />} />
         <Route path="/training/*" element={<TrainingScreen me={me} />} />
         <Route path="/finance/*" element={<FinanceScreen />} />
@@ -115,3 +116,9 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// Settings used to live at /admin/admin/…; keep staff bookmarks working.
+function OldSettings() {
+  const rest = useParams()['*'];
+  return <Navigate replace to={`/settings${rest ? `/${rest}` : ''}${useLocation().search}`} />;
+}

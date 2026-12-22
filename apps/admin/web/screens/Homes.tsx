@@ -141,7 +141,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     return (
       <div className="page home-focus home-anim">{hero}<PageHeader title={t.today} />
         <EmptyState icon={<Link2 size={22} />} title={me.persona.viewAs ? t.viewAs : t.connectCallout}
-          action={!me.persona.viewAs && me.bitrix.oauthReady ? <a className="btn btn-primary" href={bitrixSignInHref()}>{t.connectBitrix}</a> : <Link className="btn" to="/admin">{t.viewAs}</Link>}>
+          action={!me.persona.viewAs && me.bitrix.oauthReady ? <a className="btn btn-primary" href={bitrixSignInHref()}>{t.connectBitrix}</a> : <Link className="btn" to="/settings">{t.viewAs}</Link>}>
           {me.persona.viewAs ? t.viewAsUser : t.connectCalloutText}
         </EmptyState>
       </div>

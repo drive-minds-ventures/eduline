@@ -179,13 +179,6 @@ func TestRobotsSwitchedOffDuringAPause(t *testing.T) {
 	}
 }
 
-// knownGap: something Bitrix24's robots do that ours don't yet. The test is skipped, with the reason, while the gap is
-// there, and passes once it is closed: then replace the call with t.Errorf so it can't come back.
-func knownGap(t *testing.T, format string, args ...any) {
-	t.Helper()
-	t.Skipf("KNOWN GAP: "+format, args...)
-}
-
 // Staff take a record out of a stage and back, as the 3.1 to-do tells them to ("картыг өөр шат руу шилжүүлээд 3.1 руу
 // буцааж оруулна уу"): Bitrix24 runs the stage's robots again.
 func TestRobotsRunAgainAfterLeavingAndComingBack(t *testing.T) {
@@ -199,7 +192,7 @@ func TestRobotsRunAgainAfterLeavingAndComingBack(t *testing.T) {
 	l.sweep(t)
 	l.drain(t)
 	if n := len(box.to("back.again@example.com")); n != 2 {
-		knownGap(t, "out of the stage and back between two sweeps (5 minutes): %d e-mails, want 2", n)
+		t.Errorf("out of the stage and back between two sweeps (5 minutes): %d e-mails, want 2", n)
 	}
 }
 
@@ -213,12 +206,12 @@ func TestRobotsRunForAStagePassedQuickly(t *testing.T) {
 	l.sweep(t)
 	l.drain(t)
 	if n := len(box.to("quick@example.com")); n != 1 {
-		knownGap(t, "in and out of a stage between two sweeps (5 minutes): %d e-mails, want 1", n)
+		t.Errorf("in and out of a stage between two sweeps (5 minutes): %d e-mails, want 1", n)
 	}
 }
 
-// ХУГАЦАА ЗАСВАРЛАХ sends the record back to the stage staff took it from. Our copy keeps the previousStageId Bitrix24
-// last gave it, so until the move has been there and back it is the stage before that one.
+// ХУГАЦАА ЗАСВАРЛАХ sends the record back to the stage staff took it from, also before the staff move has reached
+// Bitrix24: our copy sets previousStageId with the move, as Bitrix24 will.
 func TestRobotsGoBackToTheRightStage(t *testing.T) {
 	l, _ := openLiveRobots(t)
 	_, id := l.student(t, "deadlines@example.com", 19, "DT1042_19:UC_T9JOE9", map[string]any{"previousStageId": "DT1042_19:CLIENT"})
@@ -226,7 +219,7 @@ func TestRobotsGoBackToTheRightStage(t *testing.T) {
 	l.staffMove(t, id, "DT1042_19:UC_ZEAZOL")
 	l.s.rules(t) // before the move is sent
 	if got := l.field(t, 1042, id, "stageId"); got != "DT1042_19:UC_T9JOE9" {
-		knownGap(t, "a student at 1.4 came back to %s", got)
+		t.Errorf("a student at 1.4 came back to %s", got)
 	}
 }
 
@@ -246,7 +239,7 @@ func TestRobotsWaitForALookup(t *testing.T) {
 	l.s.run(t)
 	l.sweep(t)
 	if got := l.field(t, 2, id, "UF_CRM_1782108767"); got != "7" {
-		knownGap(t, "the deal's teacher is %q, want the class's 7: a failed lookup counts as an empty answer", got)
+		t.Errorf("the deal's teacher is %q, want the class's 7: a failed lookup counts as an empty answer", got)
 	}
 }
 
@@ -259,6 +252,29 @@ func TestRobotsLookupWithNoKeyFindsNothing(t *testing.T) {
 	l.on(t, "1042-19")
 	l.enter(t, 1042, id, "DT1042_19:UC_RSS1BZ")
 	if got := l.field(t, 1042, id, "UF_CRM_9_1789392201838"); got != "" {
-		knownGap(t, "got the deadline %s of a row that has no UNIVERSITY ID either", got)
+		t.Errorf("got the deadline %s of a row that has no UNIVERSITY ID either", got)
+	}
+}
+
+// A stage passed through between two sweeps runs its robots once, but not a move: the record is already where staff
+// took it next. 1.0 e-mails the contract and moves the record on to 1.1; staff had moved it to 1.2 meanwhile.
+func TestRobotsPassedStageDoesNotMoveTheRecord(t *testing.T) {
+	l, box := openLiveRobots(t)
+	_, id := l.student(t, "passed.move@example.com", 19, "DT1042_19:UC_C8L9ZE", nil)
+	l.on(t, "1042-19")
+	l.staffMove(t, id, "DT1042_19:NEW")
+	l.staffMove(t, id, "DT1042_19:PREPARATION")
+	for range 2 {
+		l.sweep(t)
+		l.drain(t)
+	}
+	if got := l.field(t, 1042, id, "stageId"); got == "DT1042_19:UC_RSS1BZ" {
+		t.Errorf("the passed stage's robot moved the record back to %s", got)
+	}
+	if n := get[int](t, l.s.env, `select count(*) from app.crm_bizproc_steps where item_id = $1 and step = '361:to-documents' and status = 'skipped'`, id); n != 1 {
+		t.Errorf("the passed stage's move: %d skipped steps, want 1", n)
+	}
+	if got := subjects(box, "passed.move@example.com"); len(got) != 1 {
+		t.Errorf("e-mails %q, want the contract once", got)
 	}
 }
