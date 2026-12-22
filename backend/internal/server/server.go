@@ -33,6 +33,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/devtools"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/documents"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/files"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/finance"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/forms"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/groups"
@@ -83,6 +84,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	contractsMod := contracts.New(d, mirror, trainingMod, notif, chatMod)
 	contentMod := content.New(d, notif)
 	ktMod := kt.New(d, notif, crmMod)
+	filesMod := files.New(d)
 
 	mods := []module{
 		authMod,
@@ -100,10 +102,11 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		contractsMod,
 		staff.New(d),
 		calendar.New(d, notif),
-		crmMod, // the staff dashboard's Bitrix24 side, under /admin/v1/crm
-		fin,    // the staff dashboard's accounting, under /admin/v1/finance
-		ktMod,  // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
-		dev,    // registers nothing unless DEV_TOOLS_ENABLED
+		crmMod,   // the staff dashboard's Bitrix24 side, under /admin/v1/crm
+		fin,      // the staff dashboard's accounting, under /admin/v1/finance
+		ktMod,    // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
+		filesMod, // the staff dashboard's file system, under /admin/v1/files
+		dev,      // registers nothing unless DEV_TOOLS_ENABLED
 	}
 
 	chatMod.RegisterJobs(d.Jobs)
@@ -116,6 +119,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	guard.RegisterJobs(d.Jobs)
 	mirror.RegisterJobs(d.Jobs)
 	ktMod.RegisterJobs(d.Jobs)
+	filesMod.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()
 	var metrics *telemetry.Metrics

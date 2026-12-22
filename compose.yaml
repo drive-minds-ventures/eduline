@@ -78,6 +78,7 @@ services:
       # The made-up demo portal (fake students, writes work, nothing reaches Bitrix24, reset on every restart).
       # BITRIX_DEMO=0 docker compose up -d --force-recreate backend: the webhook in backend/.env instead.
       BITRIX_DEMO: ${BITRIX_DEMO:-1}
+      CRM_MIRROR: ${CRM_MIRROR:-}
       # http://localhost:8080/dev/bitrix: move TEST deals between stages (admin login). Local only.
       DEV_TOOLS_ENABLED: ${DEV_TOOLS_ENABLED:-true}
       # File storage: local SeaweedFS S3 (the provider for staging/production isn't picked yet). The API

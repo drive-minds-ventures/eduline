@@ -14,7 +14,8 @@ import (
 
 // adminWebCSP: the dashboard loads only its own scripts and talks only to this origin (API calls and the chat
 // WebSocket). Images may come from https (school logos, post covers on the storage host).
-const adminWebCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; " +
+const adminWebCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data: blob: https:; frame-src blob:; media-src 'self' blob:; " +
 	"frame-ancestors 'none'; form-action 'self'; base-uri 'self'; connect-src 'self'"
 
 var cspHost = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]{1,5})?$`)

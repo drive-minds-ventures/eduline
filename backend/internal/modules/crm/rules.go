@@ -167,6 +167,9 @@ var (
 	whereFields = map[int][]string{}
 )
 
+// WhereFieldsFor returns the field codes checked by team scope filters for an entity type.
+func WhereFieldsFor(et int) []string { return slices.Clone(whereFields[et]) }
+
 func init() {
 	if err := json.Unmarshal(rulesJSON, &rules); err != nil {
 		panic(fmt.Sprintf("crm: data/rules.json: %v", err))

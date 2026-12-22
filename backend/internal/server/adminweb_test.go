@@ -41,6 +41,8 @@ func TestAdminWeb(t *testing.T) {
 	r.ServeHTTP(rec, httptest.NewRequest("GET", "/admin/r/2/101", nil))
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "script-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
 		t.Errorf("page CSP: %q", csp)
+	} else if !strings.Contains(csp, "frame-src blob:") || !strings.Contains(csp, "media-src 'self' blob:") {
+		t.Errorf("preview directives in CSP: %q", csp)
 	} else if !strings.Contains(csp, "connect-src 'self' https://ingest.example.com") || strings.Contains(csp, "public-key") {
 		t.Errorf("Sentry origin in CSP: %q", csp)
 	}

@@ -29,8 +29,9 @@ const (
 	KindPushReceipts         = "push.receipts" // payload: notifications.receiptsJob
 	KindChatNotify           = "chat.notify"   // payload: {"messageId": 1}
 	KindChatAttachmentDelete = "chat.attachment.delete"
-	KindAccountDeletion      = "account.deletion"  // payload: {"accountId": "..."}
-	KindContractFinalize     = "contract.finalize" // payload: {"contractId": "..."}
+	KindAccountDeletion      = "account.deletion"    // payload: {"accountId": "..."}
+	KindContractFinalize     = "contract.finalize"   // payload: {"contractId": "..."}
+	KindFilesObjectDelete    = "files.object.delete" // payload: {"key": "files/..."}
 )
 
 // PushBatches ends a statement whose CTE n(id) holds new app.notifications rows: it queues their pushes, 100 to a
