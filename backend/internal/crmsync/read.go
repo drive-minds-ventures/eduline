@@ -268,37 +268,79 @@ func (s *Sync) save(ctx context.Context, et int, rows []row, missing []int64) er
 		ids[i], at[i], fields[i], comments[i] = r.id, r.updated, string(r.fields), string(r.comments)
 	}
 	// Together with what waits to be sent, so a page never shows the value from before someone's save.
-	err := pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
+	return pgx.BeginFunc(ctx, s.d.DB, func(tx pgx.Tx) error {
 		var saved []int64 // the rows this read changed: an older read loses to a newer one, its secrets too
-		if err := tx.QueryRow(ctx, `with up as (insert into app.crm_records (entity_type_id, id, fields, comments, updated_at)
-		select $1, r.id, r.fields::jsonb, r.comments::jsonb, r.at
-		from unnest($2::bigint[], $3::text[], $4::text[], $5::timestamptz[]) as r (id, fields, comments, at)
-		on conflict (entity_type_id, id) do update set fields = excluded.fields, comments = excluded.comments,
-		  updated_at = excluded.updated_at, deleted_at = null, synced_at = now()
-		where excluded.updated_at >= app.crm_records.updated_at
-		returning id) select coalesce(array_agg(id), '{}') from up`, et, ids, fields, comments, at).Scan(&saved); err != nil {
-			return err
+		if len(rows) > 0 {
+			if err := tx.QueryRow(ctx, `with up as (insert into app.crm_records (entity_type_id, id, fields, comments, updated_at)
+			select $1, r.id, r.fields::jsonb, r.comments::jsonb, r.at
+			from unnest($2::bigint[], $3::text[], $4::text[], $5::timestamptz[]) as r (id, fields, comments, at)
+			on conflict (entity_type_id, id) do update set fields = excluded.fields, comments = excluded.comments,
+			  updated_at = excluded.updated_at, deleted_at = null, synced_at = now()
+			where excluded.updated_at >= app.crm_records.updated_at
+			returning id) select coalesce(array_agg(id), '{}') from up`, et, ids, fields, comments, at).Scan(&saved); err != nil {
+				return err
+			}
 		}
 		slices.Sort(saved)
 		kept := slices.DeleteFunc(slices.Clone(rows), func(r row) bool { _, found := slices.BinarySearch(saved, r.id); return !found })
 		if err := s.saveSecrets(ctx, tx, et, kept, missing); err != nil {
 			return err
 		}
-		return overlay(ctx, tx, et, ids)
+		if len(rows) > 0 {
+			if err := overlay(ctx, tx, et, ids); err != nil {
+				return err
+			}
+		}
+		if et == contact {
+			// Remember one we never had too: a list of deals that point to it needn't ask Bitrix24 about it every time.
+			if len(missing) > 0 {
+				if _, err := tx.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, updated_at, deleted_at)
+					select $1, id, '{}', 'epoch', now() from unnest($2::bigint[]) id
+					on conflict (entity_type_id, id) do update set deleted_at = now(), synced_at = now() where app.crm_records.deleted_at is null`, et, missing); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if len(missing) > 0 {
+			if _, err := tx.Exec(ctx, `update app.crm_records set deleted_at = now(), synced_at = now()
+				where entity_type_id = $1 and id = any($2) and deleted_at is null`, et, missing); err != nil {
+				return err
+			}
+		}
+		if isFacetType(et) && (len(saved) > 0 || len(missing) > 0) {
+			var won []savedRow
+			if len(saved) > 0 {
+				resRows, err := tx.Query(ctx, `select id, fields, updated_at from app.crm_records
+					where entity_type_id = $1 and id = any($2) and deleted_at is null`, et, saved)
+				if err != nil {
+					return err
+				}
+				for resRows.Next() {
+					var sr savedRow
+					if err := resRows.Scan(&sr.id, &sr.fields, &sr.updatedAt); err != nil {
+						resRows.Close()
+						return err
+					}
+					won = append(won, sr)
+				}
+				resRows.Close()
+				if err := resRows.Err(); err != nil {
+					return err
+				}
+			}
+			refs, err := loadRefMaps(ctx, tx)
+			if err != nil {
+				return err
+			}
+			dir, err := loadSchoolDir(ctx, tx)
+			if err != nil {
+				return err
+			}
+			return projectRowsTx(ctx, tx, et, won, missing, refs, dir)
+		}
+		return nil
 	})
-	if err != nil {
-		return err
-	}
-	if et == contact {
-		// Remember one we never had too: a list of deals that point to it needn't ask Bitrix24 about it every time.
-		_, err := s.d.DB.Exec(ctx, `insert into app.crm_records (entity_type_id, id, fields, updated_at, deleted_at)
-			select $1, id, '{}', 'epoch', now() from unnest($2::bigint[]) id
-			on conflict (entity_type_id, id) do update set deleted_at = now(), synced_at = now() where app.crm_records.deleted_at is null`, et, missing)
-		return err
-	}
-	_, err = s.d.DB.Exec(ctx, `update app.crm_records set deleted_at = now(), synced_at = now()
-		where entity_type_id = $1 and id = any($2) and deleted_at is null`, et, missing)
-	return err
 }
 
 // reference copies the stages, field definitions, staff and list options. A part that fails keeps its last copy.
@@ -362,6 +404,9 @@ func (s *Sync) reference(ctx context.Context, start time.Time) error {
 			on conflict (key) do update set data = excluded.data, synced_at = now()`, k, withoutNUL(data)); err != nil {
 			return err
 		}
+	}
+	if err := s.reprojectAllFacets(ctx, schoolFacetTypes); err != nil {
+		errs = append(errs, fmt.Errorf("facets: %w", err))
 	}
 	return errors.Join(append(errs, s.setChecked(ctx, 0, start))...)
 }

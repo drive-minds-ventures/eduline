@@ -88,6 +88,9 @@ func (s *Sync) RegisterJobs(q *jobs.Queue) {
 			// Kept in app.crm_sync_state for Admin → Health. The next run tries again, so the queue doesn't have to.
 			slog.ErrorContext(ctx, "crmsync: run", "err", err)
 		}
+		if bErr := BackfillFacets(ctx, s.d.DB); bErr != nil {
+			slog.WarnContext(ctx, "crmsync: backfill facets", "err", bErr)
+		}
 		wait := every
 		if !done && err == nil {
 			wait = 0

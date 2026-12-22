@@ -5,9 +5,11 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"path"
 	"strings"
@@ -18,13 +20,23 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
+var ErrNotFound = errors.New("storage: not found")
+
+type ObjectInfo struct {
+	Size    int64
+	ModTime time.Time
+}
+
 type Store interface {
 	Put(ctx context.Context, key string, content io.Reader, size int64, contentType string) error
+	PutWithMeta(ctx context.Context, key string, content io.Reader, size int64, contentType string, meta map[string]string) error
 	PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error)
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 	// Get reads a whole object, up to max bytes (more is an error). For files the API builds from, not for
 	// streaming to clients: those get a presigned URL.
 	Get(ctx context.Context, key string, max int64) ([]byte, error)
+	// Open streams an object with seek support (e.g. for http.ServeContent).
+	Open(ctx context.Context, key string) (io.ReadSeekCloser, ObjectInfo, error)
 	Delete(ctx context.Context, key string) error
 	// Size of a stored object; an error if it doesn't exist (e.g. an upload that never finished).
 	Size(ctx context.Context, key string) (int64, error)
@@ -107,6 +119,15 @@ func (s *s3Store) Put(ctx context.Context, key string, content io.Reader, size i
 	return err
 }
 
+func (s *s3Store) PutWithMeta(ctx context.Context, key string, content io.Reader, size int64, contentType string, meta map[string]string) error {
+	small := size >= 0 && size <= 5<<20
+	// minio-go prepends X-Amz-Meta- to UserMetadata keys; keep multipart enabled above 5 MiB to avoid buffering.
+	_, err := s.c.PutObject(ctx, s.bucket, key, content, size, minio.PutObjectOptions{
+		ContentType: contentType, UserMetadata: meta, DisableMultipart: small, DisableContentSha256: true, SendContentMd5: small,
+	})
+	return err
+}
+
 func (s *s3Store) PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	u, err := s.pc.PresignedPutObject(ctx, s.bucket, key, ttl)
 	if err != nil {
@@ -130,6 +151,24 @@ func (s *s3Store) Get(ctx context.Context, key string, max int64) ([]byte, error
 	}
 	defer obj.Close()
 	return readMax(obj, max)
+}
+
+func (s *s3Store) Open(ctx context.Context, key string) (io.ReadSeekCloser, ObjectInfo, error) {
+	obj, err := s.c.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return nil, ObjectInfo{}, err
+	}
+	// GetObject is lazy; Stat surfaces NoSuchKey before callers start writing HTTP headers.
+	info, err := obj.Stat()
+	if err != nil {
+		_ = obj.Close()
+		resp := minio.ToErrorResponse(err)
+		if resp.Code == "NoSuchKey" || resp.StatusCode == http.StatusNotFound {
+			return nil, ObjectInfo{}, ErrNotFound
+		}
+		return nil, ObjectInfo{}, err
+	}
+	return obj, ObjectInfo{Size: info.Size, ModTime: info.LastModified}, nil
 }
 
 func readMax(r io.Reader, max int64) ([]byte, error) {
@@ -160,6 +199,9 @@ type disabled struct{}
 func (disabled) Put(context.Context, string, io.Reader, int64, string) error {
 	return fmt.Errorf("storage not configured (S3_ENDPOINT)")
 }
+func (disabled) PutWithMeta(context.Context, string, io.Reader, int64, string, map[string]string) error {
+	return fmt.Errorf("storage not configured (S3_ENDPOINT)")
+}
 func (disabled) PresignPut(context.Context, string, time.Duration) (string, error) {
 	return "", fmt.Errorf("storage not configured (S3_ENDPOINT)")
 }
@@ -168,6 +210,9 @@ func (disabled) PresignGet(context.Context, string, time.Duration) (string, erro
 }
 func (disabled) Get(context.Context, string, int64) ([]byte, error) {
 	return nil, fmt.Errorf("storage not configured (S3_ENDPOINT)")
+}
+func (disabled) Open(context.Context, string) (io.ReadSeekCloser, ObjectInfo, error) {
+	return nil, ObjectInfo{}, fmt.Errorf("storage not configured (S3_ENDPOINT)")
 }
 func (disabled) Delete(context.Context, string) error { return nil }
 func (disabled) Size(context.Context, string) (int64, error) {

@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"slices"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -47,44 +49,52 @@ func personaFrom(ctx context.Context) Persona {
 	return w.persona
 }
 
+// LoadPersona loads the authenticated staff member and applies an admin's eduline_view_as cookie.
+func LoadPersona(ctx context.Context, pool *pgxpool.Pool, r *http.Request) (Actual, Persona, error) {
+	p := auth.MustFrom(r.Context())
+	a := Actual{AccountID: p.AccountID, AppRole: p.StaffRole}
+	var role string
+	err := pool.QueryRow(ctx, `
+		select coalesce(a.email, ''), coalesce(nullif(s.display_name, ''), split_part(coalesce(a.email, ''), '@', 1)),
+		       s.dashboard_role, s.teams,
+		       coalesce(s.bitrix_user_id, (select t.bitrix_user_id from app.crm_bitrix_tokens t where t.account_id = a.id)),
+		       s.lang
+		from app.staff_members s join app.accounts a on a.id = s.account_id
+		where s.account_id = $1 and s.active`, p.AccountID).Scan(&a.Email, &a.Name, &role, &a.Teams, &a.BitrixUserID, &a.Lang)
+	if db.IsNoRows(err) {
+		return Actual{}, Persona{}, httpx.ErrForbidden
+	}
+	if err != nil {
+		return Actual{}, Persona{}, err
+	}
+	a.Role = Role(role)
+	if p.StaffRole == auth.RoleAdmin {
+		a.Role = RoleAdmin
+	}
+	if a.Teams == nil {
+		a.Teams = []string{}
+	}
+	persona := Persona{Email: a.Email, Name: a.Name, Teams: a.Teams, Role: a.Role, BitrixUserID: a.BitrixUserID}
+	if a.IsAdmin() {
+		if c, err := r.Cookie(ViewAsCookie); err == nil {
+			if v := parseViewAs(c.Value); v != nil {
+				persona.Teams, persona.Role, persona.BitrixUserID = v.Teams, v.Role, v.BitrixUserID
+				persona.ViewAs = &struct {
+					Label string `json:"label"`
+				}{v.Label}
+			}
+		}
+	}
+	return a, persona, nil
+}
+
 // withPersona loads the caller's dashboard role and teams, and applies an admin's view-as cookie.
 func (m *Module) withPersona(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := auth.MustFrom(r.Context())
-		a := Actual{AccountID: p.AccountID, AppRole: p.StaffRole}
-		var role string
-		err := m.d.DB.QueryRow(r.Context(), `
-			select coalesce(a.email, ''), coalesce(nullif(s.display_name, ''), split_part(coalesce(a.email, ''), '@', 1)),
-			       s.dashboard_role, s.teams,
-			       coalesce(s.bitrix_user_id, (select t.bitrix_user_id from app.crm_bitrix_tokens t where t.account_id = a.id)),
-			       s.lang
-			from app.staff_members s join app.accounts a on a.id = s.account_id
-			where s.account_id = $1 and s.active`, p.AccountID).Scan(&a.Email, &a.Name, &role, &a.Teams, &a.BitrixUserID, &a.Lang)
-		if db.IsNoRows(err) {
-			httpx.WriteError(w, r, httpx.ErrForbidden)
-			return
-		}
+		a, persona, err := LoadPersona(r.Context(), m.d.DB, r)
 		if err != nil {
 			httpx.WriteError(w, r, err)
 			return
-		}
-		a.Role = Role(role)
-		if p.StaffRole == auth.RoleAdmin {
-			a.Role = RoleAdmin
-		}
-		if a.Teams == nil {
-			a.Teams = []string{}
-		}
-		persona := Persona{Email: a.Email, Name: a.Name, Teams: a.Teams, Role: a.Role, BitrixUserID: a.BitrixUserID}
-		if a.IsAdmin() {
-			if c, err := r.Cookie(ViewAsCookie); err == nil {
-				if v := parseViewAs(c.Value); v != nil {
-					persona.Teams, persona.Role, persona.BitrixUserID = v.Teams, v.Role, v.BitrixUserID
-					persona.ViewAs = &struct {
-						Label string `json:"label"`
-					}{v.Label}
-				}
-			}
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, who{actual: a, persona: persona})))
 	})

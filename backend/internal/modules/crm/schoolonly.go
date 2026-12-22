@@ -117,6 +117,64 @@ func (m *Module) schoolNames(ctx context.Context, p *Portal, et int, values map[
 	return nil
 }
 
+// ResolveSchoolsFromFields extracts deduplicated school display names from a mirrored Bitrix24 record
+// using locally cached field items (for enumerations such as SPA 1046 mainSchoolField) and iblock lists.
+// Pure and zero Bitrix24 calls; covers all 6 deal school slots as well as SPAs 1042, 1046, and 1050.
+func ResolveSchoolsFromFields(et int, fields map[string]any, fieldItems map[string]map[string]string, listOpts map[int]map[string]string) []string {
+	key := jsString(et)
+	snapFields := Snapshot().Fields[key]
+	seen := map[string]bool{}
+	var out []string
+	add := func(raw string) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" || isOtherOption(raw) || noSchoolRe.MatchString(raw) {
+			return
+		}
+		norm := normSchool(raw)
+		if norm == "" || seen[norm] {
+			return
+		}
+		seen[norm] = true
+		out = append(out, raw)
+	}
+	if main := rules.SchoolOnly.MainSchoolField[key]; main != "" {
+		if v := first(fields[main]); !isEmpty(v, "") && jsString(v) != "0" {
+			id := jsString(v)
+			if label := fieldItems[main][id]; label != "" {
+				add(label)
+			} else if d := snapFields[main]; d != nil {
+				for _, it := range d.Items {
+					if it.ID == id {
+						add(it.Value)
+						break
+					}
+				}
+			}
+		}
+	}
+	for _, school := range sortedKeys(rules.Schools.OtherName[key]) {
+		v := first(fields[school])
+		if isEmpty(v, "") || jsString(v) == "0" {
+			continue
+		}
+		id := jsString(v)
+		typed := strings.TrimSpace(jsString(fields[rules.Schools.OtherName[key][school]]))
+		var label string
+		if d := snapFields[school]; d != nil && d.IblockID != 0 {
+			label = listOpts[d.IblockID][id]
+		}
+		if noSchoolRe.MatchString(label) {
+			continue
+		}
+		if isOtherOption(label) || label == "" {
+			add(typed)
+		} else {
+			add(label)
+		}
+	}
+	return out
+}
+
 // nextStageSkipping is NextStage with stages that don't apply to this item passed over (its own stage counts).
 func nextStageSkipping(pipe *Pipeline, stageID string, skip map[string]bool) *Stage {
 	var order []Stage

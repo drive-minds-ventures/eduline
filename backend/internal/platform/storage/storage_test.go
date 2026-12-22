@@ -2,6 +2,8 @@ package storage
 
 import (
 	"context"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -43,5 +45,38 @@ func TestPresignGetPublicHTTPS(t *testing.T) {
 	}
 	if !strings.HasPrefix(u, "https://dev.example.com/eduline/chat/x.pdf?") {
 		t.Fatalf("got %s", u)
+	}
+}
+
+func TestMemoryPutWithMetaAndOpen(t *testing.T) {
+	m := NewMemory()
+	ctx := context.Background()
+	key := "files/owner/item.txt"
+	if err := m.PutWithMeta(ctx, key, strings.NewReader("hello world"), 11, "text/plain", map[string]string{"owner-id": "u1"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Meta(key)["owner-id"]; got != "u1" {
+		t.Fatalf("meta owner-id = %q, want u1", got)
+	}
+	rc, info, err := m.Open(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rc.Close()
+	if info.Size != 11 {
+		t.Fatalf("size = %d, want 11", info.Size)
+	}
+	if _, err := rc.Seek(6, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	tail, err := io.ReadAll(rc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(tail) != "world" {
+		t.Fatalf("seek read = %q, want world", string(tail))
+	}
+	if _, _, err := m.Open(ctx, "files/missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing Open err = %v, want ErrNotFound", err)
 	}
 }

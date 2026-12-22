@@ -41,6 +41,9 @@ func normSchool(s string) string {
 	return b.String()
 }
 
+// NormalizeSchoolName squeezes a school name for canonical matching against app.schools.match_names.
+func NormalizeSchoolName(s string) string { return normSchool(s) }
+
 func nonNil[T any](s []T) []T {
 	if s == nil {
 		return []T{}

@@ -17532,6 +17532,791 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List folders and files in the admin file system */
+        get: {
+            parameters: {
+                query?: {
+                    scope?: "mine" | "shared" | "all";
+                    folderId?: string;
+                    q?: string;
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Listing */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsListing"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Folder not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active staff directory for file sharing */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Staff and team recipients */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsRecipients"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create a folder */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FsCreateFolderInput"];
+                };
+            };
+            responses: {
+                /** @description Created folder */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsNode"];
+                    };
+                };
+                /** @description Invalid name or depth exceeded */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Name conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload a file (max 50 MiB) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: uuid */
+                        folderId?: string;
+                        /** Format: uuid */
+                        studentId?: string;
+                        /** Format: int64 */
+                        bitrixContactId?: number;
+                        schoolName?: string;
+                        stageId?: string;
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Uploaded file */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsNode"];
+                    };
+                };
+                /** @description Invalid upload */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Name conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description File too large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/nodes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a folder (and descendants) or file */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Rename, move, or update metadata tags on a folder or file */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["FsUpdateNodeInput"];
+                };
+            };
+            responses: {
+                /** @description Updated node */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsNode"];
+                    };
+                };
+                /** @description Invalid rename or move */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Name conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/files/nodes/{id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** List sharing grants on a folder or file */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Shares */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsSharesResponse"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Replace sharing grants on a folder or file */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["FsShareInput"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated shares */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsSharesResponse"];
+                    };
+                };
+                /** @description Invalid share targets */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/nodes/{id}/content": {
+        parameters: {
+            query?: {
+                download?: "1";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Stream file content for preview or download */
+        get: {
+            parameters: {
+                query?: {
+                    download?: "1";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description File content */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Partial content */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Filter and list student documents, signed contracts, and tagged staff files */
+        get: {
+            parameters: {
+                query?: {
+                    school?: string;
+                    pipeline?: string;
+                    stage?: string;
+                    studentId?: string;
+                    docType?: string;
+                    source?: "student_doc" | "staff_file" | "contract";
+                    assignedBy?: number;
+                    q?: string;
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Indexed documents */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsIndexListing"];
+                    };
+                };
+                /** @description Invalid filter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/index/filters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Filter options for the student document index */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Available filters */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsIndexFilters"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search students the caller may access for linking files */
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Matching students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FsStudentsResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/student-documents/{id}/content": {
+        parameters: {
+            query?: {
+                download?: "1";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Stream a student-uploaded document with byte sniffing and CRM access checks */
+        get: {
+            parameters: {
+                query?: {
+                    download?: "1";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description File content */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Partial content */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/files/contracts/{id}/content": {
+        parameters: {
+            query?: {
+                download?: "1";
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Stream a signed contract PDF with CRM access checks */
+        get: {
+            parameters: {
+                query?: {
+                    download?: "1";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description PDF content */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Partial content */
+                206: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -19998,6 +20783,186 @@ export interface components {
             byCategory: {
                 [key: string]: number;
             };
+        };
+        FsBreadcrumb: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        FsNode: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            parentId: string | null;
+            /** @enum {string} */
+            kind: "folder" | "file";
+            name: string;
+            /** Format: uuid */
+            ownerId: string;
+            ownerName: string;
+            /** Format: uuid */
+            createdBy: string;
+            createdByName: string;
+            contentType: string | null;
+            /** Format: int64 */
+            sizeBytes: number | null;
+            /** @enum {string} */
+            previewKind: "none" | "pdf" | "image" | "text" | "csv" | "markdown" | "video" | "audio";
+            /** @enum {string} */
+            access: "view" | "edit" | "owner";
+            shared: boolean;
+            /** Format: uuid */
+            studentId: string | null;
+            /** Format: int64 */
+            bitrixContactId: number | null;
+            schoolKey: string | null;
+            schoolName: string | null;
+            stageId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        FsListing: {
+            folder: components["schemas"]["FsNode"] | null;
+            breadcrumbs: components["schemas"]["FsBreadcrumb"][];
+            items: components["schemas"]["FsNode"][];
+            nextCursor: string;
+            /** @enum {string} */
+            access: "view" | "edit" | "owner";
+        };
+        FsShare: {
+            /** @enum {string} */
+            targetKind: "team" | "user" | "all";
+            targetId: string;
+            targetName: string | null;
+            /** @enum {string} */
+            access: "view" | "edit";
+        };
+        FsShareInput: {
+            /** @enum {string} */
+            targetKind: "team" | "user" | "all";
+            targetId: string;
+            /** @enum {string} */
+            access: "view" | "edit";
+        };
+        FsSharesResponse: {
+            items: components["schemas"]["FsShare"][];
+        };
+        FsRecipientUser: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            teams: string[];
+        };
+        FsRecipients: {
+            users: components["schemas"]["FsRecipientUser"][];
+            teams: string[];
+        };
+        FsCreateFolderInput: {
+            /** Format: uuid */
+            parentId?: string | null;
+            name: string;
+            /** Format: uuid */
+            studentId?: string | null;
+            /** Format: int64 */
+            bitrixContactId?: number | null;
+            schoolName?: string | null;
+            stageId?: string | null;
+        };
+        FsUpdateNodeInput: {
+            name?: string;
+            /** Format: uuid */
+            parentId?: string | null;
+            /** Format: uuid */
+            studentId?: string | null;
+            /** Format: int64 */
+            bitrixContactId?: number | null;
+            schoolName?: string | null;
+            stageId?: string | null;
+        };
+        FsSchoolRef: {
+            key: string;
+            name: string;
+        };
+        FsIndexedRecord: {
+            entityTypeId: number;
+            categoryId: number;
+            /** Format: int64 */
+            recordId: number;
+            stageId: string;
+            title: string;
+        };
+        FsIndexedItem: {
+            /** @enum {string} */
+            source: "student_doc" | "staff_file" | "contract";
+            /** Format: uuid */
+            id: string;
+            name: string;
+            docType: string | null;
+            contentType: string | null;
+            /** Format: int64 */
+            sizeBytes: number | null;
+            /** @enum {string} */
+            previewKind: "none" | "pdf" | "image" | "text" | "csv" | "markdown" | "video" | "audio";
+            contentUrl: string;
+            /** Format: uuid */
+            studentId: string | null;
+            studentName: string | null;
+            /** Format: int64 */
+            bitrixContactId: number | null;
+            record: components["schemas"]["FsIndexedRecord"] | null;
+            schools: components["schemas"]["FsSchoolRef"][];
+            stageId: string | null;
+            ownerName: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        FsIndexListing: {
+            items: components["schemas"]["FsIndexedItem"][];
+            nextCursor: string;
+        };
+        FsFilterSchool: {
+            key: string;
+            name: string;
+            count: number;
+        };
+        FsFilterStage: {
+            id: string;
+            name: string;
+        };
+        FsFilterPipeline: {
+            key: string;
+            entityTypeId: number;
+            categoryId: number;
+            name: string;
+            stages: components["schemas"]["FsFilterStage"][];
+        };
+        FsFilterConsultant: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        FsIndexFilters: {
+            schools: components["schemas"]["FsFilterSchool"][];
+            pipelines: components["schemas"]["FsFilterPipeline"][];
+            docTypes: string[];
+            consultants: components["schemas"]["FsFilterConsultant"][];
+            canFilterConsultant: boolean;
+            mirrorReady: boolean;
+            mirrorStale: boolean;
+        };
+        FsStudentRef: {
+            /** Format: uuid */
+            studentId: string | null;
+            /** Format: int64 */
+            bitrixContactId: number | null;
+            name: string;
+            phone: string | null;
+        };
+        FsStudentsResponse: {
+            items: components["schemas"]["FsStudentRef"][];
         };
         /** @description Where students send KT's money. Changes only through POST /admin/v1/kt/pay-to/changes. */
         KtPayTo: {

@@ -2126,6 +2126,191 @@ components:
         expense: { type: number }
         net: { type: number }
         byCategory: { type: object, additionalProperties: { type: number }, description: "direction:category → total" }
+    FsBreadcrumb:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    FsNode:
+      type: object
+      required: [id, parentId, kind, name, ownerId, ownerName, createdBy, createdByName, contentType, sizeBytes, previewKind, access, shared, studentId, bitrixContactId, schoolKey, schoolName, stageId, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        parentId: { type: [string, 'null'], format: uuid }
+        kind: { type: string, enum: [folder, file] }
+        name: { type: string }
+        ownerId: { type: string, format: uuid }
+        ownerName: { type: string }
+        createdBy: { type: string, format: uuid }
+        createdByName: { type: string }
+        contentType: { type: [string, 'null'] }
+        sizeBytes: { type: [integer, 'null'], format: int64 }
+        previewKind: { type: string, enum: [none, pdf, image, text, csv, markdown, video, audio] }
+        access: { type: string, enum: [view, edit, owner] }
+        shared: { type: boolean }
+        studentId: { type: [string, 'null'], format: uuid }
+        bitrixContactId: { type: [integer, 'null'], format: int64 }
+        schoolKey: { type: [string, 'null'] }
+        schoolName: { type: [string, 'null'] }
+        stageId: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    FsListing:
+      type: object
+      required: [folder, breadcrumbs, items, nextCursor, access]
+      properties:
+        folder: { anyOf: [{ $ref: '#/components/schemas/FsNode' }, { type: 'null' }] }
+        breadcrumbs: { type: array, items: { $ref: '#/components/schemas/FsBreadcrumb' } }
+        items: { type: array, items: { $ref: '#/components/schemas/FsNode' } }
+        nextCursor: { type: string }
+        access: { type: string, enum: [view, edit, owner] }
+    FsShare:
+      type: object
+      required: [targetKind, targetId, targetName, access]
+      properties:
+        targetKind: { type: string, enum: [team, user, all] }
+        targetId: { type: string }
+        targetName: { type: [string, 'null'] }
+        access: { type: string, enum: [view, edit] }
+    FsShareInput:
+      type: object
+      required: [targetKind, targetId, access]
+      properties:
+        targetKind: { type: string, enum: [team, user, all] }
+        targetId: { type: string }
+        access: { type: string, enum: [view, edit] }
+    FsSharesResponse:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/FsShare' } }
+    FsRecipientUser:
+      type: object
+      required: [id, name, email, teams]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        teams: { type: array, items: { type: string } }
+    FsRecipients:
+      type: object
+      required: [users, teams]
+      properties:
+        users: { type: array, items: { $ref: '#/components/schemas/FsRecipientUser' } }
+        teams: { type: array, items: { type: string } }
+    FsCreateFolderInput:
+      type: object
+      required: [name]
+      properties:
+        parentId: { type: [string, 'null'], format: uuid }
+        name: { type: string }
+        studentId: { type: [string, 'null'], format: uuid }
+        bitrixContactId: { type: [integer, 'null'], format: int64 }
+        schoolName: { type: [string, 'null'] }
+        stageId: { type: [string, 'null'] }
+    FsUpdateNodeInput:
+      type: object
+      properties:
+        name: { type: string }
+        parentId: { type: [string, 'null'], format: uuid }
+        studentId: { type: [string, 'null'], format: uuid }
+        bitrixContactId: { type: [integer, 'null'], format: int64 }
+        schoolName: { type: [string, 'null'] }
+        stageId: { type: [string, 'null'] }
+    FsSchoolRef:
+      type: object
+      required: [key, name]
+      properties:
+        key: { type: string }
+        name: { type: string }
+    FsIndexedRecord:
+      type: object
+      required: [entityTypeId, categoryId, recordId, stageId, title]
+      properties:
+        entityTypeId: { type: integer }
+        categoryId: { type: integer }
+        recordId: { type: integer, format: int64 }
+        stageId: { type: string }
+        title: { type: string }
+    FsIndexedItem:
+      type: object
+      required: [source, id, name, docType, contentType, sizeBytes, previewKind, contentUrl, studentId, studentName, bitrixContactId, record, schools, stageId, ownerName, updatedAt]
+      properties:
+        source: { type: string, enum: [student_doc, staff_file, contract] }
+        id: { type: string, format: uuid }
+        name: { type: string }
+        docType: { type: [string, 'null'] }
+        contentType: { type: [string, 'null'] }
+        sizeBytes: { type: [integer, 'null'], format: int64 }
+        previewKind: { type: string, enum: [none, pdf, image, text, csv, markdown, video, audio] }
+        contentUrl: { type: string }
+        studentId: { type: [string, 'null'], format: uuid }
+        studentName: { type: [string, 'null'] }
+        bitrixContactId: { type: [integer, 'null'], format: int64 }
+        record: { anyOf: [{ $ref: '#/components/schemas/FsIndexedRecord' }, { type: 'null' }] }
+        schools: { type: array, items: { $ref: '#/components/schemas/FsSchoolRef' } }
+        stageId: { type: [string, 'null'] }
+        ownerName: { type: string }
+        updatedAt: { type: string, format: date-time }
+    FsIndexListing:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/FsIndexedItem' } }
+        nextCursor: { type: string }
+    FsFilterSchool:
+      type: object
+      required: [key, name, count]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        count: { type: integer }
+    FsFilterStage:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+    FsFilterPipeline:
+      type: object
+      required: [key, entityTypeId, categoryId, name, stages]
+      properties:
+        key: { type: string }
+        entityTypeId: { type: integer }
+        categoryId: { type: integer }
+        name: { type: string }
+        stages: { type: array, items: { $ref: '#/components/schemas/FsFilterStage' } }
+    FsFilterConsultant:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+    FsIndexFilters:
+      type: object
+      required: [schools, pipelines, docTypes, consultants, canFilterConsultant, mirrorReady, mirrorStale]
+      properties:
+        schools: { type: array, items: { $ref: '#/components/schemas/FsFilterSchool' } }
+        pipelines: { type: array, items: { $ref: '#/components/schemas/FsFilterPipeline' } }
+        docTypes: { type: array, items: { type: string } }
+        consultants: { type: array, items: { $ref: '#/components/schemas/FsFilterConsultant' } }
+        canFilterConsultant: { type: boolean }
+        mirrorReady: { type: boolean }
+        mirrorStale: { type: boolean }
+    FsStudentRef:
+      type: object
+      required: [studentId, bitrixContactId, name, phone]
+      properties:
+        studentId: { type: [string, 'null'], format: uuid }
+        bitrixContactId: { type: [integer, 'null'], format: int64 }
+        name: { type: string }
+        phone: { type: [string, 'null'] }
+    FsStudentsResponse:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/FsStudentRef' } }
     KtPayTo:
       type: object
       description: Where students send KT's money. Changes only through POST /admin/v1/kt/pay-to/changes.
@@ -6828,3 +7013,173 @@ paths:
       responses:
         '200': { description: Link, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string } } } } } }
         '404': { description: no receipt }
+  /admin/v1/files:
+    get:
+      summary: "List folders and files in the admin file system"
+      tags: [files]
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [mine, shared, all] } }
+        - { name: folderId, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Listing, content: { application/json: { schema: { $ref: '#/components/schemas/FsListing' } } } }
+        '403': { description: Forbidden }
+        '404': { description: Folder not found }
+  /admin/v1/files/recipients:
+    get:
+      summary: "Active staff directory for file sharing"
+      tags: [files]
+      responses:
+        '200': { description: Staff and team recipients, content: { application/json: { schema: { $ref: '#/components/schemas/FsRecipients' } } } }
+  /admin/v1/files/folders:
+    post:
+      summary: "Create a folder"
+      tags: [files]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FsCreateFolderInput' } } } }
+      responses:
+        '201': { description: Created folder, content: { application/json: { schema: { $ref: '#/components/schemas/FsNode' } } } }
+        '400': { description: Invalid name or depth exceeded }
+        '403': { description: Forbidden }
+        '409': { description: Name conflict }
+  /admin/v1/files/upload:
+    post:
+      summary: "Upload a file (max 50 MiB)"
+      tags: [files]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                folderId: { type: string, format: uuid }
+                studentId: { type: string, format: uuid }
+                bitrixContactId: { type: integer, format: int64 }
+                schoolName: { type: string }
+                stageId: { type: string }
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Uploaded file, content: { application/json: { schema: { $ref: '#/components/schemas/FsNode' } } } }
+        '400': { description: Invalid upload }
+        '403': { description: Forbidden }
+        '409': { description: Name conflict }
+        '413': { description: File too large }
+        '503': { description: Storage unavailable }
+  /admin/v1/files/nodes/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: "Rename, move, or update metadata tags on a folder or file"
+      tags: [files]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FsUpdateNodeInput' } } } }
+      responses:
+        '200': { description: Updated node, content: { application/json: { schema: { $ref: '#/components/schemas/FsNode' } } } }
+        '400': { description: Invalid rename or move }
+        '403': { description: Forbidden }
+        '404': { description: Not found }
+        '409': { description: Name conflict }
+    delete:
+      summary: "Delete a folder (and descendants) or file"
+      tags: [files]
+      responses:
+        '204': { description: Deleted }
+        '403': { description: Forbidden }
+        '404': { description: Not found }
+  /admin/v1/files/nodes/{id}/shares:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: "List sharing grants on a folder or file"
+      tags: [files]
+      responses:
+        '200': { description: Shares, content: { application/json: { schema: { $ref: '#/components/schemas/FsSharesResponse' } } } }
+        '403': { description: Forbidden }
+        '404': { description: Not found }
+    put:
+      summary: "Replace sharing grants on a folder or file"
+      tags: [files]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, items: { $ref: '#/components/schemas/FsShareInput' } }
+      responses:
+        '200': { description: Updated shares, content: { application/json: { schema: { $ref: '#/components/schemas/FsSharesResponse' } } } }
+        '400': { description: Invalid share targets }
+        '403': { description: Forbidden }
+        '404': { description: Not found }
+  /admin/v1/files/nodes/{id}/content:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: download, in: query, schema: { type: string, enum: ['1'] } }
+    get:
+      summary: "Stream file content for preview or download"
+      tags: [files]
+      responses:
+        '200': { description: File content, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '206': { description: Partial content }
+        '404': { description: Not found }
+        '503': { description: Storage unavailable }
+  /admin/v1/files/index:
+    get:
+      summary: "Filter and list student documents, signed contracts, and tagged staff files"
+      tags: [files]
+      parameters:
+        - { name: school, in: query, schema: { type: string } }
+        - { name: pipeline, in: query, schema: { type: string } }
+        - { name: stage, in: query, schema: { type: string } }
+        - { name: studentId, in: query, schema: { type: string, format: uuid } }
+        - { name: docType, in: query, schema: { type: string } }
+        - { name: source, in: query, schema: { type: string, enum: [student_doc, staff_file, contract] } }
+        - { name: assignedBy, in: query, schema: { type: integer, format: int64 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Indexed documents, content: { application/json: { schema: { $ref: '#/components/schemas/FsIndexListing' } } } }
+        '400': { description: Invalid filter }
+  /admin/v1/files/index/filters:
+    get:
+      summary: "Filter options for the student document index"
+      tags: [files]
+      responses:
+        '200': { description: Available filters, content: { application/json: { schema: { $ref: '#/components/schemas/FsIndexFilters' } } } }
+  /admin/v1/files/students:
+    get:
+      summary: "Search students the caller may access for linking files"
+      tags: [files]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Matching students, content: { application/json: { schema: { $ref: '#/components/schemas/FsStudentsResponse' } } } }
+  /admin/v1/files/student-documents/{id}/content:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: download, in: query, schema: { type: string, enum: ['1'] } }
+    get:
+      summary: "Stream a student-uploaded document with byte sniffing and CRM access checks"
+      tags: [files]
+      responses:
+        '200': { description: File content, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '206': { description: Partial content }
+        '403': { description: Forbidden }
+        '404': { description: Not found }
+        '503': { description: Storage unavailable }
+  /admin/v1/files/contracts/{id}/content:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: download, in: query, schema: { type: string, enum: ['1'] } }
+    get:
+      summary: "Stream a signed contract PDF with CRM access checks"
+      tags: [files]
+      responses:
+        '200': { description: PDF content, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '206': { description: Partial content }
+        '403': { description: Forbidden }
+        '404': { description: Not found }
+        '503': { description: Storage unavailable }
