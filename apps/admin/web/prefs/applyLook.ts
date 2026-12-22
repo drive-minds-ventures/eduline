@@ -118,7 +118,7 @@ const SAFE_NIGHT: Record<string, string> = {
 };
 
 /** Keys of prefs.data that are a person's own work, not settings: kept when the tab is reset, never in a look. */
-export const PRIVATE = ['stars', 'pins', 'tags', 'studentTags', 'notes'];
+export const PRIVATE = ['stars', 'pins', 'tags', 'studentTags', 'notes', 'checks'];
 
 const DATA = ['dark', 'bg', 'side', 'corners', 'cards', 'glass', 'safe', 'bold', 'spacing', 'rows', 'width', 'motion', 'textsize', 'zoom'] as const;
 const LAST = 'et_last_look';

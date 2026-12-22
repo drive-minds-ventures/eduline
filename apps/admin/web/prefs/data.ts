@@ -7,4 +7,6 @@ export interface DataPrefs {
   /** Private: never part of a look (see PRIVATE in applyLook.ts). */
   stars?: Star[];
   pins?: Pin[];
+  notes?: import('../home/marks').HomeNote[];
+  checks?: import('../home/marks').Check[];
 }

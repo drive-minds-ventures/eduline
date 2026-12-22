@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { StaffTodo } from '@eduline/api';
 import { useAutomationText } from '../automationText';
 import {
-  Users, AlarmClock, Table2, ArrowRight, Sparkles, TrendingUp, Link2, Wallet, Inbox, Clock,
+  Table2, ArrowRight, Link2, Wallet, Inbox, Clock,
   FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine,
 } from 'lucide-react';
 import { api, qs } from '../api';
@@ -12,7 +12,7 @@ import { bitrixSignInHref } from '../backend';
 import { useT } from '../i18n';
 import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, sumByCurrency, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
 import { teamRowsQuery } from '../university';
-import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage } from '../components/ui';
+import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage } from '../components/ui';
 import { useUX } from '../uxText';
 import { describe, kindOf, rankOf, urgency, type Kind } from '../nextStep';
 import { useOpenRecord, useStartFocus } from '../components/RecordView';
@@ -26,7 +26,11 @@ import { hasJourney, phaseOf, spaSteps, type Phase } from '../../shared/flows';
 import { PhaseTag } from '../components/Phase';
 import { KrFollowups } from '../components/KrFollowups';
 import { HomeHero, WinsStrip, CaughtUp } from '../components/Cheer';
-import { UpcomingFold } from './Calendar';
+import { UpcomingFold, useTeamDates } from './Calendar';
+import { EditHome, HomePage, useHomePage, useInCell, type Block, type HomePageState } from '../home/HomePage';
+import type { BlockRule } from '../home/layout';
+import type { Placed } from '../prefs/home';
+import { Numbers } from '../home/NumbersBlock';
 import { useKtMe } from '../kt';
 import { useKtT } from '../ktText';
 
@@ -102,9 +106,10 @@ export function TodayRow({ n, item, onOpen }: { n?: number; item: Item; onOpen: 
   );
 }
 
-/** A folded group under the list: one line until opened. */
+/** A folded group under the list: one line until opened. In a small or half block of the home page it is open. */
 export function Fold({ title, hint, children, defaultOpen = false }: { title: ReactNode; hint?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  if (useInCell()) return <section className="card home-open"><header className="card-head"><h2>{title}</h2></header>{hint && <p className="muted small">{hint}</p>}{children}</section>;
   return (
     <section className={`fold ${open ? 'fold-open' : ''}`}>
       <button type="button" className="fold-head" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -113,6 +118,18 @@ export function Fold({ title, hint, children, defaultOpen = false }: { title: Re
       {open && <div className="fold-body">{children}</div>}
     </section>
   );
+}
+
+/** The standard order of each home page. `must` blocks can be moved but not taken off (web/home/layout.ts). */
+const CONSULTANT_BLOCKS: BlockRule[] = [{ id: 'wins' }, { id: 'today', must: true }, { id: 'stats' }, { id: 'upcoming' }, { id: 'spread' }, { id: 'rest' }, { id: 'waiting' }, { id: 'later' }, { id: 'quiet' }, { id: 'todosLater' }, { id: 'tasks' }];
+const MANAGER_BLOCKS: BlockRule[] = [{ id: 'wins' }, { id: 'robots', must: true }, { id: 'stats' }, { id: 'followups', must: true }, { id: 'consultants' }, { id: 'upcoming' }, { id: 'longest' }, { id: 'spread' }, { id: 'activity' }];
+const QUEUE_BLOCKS: BlockRule[] = [{ id: 'wins' }, { id: 'robots', must: true }, { id: 'queue', must: true }];
+
+/** How many late dates the "next 7 days" block holds, once a person has taken that block off the page. */
+function useHiddenLate(page: HomePageState, team: Team, mine?: boolean) {
+  const off = team.workspace === 'consultant' && !page.placed('upcoming');
+  const teams = useMemo(() => (off ? [team] : []), [off, team]);
+  return useTeamDates(teams, { ahead: 7, mine }).items.filter((x) => x.late).length;
 }
 
 export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
@@ -133,7 +150,10 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const allTodos = todos.data || [];
   const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= todayIso());
   const laterTodos = allTodos.filter((x) => !dueTodos.includes(x));
-  const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /></>;
+  const page = useHomePage('consultant', CONSULTANT_BLOCKS);
+  const lateDates = useHiddenLate(page, team, true);
+  const picture = <HomeHero me={me} team={team} />;
+  const hero = <>{picture}{page.placed('wins') && <WinsStrip me={me} team={team} />}</>;
 
   if (q.isLoading) return <div className="page home-focus home-anim">{hero}<Skeleton lines={5} height={56} /></div>;
   if (q.error) return <div className="page home-focus home-anim">{hero}<PageHeader title={t.today} /><ErrorBox error={q.error} onRetry={() => q.refetch()} /></div>;
@@ -185,78 +205,89 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     items.push({ key: s.key, name: nameOf(s.head), text: step.text, when: step.when, late: step.late, row: s.head, rank: 3 + rankOf(s.kind), urgency: urgency(s.head) });
   }
   items.sort((a, b) => a.rank - b.rank || b.urgency - a.urgency);
-  const top = items.slice(0, TOP);
-  const rest = items.slice(TOP);
+  const show = page.placed('today')?.count || TOP;
+  const top = items.slice(0, show);
+  const rest = items.slice(show);
   const focusRows = items.filter((x) => x.row).map((x) => x.row!);
   const plain = (s: Student): Item => ({ key: s.key, name: nameOf(s.head), text: describe(s.head, portal, ux).text, row: s.head, rank: 9, urgency: 0 });
   const laterSoon = later.filter((x) => !x.date || x.date > todayIso());
   const otherTasks = tasks.filter((x) => !dueTasks.includes(x));
 
-  return (
-    <div className="page home-focus home-anim">
-      {hero}
-      <PageHeader title={ux.todayTitle(items.length > TOP ? TOP : items.length)} help={ux.tips.today} subtitle={items.length ? ux.todaySub : undefined}
-        actions={focusRows.length > 0 && <button className="btn btn-primary btn-lg" onClick={() => startFocus(focusRows)} title={ux.startHint}><Play size={16} /> {ux.start}</button>} />
-      <ConnectCallout me={me} />
-
-      {top.length ? (
+  const blocks: Block[] = [
+    { id: 'wins', node: <WinsStrip me={me} team={team} /> },
+    {
+      id: 'today', node: top.length ? (
         <ol className="today-list">{top.map((x, i) => <TodayRow key={x.key} n={i + 1} item={x} onOpen={() => x.row && open(x.row)} />)}</ol>
-      ) : (
-        <CaughtUp>{ux.todayClear}</CaughtUp>
-      )}
+      ) : <CaughtUp>{ux.todayClear}</CaughtUp>,
+    },
+    // The team overview's numbers and stage spread, for my own students
+    { id: 'stats', node: <WeekStats rows={rows} place={page.placed('stats')} /> },
+    { id: 'upcoming', fold: true, late: lateDates, node: <UpcomingFold team={team} mine Fold={Fold} /> },
+    {
+      id: 'spread', fold: true, node: rows.length > 0 && (
+        <Fold title={t.stageSpread} hint={ux.studentCount(countStudents(rows))}>
+          <div className="fold-cards">
+            {hasJourney(team) ? <JourneyCards rows={rows} portal={portal} />
+              : <StageBars rows={rows} portal={portal} title={t.stageSpread} onPick={(s) => nav(`/sheet?stage=${encodeURIComponent(s)}`)} />}
+          </div>
+        </Fold>
+      ),
+    },
+    {
+      id: 'rest', fold: true, late: rest.filter((x) => x.late).length, node: rest.length > 0 && (
+        <Fold title={ux.restFold(rest.length)}>
+          <ul className="today-list today-list-plain">{rest.map((x) => <TodayRow key={x.key} item={x} onOpen={() => x.row && open(x.row)} />)}</ul>
+        </Fold>
+      ),
+    },
+    {
+      id: 'waiting', fold: true, node: waiting.length > 0 && (
+        <Fold title={ux.waitingFold(waiting.length)} hint={ux.waitingFoldHint}>
+          <ul className="today-list today-list-plain">{waiting.map((s) => <TodayRow key={s.key} item={plain(s)} onOpen={() => open(s.head)} />)}</ul>
+        </Fold>
+      ),
+    },
+    {
+      id: 'later', fold: true, node: laterSoon.length > 0 && (
+        <Fold title={ux.laterFold(laterSoon.length)}>
+          <ul className="today-list today-list-plain">
+            {laterSoon.map((r) => <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text: r.reason || '', when: r.date || undefined, row: r, rank: 9, urgency: 0 }} onOpen={() => open(r)} />)}
+          </ul>
+        </Fold>
+      ),
+    },
+    {
+      id: 'quiet', fold: true, node: quiet.length > 0 && (
+        <Fold title={ux.quietFold(quiet.length)} hint={ux.quietFoldHint}>
+          <ul className="today-list today-list-plain">{quiet.map((s) => <TodayRow key={s.key} item={plain(s)} onOpen={() => open(s.head)} />)}</ul>
+        </Fold>
+      ),
+    },
+    {
+      id: 'todosLater', fold: true, node: laterTodos.length > 0 && (
+        <Fold title={at.todosFold(laterTodos.length)}>
+          <ul className="today-list today-list-plain">
+            {laterTodos.map((x) => <TodayRow key={x.id} item={{ key: x.id, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: x.dueAt?.slice(0, 10), rank: 9, urgency: 0,
+              open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } }} onOpen={() => {}} />)}
+          </ul>
+        </Fold>
+      ),
+    },
+    {
+      id: 'tasks', fold: true, node: otherTasks.length > 0 && (
+        <Fold title={ux.tasksFold(otherTasks.length)}>
+          <ul className="today-list today-list-plain">
+            {otherTasks.map((x) => <TodayRow key={x.id} item={{ key: String(x.id), name: x.title, text: '', when: x.deadline?.slice(0, 10), href: taskLink(x), rank: 9, urgency: 0 }} onOpen={() => {}} />)}
+          </ul>
+        </Fold>
+      ),
+    },
+  ];
 
-      {/* The team overview's numbers and stage spread, for my own students */}
-      <WeekStats rows={rows} />
-
-      <div className="folds">
-        <UpcomingFold team={team} mine Fold={Fold} />
-        {rows.length > 0 && (
-          <Fold title={t.stageSpread} hint={ux.studentCount(countStudents(rows))}>
-            <div className="fold-cards">
-              {hasJourney(team) ? <JourneyCards rows={rows} portal={portal} />
-                : <StageBars rows={rows} portal={portal} title={t.stageSpread} onPick={(s) => nav(`/sheet?stage=${encodeURIComponent(s)}`)} />}
-            </div>
-          </Fold>
-        )}
-        {rest.length > 0 && (
-          <Fold title={ux.restFold(rest.length)}>
-            <ul className="today-list today-list-plain">{rest.map((x) => <TodayRow key={x.key} item={x} onOpen={() => x.row && open(x.row)} />)}</ul>
-          </Fold>
-        )}
-        {waiting.length > 0 && (
-          <Fold title={ux.waitingFold(waiting.length)} hint={ux.waitingFoldHint}>
-            <ul className="today-list today-list-plain">{waiting.map((s) => <TodayRow key={s.key} item={plain(s)} onOpen={() => open(s.head)} />)}</ul>
-          </Fold>
-        )}
-        {laterSoon.length > 0 && (
-          <Fold title={ux.laterFold(laterSoon.length)}>
-            <ul className="today-list today-list-plain">
-              {laterSoon.map((r) => <TodayRow key={r.key} item={{ key: r.key, name: nameOf(r), text: r.reason || '', when: r.date || undefined, row: r, rank: 9, urgency: 0 }} onOpen={() => open(r)} />)}
-            </ul>
-          </Fold>
-        )}
-        {quiet.length > 0 && (
-          <Fold title={ux.quietFold(quiet.length)} hint={ux.quietFoldHint}>
-            <ul className="today-list today-list-plain">{quiet.map((s) => <TodayRow key={s.key} item={plain(s)} onOpen={() => open(s.head)} />)}</ul>
-          </Fold>
-        )}
-        {laterTodos.length > 0 && (
-          <Fold title={at.todosFold(laterTodos.length)}>
-            <ul className="today-list today-list-plain">
-              {laterTodos.map((x) => <TodayRow key={x.id} item={{ key: x.id, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: x.dueAt?.slice(0, 10), rank: 9, urgency: 0,
-                open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } }} onOpen={() => {}} />)}
-            </ul>
-          </Fold>
-        )}
-        {otherTasks.length > 0 && (
-          <Fold title={ux.tasksFold(otherTasks.length)}>
-            <ul className="today-list today-list-plain">
-              {otherTasks.map((x) => <TodayRow key={x.id} item={{ key: String(x.id), name: x.title, text: '', when: x.deadline?.slice(0, 10), href: taskLink(x), rank: 9, urgency: 0 }} onOpen={() => {}} />)}
-            </ul>
-          </Fold>
-        )}
-      </div>
-    </div>
+  return (
+    <HomePage state={page} me={me} team={team} hero={picture} top={<ConnectCallout me={me} />} blocks={blocks}
+      header={<PageHeader title={ux.todayTitle(Math.min(items.length, show))} help={ux.tips.today} subtitle={items.length ? ux.todaySub : undefined}
+        actions={<><EditHome state={page} />{focusRows.length > 0 && <button className="btn btn-primary btn-lg" onClick={() => startFocus(focusRows)} title={ux.startHint}><Play size={16} /> {ux.start}</button>}</>} />} />
   );
 }
 
@@ -274,18 +305,9 @@ export function weekStats(rows: Row[]) {
   };
 }
 
-function WeekStats({ rows, loading }: { rows: Row[]; loading?: boolean }) {
-  const { t } = useT();
+function WeekStats({ rows, loading, place }: { rows: Row[]; loading?: boolean; place?: Placed }) {
   const stats = useMemo(() => weekStats(rows), [rows]);
-  const v = (n: number) => (loading ? '…' : n);
-  return (
-    <div className="stats">
-      <Stat label={t.active} value={v(stats.active)} hint={t.activeHint} icon={<Users size={18} />} />
-      <Stat label={t.newThisWeek} value={v(stats.fresh)} hint={t.newHint} tone="brand" icon={<Sparkles size={18} />} />
-      <Stat label={t.movedThisWeek} value={v(stats.moved)} hint={t.movedHint} tone="success" icon={<TrendingUp size={18} />} />
-      <Stat label={t.attention} value={v(stats.stale)} hint={t.dealStaleHint} tone="warning" icon={<AlarmClock size={18} />} />
-    </div>
-  );
+  return <Numbers rows={rows} loading={loading} standard={stats} chosen={place?.numbers} shape={place?.shape} />;
 }
 
 /** Students per stage as bars, in pipeline order. Clicking a bar opens the spreadsheet filtered to that stage. */
@@ -385,6 +407,8 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const portal = usePortal().data;
   const users = useUsers().data;
   const nav = useNavigate();
+  const page = useHomePage('manager', MANAGER_BLOCKS);
+  const lateDates = useHiddenLate(page, team);
   const teamQuery = teamRowsQuery(team.id);
   const q = useQuery({ queryKey: ['records', teamQuery], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${teamQuery}`), refetchInterval: 120_000 });
   const log = useQuery({ queryKey: ['log'], queryFn: () => api.get<any[]>('/api/log'), retry: false });
@@ -406,62 +430,74 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const longest = rows.filter(isDeal).sort((a, b) => daysSince(b.movedTime) - daysSince(a.movedTime)).slice(0, 8);
   const name = (id: number) => users?.find((u) => u.id === id)?.name || (id ? `#${id}` : t.unassigned);
 
-  return (
-    <div className="page home-focus home-anim">
-      <HomeHero me={me} team={team} />
-      <WinsStrip me={me} team={team} />
-      <PageHeader title={t.overview} subtitle={team.name[lang]} help={ux.tips.manager} />
-      <ConnectCallout me={me} />
-      <RobotTodos me={me} />
-      {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
-      <WeekStats rows={rows} loading={q.isLoading} />
-      <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
-      <Card title={t.consultants} count={people.length} flush>
-        {q.isLoading ? <Skeleton lines={4} /> : (
-          <table className="table table-click">
-            <thead><tr><th>{t.responsible}</th><th className="num">{t.active}</th><th className="num">{t.attention}</th><th className="num">{t.movedThisWeek}</th><th>{t.longestWait}</th></tr></thead>
-            <tbody>
-              {people.map((p) => (
-                <tr key={p.id} onClick={() => nav(`/students?assigned=${p.id}`)}>
-                  <td><span className="person"><Avatar name={name(p.id)} size={28} />{name(p.id)}</span></td>
-                  <td className="num">{p.active}</td>
-                  <td className="num">{p.stale ? <Badge tone="warning">{p.stale}</Badge> : <span className="muted">0</span>}</td>
-                  <td className="num">{p.moved}</td>
-                  <td><span className={p.oldest >= 14 ? 'text-danger' : p.oldest >= 7 ? 'text-warning' : 'muted'}>{t.days(p.oldest)}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Card>
-      <div className="folds">
-        {team.workspace === 'consultant' && <UpcomingFold team={team} Fold={Fold} />}
-        {longest.length > 0 && (
-          <Fold title={t.longestDeals}>
-            <WorkList rows={longest} byStudent render={(r) => <WorkRow key={r.key} r={r} sub={null} aside={<span className="muted small">{name(r.assignedById || 0)}</span>} />} />
-          </Fold>
-        )}
+  // Deals unmoved for two weeks: the red numbers of the consultants' table
+  const longLate = countStudents(rows.filter((r) => isDeal(r) && daysSince(r.movedTime || r.updatedTime) >= 14));
+  const blocks: Block[] = [
+    { id: 'wins', node: <WinsStrip me={me} team={team} /> },
+    { id: 'robots', node: <RobotTodos me={me} /> },
+    { id: 'stats', node: <WeekStats rows={rows} loading={q.isLoading} place={page.placed('stats')} /> },
+    { id: 'followups', node: <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} /> },
+    {
+      id: 'consultants', late: longLate, node: (
+        <Card title={t.consultants} count={people.length} flush>
+          {q.isLoading ? <Skeleton lines={4} /> : (
+            <table className="table table-click">
+              <thead><tr><th>{t.responsible}</th><th className="num">{t.active}</th><th className="num">{t.attention}</th><th className="num">{t.movedThisWeek}</th><th>{t.longestWait}</th></tr></thead>
+              <tbody>
+                {people.map((p) => (
+                  <tr key={p.id} onClick={() => nav(`/students?assigned=${p.id}`)}>
+                    <td><span className="person"><Avatar name={name(p.id)} size={28} />{name(p.id)}</span></td>
+                    <td className="num">{p.active}</td>
+                    <td className="num">{p.stale ? <Badge tone="warning">{p.stale}</Badge> : <span className="muted">0</span>}</td>
+                    <td className="num">{p.moved}</td>
+                    <td><span className={p.oldest >= 14 ? 'text-danger' : p.oldest >= 7 ? 'text-warning' : 'muted'}>{t.days(p.oldest)}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      ),
+    },
+    { id: 'upcoming', fold: true, late: lateDates, node: team.workspace === 'consultant' && <UpcomingFold team={team} Fold={Fold} /> },
+    {
+      id: 'longest', fold: true, node: longest.length > 0 && (
+        <Fold title={t.longestDeals}>
+          <WorkList rows={longest} byStudent render={(r) => <WorkRow key={r.key} r={r} sub={null} aside={<span className="muted small">{name(r.assignedById || 0)}</span>} />} />
+        </Fold>
+      ),
+    },
+    {
+      id: 'spread', fold: true, node: (
         <Fold title={t.stageSpread}>
           <div className="fold-cards">
             {hasJourney(team) ? <JourneyCards rows={rows} portal={portal} />
               : <StageBars rows={rows} portal={portal} title={t.stageSpread} onPick={(s) => nav(`/sheet?stage=${encodeURIComponent(s)}`)} />}
           </div>
         </Fold>
-        {!!log.data?.length && (
-          <Fold title={t.teamActivity}>
-            <ul className="activity">
-              {log.data.slice(0, 10).map((l) => (
-                <li key={l.id}>
-                  <Avatar name={l.actor_name} size={24} />
-                  <div><b>{l.actor_name}</b> <span className="muted">{l.action === 'stage' ? t.movedStage : l.action === 'note' ? t.wroteNote : l.action}</span>
-                    <div className="small muted">{l.title} · {shortDate(`${String(l.at).replace(' ', 'T')}Z`, lang)}</div></div>
-                </li>
-              ))}
-            </ul>
-          </Fold>
-        )}
-      </div>
-    </div>
+      ),
+    },
+    {
+      id: 'activity', fold: true, node: !!log.data?.length && (
+        <Fold title={t.teamActivity}>
+          <ul className="activity">
+            {log.data.slice(0, 10).map((l) => (
+              <li key={l.id}>
+                <Avatar name={l.actor_name} size={24} />
+                <div><b>{l.actor_name}</b> <span className="muted">{l.action === 'stage' ? t.movedStage : l.action === 'note' ? t.wroteNote : l.action}</span>
+                  <div className="small muted">{l.title} · {shortDate(`${String(l.at).replace(' ', 'T')}Z`, lang)}</div></div>
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      ),
+    },
+  ];
+
+  return (
+    <HomePage state={page} me={me} team={team} hero={<HomeHero me={me} team={team} />} blocks={blocks}
+      header={<PageHeader title={t.overview} subtitle={team.name[lang]} help={ux.tips.manager} actions={<EditHome state={page} />} />}
+      top={<><ConnectCallout me={me} />{q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}</>} />
   );
 }
 
@@ -506,6 +542,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const [stage, setStage] = useState<string>('');
   const [mine, setMine] = useState(false);
   const open = useOpenRecord();
+  const page = useHomePage('queue', QUEUE_BLOCKS);
   const ws = team.workspace;
   const columns = useMemo(() => {
     if (ws === 'payments') return [...AMOUNT_FIELDS, ...FEE_TYPE_FIELDS, DISCOUNT_FIELD];
@@ -663,61 +700,66 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
   const pipeGroups = [...new Set(stages.map((x) => pipeKey(x)))];
   const title = stage === 'long' ? t.waitingLong : stage ? stageInfo(portal, stage).name : META.list;
 
-  return (
-    <div className="page home-anim">
-      <HomeHero me={me} team={team} />
-      <WinsStrip me={me} team={team} />
-      <PageHeader title={META.title} subtitle={META.lead} help={ux.tips[ws as keyof typeof ux.tips]} />
-      <ConnectCallout me={me} />
-      <RobotTodos me={me} />
-      {ws === 'phones' && <KtHomeHint />}
-      <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
-        actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>
-        {!q.isLoading && rows.length > 0 && <p className="queue-summary">{summary.join(' · ')}</p>}
-        {(stages.length > 1 || (long > 0 && long < rows.length)) && (
-          <>
-            <div className="card-chips queue-chips" role="group" aria-label={t.stagesFilter}>
-              <button className={`chip ${stage === '' ? 'chip-on' : ''}`} onClick={() => setStage('')} aria-pressed={stage === ''}>{t.queueAll}<span className="chip-n">{rows.length}</span></button>
-              {long > 0 && long < rows.length && <button className={`chip chip-warn ${stage === 'long' ? 'chip-on' : ''}`} onClick={() => setStage(stage === 'long' ? '' : 'long')} aria-pressed={stage === 'long'}><Clock size={13} /> {t.waitingLong}<span className="chip-n">{long}</span></button>}
-              {!simple && stages.length > 1 && !manyPipes && stages.map((x) => chip(x))}
-            </div>
-            {!simple && stages.length > 1 && manyPipes && (
-              // Many pipelines: one line per pipeline, its name once, then its stages
-              <div className="chip-groups queue-chips" role="group" aria-label={t.stagesFilter}>
-                {pipeGroups.map((k) => {
-                  const list = stages.filter((x) => pipeKey(x) === k);
-                  const pl = list[0].info.pipeline;
-                  return (
-                    <div key={k} className="chip-group">
-                      <span className="chip-group-label">{pl ? pipelineName(portal, pl.entityTypeId, pl.categoryId) : ''}</span>
-                      <div className="chip-group-chips">{list.map((x) => chip(x))}</div>
-                    </div>
-                  );
-                })}
-              </div>
+  const blocks: Block[] = [
+    { id: 'wins', node: <WinsStrip me={me} team={team} /> },
+    { id: 'robots', node: <RobotTodos me={me} /> },
+    {
+      id: 'queue', node: (
+        <>
+          {ws === 'phones' && <KtHomeHint />}
+          <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}
+            actions={ws === 'intake' && <Segmented size="sm" value={mine ? 'mine' : 'all'} onChange={(v) => setMine(v === 'mine')} options={[{ value: 'all', label: t.intakeAll }, { value: 'mine', label: t.intakeMine }]} />}>
+            {!q.isLoading && rows.length > 0 && <p className="queue-summary">{summary.join(' · ')}</p>}
+            {(stages.length > 1 || (long > 0 && long < rows.length)) && (
+              <>
+                <div className="card-chips queue-chips" role="group" aria-label={t.stagesFilter}>
+                  <button className={`chip ${stage === '' ? 'chip-on' : ''}`} onClick={() => setStage('')} aria-pressed={stage === ''}>{t.queueAll}<span className="chip-n">{rows.length}</span></button>
+                  {long > 0 && long < rows.length && <button className={`chip chip-warn ${stage === 'long' ? 'chip-on' : ''}`} onClick={() => setStage(stage === 'long' ? '' : 'long')} aria-pressed={stage === 'long'}><Clock size={13} /> {t.waitingLong}<span className="chip-n">{long}</span></button>}
+                  {!simple && stages.length > 1 && !manyPipes && stages.map((x) => chip(x))}
+                </div>
+                {!simple && stages.length > 1 && manyPipes && (
+                  // Many pipelines: one line per pipeline, its name once, then its stages
+                  <div className="chip-groups queue-chips" role="group" aria-label={t.stagesFilter}>
+                    {pipeGroups.map((k) => {
+                      const list = stages.filter((x) => pipeKey(x) === k);
+                      const pl = list[0].info.pipeline;
+                      return (
+                        <div key={k} className="chip-group">
+                          <span className="chip-group-label">{pl ? pipelineName(portal, pl.entityTypeId, pl.categoryId) : ''}</span>
+                          <div className="chip-group-chips">{list.map((x) => chip(x))}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {/* Phones: one picker instead of rows of chips */}
+                <label className={`queue-pick ${simple && stages.length > 1 ? 'queue-pick-on' : ''}`}>
+                  <span>{t.stagePick}</span>
+                  <select value={stage} onChange={(e) => setStage(e.target.value)}>
+                    <option value="">{t.queueAll} ({rows.length})</option>
+                    {long > 0 && long < rows.length && <option value="long">{t.waitingLong} ({long})</option>}
+                    {stages.length > 1 && pipeGroups.map((k) => {
+                      const list = stages.filter((x) => pipeKey(x) === k);
+                      const pl = list[0].info.pipeline;
+                      const opts = list.map((x) => <option key={x.id} value={x.id}>{x.info.name} ({x.n})</option>);
+                      return manyPipes ? <optgroup key={k} label={pl ? pipelineName(portal, pl.entityTypeId, pl.categoryId) : ''}>{opts}</optgroup> : opts;
+                    })}
+                  </select>
+                </label>
+              </>
             )}
-            {/* Phones: one picker instead of rows of chips */}
-            <label className={`queue-pick ${simple && stages.length > 1 ? 'queue-pick-on' : ''}`}>
-              <span>{t.stagePick}</span>
-              <select value={stage} onChange={(e) => setStage(e.target.value)}>
-                <option value="">{t.queueAll} ({rows.length})</option>
-                {long > 0 && long < rows.length && <option value="long">{t.waitingLong} ({long})</option>}
-                {stages.length > 1 && pipeGroups.map((k) => {
-                  const list = stages.filter((x) => pipeKey(x) === k);
-                  const pl = list[0].info.pipeline;
-                  const opts = list.map((x) => <option key={x.id} value={x.id}>{x.info.name} ({x.n})</option>);
-                  return manyPipes ? <optgroup key={k} label={pl ? pipelineName(portal, pl.entityTypeId, pl.categoryId) : ''}>{opts}</optgroup> : opts;
-                })}
-              </select>
-            </label>
-          </>
-        )}
-        {q.isLoading ? <Skeleton lines={6} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
-          <WorkList rows={shown} limit={simple ? 10 : 50} render={(r) => <WorkRow key={r.key} r={r} showPipeline sub={sub(r)} aside={aside(r)} action={action(r)} />}
-            empty={<CaughtUp>{t.allClear}</CaughtUp>} />
-        )}
-      </Card>
-    </div>
+            {q.isLoading ? <Skeleton lines={6} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
+              <WorkList rows={shown} limit={simple ? 10 : 50} render={(r) => <WorkRow key={r.key} r={r} showPipeline sub={sub(r)} aside={aside(r)} action={action(r)} />}
+                empty={<CaughtUp>{t.allClear}</CaughtUp>} />
+            )}
+          </Card>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <HomePage state={page} me={me} team={team} className="page home-anim" hero={<HomeHero me={me} team={team} />} top={<ConnectCallout me={me} />} blocks={blocks}
+      header={<PageHeader title={META.title} subtitle={META.lead} help={ux.tips[ws as keyof typeof ux.tips]} actions={<EditHome state={page} />} />} />
   );
 }
-
