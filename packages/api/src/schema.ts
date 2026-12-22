@@ -19923,7 +19923,7 @@ export interface components {
             opportunity?: unknown;
             /** @description Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none */
             currencyId?: string;
-            /** @description Deals: the number printed on the newest contract: our app's (D2KR2709-000001) or Bitrix24's (year/deal, 2026/33781); missing when there is none */
+            /** @description Deals: the number printed on the newest contract: our app's (D2KR2709-000001) or Bitrix24's (year/deal, 2026/12345); missing when there is none */
             contractCode?: string;
             /** @description Deals: Bitrix24's own running number of that contract (2026/1305); only for a contract Bitrix24 made */
             contractDocNo?: string;

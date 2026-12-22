@@ -2,7 +2,7 @@ package crm
 
 // The numbers of the contracts Bitrix24 made, kept here (app.contract_bitrix_numbers) so the table shows them beside
 // the ones our app made. A contract from Bitrix24 has two, and the teams write down either: the one printed on it, the
-// year and the deal's number (2026/33781), and the document's own running number (2026/1305), which is in its title.
+// year and the deal's number (2026/12345), and the document's own running number (2026/1305), which is in its title.
 // The first run copies every contract there is; later runs only the ones made since.
 
 import (
