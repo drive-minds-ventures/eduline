@@ -8,7 +8,7 @@ import { api } from '../api';
 import { useT } from '../i18n';
 import { useUsers } from '../lib';
 import { useFormLinksText } from '../formLinksText';
-import { Skeleton, ErrorBox, EmptyState, Modal, useToast, Card, Badge } from '../components/ui';
+import { Skeleton, ErrorBox, EmptyState, Modal, Callout, useToast, Card, Badge } from '../components/ui';
 
 function useCopy() {
   const f = useFormLinksText();
@@ -32,6 +32,7 @@ export function FormLinksScreen() {
   return (
     <div className="stack-lg">
       <p className="page-sub">{f.intro}</p>
+      {!data.enabled && <Callout tone="warning" title={f.closed}>{f.closedHint}</Callout>}
       <Card title={f.general} flush>
         <p className="muted small card-note">{f.generalHint}</p>
         <table className="table">

@@ -424,6 +424,9 @@ func (s *Sync) liveParams(ctx context.Context, method string, params any) (any, 
 // liveResult: Bitrix24's answer with the records that are ours under our numbers again (crm.item.get, .list, .add,
 // .update: the item's id and its references).
 func (s *Sync) liveResult(ctx context.Context, method string, params any, raw json.RawMessage) (json.RawMessage, error) {
+	if method == "crm.duplicate.findbycomm" {
+		return s.ownContacts(ctx, raw)
+	}
 	if !strings.HasPrefix(method, "crm.item.") || len(raw) == 0 {
 		return raw, nil
 	}
@@ -471,6 +474,20 @@ func (s *Sync) liveResult(ctx context.Context, method string, params any, raw js
 		}
 	}
 	return json.Marshal(wrap)
+}
+
+// ownContacts: crm.duplicate.findbycomm's contacts with those that are ours under our numbers.
+func (s *Sync) ownContacts(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+	var found map[string]any
+	if json.Unmarshal(raw, &found) != nil {
+		return raw, nil //nolint:nilerr // []: nobody has it
+	}
+	m, err := toOwn(ctx, s.d.DB, contact, refIDs(found["CONTACT"]))
+	if err != nil || len(m) == 0 {
+		return raw, err
+	}
+	found["CONTACT"] = mapRef(found["CONTACT"], m)
+	return json.Marshal(found)
 }
 
 // LiveReader is Live as a crm.Reader.

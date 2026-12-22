@@ -135,6 +135,7 @@ func consultantCode(name string, taken func(string) bool) string {
 // ---- Settings → Form links (dashboard admins) ----
 
 type formLinksOut struct {
+	Enabled     bool              `json:"enabled"` // FORMS_ENABLED: until then the links open nothing
 	Forms       []formInfo        `json:"forms"`
 	Consultants []formConsultant  `json:"consultants"`
 	General     map[string]string `json:"general"` // form → its general link
@@ -148,7 +149,7 @@ type formInfo struct {
 // GET /admin/v1/crm/form-links
 func (m *Module) formLinks(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	out := formLinksOut{Forms: []formInfo{}, Consultants: []formConsultant{}, General: map[string]string{}}
+	out := formLinksOut{Enabled: m.d.Config.FormsEnabled, Forms: []formInfo{}, Consultants: []formConsultant{}, General: map[string]string{}}
 	for _, slug := range formSlugs {
 		out.Forms = append(out.Forms, formInfo{Slug: slug, Title: regForms[slug].schema(formEnv{}, time.Now()).Title})
 		out.General[slug] = m.d.Config.PublicURL + formsPath + slug

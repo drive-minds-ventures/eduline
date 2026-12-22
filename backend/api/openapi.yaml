@@ -1145,8 +1145,9 @@ components:
         links: { type: object, additionalProperties: { type: string }, description: form → link }
     FormLinks:
       type: object
-      required: [forms, consultants, general]
+      required: [enabled, forms, consultants, general]
       properties:
+        enabled: { type: boolean, description: "Whether the forms are open (FORMS_ENABLED); until then the links open nothing" }
         forms: { type: array, items: { type: object, required: [slug, title], properties: { slug: { type: string }, title: { type: string } } } }
         consultants: { type: array, items: { $ref: '#/components/schemas/FormConsultant' } }
         general: { type: object, additionalProperties: { type: string }, description: form → its general link }

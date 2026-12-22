@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, Clock } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
+import { fieldDef, usePortal } from '../lib';
+import { FieldValue } from './Field';
 import { Callout, useToast } from './ui';
 
 export interface UnsentChange {
@@ -51,7 +53,22 @@ const TEXT: Record<'mn' | 'en' | 'ko', Text> = {
   },
 };
 
-const shown = (v: unknown) => (v == null || v === '' ? '—' : Array.isArray(v) ? v.join(', ') : typeof v === 'object' ? JSON.stringify(v) : String(v));
+/** Both values of each field changed on both sides, as the card shows them: option names, people and dates, not ids. */
+export function BothSides({ c, there, yours }: { c: UnsentChange; there: string; yours: string }) {
+  const portal = usePortal().data;
+  return (
+    <>
+      {bothSides(c).map((f) => {
+        const def = fieldDef(portal, c.entityTypeId, f.code);
+        return (
+          <div key={f.code}>
+            <b>{def?.label || f.label}</b>: {there} <b><FieldValue def={def} value={f.there} /></b> · {yours} <b><FieldValue def={def} value={f.yours} /></b>
+          </div>
+        );
+      })}
+    </>
+  );
+}
 
 /** Each field changed on both sides: its name, Bitrix24's value and the person's. */
 function bothSides(c: UnsentChange) {
@@ -86,9 +103,7 @@ export function UnsentNotice({ list }: { list?: UnsentChange[] }) {
           </div>
         )}>
           {tx.conflictHint}{c.by && ` · ${c.by}`}
-          {bothSides(c).map((f) => (
-            <div key={f.code}><b>{f.label}</b>: {tx.there} <b>{shown(f.there)}</b> · {tx.yours} <b>{shown(f.yours)}</b></div>
-          ))}
+          <BothSides c={c} there={tx.there} yours={tx.yours} />
         </Callout>
       ) : (
         <Callout key={c.id} tone="danger" title={tx.refused} action={(

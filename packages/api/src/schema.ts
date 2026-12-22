@@ -18758,6 +18758,8 @@ export interface components {
             };
         };
         FormLinks: {
+            /** @description Whether the forms are open (FORMS_ENABLED); until then the links open nothing */
+            enabled: boolean;
             forms: {
                 slug: string;
                 title: string;

@@ -7,6 +7,7 @@ interface FormLinksText {
   copy: string; copied: string; off: string; on: string; turnOff: string; turnOn: string; newLink: string; remove: string;
   confirmNewLink: (name: string) => string; confirmRemove: (name: string) => string; offHint: string;
   empty: string; saved: string; added: string; edit: string;
+  closed: string; closedHint: string;
 }
 
 const mn: FormLinksText = {
@@ -21,6 +22,7 @@ const mn: FormLinksText = {
   confirmRemove: (n) => `${n}-г жагсаалтаас устгах уу? Ажлаас гарсан бол устгахын оронд унтраана уу.`,
   offHint: 'Холбоос нь ажиллана, гэхдээ шинэ оюутныг энэ зөвлөхөд оноохгүй.',
   empty: 'Одоогоор зөвлөхийн холбоос алга.', saved: 'Хадгаллаа', added: 'Зөвлөх нэмэгдлээ', edit: 'Засах',
+  closed: 'Формууд одоогоор хаалттай байна', closedHint: 'Холбоосыг оюутанд бүү илгээгээрэй: нээгдэх хүртэл «Хуудас олдсонгүй» гэж гарна.',
 };
 
 const en: FormLinksText = {
@@ -35,6 +37,7 @@ const en: FormLinksText = {
   confirmRemove: (n) => `Remove ${n} from the list? If they left, switch them off instead.`,
   offHint: 'The links still work, but new students are not given to this consultant.',
   empty: "No consultants' links yet.", saved: 'Saved', added: 'Consultant added', edit: 'Edit',
+  closed: 'The forms are not open yet', closedHint: "Don't send these links to students yet: until the forms are opened they show \"page not found\".",
 };
 
 export function useFormLinksText(): FormLinksText {

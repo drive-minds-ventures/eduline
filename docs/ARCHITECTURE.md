@@ -248,10 +248,11 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   questions, checks and browser code (`crm/data/forms/form.js`, eduline-forms' own; `forms_internal_test.go` checks
   the Go port against its output in `testdata/forms`). A submission saves the contact (and the parent's company) and
   the deal here first with our own numbers (`crmsync.Create`: a waiting change that makes the record, mapped in
-  `app.crm_ids` once Bitrix24 has it), matching by personal link, then phone, then e-mail, as eduline-forms did.
+  `app.crm_ids` once Bitrix24 has it), matching by personal link, then phone, then e-mail, as eduline-forms did
+  (contacts we don't copy, such as Customer Center leads, are looked up and updated in Bitrix24).
   Personal links (`app.form_links`) come from `/v1/forms/issue` (Bitrix24's robot 237, `FORMS_ISSUE_KEY`) or a
   robot's `FormLink` (C9 1.1, 407). Consultants' own links (`app.form_consultants`) are managed in Settings → Form
-  links. Needs `CRM_MIRROR`.
+  links. Off until `FORMS_ENABLED=1` (every form address answers 404); needs `CRM_MIRROR`.
 - Robot rules (`CRM_RULES`: empty, `test`, `all`; `crm/stage_rules.go`, rules in `crm/data/robots/*.json`): the
   robot engine, Bitrix24 automation run by our app. A rule belongs to a stage and runs once per entry into it, on
   entry or at a time from a date field (Ulaanbaatar time), when its conditions hold then: it sets fields, moves the

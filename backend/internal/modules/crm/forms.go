@@ -15,7 +15,7 @@ package crm
 //
 // Matching, as eduline-forms did (src/crm.js):
 //  1. a personal link → the contact and deal it was made for;
-//  2. else a contact with the same phone (then e-mail) → that contact is updated;
+//  2. else a contact with the same phone (then e-mail), in our copy or in Bitrix24 → that contact is updated;
 //  3. the deal: the link's deal if it is open and in the form's pipeline, else the contact's newest open deal in that
 //     pipeline, else a new one;
 //  4. a link from another pipeline (the Customer Center, C1) → the new deal keeps its consultant and source, and the
@@ -81,6 +81,7 @@ var (
 
 func (m *Module) formRoutes(r chi.Router) {
 	limit := newFormLimiter(rate.Every(6*time.Second), 10)
+	r = r.With(m.formsOn)
 	r.Get("/forms", m.formsIndex)
 	r.Get("/forms/assets/{file}", formAsset)
 	r.Get("/forms/issue", httpx.H(m.formIssue))
@@ -88,6 +89,17 @@ func (m *Module) formRoutes(r chi.Router) {
 	r.Get("/forms/{slug}", m.formPage)
 	r.Get("/forms/{slug}/{ref}", m.formPage)
 	r.With(limit.middleware).Post("/forms/{slug}/submit", m.formSubmit)
+}
+
+// formsOn answers 404 to every form route until FORMS_ENABLED=1, so a deploy alone opens nothing to the public.
+func (m *Module) formsOn(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !m.d.Config.FormsEnabled {
+			formMessage(w, "notFound", http.StatusNotFound)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func formAsset(w http.ResponseWriter, r *http.Request) {
@@ -588,21 +600,28 @@ func (m *Module) processForm(ctx context.Context, def *formDef, schema formSchem
 		if it, _, err := m.pageItem(ctx, 2, link.DealID); err == nil {
 			origin = it
 		} else if !errors.Is(err, httpx.ErrNotFound) {
-			return res, err
+			// Most links are for a Customer Center deal, which only Bitrix24 has. The form must not wait for it.
+			logWarn(ctx, "crm: forms: the link's deal not read", err)
+			notes = append(notes, fmt.Sprintf("Хувийн холбоосын хэлэлцээрийг (#%d) Bitrix24-өөс уншиж чадсангүй — гараар шалгаж хаана уу.", link.DealID))
 		}
 		if link.ContactID != 0 {
-			if c, err := m.formContact(ctx, link.ContactID); err != nil {
-				return res, err
-			} else if c != nil {
+			c, _, err := m.formContact(ctx, link.ContactID)
+			if err != nil {
+				logWarn(ctx, "crm: forms: the link's contact not read", err)
+			}
+			if c != nil || err != nil { // it was there when the link was made: only a clear "not found" drops it
 				contactID = link.ContactID
 			}
 		}
 	}
 
 	// 2. The contact.
-	matches, err := m.formMatches(ctx, out.Phone, out.Email)
+	matches, asked, err := m.formMatches(ctx, out.Phone, out.Email)
 	if err != nil {
 		return res, err
+	}
+	if !asked && contactID == 0 && len(matches) == 0 {
+		notes = append(notes, "Bitrix24 хариу өгөөгүй тул ижил утас/и-мэйлтэй харилцагч байгаа эсэхийг бүрэн шалгаж чадсангүй. Давхардсан эсэхийг шалгана уу.")
 	}
 	if contactID == 0 && len(matches) > 0 {
 		contactID = matches[0]
@@ -619,9 +638,9 @@ func (m *Module) processForm(ctx context.Context, def *formDef, schema formSchem
 	contactFields := cleanFormFields(out.Contact)
 	who := Unsent{Via: "webhook", Action: "form." + def.Slug}
 	if contactID != 0 {
-		existing, err := m.formContact(ctx, contactID)
+		existing, held, err := m.formContact(ctx, contactID)
 		if err != nil {
-			return res, err
+			logWarn(ctx, "crm: forms: the contact not read", err)
 		}
 		if phones, add := withMulti(existing["PHONE"], out.Phone.E164, "MOBILE", phoneMatches(out.Phone)); add {
 			contactFields["PHONE"] = phones
@@ -632,8 +651,21 @@ func (m *Module) processForm(ctx context.Context, def *formDef, schema formSchem
 		d := LogData{Title: formPersonName(out), Changes: formChanges(existing, contactFields), Via: "webhook"}
 		c := who
 		c.EntityTypeID, c.ItemID, c.ContactID, c.Fields, c.Log = contactType, contactID, contactID, contactFields, d
-		if _, err := m.copy.Save(ctx, []Unsent{c}, func(tx pgx.Tx) error { return m.logTx(ctx, tx, c.Action, contactType, contactID, d) }); err != nil {
-			return res, err
+		if held {
+			if held, err = m.copy.Save(ctx, []Unsent{c}, func(tx pgx.Tx) error { return m.logTx(ctx, tx, c.Action, contactType, contactID, d) }); err != nil {
+				return res, err
+			}
+		}
+		if !held { // only Bitrix24 has them (a Customer Center lead): written there
+			if err == nil {
+				err = m.copy.CallAs(ctx, "", "crm.contact.update", map[string]any{"id": contactID, "fields": contactFields}, nil)
+			}
+			if err != nil {
+				logWarn(ctx, "crm: forms: contact not updated", err)
+				notes = append(notes, "Харилцагчийн мэдээллийг Bitrix24 дээр шинэчилж чадсангүй — доорх хариултаас гараар оруулна уу.")
+			} else {
+				m.logAction(ctx, c.Action, contactType, contactID, d)
+			}
 		}
 	} else {
 		contactFields["PHONE"] = []any{map[string]any{"VALUE": out.Phone.E164, "VALUE_TYPE": "MOBILE"}}
@@ -821,53 +853,74 @@ func formStageOpen(p *Portal, stageID string) bool {
 	return stageID != "" && !strings.HasSuffix(stageID, ":WON") && !strings.HasSuffix(stageID, ":LOSE") && stageID != "WON" && stageID != "LOSE"
 }
 
-// formContact: a contact from our copy (nil when it is gone).
-func (m *Module) formContact(ctx context.Context, id int64) (item, error) {
+// formContact: a contact from our copy (held), else from Bitrix24: people who only called or wrote have no copy here
+// (crmsync leaves the Customer Center out). nil when it is gone; an error when Bitrix24 can't say.
+func (m *Module) formContact(ctx context.Context, id int64) (c item, held bool, err error) {
 	var raw []byte
-	err := m.d.DB.QueryRow(ctx, `select fields from app.crm_records where entity_type_id = 3 and id = $1 and deleted_at is null`, id).Scan(&raw)
-	if db.IsNoRows(err) {
-		return nil, nil
+	err = m.d.DB.QueryRow(ctx, `select fields from app.crm_records where entity_type_id = 3 and id = $1 and deleted_at is null`, id).Scan(&raw)
+	if err == nil {
+		return c, true, json.Unmarshal(raw, &c)
 	}
-	if err != nil {
-		return nil, err
+	if !db.IsNoRows(err) {
+		return nil, false, err
 	}
-	var it item
-	return it, json.Unmarshal(raw, &it)
+	err = m.live().Call(ctx, "crm.contact.get", map[string]any{"id": id}, &c)
+	if err != nil && (errors.Is(bitrixErr(err), httpx.ErrNotFound) || strings.Contains(strings.ToLower(err.Error()), "not found")) {
+		return nil, false, nil
+	}
+	return c, false, err
 }
 
-// formMatches: contacts with the phone, then the e-mail (our copy, as Bitrix24's duplicate search does).
-func (m *Module) formMatches(ctx context.Context, phone formPhone, email string) ([]int64, error) {
-	var ids []int64
-	take := func(kind string, values []string) error {
-		if len(values) == 0 {
-			return nil
-		}
-		var raw json.RawMessage
-		if err := m.copy.Call(ctx, "crm.duplicate.findbycomm", map[string]any{"entity_type": "CONTACT", "type": kind, "values": values}, &raw); err != nil {
-			return err
-		}
-		var got struct {
-			CONTACT []flexInt `json:"CONTACT"`
-		}
-		if strings.HasPrefix(strings.TrimSpace(string(raw)), "{") {
-			if err := json.Unmarshal(raw, &got); err != nil {
-				return err
-			}
-		}
-		for _, id := range got.CONTACT {
-			if !slices.Contains(ids, int64(id)) {
-				ids = append(ids, int64(id))
-			}
-		}
-		return nil
+// formMatches: contacts with the phone, then the e-mail: each in our copy, then in Bitrix24 when the copy has none, as
+// sign-up linking does. asked is false when Bitrix24 couldn't answer: the form is saved all the same.
+func (m *Module) formMatches(ctx context.Context, phone formPhone, email string) (ids []int64, asked bool, err error) {
+	asked = true
+	emails := []string{}
+	if email != "" {
+		emails = append(emails, email)
 	}
-	if err := take("PHONE", formPhoneVariants(phone)); err != nil {
+	for _, by := range []struct {
+		kind   string
+		values []string
+	}{{"PHONE", formPhoneVariants(phone)}, {"EMAIL", emails}} {
+		if len(by.values) == 0 {
+			continue
+		}
+		found, err := findByComm(ctx, m.copy, by.kind, by.values)
+		if err != nil {
+			return nil, asked, err
+		}
+		if len(found) == 0 && asked {
+			if found, err = findByComm(ctx, m.live(), by.kind, by.values); err != nil {
+				logWarn(ctx, "crm: forms: Bitrix24 not asked for the contact", err)
+				asked = false
+			}
+		}
+		for _, id := range found {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids, asked, nil
+}
+
+func findByComm(ctx context.Context, bx Reader, kind string, values []string) ([]int64, error) {
+	var raw json.RawMessage
+	if err := bx.Call(ctx, "crm.duplicate.findbycomm", map[string]any{"entity_type": "CONTACT", "type": kind, "values": values}, &raw); err != nil {
 		return nil, err
 	}
-	if email != "" {
-		if err := take("EMAIL", []string{email}); err != nil {
+	var got struct {
+		CONTACT []flexInt `json:"CONTACT"`
+	}
+	if strings.HasPrefix(strings.TrimSpace(string(raw)), "{") { // [] when there is none
+		if err := json.Unmarshal(raw, &got); err != nil {
 			return nil, err
 		}
+	}
+	ids := make([]int64, len(got.CONTACT))
+	for i, id := range got.CONTACT {
+		ids[i] = int64(id)
 	}
 	return ids, nil
 }
@@ -1095,6 +1148,9 @@ func (r *bpRun) formLink(n bpNode) error {
 	}
 	if r.e.Preview {
 		return r.mark(r.m.d.DB, n, "would", nil, note)
+	}
+	if !r.m.d.Config.FormsEnabled {
+		return r.mark(r.m.d.DB, n, "failed", nil, "the forms are off (FORMS_ENABLED)")
 	}
 	link, err := r.m.issueFormLink(r.ctx, n.Key, r.e.ID, num(r.e.Item["contactId"]))
 	if err != nil {

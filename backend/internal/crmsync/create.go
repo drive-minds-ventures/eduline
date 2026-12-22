@@ -10,6 +10,7 @@ package crmsync
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -189,7 +190,9 @@ func (s *Sync) madeOwn(ctx context.Context, et int, spec map[string]any, bitrixI
 	return nil
 }
 
-// findMade: Bitrix24's number of a record matching spec[find] made since since, 0 if none.
+// findMade: Bitrix24's number of a record matching spec[find] made since since, 0 if none. A name is not enough to know
+// a person or company by: one with phones or e-mails must share one, and a record that is already another of ours never
+// matches (two students of the same name may wait for Bitrix24 at once).
 func (s *Sync) findMade(ctx context.Context, et int, spec map[string]any, since time.Time) (int64, error) {
 	find, _ := spec[findKey].(map[string]any)
 	if len(find) == 0 {
@@ -200,6 +203,7 @@ func (s *Sync) findMade(ctx context.Context, et int, spec map[string]any, since 
 	} else {
 		find = f
 	}
+	fields, _ := spec["fields"].(map[string]any)
 	type found struct {
 		id      int64
 		created string
@@ -211,13 +215,17 @@ func (s *Sync) findMade(ctx context.Context, et int, spec map[string]any, since 
 		var got []struct {
 			ID      any    `json:"ID"`
 			Created string `json:"DATE_CREATE"`
+			Phone   any    `json:"PHONE"`
+			Email   any    `json:"EMAIL"`
 		}
-		if err := s.d.Bitrix.Call(ctx, method, map[string]any{"filter": find, "select": []string{"ID", "DATE_CREATE"},
+		if err := s.d.Bitrix.Call(ctx, method, map[string]any{"filter": find, "select": []string{"ID", "DATE_CREATE", "PHONE", "EMAIL"},
 			"order": map[string]string{"ID": "DESC"}}, &got); err != nil {
 			return 0, err
 		}
 		for _, x := range got {
-			list = append(list, found{toInt(x.ID), x.Created})
+			if sameComm(fields, map[string]any{"PHONE": x.Phone, "EMAIL": x.Email}) {
+				list = append(list, found{toInt(x.ID), x.Created})
+			}
 		}
 	default:
 		var got struct {
@@ -234,10 +242,58 @@ func (s *Sync) findMade(ctx context.Context, et int, spec map[string]any, since 
 			list = append(list, found{x.ID, x.Created})
 		}
 	}
+	ids := make([]int64, len(list))
+	for i, x := range list {
+		ids[i] = x.id
+	}
+	taken, err := toOwn(ctx, s.d.DB, et, ids)
+	if err != nil {
+		return 0, err
+	}
 	for _, x := range list {
+		if own, ok := taken[x.id]; ok && own != toInt(spec[ownIDKey]) {
+			continue
+		}
 		if at, err := time.Parse(time.RFC3339, x.created); err == nil && at.After(since) && x.id > 0 {
 			return x.id, nil
 		}
 	}
 	return 0, nil
+}
+
+// sameComm: the two share a phone or an e-mail, or want has neither to compare.
+func sameComm(want, got map[string]any) bool {
+	compared := false
+	for _, k := range []string{"PHONE", "EMAIL"} {
+		have := commValues(k, got[k])
+		for _, v := range commValues(k, want[k]) {
+			compared = true
+			if slices.Contains(have, v) {
+				return true
+			}
+		}
+	}
+	return !compared
+}
+
+// commValues: a contact's phones (digits only) or e-mails (lower case).
+func commValues(kind string, v any) []string {
+	list, _ := v.([]any)
+	var out []string
+	for _, x := range list {
+		e, _ := x.(map[string]any)
+		s, _ := e["VALUE"].(string)
+		if kind == "PHONE" {
+			s = strings.Map(func(r rune) rune {
+				if r < '0' || r > '9' {
+					return -1
+				}
+				return r
+			}, s)
+		}
+		if s = strings.ToLower(strings.TrimSpace(s)); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }

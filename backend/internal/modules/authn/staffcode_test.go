@@ -3,13 +3,17 @@ package authn_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/config"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/mail"
+	"github.com/drive-minds-ventures/eduline/backend/internal/server"
 	"github.com/drive-minds-ventures/eduline/backend/internal/testutil"
 )
 
@@ -105,5 +109,43 @@ func TestStaffEmailCodesOff(t *testing.T) {
 	}
 	if b := env.Do(t, "GET", "/v1/auth/staff/methods", "", nil).Body.String(); !strings.Contains(b, `"emailCode":false`) {
 		t.Fatalf("methods: %s", b)
+	}
+}
+
+type brokenMail struct{ tried chan struct{} }
+
+func (b brokenMail) Send(context.Context, mail.Message) error {
+	b.tried <- struct{}{}
+	return errors.New("mail service down")
+}
+
+// When the mail service fails, staff get the same answer as anyone else, and can ask for a code again at once.
+func TestStaffCodeMailFailureTellsNothing(t *testing.T) {
+	env := testutil.Open(t, func(c *config.Config) { c.StaffEmailCodes = true })
+	broken := brokenMail{make(chan struct{}, 1)}
+	env.Deps.Mail = broken
+	env.App = server.New(env.Deps, env.Verifier)
+	staff, email := env.SeedStaff(t, auth.RoleConsultant)
+	ask := func(e string) (int, string) {
+		req := httptest.NewRequest("POST", "/v1/auth/staff/code", strings.NewReader(toJSON(t, map[string]string{"email": e})))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Requested-With", "eduline-admin")
+		w := httptest.NewRecorder()
+		env.App.Router.ServeHTTP(w, req)
+		return w.Code, w.Body.String()
+	}
+	code, body := ask(email)
+	otherCode, otherBody := ask("nobody@example.com")
+	if code != http.StatusAccepted || code != otherCode || body != otherBody {
+		t.Fatalf("staff: %d %s; anyone else: %d %s", code, body, otherCode, otherBody)
+	}
+	<-broken.tried
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if count(t, env, `select count(*) from app.auth_codes where account_id = $1 and purpose = 'staff_signin'`, staff) == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the code nobody got still blocks a new one")
+		}
 	}
 }

@@ -80,16 +80,35 @@ func (m *Module) sendStaffCode(ctx context.Context, accountID, email string) err
 		return nil // the one sent moments ago still works
 	}
 	code := sixDigits()
-	if _, err := m.d.DB.Exec(ctx, `insert into app.auth_codes (account_id, purpose, code_hash, expires_at) values ($1, $2, $3, $4)`,
-		accountID, staffCodePurpose, hashToken(code), time.Now().Add(staffCodeTTL)); err != nil {
+	var codeID int64
+	if err := m.d.DB.QueryRow(ctx, `insert into app.auth_codes (account_id, purpose, code_hash, expires_at) values ($1, $2, $3, $4) returning id`,
+		accountID, staffCodePurpose, hashToken(code), time.Now().Add(staffCodeTTL)).Scan(&codeID); err != nil {
 		return err
 	}
-	return m.mail.Send(ctx, mail.Message{
+	// Sent after the answer: a failing or slow mail service would otherwise tell staff e-mails from others.
+	go m.mailStaffCode(context.WithoutCancel(ctx), codeID, accountID, email, code)
+	return nil
+}
+
+func (m *Module) mailStaffCode(ctx context.Context, codeID int64, accountID, email, code string) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	err := m.mail.Send(ctx, mail.Message{
 		To:      email,
 		Subject: "Eduline: нэвтрэх код " + code,
 		Text: fmt.Sprintf("Eduline-ийн ажилтны хэсэгт нэвтрэх код: %s\n\nКод 10 минутын дараа хүчингүй болно. "+
 			"Та нэвтрэхийг оролдоогүй бол энэ захидлыг үл тоомсорлоно уу.", code),
 	})
+	if err == nil {
+		return
+	}
+	slog.ErrorContext(ctx, "staff code: e-mail not sent", "account", accountID, "err", err)
+	// Nobody got this code: without its row, "send again" works at once.
+	ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if _, err := m.d.DB.Exec(ctx, `delete from app.auth_codes where id = $1`, codeID); err != nil {
+		slog.ErrorContext(ctx, "staff code: unsent code not removed", "account", accountID, "err", err)
+	}
 }
 
 func (m *Module) staffCodeVerify(w http.ResponseWriter, r *http.Request) error {

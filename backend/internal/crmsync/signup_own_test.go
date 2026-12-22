@@ -75,3 +75,44 @@ func TestSignUpOwnFirstNeedsTheSwitch(t *testing.T) {
 		t.Fatalf("got %+v, %v; want Bitrix24's own numbers (not a test e-mail)", res, err)
 	}
 }
+
+// Two students with the same name sign up while Bitrix24 is down, and both have been tried before it is back: each gets
+// their own contact there. A try that arrived without an answer is still found again, by name and phone.
+func TestSameNameStudentsStayApart(t *testing.T) {
+	s := openSaver(t, "", func(c *config.Config) { c.CRMOwnIDs = "all" })
+	m := accounts.New(s.Deps, s.sync)
+	s.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where last_name = 'Samename'`)
+	s.bx.set("dead")
+	var own [2]int64
+	for i := range own {
+		id, _ := s.SeedStudent(t, "test", "Samename")
+		s.SetStudentGroup(t, id, "language")
+		s.Exec(t, `update app.accounts set phone = '+976' || (10000000 + floor(random() * 80000000))::bigint where id = $1`, id)
+		res, err := m.LinkBitrix(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		own[i] = res.ContactID
+	}
+	s.Exec(t, `update app.crm_unsent set attempts = 3 where entity_type_id = 3`) // a long outage: both were tried
+	s.bx.set("lost")                                                             // arrives, but we see no answer
+	s.work(t)
+	s.bx.set("")
+	for range 4 {
+		s.Exec(t, `update app.crm_unsent set next_try = now(), claimed_until = null`)
+		s.work(t)
+	}
+	if n := get[int](t, s.env, `select count(*) from app.crm_unsent`); n != 0 {
+		t.Fatalf("%d changes still wait: %s", n, get[string](t, s.env, `select string_agg(status || ' ' || error, '; ') from app.crm_unsent`))
+	}
+	if n := get[int](t, s.env, `select count(distinct bitrix_id) from app.crm_ids where own_id in ($1, $2)`, own[0], own[1]); n != 2 {
+		t.Fatalf("%d contacts in Bitrix24 for 2 students", n)
+	}
+	var list []map[string]any
+	if err := s.Deps.Bitrix.Call(t.Context(), "crm.contact.list", map[string]any{"filter": map[string]any{"LAST_NAME": "Samename"}}, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("Bitrix24 has %d contacts, want 2 (a retry made one twice)", len(list))
+	}
+}

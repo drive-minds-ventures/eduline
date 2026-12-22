@@ -72,6 +72,8 @@ type Config struct {
 	// Bitrix24's robot sends to /v1/forms/issue for a deal's personal link (eduline-forms' ISSUE_KEY); empty = that
 	// route refuses everyone. FormsPrivacyURL is linked under the consent box. FormsMinFillSeconds: a form sent
 	// sooner is taken for a bot.
+	// FormsEnabled (FORMS_ENABLED=1) opens the forms; off, every form route answers 404.
+	FormsEnabled        bool
 	FormsIssueKey       string
 	FormsPrivacyURL     string
 	FormsMinFillSeconds float64
@@ -139,6 +141,7 @@ func Load() (Config, error) {
 		CRMInvoices:         os.Getenv("CRM_INVOICES"),
 		CRMRules:            os.Getenv("CRM_RULES"),
 		CRMOwnIDs:           os.Getenv("CRM_OWN_IDS"),
+		FormsEnabled:        get("FORMS_ENABLED", "0") == "1",
 		FormsIssueKey:       os.Getenv("FORMS_ISSUE_KEY"),
 		FormsPrivacyURL:     os.Getenv("FORMS_PRIVACY_URL"),
 		FormsMinFillSeconds: getFloat("FORMS_MIN_FILL_SECONDS", 8),
@@ -223,6 +226,9 @@ func Load() (Config, error) {
 	}
 	if c.StaffEmailCodes && c.IsProd() && c.MailDriver != "resend" {
 		return c, fmt.Errorf("STAFF_EMAIL_CODES needs MAIL_DRIVER=resend in prod: the sign-in codes must reach people")
+	}
+	if c.FormsEnabled && !c.CRMMirror {
+		return c, fmt.Errorf("FORMS_ENABLED needs CRM_MIRROR=1: the forms save in our copy")
 	}
 	if c.CRMOwnIDs != "" && !c.CRMMirror {
 		return c, fmt.Errorf("CRM_OWN_IDS needs CRM_MIRROR=1: records made here live in our copy")

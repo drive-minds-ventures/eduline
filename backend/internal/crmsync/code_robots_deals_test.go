@@ -18,7 +18,7 @@ type dealBench struct {
 }
 
 func newDealBench(t *testing.T) dealBench {
-	s := openSaver(t, "", func(c *config.Config) { c.CRMRules = "all" })
+	s := openSaver(t, "", func(c *config.Config) { c.CRMRules, c.FormsEnabled = "all", true })
 	s.Exec(t, `truncate app.crm_rule_entries, app.crm_rule_runs, app.crm_rule_state, app.crm_rule_pipelines, app.crm_bizproc_steps, app.staff_todos`)
 	return dealBench{saver: s, t: t}
 }
