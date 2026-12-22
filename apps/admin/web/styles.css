@@ -640,6 +640,7 @@ button.team-switch:hover { border-color: var(--border-strong); background: var(-
 .bigsearch input { height: 48px; padding-left: 44px; font-size: 16px; border-radius: 12px; }
 .bigsearch .btn { height: 48px; }
 .tabs-nav { margin-bottom: 4px; }
+.tabs-nav a { padding: 0 9px; gap: 5px; font-size: 13.5px; }
 .viewas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
 .viewas-card { display: grid; gap: 10px; align-content: start; }
 .viewas-head { display: flex; align-items: center; gap: 10px; }
@@ -2731,6 +2732,8 @@ button.contact-chat { cursor: pointer; }
 .tr-color-chip.chip-on { background: color-mix(in srgb, var(--lc, var(--brand)) 14%, var(--surface)); border-color: var(--lc, var(--brand)); color: var(--text); }
 .tr-level-lanes { display: flex; flex-wrap: wrap; gap: 8px; }
 .tr-level-lanes .lane-stage { flex: 1 1 92px; max-width: 160px; }
+.grid.tr-sheet-table { table-layout: auto; }
+.grid.tr-sheet-table .col-name { left: 0; min-width: 190px; }
 .tr-sheet-table th { white-space: nowrap; }
 .tr-sheet-table .th-btn { display: inline-flex; align-items: center; gap: 3px; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .tr-sheet-table .th-btn:hover { color: var(--brand); }

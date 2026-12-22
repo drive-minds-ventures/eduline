@@ -403,19 +403,23 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
         </header>
 
         <div className="toolbar">
-          <div className="toolbar-search">
-            <Search size={15} aria-hidden />
-            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr.ws.sheetSearchPh} aria-label={tr.ws.sheetSearchPh} />
+          <div className="tb-row">
+            <div className="tb-group tb-find">
+              <div className="toolbar-search">
+                <Search size={15} aria-hidden />
+                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tr.ws.sheetSearchPh} aria-label={tr.ws.sheetSearchPh} />
+              </div>
+              {!classMode && (
+                <select className="input" style={{ width: 'auto', minWidth: 150, height: 30, minHeight: 30, fontSize: 13 }} aria-label="Group by" value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupKey)}>
+                  <option value="">{tr.ws.sheetGroupNone}</option>
+                  <option value="level">{tr.ws.sheetGroupLevel}</option>
+                  <option value="class">{tr.ws.sheetGroupClass}</option>
+                  <option value="teacher">{tr.ws.sheetGroupTeacher}</option>
+                  <option value="status">{tr.ws.sheetGroupStatus}</option>
+                </select>
+              )}
+            </div>
           </div>
-          {!classMode && (
-            <select className="input" style={{ width: 'auto', minWidth: 140 }} aria-label="Group by" value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupKey)}>
-              <option value="">{tr.ws.sheetGroupNone}</option>
-              <option value="level">{tr.ws.sheetGroupLevel}</option>
-              <option value="class">{tr.ws.sheetGroupClass}</option>
-              <option value="teacher">{tr.ws.sheetGroupTeacher}</option>
-              <option value="status">{tr.ws.sheetGroupStatus}</option>
-            </select>
-          )}
         </div>
 
         {loading ? (
@@ -428,8 +432,8 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
               <table className="grid tr-sheet-table">
                 <thead>
                   <tr>
-                    {sortTh('level', c.level)}
                     {sortTh('name', c.class, 'col-name')}
+                    {sortTh('level', c.level)}
                     <th>{c.teacher}</th>
                     <th>{c.status}</th>
                     {sortTh('seats', c.seats, 'num')}
@@ -442,12 +446,12 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
                 <tbody>
                   {filteredClasses.map((cl) => (
                     <tr key={cl.id} onClick={() => openClass(cl.id)}>
-                      <td><span className="tr-mini-level" style={{ '--lc': levelColor(cl.levelCode) } as React.CSSProperties}>{cl.levelCode || '–'}</span></td>
                       <td className="col-name">
                         <button type="button" className="link-btn" onClick={(e) => { e.stopPropagation(); openClass(cl.id); }}>
                           <b>{cl.name}</b>
                         </button>
                       </td>
+                      <td><span className="tr-mini-level" style={{ '--lc': levelColor(cl.levelCode) } as React.CSSProperties}>{cl.levelCode || '–'}</span></td>
                       <td>{cl.teacherName || '—'}</td>
                       <td className={toneClass(cl.status === 'open' || cl.status === 'in_progress' ? 'good' : cl.status === 'cancelled' ? 'bad' : 'none')}>
                         {a.classStatus[cl.status] || cl.status}
