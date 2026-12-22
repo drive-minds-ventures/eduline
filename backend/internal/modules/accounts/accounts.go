@@ -81,8 +81,9 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 }
 
 // Purge erases a deleted account's personal data once its 30-day grace period is over; before that it does nothing.
-// Safe to run twice. Kept: signed contracts (a legal record), training attendance and grades, consents, payments and
-// the audit log; these keep the account id but lose the name, e-mail and phone behind it.
+// Safe to run twice. Kept: signed contracts (a legal record), training attendance and grades, consents, payments,
+// the KT phone contract and its bills, and the audit log; these keep the account id but lose the name, e-mail and
+// phone behind it. Bitrix24 and the staff's own files are the company's records and are not touched here.
 func (m *Module) Purge(ctx context.Context, accountID string) error {
 	var due bool
 	if err := m.d.DB.QueryRow(ctx, `select exists (select 1 from app.accounts where id = $1 and deleted_at <= now() - interval '30 days')`,
@@ -110,12 +111,21 @@ func (m *Module) Purge(ctx context.Context, accountID string) error {
 			`delete from app.student_documents where student_id = $1`,
 			`delete from app.student_forms where student_id = $1`,
 			`delete from app.student_school_choices where student_id = $1`,
+			`delete from app.advisor_forms where student_id = $1`,
+			`delete from app.calendar_events where student_id = $1`, // meetings the student booked
 			`delete from app.guardian_links where student_id = $1 or guardian_id = $1`,
 			`delete from app.devices where account_id = $1`,
 			`delete from app.notifications where account_id = $1`,
 			`delete from app.credentials where account_id = $1`,
 			`delete from app.refresh_tokens where account_id = $1`,
 			`delete from app.auth_codes where account_id = $1`,
+			`delete from app.app_installs where account_id = $1`,
+			`delete from app.post_reads where account_id = $1`,
+			`delete from app.conversation_reads where account_id = $1`,
+			`delete from app.kt_sent where account_id = $1`,
+			`delete from app.kt_offer_mutes where student_id = $1`,
+			// Changes the person made that never reached Bitrix24 (they carry the person's own answers).
+			`delete from app.crm_unsent where account_id = $1`,
 			// bitrix_contact_id is unique: cleared, so the person can sign up and link again.
 			`update app.students set first_name = '', last_name = '', birth_date = null,
 				bitrix_contact_id = null, bitrix_deal_id = null, bitrix_error = null where account_id = $1`,
