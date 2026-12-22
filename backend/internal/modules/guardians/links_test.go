@@ -89,6 +89,15 @@ func TestGuardianInviteAndAccept(t *testing.T) {
 	if len(children.Items) != 1 || children.Items[0].StudentID != studentID {
 		t.Fatalf("children: %+v", children.Items)
 	}
+	if c := children.Items[0]; c.FormStartedAt != nil || c.FormSubmittedAt != nil {
+		t.Fatalf("no form yet: %+v", c)
+	}
+	// The child's step 3 form moves the parent's view along with the child's (MU-5).
+	env.Exec(t, `insert into app.student_forms (student_id, submitted_at) values ($1, now())`, studentID)
+	children = decode[struct{ Items []guardians.Child }](t, env.Do(t, "GET", "/v1/guardian/children", parent, nil).Body.Bytes())
+	if c := children.Items[0]; c.FormStartedAt == nil || c.FormSubmittedAt == nil {
+		t.Fatalf("form sent: %+v", c)
+	}
 	got := decode[struct{ Items []guardians.Link }](t, env.Do(t, "GET", "/v1/me/guardians", student, nil).Body.Bytes())
 	if len(got.Items) != 1 || got.Items[0].Status != "active" || !got.Items[0].HasAccount || got.Items[0].InviteExpiresAt != nil {
 		t.Fatalf("student's list after accept: %+v", got.Items)

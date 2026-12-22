@@ -9,14 +9,23 @@ import type { TimelineStep } from '@/ui';
 
 export const isGroup = (g: string): g is Group => g in groupThemes;
 
+/** The child's journey step, worked out as the child's own app does (features/account toUser, application/status). */
+export function childStep(c: GuardianChild, contractOpen = false): number {
+  if (c.demoJourneyStep != null) return c.demoJourneyStep;
+  if (contractOpen) return 5;
+  // Older servers leave the form dates out: the parent then sees step 2, as before.
+  return c.formSubmittedAt ? 4 : c.formStartedAt ? 3 : 2;
+}
+
 /**
- * The child as the student app models them, so the parent sees the same five steps the child sees (M24).
- * The step comes from the same place as the child's (Profile.demoJourneyStep for seed-demo accounts, else
- * step 2) until Bitrix24 drives it. Null before the child has picked a group.
+ * The child as the student app models them, so the parent sees the same five steps the child sees (M24), at the
+ * child's real step (MU-5): seed-demo accounts at their set step; else 3 once the child opened the step 3 form, 4
+ * once they sent it, 5 once their deal reached the contract (contractOpen, from useChildStatus). Null before the
+ * child has picked a group.
  */
-export function childAsUser(c: GuardianChild): User | null {
+export function childAsUser(c: GuardianChild, contractOpen = false): User | null {
   if (!isGroup(c.group)) return null;
-  const step = c.demoJourneyStep ?? 2;
+  const step = childStep(c, contractOpen);
   return {
     id: c.studentId,
     firstName: c.firstName,
