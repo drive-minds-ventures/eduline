@@ -206,12 +206,13 @@ func TestReviewRegressionsRBACSessionAttendanceAndConcurrency(t *testing.T) {
 	tokAcad := e.token(t, acadStuID, acadStuEmail)
 	e.placeStudent(t, acadStuID, courseID)
 
-	// 1. GET /admin/v1/training/students: viewer gets 403; accountant gets 403; teacher sees academy student but NOT higher outsider.
-	if rec := e.do(t, http.MethodGet, "/admin/v1/training/students", tokViewer, nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("viewer GET /students: want 403, got %d", rec.Code)
+	// 1. GET /admin/v1/training/students is under canView so surgalt viewers/accountants can inspect the Students & Levels tab;
+	// teacher sees academy/unplaced students but NOT higher outsider.
+	if rec := e.do(t, http.MethodGet, "/admin/v1/training/students", tokViewer, nil); rec.Code != http.StatusOK {
+		t.Fatalf("viewer GET /students: want 200, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodGet, "/admin/v1/training/students", tokAcct, nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("surgalt accountant GET /students: want 403, got %d", rec.Code)
+	if rec := e.do(t, http.MethodGet, "/admin/v1/training/students", tokAcct, nil); rec.Code != http.StatusOK {
+		t.Fatalf("surgalt accountant GET /students: want 200, got %d", rec.Code)
 	}
 	rec := e.do(t, http.MethodGet, "/admin/v1/training/students?q=Higher", tokTeacherA, nil)
 	if rec.Code != http.StatusOK {

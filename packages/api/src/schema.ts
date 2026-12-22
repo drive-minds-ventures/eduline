@@ -13798,6 +13798,8 @@ export interface paths {
                 query?: {
                     q?: string;
                     courseId?: string;
+                    mine?: boolean;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -13824,6 +13826,175 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/students/{studentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Training student overview with all class enrollments, academy Bitrix deal ID, eligibility, progress and attendance summary */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Training student detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTrainingStudentDetail"];
+                    };
+                };
+                /** @description Training student not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/students/{studentId}/attendance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paginated attendance history for a training student, optionally scoped to one class */
+        get: {
+            parameters: {
+                query?: {
+                    classId?: string;
+                    status?: "present" | "absent" | "late" | "excused";
+                    limit?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path: {
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Attendance history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingAttendanceHistory"];
+                    };
+                };
+                /** @description Invalid classId, status, or cursor */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Training student not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/students/{studentId}/eligibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Set or clear a training student's eligible course level (admins/managers move freely; teachers set initial level when unplaced) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    studentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        courseId: string | null;
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated eligibility */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TrainingEligibility"];
+                    };
+                };
+                /** @description Invalid courseId or inactive course */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Training student not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/v1/training/schedule-types": {
@@ -14337,6 +14508,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/training/classes/{id}/attendance-matrix": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Multi-session student x session attendance matrix (last 12 sessions) with consecutive absence counts */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Attendance matrix */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClassAttendanceMatrix"];
+                    };
+                };
+                /** @description Class not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/training/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List class sessions across classes for attendance, today home, and calendar */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description RFC3339 timestamp or YYYY-MM-DD (ULAT start of day) */
+                    from?: string;
+                    /** @description RFC3339 timestamp or YYYY-MM-DD (ULAT end of day) */
+                    to?: string;
+                    mine?: boolean;
+                    unmarked?: boolean;
+                    courseId?: string;
+                    teacherId?: string;
+                    classId?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Sessions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AdminTrainingSession"][];
+                        };
+                    };
+                };
+                /** @description invalid filter parameter */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/training/sessions/{id}": {
         parameters: {
             query?: never;
@@ -14596,6 +14868,8 @@ export interface paths {
                         /** @enum {string} */
                         status?: "active" | "pending";
                         note?: string;
+                        /** @description When true, places an unplaced student (or, for admins/managers, moves a student from another level) into this class course level in the same transaction */
+                        overrideEligibility?: boolean;
                     };
                 };
             };
@@ -20636,11 +20910,14 @@ export interface components {
             levelCode: string | null;
             sessionCount: number;
             upcomingSessionCount: number;
+            pendingCount: number;
+            unmarkedSessionCount: number;
+            isMine: boolean;
+            /** @description Whether the caller may change this class's roster, progress, sessions and attendance (admins, surgalt managers, the class's own teacher). */
+            canOperate: boolean;
         };
         AdminTrainingClassDetail: components["schemas"]["AdminTrainingClass"] & {
             steps: components["schemas"]["CurriculumStep"][];
-            /** @description Whether the caller may change this class's roster, progress, sessions and attendance (admins, surgalt managers, the class's own teacher). */
-            canOperate: boolean;
         };
         ClassSessionItem: {
             /** Format: uuid */
@@ -20660,6 +20937,19 @@ export interface components {
             status: "scheduled" | "in_progress" | "completed" | "cancelled";
             attendanceCount: number;
         };
+        AdminTrainingSession: components["schemas"]["ClassSessionItem"] & {
+            className: string;
+            /** Format: uuid */
+            courseId: string;
+            courseTitle: string;
+            levelCode: string | null;
+            /** @enum {string} */
+            classStatus: "open" | "full" | "in_progress" | "completed" | "cancelled";
+            isMine: boolean;
+            canOperate: boolean;
+            activeStudentsCount: number;
+            presentCount: number;
+        };
         SessionAttendance: {
             /** Format: uuid */
             sessionId: string;
@@ -20668,6 +20958,33 @@ export interface components {
             /** Format: date */
             date: string;
             items: components["schemas"]["AttendanceDayItem"][];
+        };
+        AttendanceMatrixSession: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** @enum {string} */
+            status: "scheduled" | "in_progress" | "completed" | "cancelled";
+        };
+        AttendanceMatrixStudent: {
+            /** Format: uuid */
+            accountId: string;
+            fullName: string;
+            /** @enum {string} */
+            status: "active" | "paused" | "completed" | "failed";
+            rate: number | null;
+            consecutiveAbsences: number;
+            marks: {
+                [key: string]: "present" | "absent" | "late" | "excused";
+            };
+        };
+        ClassAttendanceMatrix: {
+            /** Format: uuid */
+            classId: string;
+            sessions: components["schemas"]["AttendanceMatrixSession"][];
+            students: components["schemas"]["AttendanceMatrixStudent"][];
         };
         TrainingStudentOption: {
             /** Format: uuid */
@@ -20679,9 +20996,29 @@ export interface components {
             /** Format: uuid */
             eligibleCourseId: string | null;
             eligibleLevelCode: string | null;
+            /** @enum {string|null} */
+            eligibilitySource: "assessment" | "exam_passed" | "repeat_required" | "staff_override" | null;
             /** Format: uuid */
             activeClassId: string | null;
             activeClassName: string | null;
+            /** Format: uuid */
+            activeClassCourseId: string | null;
+            activeClassLevelCode: string | null;
+            /** @enum {string|null} */
+            enrollmentStatus: "pending" | "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled" | null;
+            /** Format: date-time */
+            paidAt: string | null;
+            /** @enum {string|null} */
+            contractStatus: "signed" | "pending_guardian" | "unsigned" | null;
+            attendanceRate: number | null;
+            teacherName: string | null;
+            completedSteps: number;
+            totalSteps: number;
+            /** Format: uuid */
+            openAssessmentId: string | null;
+            /** @enum {string|null} */
+            openAssessmentStatus: "requested" | "scheduled" | null;
+            isMyStudent: boolean;
             eligibleForCourse: boolean;
         };
         CourseStepsResult: {
@@ -20841,6 +21178,27 @@ export interface components {
             progress: components["schemas"]["CourseProgress"][];
             attendanceSummary: components["schemas"]["AttendanceSummary"];
         };
+        AdminStudentEnrollment: components["schemas"]["EnrolledClass"] & {
+            curriculumVersion: number;
+            /** Format: uuid */
+            lastCompletedStepId: string | null;
+            canOperate: boolean;
+            attendanceRate: number | null;
+        };
+        AdminTrainingStudentDetail: {
+            profile: components["schemas"]["TrainingProfile"];
+            phone: string | null;
+            email: string | null;
+            /** Format: int64 */
+            bitrixContactId: number | null;
+            /** Format: int64 */
+            academyBitrixDealId: number | null;
+            eligibility: components["schemas"]["TrainingEligibility"];
+            latestAssessment: components["schemas"]["PlacementAssessment"] | null;
+            enrollments: components["schemas"]["AdminStudentEnrollment"][];
+            progress: components["schemas"]["CourseProgress"][];
+            attendanceSummary: components["schemas"]["AttendanceSummary"];
+        };
         TrainingEnrollmentItem: {
             /** Format: uuid */
             accountId: string;
@@ -20864,6 +21222,7 @@ export interface components {
              * @description The student says they transferred the fee: look for it, then mark it paid
              */
             paymentReportedAt: string | null;
+            attendanceRate: number | null;
             /** Format: date-time */
             enrolledAt: string;
         };

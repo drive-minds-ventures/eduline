@@ -27,12 +27,34 @@ func (a staffAccess) canOperate() bool {
 func (a staffAccess) canManageCatalog() bool {
 	return !a.ReadOnly && (a.Admin || (a.Manager && a.InSurgalt))
 }
+func (a staffAccess) canViewAllStudents() bool {
+	return a.Admin || a.Manager || a.Accountant || a.ReadOnly
+}
+
+const classHasMarkableStudentsSQL = `exists (
+	select 1 from app.enrollments e
+	where e.class_id = cc.id and e.status in ('active', 'paused', 'completed', 'failed')
+)`
 
 type accessCtxKey struct{}
 
 func staffAccessFrom(ctx context.Context) staffAccess {
 	a, _ := ctx.Value(accessCtxKey{}).(staffAccess)
 	return a
+}
+
+// callerCanOperateClass mirrors RequireStaff(consultant, editor) + canOperate + ensureClassOperatorAccess
+// using pre-fetched ownership (t.account_id = caller account ID, deleted_at is null).
+func callerCanOperateClass(ctx context.Context, p auth.Principal, classTeacherID *string, ownsClass bool) bool {
+	staffOK := p.StaffRole == auth.RoleAdmin || p.StaffRole == auth.RoleConsultant || p.StaffRole == auth.RoleEditor
+	a := staffAccessFrom(ctx)
+	if !staffOK || !a.canOperate() {
+		return false
+	}
+	if a.Admin || a.Manager || classTeacherID == nil || *classTeacherID == "" {
+		return true
+	}
+	return ownsClass
 }
 
 // ensureClassOperatorAccess lets admins and surgalt managers mutate any class,
@@ -50,6 +72,33 @@ func ensureClassOperatorAccess(ctx context.Context, q interface {
 			select 1 from app.teachers
 			where id = $1 and account_id = $2 and deleted_at is null
 		)`, *classTeacherID, accountID).Scan(&owns); err != nil {
+		return err
+	}
+	if !owns {
+		return httpx.ErrForbidden
+	}
+	return nil
+}
+
+// ensureSessionOperatorAccess allows admins, surgalt managers, unassigned classes,
+// and teachers who own either the class OR the specific session (substitute teachers).
+func ensureSessionOperatorAccess(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, accountID string, classTeacherID *string, sessionTeacherID *string) error {
+	a := staffAccessFrom(ctx)
+	if a.Admin || a.Manager || classTeacherID == nil || *classTeacherID == "" {
+		return nil
+	}
+	ids := []string{*classTeacherID}
+	if sessionTeacherID != nil && *sessionTeacherID != "" && *sessionTeacherID != *classTeacherID {
+		ids = append(ids, *sessionTeacherID)
+	}
+	var owns bool
+	if err := q.QueryRow(ctx, `
+		select exists (
+			select 1 from app.teachers
+			where id = any($1::uuid[]) and account_id = $2 and deleted_at is null
+		)`, ids, accountID).Scan(&owns); err != nil {
 		return err
 	}
 	if !owns {
