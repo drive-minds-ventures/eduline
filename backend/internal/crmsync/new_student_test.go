@@ -190,3 +190,43 @@ func TestNewStudentRules(t *testing.T) {
 		t.Fatalf("%d log rows", n)
 	}
 }
+
+// Someone found by their e-mail gets the new phone staff typed (and the other way round); what they had stays.
+func TestNewStudentKeepsANewPhoneOrEmail(t *testing.T) {
+	s := openSaver(t, "")
+	boss := s.person(t, "manager", 811, "d4mn")
+	d2 := s.person(t, "staff", 812, "d2mn")
+	code, out := s.addStudent(t, d2, newStudent(7, "99114401", 812, map[string]any{"email": "ways@example.com"}))
+	if code != 201 {
+		t.Fatalf("add: %d %+v", code, out)
+	}
+	contact := get[int64](t, s.env, `select (fields->>'contactId')::bigint from app.crm_records where entity_type_id = 2 and id = $1`, out.ID)
+	values := func(field string) string {
+		return get[string](t, s.env, `select string_agg(x->>'VALUE', ' ' order by n) from app.crm_records, jsonb_array_elements(fields->$2) with ordinality as e(x, n)
+			where entity_type_id = 3 and id = $1`, contact, field)
+	}
+	s.mood("dead")
+	if code, out := s.addStudent(t, boss, newStudent(5, "99114402", 811, map[string]any{"email": "ways@example.com", "contactId": contact})); code != 201 {
+		t.Fatalf("second programme: %d %+v", code, out)
+	}
+	if got := values("PHONE"); got != "+97699114401 +97699114402" {
+		t.Fatalf("phones: %s", got)
+	}
+	if got := values("EMAIL"); got != "ways@example.com" {
+		t.Fatalf("e-mails: %s", got)
+	}
+	s.mood("")
+	for range 5 {
+		s.due(t)
+		s.work(t)
+	}
+	if n := get[int](t, s.env, `select count(*) from app.crm_unsent`); n != 0 {
+		t.Fatalf("%d changes still wait", n)
+	}
+	var c struct {
+		PHONE []struct{ VALUE string }
+	}
+	if err := s.Deps.Bitrix.Call(t.Context(), "crm.contact.get", map[string]any{"id": get[int64](t, s.env, `select bitrix_id from app.crm_ids where own_id = $1`, contact)}, &c); err != nil || len(c.PHONE) != 2 {
+		t.Fatalf("Bitrix24 has %+v (%v)", c, err)
+	}
+}

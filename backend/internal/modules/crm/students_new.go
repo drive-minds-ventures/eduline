@@ -264,10 +264,19 @@ func (m *Module) makeStudent(ctx context.Context, in newStudentIn, first, last s
 	if err != nil {
 		return 0, err
 	}
-	if !asked && in.ContactID == 0 {
+	comment := ""
+	if in.ContactID != 0 {
+		if err := m.addContactWays(ctx, who, contactID, title, phone, email); err != nil {
+			logWarn(ctx, "crm: new student: phone or e-mail not added to the contact", err)
+			comment = "Бүртгэхэд оруулсан утас/и-мэйлийг харилцагч дээр нэмж чадсангүй, гараар нэмнэ үү: " + strings.TrimSpace(phone.E164+" "+email)
+		}
+	} else if !asked {
+		comment = "Bitrix24 хариу өгөөгүй тул ижил утас/и-мэйлтэй харилцагч байгаа эсэхийг бүрэн шалгаж чадсангүй. Давхардсан эсэхийг шалгана уу."
+	}
+	if comment != "" {
 		note := who
 		note.EntityTypeID, note.ItemID, note.ContactID, note.Log = 2, id, contactID, c.Log
-		note.Comment = "Bitrix24 хариу өгөөгүй тул ижил утас/и-мэйлтэй харилцагч байгаа эсэхийг бүрэн шалгаж чадсангүй. Давхардсан эсэхийг шалгана уу."
+		note.Comment = comment
 		if _, err := m.copy.Save(ctx, []Unsent{note}, func(pgx.Tx) error { return nil }); err != nil {
 			logWarn(ctx, "crm: new student: note not saved", err) // the student is
 		}
@@ -275,6 +284,46 @@ func (m *Module) makeStudent(ctx context.Context, in newStudentIn, first, last s
 	m.Bump(2)
 	m.Bump(contactType)
 	return id, nil
+}
+
+// addContactWays adds a phone or e-mail the contact doesn't have yet (they were found by the other one). What they have
+// stays.
+func (m *Module) addContactWays(ctx context.Context, who Unsent, contactID int64, title string, phone formPhone, email string) error {
+	ctx, cancel := context.WithTimeout(ctx, matchLookup) // only a contact we don't hold waits for Bitrix24
+	defer cancel()
+	existing, held, err := m.formContact(ctx, contactID)
+	if err != nil {
+		return err
+	}
+	if existing == nil {
+		return errNewStudentMatch
+	}
+	fields := map[string]any{}
+	if phones, add := withMulti(existing["PHONE"], phone.E164, "MOBILE", phoneMatches(phone)); add {
+		fields["PHONE"] = phones
+	}
+	if email != "" {
+		if emails, add := withMulti(existing["EMAIL"], email, "HOME", func(v string) bool { return strings.EqualFold(strings.TrimSpace(v), email) }); add {
+			fields["EMAIL"] = emails
+		}
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	c := who
+	c.EntityTypeID, c.ItemID, c.ContactID, c.Fields = contactType, contactID, contactID, fields
+	c.Log = LogData{Title: title, Changes: formChanges(existing, fields), Via: who.Via}
+	if held {
+		if held, err = m.copy.Save(ctx, []Unsent{c}, func(tx pgx.Tx) error { return m.logTx(ctx, tx, c.Action, contactType, contactID, c.Log) }); err != nil || held {
+			return err
+		}
+	}
+	// Only Bitrix24 has them (a Customer Center lead): written there.
+	if err := m.copy.CallAs(ctx, "", "crm.contact.update", map[string]any{"id": contactID, "fields": fields}, nil); err != nil {
+		return err
+	}
+	m.logAction(ctx, c.Action, contactType, contactID, c.Log)
+	return nil
 }
 
 // studentMatches describes the people found: their programmes from our copy, and their name only where the person may
