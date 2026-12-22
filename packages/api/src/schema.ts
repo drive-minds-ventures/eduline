@@ -6431,6 +6431,8 @@ export interface paths {
                     parentColumns?: string;
                     /** @description LAST_NAME, NAME, SECOND_NAME, BIRTHDATE or the contact's UF_ codes */
                     contactColumns?: string;
+                    /** @description Include the teams' own columns (round, exam fees, payments, parent's phone) */
+                    own?: "1";
                     /** @description only records that reached their stage since then */
                     movedSince?: string;
                 };
@@ -8374,6 +8376,72 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/own/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check off */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description The deal */
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        fields: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Every value the deal has now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            own: {
+                                [key: string]: string;
+                            };
+                        };
+                    };
+                };
+                /** @description bad_field or bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/v1/crm/flow/extras/{et}/{id}": {
@@ -19865,8 +19933,18 @@ export interface components {
             opportunity?: unknown;
             /** @description Currency of opportunity (KRW, MNT, USD); empty when Bitrix24 sends none */
             currencyId?: string;
+            /** @description Deals: the number printed on the newest contract: our app's (D2KR2709-000001) or Bitrix24's (year/deal, 2026/12345); missing when there is none */
+            contractCode?: string;
+            /** @description Deals: Bitrix24's own running number of that contract (2026/1305); only for a contract Bitrix24 made */
+            contractDocNo?: string;
             values?: {
                 [key: string]: unknown;
+            };
+            /** @description With own=1: the student's deal, where the teams' own columns are kept */
+            dealId?: number;
+            /** @description With own=1: the teams' own columns that have a value, by code (apps/admin/shared/ownFields.ts). Kept in our database only */
+            own?: {
+                [key: string]: string;
             };
             canEdit: boolean;
             contact?: {

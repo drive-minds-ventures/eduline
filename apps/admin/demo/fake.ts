@@ -5,6 +5,7 @@
 import { SNAPSHOT } from '../shared/snapshot';
 import { decode } from './qs';
 import { LISTS, PRESETS, type Cond } from '../shared/presets';
+import { SHEET_TABS } from '../shared/sheetTabs';
 import { SP, TEAMS, type Team } from '../shared/teams';
 import { requiredAt } from '../shared/portal';
 import { MILESTONES } from '../shared/milestones';
@@ -179,6 +180,7 @@ export class FakeBitrix {
     this.seedDecisions();
     this.seedSpecialCases();
     this.seedWins();
+    this.fillContracts();
     this.fillListFields();
     this.fillDates();
     for (const [id, codes] of this.keepEmpty) for (const t of this.items.values()) { const it = t.get(id); if (it) for (const c of codes) delete it[c]; }
@@ -652,13 +654,35 @@ export class FakeBitrix {
     }
   }
 
+  /** The sheet's contract tabs: when each Seoul contract was confirmed and paid (one in five confirmed students still
+   *  owes the fee), and which of the failed ones had a contract. */
+  private fillContracts() {
+    for (const d of this.table(2).values()) {
+      if (d.categoryId !== 9) continue;
+      const stage = String(d.stageId);
+      const cancelled = ['C9:UC_3PNRTD', 'C9:LOSE'].includes(stage) && d.id % 3 !== 0;
+      if (!cancelled && !['C9:PREPAYMENT_INVOICE', 'C9:WON'].includes(stage)) continue;
+      const made = Date.parse(String(d.createdTime)), moved = Date.parse(String(d.movedTime));
+      const day = (part: number) => new Date(made + (moved - made) * part).toISOString().slice(0, 10);
+      if (!d.UF_CRM_1795160668496) d.UF_CRM_1795160668496 = day(0.5);
+      if (stage !== 'C9:PREPAYMENT_INVOICE' && d.id % 5 && !d.UF_CRM_1789181770267) d.UF_CRM_1789181770267 = day(0.8);
+    }
+  }
+
   private fillListFields() {
     const codes = new Map<number, Set<string>>();
-    for (const list of Object.values(LISTS).flat()) {
+    for (const list of [...Object.values(LISTS).flat(), ...Object.values(SHEET_TABS).flat()]) {
       const et = Number(list.dataset.split(':')[0]);
       for (const c of [...(list.wide || []), ...list.columns, ...(list.groupBy ? [list.groupBy] : [])]) {
         if (c.startsWith('UF_')) { if (!codes.has(et)) codes.set(et, new Set()); codes.get(et)!.add(c); }
       }
+    }
+    // Set by fillContracts, only where there is a contract; the contact-again date by the seeds above
+    for (const c of ['UF_CRM_1795160668496', 'UF_CRM_1789181770267', 'UF_CRM_RECONTACT_DATE', 'UF_CRM_RECONTACT_REASON']) codes.get(2)?.delete(c);
+    // Each team's deals get the fields its own tabs show
+    const dealCodes = new Map<number, Set<string>>([[9, codes.get(2) || new Set()]]);
+    for (const [team, cat] of [['d2mn', 7], ['d4mn', 5]] as const) {
+      dealCodes.set(cat, new Set(SHEET_TABS[team].filter((x) => x.dataset === '2').flatMap((x) => x.wide).filter((c) => c.startsWith('UF_') && codes.get(2)?.has(c))));
     }
     // Fields a stage asks for stay empty, so the demo still shows "fill in to move on"
     const required = new Set<string>();
@@ -667,8 +691,11 @@ export class FakeBitrix {
     let n = 0;
     for (const [et, set] of codes) {
       for (const it of this.table(et).values()) {
-        if (et === 2 && it.categoryId !== 9) continue;
-        for (const code of set) {
+        const fill = et === 2 ? dealCodes.get(Number(it.categoryId)) : set;
+        if (!fill) continue;
+        for (const code of fill) {
+          // A 4th or 5th school is rare; D2 Mongolia's open deals keep the one the "contract confirmed" robot starts from
+          if (et === 2 && (['UF_CRM_1785639689', 'UF_CRM_1785639714'].includes(code) || (it.stageId !== 'C7:WON' && it.categoryId === 7 && ['UF_CRM_1785639619', 'UF_CRM_1785639651'].includes(code)))) continue;
           if ((it[code] !== undefined && it[code] !== null && it[code] !== '') || (et === 2 && required.has(`${et}:${code}`))) continue;
           const def = SNAPSHOT.fields[String(et)]?.[code];
           if (!def) continue;

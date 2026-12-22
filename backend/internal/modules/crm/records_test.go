@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 )
 
@@ -20,6 +21,15 @@ const (
 
 // hoursAgo gives the fake deals times relative to now: "my work" marks a deal untouched for a week as stale and
 // "cheer" counts the last 7 days, so fixed dates would start failing a week after they were written.
+// What Bitrix24's document generator lists for the deals: 101's contract made twice, another paper of 101's, and an
+// older template's contract for 102.
+var fakeContracts = []map[string]any{
+	{"id": 7001, "templateId": "61", "title": "Үндсэн ангийн гэрээ 2026/1301", "number": "2026/1301", "entityId": "101", "createTime": "2026-12-01T10:00:00+08:00"},
+	{"id": 7002, "templateId": "61", "title": "Үндсэн ангийн гэрээ 2026/1302", "number": "2026/1302", "entityId": "101", "createTime": "2026-12-02T10:00:00+08:00"},
+	{"id": 7003, "templateId": "99", "title": "Хаяг 2026/1303", "number": "2026/1303", "entityId": "101", "createTime": "2026-12-03T10:00:00+08:00"},
+	{"id": 7004, "templateId": "98", "title": "Хуучин гэрээ 2026/1304", "number": "2026/1304", "entityId": "102", "createTime": "2026-12-04T10:00:00+08:00"},
+}
+
 func hoursAgo(h int) string {
 	return time.Now().Add(-time.Duration(h) * time.Hour).Format(time.RFC3339)
 }
@@ -109,6 +119,15 @@ func toInt(v any) int {
 
 func answerRecords(method string, q url.Values) (any, string) {
 	switch method {
+	case "crm.documentgenerator.document.list":
+		after, _ := strconv.Atoi(q.Get("filter[>id]"))
+		docs := []map[string]any{}
+		for _, d := range fakeContracts { // two a page
+			if d["id"].(int) > after && len(docs) < 2 {
+				docs = append(docs, d)
+			}
+		}
+		return map[string]any{"documents": docs}, ""
 	case "crm.item.list":
 		items := []map[string]any{}
 		src := fakeDeals
@@ -183,11 +202,15 @@ func answerRecords(method string, q url.Values) (any, string) {
 
 type listOut struct {
 	Rows []struct {
-		Key     string         `json:"key"`
-		ID      int64          `json:"id"`
-		Values  map[string]any `json:"values"`
-		CanEdit bool           `json:"canEdit"`
-		Contact *struct {
+		Key           string            `json:"key"`
+		ID            int64             `json:"id"`
+		Values        map[string]any    `json:"values"`
+		CanEdit       bool              `json:"canEdit"`
+		ContractCode  string            `json:"contractCode"`
+		ContractDocNo string            `json:"contractDocNo"`
+		DealID        int64             `json:"dealId"`
+		Own           map[string]string `json:"own"`
+		Contact       *struct {
 			Name  string `json:"name"`
 			Phone string `json:"phone"`
 		} `json:"contact"`
@@ -273,6 +296,77 @@ type recordOut struct {
 	} `json:"chat"`
 	Required map[string][]string `json:"required"`
 	Log      []any               `json:"log"`
+}
+
+// A deal's row carries the number of the newest contract our app made; a deal without one, or whose contract was made
+// before numbers were given, has none.
+func TestRecordsCarryTheContractNumber(t *testing.T) {
+	e := open(t)
+	_, _, boss := e.staff(t, auth.RoleConsultant, "manager", "d2mn")
+	clean := func() { e.Exec(t, `delete from app.contract_app_documents where deal_id in (101, 102)`) }
+	clean()
+	t.Cleanup(clean)
+	for i, x := range []struct {
+		deal int
+		code any
+	}{{101, "TESTROW-000001"}, {101, "TESTROW-000002"}, {102, nil}} {
+		e.Exec(t, `insert into app.contract_app_documents (deal_id, template_id, title, pdf_key, pdf_sha256, token, code)
+			values ($1, 61, 'Гэрээ', 'k', 'h', $2, $3)`, x.deal, fmt.Sprintf("testrow-token-%d", i), x.code)
+	}
+	l := decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=d2mn", boss, nil), 200)
+	got := map[int64]string{}
+	for _, r := range l.Rows {
+		got[r.ID] = r.ContractCode
+	}
+	if len(got) != 2 || got[101] != "TESTROW-000002" || got[102] != "" {
+		t.Fatalf("contract numbers: %v", got)
+	}
+}
+
+func TestContractNumbersComeFromBitrix24(t *testing.T) {
+	e := open(t)
+	_, _, boss := e.staff(t, auth.RoleConsultant, "manager", "d2mn")
+	clean := func() {
+		e.Exec(t, `delete from app.contract_bitrix_numbers`)
+		e.Exec(t, `delete from app.contract_app_documents where deal_id in (101, 102)`)
+		e.Exec(t, `delete from app.jobs where kind = $1`, crm.KindContractNumbers)
+	}
+	clean()
+	t.Cleanup(clean)
+	run := func() {
+		t.Helper()
+		e.Exec(t, `delete from app.jobs where kind = $1`, crm.KindContractNumbers)
+		if err := e.Deps.Jobs.EnqueueAt(t.Context(), crm.KindContractNumbers, struct{}{}, time.Now().Add(-24*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if ran, err := e.Deps.Jobs.RunOnce(t.Context()); err != nil || !ran {
+			t.Fatalf("job: %v %v", ran, err)
+		}
+	}
+	numbers := func() map[int64][2]string {
+		t.Helper()
+		out := map[int64][2]string{}
+		for _, r := range decode[listOut](t, e.do(t, "GET", "/admin/v1/crm/records?team=d2mn", boss, nil), 200).Rows {
+			out[r.ID] = [2]string{r.ContractCode, r.ContractDocNo}
+		}
+		return out
+	}
+	run()
+	// The newest contract's: the number printed on it (year and deal) and Bitrix24's running one. The address paper isn't one.
+	if got := numbers(); got[101] != [2]string{"2026/101", "2026/1302"} || got[102] != [2]string{"2026/102", "2026/1304"} {
+		t.Fatalf("copied: %v", got)
+	}
+
+	// A later run brings only what is new; a contract our app made after it wins.
+	before := fakeContracts
+	fakeContracts = append(slices.Clone(before), map[string]any{"id": 7005, "templateId": "61", "title": "x", "number": "2026/1305", "entityId": "102", "createTime": "2026-12-05T10:00:00+08:00"})
+	t.Cleanup(func() { fakeContracts = before })
+	e.Exec(t, `insert into app.contract_app_documents (deal_id, template_id, title, pdf_key, pdf_sha256, token, code)
+		values (101, 61, 'Гэрээ', 'k', 'h', 'testnum-token', 'TESTNUM-000001')`)
+	run()
+	if got := numbers(); got[101] != [2]string{"TESTNUM-000001", ""} || got[102] != [2]string{"2026/102", "2026/1305"} {
+		t.Fatalf("second run: %v", got)
+	}
 }
 
 func TestRecordCard(t *testing.T) {

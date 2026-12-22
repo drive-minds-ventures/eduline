@@ -139,6 +139,7 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 	m.queueSealBacklog(q)
 	q.Handle(KindContractTemplates, m.loadTemplates)
 	m.queueTemplates(q)
+	m.registerContractNumbers(q)
 	q.Handle(KindStageRules, func(ctx context.Context, _ json.RawMessage) error {
 		// Never retried: the next run is the retry (queueRules counts only runs not yet started).
 		// One sweep at a time: during a deploy the old server's run and the new one's can overlap.

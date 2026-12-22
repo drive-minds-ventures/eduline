@@ -115,6 +115,7 @@ var rules struct {
 	} `json:"kr"`
 	Admissions []admissionsField `json:"admissions"`
 	Dates      []dateField       `json:"dates"`
+	OwnFields  []ownField        `json:"ownFields"`
 }
 
 // dateField is a Bitrix24 date in a student's journey (apps/admin/shared/dates.ts DATE_FIELDS).
