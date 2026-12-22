@@ -70,7 +70,8 @@ var publicRoutes = map[string]bool{
 	"GET /v1/auth/staff/bitrix/callback": true, // Bitrix24 returns here; checked against the state cookie
 	"POST /v1/auth/staff/refresh":        true,
 	"POST /v1/auth/staff/logout":         true,
-	// POST /v1/auth/staff/login exists only with STAFF_PASSWORD_LOGIN (never in prod), so it's not listed.
+	// POST /v1/auth/staff/login exists only with STAFF_PASSWORD_LOGIN (never in prod), and POST /v1/auth/staff/code and
+	// …/code/verify only with STAFF_EMAIL_CODES (staff sign-in with an e-mailed code), so they're not listed.
 }
 
 // adminOnlyPrefixes are /admin/v1 areas that only the admin role may use.

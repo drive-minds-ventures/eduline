@@ -2609,7 +2609,7 @@ paths:
       responses:
         '200':
           description: Methods
-          content: { application/json: { schema: { type: object, required: [bitrix, password], properties: { bitrix: { type: boolean }, password: { type: boolean, description: dev and demo only } } } } }
+          content: { application/json: { schema: { type: object, required: [bitrix, password], properties: { bitrix: { type: boolean }, password: { type: boolean, description: dev and demo only }, emailCode: { type: boolean, description: "sign-in with a code sent by e-mail (STAFF_EMAIL_CODES)" } } } } }
   /v1/auth/staff/bitrix/start:
     get:
       summary: Staff sign-in with Bitrix24 — redirects to the portal's sign-in page (open it as a page, not with fetch)
@@ -2636,6 +2636,27 @@ paths:
         '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSession' } } } }
         '401': { description: invalid_credentials }
         '403': { description: not_staff }
+        '429': { description: rate_limited }
+  /v1/auth/staff/code:
+    post:
+      summary: "Send a 6-digit sign-in code to an active staff member's e-mail (STAFF_EMAIL_CODES; send X-Requested-With eduline-admin). Always 202."
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string } } } } } }
+      responses:
+        '202': { description: sent if the e-mail is an active staff member's, content: { application/json: { schema: { type: object, properties: { status: { type: string } } } } } }
+        '403': { description: bad_origin }
+        '429': { description: rate_limited }
+  /v1/auth/staff/code/verify:
+    post:
+      summary: "Sign in with the e-mailed code (STAFF_EMAIL_CODES; send X-Requested-With eduline-admin). Sets the staff cookies."
+      security: []
+      tags: [auth]
+      requestBody: { content: { application/json: { schema: { type: object, required: [email, code], properties: { email: { type: string }, code: { type: string } } } } } }
+      responses:
+        '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/StaffSession' } } } }
+        '400': { description: "invalid_code: wrong, used, expired or too many tries" }
+        '403': { description: bad_origin }
         '429': { description: rate_limited }
   /v1/auth/staff/refresh:
     post:

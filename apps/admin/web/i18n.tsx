@@ -115,6 +115,7 @@ const mn = {
   errorGeneric: 'Алдаа гарлаа', notFound: 'Хуудас олдсонгүй',
   appRole: 'API-н эрх', appRoleHint: 'Өөрчлөлт хийхэд «Зөвлөх» эсвэл «Редактор» хэрэгтэй. «Үзэгч» зөвхөн харна.', appRoles: { viewer: 'Үзэгч', consultant: 'Зөвлөх', editor: 'Редактор', admin: 'Админ' },
   signOut: 'Гарах', signInLead: 'Bitrix24 бүртгэлээрээ нэвтэрнэ үү.', signInBitrix: 'Bitrix24-өөр нэвтрэх',
+  signInCodeLead: 'Ажлын и-мэйлээ бичнэ үү. Бид нэвтрэх код илгээнэ.', signInSendCode: 'Код илгээх', signInCode: '6 оронтой код', signInCodeSent: (email: string) => `${email} хаяг руу код илгээлээ. Ирээгүй бол спам хавтсаа шалгана уу.`, signInOtherEmail: 'Өөр и-мэйл', signInResend: 'Дахин илгээх', signInCodeBad: 'Код буруу эсвэл хугацаа нь дууссан. Шинэ код авна уу.',
   signInPassword: 'И-мэйл, нууц үгээр нэвтрэх', signInEmail: 'И-мэйл', signInPass: 'Нууц үг', signInGo: 'Нэвтрэх',
   signInWhy: { expired: 'Нэвтрэх хугацаа дууссан. Дахин оролдоно уу.', failed: 'Bitrix24-өөр нэвтэрч чадсангүй. Дахин оролдоно уу.', not_staff: 'Таны Bitrix24 бүртгэл ажилтны жагсаалтад алга. Админаас нэмүүлэхийг хүснэ үү.', not_set_up: 'Bitrix24-өөр нэвтрэх хараахан тохируулагдаагүй байна.' } as Record<string, string>,
   // admin
@@ -370,6 +371,7 @@ const en: Dict = {
   signedOut: 'Please sign in again: reload the page.', errorGeneric: 'Something went wrong', notFound: 'Page not found',
   appRole: 'API access', appRoleHint: 'Changing students needs Consultant or Editor. A Viewer only reads.', appRoles: { viewer: 'Viewer', consultant: 'Consultant', editor: 'Editor', admin: 'Admin' },
   signOut: 'Sign out', signInLead: 'Sign in with your Bitrix24 account.', signInBitrix: 'Sign in with Bitrix24',
+  signInCodeLead: 'Enter your work e-mail. We will send you a sign-in code.', signInSendCode: 'Send code', signInCode: '6-digit code', signInCodeSent: (email: string) => `We sent a code to ${email}. If it hasn't arrived, check your spam folder.`, signInOtherEmail: 'Another e-mail', signInResend: 'Send again', signInCodeBad: 'The code is wrong or has expired. Get a new one.',
   signInPassword: 'Sign in with e-mail and password', signInEmail: 'E-mail', signInPass: 'Password', signInGo: 'Sign in',
   signInWhy: { expired: 'The sign-in took too long. Try again.', failed: 'Signing in with Bitrix24 didn’t work. Try again.', not_staff: 'Your Bitrix24 account is not on the staff list. Ask an admin to add you.', not_set_up: 'Bitrix24 sign-in is not set up yet.' } as Record<string, string>,
   staff: 'Staff', viewAs: 'View as', testStudents: 'Test students', health: 'Health', log: 'Activity log', role: 'Role',
@@ -419,6 +421,7 @@ const ko: Dict = {
   ...en,
   appRole: 'API 권한', appRoleHint: '학생 정보를 바꾸려면 상담사 또는 편집자 권한이 필요해요. 열람자는 보기만 해요.', appRoles: { viewer: '열람자', consultant: '상담사', editor: '편집자', admin: '관리자' },
   signOut: '로그아웃', signInLead: 'Bitrix24 계정으로 로그인하세요.', signInBitrix: 'Bitrix24로 로그인',
+  signInCodeLead: '업무용 이메일을 입력하세요. 로그인 코드를 보내 드립니다.', signInSendCode: '코드 보내기', signInCode: '6자리 코드', signInCodeSent: (email: string) => `${email}(으)로 코드를 보냈습니다. 받지 못했다면 스팸함을 확인하세요.`, signInOtherEmail: '다른 이메일', signInResend: '다시 보내기', signInCodeBad: '코드가 틀렸거나 만료되었습니다. 새 코드를 받으세요.',
   signInPassword: '이메일과 비밀번호로 로그인', signInEmail: '이메일', signInPass: '비밀번호', signInGo: '로그인',
   signInWhy: { expired: '로그인 시간이 지났어요. 다시 시도해 주세요.', failed: 'Bitrix24 로그인에 실패했어요. 다시 시도해 주세요.', not_staff: 'Bitrix24 계정이 직원 목록에 없어요. 관리자에게 추가를 요청하세요.', not_set_up: 'Bitrix24 로그인이 아직 설정되지 않았어요.' } as Record<string, string>,
   briefTitle: (n: number) => `${n}명의 학생이 기다리고 있어요`, briefStart: (name: string) => `먼저: ${name}`,

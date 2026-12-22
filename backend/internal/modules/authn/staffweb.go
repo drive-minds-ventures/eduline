@@ -3,11 +3,12 @@ package authn
 // The staff dashboard is a web page. Staff sign in with their Bitrix24 account, and the session lives
 // in httpOnly cookies, not in JavaScript:
 //
-//	GET  /v1/auth/staff/methods                 → {bitrix, password}: which sign-in buttons to show
+//	GET  /v1/auth/staff/methods                 → {bitrix, password, emailCode}: which sign-in buttons to show
 //	GET  /v1/auth/staff/bitrix/start?next=/x    → redirect to Bitrix24's sign-in page
 //	GET  /v1/auth/staff/bitrix/callback         → Bitrix24 sends the person back here; sets both cookies,
 //	                                              stores their Bitrix24 tokens (sealed), redirects to next
 //	POST /v1/auth/staff/login {email, password} → dev and demo only (STAFF_PASSWORD_LOGIN, never in prod)
+//	POST /v1/auth/staff/code, …/code/verify     → a code sent by e-mail (STAFF_EMAIL_CODES, staffcode.go)
 //	POST /v1/auth/staff/refresh                 → rotates both cookies; the page calls it after a 401
 //	POST /v1/auth/staff/logout                  → ends the sign-in, clears both cookies
 //
@@ -59,6 +60,10 @@ func (m *Module) staffRoutes(r chi.Router) {
 	if m.d.Config.StaffPasswordLogin {
 		r.Post("/staff/login", httpx.H(m.staffLogin))
 	}
+	if m.d.Config.StaffEmailCodes {
+		r.Post("/staff/code", httpx.H(m.staffCode))
+		r.Post("/staff/code/verify", httpx.H(m.staffCodeVerify))
+	}
 	r.Post("/staff/refresh", httpx.H(m.staffRefresh))
 	r.Post("/staff/logout", httpx.H(m.staffLogout))
 }
@@ -69,7 +74,8 @@ type staffSession struct {
 }
 
 func (m *Module) staffMethods(w http.ResponseWriter, _ *http.Request) error {
-	return httpx.OK(w, map[string]bool{"bitrix": m.d.BitrixOAuth != nil, "password": m.d.Config.StaffPasswordLogin})
+	return httpx.OK(w, map[string]bool{"bitrix": m.d.BitrixOAuth != nil, "password": m.d.Config.StaffPasswordLogin,
+		"emailCode": m.d.Config.StaffEmailCodes})
 }
 
 /* ───────────── Bitrix24 sign-in ───────────── */
