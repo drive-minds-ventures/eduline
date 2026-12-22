@@ -93,7 +93,11 @@ type signatureOut struct {
 type stateOut struct {
 	// not_ready: the consultant hasn't reached the contract stage · ready: sign it · pending_guardian: signed by a
 	// student under 18, waiting for a parent's co-signature (guardian.go) · signed: done.
-	Status           string        `json:"status"`
+	Status string `json:"status"`
+	// Needs: what the student must do before they can sign (the under-18 rule, MU-1). birth_date: the contract
+	// depends on their age and we don't know it · guardian: under 18 with no parent or guardian invited yet, so
+	// nobody could co-sign. Absent when they can sign, and once they have.
+	Needs            string        `json:"needs,omitempty"`
 	ClassID          *string       `json:"classId,omitempty"`
 	GuardianRequired bool          `json:"guardianRequired"`
 	Contract         *contractOut  `json:"contract"`
@@ -137,6 +141,30 @@ func (m *Module) student(ctx context.Context, id string) (student, error) {
 // signed contract the moment is when the child signed, so turning 18 afterwards doesn't change what it needs.
 func minor(birth *time.Time, at time.Time) bool {
 	return birth != nil && birth.AddDate(18, 0, 0).After(at)
+}
+
+// needs: what stands between the student and signing (stateOut.Needs): their birth date, or, under 18, a parent or
+// guardian invited in the app (invited is enough: they co-sign after accepting). A seed-demo account signing the
+// app's own draft is let through: it has no real age.
+func (m *Module) needs(ctx context.Context, s student, now time.Time) (string, error) {
+	if s.demoDraft() {
+		return "", nil
+	}
+	if s.party.BirthDate == nil {
+		return "birth_date", nil
+	}
+	if !minor(s.party.BirthDate, now) {
+		return "", nil
+	}
+	var linked bool
+	if err := m.d.DB.QueryRow(ctx, `select exists (select 1 from app.guardian_links where student_id = $1 and status <> 'revoked')`,
+		s.id).Scan(&linked); err != nil {
+		return "", err
+	}
+	if !linked {
+		return "guardian", nil
+	}
+	return "", nil
 }
 
 // signedStatus: a contract a minor signed counts as signed once a guardian has co-signed it.
@@ -357,6 +385,9 @@ func (m *Module) state(r *http.Request) (out stateOut, contractID string, err er
 	}
 	now := m.now()
 	out = stateOut{Status: "not_ready", ClassID: classID, GuardianRequired: minor(s.party.BirthDate, now)}
+	if out.Needs, err = m.needs(r.Context(), s, now); err != nil {
+		return out, "", err
+	}
 	if !available || (isTraining && classID == nil) {
 		return out, "", nil
 	}
@@ -479,6 +510,15 @@ func (m *Module) sign(w http.ResponseWriter, r *http.Request) error {
 		return err
 	} else if done != nil {
 		return httpx.NewError(http.StatusConflict, "already_signed", "You have already signed this contract.")
+	}
+	switch needs, err := m.needs(r.Context(), s, m.now()); {
+	case err != nil:
+		return err
+	case needs == "birth_date":
+		return httpx.NewError(http.StatusConflict, "birth_date_required", "Гэрээнд гарын үсэг зурахын өмнө төрсөн огноогоо оруулна уу.")
+	case needs == "guardian":
+		return httpx.NewError(http.StatusConflict, "guardian_required",
+			"18 нас хүрээгүй тул эхлээд эцэг, эх эсвэл асран хамгаалагчаа Eduline аппад урина уу. Тэд гэрээг тань хамт баталгаажуулна.")
 	}
 	// What the student signs must be what they read: same version, same hash. The app's draft has the date and name
 	// in it, so one opened yesterday needs a reload; a Bitrix24 PDF is read again now, so a contract staff

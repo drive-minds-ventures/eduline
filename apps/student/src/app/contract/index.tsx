@@ -1,15 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { FileSignature, ShieldCheck } from 'lucide-react-native';
+import { CalendarDays, FileSignature, ShieldCheck, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { saveBirthDate } from '@/features/account';
 import { PaymentCard } from '@/features/contract/PaymentCard';
 import { ContractBody, SignedCopyButton } from '@/features/contract/ContractBody';
 import { formatDate, reportPayment, resolveContractScope, useContractOnFocus } from '@/features/contract/contract';
 import { goBack } from '@/features/navigation';
 import { useSession } from '@/state/session';
 import { colors, palette } from '@/theme';
-import { Button, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text } from '@/ui';
+import { BirthDateField, Button, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text } from '@/ui';
 
 /**
  * Гэрээ — journey step 5 (Bitrix24 stage 4.1 ГЭРЭЭ). The student reads the contract, agrees, then signs on
@@ -17,13 +18,27 @@ import { Button, Checkbox, InfoBanner, Mascot, Screen, ScreenHeader, Tag, Text }
  */
 export default function ContractScreen() {
   const user = useSession((s) => s.user);
+  const refreshProfile = useSession((s) => s.refreshProfile);
   const { classId, scope: rawScope } = useLocalSearchParams<{ classId?: string; scope?: string }>();
   const scope = resolveContractScope(rawScope, classId, user?.group);
   const isTraining = scope === 'training';
   const { data, error, refresh, refreshing } = useContractOnFocus(user, classId, scope);
   const [agreed, setAgreed] = useState(false);
   const [opened, setOpened] = useState(false);
+  const [birth, setBirth] = useState('');
+  const [birthError, setBirthError] = useState<string | null>(null);
+  const [savingBirth, setSavingBirth] = useState(false);
   if (!user) return null;
+
+  const submitBirth = async () => {
+    setSavingBirth(true);
+    setBirthError(null);
+    const err = await saveBirthDate(user.group, birth);
+    setSavingBirth(false);
+    if (err) return setBirthError(err);
+    refresh?.();
+    void refreshProfile();
+  };
 
   const back = () => goBack('/journey');
   const header = (
@@ -80,6 +95,9 @@ export default function ContractScreen() {
   // complete until they do.
   const signed = (data.status === 'signed' || data.status === 'pending_guardian') && signature;
   const waitingParent = data.status === 'pending_guardian';
+  // The under-18 rule (MU-1): the server says what is missing before the student may sign. Older servers leave it
+  // out, and the student signs as before.
+  const needs = signed ? undefined : data.needs;
 
   return (
     <Screen
@@ -98,7 +116,7 @@ export default function ContractScreen() {
             <Button
               label={contract?.documentUrl && !opened ? 'Эхлээд гэрээгээ нээж уншина уу' : 'Гарын үсэг зурах'}
               iconLeft={FileSignature}
-              disabled={!agreed || (!!contract?.documentUrl && !opened)}
+              disabled={!agreed || !!needs || (!!contract?.documentUrl && !opened)}
               onPress={() => router.push({ pathname: '/contract/sign', params: { scope, ...(classId ? { classId } : {}) } })}
             />
           </View>
@@ -136,6 +154,32 @@ export default function ContractScreen() {
           Гэрээгээ анхааралтай уншаад, зөвшөөрч байвал гарын үсгээ зурна уу.
         </Text>
       )}
+      {needs === 'birth_date' && (
+        <View style={styles.needs}>
+          <InfoBanner
+            icon={CalendarDays}
+            kicker="Төрсөн огноо"
+            body="Гэрээ байгуулахын өмнө төрсөн огноогоо оруулна уу. 18 нас хүрээгүй бол эцэг, эх эсвэл асран хамгаалагч тань гэрээг хамт баталгаажуулна."
+            tint={palette.amberSoft}
+            fg={palette.amberText}
+          />
+          <BirthDateField value={birth} onChange={setBirth} error={birthError ?? undefined} />
+          <Button label="Хадгалах" inline loading={savingBirth} disabled={!birth} onPress={submitBirth} />
+        </View>
+      )}
+      {needs === 'guardian' && (
+        <View style={styles.needs}>
+          <InfoBanner
+            icon={UserPlus}
+            kicker="18 нас хүрээгүй"
+            title="Эхлээд эцэг эхээ урина уу"
+            body="18 нас хүрээгүй тул эцэг, эх эсвэл асран хамгаалагчаа Eduline аппад урина уу. Таныг гарын үсэг зурсны дараа тэд гэрээг тань хамт баталгаажуулна."
+            tint={palette.amberSoft}
+            fg={palette.amberText}
+          />
+          <Button label="Эцэг эхээ урих" iconLeft={UserPlus} inline onPress={() => router.push('/guardians')} />
+        </View>
+      )}
       {data.guardianSignature ? (
         <InfoBanner
           icon={ShieldCheck}
@@ -146,7 +190,8 @@ export default function ContractScreen() {
         />
       ) : (
         data.guardianRequired &&
-        !waitingParent && (
+        !waitingParent &&
+        needs !== 'guardian' && (
           <InfoBanner
             kicker="18 нас хүрээгүй"
             body={
@@ -169,6 +214,7 @@ export default function ContractScreen() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
+  needs: { gap: 12 },
 });
 
 // A crash here shows "try again" instead of a blank screen (features/appUpdate/ScreenError).
