@@ -135,6 +135,7 @@ func (m *Module) RegisterJobs(q *jobs.Queue) {
 	q.Handle(KindCRMEmail, m.sendDealEmail)
 	q.Handle(KindCRMSecret, m.sendSecret)
 	q.Handle(KindSealBacklog, m.sealBacklog)
+	q.Handle(KindAnketToItems, m.anketToItems)
 	m.queueSealBacklog(q)
 	q.Handle(KindContractTemplates, m.loadTemplates)
 	m.queueTemplates(q)

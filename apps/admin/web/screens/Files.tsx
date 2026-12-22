@@ -205,7 +205,10 @@ export function FilesScreen({ me }: { me: Me }) {
         )}
       </div>
 
-      {scope === 'indexed' ? <StudentFilesView /> : (
+      {scope === 'indexed' ? (
+        <StudentFilesView studentId={params.get('student') || ''}
+          onClearStudent={() => { const next = new URLSearchParams(params); next.delete('student'); setParams(next); }} />
+      ) : (
       <>
       <nav className="fs-crumbs" aria-label="Breadcrumb">
         <button type="button" className={`fs-crumb ${!folderId ? 'on' : ''}`} onClick={() => navigateFolder('')}>
