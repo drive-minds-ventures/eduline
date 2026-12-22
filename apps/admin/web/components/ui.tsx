@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode, type CSSProperties, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties, type RefObject } from 'react';
 import { X, CircleAlert, Info, TriangleAlert, CircleCheck, Inbox } from 'lucide-react';
 import { useT } from '../i18n';
 import { useUX } from '../uxText';
@@ -119,22 +119,94 @@ export function Drawer({ onClose, children, label }: { onClose: () => void; chil
 }
 
 /** A small panel anchored under its trigger. Closes on outside click and Escape. */
-export function Popover({ trigger, children, align = 'left', width, open, setOpen }: {
-  trigger: ReactNode; children: ReactNode; align?: 'left' | 'right'; width?: number; open: boolean; setOpen: (v: boolean) => void;
+export function Popover({ trigger, children, align = 'left', width, open, setOpen, portal = false }: {
+  trigger: ReactNode; children: ReactNode; align?: 'left' | 'right'; width?: number; open: boolean; setOpen: (v: boolean) => void; portal?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<CSSProperties>({});
+
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (ref.current?.contains(target) || panelRef.current?.contains(target)) return;
+      setOpen(false);
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey); };
   }, [open, setOpen]);
+
+  useLayoutEffect(() => {
+    if (!open || !portal) return;
+    const update = () => {
+      const el = ref.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) {
+        setOpen(false);
+        return;
+      }
+      const panelW = width || 220;
+      const maxRight = Math.max(8, window.innerWidth - panelW - 8);
+      const spaceBelow = window.innerHeight - rect.bottom - 14;
+      const spaceAbove = rect.top - 14;
+      const next: CSSProperties = {};
+      if (align === 'right') {
+        next.right = Math.min(Math.max(8, window.innerWidth - rect.right), maxRight);
+      } else {
+        next.left = Math.max(8, Math.min(rect.left, maxRight));
+      }
+      if (spaceBelow >= 240 || spaceBelow >= spaceAbove) {
+        next.top = rect.bottom + 6;
+        next.maxHeight = Math.max(120, Math.min(window.innerHeight * 0.7, spaceBelow));
+      } else {
+        next.bottom = window.innerHeight - rect.top + 6;
+        next.maxHeight = Math.max(120, Math.min(window.innerHeight * 0.7, spaceAbove));
+      }
+      setPos(next);
+    };
+    update();
+    const onScroll = (e: Event) => {
+      if (panelRef.current && e.target instanceof Node && panelRef.current.contains(e.target)) return;
+      update();
+    };
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open, portal, align, width, setOpen]);
+
+  useEffect(() => {
+    if (!open || !portal) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) {
+      const first = panel.querySelector<HTMLElement>(FOCUSABLE);
+      first?.focus();
+    }
+    return () => {
+      if (prev && document.contains(prev) && (!panel || panel.contains(document.activeElement))) {
+        prev.focus();
+      }
+    };
+  }, [open, portal]);
+
+  const panel = portal
+    ? createPortal(
+        <div ref={panelRef} className="popover popover-portal" style={{ ...pos, ...(width ? { width } : {}) }}>{children}</div>,
+        document.body,
+      )
+    : <div ref={panelRef} className={`popover popover-${align}`} style={width ? { width } : undefined}>{children}</div>;
+
   return (
     <div className="pop-wrap" ref={ref}>
       {trigger}
-      {open && <div className={`popover popover-${align}`} style={width ? { width } : undefined}>{children}</div>}
+      {open && panel}
     </div>
   );
 }

@@ -26,6 +26,7 @@ import { HelpScreen, FirstVisitTour } from './screens/Help';
 import { FinanceScreen } from './screens/Finance';
 import { KtScreen } from './screens/Kt';
 import { TrainingScreen } from './screens/Training';
+import { FilesScreen } from './screens/Files';
 import { initErrorReporting } from './errorReporting';
 import './styles.css';
 
@@ -93,6 +94,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/training/*" element={<TrainingScreen me={me} />} />
         <Route path="/finance/*" element={<FinanceScreen />} />
         <Route path="/kt/*" element={<KtScreen />} />
+        <Route path="/files/*" element={<FilesScreen me={me} />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>
       <FirstVisitTour />

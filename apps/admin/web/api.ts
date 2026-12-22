@@ -23,21 +23,32 @@ let refreshing: Promise<boolean> | null = null;
 
 /** The sign-in cookie lasts 15 minutes; the refresh cookie gets a new one. One refresh at a time. False = signed out;
  *  a server that doesn't answer (a deploy) throws instead: the person is still signed in. */
-function refreshSession(): Promise<boolean> {
+export function refreshSession(): Promise<boolean> {
   refreshing ??= fetch('/v1/auth/staff/refresh', { method: 'POST', credentials: 'same-origin', headers: { 'x-requested-with': 'eduline-admin' } })
     .then((r) => { if (r.status >= 500) throw toError(r.status, {}); return r.ok; }).finally(() => { setTimeout(() => { refreshing = null; }, 0); });
   return refreshing;
 }
 
+/** Authenticated fetch returning the raw Response (for binary previews, uploads, and downloads). */
+export async function fetchAuthed(path: string, init: RequestInit = {}, retried = false): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (!headers.has('x-requested-with')) headers.set('x-requested-with', 'eduline-admin');
+  const res = await fetch(goPath(path), {
+    ...init,
+    credentials: 'same-origin',
+    headers,
+  });
+  if (res.status === 401 && !retried && await refreshSession()) return fetchAuthed(path, init, true);
+  return res;
+}
+
 async function call<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   const multipart = body instanceof FormData;
-  const res = await fetch(goPath(path), {
+  const res = await fetchAuthed(path, {
     method,
-    credentials: 'same-origin',
-    headers: { 'x-requested-with': 'eduline-admin', ...(body !== undefined && !multipart ? { 'content-type': 'application/json' } : {}) },
+    headers: body !== undefined && !multipart ? { 'content-type': 'application/json' } : undefined,
     body: multipart ? body : body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 401 && !retried && await refreshSession()) return call<T>(method, path, body, true);
+  }, retried);
   const text = await res.text();
   let data: any = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { error: 'bad_response', message: text.slice(0, 200) }; }
