@@ -423,7 +423,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
             <tbody>
               {people.map((p) => (
                 <tr key={p.id} onClick={() => nav(`/students?assigned=${p.id}`)}>
-                  <td><span className="person"><Avatar name={name(p.id)} size={28} />{name(p.id)}</span></td>
+                  <td><span className="person"><Avatar name={name(p.id)} size={28} staff={p.id} />{name(p.id)}</span></td>
                   <td className="num">{p.active}</td>
                   <td className="num">{p.stale ? <Badge tone="warning">{p.stale}</Badge> : <span className="muted">0</span>}</td>
                   <td className="num">{p.moved}</td>
@@ -452,7 +452,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
             <ul className="activity">
               {log.data.slice(0, 10).map((l) => (
                 <li key={l.id}>
-                  <Avatar name={l.actor_name} size={24} />
+                  <Avatar name={l.actor_name} size={24} staff />
                   <div><b>{l.actor_name}</b> <span className="muted">{l.action === 'stage' ? t.movedStage : l.action === 'note' ? t.wroteNote : l.action}</span>
                     <div className="small muted">{l.title} · {shortDate(`${String(l.at).replace(' ', 'T')}Z`, lang)}</div></div>
                 </li>

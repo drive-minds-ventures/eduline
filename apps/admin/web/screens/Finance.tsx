@@ -17,6 +17,7 @@ import { TEAMS } from '../../shared/teams';
 import { PayrollTab } from './FinancePayroll';
 import { PeopleTab, ContractsTab, LedgerTab, SettingsTab } from './FinanceSetup';
 import { ReportsTab } from './FinanceReports';
+import { useTabs } from '../shell/tabs';
 
 type Tab = 'todo' | 'budget' | 'payroll' | 'reports' | 'people' | 'contracts' | 'ledger' | 'settings';
 
@@ -37,18 +38,21 @@ export function FinanceScreen() {
   const f = useFin();
   const me = useFinMe();
   const advanced = useMode().mode === 'advanced';
+  const { list: tabs, first = 'todo', mine } = useTabs('finance', me.data ? tabsFor(me.data, advanced) : []);
+  const inbox = useInbox(!!me.data).data;
   if (me.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (me.error || !me.data) return <div className="page"><ErrorBox error={me.error} /></div>;
-  const tabs = tabsFor(me.data, advanced);
+  // In the person's own order the money waiting for them stays in sight, wherever they put the tab
+  const waiting = mine ? (inbox?.toApprove || 0) + (inbox?.toPay || 0) + (inbox?.payrollToApprove || 0) : 0;
   return (
     <div className="page fin">
       <PageHeader title={f.title} subtitle={f.sub} />
       <nav className="tabs tabs-nav" aria-label={f.title}>
-        {tabs.map((t) => <NavLink key={t} to={`/finance/${t}`}>{f.tabs[t]}</NavLink>)}
+        {tabs.map((t) => <NavLink key={t} to={`/finance/${t}`}>{f.tabs[t]}{t === 'todo' && waiting > 0 && <span className="nav-count">{waiting}</span>}</NavLink>)}
       </nav>
       {me.data.access.readOnly && <Callout tone="info">{f.readOnly}</Callout>}
       <Routes>
-        <Route index element={<Navigate to="todo" replace />} />
+        <Route index element={<Navigate to={first} replace />} />
         <Route path="todo" element={<TodoTab me={me.data} />} />
         <Route path="budget" element={<BudgetTab me={me.data} />} />
         {tabs.includes('payroll') && <Route path="payroll" element={<PayrollTab me={me.data} />} />}

@@ -17,6 +17,9 @@ import type { StaffDocument, Checklist, StudentChecklists, DocumentBox, SchoolCh
 import type { AppStudent, AppAccess, AppConversation, AppLink, AppMessage, BitrixLinkStatus, KtLine, Page } from '../../shared/appapi';
 import { useKtT } from '../ktText';
 import { localNumber, visitText } from '../kt';
+import { useDraft } from '../shell/drafts';
+import { MuteButton, ReplyPicker, sendsNow, useChatLook } from '../shell/ChatTools';
+import { useShell } from '../shell/text';
 
 export type AccessInfo = AppAccess & { configured: boolean; demo: boolean };
 export const useAppAccess = () => useQuery({ queryKey: ['app', 'access'], queryFn: () => api.get<AccessInfo>('/api/app/access'), staleTime: 10 * 60_000 });
@@ -95,11 +98,15 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
   const toast = useToast();
   const [older, setOlder] = useState<Page<AppMessage>>();
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [draft, setDraft] = useState('');
+  // Kept per chat until it is sent: switching chats or reloading doesn't lose it
+  const { text: draft, save: setDraft, sent: draftSent } = useDraft(basePath);
+  const look = useChatLook();
+  const shell = useShell().alerts;
   const [file, setFile] = useState<File>();
   const disabled = sending || (!draft.trim() && !file) || draft.trim().length > 4000;
   const [fileError, setFileError] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
   const pending = useRef(false);
   const attempt = useRef<{ body: string; file?: File; id: string }>(undefined);
@@ -157,7 +164,7 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
       attempt.current = undefined;
       if (!card) {
         setFile(undefined);
-        setDraft((current) => current === draft ? '' : current);
+        draftSent(draft);
       }
     } catch {
       // The mutation displays the error. Keep the draft available for retry.
@@ -166,7 +173,7 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
     }
   };
   return (
-    <div className="app-thread">
+    <div className="app-thread" {...look.attrs}>
       <div className="app-msgs" role="log" aria-label={a.chatTitle} ref={thread}
         onScroll={(event) => {
           const list = event.currentTarget;
@@ -188,7 +195,7 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
             || Date.parse(m.createdAt) - Date.parse(previous.createdAt) >= 5 * 60_000;
           return (
             <div key={m.id} className={`app-msg ${m.fromStudent ? 'them' : 'us'}`}>
-              {startsGroup && <div className="app-msg-sender"><Avatar name={name} size={26} /><span>{name}</span></div>}
+              {startsGroup && <div className="app-msg-sender"><Avatar name={name} size={26} staff={m.fromStudent ? undefined : m.senderId} /><span>{name}</span></div>}
               {!!m.body && <div className={isMaterial || isForm ? "app-bubble action-bubble" : "app-bubble"} dir="auto">
                 {messageText.split(chatLinkPattern).map((part, index) => index % 2 === 0 ? part : (
                   <a key={index} href={part} target="_blank" rel="noopener noreferrer">{part}</a>
@@ -216,6 +223,8 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
           <div className="app-reply-status chat-actions">
             {materialCards.map(card => <button type="button" className="btn btn-sm" key={card.url}
               disabled={sending} onClick={() => void send(card)}>{card.title}</button>)}
+            <ReplyPicker disabled={sending} name={inboxStudent.data?.firstName || studentName || link.data?.conversation?.studentName || undefined}
+              onPick={(reply) => { setDraft((draft.trim() ? `${draft.trimEnd()}\n${reply}` : reply).slice(0, 4000)); box.current?.focus(); }} />
           </div>
           {fileError && <small className="app-reply-status" role="alert">{a.chatAttachmentError}</small>}
           {file && <div className="app-chat-file app-reply-status"><FileText size={16} /><span>{file.name}</span>
@@ -235,15 +244,15 @@ export function ChatThread({ record, studentId, messages, canWrite, onSend, send
                 if (!invalid) setFile(picked);
               }} />
           </label>
-          <textarea rows={1} maxLength={4000} value={draft} placeholder={a.reply} aria-label={a.reply}
+          <textarea ref={box} rows={1} maxLength={4000} value={draft} placeholder={a.reply} aria-label={a.reply}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (event.key !== 'Enter' || !sendsNow(event, look.enterSends) || event.nativeEvent.isComposing || event.keyCode === 229) return;
               event.preventDefault();
               if (!event.repeat) void send();
             }} />
           <button type="submit" className="btn btn-primary" disabled={disabled}><Send size={15} /> {a.send}</button>
-          <small className="muted app-reply-hint">{a.chatKeyboardHint}</small>
+          <small className="muted app-reply-hint">{look.enterSends ? a.chatKeyboardHint : shell.enterLine}</small>
         </form>
       ) : <p className="muted small">{a.readOnlyChat}</p>}
     </div>
@@ -314,7 +323,7 @@ export function AppPanel({ et, id, inline = false, hideChat, paused }: { et: num
       {!inline && <StudentDocuments et={et} id={id} />}
       {!inline && d.canWrite && <AdvisorForms et={et} id={id} studentId={s.id} />}
       {!hideChat && <div className="app-panel-chat">
-        <div className="app-chat-label"><span className="form-label">{inline && d.conversation?.studentName || a.chatTitle}</span>{live && <Badge tone="success">{a.chatLive}</Badge>}</div>
+        <div className="app-chat-label"><span className="form-label">{inline && d.conversation?.studentName || a.chatTitle}</span>{live && <Badge tone="success">{a.chatLive}</Badge>}{d.conversation && <MuteButton id={d.conversation.id} />}</div>
         {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={2} /> : (
           <ChatThread record={{ et, id, studentId: s.id, canWrite: !!d.canWrite }} key={`${et}/${id}`} messages={msgs.data?.items || []} nextCursor={msgs.data?.nextCursor} canWrite={!!d.canWrite} sending={send.isPending} emptyText={a.noMessages} basePath={`/api/app/record/${et}/${id}`} onSend={(body, file, clientMessageId) => send.mutateAsync({ body, file, clientMessageId })} />
         )}

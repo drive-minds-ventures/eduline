@@ -1,48 +1,39 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
-  Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
-  BellRing, BellOff, Phone, FolderOpen, Palette, SwatchBook,
+  Search, ChevronsUpDown, Check, Eye, Link2, LogOut, Languages, Loader2, Menu, X, BellRing, BellOff, Palette, SwatchBook, ListOrdered, SmilePlus,
 } from 'lucide-react';
-import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
+import { useAppAccess } from './AppPanel';
 import { useAppT } from '../appText';
-import { useTrainingT } from '../trainingText';
 import { useT, type Lang } from '../i18n';
 import { Avatar, Popover, StageBadge, useToast, Badge, Segmented, useMode } from './ui';
-import { useUX } from '../uxText';
-import { useCal } from '../calendarText';
 import { api } from '../api';
 import { bitrixSignInHref, signOut } from '../backend';
-import { homeFor, stageInfo, usePortal, type Me, type Row } from '../lib';
+import { stageInfo, useNarrow, usePortal, type Me, type Row } from '../lib';
 import { RecordDrawer, useOpenRecord } from './RecordView';
 import { UnsentBar } from './Unsent';
 import { TEAMS, type Team } from '../../shared/teams';
-import { hasJourney } from '../../shared/flows';
-import { useFinMe, useInbox } from '../finance';
-import { useFin } from '../financeText';
-import { useKtMe } from '../kt';
-import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
-import { useStaff, needsTeam } from '../staff';
-import { useOpenAssessments } from '../screens/Training';
-import { useFilesT } from '../filesText';
 import { useCustomize } from '../prefs/Customize';
 import { useCz } from '../prefs/text';
-import { usePrefsStore } from '../prefs/store';
+import { usePrefs, usePrefsStore } from '../prefs/store';
+import { ArrangeNav, SideNav } from '../shell/SideNav';
+import { useNavItems, usePlaces } from '../shell/items';
+import { PinButton, QuickBar, SoundStop, TeamToday } from '../shell/TopTools';
+import { Keys } from '../shell/Keys';
+import { CountAlerts } from '../shell/CountAlerts';
+import { Effects } from '../shell/Effects';
+import { isPet } from '../shell/PetArt';
+import { MyAvatar } from '../shell/faces';
+import { useMyMood } from '../shell/mood';
+import { forgetDrafts } from '../shell/drafts';
+import { useStartPage } from '../shell/start';
+import { useShell } from '../shell/text';
 
-const HOME_NAV = {
-  consultant: { label: 'today', icon: Sun },
-  manager: { label: 'overview', icon: LayoutDashboard },
-  payments: { label: 'payments', icon: Wallet },
-  documents: { label: 'documents', icon: FileCheck },
-  phones: { label: 'phones', icon: Smartphone },
-  intake: { label: 'intake', icon: Inbox },
-  schools: { label: 'schools', icon: School },
-  collateral: { label: 'collateral', icon: ShieldCheck },
-  approvals: { label: 'approvals', icon: ClipboardCheck },
-} as const;
+const Pet = lazy(() => import('../shell/Pet'));
+const MoodModal = lazy(() => import('../shell/MoodModal'));
+const SideGarden = lazy(() => import('../shell/Garden').then((m) => ({ default: m.SideGarden })));
 
 export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; setTeam: (id: string) => void; children: ReactNode }) {
   const { t, lang, setLang } = useT();
@@ -50,35 +41,28 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const nav = useNavigate();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const home = homeFor(me, team);
-  const H = HOME_NAV[home];
-  const isAdmin = me.actual.role === 'admin';
-  // Admins see how many people can sign in but have no team yet (they see an empty page until one is picked)
-  const noTeam = (useStaff(isAdmin).data?.staff || []).filter(needsTeam).length;
   const director = me.persona.role === 'admin' && !me.persona.teams.length;
   const access = useAppAccess().data;
-  const appMenu = !!access?.menu;
-  const trainingMenu = !!access?.training;
   const a = useAppT();
-  const tr = useTrainingT();
-  const ft = useFilesT();
-  const unreadChats = useUnreadChats(!!access?.chatInbox);
-  const alerts = useChatAlerts(!!access?.chatInbox, { title: a.alerts.title, attachment: a.alerts.attachment });
-  const ux = useUX();
-  const cal = useCal();
+  const shell = useShell();
   const { mode, setMode } = useMode();
-  const advanced = mode === 'advanced';
-  const openAssess = useOpenAssessments(trainingMenu);
-  const trainingWaiting = openAssess.data?.items.length || 0;
-  // Санхүү: for accountants, approvers, the director, team managers (budget requests), and anyone with an open request
-  const fin = useFin();
-  const finMe = useFinMe().data;
-  const finInbox = useInbox(!!finMe).data;
-  const finWaiting = (finInbox?.toApprove || 0) + (finInbox?.toPay || 0) + (finInbox?.payrollToApprove || 0);
-  const finMenu = !!finMe && (finMe.branches.length > 0 || finMe.canRequestBudget || !!finInbox?.myOpen);
-  const ktMe = useKtMe().data;
-  const ktText = useKtT();
-  const ktMenu = !!ktMe?.can.workspace;
+  const alerts = useChatAlerts(!!access?.chatInbox, { title: a.alerts.title, attachment: a.alerts.attachment, hidden: shell.alerts.hidden });
+  // The person's own sidebar. Tablets and phones keep the usual place and size (css/shell.css), only order and names change.
+  const nav0 = useNavItems(me, team);
+  const places = usePlaces(me, team, nav0.items);
+  const narrow = useNarrow(980);
+  const [navPrefs] = usePrefs('nav');
+  const [fun] = usePrefs('fun');
+  const place = !narrow && (navPrefs.place === 'right' || navPrefs.place === 'top') ? navPrefs.place : 'left';
+  const size = !narrow && (navPrefs.size === 'icons' || navPrefs.size === 'wide') ? navPrefs.size : 'normal';
+  const words = size !== 'icons';
+  const [arranging, setArranging] = useState(false);
+  const customize = useCustomize();
+  const arrangeHere = arranging && words && place !== 'top';
+  const [moodOpen, setMoodOpen] = useState(false);
+  const pet = !narrow && isPet(fun.pet?.kind) ? fun.pet : null;
+  const petInSide = pet && pet.place !== 'corner' && place !== 'top';
+  useStartPage(me.actual.email, nav0.items);
   // On a phone the menu slides in from the left; it closes when you go somewhere
   const [navOpen, setNavOpen] = useState(false);
   const openRecord = useOpenRecord();
@@ -110,55 +94,36 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
           <button className="btn btn-sm" onClick={stopViewAs}>{t.backToMe}</button>
         </div>
       )}
-      <div className="shell">
+      <Effects />
+      <CountAlerts me={me} notify={alerts.notify} items={nav0.items} />
+      <Keys items={nav0.items} places={places} />
+      <div className="shell" data-navplace={place === 'left' ? undefined : place} data-navsize={size === 'normal' ? undefined : size}>
         {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden />}
         <aside className={`sidebar ${navOpen ? 'open' : ''}`} id="main-nav">
           <button className="icon-btn nav-close" onClick={() => setNavOpen(false)} aria-label={t.close}><X size={18} /></button>
           <div className="brand"><span className="brand-mark">E</span><span>{t.appName}</span>{me.config.demo && <Badge tone="warning" title={t.demoHint}>{t.demo}</Badge>}</div>
-          <TeamSwitcher me={me} team={team} setTeam={(id) => {
+          <TeamSwitcher me={me} team={team} alignRight={place === 'right'} setTeam={(id) => {
             setTeam(id);
             const next = TEAMS.find((x) => x.id === id);
             nav(director && next?.workspace === 'consultant' ? '/team' : '/');
           }} />
-          <nav className="nav" aria-label="Main">
-            {director ? (
-              <>
-                <NavLink to="/" end title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>
-                {home === 'manager' && <NavLink to="/team" title={t.overview}><LayoutDashboard size={18} />{t.overview}</NavLink>}
-              </>
-            ) : <NavLink to="/" end title={t[H.label]} data-tour="home"><H.icon size={18} />{t[H.label]}</NavLink>}
-            {home === 'manager' && !director && <NavLink to="/mine" title={t.myWork}><Sun size={18} />{t.myWork}</NavLink>}
-            {team?.workspace === 'consultant' && <NavLink to="/students" title={ux.students} data-tour="students"><Users size={18} />{ux.students}</NavLink>}
-            {(team?.workspace === 'consultant' || director) && <NavLink to="/calendar" title={cal.nav}><CalendarClock size={18} />{cal.nav}</NavLink>}
-            {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
-            {hasJourney(team) && (
-              <>
-                <div className="nav-label">{t.journey}</div>
-                <NavLink to="/flow/deal" className="nav-phase-link" title={`${t.phaseDeal} · ${t.phaseDealLong}`}><span className="nav-phase phase-deal">1</span><span className="nav-two"><b>{advanced ? t.phaseDeal : ux.beforeContract}</b><small>{t.phaseDealLong}</small></span></NavLink>
-                <NavLink to="/flow/spa" className="nav-phase-link" title={`${t.phaseSpa} · ${t.phaseSpaLong}`}><span className="nav-phase phase-spa">2</span><span className="nav-two"><b>{advanced ? t.phaseSpa : ux.afterContract}</b><small>{t.phaseSpaLong}</small></span></NavLink>
-                <div className="nav-sep" />
-              </>
-            )}
-            {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
-            <NavLink to="/files" title={ft.navHint}><FolderOpen size={18} />{ft.nav}</NavLink>
-            {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
-            {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
-            {ktMenu && <NavLink to="/kt" title={ktText.title}><Phone size={18} />{ktText.nav}{!!ktMe?.newRequests && <span className="nav-count">{ktMe.newRequests}</span>}</NavLink>}
-            {trainingMenu && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}{trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}</NavLink>}
-            {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
-            {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
-            <div className="nav-sep" />
-            <NavLink to="/help" title={ux.help}><LifeBuoy size={18} />{ux.help}</NavLink>
-          </nav>
-          <UserMenu me={me} lang={lang} setLang={setLang} alerts={alerts} />
+          {arrangeHere ? <ArrangeNav nav={nav0} onDone={() => setArranging(false)} /> : <SideNav nav={nav0} words={words} place={place} />}
+          {!arrangeHere && fun.gardenInSide === true && words && place !== 'top' && !narrow && <Suspense fallback={null}><SideGarden /></Suspense>}
+          {petInSide && <Suspense fallback={null}><Pet kind={pet.kind} name={typeof pet.name === 'string' ? pet.name : undefined} /></Suspense>}
+          <UserMenu me={me} lang={lang} setLang={setLang} alerts={alerts} alignRight={place !== 'left'} onMood={() => setMoodOpen(true)}
+            onArrange={() => { if (words && place !== 'top') setArranging(true); else customize('nav'); }} />
         </aside>
         <div className="workarea">
           <header className="topbar">
             <button className="icon-btn menu-btn" onClick={() => setNavOpen(true)} aria-label={t.menu} aria-expanded={navOpen} aria-controls="main-nav"><Menu size={20} /></button>
             <CommandSearch />
+            <QuickBar me={me} team={team} items={nav0.items} places={places} />
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
+            <SoundStop />
+            <TeamToday onSet={() => setMoodOpen(true)} />
+            <PinButton items={nav0.items} />
           </header>
           {alerts.ask && (
             <div className="alerts-bar" role="region" aria-label={a.alerts.menu}>
@@ -173,11 +138,13 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
         </div>
       </div>
       <RecordDrawer me={me} />
+      {pet && !petInSide && <Suspense fallback={null}><Pet corner kind={pet.kind} name={typeof pet.name === 'string' ? pet.name : undefined} /></Suspense>}
+      {moodOpen && <Suspense fallback={null}><MoodModal onClose={() => setMoodOpen(false)} /></Suspense>}
     </div>
   );
 }
 
-function TeamSwitcher({ me, team, setTeam }: { me: Me; team?: Team; setTeam: (id: string) => void }) {
+function TeamSwitcher({ me, team, setTeam, alignRight }: { me: Me; team?: Team; setTeam: (id: string) => void; alignRight: boolean }) {
   const { t, lang } = useT();
   const [open, setOpen] = useState(false);
   if (!team) return null;
@@ -191,8 +158,8 @@ function TeamSwitcher({ me, team, setTeam }: { me: Me; team?: Team; setTeam: (id
   );
   if (!many) return <div className="team-switch">{body}</div>;
   return (
-    <Popover open={open} setOpen={setOpen} width={240}
-      trigger={<button className="team-switch" onClick={() => setOpen(!open)} aria-label={t.workspace}>{body}</button>}>
+    <Popover open={open} setOpen={setOpen} width={240} align={alignRight ? 'right' : 'left'}
+      trigger={<button className="team-switch" title={team.name[lang]} onClick={() => setOpen(!open)} aria-label={t.workspace}>{body}</button>}>
       <div className="menu">
         <div className="menu-label">{t.workspace}</div>
         {me.teams.map((x) => (
@@ -206,7 +173,9 @@ function TeamSwitcher({ me, team, setTeam }: { me: Me; team?: Team; setTeam: (id
   );
 }
 
-function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: (l: Lang) => void; alerts: ChatAlerts }) {
+function UserMenu({ me, lang, setLang, alerts, alignRight, onMood, onArrange }: {
+  me: Me; lang: Lang; setLang: (l: Lang) => void; alerts: ChatAlerts; alignRight: boolean; onMood: () => void; onArrange: () => void;
+}) {
   const { t } = useT();
   const a = useAppT();
   const [open, setOpen] = useState(false);
@@ -215,13 +184,15 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
   const customize = useCustomize();
   const cz = useCz();
   const store = usePrefsStore();
+  const shell = useShell();
+  const mood = useMyMood();
   const disconnect = async () => { await api.post('/api/bitrix/disconnect'); toast(t.done); qc.invalidateQueries(); setOpen(false); };
   return (
-    <Popover open={open} setOpen={setOpen} width={250}
+    <Popover open={open} setOpen={setOpen} width={250} align={alignRight ? 'right' : 'left'}
       trigger={
         <button className="user-btn" onClick={() => setOpen(!open)}>
-          <Avatar name={me.actual.name} size={30} />
-          <span className="user-text"><b>{me.actual.name}</b><small>{me.actual.email}</small></span>
+          <MyAvatar size={30} usual={<Avatar name={me.actual.name} size={30} />} />
+          <span className="user-text"><b>{me.actual.name}</b><small>{mood ? `${mood.emoji} ${mood.text}` : me.actual.email}</small></span>
         </button>
       }>
       <div className="menu menu-up">
@@ -229,6 +200,8 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
         <button className="menu-item" aria-pressed={store.standard} title={cz.standardHint} onClick={() => { store.setStandard(!store.standard); setOpen(false); }}>
           <SwatchBook size={15} /> {cz.standard}{store.standard && <Check size={15} className="menu-check" />}
         </button>
+        <button className="menu-item" onClick={() => { setOpen(false); onArrange(); }}><ListOrdered size={15} /> {shell.nav.arrange}</button>
+        <button className="menu-item" onClick={() => { setOpen(false); onMood(); }}><SmilePlus size={15} /> {mood ? `${shell.mood.change} · ${mood.emoji}` : shell.mood.menu}</button>
         <div className="menu-sep" />
         <div className="menu-label"><Languages size={13} /> {t.language}</div>
         {(['mn', 'en', 'ko'] as Lang[]).map((l) => (
@@ -253,7 +226,7 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
         {me.bitrix.connected
           ? <button className="menu-item" onClick={disconnect}><LogOut size={15} /> {t.bitrixConnected} · {t.disconnect}</button>
           : me.bitrix.oauthReady && <a className="menu-item" href={bitrixSignInHref()}><Link2 size={15} /> {t.connectBitrix}</a>}
-        <button className="menu-item" onClick={() => void signOut()}><LogOut size={15} /> {t.signOut}</button>
+        <button className="menu-item" onClick={() => { forgetDrafts(); void signOut(); }}><LogOut size={15} /> {t.signOut}</button>
       </div>
     </Popover>
   );

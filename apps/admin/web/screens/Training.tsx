@@ -17,6 +17,7 @@ import { useT } from '../i18n';
 import { shortDate, toLocalInput, type Me } from '../lib';
 import { Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Skeleton, useToast } from '../components/ui';
 import { AppError, useAppAccess } from '../components/AppPanel';
+import { useTabs } from '../shell/tabs';
 import { ClassesTab } from './TrainingClasses';
 import { CoursesTab } from './TrainingCourses';
 import { localeFor, parseOptionalInt } from './trainingHelpers';
@@ -37,10 +38,17 @@ export function useOpenAssessments(enabled: boolean) {
   });
 }
 
+type Tab = 'classes' | 'courses' | 'assessments' | 'schedules';
+const TAB_ICON = { classes: Users, courses: BookOpen, assessments: ClipboardCheck, schedules: SlidersHorizontal };
+const canManageTraining = (me: Me) => me.persona.role === 'admin' || (me.persona.role === 'manager' && me.persona.teams.includes('surgalt'));
+/** The tabs this person may open. */
+export const trainingTabs = (me: Me): Tab[] => ['classes', 'courses', 'assessments', ...(canManageTraining(me) ? ['schedules' as const] : [])];
+
 export function TrainingScreen({ me }: { me: Me }) {
   const tr = useTrainingT();
   const access = useAppAccess();
   const openAssess = useOpenAssessments(!!access.data?.training);
+  const { list: tabs, first = 'classes' } = useTabs('training', trainingTabs(me));
   if (access.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (access.error) return <div className="page"><ErrorBox error={access.error} /></div>;
   if (!access.data?.training) {
@@ -50,7 +58,7 @@ export function TrainingScreen({ me }: { me: Me }) {
       </div>
     );
   }
-  const canManage = me.persona.role === 'admin' || (me.persona.role === 'manager' && me.persona.teams.includes('surgalt'));
+  const canManage = canManageTraining(me);
   // Viewers and accountants only read here: the API's operate routes refuse both (training/access.go canOperate).
   const readOnly = me.actual.appRole === 'viewer' || me.persona.role === 'accountant';
   const openCount = openAssess.data?.items.length || 0;
@@ -60,16 +68,13 @@ export function TrainingScreen({ me }: { me: Me }) {
       <PageHeader title={tr.title} subtitle={tr.sub} />
       {readOnly && <Callout tone="info">{tr.readOnly}</Callout>}
       <nav className="tabs tabs-nav" aria-label={tr.title}>
-        <NavLink to="/training/classes"><Users size={15} /> {tr.tabs.classes}</NavLink>
-        <NavLink to="/training/courses"><BookOpen size={15} /> {tr.tabs.courses}</NavLink>
-        <NavLink to="/training/assessments">
-          <ClipboardCheck size={15} /> {tr.tabs.assessments}
-          {openCount > 0 && <span className="xtab-badge">{openCount}</span>}
-        </NavLink>
-        {canManage && <NavLink to="/training/schedules"><SlidersHorizontal size={15} /> {tr.tabs.schedules}</NavLink>}
+        {tabs.map((id) => {
+          const Icon = TAB_ICON[id];
+          return <NavLink key={id} to={`/training/${id}`}><Icon size={15} /> {tr.tabs[id]}{id === 'assessments' && openCount > 0 && <> <span className="xtab-badge">{openCount}</span></>}</NavLink>;
+        })}
       </nav>
       <Routes>
-        <Route index element={<Navigate to="/training/classes" replace />} />
+        <Route index element={<Navigate to={`/training/${first}`} replace />} />
         <Route path="classes" element={<ClassesTab canManage={canManage && !readOnly} readOnly={readOnly} />} />
         <Route path="courses" element={<CoursesTab canManage={canManage && !readOnly} readOnly={readOnly} />} />
         <Route path="assessments" element={<AssessmentsTab readOnly={readOnly} />} />

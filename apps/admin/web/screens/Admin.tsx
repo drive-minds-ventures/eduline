@@ -196,7 +196,7 @@ function Staff() {
             <tbody>
               {rows.map((s) => (
                 <tr key={s.id || s.email} className={s.active ? '' : 'muted'}>
-                  <td><span className="person"><Avatar name={s.name} size={26} />{s.name}</span></td>
+                  <td><span className="person"><Avatar name={s.name} size={26} staff={s.id || true} />{s.name}</span></td>
                   <td>{s.email || <span className="muted">{t.noEmail}</span>}</td>
                   <td>{needsTeam(s) ? <Badge tone="warning">{t.noTeamBadge}</Badge> : s.teams.split(',').filter(Boolean).map((x) => <Badge key={x}>{teamName(x)}</Badge>)}</td>
                   <td>{t.roles[s.role]}{s.appRole === 'viewer' && <> <Badge tone="warning">{t.appRoles.viewer}</Badge></>}</td>

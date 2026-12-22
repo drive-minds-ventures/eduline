@@ -6,7 +6,7 @@ import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Users, MessageCircle, Newspaper, BellRing, School, Boxes, Plus, Send, RefreshCw, Archive, Eye, EyeOff, Search, Trash2, Pencil, ImagePlus,
-  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2,
+  ChevronDown, Check, Copy, IdCard, BookOpen, GraduationCap, HeartHandshake, Smartphone, ArrowLeft, ArrowRight, X, CalendarClock, Undo2, BellOff,
 } from 'lucide-react';
 import { api, ApiError, qs } from '../api';
 import { useAppT } from '../appText';
@@ -15,12 +15,15 @@ import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmen
 import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
 import { shortDate, type Me } from '../lib';
+import { useTabs } from '../shell/tabs';
+import { MuteButton, useMuted } from '../shell/ChatTools';
+import { useShell } from '../shell/text';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
 import { StudentGuardians } from './appGuardians';
 import { ImportCard, PublishOptions, toLocalInput, validAt, type PublishChoice } from './postExtras';
 import type {
-  AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
+  AppAccess, AppAnnouncement, AppConversation, AppGroup, AppMessage, AppPost, AppSchool, AppStudent, BitrixLinkStatus, CoverUpload, Page, PostInput, PostKind, PostShowTo,
 } from '../../shared/appapi';
 
 const useGroups = () => useQuery({ queryKey: ['app', 'groups'], queryFn: () => api.get<AppGroup[]>('/api/app/groups'), staleTime: 10 * 60_000 });
@@ -28,6 +31,10 @@ const useGroups = () => useQuery({ queryKey: ['app', 'groups'], queryFn: () => a
 const LINK_TONE: Record<BitrixLinkStatus, 'success' | 'warning' | 'danger' | 'neutral' | 'brand'> = {
   matched: 'success', created: 'brand', pending: 'warning', skipped: 'neutral', error: 'danger',
 };
+
+type AppTab = 'users' | 'chat' | 'posts' | 'announce' | 'schools' | 'groups';
+/** The tabs this person may open. */
+export const appTabs = (x?: AppAccess): AppTab[] => (!x ? [] : ([['users', x.users], ['chat', x.chatInbox], ['posts', x.posts], ['announce', x.announce], ['schools', x.schools], ['groups', x.groups]] as [AppTab, boolean][]).filter(([, on]) => on).map(([id]) => id));
 
 export function MobileAppScreen({ me }: { me: Me }) {
   const a = useAppT();
@@ -37,20 +44,22 @@ export function MobileAppScreen({ me }: { me: Me }) {
   const posts = useQuery({ queryKey: ['app', 'posts', ''], enabled: !!access.data?.posts, retry: false, queryFn: () => api.get<Page<AppPost>>('/api/app/posts') });
   const unread = useUnreadChats(!!access.data?.chatInbox);
   const drafts = (posts.data?.items || []).filter((p) => p.status === 'draft').length;
+  const order = useTabs('app', appTabs(access.data));
   if (access.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (access.error) return <div className="page"><ErrorBox error={access.error} /></div>;
   const x = access.data!;
   const canManagePrograms =
     me.actual.appRole === 'admin' ||
     (me.actual.appRole === 'consultant' && (me.actual.role === 'manager' || me.actual.role === 'admin'));
-  const tabs: { to: string; label: string; icon: ReactNode; on: boolean; el: ReactNode; badge?: number; alert?: boolean }[] = [
-    { to: 'users', label: a.tabs.users, icon: <Users size={15} />, on: x.users, el: <AppUsers canManagePrograms={canManagePrograms} /> },
-    { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, on: x.chatInbox, el: <ChatInbox />, badge: unread, alert: true },
-    { to: 'posts', label: a.tabs.posts, icon: <Newspaper size={15} />, on: x.posts, el: <Posts />, badge: drafts },
-    { to: 'announce', label: a.tabs.announce, icon: <BellRing size={15} />, on: x.announce, el: <Announcements /> },
-    { to: 'schools', label: a.tabs.schools, icon: <School size={15} />, on: x.schools, el: <Schools /> },
-    { to: 'groups', label: a.tabs.groups, icon: <Boxes size={15} />, on: x.groups, el: <Groups /> },
-  ].filter((t) => t.on);
+  const all: { to: AppTab; label: string; icon: ReactNode; el: ReactNode; badge?: number; alert?: boolean }[] = [
+    { to: 'users', label: a.tabs.users, icon: <Users size={15} />, el: <AppUsers canManagePrograms={canManagePrograms} /> },
+    { to: 'chat', label: a.tabs.chat, icon: <MessageCircle size={15} />, el: <ChatInbox />, badge: unread, alert: true },
+    { to: 'posts', label: a.tabs.posts, icon: <Newspaper size={15} />, el: <Posts />, badge: drafts },
+    { to: 'announce', label: a.tabs.announce, icon: <BellRing size={15} />, el: <Announcements /> },
+    { to: 'schools', label: a.tabs.schools, icon: <School size={15} />, el: <Schools /> },
+    { to: 'groups', label: a.tabs.groups, icon: <Boxes size={15} />, el: <Groups /> },
+  ];
+  const tabs = order.list.map((id) => all.find((t) => t.to === id)!);
   if (tabs.length === 0) {
     return (
       <div className="page">
@@ -69,10 +78,10 @@ export function MobileAppScreen({ me }: { me: Me }) {
         {tabs.map((t) => <NavLink key={t.to} to={`/app/${t.to}`}>{t.icon} {t.label}{t.badge ? <span className={`xtab-badge ${t.alert ? 'xtab-badge-alert' : ''}`}>{countLabel(t.badge)}</span> : null}</NavLink>)}
       </div>
       <Routes>
-        <Route index element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
+        <Route index element={<Navigate to={`/app/${order.first}`} replace />} />
         <Route path="training/*" element={<Navigate to="/training" replace />} />
         {tabs.map((t) => <Route key={t.to} path={t.to} element={t.el} />)}
-        <Route path="*" element={<Navigate to={`/app/${tabs[0].to}`} replace />} />
+        <Route path="*" element={<Navigate to={`/app/${order.first}`} replace />} />
       </Routes>
     </div>
   );
@@ -345,6 +354,8 @@ function ChatInbox() {
   const toast = useToast();
   const qc = useQueryClient();
   const openStudent = useOpenStudent();
+  const muted = useMuted();
+  const mutedLabel = useShell().alerts.muted;
   const [selected, setSelected] = useState<AppConversation>();
   // ?c=<conversation id>: a desktop alert's click opens that chat (useChatAlerts.ts).
   const [params, setParams] = useSearchParams();
@@ -410,7 +421,7 @@ function ChatInbox() {
                   <small>{c.lastMessage || ''}</small>
                 </span>
                 <span className="app-conv-side">
-                  <small className="muted">{shortDate(c.lastMessageAt, lang)}</small>
+                  <small className="muted">{muted.isMuted(c.id) && <BellOff size={12} role="img" aria-label={mutedLabel} />} {shortDate(c.lastMessageAt, lang)}</small>
                   {c.unread > 0 && <span className="app-unread" aria-label={a.x.newMsgs(c.unread)}>{c.unread}</span>}
                 </span>
               </button>
@@ -428,6 +439,7 @@ function ChatInbox() {
                 <button className="app-chat-name" onClick={() => openStudent(cur.studentId)} title={a.x.studentCard}>{cur.studentName || '-'}</button>
                 <small className="muted">{[twoChats.has(cur.studentId) && programName(cur.program), cur.bitrixContactId ? a.inApp : a.x.notLinked].filter(Boolean).join(' · ')}</small>
               </div>
+              <MuteButton id={cur.id} />
               <button className="btn btn-sm" onClick={() => openStudent(cur.studentId)}><IdCard size={15} /> {a.x.studentCard}</button>
             </div>
             {msgs.error ? <AppError error={msgs.error} /> : msgs.isLoading ? <Skeleton lines={3} /> : (

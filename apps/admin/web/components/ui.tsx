@@ -5,6 +5,7 @@ import { useT } from '../i18n';
 import { useUX } from '../uxText';
 import { initials, hue } from '../../shared/text';
 import { stageColor, type StageInfo } from '../lib';
+import { StaffAvatar } from '../shell/faces';
 
 // ---------- Simple / Advanced mode
 type Mode = 'simple' | 'advanced';
@@ -311,13 +312,16 @@ function StageStep({ i, n }: { i: number; n: number }) {
   return <span className="stage-step" title={t.stepOf(i, n)} aria-label={t.stepOf(i, n)}>{i}/{n}</span>;
 }
 
-export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
+/** A person's initials. `staff` says this is a colleague (their Bitrix24 user, their account, or true to go by the name)
+ *  and shows the picture they chose. Never pass it for a student: a namesake's picture would be on the wrong person. */
+export function Avatar({ name, size = 32, staff }: { name: string; size?: number; staff?: number | string | true | null }) {
   const h = hue(name || '?');
-  return (
+  const usual = (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, background: `hsl(${h} 70% 92%)`, color: `hsl(${h} 45% 30%)` }} aria-hidden>
       {initials(name || '?')}
     </span>
   );
+  return staff ? <StaffAvatar staff={staff} name={name} size={size} usual={usual} /> : usual;
 }
 
 export function Segmented<T extends string>({ value, options, onChange, size }: { value: T; options: { value: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void; size?: 'sm' }) {

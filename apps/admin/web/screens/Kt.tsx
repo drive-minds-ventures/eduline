@@ -20,6 +20,7 @@ import {
 } from '../kt';
 import type { AppStudent, Page } from '../../shared/appapi';
 import { BillsTab } from './KtBills';
+import { useTabs } from '../shell/tabs';
 import { CommissionTab, OffersTab, PlansTab, SettingsTab } from './KtSetup';
 
 type Tab = 'queue' | 'bills' | 'plans' | 'offers' | 'commission' | 'settings';
@@ -39,10 +40,9 @@ export function KtScreen() {
   const k = useKtT();
   const me = useKtMe();
   const nav = useNavigate();
+  const { list: tabs, first = 'bills' } = useTabs('kt', me.data ? ktTabs(me.data) : []);
   if (me.isLoading) return <div className="page"><Skeleton lines={4} /></div>;
   if (me.error || !me.data) return <div className="page"><ErrorBox error={me.error} /></div>;
-  const tabs = ktTabs(me.data);
-  const first = tabs[0] || 'bills';
   return (
     <div className="page kt">
       <PageHeader title={k.title} subtitle={k.sub} />

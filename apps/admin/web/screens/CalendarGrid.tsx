@@ -1,6 +1,7 @@
 // The Хуваарь page's month and week grid: my meetings, busy times and notes (ours, editable) beside my students'
 // Bitrix24 dates (read-only; a click opens the student's card). Students book meetings in the app inside my hours.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import FullCalendar, { type DateSelectInfo, type DayHeaderInfo, type EventChangeInfo, type EventClickInfo, type EventInput } from '@fullcalendar/react';
 import breezyTheme from '@fullcalendar/react/themes/breezy';
@@ -15,7 +16,8 @@ import type { CalendarEvent, CalendarEventInput, StaffDay, StaffHours } from '@e
 import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { useCal } from '../calendarText';
-import { usePortal, type Row } from '../lib';
+import { toLocalInput, usePortal, type Row } from '../lib';
+import { useShell } from '../shell/text';
 import { Callout, ErrorBox, Modal, Segmented, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { fieldLabel, type CalItem } from './Calendar';
@@ -40,7 +42,11 @@ export default function CalendarGrid({ items, view, timeZone, readOnly }: { item
   const toast = useToast();
   const qc = useQueryClient();
   const [range, setRange] = useState<{ from: string; to: string; firstDay: string; days: number } | null>(null);
-  const [editing, setEditing] = useState<{ event?: CalendarEvent; start?: Date; end?: Date; allDay?: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ event?: CalendarEvent; start?: Date; end?: Date; allDay?: boolean; pick?: boolean } | null>(null);
+  // ?add=1: the "New event" quick button (shell/TopTools.tsx)
+  const [params, setParams] = useSearchParams();
+  const adding = params.get('add') === '1';
+  useEffect(() => { if (!adding) return; params.delete('add'); setParams(params, { replace: true }); const at = Math.ceil(Date.now() / 36e5) * 36e5; if (!readOnly) setEditing({ start: new Date(at), end: new Date(at + 36e5), pick: true }); }, [adding]); // eslint-disable-line react-hooks/exhaustive-deps
   const [hoursOpen, setHoursOpen] = useState(false);
 
   const events = useQuery({
@@ -154,8 +160,24 @@ const isWeekend = (date: string) => [0, 6].includes(new Date(`${date}T00:00:00Z`
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + (m || 0); };
 
+function PickWhen({ start, end, onChange }: { start?: Date; end?: Date; onChange: (a?: Date, b?: Date) => void }) {
+  const s = useShell().alerts;
+  const read = (v: string) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? undefined : d; };
+  // Moving the start keeps the length
+  const from = (v: string) => { const a = read(v); onChange(a, a && start && end ? new Date(a.getTime() + (end.getTime() - start.getTime())) : end); };
+  return (
+    <div className="when-row">
+      <label className="form-row"><span className="form-label">{s.from}</span><input type="datetime-local" value={toLocalInput(start?.toISOString())} onChange={(e) => from(e.target.value)} /></label>
+      <label className="form-row"><span className="form-label">{s.to}</span><input type="datetime-local" value={toLocalInput(end?.toISOString())} onChange={(e) => onChange(start, read(e.target.value))} /></label>
+    </div>
+  );
+}
+
 /** Add a busy time or a note (from a selection), or change or cancel one of mine. */
-function EventForm({ event, start, end, allDay, onClose }: { event?: CalendarEvent; start?: Date; end?: Date; allDay?: boolean; onClose: () => void }) {
+function EventForm({ event, start: from, end: to, allDay, pick, onClose }: { event?: CalendarEvent; start?: Date; end?: Date; allDay?: boolean; pick?: boolean; onClose: () => void }) {
+  // Opened from the quick button there is no selection on the grid, so the form asks when
+  const [[start, end], setWhen] = useState([from, to]);
+  const okWhen = !pick || (!!start && !!end && start < end);
   const c = useCal();
   const qc = useQueryClient();
   const [kind, setKind] = useState<'busy' | 'note'>(allDay ? 'note' : 'busy');
@@ -176,9 +198,10 @@ function EventForm({ event, start, end, allDay, onClose }: { event?: CalendarEve
       footer={<>
         {event && <button className="btn btn-danger" disabled={busy} onClick={() => remove.mutate()}>{c.remove}</button>}
         <button className="btn" onClick={onClose}>{c.cancel}</button>
-        <button className="btn btn-primary" disabled={busy} onClick={() => save.mutate()}>{c.save}</button>
+        <button className="btn btn-primary" disabled={busy || !okWhen} onClick={() => save.mutate()}>{c.save}</button>
       </>}>
       <div className="stack">
+        {pick && <PickWhen start={start} end={end} onChange={(a, b) => setWhen([a, b])} />}
         {!event && <Segmented value={kind} onChange={setKind} options={[{ value: 'busy', label: c.kindsMine.busy }, { value: 'note', label: c.kindsMine.note }]} />}
         {event?.kind === 'meeting' && event.note && <Callout tone="info" title={c.fStudentNote}>{event.note}</Callout>}
         <label className="form-row"><span className="form-label">{c.fTitle}</span><input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} autoFocus /></label>
