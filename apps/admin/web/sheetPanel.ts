@@ -31,7 +31,7 @@ export function stageOf(p: WebPreset): string | null {
 
 /** Views that only choose columns, and views that open the summary or a list, are picked whole, not added up. */
 export const isColumnSet = (p: WebPreset) => p.kind === 'hand' && !p.view && ownFilters(p).length === 0;
-export const isToggle = (p: WebPreset) => p.kind !== 'list' && !p.view && (stageOf(p) !== null || ownFilters(p).length > 0);
+export const isToggle = (p: WebPreset) => p.kind !== 'list' && p.kind !== 'tab' && !p.view && (stageOf(p) !== null || ownFilters(p).length > 0);
 
 /** A view as a starting point, with its filters marked as the panel's so they can be taken off again. */
 export function withTags(p: SheetConfig & { id?: string }): SheetConfig {

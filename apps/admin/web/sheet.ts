@@ -2,6 +2,7 @@
 import { useQueries } from '@tanstack/react-query';
 import { api } from './api';
 import { daysSince, money, stageInfo, stageColor, type Row, type User, type Me } from './lib';
+import { SHEET_TABS, DERIVED, DERIVED_FROM, hasContract, owedOn, signedOn, type DealFacts, type SheetTab } from '../shared/sheetTabs';
 import { PRESETS, LISTS, QUEUE_TEAMS, type Cond, type Preset, type SheetConfig, type L } from '../shared/presets';
 import { isEmpty, pipelineOf, nextStage, requiredAt, SYSTEM_FIELDS, type FieldDef, type Portal } from '../shared/portal';
 import { sensitiveGroup } from '../shared/sensitive';
@@ -41,7 +42,7 @@ export function datasetLabel(portal: Portal | undefined, d: Dataset, t: { datase
 const l = (mn: string, en: string, ko: string): L => ({ mn, en, ko });
 
 /** Built-in views. "hand" ones are written in shared/presets.ts; "stage" ones are made here, one per stage. */
-export type WebPreset = Preset & { group?: string; kind?: 'hand' | 'stage' | 'list'; phase?: Phase | null; color?: string };
+export type WebPreset = Preset & { group?: string; kind?: 'hand' | 'stage' | 'list' | 'tab'; phase?: Phase | null; color?: string };
 
 const shortPipe = (portal: Portal, et: number, cat: number) => {
   const n = nice(pipelineOf(portal, et, cat)?.name || String(cat));
@@ -72,6 +73,10 @@ function stagePresets(datasets: Dataset[], portal: Portal): WebPreset[] {
   }
   return out;
 }
+
+/** The tabs under the table, as views (they are found by id like the panel's own). */
+export const tabsFor = (team: Team, datasets: Dataset[]): (SheetTab & WebPreset)[] =>
+  (SHEET_TABS[team.id] || []).filter((p) => datasets.some((d) => d.id === p.dataset)).map((p) => ({ ...p, kind: 'tab' as const, phase: null }));
 
 export function presetsFor(team: Team, portal: Portal | undefined, datasets: Dataset[]): WebPreset[] {
   const phaseOfDs = (id: string) => datasets.find((d) => d.id === id)?.phase ?? null;
@@ -111,10 +116,11 @@ export const CONTACT_BASIC = ['CONTACT.LAST_NAME', 'CONTACT.NAME', 'CONTACT.BIRT
 const BASIC_TYPE: Record<string, string> = {
   STAGE: 'stage', ASSIGNED: 'employee', DAYS_IN_STAGE: 'integer', PHONE: 'string', EMAIL: 'string', UPDATED: 'datetime', CREATED: 'datetime',
   OPPORTUNITY: 'double', PIPELINE: 'pipeline', TITLE: 'string', 'PARENT.STAGE': 'stage', NAME: 'string',
+  SIGNED: 'date', CONTRACT: 'boolean', OWED: 'money',
   'CONTACT.LAST_NAME': 'string', 'CONTACT.NAME': 'string', 'CONTACT.SECOND_NAME': 'string', 'CONTACT.BIRTHDATE': 'date',
 };
 
-export interface Col { key: string; label: string; type: string; def?: FieldDef; parent?: boolean; contact?: boolean }
+export interface Col { key: string; label: string; /** Bitrix24's name, when a tab shows a shorter one */ fullLabel?: string; type: string; def?: FieldDef; parent?: boolean; contact?: boolean }
 
 export function visibleFields(portal: Portal | undefined, me: Me, et: number): [string, FieldDef][] {
   const allowed = sensitiveGroupsFor(me.persona);
@@ -177,6 +183,8 @@ export function colInfo(portal: Portal | undefined, et: number, key: string, col
 }
 
 // ---------- values
+/** What the derived columns (contract date, contract made, left to pay) are worked out from; deals only. */
+export const dealFacts = (r: Row): DealFacts => ({ stageId: r.stageId, createdTime: r.createdTime, opportunity: r.opportunity, values: r.values || {} });
 export function raw(r: Row, key: string): unknown {
   switch (key) {
     case 'NAME': return r.contact?.name || r.title;
@@ -190,6 +198,9 @@ export function raw(r: Row, key: string): unknown {
     case 'CREATED': return r.createdTime;
     case 'OPPORTUNITY': return r.opportunity;
     case 'PIPELINE': return `${r.entityTypeId}:${r.categoryId}`;
+    case 'SIGNED': { if (r.entityTypeId !== 2) return null; const { date } = signedOn(dealFacts(r)); return date || null; }
+    case 'CONTRACT': return r.entityTypeId === 2 && hasContract(dealFacts(r)) ? 'Y' : 'N';
+    case 'OWED': { const n = r.entityTypeId === 2 ? owedOn(dealFacts(r)) : 0; return n ? `${n}|${r.currencyId || ''}` : null; }
     case 'PARENT.STAGE': return r.parent?.stageId ?? null;
     default:
       if (key.startsWith('CONTACT.')) return r.contact?.values?.[key.slice(8)] ?? null;
@@ -281,6 +292,7 @@ export function matches(r: Row, c: Cond, col: Col, ctx: Ctx): boolean {
     case 'next': { if (!v) return false; const d = (Date.parse(String(v).slice(0, 10)) - Date.parse(new Date().toISOString().slice(0, 10))) / 864e5; return d >= 0 && d <= Number(c.value); }
     case 'olderThan': return !!v && daysSince(String(v)) > Number(c.value);
     case 'inMonth': return !!v && monthOf(v) === monthKey(Number(c.value));
+    case 'month': return !!v && monthOf(v) === String(c.value);
     default: return true;
   }
 }
@@ -303,7 +315,8 @@ export const needsValue = (op: Cond['op']) => !['empty', 'notEmpty'].includes(op
 export function serverColumns(cfg: SheetConfig, shown: string[] = cfg.columns) {
   const base = [...shown, ...cfg.filters.map((f) => f.field), ...(cfg.groupBy ? [cfg.groupBy] : []), ...(cfg.sort ? [cfg.sort.key] : [])];
   // School columns bring their "Бусад" name field along, so the cell can show the real name
-  const keys = [...base, ...base.map((k) => otherNameFor(k)).filter((k): k is string => !!k)];
+  const keys = [...base, ...base.map((k) => otherNameFor(k)).filter((k): k is string => !!k),
+    ...(base.some((k) => (DERIVED as readonly string[]).includes(k)) ? DERIVED_FROM : [])];
   return {
     columns: [...new Set(keys.filter((k) => k.startsWith('UF_') || k === 'COMMENTS'))],
     parentColumns: [...new Set(keys.filter((k) => k.startsWith('PARENT.UF_')).map((k) => k.slice(7)))],

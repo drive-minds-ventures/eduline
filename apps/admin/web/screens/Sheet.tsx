@@ -1,6 +1,8 @@
 // The spreadsheet screen: ready-made views and lists on the left, the sheet on the right.
 // Full view shows everything important about each student in one row (like the teams' old Google Sheets);
-// compact shows a few columns. Cells are edited in place; ticked rows get bulk actions; lists download as Excel.
+// compact shows a few columns. The consultant teams also get tabs under the table (shared/sheetTabs.ts), like the pages of
+// the spreadsheet they came from; the first one is what the screen opens with, and the list of views starts folded.
+// Cells are edited in place; ticked rows get bulk actions; lists download as Excel.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -11,10 +13,10 @@ import {
 import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, useLocalState, useNarrow, type Me, type Row } from '../lib';
-import { Popover, Modal, useToast, EmptyState, Skeleton, ErrorBox, Badge, Callout, Segmented } from '../components/ui';
+import { useMode, Popover, Modal, useToast, EmptyState, Skeleton, ErrorBox, Badge, Callout, Segmented } from '../components/ui';
 import { presetIcon } from '../components/icons';
 import {
-  datasetsFor, datasetLabel, presetsFor, allView, colInfo, sortValue, matches, opsFor, needsValue, text, journeyColumns, visibleFields, visibleContactFields,
+  datasetsFor, datasetLabel, presetsFor, tabsFor, monthOf, raw, allView, colInfo, sortValue, matches, opsFor, needsValue, text, journeyColumns, visibleFields, visibleContactFields,
   serverColumns, useOptions, CONTACT_BASIC, BASIC, type Dataset, type Col, type Ctx, type Cond, type SheetConfig,
 } from '../sheet';
 import { pipelineOf, requiredAt, SYSTEM_FIELDS, type Portal } from '../../shared/portal';
@@ -22,6 +24,8 @@ import { FieldBrowser } from '../components/FieldBrowser';
 import { fieldColor } from '../fields';
 import { SheetGrid, useSheetWriter } from '../components/SheetGrid';
 import { BulkBar, ExportDialog, copyRows } from '../components/SheetTools';
+import { SheetTabs, TabPick } from '../components/SheetTabs';
+import type { SheetTab } from '../../shared/sheetTabs';
 import { SheetSummary } from '../components/SheetSummary';
 import { nice, phoneMatches } from '../../shared/text';
 import { TEAMS, type Team } from '../../shared/teams';
@@ -30,7 +34,7 @@ import { PhaseTag } from '../components/Phase';
 import { FieldLabel } from '../components/Field';
 import { UNIVERSITY_TYPES, universityColumns, universityOptions, useUniversityOf } from '../university';
 import {
-  QUICK, STAGES, UNIVERSITY, closedAfter, countConds, isColumnSet, isMine, isOn, isToggle, revertTo, rowConds, sameConfig, settleView, startOf, toggle,
+  QUICK, STAGES, UNIVERSITY, quickCond, setQuick, closedAfter, countConds, isColumnSet, isMine, isOn, isToggle, revertTo, rowConds, sameConfig, settleView, startOf, toggle,
   viewChanged, withMine, withTags, type Active,
 } from '../sheetPanel';
 import { QuickFilters, quickLabel, quickSummary } from '../components/SheetQuick';
@@ -50,14 +54,17 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const datasets = useMemo(() => datasetsFor(team, me), [team, me]);
+  const tabs = useMemo(() => tabsFor(team, datasets), [team, datasets]);
   const presets = useMemo(() => presetsFor(team, portal, datasets), [team, portal, datasets]);
+  const findPreset = (id: string): WebPreset | undefined => tabs.find((p) => p.id === id) || presets.find((p) => p.id === id);
   const views = useQuery({ queryKey: ['views', team.id], queryFn: () => api.get<SavedView[]>(`/api/views?team=${team.id}`) });
-  const [view, setView] = useLocalState<'full' | 'compact' | 'summary'>('et_sheet_view', 'full');
-  const full = view !== 'compact';
+  const [viewPref, setView] = useLocalState<'full' | 'compact' | 'summary'>('et_sheet_view', 'full');
+  const { mode } = useMode();
   // More room for the sheet: hide the list of views, or the whole menu
   // On narrow screens the list of views starts folded and folds again after a pick, so the rows come first
   const narrow = useNarrow();
-  const [panelPref, setPanelPref] = useLocalState<boolean>('et_sheet_panel', true);
+  // The tabs already answer "which list", so for teams that have them the panel starts folded
+  const [panelPref, setPanelPref] = useLocalState<boolean>(tabs.length ? 'et_sheet_panel_tabs' : 'et_sheet_panel', !tabs.length);
   const [narrowOpen, setNarrowOpen] = useState(false);
   const panelOpen = narrow ? narrowOpen : panelPref;
   const setPanelOpen = (v: boolean) => (narrow ? setNarrowOpen(v) : setPanelPref(v));
@@ -81,7 +88,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
       if (params.get('mine') === '1') filters.push({ field: 'ASSIGNED', op: 'is', value: ['me'] });
       return { active: { kind: 'all', id: ds.id }, cfg: { ...allView(ds), filters } };
     }
-    const p = presets[0];
+    const p: WebPreset | undefined = tabs[0] || presets[0];
     if (p) return { active: { kind: 'preset', id: p.id }, cfg: withTags(p) };
     return { active: { kind: 'all', id: datasets[0]?.id }, cfg: allView(datasets[0]) };
   };
@@ -96,29 +103,34 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
 
   const { active, cfg } = state;
   const setCfg = (c: Partial<SheetConfig>) => setState((s) => ({ ...s, cfg: { ...s.cfg, ...c } }));
-  const base: SheetConfig | undefined = active.kind === 'preset' ? presets.find((p) => p.id === active.id)
+  const base: SheetConfig | undefined = active.kind === 'preset' ? findPreset(active.id)
     : active.kind === 'view' ? views.data?.find((v) => String(v.id) === active.id)?.config
       : datasets.find((d) => d.id === active.id) && allView(datasets.find((d) => d.id === active.id)!);
   // Consultants only ever see their own students, so "only mine" is fixed for them
   const lockedMine = ownOnly(me.persona, team);
+  const tab: SheetTab | undefined = active.kind === 'preset' ? tabs.find((p) => p.id === active.id) : undefined;
+  // In simple mode a tab is just the sheet: layouts, column sets and grouping wait in the advanced mode
+  const plain = !!tab && mode === 'simple';
+  const view = plain ? 'full' : viewPref;
+  const full = view !== 'compact';
   const combined = active.kind !== 'view' ? presets.filter((p) => isToggle(p) && isOn(cfg, p)) : [];
   // "Modified" means the open view was changed from the toolbar. The panel's quick filters don't count (a saved view
   // keeps them, so there they do), nor does "only mine" where it's fixed or on a table's rows as a whole; items switched
   // on together are a new combination rather than a changed view. "Save view" is offered for all of these.
-  const ignore = { quick: active.kind !== 'view', mine: lockedMine || active.kind === 'all' };
+  const ignore = { quick: active.kind !== 'view', mine: lockedMine || active.kind === 'all' || !!tab };
   const modified = !!base && (active.kind === 'view' || combined.length <= 1) && viewChanged(base, cfg, ignore);
   const canSave = modified || active.kind === 'all' || (active.kind !== 'view' && !!base && !sameConfig(base, cfg));
   // A view shared by another team may point at a pipeline this team only reads
   const dataset = datasets.find((d) => d.id === cfg.dataset) || datasets.find((d) => d.id === `${cfg.dataset}:ro`);
   const viewName = combined.length > 0 && !(combined.length === 1 && active.kind === 'preset' && active.id === combined[0].id) ? combined.map((p) => p.name[lang]).join(' + ')
-    : active.kind === 'preset' ? presets.find((p) => p.id === active.id)?.name[lang]
+    : active.kind === 'preset' ? findPreset(active.id)?.name[lang]
     : active.kind === 'view' ? views.data?.find((v) => String(v.id) === active.id)?.name
       : dataset ? `${t.allRows}: ${datasetLabel(portal, dataset, t)}` : '';
 
   // ---------- which columns: the full view's or the compact one's; only fields this person may see
   const et = dataset?.entityTypeId ?? 2;
   const allowed = useMemo(() => {
-    const ok = new Set<string>([...BASIC, 'NAME', 'COMMENTS', 'PARENT.STAGE', ...CONTACT_BASIC]);
+    const ok = new Set<string>([...BASIC, 'NAME', 'COMMENTS', 'PARENT.STAGE', ...CONTACT_BASIC, ...(et === 2 ? ['SIGNED', 'CONTRACT', 'OWED'] : [])]);
     for (const [c] of visibleFields(portal, me, et)) ok.add(c);
     for (const [c] of visibleContactFields(portal, me)) ok.add(`CONTACT.${c}`);
     if (et !== 2) for (const [c] of visibleFields(portal, me, 2)) ok.add(`PARENT.${c}`);
@@ -128,6 +140,10 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     const keys = full ? (cfg.wide?.length ? cfg.wide : dataset ? journeyColumns(portal, dataset, me) : cfg.columns) : cfg.columns;
     return keys.filter((k) => allowed.has(k) && (k !== 'COMMENTS' || et === 2));
   }, [full, cfg.wide, cfg.columns, dataset, portal, me, allowed, et]);
+  // A tab's extra columns stay folded until their heading is opened
+  const [openBands, setOpenBands] = useState<Set<string>>(new Set());
+  useEffect(() => { setOpenBands(new Set()); }, [tab?.id]);
+  const foldedKeys = useMemo(() => new Set(full && tab ? tab.bands.filter((b) => !openBands.has(b.id)).flatMap((b) => b.more || []) : []), [full, tab, openBands]);
   const setShown = (keys: string[]) => setCfg(full ? { wide: keys } : { columns: keys });
 
   // ---------- data
@@ -171,7 +187,23 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     initialDataUpdatedAt: () => qc.getQueryState(['records', closedQuery])?.dataUpdatedAt,
     queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${closedQuery}`) });
 
-  const cols = useMemo(() => shownKeys.map((k) => colInfo(portal, et, k, t.cols)), [shownKeys, portal, et, t.cols]);
+  const cols = useMemo(() => shownKeys.map((k) => {
+    const c = colInfo(portal, et, k, t.cols);
+    const short = tab?.labels[k]?.[lang];
+    return short ? { ...c, label: short, fullLabel: c.label } : c;
+  }), [shownKeys, portal, et, t.cols, tab, lang]);
+  const gridCols = useMemo(() => (foldedKeys.size ? cols.filter((c) => !foldedKeys.has(c.key)) : cols), [cols, foldedKeys]);
+  const bandOf = useMemo(() => {
+    if (!tab || !full) return undefined;
+    const m = new Map(tab.bands.flatMap((b) => [...b.keys, ...(b.more || [])].map((k) => [k, b] as const)));
+    return (key: string) => {
+      const b = m.get(key);
+      if (!b) return undefined;
+      const more = (b.more || []).filter((k) => shownKeys.includes(k)).length;
+      return { id: b.id, name: b.name[lang], color: b.color, more, open: openBands.has(b.id) };
+    };
+  }, [tab, full, lang, openBands, shownKeys]);
+  const toggleBand = (id: string) => setOpenBands((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const filterCols = useMemo(() => Object.fromEntries(cfg.filters.filter((f) => !SYNTHETIC.has(f.field)).map((f) => [f.field, colInfo(portal, et, f.field, t.cols)])), [cfg.filters, portal, et, t.cols]);
   const groupCol = cfg.groupBy ? colInfo(portal, et, cfg.groupBy, t.cols) : undefined;
   const quickColInfo = useMemo(() => quickCols.map((k) => colInfo(portal, et, k, t.cols)), [quickCols, portal, et, t.cols]);
@@ -220,6 +252,17 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     return ids.map((id) => ({ id: String(id), name: users?.find((u) => u.id === id)?.name || `#${id}` })).sort((a, b) => a.name.localeCompare(b.name));
   }, [data.data, users, me.persona, team]);
   const personName = (id: string) => people.find((p) => p.id === id)?.name || users?.find((u) => String(u.id) === id)?.name || `#${id}`;
+  // The tab's two choices: one month, and for managers one consultant (the spreadsheet had a page for each)
+  const monthCol = tab?.month;
+  const monthPick = monthCol ? String(quickCond(cfg, monthCol)?.op === 'month' ? quickCond(cfg, monthCol)!.value : '') : '';
+  const months = useMemo(() => {
+    if (!monthCol) return [];
+    const n = new Map<string, number>();
+    for (const r of facetRows(monthCol)) { const m = monthOf(raw(r, monthCol)); if (m) n.set(m, (n.get(m) || 0) + 1); }
+    if (monthPick && !n.has(monthPick)) n.set(monthPick, 0);
+    return [...n.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([key, k]) => ({ key, name: key.replace('-', '.'), n: k }));
+  }, [data.data, cfg.filters, monthCol, monthPick, filterCols, portal, ctx.users, ctx.options, universityOf, dueRules]); // eslint-disable-line react-hooks/exhaustive-deps
+  const personPick = (quickCond(cfg, 'ASSIGNED')?.value as string[] | undefined)?.[0] || '';
   // Intake, degree and payments: the choices this table has, named from the lists
   const nameIn = (code: string | undefined, id: string) => {
     if (!code || !id) return '';
@@ -262,14 +305,16 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     if (!list || (p.closed && !loadedClosed)) return undefined;
     return list.filter((r) => (p.closed || isOpenRow(r)) && p.filters.every((f) => condOk(r, f))).length;
   };
+  /** What the panel's items add to: a tab's own rows and closed ones come off first, since an item leaves the tab. */
+  const panelCfg = useMemo<SheetConfig>(() => (tab ? { ...cfg, closed: !!cfg.closedByHand, filters: cfg.filters.filter((f) => f.from !== tab.id && f.op !== 'month') } : cfg), [cfg, tab]);
   const facet = (list: Row[], p: WebPreset, c: SheetConfig) => {
     const conds = countConds(c, p, presets, lockedMine);
     return conds ? list.filter((r) => conds.every((f) => condOk(r, f))).length : undefined;
   };
   /** The table's start: the panel's items off; quick filters, "only mine" and the toolbar's own filters stay. */
   const homeCfg = (): SheetConfig => {
-    const next = { ...cfg, filters: cfg.filters.filter((f) => !f.from || f.from === QUICK) };
-    return { ...next, closed: closedAfter(cfg, next, presets) };
+    const next = { ...panelCfg, filters: panelCfg.filters.filter((f) => !f.from || f.from === QUICK) };
+    return { ...next, closed: closedAfter(panelCfg, next, presets) };
   };
   const otherDs = useMemo(() => datasets.filter((d) => d.id !== cfg.dataset && presets.some((p) => p.dataset === d.id && isToggle(p))), [datasets, presets, cfg.dataset]);
   const others = useQueries({
@@ -288,8 +333,8 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     const here = data.data && !(uniOn && !uniReady) ? data.data.rows : undefined;
     for (const p of presets) {
       if (p.dataset === cfg.dataset) {
-        const closedRows = p.closed && !cfg.closed ? (closedCounted && !(uniOn && !uniReady) ? withClosed.data?.rows : undefined) : here;
-        out[p.id] = closedRows && isToggle(p) ? facet(closedRows, p, p.closed && !cfg.closed ? { ...cfg, closed: true } : cfg) : undefined;
+        const closedRows = tab && !p.closed ? here?.filter(isOpenRow) : p.closed && !cfg.closed ? (closedCounted && !(uniOn && !uniReady) ? withClosed.data?.rows : undefined) : here;
+        out[p.id] = closedRows && isToggle(p) ? facet(closedRows, p, p.closed && !panelCfg.closed ? { ...panelCfg, closed: true } : panelCfg) : undefined;
       }
       else { const i = otherDs.findIndex((d) => d.id === p.dataset); out[p.id] = i >= 0 ? countIn(others[i]?.data?.rows, p, false) : undefined; }
     }
@@ -312,8 +357,11 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
     if (narrow) setNarrowOpen(false);
     if ((c as WebPreset).view === 'summary') setView('summary'); else if (view === 'summary') setView('full');
   };
+  /** Another tab: whose students were picked on the last one stays, the rest starts as the tab has it. Coming from the
+   *  panel's items (which switch "only mine" on), a tab opens whole. */
+  const onTab = (p: SheetTab) => pickWhole({ kind: 'preset', id: p.id }, { ...withTags(p), filters: [...withTags(p).filters, ...cfg.filters.filter((f) => (tab && isMine(f)) || (f.from === QUICK && f.field === 'ASSIGNED'))] });
   const onItem = (p: WebPreset) => {
-    const next = toggle(cfg, p, presets, lockedMine);
+    const next = toggle(panelCfg, p, presets, lockedMine);
     if (!next) return pickWhole({ kind: 'preset', id: p.id }, p);
     settle(next);
     // On a phone the panel covers the table, so a pick shows its result like a whole view does
@@ -361,16 +409,18 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
   const canExport = isManager(me.persona) || team.kind === 'queue';
   const [exporting, setExporting] = useState(false);
   const [filterFor, setFilterFor] = useState<Col | null>(null);
-  const userFilters = cfg.filters.filter((f) => !isMine(f));
+  // A tab's own filters are what the tab is, and its month and consultant show in their choices, so none of them is a chip
+  const inTab = (f: Cond) => !!tab && (f.from === tab.id || (f.from === QUICK && (f.field === 'ASSIGNED' || f.op === 'month')));
+  const userFilters = cfg.filters.filter((f) => !isMine(f) && !inTab(f));
 
   if (!dataset) {
     return <div className="page"><EmptyState icon={<Lock size={22} />} title={t.notInYourTeam} action={<button className="btn" onClick={() => setState(initial())}>{t.back}</button>} /></div>;
   }
 
   return (
-    <div className={`sheet-page ${panelOpen ? '' : 'panel-closed'}`}>
+    <div className={`sheet-page ${panelOpen ? '' : 'panel-closed'} ${tabs.length ? 'with-tabs' : ''}`}>
       {panelOpen ? (
-        <ViewsPanel team={team} presets={presets} datasets={datasets} views={views.data || []} active={active} portal={portal} cfg={cfg} counts={counts}
+        <ViewsPanel onTab={!!tab} team={team} presets={presets} datasets={datasets} views={views.data || []} active={active} portal={portal} cfg={cfg} counts={counts}
           onPick={pickWhole} onItem={onItem} onHome={onHome} onDelete={remove}
           quick={<QuickFilters cfg={cfg} et={et} portal={portal} me={me} unis={unis} intakes={intakes} degree={degree} dues={dues} people={people} onChange={(next) => setState((s) => ({ ...s, cfg: next }))}
             presets={presets} />} />
@@ -403,29 +453,35 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             <div className="tb-group tb-find">
               <div className="toolbar-search"><Search size={15} /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t.searchInTable} aria-label={t.searchInTable} />{search && <button className="icon-btn icon-btn-xs" onClick={() => setSearch('')} aria-label={t.clear}><X size={13} /></button>}</div>
               <FilterAdd count={userFilters.length} portal={portal} me={me} dataset={dataset} rows={data.data?.rows || []} onAdd={(f) => setCfg({ filters: [...cfg.filters, f] })} />
+              {tab?.month && <TabPick label={t.month} all={t.allMonths} value={monthPick} options={months}
+                onChange={(v) => setState((s) => ({ ...s, cfg: setQuick(s.cfg, tab.month!, v ? { op: 'month', value: v } : null) }))} />}
+              {tab && people.length > 1 && <TabPick label={t.consultantOne} all={t.allStaff} value={personPick} options={people.map((p) => ({ key: p.id, name: p.name }))}
+                onChange={(v) => setState((s) => ({ ...s, cfg: setQuick({ ...s.cfg, filters: v ? s.cfg.filters.filter((f) => !isMine(f)) : s.cfg.filters }, 'ASSIGNED', v ? { op: 'is', value: [v] } : null) }))} />}
               {ownOnly(me.persona, team) ? <span className="tb-toggle tb-toggle-locked" title={t.ownOnlyNote}><Lock size={13} /> {t.onlyMine}</span>
+                // Simple view of a tab: the consultant picker beside it already says whose, one control is enough
+                : plain && people.length > 1 && !cfg.filters.some(isMine) ? null
                 : <MineToggle cfg={cfg} setCfg={setCfg} disabled={!me.persona.bitrixUserId} />}
-              <button type="button" className={`tb-toggle ${cfg.closed ? 'on' : ''}`} aria-pressed={!!cfg.closed} onClick={() => setCfg({ closed: !cfg.closed, closedByHand: !cfg.closed })} title={t.includeClosedHint}>
+              {!tab && <button type="button" className={`tb-toggle ${cfg.closed ? 'on' : ''}`} aria-pressed={!!cfg.closed} onClick={() => setCfg({ closed: !cfg.closed, closedByHand: !cfg.closed })} title={t.includeClosedHint}>
                 <Archive size={14} /> {t.includeClosed}{cfg.closed && <Check size={13} className="tb-toggle-check" />}
-              </button>
+              </button>}
             </div>
             {/* 2. How the table looks */}
             <div className="tb-group tb-view" role="group" aria-label={t.tableLayout}>
-              <Segmented size="sm" value={view} onChange={setView} options={[
+              {!plain && <><Segmented size="sm" value={view} onChange={setView} options={[
                 { value: 'full', label: <><Rows4 size={14} /> <span className="tb-label">{t.fullView}</span></>, title: t.fullViewHint },
                 { value: 'compact', label: <><Rows2 size={14} /> <span className="tb-label">{t.compactView}</span></>, title: t.compactViewHint },
                 { value: 'summary', label: <><BarChart3 size={14} /> <span className="tb-label">{t.summaryView}</span></>, title: t.summaryViewHint },
               ]} />
-              <span className="tb-sep" aria-hidden="true" />
+              <span className="tb-sep" aria-hidden="true" /></>}
               <ColumnsButton portal={portal} me={me} dataset={dataset} columns={shownKeys} onColumns={setShown} />
-              <ColumnSets sets={presets.filter((p) => p.dataset === cfg.dataset && isColumnSet(p))} cfg={cfg}
+              {!plain && <><ColumnSets sets={presets.filter((p) => p.dataset === cfg.dataset && isColumnSet(p))} cfg={cfg}
                 onPick={(p) => { setCfg({ columns: p.columns, sort: p.sort || cfg.sort }); if (view === 'full') setView('compact'); }} />
-              <GroupButton portal={portal} me={me} dataset={dataset} cfg={cfg} setCfg={setCfg} />
+              <GroupButton portal={portal} me={me} dataset={dataset} cfg={cfg} setCfg={setCfg} /></>}
             </div>
             {/* 3. Actions */}
             <div className="tb-group tb-actions">
               <button className="icon-btn icon-btn-sm" disabled={!writer.undoCount} onClick={() => writer.undo()} title={`${t.undo} (Ctrl+Z)`} aria-label={t.undo}><Undo2 size={16} /></button>
-              <KeyboardHelp />
+              {!plain && <KeyboardHelp />}
               <button className="icon-btn icon-btn-sm" onClick={() => setFocus(!focus)} title={focus ? t.focusOff : t.focusOn} aria-label={focus ? t.focusOff : t.focusOn} aria-pressed={focus}>{focus ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
               {canExport && <button className="btn btn-sm tb-download" onClick={() => setExporting(true)}><Download size={15} /> {t.download}</button>}
             </div>
@@ -434,7 +490,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
           {userFilters.length > 0 && (
             <div className="tb-filters">
               <span className="tb-filters-label"><ListFilter size={13} /> {t.filteredBy}</span>
-              {cfg.filters.map((f, i) => isMine(f) ? null : f.from === QUICK || SYNTHETIC.has(f.field) ? (
+              {cfg.filters.map((f, i) => isMine(f) || inTab(f) ? null : f.from === QUICK || SYNTHETIC.has(f.field) ? (
                 <span key={i} className="fchip">
                   <span className="fchip-main"><b>{quickLabel(f, t) || filterCols[f.field]?.label || f.field}</b> {quickSummary(f, t, { uni: uniName, person: personName, intake: intakeName, due: dueName, value: nameIn })}</span>
                   <button className="fchip-x" onClick={() => dropFilter(i)} aria-label={t.remove}><X size={13} /></button>
@@ -444,7 +500,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
                   onChange={(nf) => setCfg({ filters: cfg.filters.map((x, j) => (j === i ? nf : x)) })}
                   onRemove={() => dropFilter(i)} />
               ))}
-              <button className="link-btn tb-clear" onClick={() => clearAll()}>{t.clearFilters}</button>
+              <button className="link-btn tb-clear" onClick={() => (tab ? setCfg({ filters: cfg.filters.filter((f) => isMine(f) || inTab(f)) }) : clearAll())}>{t.clearFilters}</button>
             </div>
           )}
         </div>
@@ -458,11 +514,19 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
         {data.isLoading || (uniOn && !uniReady) ? <Skeleton lines={10} height={40} /> : data.error ? <ErrorBox error={data.error} onRetry={() => data.refetch()} /> : view === 'summary' ? (
           <SheetSummary rows={rows} cols={cols} ctx={ctx} et={et} cfg={cfg} setCfg={setCfg} title={viewName || 'Eduline'} />
         ) : (
-          <SheetGrid rows={rows} cols={cols} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} empty={cfg.filters.length ? t.noMatch : t.nothingHere}
-            showNext={!dataset.readOnly} et={et} full={full} writer={writer} canCopy={canExport} selected={selected} setSelected={setSelected}
-            onFilter={setFilterFor} onClear={() => clearAll(true)} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
-            onMove={(k, d) => { const arr = [...shownKeys]; const i = arr.indexOf(k); const [x] = arr.splice(i, 1); arr.splice(i + d, 0, x); setShown(arr); }} />
+          <SheetGrid rows={rows} cols={gridCols} bandOf={bandOf} onBand={toggleBand} strike={tab ? tab.strike || [] : undefined} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} empty={cfg.filters.length ? t.noMatch : t.nothingHere}
+            showNext={!dataset.readOnly && !tab} et={et} full={full} writer={writer} canCopy={canExport} selected={selected} setSelected={setSelected}
+            onFilter={setFilterFor} onClear={() => (tab ? onTab(tab) : clearAll(true))} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
+            onMove={(k, d) => {
+              // Past the next column on screen; folded ones in between don't count
+              const seen = gridCols.map((c) => c.key); const to = seen[seen.indexOf(k) + d];
+              if (!to) return;
+              const arr = shownKeys.filter((x) => x !== k);
+              arr.splice(arr.indexOf(to) + (d === 1 ? 1 : 0), 0, k);
+              setShown(arr);
+            }} />
         )}
+        <SheetTabs tabs={tabs} active={tab?.id ?? null} onPick={onTab} />
       </section>
       {filterFor && (
         <Modal title={t.filterThis} onClose={() => setFilterFor(null)} size="sm">
@@ -480,8 +544,10 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
 }
 
 // ---------------- views panel: ready-made views by phase (① Deals, ② SPA), one per stage underneath, then saved ones
-function ViewsPanel({ team, presets, datasets, views, active, portal, cfg, counts, quick, onPick, onItem, onHome, onDelete }: {
+function ViewsPanel({ onTab, team, presets, datasets, views, active, portal, cfg, counts, quick, onPick, onItem, onHome, onDelete }: {
   team: Team; presets: WebPreset[]; datasets: Dataset[]; views: SavedView[]; active: Active; portal?: Portal;
+  /** One of the tabs under the table is open, so nothing here is */
+  onTab: boolean;
   cfg: SheetConfig; counts: Record<string, number | undefined>; quick: ReactNode;
   onPick: (a: Active, c: SheetConfig) => void; onItem: (p: WebPreset) => void; onHome: (datasetId: string) => void; onDelete: (v: SavedView) => void;
 }) {
@@ -511,7 +577,7 @@ function ViewsPanel({ team, presets, datasets, views, active, portal, cfg, count
   const homeItem = (ph: string) => {
     const dsId = presets.find((p) => p.phase === ph && !p.view && p.kind !== 'list')?.dataset;
     if (!dsId) return null;
-    const on = cfg.dataset === dsId && !cfg.filters.some((f) => f.from && f.from !== QUICK);
+    const on = !onTab && cfg.dataset === dsId && !cfg.filters.some((f) => f.from && f.from !== QUICK);
     return <ul>{item(`home-${ph}`, on, <Users size={16} />, t.allInPhase, () => onHome(dsId), undefined, { count: counts[`all:${dsId}`] })}</ul>;
   };
   const hand = (list: WebPreset[]) => {

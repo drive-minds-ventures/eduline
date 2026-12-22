@@ -3,7 +3,9 @@
 
 export type Op = 'is' | 'isNot' | 'empty' | 'notEmpty' | 'contains' | 'gte' | 'lte' | 'before' | 'after' | 'withinDays' | 'olderThan' | 'on' | 'next'
   /** In a calendar month: value 0 is this month, -1 last month (used by the sheet's quick filters) */
-  | 'inMonth';
+  | 'inMonth'
+  /** In one calendar month: value "2026-12" */
+  | 'month';
 
 /** field: STAGE | ASSIGNED | DAYS_IN_STAGE | UPDATED | CREATED | TITLE | PHONE | OPPORTUNITY | COMMENTS | UF_… | PARENT.UF_… | PARENT.STAGE
  *  | CONTACT.LAST_NAME | CONTACT.NAME | CONTACT.BIRTHDATE | CONTACT.UF_… (the student's own fields) */
@@ -213,10 +215,7 @@ export const LISTS: Record<string, Preset[]> = {
     quarterly('d4'),
   ],
   d2kr: [
-    list({ id: 'kr-l-register', icon: 'clipboard-list', name: l('Гэрээний бүртгэл', 'Contract register', '계약 등록부'), dataset: '2', closed: true,
-      filters: [], sort: { key: 'CREATED', dir: 1 }, columns: ['CREATED', DEAL.contractType, DEAL.school1, 'ASSIGNED'],
-      wide: ['CREATED', DEAL.contractType, C.surname, C.given, DEAL.school1, DEAL.school2, DEAL.school3, DEAL.program, DEAL.topik, DEAL.score,
-        DEAL.langSchool, DEAL.langLevel, 'PHONE', DEAL.agency, 'ASSIGNED', F.krDiscount, DEAL.contractOk, F.feePaidDate, 'STAGE', 'COMMENTS'] }),
+    // The contract register is the sheet's first tab (shared/sheetTabs.ts)
     list({ id: 'kr-l-university', icon: 'school', name: l('Их сургуульд илгээх жагсаалт', 'List for universities', '대학 제출 명단'), dataset: '1050',
       filters: [PIPE('1050:27')], groupBy: KR.school, columns: [KR.school, KR.program, KR.online, KR.result],
       wide: [C.surname, C.given, C.sex, C.birth, C.passport, KR.school, KR.program, KR.major, KR.lang, KR.score, KR.year, KR.season, KR.online, KR.interview, KR.result, 'PHONE', 'ASSIGNED'] }),

@@ -15,7 +15,8 @@ import { Avatar, StageBadge, Popover, EmptyState, useToast } from './ui';
 import { FieldInput, editable, useWidget, EssentialMark } from './Field';
 import { useOpenRecord } from './RecordView';
 import { NextAction } from './WorkList';
-import { raw, text, toneOf, toTable, toTsv, cellAt, type Col, type Ctx } from '../sheet';
+import { signedOn } from '../../shared/sheetTabs';
+import { dealFacts, raw, text, toneOf, toTable, toTsv, cellAt, type Col, type Ctx } from '../sheet';
 import { essentialOf, fieldColor } from '../fields';
 import { hue } from '../../shared/text';
 import type { SheetConfig } from '../../shared/presets';
@@ -120,9 +121,9 @@ export function parseValue(col: Col, input: string, ctx: Ctx): { ok: boolean; va
 // ---------------------------------------------------------------- the grid
 const DEFAULT_W: Record<string, number> = { boolean: 92, enumeration: 150, iblock_element: 170, crm_status: 150, date: 112, datetime: 140, integer: 96, double: 96, money: 120, employee: 150, stage: 210, pipeline: 170, text: 240, url: 150, string: 160 };
 /** The full view packs columns like a spreadsheet; the compact one gives each column more air. */
-const FULL_W: Record<string, number> = { boolean: 74, enumeration: 124, iblock_element: 140, crm_status: 124, date: 106, datetime: 132, integer: 76, double: 80, money: 104, employee: 118, stage: 190, pipeline: 150, text: 200, url: 130, string: 120 };
+const FULL_W: Record<string, number> = { boolean: 74, enumeration: 124, iblock_element: 140, crm_status: 124, date: 106, datetime: 132, integer: 76, double: 80, money: 120, employee: 118, stage: 190, pipeline: 150, text: 200, url: 130, string: 120 };
 const widthOf = (col: Col, widths?: Record<string, number>, full = false) => widths?.[col.key]
-  ?? (col.key === 'DAYS_IN_STAGE' ? (full ? 76 : 88) : col.key === 'PHONE' ? (full ? 124 : 140) : (full ? FULL_W : DEFAULT_W)[col.type] ?? (full ? 120 : 150));
+  ?? (col.key === 'DAYS_IN_STAGE' ? (full ? 76 : 88) : col.key === 'OPPORTUNITY' ? 120 : col.key === 'PHONE' ? (full ? 124 : 140) : (full ? FULL_W : DEFAULT_W)[col.type] ?? (full ? 120 : 150));
 const isNum = (c: Col) => ['integer', 'double', 'money'].includes(c.type) || c.key === 'OPPORTUNITY';
 const fmtDate = (v: unknown, withTime: boolean) => {
   const s = String(v ?? '');
@@ -136,6 +137,11 @@ export interface GridProps {
   empty: string; showNext: boolean; et: number; full: boolean; writer: SheetWriter; canCopy: boolean;
   selected: Set<string>; setSelected: (s: Set<string>) => void;
   onFilter: (col: Col) => void; onHide: (key: string) => void; onMove: (key: string, dir: -1 | 1) => void;
+  /** The coloured heading a column stands under (a tab's), and folding its extra columns */
+  bandOf?: (key: string) => { id: string; name: string; color: string; more: number; open: boolean } | undefined;
+  onBand?: (id: string) => void;
+  /** Stages whose rows are crossed out (cancelled students); given, other closed-as-lost rows are only marked */
+  strike?: string[];
   /** Takes the filters off (the screen decides which stay); without it, only the person filters stay */
   onClear?: () => void;
 }
@@ -256,6 +262,18 @@ export function SheetGrid(p: GridProps) {
     lastPick.current = idx;
     setSelected(n);
   };
+  // Columns next to each other under the same heading share it; the extras' button sits on the heading's last run
+  const bandRuns = useMemo(() => {
+    if (!p.bandOf) return null;
+    const out: { band: ReturnType<NonNullable<GridProps['bandOf']>>; n: number; key: string; last: boolean }[] = [];
+    for (const c of cols) {
+      const band = p.bandOf(c.key);
+      const prev = out[out.length - 1];
+      if (prev && prev.band?.id === band?.id) prev.n++; else out.push({ band, n: 1, key: c.key, last: false });
+    }
+    out.forEach((x, i) => { x.last = !!x.band && !out.slice(i + 1).some((y) => y.band?.id === x.band!.id); });
+    return out;
+  }, [cols, p.bandOf]);
   const allOn = flat.length > 0 && flat.every((r) => selected.has(r.key));
 
   // Column resize by dragging the header's right edge
@@ -298,7 +316,23 @@ export function SheetGrid(p: GridProps) {
           {cols.map((c) => <col key={c.key} style={{ width: widthOf(c, widths, p.full) }} />)}
           {p.showNext && <col style={{ width: 220 }} />}
         </colgroup>
-        <thead>
+        <thead className={bandRuns ? 'has-bands' : ''}>
+          {bandRuns && (
+            <tr className="band-row">
+              <th className="col-check band-first" colSpan={3} aria-hidden />
+              {bandRuns.map(({ band, n, key, last }) => (
+                <th key={key} colSpan={n} className="band" style={{ '--bc': band?.color || 'transparent' } as React.CSSProperties}>
+                  {band && <span className="band-in"><span className="band-name">{band.name}</span>
+                    {last && band.more > 0 && (
+                      <button className="band-more" onClick={() => p.onBand?.(band.id)} aria-expanded={band.open} title={band.open ? t.showLess : t.showMore(band.more)} aria-label={band.open ? t.showLess : t.showMore(band.more)}>
+                        {band.open ? '−' : `+${band.more}`}
+                      </button>
+                    )}</span>}
+                </th>
+              ))}
+              {p.showNext && <th className="col-next" aria-hidden />}
+            </tr>
+          )}
           <tr>
             <th className="col-check"><input type="checkbox" aria-label={t.selectAll} checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(flat.map((r) => r.key)))} /></th>
             <th className="col-num">№</th>
@@ -310,7 +344,7 @@ export function SheetGrid(p: GridProps) {
                 <th key={c.key} className={`${isNum(c) ? 'num' : ''} ${active?.c === ci ? 'th-active' : ''}`} style={{ '--fc': fieldColor(ctx.portal, p.et, c.key) } as React.CSSProperties}
                   aria-sort={cfg.sort?.key === c.key ? (cfg.sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
                   <div className="th-cell">
-                    <button className="th-label" onClick={() => sortBy(c.key)} title={c.label}>
+                    <button className="th-label" onClick={() => sortBy(c.key)} title={c.fullLabel && c.fullLabel !== c.label ? `${c.label} · ${c.fullLabel}` : c.label}>
                       {ess && <EssentialMark info={ess} />}<span>{c.label}</span>
                       {filtered && <FilterIcon size={11} className="th-filtered" />}
                       {cfg.sort?.key === c.key && (cfg.sort.dir === 1 ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
@@ -354,7 +388,7 @@ export function SheetGrid(p: GridProps) {
               const sem = stageInfo(ctx.portal, r.stageId).stage?.semantics;
               const sel = selected.has(r.key);
               return (
-                <tr key={r.key} className={`${sel ? 'row-selected' : ''} ${sem === 'failure' ? 'row-lost' : sem === 'success' ? 'row-won' : ''}`}>
+                <tr key={r.key} className={`${sel ? 'row-selected' : ''} ${p.strike?.includes(r.stageId) ? 'row-struck' : ''} ${sem === 'failure' ? (p.strike ? 'row-ended' : 'row-lost') : sem === 'success' ? 'row-won' : ''}`}>
                   <td className="col-check" onClick={(e) => { e.stopPropagation(); toggleRow(r, idx, e.shiftKey); }}>
                     <input type="checkbox" checked={sel} readOnly tabIndex={-1} aria-label={t.selectRow} />
                   </td>
@@ -395,7 +429,7 @@ const isEmpty = (v: unknown) => v === null || v === undefined || v === '' || (Ar
 function Totals({ rows, cols, ctx, showNext }: { rows: Row[]; cols: Col[]; ctx: Ctx; showNext: boolean }) {
   const { t } = useT();
   const cell = (c: Col) => {
-    if (c.key === 'DAYS_IN_STAGE') return '';
+    if (c.key === 'DAYS_IN_STAGE' || /%/.test(c.label)) return ''; // days and percentages don't add up
     if (c.type === 'money' || c.key === 'OPPORTUNITY') return sumByCurrency(rows.map((r) => moneyOf(r, c.key, raw(r, c.key)))).join(' · ');
     if (['double', 'integer'].includes(c.type)) {
       const sum = rows.reduce((s, r) => s + (Number(String(raw(r, c.key) ?? '').split('|')[0]) || 0), 0);
@@ -462,7 +496,10 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
   else if (col.key === 'DAYS_IN_STAGE') content = <span className={`tnum ${Number(value) >= 14 ? 'text-danger' : Number(value) >= 7 ? 'text-warning' : ''}`}>{t.days(Number(value))}</span>;
   else if (col.key === 'PHONE') content = value ? <a href={`tel:${String(value).replace(/\s/g, '')}`} onClick={(e) => e.stopPropagation()}>{String(value)}</a> : null;
   else if (col.type === 'employee') content = txt ? <span className="person-chip" style={{ '--h': hue(txt) } as React.CSSProperties}>{txt}</span> : null;
-  else if (col.type === 'date' || col.type === 'datetime') content = <span className="tnum">{fmtDate(value, col.type === 'datetime')}</span>;
+  else if (col.key === 'SIGNED') {
+    const s = signedOn(dealFacts(r));
+    content = <span className={`tnum ${s.exact ? '' : 'muted'}`} title={s.exact ? undefined : t.signedGuess}>{fmtDate(value, false)}</span>;
+  } else if (col.type === 'date' || col.type === 'datetime') content = <span className="tnum">{fmtDate(value, col.type === 'datetime')}</span>;
   else if (col.type === 'url') content = value ? <a href={String(value)} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()} className="cell-link"><Link2 size={13} /> {String(value).replace(/^https?:\/\/(www\.)?/, '').slice(0, 28)}</a> : null;
   else if (col.key === 'OPPORTUNITY' || col.type === 'money') content = <span className="tnum">{value ? Number(String(value).split('|')[0]).toLocaleString('en-US') : ''}</span>;
   else if (['boolean', 'enumeration', 'iblock_element', 'crm_status'].includes(col.type)) {
