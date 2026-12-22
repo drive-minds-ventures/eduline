@@ -54,7 +54,7 @@ const en: Text = {
   freeze: 'Columns that stay in place', freezeHint: 'How many columns after the name stay when you scroll sideways',
   firstView: (team) => `${team}: the spreadsheet opens with`, usualView: "The team's usual view",
   rulesTitle: 'Colour rules', rulesShort: 'Colours the rows or cells that match', rulesOpen: 'Set up colour rules', rulesHint: 'For example: “When Phone is empty, colour the row yellow.” The first rule that fits wins. The marks for late, won and lost students stay as they are.',
-  ruleAdd: 'Add a rule', ruleSave: 'Save the rule', rulesFull: (n) => `You can have up to ${n} rules.`, ruleElsewhere: 'A rule for a column this table does not have', ruleWhen: 'When', ruleIf: 'Condition', ruleValue: 'Value', ruleDays: 'Days', ruleWhere: 'Colour', wholeRow: 'The whole row', oneCell: 'Only the cell',
+  ruleAdd: 'Add a rule', ruleSave: 'Save the rule', rulesFull: (n) => `You can have up to ${n} rules.`, ruleElsewhere: 'A rule for a column this table does not have', ruleWhen: 'When', ruleIf: 'Condition', ruleValue: 'Value', ruleDays: 'Days', ruleWhere: 'Apply to', wholeRow: 'The whole row', oneCell: 'Only the cell',
   colsShown: 'Shown in the table', colsOther: 'Other columns', colsAll: 'Columns',
   ruleOp: (o, date) => ({ is: 'is', contains: 'contains', empty: 'is empty', filled: 'is filled', within: 'is in the next … days', more: date ? 'was more than … days ago' : 'is more than', less: 'is less than' })[o],
   ruleSays: (o, v, date) => ({ is: `is “${v}”`, contains: `contains “${v}”`, empty: 'is empty', filled: 'is filled', within: `is in the next ${v} days`, more: date ? `was more than ${v} days ago` : `is more than ${v}`, less: `is less than ${v}` })[o],

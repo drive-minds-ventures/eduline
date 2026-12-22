@@ -99,17 +99,17 @@ export function ViewMenu({ v, list, team, mine, onDelete }: { v: ViewLike; list:
 }
 
 /** Stripes, lines, pictures, numbers, columns that stay. Used here and in the "Make it yours" panel. */
-export function GridLook({ sheet, patch }: { sheet: SheetPrefs; patch: (f: (s: SheetPrefs) => Partial<SheetPrefs>) => void }) {
+export function GridLook({ sheet, patch, part = 'all' }: { /** The panel shows the first two on top and the rest further down */ part?: 'all' | 'first' | 'rest'; sheet: SheetPrefs; patch: (f: (s: SheetPrefs) => Partial<SheetPrefs>) => void }) {
   const t = useDT();
   const look = lookOf(sheet);
   const put = (p: Partial<SheetPrefs>) => patch(() => p);
   return (
     <>
-      <Toggle label={t.stripes} value={look.stripes} onChange={(v) => put({ stripes: v || undefined })} />
-      <Pick label={t.lines} value={look.lines} onChange={(v) => put({ lines: v === 'rows' ? undefined : v })} options={(['rows', 'all', 'none'] as const).map((v) => ({ value: v, label: t.lineKinds[v] }))} />
-      <Toggle label={t.namePictures} value={look.avatars} onChange={(v) => put({ avatars: v ? undefined : false })} />
+      {part !== 'rest' && <><Toggle label={t.stripes} value={look.stripes} onChange={(v) => put({ stripes: v || undefined })} />
+      <Pick label={t.lines} value={look.lines} onChange={(v) => put({ lines: v === 'rows' ? undefined : v })} options={(['rows', 'all', 'none'] as const).map((v) => ({ value: v, label: t.lineKinds[v] }))} /></>}
+      {part !== 'first' && <><Toggle label={t.namePictures} value={look.avatars} onChange={(v) => put({ avatars: v ? undefined : false })} />
       <Toggle label={t.rowNumbers} value={look.numbers} onChange={(v) => put({ numbers: v ? undefined : false })} />
-      <Pick label={t.freeze} hint={t.freezeHint} value={String(look.freeze)} onChange={(v) => put({ freeze: Number(v) || undefined })} options={Array.from({ length: MAX_FREEZE + 1 }, (_, n) => ({ value: String(n), label: String(n) }))} />
+      <Pick label={t.freeze} hint={t.freezeHint} value={String(look.freeze)} onChange={(v) => put({ freeze: Number(v) || undefined })} options={Array.from({ length: MAX_FREEZE + 1 }, (_, n) => ({ value: String(n), label: String(n) }))} /></>}
     </>
   );
 }

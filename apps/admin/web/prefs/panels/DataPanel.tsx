@@ -16,7 +16,7 @@ import { CARD_OPEN, fieldsKey, KeyFieldsModal, SECTIONS, useCard } from '../../d
 import { CalendarControls, useMyCalendar } from '../../data/calendarMine';
 import { ColourRulesModal } from '../../data/ColourRules';
 import { cleanRules } from '../../data/rules';
-import { lookOf, useSheetMine } from '../../data/sheetMine';
+import { useSheetMine } from '../../data/sheetMine';
 import { GridLook } from '../../data/SheetTools';
 import { StudentsLookControls, useStudentsLook } from '../../data/Students';
 import { TagManager } from '../../data/Marks';
@@ -34,7 +34,6 @@ function Panel({ me }: { me: Me }) {
   const [data, set] = usePrefs('data');
   const [team] = useTeam(me);
   const mine = useSheetMine(team?.id || '');
-  const look = lookOf(mine.sheet);
   const card = useCard();
   const students = useStudentsLook();
   const calendar = useMyCalendar();
@@ -42,12 +41,10 @@ function Panel({ me }: { me: Me }) {
   const datasets = team ? datasetsFor(team, me).filter((d) => !d.readOnly) : [];
   const [rules, setRules] = useState(false);
   const kept = Object.keys(obj(data.kept)).length + Object.keys(obj(mine.sheet.views)).length;
-  const put = (p: Parameters<typeof mine.patch>[0]) => mine.patch(p);
   return (
     <>
       <Group title={t.rowLook}>
-        <Toggle label={t.stripes} value={look.stripes} onChange={(v) => put(() => ({ stripes: v || undefined }))} />
-        <Pick label={t.lines} value={look.lines} onChange={(v) => put(() => ({ lines: v === 'rows' ? undefined : v }))} options={(['rows', 'all', 'none'] as const).map((v) => ({ value: v, label: t.lineKinds[v] }))} />
+        <GridLook part="first" sheet={mine.sheet} patch={mine.patch} />
         {datasets[0] && <div className="cz-line"><span className="cz-line-text">{t.rulesTitle}<small>{t.rulesShort}</small></span><button type="button" className="btn btn-sm" onClick={() => setRules(true)}><Paintbrush size={14} /> {t.rulesOpen}{cleanRules(data.rules).length > 0 && <span className="btn-n">{cleanRules(data.rules).length}</span>}</button></div>}
         {rules && datasets[0] && <ColourRulesModal me={me} dataset={datasets[0]} onClose={() => setRules(false)} />}
       </Group>
@@ -55,7 +52,7 @@ function Panel({ me }: { me: Me }) {
       <Group title={t.keepTitle}>
         <Toggle label={t.keep} hint={t.keepHint} value={data.keep !== false} onChange={(v) => set({ keep: v ? undefined : false })} />
         <div className="cz-line"><span className="cz-line-text"><small>{kept ? t.keptN(kept) : t.keptNone}</small></span>
-          <button type="button" className="btn btn-sm" disabled={!kept} onClick={() => { set({ kept: undefined }); put(() => ({ views: undefined, last: undefined })); }}><Eraser size={14} /> {t.forgetAll}</button></div>
+          <button type="button" className="btn btn-sm" disabled={!kept} onClick={() => { set({ kept: undefined }); mine.patch(() => ({ views: undefined, last: undefined })); }}><Eraser size={14} /> {t.forgetAll}</button></div>
       </Group>
 
       <Group title={t.cardOpens}>
@@ -67,7 +64,7 @@ function Panel({ me }: { me: Me }) {
 
       <More label={t.moreTables}>
         {team && <FirstView me={me} team={team} mine={mine} />}
-        <GridLook sheet={mine.sheet} patch={mine.patch} />
+        <GridLook part="rest" sheet={mine.sheet} patch={mine.patch} />
       </More>
       <More label={t.moreStudents}><StudentsLookControls look={students} /></More>
       <More label={t.moreTags}><TagManager marks={marks} /></More>

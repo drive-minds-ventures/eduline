@@ -141,8 +141,8 @@ export function CalendarScreen({ me, team }: { me: Me; team?: Team }) {
     <div className="page home-focus">
       <PageHeader title={c.title} subtitle={c.sub} help={c.tip}
         actions={<>
-          <Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
-          <CalendarLookButton my={my} />
+          <span className="cal-actions"><Segmented size="sm" value={view} onChange={setView} options={(['list', 'month', 'week', 'days3'] as const).map((v) => ({ value: v, label: c.views[v] }))} />
+          <CalendarLookButton my={my} /></span>
         </>} />
       <div className="students-tools">
         <div className="card-chips" role="group" aria-label={c.title}>

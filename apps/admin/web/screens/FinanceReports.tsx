@@ -10,7 +10,8 @@ import { F, addMonths, fmt, monthEnd, monthOf, monthStart, saveXlsx, type Budget
 import { TEAMS } from '../../shared/teams';
 import { CashReport } from './FinancePayments';
 import { MonthCloses } from './FinanceCloses';
-import { cleanChoice, forNextTime, SavedReports } from '../data/Reports';
+import { usePrefs } from '../prefs/store';
+import { cleanChoice, cleanReports, forNextTime, SavedReports } from '../data/Reports';
 import { useRemembered } from '../data/remember';
 import type { ReportChoice } from '../prefs/data';
 
@@ -57,9 +58,12 @@ export function ReportsTab({ me }: { me: FinMe }) {
 
   const periodName = { this: f.pThisMonth, last: f.pLastMonth, quarter: f.pQuarter, year: f.pYear, custom: `${from} – ${to}` }[period];
   const suggest = [kinds.find((x) => x.k === kind)?.title, periodName, branch && f.branch[branch], team && teamName(team), source && f.source[source as keyof typeof f.source]].filter(Boolean).join(', ').slice(0, 60);
+  // Until there is one, only the button to save this choice, beside the choice itself
+  const saved = cleanReports(usePrefs('data')[0].reports).length > 0;
+  const savedRow = <SavedReports now={{ ...at, branch, team, source }} branches={me.branches} suggest={suggest} onPick={(c) => put({ from: undefined, to: undefined, ...c })} />;
   return (
     <div className="stack-lg">
-      <SavedReports now={{ ...at, branch, team, source }} branches={me.branches} suggest={suggest} onPick={(c) => put({ from: undefined, to: undefined, ...c })} />
+      {saved && savedRow}
       <div>
         <p className="form-label">{f.reportPick}</p>
         <div className="fin-tiles">
@@ -87,6 +91,7 @@ export function ReportsTab({ me }: { me: FinMe }) {
           <select value={source} onChange={(e) => put({ source: e.target.value })} aria-label={f.colSource}>
             <option value="">{f.colSource}: {f.filterAll}</option>{Object.entries(f.source).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         )}
+        {!saved && savedRow}
       </div>
       {(kind === 'ie' || kind === 'pl') && <IncomeExpense kind={kind} from={from} to={to} branch={branch} team={team} source={source} subtitle={subtitle} />}
       {kind === 'cash' && <CashReport me={me} from={from} to={to} branch={branch} subtitle={subtitle} />}

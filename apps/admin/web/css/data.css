@@ -15,7 +15,7 @@
 .tint-blue { --tint: var(--hue-blue); } .tint-purple { --tint: var(--hue-purple); } .tint-grey { --tint: var(--hue-grey); }
 
 /* ---------------- the spreadsheet: my colours and look. Selected, pointed-at and active cells keep their own look */
-.grid-shell[data-stripes] .grid tbody tr:nth-child(even):not(:hover):not(.row-selected) td { background: var(--surface-2); }
+.grid-shell[data-stripes] .grid tbody tr:nth-child(even):not(:hover):not(.row-selected):not(.tint-row) td:not(.tint-cell) { background: var(--surface-2); }
 .grid-shell .grid tbody tr.tint-row:not(:hover):not(.row-selected) td { background: color-mix(in srgb, var(--tint) 15%, var(--surface)); }
 .grid-shell .grid tbody tr:not(.row-selected) td.tint-cell:not(:hover) { background: color-mix(in srgb, var(--tint) 22%, var(--surface)); }
 .grid-shell[data-lines='all'] .grid td, .grid-shell[data-lines='all'] .grid th { border-right: 1px solid var(--border); }
@@ -35,7 +35,11 @@
 .grid-shell[data-freeze][data-stripes] .grid tbody tr:nth-child(even):not(.tint-row):not(.row-selected):not(:hover) > :is(:nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8)):not(.tint-cell) { background: var(--surface-2); }
 .grid-shell[data-freeze='1'] .grid tr > :nth-child(4), .grid-shell[data-freeze='2'] .grid tr > :nth-child(5), .grid-shell[data-freeze='3'] .grid tr > :nth-child(6),
 .grid-shell[data-freeze='4'] .grid tr > :nth-child(7), .grid-shell[data-freeze='5'] .grid tr > :nth-child(8) { border-right: 1px solid var(--border-strong); }
-.grid-shell[data-freeze] .grid thead th:is(:nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(8)) { z-index: 4; }
+.grid-shell:is([data-freeze='1'], [data-freeze='2'], [data-freeze='3'], [data-freeze='4'], [data-freeze='5']) .grid thead th:nth-child(4),
+.grid-shell:is([data-freeze='2'], [data-freeze='3'], [data-freeze='4'], [data-freeze='5']) .grid thead th:nth-child(5),
+.grid-shell:is([data-freeze='3'], [data-freeze='4'], [data-freeze='5']) .grid thead th:nth-child(6),
+.grid-shell:is([data-freeze='4'], [data-freeze='5']) .grid thead th:nth-child(7),
+.grid-shell:is([data-freeze='5']) .grid thead th:nth-child(8) { z-index: 4; }
 .grid thead th[data-drag] { opacity: .45; }
 .grid thead th[data-drop='before'] { box-shadow: inset 3px 0 0 var(--brand); }
 .grid thead th[data-drop='after'] { box-shadow: inset -3px 0 0 var(--brand); }
@@ -45,7 +49,7 @@
 .mark-btn:not(.icon-btn) { display: inline-grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); cursor: pointer; }
 .mark-btn:not(.icon-btn):hover { background: var(--surface-3); color: var(--text); }
 .mark-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.mark-btn.starred { color: var(--hue-yellow); }
+.mark-btn.starred, .mark-btn.starred:hover { color: var(--hue-yellow); }
 .mark-btn.noted { color: var(--brand); }
 .row-marks { display: inline-flex; align-items: center; gap: 1px; flex-shrink: 0; }
 .row-marks .mark-btn:not(.starred):not(.on) { opacity: 0; transition: opacity .12s; }
@@ -57,11 +61,10 @@
   background: color-mix(in srgb, var(--tint) 16%, var(--surface)); color: color-mix(in srgb, var(--tint) 68%, var(--text)); }
 .tag-dots { display: inline-flex; gap: 3px; margin-right: 2px; }
 .tag-dots i { width: 9px; height: 9px; border-radius: 99px; background: var(--tint); }
-.grid .cell-name { position: relative; }
-.grid .cell-name .row-marks { margin-left: auto; }
+.grid .cell-name > .row-marks { flex-direction: row; margin-left: auto; }
 /* In the name cell the buttons lie over the end of a long name, so nothing moves when the row is pointed at */
 .grid .row-marks > .mark-btn:not(.starred):not(.on) { width: 0; overflow: hidden; }
-.grid tr:is(:hover, :focus-within) .row-marks > .mark-btn { width: 22px; }
+.grid tr:is(:hover, :focus-within) .row-marks > .mark-btn:not(.starred):not(.on) { width: 22px; }
 .tag-manager { display: grid; gap: 10px; white-space: normal; }
 .popover .tag-manager { padding: 10px; }
 .tag-manager ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -125,7 +128,11 @@
 .as-board i { height: 100%; } .as-board i:nth-child(2) { height: 60%; } .as-board i:nth-child(3) { height: 80%; }
 .open-art { position: relative; display: block; height: 100%; } .open-art i { position: absolute; inset: 0; background: var(--surface-3); }
 .open-art b { position: absolute; inset: 0 0 0 auto; width: 36%; background: var(--brand); opacity: .75; } .open-wide b { width: 66%; } .open-page b { width: 100%; }
-.stu-line { display: flex; align-items: center; gap: 4px; } .stu-line > .today-row { flex: 1; min-width: 0; }
+.stu-line { position: relative; }
+.stu-line > .row-marks { position: absolute; top: 50%; right: 164px; padding: 2px 4px; border-radius: 8px; transform: translateY(-50%); }
+.stu-line:hover > .row-marks { background: var(--brand-50); }
+.stu-line:has(.starred, .tag-label) .today-who { padding-right: 190px; }
+@media (max-width: 760px) { .stu-line > .row-marks { position: static; transform: none; padding: 0 0 6px 52px; background: none !important; } .stu-line .today-who { padding-right: 0 !important; } }
 .stu-extra { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; color: var(--text-3); font-size: calc(12.5px * var(--fs)); }
 .stu-tiles { list-style: none; margin: 0; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .stu-tile { position: relative; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
@@ -170,3 +177,23 @@
 .key-all { max-height: 320px; overflow: auto; gap: 0; } .key-all label { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 2px 6px; border-radius: 6px; cursor: pointer; } .key-all label:hover { background: var(--hover); }
 .card-first { margin-top: 0; }
 @media (max-width: 640px) { .rule-two { grid-template-columns: 1fr; } .card-marks .icon-btn { width: 32px; } }
+/* The calendar library's own greys in the dark (it has a dark set, but only for its own switch) */
+[data-dark] .cal-fc {
+  --fc-breezy-background: var(--surface); --fc-breezy-background-event: var(--text-3);
+  --fc-breezy-faint: color-mix(in srgb, var(--text) 4%, transparent); --fc-breezy-muted: color-mix(in srgb, var(--text) 7%, transparent); --fc-breezy-strong: color-mix(in srgb, var(--text) 12%, transparent);
+  --fc-breezy-stronger: color-mix(in srgb, var(--text) 16%, transparent); --fc-breezy-strongest: color-mix(in srgb, var(--text) 20%, transparent);
+  --fc-breezy-faint-foreground: var(--text-3); --fc-breezy-muted-foreground: var(--text-2); --fc-breezy-strong-border: var(--border-strong);
+  --fc-breezy-secondary: var(--surface-2); --fc-breezy-secondary-over: var(--surface-3); --fc-breezy-secondary-border: var(--border-strong); --fc-breezy-secondary-foreground: var(--text); --fc-breezy-secondary-icon: var(--text-3); --fc-breezy-secondary-icon-over: var(--text-2);
+  --fc-breezy-primary-foreground: var(--on-brand); --fc-breezy-popover: var(--surface); --fc-breezy-popover-border: var(--border-strong); --fc-breezy-selected: var(--surface-3);
+}
+.home-focus > .kept-note, .cal-grid > .kept-note { margin-bottom: 0; } .cal-grid > .kept-note { margin-bottom: 12px; }
+/* My buttons sit under the card's own, so the name keeps its room */
+.record-head-actions:has(> .card-marks) { display: grid; justify-content: end; justify-items: center; align-items: center; }
+.record-head-actions > * { grid-row: 1; }
+.record-head-actions > .card-marks { grid-row: 2; grid-column: 1 / span 5; justify-self: end; }
+.card-marks .icon-btn { width: 32px; height: 28px; }
+.cal-actions { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+@media (max-width: 640px) { .cal-actions { flex-shrink: 1; min-width: 0; flex-wrap: wrap; } }
+.my-report { max-width: 100%; } .my-report-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* On a phone the card's buttons go under the name instead of over it */
+@media (max-width: 640px) { .record-head { flex-wrap: wrap; } .record-title { flex: 1 0 100%; } .record-head-actions { margin-left: auto; } }
