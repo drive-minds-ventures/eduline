@@ -172,7 +172,7 @@ func (m *Module) adminListSessions(w http.ResponseWriter, r *http.Request) error
 		  and ($5 = '' or cs.teacher_id = nullif($5, '')::uuid or cc.teacher_id = nullif($5, '')::uuid)
 		  and ($6 = '' or cs.class_id = nullif($6, '')::uuid)
 		  and (not $7 or coalesce((ct.account_id = $1::uuid and ct.status = 'active') or (t.account_id = $1::uuid and t.status = 'active' and t.deleted_at is null), false))
-		  and (not $8 or (cc.status <> 'cancelled' and cs.status <> 'cancelled' and cs.ends_at < now() and `+classHasMarkableStudentsSQL+` and not exists (select 1 from app.attendance_records ar where ar.session_id = cs.id)))
+		  and (not $8 or (cc.status in ('in_progress', 'completed') and cs.status <> 'cancelled' and cs.ends_at < now() and `+classHasMarkableStudentsSQL+` and not exists (select 1 from app.attendance_records ar where ar.session_id = cs.id)))
 		  `+cursorSQL+`
 		`+orderSQL+`
 		limit $9`,

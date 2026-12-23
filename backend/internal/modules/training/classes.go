@@ -65,7 +65,7 @@ const adminClassSelect = `
 	        where e.class_id = cc.id and e.status = 'pending') as pending_count,
 	       (select count(*) from app.class_sessions cs
 	        where cs.class_id = cc.id
-	          and cc.status <> 'cancelled'
+	          and cc.status in ('in_progress', 'completed')
 	          and cs.status <> 'cancelled'
 	          and cs.ends_at < now()
 	          and ` + classHasMarkableStudentsSQL + `

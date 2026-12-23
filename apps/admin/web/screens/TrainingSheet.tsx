@@ -59,7 +59,7 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
   const showLegacySwitch = canManage || mode === 'advanced';
   const [legacyCrm, setLegacyCrm] = useState(false);
 
-  const [preset, setPreset] = useState<PresetId>('unpaidUnsigned');
+  const [preset, setPreset] = useState<PresetId>(canViewAll ? 'unpaidUnsigned' : 'allStudents');
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState('');
   const [classFilter, setClassFilter] = useState('');
@@ -194,30 +194,40 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
     const c = tr.ws.sheetCols;
     if (classMode) {
       const head = ['№', c.level, c.class, c.teacher, c.status, c.seats, c.sessions, c.unmarked, c.pending, c.startsOn];
-      const body = filteredClasses.map((cl, i) => [
-        String(i + 1),
-        cl.levelCode || '—',
-        cl.name,
-        cl.teacherName || '—',
-        a.classStatus[cl.status] || cl.status,
-        cl.seats ? `${cl.seatsTaken}/${cl.seats}` : String(cl.seatsTaken),
-        String(cl.sessionCount),
-        String(cl.unmarkedSessionCount),
-        String(cl.pendingCount),
-        cl.startsOn || '—',
-      ]);
-      const tones: Tone[][] = filteredClasses.map((cl) => [
-        'none', 'none', 'none', 'none',
-        cl.status === 'open' || cl.status === 'in_progress' ? 'good' : cl.status === 'cancelled' ? 'bad' : 'none',
-        cl.seats && cl.seatsTaken >= cl.seats ? 'wait' : 'none',
-        'none',
-        cl.unmarkedSessionCount > 0 ? 'bad' : 'good',
-        cl.pendingCount > 0 ? 'wait' : 'none',
-        'none',
-      ]);
+      const body = filteredClasses.map((cl, i) => {
+        const showUnmarked = cl.status === 'in_progress' || cl.status === 'completed';
+        const showPending = cl.status === 'open' || cl.status === 'full' || cl.status === 'in_progress';
+        return [
+          String(i + 1),
+          cl.levelCode || '—',
+          cl.name,
+          cl.teacherName || '—',
+          a.classStatus[cl.status] || cl.status,
+          cl.seats ? `${cl.seatsTaken}/${cl.seats}` : String(cl.seatsTaken),
+          String(cl.sessionCount),
+          showUnmarked ? String(cl.unmarkedSessionCount) : '—',
+          showPending ? String(cl.pendingCount) : '—',
+          cl.startsOn || '—',
+        ];
+      });
+      const tones: Tone[][] = filteredClasses.map((cl) => {
+        const showUnmarked = cl.status === 'in_progress' || cl.status === 'completed';
+        const showPending = cl.status === 'open' || cl.status === 'full' || cl.status === 'in_progress';
+        return [
+          'none', 'none', 'none', 'none',
+          cl.status === 'open' || cl.status === 'in_progress' ? 'good' : cl.status === 'cancelled' ? 'bad' : 'none',
+          cl.seats && cl.seatsTaken >= cl.seats ? 'wait' : 'none',
+          'none',
+          showUnmarked ? (cl.unmarkedSessionCount > 0 ? 'bad' : 'good') : 'none',
+          showPending && cl.pendingCount > 0 ? 'wait' : 'none',
+          'none',
+        ];
+      });
       return { title: tr.ws.sheetPresets.allClasses, table: [head, ...body], tones, freezeCols: 3 };
     }
-    const head = ['№', c.name, c.phone, c.level, c.class, c.teacher, c.status, c.attendance, c.progress, c.payment, c.contract, c.appointment];
+    const head = canViewAll
+      ? ['№', c.name, c.phone, c.level, c.class, c.teacher, c.status, c.attendance, c.progress, c.payment, c.contract, c.appointment]
+      : ['№', c.name, c.phone, c.level, c.class, c.teacher, c.status, c.attendance, c.progress, c.appointment];
     const body = filteredStudents.map((s, i) => [
       String(i + 1),
       s.fullName,
@@ -228,8 +238,10 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
       s.enrollmentStatus ? (a.enrollStatus[s.enrollmentStatus] || s.enrollmentStatus) : '—',
       s.attendanceRate != null ? `${Math.round(s.attendanceRate * 100)}%` : '—',
       s.totalSteps > 0 ? `${s.completedSteps}/${s.totalSteps}` : '—',
-      s.activeClassId ? (s.paidAt ? tr.paid : tr.unpaid) : '—',
-      s.activeClassId ? contractLabel(s.contractStatus) : '—',
+      ...(canViewAll ? [
+        s.activeClassId ? (s.paidAt ? tr.paid : s.paymentReportedAt ? tr.ws.deals.reportedChip : tr.unpaid) : '—',
+        s.activeClassId ? contractLabel(s.contractStatus) : '—',
+      ] : []),
       s.openAssessmentStatus ? (tr.assessStatus[s.openAssessmentStatus] || s.openAssessmentStatus) : '—',
     ]);
     const tones: Tone[][] = filteredStudents.map((s) => [
@@ -239,10 +251,12 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
       s.enrollmentStatus === 'active' ? 'good' : s.enrollmentStatus === 'pending' ? 'wait' : 'none',
       attendanceTone(s.attendanceRate),
       'none',
-      s.activeClassId ? (s.paidAt ? 'good' : 'wait') : 'none',
-      s.activeClassId ? (s.contractStatus === 'signed' ? 'good' : s.contractStatus === 'pending_guardian' ? 'wait' : 'bad') : 'none',
+      ...(canViewAll ? [
+        s.activeClassId ? (s.paidAt ? 'good' : 'wait') : 'none',
+        s.activeClassId ? (s.contractStatus === 'signed' ? 'good' : s.contractStatus === 'pending_guardian' ? 'wait' : 'bad') : 'none',
+      ] : []),
       s.openAssessmentStatus ? 'wait' : 'none',
-    ]);
+    ]) as Tone[][];
     return { title: tr.ws.sheetPresets[preset], table: [head, ...body], tones, freezeCols: 2 };
   };
 
@@ -268,9 +282,9 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
   };
 
   const presetItems: { id: PresetId; label: string; icon: React.ReactNode }[] = [
-    { id: 'unpaidUnsigned', label: tr.ws.sheetPresets.unpaidUnsigned, icon: <Wallet size={14} /> },
+    ...(canViewAll ? [{ id: 'unpaidUnsigned' as const, label: tr.ws.sheetPresets.unpaidUnsigned, icon: <Wallet size={14} /> }] : []),
     { id: 'lowAtt', label: tr.ws.sheetPresets.lowAtt, icon: <AlertTriangle size={14} /> },
-    { id: 'abroad', label: tr.ws.sheetPresets.abroad, icon: <GraduationCap size={14} /> },
+    ...(canViewAll ? [{ id: 'abroad' as const, label: tr.ws.sheetPresets.abroad, icon: <GraduationCap size={14} /> }] : []),
     { id: 'allClasses', label: tr.ws.sheetPresets.allClasses, icon: <School size={14} /> },
     { id: 'allStudents', label: tr.ws.sheetPresets.allStudents, icon: <Users size={14} /> },
   ];
@@ -465,8 +479,20 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
                         {cl.seats ? `${cl.seatsTaken}/${cl.seats}` : cl.seatsTaken}
                       </td>
                       <td className="num tnum">{cl.sessionCount}</td>
-                      <td className={`num tnum ${toneClass(cl.unmarkedSessionCount > 0 ? 'bad' : 'good')}`}>{cl.unmarkedSessionCount}</td>
-                      <td className={`num tnum ${toneClass(cl.pendingCount > 0 ? 'wait' : 'none')}`}>{cl.pendingCount}</td>
+                      {(() => {
+                        const showUnmarked = cl.status === 'in_progress' || cl.status === 'completed';
+                        const showPending = cl.status === 'open' || cl.status === 'full' || cl.status === 'in_progress';
+                        return (
+                          <>
+                            <td className={`num tnum ${showUnmarked ? toneClass(cl.unmarkedSessionCount > 0 ? 'bad' : 'good') : 'muted'}`}>
+                              {showUnmarked ? cl.unmarkedSessionCount : '—'}
+                            </td>
+                            <td className={`num tnum ${showPending ? toneClass(cl.pendingCount > 0 ? 'wait' : 'none') : 'muted'}`}>
+                              {showPending ? cl.pendingCount : '—'}
+                            </td>
+                          </>
+                        );
+                      })()}
                       <td className="muted">{cl.startsOn ? shortDate(cl.startsOn, lang) : '—'}</td>
                     </tr>
                   ))}
@@ -489,8 +515,8 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
                   {sortTh('status', c.status)}
                   {sortTh('attendance', c.attendance, 'num')}
                   <th className="num">{c.progress}</th>
-                  <th>{c.payment}</th>
-                  <th>{c.contract}</th>
+                  {canViewAll && <th>{c.payment}</th>}
+                  {canViewAll && <th>{c.contract}</th>}
                   <th>{c.appointment}</th>
                 </tr>
               </thead>
@@ -499,7 +525,7 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
                   <Fragment key={g.label || '__all__'}>
                     {g.label && (
                       <tr className="tr-sheet-group-row">
-                        <td colSpan={11}><b>{g.label}</b> <span className="count">{g.rows.length}</span></td>
+                        <td colSpan={canViewAll ? 11 : 9}><b>{g.label}</b> <span className="count">{g.rows.length}</span></td>
                       </tr>
                     )}
                     {g.rows.map((s) => {
@@ -526,12 +552,16 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
                             {s.attendanceRate != null ? `${Math.round(s.attendanceRate * 100)}%` : '—'}
                           </td>
                           <td className="num tnum">{s.totalSteps > 0 ? `${s.completedSteps}/${s.totalSteps}` : '—'}</td>
-                          <td className={toneClass(s.activeClassId ? (s.paidAt ? 'good' : 'wait') : 'none')}>
-                            {s.activeClassId ? (s.paidAt ? tr.paid : tr.unpaid) : '—'}
-                          </td>
-                          <td className={toneClass(s.activeClassId ? (s.contractStatus === 'signed' ? 'good' : s.contractStatus === 'pending_guardian' ? 'wait' : 'bad') : 'none')}>
-                            {s.activeClassId ? contractLabel(s.contractStatus) : '—'}
-                          </td>
+                          {canViewAll && (
+                            <td className={toneClass(s.activeClassId ? (s.paidAt ? 'good' : 'wait') : 'none')}>
+                              {s.activeClassId ? (s.paidAt ? tr.paid : s.paymentReportedAt ? tr.ws.deals.reportedChip : tr.unpaid) : '—'}
+                            </td>
+                          )}
+                          {canViewAll && (
+                            <td className={toneClass(s.activeClassId ? (s.contractStatus === 'signed' ? 'good' : s.contractStatus === 'pending_guardian' ? 'wait' : 'bad') : 'none')}>
+                              {s.activeClassId ? contractLabel(s.contractStatus) : '—'}
+                            </td>
+                          )}
                           <td>
                             {s.openAssessmentStatus ? <Badge tone="warning">{tr.assessStatus[s.openAssessmentStatus] || s.openAssessmentStatus}</Badge> : '—'}
                           </td>

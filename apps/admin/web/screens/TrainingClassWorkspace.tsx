@@ -18,7 +18,7 @@ import { CLASS_TONE, ClassModal } from './TrainingClasses';
 import { ClassPeople } from './TrainingClassRoster';
 import { ClassSessionsAndAttendance } from './TrainingClassSessions';
 import {
-  classCurrentStep, classLifecycleActions, isClassReadyForGrading, nextCurriculumStep,
+  activeClassCount, classCurrentStep, classLifecycleActions, isClassAttendanceOpen, isClassReadyForGrading, isClassStartOverdue, nextCurriculumStep,
   type AttendanceDraft, type ClassLifecycleAction,
 } from './trainingHelpers';
 import { levelColor } from './trainingColors';
@@ -102,10 +102,13 @@ export function TrainingClassDrawer({
     queryFn: () => api.get<Page<ClassSessionItem>>(`/api/app/training/classes/${classId}/sessions`),
   });
 
-  // For managers opening an in_progress class directly, default to Attendance unless they explicitly pick a tab.
+  // Default tab follows the class lifecycle stage once detail loads.
   useEffect(() => {
     if (tabPicked || initialSessionId || !detailQ.data) return;
-    if (detailQ.data.status === 'in_progress') setTab('sessions');
+    const st = detailQ.data.status;
+    if (st === 'in_progress') setTab('sessions');
+    else if (st === 'completed') setTab(activeClassCount(detailQ.data) > 0 ? 'roster' : 'sessions');
+    else setTab('roster');
   }, [detailQ.data, initialSessionId, tabPicked]);
 
   const bulkProgress = useMutation({
@@ -138,15 +141,22 @@ export function TrainingClassDrawer({
   const detail = detailQ.data;
   const locked = readOnly || !detail?.canOperate;
   const hasOperableSession = (sessionsQ.data?.items || []).some((s) => s.canOperate);
+  const attendanceOpen = !!detail && isClassAttendanceOpen(detail.status);
   const lifecycleActs = detail ? classLifecycleActions(detail, canManageClass) : [];
-  const unsavedCount = Object.keys(draftBySession).length;
+  const unsavedCount = attendanceOpen ? Object.keys(draftBySession).length : 0;
   const activeEnrollments = (rosterQ.data?.items || []).filter((e) => e.status === 'active');
   const steps = detail?.steps || [];
   const classProgState = classCurrentStep(activeEnrollments, steps);
   const classProg = nextCurriculumStep(steps, classProgState.stepId);
   const selectedManualStepId = manualStepId ?? (classProgState.stepId || '');
-  const showTopPacing = !!detail && !locked && steps.length > 0 && activeEnrollments.length > 0;
+  const showTopPacing = !!detail && detail.status === 'in_progress' && !locked && steps.length > 0 && activeEnrollments.length > 0;
   const readyForGrading = !!detail && !locked && isClassReadyForGrading(detail, sessionsQ.data?.items || [], activeEnrollments);
+
+  useEffect(() => {
+    if (detail && !isClassAttendanceOpen(detail.status) && Object.keys(draftBySession).length > 0) {
+      setDraftBySession({});
+    }
+  }, [detail, draftBySession, setDraftBySession]);
 
   const schedDays = typeof detail?.schedule?.days === 'string' ? detail.schedule.days : '';
   const schedTime = typeof detail?.schedule?.time === 'string' ? detail.schedule.time : '';
@@ -294,6 +304,9 @@ export function TrainingClassDrawer({
             </div>
 
             {/* Manager/Admin explicit lifecycle controls */}
+            {detail && isClassStartOverdue(detail) && (
+              <Callout tone="warning">{tr.ws.startOverdueDrawerHint(detail.startsOn!)}</Callout>
+            )}
             {canManageClass && lifecycleActs.length > 0 && (
               <section className="actzone tr-act-card">
                 <div className="tr-lifecycle-btns">
@@ -311,6 +324,9 @@ export function TrainingClassDrawer({
                 </div>
                 {lifecycleActs.some((x) => x.disabledReason === 'seats_full') && (
                   <small className="muted">{tr.seatsFullHint}</small>
+                )}
+                {detail.status === 'open' && (activeEnrollments.length === 0 || detail.sessionCount === 0) && (
+                  <small className="muted">{tr.startReadinessHint(activeEnrollments.length, detail.sessionCount)}</small>
                 )}
               </section>
             )}
@@ -337,7 +353,7 @@ export function TrainingClassDrawer({
               value={tab}
               onChange={(v) => { setTabPicked(true); setTab(v); }}
               options={[
-                { value: 'sessions', label: `${tr.tabSessions} (${detail.sessionCount})${unsavedCount > 0 ? ' *' : ''}` },
+                { value: 'sessions', label: `${attendanceOpen ? tr.tabSessions : tr.tabScheduleOnly} (${detail.sessionCount})${unsavedCount > 0 ? ' *' : ''}` },
                 { value: 'roster', label: `${a.tabPeople} (${detail.seatsTaken})` },
               ]}
             />

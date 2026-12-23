@@ -1,9 +1,9 @@
 // Top-level Ангиуд (/training/classes) tab + reusable ClassModal (create/edit class instance from a course template).
 // Single unfiltered /classes query powers the flow summary strip and collapsible lifecycle stage groups.
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, GraduationCap, Pencil, Plus, Search } from 'lucide-react';
+import { ChevronRight, GraduationCap, Pencil, Play, Plus, Search } from 'lucide-react';
 import { api } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
@@ -13,7 +13,7 @@ import { Badge, EmptyState, Modal, PageHeader, Progress, Skeleton, Stat, useToas
 import { AppError } from '../components/AppPanel';
 import { TrainingConfirmModal } from '../components/TrainingConfirm';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
-import { groupClassesByStage, mergeClassSchedule, parseOptionalInt, todayUlatYmd, trainingPerms, validateGenerateSessions } from './trainingHelpers';
+import { activeClassCount, groupClassesByStage, isClassStartOverdue, mergeClassSchedule, parseOptionalInt, todayUlatYmd, trainingPerms, validateGenerateSessions } from './trainingHelpers';
 import { levelColor } from './trainingColors';
 import type {
   AdminTrainingClass, Page, TrainingClass, TrainingCourse, TrainingOverview, TrainingScheduleType, TrainingTeacher,
@@ -45,12 +45,14 @@ export function TeacherSelect({ value, onChange, teachers, fallbackId, fallbackN
   );
 }
 
-export function ClassCard({ cls, canManage, hideTeacher, onOpen, onEdit }: {
+export function ClassCard({ cls, canManage, hideTeacher, startBusy, onOpen, onEdit, onStart }: {
   cls: AdminTrainingClass;
   canManage: boolean;
   hideTeacher?: boolean;
+  startBusy?: boolean;
   onOpen: () => void;
   onEdit: () => void;
+  onStart?: () => void;
 }) {
   const a = useAppT();
   const tr = useTrainingT();
@@ -58,12 +60,19 @@ export function ClassCard({ cls, canManage, hideTeacher, onOpen, onEdit }: {
   const schedDays = typeof cls.schedule?.days === 'string' ? cls.schedule.days : '';
   const schedTime = typeof cls.schedule?.time === 'string' ? cls.schedule.time : '';
   const schedLine = [cls.scheduleType?.label, [schedDays, schedTime].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-  const showGrading = cls.status === 'completed' && cls.seatsTaken > 0;
-  const hasAlerts = cls.unmarkedSessionCount > 0 || cls.pendingCount > 0 || showGrading;
+  const activeCount = activeClassCount(cls);
+  const isCancelled = cls.status === 'cancelled';
+  const isCompleted = cls.status === 'completed';
+  const isInProgress = cls.status === 'in_progress';
+  const isStartOverdue = isClassStartOverdue(cls);
+  const showUnmarked = isInProgress && cls.unmarkedSessionCount > 0;
+  const showPending = canManage && !isCompleted && !isCancelled && cls.pendingCount > 0;
+  const showGrading = isCompleted && activeCount > 0;
+  const hasAlerts = isStartOverdue || showUnmarked || showPending || showGrading;
 
   return (
     <article
-      className="tr-class-card"
+      className={`tr-class-card ${isCancelled ? 'tr-class-card-cancelled' : ''}`}
       style={{ '--lc': levelColor(cls.levelCode) } as React.CSSProperties}>
       <button type="button" className="tr-class-card-btn" onClick={onOpen}>
         <div className="tr-class-card-top">
@@ -89,29 +98,45 @@ export function ClassCard({ cls, canManage, hideTeacher, onOpen, onEdit }: {
 
         {hasAlerts && (
           <div className="tr-class-card-alerts">
-            {cls.unmarkedSessionCount > 0 && <Badge tone="danger">{tr.ws.unmarkedBadge(cls.unmarkedSessionCount)}</Badge>}
-            {cls.pendingCount > 0 && <Badge tone="warning">{tr.pendingBadge(cls.pendingCount)}</Badge>}
-            {showGrading && <Badge tone="brand">{tr.ws.gradingBadge(cls.seatsTaken)}</Badge>}
+            {isStartOverdue && <Badge tone="danger">{tr.ws.startOverdueBadge}</Badge>}
+            {showUnmarked && <Badge tone="danger">{tr.ws.unmarkedBadge(cls.unmarkedSessionCount)}</Badge>}
+            {showPending && <Badge tone="warning">{tr.pendingBadge(cls.pendingCount)}</Badge>}
+            {showGrading && <Badge tone="brand">{tr.ws.gradingBadge(activeCount)}</Badge>}
           </div>
         )}
 
-        <div className="tr-class-card-foot">
-          <div className="tr-class-card-seats">
-            {cls.seats ? (
-              <Progress
-                value={cls.seatsTaken}
-                total={cls.seats}
-                tone={cls.seatsTaken >= cls.seats ? 'warning' : 'brand'}
-                label={a.seatsOf(cls.seatsTaken, cls.seats)}
-              />
-            ) : null}
-            <div className="tr-class-card-foot-row">
-              <small className="tnum">{a.seatsOf(cls.seatsTaken, cls.seats)}</small>
-              <small className="muted tnum">{tr.sessionsN(cls.sessionCount)}</small>
+        {!isCancelled && (
+          <div className="tr-class-card-foot">
+            <div className="tr-class-card-seats">
+              {!isCompleted && cls.seats ? (
+                <Progress
+                  value={cls.seatsTaken}
+                  total={cls.seats}
+                  tone={cls.seatsTaken >= cls.seats ? 'warning' : 'brand'}
+                  label={a.seatsOf(cls.seatsTaken, cls.seats)}
+                />
+              ) : null}
+              <div className="tr-class-card-foot-row">
+                <small className="tnum">
+                  {isCompleted ? `${activeCount || cls.seatsTaken} ${tr.ws.colStudents.toLowerCase()}` : a.seatsOf(cls.seatsTaken, cls.seats)}
+                </small>
+                <small className="muted tnum">{tr.sessionsN(cls.sessionCount)}</small>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </button>
+      {canManage && isStartOverdue && onStart && (
+        <div className="tr-class-card-overdue-bar">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={startBusy}
+            onClick={(e) => { e.stopPropagation(); onStart(); }}>
+            <Play size={13} /> {tr.ws.startClassBtn}
+          </button>
+        </div>
+      )}
       {canManage && (
         <button
           type="button"
@@ -130,11 +155,6 @@ export function TrainingClassesPage({ me }: { me: Me }) {
   const tr = useTrainingT();
   const { openClass } = useOpenTraining();
   const { canManageClass, canViewAll } = trainingPerms(me);
-  const openAssessQ = useQuery({
-    queryKey: ['training', 'assessments', 'open'],
-    enabled: canViewAll,
-    queryFn: () => api.get<Page<import('../../shared/appapi').PlacementAssessment>>('/api/app/training/assessments?status=open'),
-  });
   return (
     <div className="page">
       <PageHeader title={tr.ws.classes} subtitle={tr.classesIntro} />
@@ -142,9 +162,7 @@ export function TrainingClassesPage({ me }: { me: Me }) {
         canManageClass={canManageClass}
         canViewAll={canViewAll}
         showKpis={canViewAll}
-        openAssessCount={openAssessQ.data?.items.length || 0}
         onOpenClass={openClass}
-        assessmentsHref="/students?view=appointments"
       />
     </div>
   );
@@ -154,20 +172,18 @@ export function ClassesTab({
   canManageClass,
   canViewAll = canManageClass,
   showKpis = true,
-  openAssessCount,
   onOpenClass,
-  assessmentsHref = '/training/assessments?view=appointments',
 }: {
   canManageClass: boolean;
   canViewAll?: boolean;
   showKpis?: boolean;
-  openAssessCount: number;
   onOpenClass: (classId: string) => void;
-  assessmentsHref?: string;
 }) {
   const a = useAppT();
   const tr = useTrainingT();
-  const nav = useNavigate();
+  const toast = useToast();
+  const errText = useTrainingError();
+  const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const courseFilter = params.get('courseId') || '';
   const teacherFilter = params.get('teacherId') || '';
@@ -175,6 +191,8 @@ export function ClassesTab({
   const [scheduleFilter, setScheduleFilter] = useState('');
   const [search, setSearch] = useState('');
   const [pendingOnly, setPendingOnly] = useState(params.get('pending') === '1');
+  const [unmarkedOnly, setUnmarkedOnly] = useState(params.get('unmarked') === '1');
+  const [gradingOnly, setGradingOnly] = useState(params.get('grading') === '1');
   const [openFinished, setOpenFinished] = useState(false);
   const [editModal, setEditModal] = useState<{ cls: TrainingClass | null; courseId?: string } | null>(null);
 
@@ -207,6 +225,17 @@ export function ClassesTab({
     queryKey: ['training', 'schedules'],
     queryFn: () => api.get<Page<TrainingScheduleType>>('/api/app/training/schedule-types'),
   });
+  const startClassMut = useMutation({
+    mutationFn: (id: string) => api.patch<TrainingClass>(`/api/app/training/classes/${id}`, { status: 'in_progress' }),
+    onSuccess: (_, id) => {
+      qc.invalidateQueries({ queryKey: ['training', 'classes'] });
+      qc.invalidateQueries({ queryKey: ['training', 'class', id] });
+      qc.invalidateQueries({ queryKey: ['training', 'sessions'] });
+      qc.invalidateQueries({ queryKey: ['training', 'courses'] });
+      toast(a.saved);
+    },
+    onError: (e) => toast(errText(e), 'error'),
+  });
 
   if (classesQ.isLoading) return <Skeleton lines={4} />;
   if (classesQ.error) return <AppError error={classesQ.error} onRetry={() => classesQ.refetch()} />;
@@ -221,7 +250,8 @@ export function ClassesTab({
   for (const cl of visibleItems) courseCounts.set(cl.courseId, (courseCounts.get(cl.courseId) || 0) + 1);
   const openClassCount = visibleItems.filter((c) => c.status === 'open').length;
   const inProgressCount = visibleItems.filter((c) => c.status === 'in_progress').length;
-  const pendingTotal = visibleItems.reduce((sum, c) => sum + (c.status === 'cancelled' ? 0 : c.pendingCount), 0);
+  const unmarkedClassCount = visibleItems.filter((c) => c.status === 'in_progress' && c.unmarkedSessionCount > 0).length;
+  const gradingClassCount = visibleItems.filter((c) => c.status === 'completed' && activeClassCount(c) > 0).length;
   const needle = search.trim().toLowerCase();
 
   const filtered = visibleItems.filter((c) => (
@@ -230,6 +260,8 @@ export function ClassesTab({
     && (!scheduleFilter || c.scheduleType?.id === scheduleFilter)
     && (!statusFilter || c.status === statusFilter)
     && (!pendingOnly || c.pendingCount > 0)
+    && (!unmarkedOnly || (c.status === 'in_progress' && c.unmarkedSessionCount > 0))
+    && (!gradingOnly || (c.status === 'completed' && activeClassCount(c) > 0))
     && (!needle || `${c.name} ${c.levelCode || ''} ${c.teacherName || ''}`.toLowerCase().includes(needle))
   ));
 
@@ -246,8 +278,10 @@ export function ClassesTab({
           cls={k}
           canManage={canManageClass}
           hideTeacher={!canViewAll}
+          startBusy={startClassMut.isPending}
           onOpen={() => onOpenClass(k.id)}
           onEdit={() => setEditModal({ cls: k, courseId: k.courseId })}
+          onStart={() => startClassMut.mutate(k.id)}
         />
       ))}
     </div>
@@ -255,35 +289,36 @@ export function ClassesTab({
 
   return (
     <div className="stack">
-      {/* Process flow summary strip (managers/admins) */}
+      {/* Class-focused KPI strip (managers/admins) */}
       {showKpis && (
         <div className="tr-kpi-strip">
           <Stat
-            label={tr.flowKpi.assessments}
-            value={openAssessCount}
-            tone={openAssessCount > 0 ? 'warning' : 'neutral'}
-            onClick={() => nav(assessmentsHref)}
+            label={tr.flowKpi.inProgress}
+            value={inProgressCount}
+            tone="brand"
+            active={statusFilter === 'in_progress' && !unmarkedOnly && !gradingOnly && !pendingOnly}
+            onClick={() => { setPendingOnly(false); setUnmarkedOnly(false); setGradingOnly(false); setStatusFilter((s) => (s === 'in_progress' ? '' : 'in_progress')); }}
           />
           <Stat
             label={tr.flowKpi.openClasses}
             value={openClassCount}
             tone="success"
-            active={statusFilter === 'open'}
-            onClick={() => { setPendingOnly(false); setStatusFilter((s) => (s === 'open' ? '' : 'open')); }}
+            active={statusFilter === 'open' && !unmarkedOnly && !gradingOnly && !pendingOnly}
+            onClick={() => { setPendingOnly(false); setUnmarkedOnly(false); setGradingOnly(false); setStatusFilter((s) => (s === 'open' ? '' : 'open')); }}
           />
           <Stat
-            label={tr.flowKpi.inProgress}
-            value={inProgressCount}
-            tone="brand"
-            active={statusFilter === 'in_progress'}
-            onClick={() => { setPendingOnly(false); setStatusFilter((s) => (s === 'in_progress' ? '' : 'in_progress')); }}
+            label={tr.unmarkedKpi}
+            value={unmarkedClassCount}
+            tone={unmarkedClassCount > 0 ? 'danger' : 'neutral'}
+            active={unmarkedOnly}
+            onClick={() => { setStatusFilter(''); setPendingOnly(false); setGradingOnly(false); setUnmarkedOnly((v) => !v); }}
           />
           <Stat
-            label={tr.flowKpi.pendingEnroll}
-            value={pendingTotal}
-            tone={pendingTotal > 0 ? 'warning' : 'neutral'}
-            active={pendingOnly}
-            onClick={() => { setStatusFilter(''); setPendingOnly((v) => !v); }}
+            label={tr.gradingKpi}
+            value={gradingClassCount}
+            tone={gradingClassCount > 0 ? 'warning' : 'neutral'}
+            active={gradingOnly}
+            onClick={() => { setStatusFilter(''); setPendingOnly(false); setUnmarkedOnly(false); setGradingOnly((v) => !v); }}
           />
         </div>
       )}
@@ -304,6 +339,7 @@ export function ClassesTab({
         {courses.map((c) => {
           const color = levelColor(c.levelCode, c.sortOrder);
           const n = courseCounts.get(c.id) || 0;
+          if (!canViewAll && n === 0) return null;
           return (
             <button
               key={c.id}
@@ -358,6 +394,16 @@ export function ClassesTab({
               {tr.filterPendingOnly}
             </button>
           )}
+          {unmarkedOnly && (
+            <button type="button" className="chip chip-on" aria-pressed onClick={() => setUnmarkedOnly(false)}>
+              {tr.unmarkedKpi}
+            </button>
+          )}
+          {gradingOnly && (
+            <button type="button" className="chip chip-on" aria-pressed onClick={() => setGradingOnly(false)}>
+              {tr.gradingKpi}
+            </button>
+          )}
         </div>
       </div>
 
@@ -373,7 +419,7 @@ export function ClassesTab({
             </button>
           ) : undefined}
         />
-      ) : statusFilter ? (
+      ) : (statusFilter || unmarkedOnly || gradingOnly || pendingOnly) ? (
         renderCardGrid(filtered)
       ) : (
         <div className="stack">
@@ -443,7 +489,8 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
   const seatsParsed = parseOptionalInt(seats, minSeats);
   const seatsOk = seatsParsed.ok && !(cls?.seats != null && seatsParsed.value === null);
   const effectiveStartDate = startsOn || todayUlatYmd();
-  const genOk = !genNow || validateGenerateSessions({ startDate: effectiveStartDate, weekdays, startTime: genStart, endTime: genEnd, count: genCount });
+  const genNeedsTeacher = !cls && genNow && !teacherId;
+  const genOk = !genNow || (!genNeedsTeacher && validateGenerateSessions({ startDate: effectiveStartDate, weekdays, startTime: genStart, endTime: genEnd, count: genCount }));
 
   const toggleWeekday = (wd: number) => {
     const next = weekdays.includes(wd) ? weekdays.filter((x) => x !== wd) : [...weekdays, wd].sort((x, y) => x - y);
@@ -575,7 +622,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
             {!seatsOk && <small className="muted">{tr.seatsMin(minSeats)}</small>}</label>
           <label className="form-row"><span className="form-label">{tr.status}</span>
             <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-              {(['open', 'full', 'in_progress', 'completed', 'cancelled'] as const).map((s) => (
+              {(cls ? (['open', 'full', 'in_progress', 'completed', 'cancelled'] as const) : (['open', 'in_progress'] as const)).map((s) => (
                 <option key={s} value={s}>{a.classStatus[s] || s}</option>
               ))}
             </select></label>
@@ -595,6 +642,7 @@ export function ClassModal({ courseId, courses, cls, lockCourse, onClose }: {
               <span>{tr.ws.genSessionsNow}</span>
             </label>
             <small className="muted">{tr.ws.genSessionsHint}</small>
+            {genNeedsTeacher && <small className="text-warning">{tr.genTeacherRequired}</small>}
             {genNow && (
               <div className="stack-sm">
                 <div className="tr-chips">

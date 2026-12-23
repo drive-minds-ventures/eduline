@@ -21609,6 +21609,7 @@ export interface components {
             phone: string | null;
             /** @enum {string} */
             trainingStatus: "active" | "paused" | "completed" | "withdrawn";
+            graduated: boolean;
             /** Format: uuid */
             eligibleCourseId: string | null;
             eligibleLevelCode: string | null;
@@ -21624,8 +21625,17 @@ export interface components {
             enrollmentStatus: "pending" | "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled" | null;
             /** Format: date-time */
             paidAt: string | null;
+            /** Format: date-time */
+            paymentReportedAt: string | null;
             /** @enum {string|null} */
             contractStatus: "signed" | "pending_guardian" | "unsigned" | null;
+            /** Format: date-time */
+            enrolledAt: string | null;
+            /** Format: date-time */
+            stageSince: string | null;
+            completedCycles: number;
+            /** Format: int64 */
+            academyBitrixDealId: number | null;
             attendanceRate: number | null;
             teacherName: string | null;
             completedSteps: number;
@@ -21811,6 +21821,7 @@ export interface components {
             bitrixContactId: number | null;
             /** Format: int64 */
             academyBitrixDealId: number | null;
+            graduated: boolean;
             eligibility: components["schemas"]["TrainingEligibility"];
             latestAssessment: components["schemas"]["PlacementAssessment"] | null;
             enrollments: components["schemas"]["AdminStudentEnrollment"][];

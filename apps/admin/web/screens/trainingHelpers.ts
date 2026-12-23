@@ -1,5 +1,7 @@
 // Pure helpers shared by the /training screens (tested directly in test/training.test.ts).
-import type { AdminTrainingClass, AttendanceMark, ClassSessionItem } from '../../shared/appapi';
+import type {
+  AdminStudentEnrollment, AdminTrainingClass, AdminTrainingStudentDetail, AttendanceMark, ClassSessionItem, TrainingStudentOption,
+} from '../../shared/appapi';
 import { todayIn } from '../../shared/dates';
 import type { Lang } from '../i18n';
 import type { Me, Row } from '../lib';
@@ -74,39 +76,69 @@ export type EnrollmentActionId =
   | 'resume'
   | 'withdraw';
 
+/** Active enrollments only (seatsTaken counts pending + active). */
+export function activeClassCount(cls: Pick<AdminTrainingClass, 'seatsTaken' | 'pendingCount'>): number {
+  return Math.max(0, cls.seatsTaken - cls.pendingCount);
+}
+
+/** Attendance and pacing only open once a class has started (in_progress or completed). */
+export function isClassAttendanceOpen(status: string): boolean {
+  return status === 'in_progress' || status === 'completed';
+}
+
+/** True when a class is still open/full on or after its scheduled ULAT start date. */
+export function isClassStartOverdue(
+  cls: Pick<AdminTrainingClass, 'status' | 'startsOn'>,
+  todayYmd = todayUlatYmd(),
+): boolean {
+  return (cls.status === 'open' || cls.status === 'full') && Boolean(cls.startsOn && cls.startsOn <= todayYmd);
+}
+
+/** Attendance for a specific session opens only on or after its ULAT calendar day in an active/completed class. */
+export function isSessionAttendanceOpen(
+  session: Pick<ClassSessionItem, 'startsAt' | 'status'>,
+  classStatus: string,
+  todayYmd = todayUlatYmd(),
+): boolean {
+  return isClassAttendanceOpen(classStatus) && session.status !== 'cancelled' && sessionUlatYmd(session.startsAt) <= todayYmd;
+}
+
 /** Allowed enrollment actions for the given enrollment + class status and caller permission. */
 export function enrollmentActions(
   enrollmentStatus: string,
   classStatus: string,
   canOperate: boolean,
   paidAt: string | null | undefined,
+  canManageAdmissions = canOperate,
+  readyForGrading = true,
 ): EnrollmentActionId[] {
   if (!canOperate || classStatus === 'cancelled') return [];
   const classAcceptsActive = classStatus === 'open' || classStatus === 'in_progress' || classStatus === 'full';
   const classAcceptsTransfer = classStatus === 'open' || classStatus === 'in_progress';
+  const classCanGrade = classStatus === 'completed' || (classStatus === 'in_progress' && readyForGrading);
+  const showMarkPaid = !paidAt && canManageAdmissions;
   switch (enrollmentStatus) {
     case 'pending':
-      if (!classAcceptsActive) return [];
-      return [...(!paidAt ? (['markPaid'] as const) : []), 'activate', 'reject'];
+      if (!classAcceptsActive || !canManageAdmissions) return [];
+      return [...(showMarkPaid ? (['markPaid'] as const) : []), 'activate', 'reject'];
     case 'active':
       return [
-        ...(!paidAt ? (['markPaid'] as const) : []),
-        'passExam',
-        'failExam',
-        ...(classAcceptsTransfer ? (['transfer'] as const) : []),
-        'pause',
-        'withdraw',
+        ...(showMarkPaid ? (['markPaid'] as const) : []),
+        ...(classCanGrade ? (['passExam', 'failExam'] as const) : []),
+        ...(canManageAdmissions && classAcceptsTransfer ? (['transfer'] as const) : []),
+        ...(canManageAdmissions ? (['pause', 'withdraw'] as const) : []),
       ];
     case 'paused':
+      if (!canManageAdmissions) return [];
       return [
         ...(classAcceptsActive ? (['resume'] as const) : []),
         ...(classAcceptsTransfer ? (['transfer'] as const) : []),
         'withdraw',
       ];
     case 'completed':
-      return ['failExam'];
+      return classStatus === 'open' || classStatus === 'full' ? [] : ['failExam'];
     case 'failed':
-      return ['passExam'];
+      return classStatus === 'open' || classStatus === 'full' ? [] : ['passExam'];
     default:
       return [];
   }
@@ -145,6 +177,104 @@ export function trainingPerms(me: Me) {
     canManageClass: canManage && !readOnly,
     canViewAll: canManage || readOnly,
   };
+}
+
+export type TrainingDealStage = 'account' | 'assessment' | 'placed' | 'contract' | 'payment';
+export const TRAINING_DEAL_STAGES: TrainingDealStage[] = ['account', 'assessment', 'placed', 'contract', 'payment'];
+
+/** Derive a student's Phase 1 admissions/re-enrollment stage from Postgres state (null = Phase 2 / graduated). */
+export function trainingDealStage(
+  s: Pick<
+    TrainingStudentOption,
+    'activeClassId' | 'enrollmentStatus' | 'contractStatus' | 'paidAt' | 'trainingStatus' | 'graduated' | 'openAssessmentStatus' | 'eligibleCourseId'
+  >,
+): TrainingDealStage | null {
+  if (s.activeClassId && (s.enrollmentStatus === 'pending' || s.enrollmentStatus === 'active' || s.enrollmentStatus === 'paused')) {
+    if (s.contractStatus !== 'signed') return 'contract';
+    if (!s.paidAt) return 'payment';
+    if (s.enrollmentStatus === 'pending') return 'payment';
+    return null;
+  }
+  if (s.trainingStatus === 'completed' || s.graduated) return null;
+  if (s.openAssessmentStatus === 'requested' || s.openAssessmentStatus === 'scheduled') return 'assessment';
+  if (s.eligibleCourseId) return 'placed';
+  return 'account';
+}
+
+export function isReturningTrainingStudent(
+  s: Pick<TrainingStudentOption, 'completedCycles' | 'eligibilitySource'>,
+): boolean {
+  return (s.completedCycles ?? 0) > 0 || s.eligibilitySource === 'exam_passed' || s.eligibilitySource === 'repeat_required';
+}
+
+/** Shared Phase 2 studying predicate so JourneyTabs counts and LevelsBoard rows always agree. */
+export function isStudyingTrainingStudent(
+  s: Pick<TrainingStudentOption, 'activeClassId' | 'enrollmentStatus'>,
+): boolean {
+  return Boolean(s.activeClassId && (s.enrollmentStatus === 'active' || s.enrollmentStatus === 'paused'));
+}
+
+export function isBlockedPendingActivation(
+  s: Pick<TrainingStudentOption, 'enrollmentStatus' | 'contractStatus' | 'paidAt'>,
+): boolean {
+  return s.enrollmentStatus === 'pending' && s.contractStatus === 'signed' && !!s.paidAt;
+}
+
+export function sortTrainingDealStudents(
+  items: TrainingStudentOption[],
+  mode: 'wait' | 'name' | 'level',
+): TrainingStudentOption[] {
+  return [...items].sort((a, b) => {
+    if (mode === 'name') return a.fullName.localeCompare(b.fullName);
+    if (mode === 'level') {
+      const lvA = a.eligibleLevelCode || a.activeClassLevelCode || 'zzz';
+      const lvB = b.eligibleLevelCode || b.activeClassLevelCode || 'zzz';
+      return lvA.localeCompare(lvB) || a.fullName.localeCompare(b.fullName);
+    }
+    const aRep = !a.paidAt && a.paymentReportedAt ? Date.parse(a.paymentReportedAt) : null;
+    const bRep = !b.paidAt && b.paymentReportedAt ? Date.parse(b.paymentReportedAt) : null;
+    if (aRep != null && bRep == null) return -1;
+    if (aRep == null && bRep != null) return 1;
+    if (aRep != null && bRep != null && aRep !== bRep) return aRep - bRep;
+    const aSince = a.stageSince ? Date.parse(a.stageSince) : Number.MAX_SAFE_INTEGER;
+    const bSince = b.stageSince ? Date.parse(b.stageSince) : Number.MAX_SAFE_INTEGER;
+    if (aSince !== bSince) return aSince - bSince;
+    return a.fullName.localeCompare(b.fullName);
+  });
+}
+
+export type TrainingFlowStepKey = 'placement' | 'class' | 'contract' | 'payment';
+export type TrainingFlowStepState = 'active' | 'done' | 'idle';
+
+/** Derive the 4 .scard drawer step states matching KrDealFlow's collapsible pattern (null for graduated terminal students). */
+export function trainingStudentFlowSteps(
+  detail: Pick<AdminTrainingStudentDetail, 'eligibility'> & {
+    graduated?: boolean;
+    profile?: Pick<AdminTrainingStudentDetail['profile'], 'trainingStatus'>;
+  },
+  focused: Pick<AdminStudentEnrollment, 'enrollmentStatus' | 'contractStatus' | 'paidAt'> | null,
+): { allDone: boolean; steps: Record<TrainingFlowStepKey, TrainingFlowStepState> } | null {
+  const isOpen = !!focused && (focused.enrollmentStatus === 'pending' || focused.enrollmentStatus === 'active' || focused.enrollmentStatus === 'paused');
+  if (!isOpen && (detail.profile?.trainingStatus === 'completed' || detail.graduated)) {
+    return null;
+  }
+  const allDone = !!focused && (focused.enrollmentStatus === 'active' || focused.enrollmentStatus === 'paused') && focused.contractStatus === 'signed' && !!focused.paidAt;
+  if (allDone) {
+    return { allDone: true, steps: { placement: 'done', class: 'done', contract: 'done', payment: 'done' } };
+  }
+  if (!detail.eligibility.eligibleCourseId && !isOpen) {
+    return { allDone: false, steps: { placement: 'active', class: 'idle', contract: 'idle', payment: 'idle' } };
+  }
+  if (!isOpen) {
+    return { allDone: false, steps: { placement: 'done', class: 'active', contract: 'idle', payment: 'idle' } };
+  }
+  if (focused.contractStatus !== 'signed') {
+    return {
+      allDone: false,
+      steps: { placement: 'done', class: 'done', contract: 'active', payment: focused.paidAt ? 'done' : 'idle' },
+    };
+  }
+  return { allDone: false, steps: { placement: 'done', class: 'done', contract: 'done', payment: 'active' } };
 }
 
 /** Mirror teacher scoping (own class students + unplaced) during admin View-As. */
@@ -210,6 +340,7 @@ export function splitSessionsForAttendance(
   nowMs: number,
   draftSessionIds: Set<string>,
   initialSessionId?: string | null,
+  attendanceOpen = true,
 ): {
   current: ClassSessionItem | null;
   past: ClassSessionItem[];
@@ -219,46 +350,44 @@ export function splitSessionsForAttendance(
   if (items.length === 0) return { current: null, past: [], future: [], draftExtras: [] };
   const sorted = [...items].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const todayYmd = new Date(nowMs).toLocaleDateString('en-CA', { timeZone: 'Asia/Ulaanbaatar' });
+  const isFutureDay = (s: ClassSessionItem) => sessionUlatYmd(s.startsAt) > todayYmd;
 
   let current: ClassSessionItem | null = null;
-  if (initialSessionId) {
-    current = sorted.find((s) => s.id === initialSessionId) || null;
-  }
-  const active = sorted.filter((s) => s.status !== 'cancelled');
-  if (!current && active.length > 0) {
-    const todaySessions = active.filter((s) => sessionUlatYmd(s.startsAt) === todayYmd);
-    if (todaySessions.length > 0) {
-      const unmarkedToday = todaySessions.filter((s) => s.attendanceCount === 0);
-      const pool = unmarkedToday.length > 0 ? unmarkedToday : todaySessions;
-      current = [...pool].sort((a, b) => Math.abs(Date.parse(a.startsAt) - nowMs) - Math.abs(Date.parse(b.startsAt) - nowMs))[0];
+  if (attendanceOpen) {
+    if (initialSessionId) {
+      const picked = sorted.find((s) => s.id === initialSessionId) || null;
+      if (picked && !isFutureDay(picked)) current = picked;
     }
-  }
-  if (!current && active.length > 0) {
-    const unmarkedPast = active.filter((s) => Date.parse(s.endsAt) <= nowMs && s.attendanceCount === 0);
-    if (unmarkedPast.length > 0) current = unmarkedPast[unmarkedPast.length - 1];
-  }
-  if (!current && active.length > 0) {
-    const upcoming = active.filter((s) => Date.parse(s.endsAt) > nowMs);
-    if (upcoming.length > 0) current = upcoming[0];
-  }
-  if (!current && active.length > 0) {
-    current = active[active.length - 1];
-  }
-  if (!current) {
-    current = sorted[sorted.length - 1];
+    const eligible = sorted.filter((s) => s.status !== 'cancelled' && !isFutureDay(s));
+    if (!current && eligible.length > 0) {
+      const todaySessions = eligible.filter((s) => sessionUlatYmd(s.startsAt) === todayYmd);
+      if (todaySessions.length > 0) {
+        const unmarkedToday = todaySessions.filter((s) => s.attendanceCount === 0);
+        const pool = unmarkedToday.length > 0 ? unmarkedToday : todaySessions;
+        current = [...pool].sort((a, b) => Math.abs(Date.parse(a.startsAt) - nowMs) - Math.abs(Date.parse(b.startsAt) - nowMs))[0];
+      }
+    }
+    if (!current && eligible.length > 0) {
+      const unmarkedPast = eligible.filter((s) => Date.parse(s.endsAt) <= nowMs && s.attendanceCount === 0);
+      if (unmarkedPast.length > 0) current = unmarkedPast[unmarkedPast.length - 1];
+    }
+    if (!current && eligible.length > 0) {
+      current = eligible[eligible.length - 1];
+    }
   }
 
   const past: ClassSessionItem[] = [];
   const future: ClassSessionItem[] = [];
   const draftExtras: ClassSessionItem[] = [];
   for (const s of sorted) {
-    if (s.id === current.id) continue;
-    if (draftSessionIds.has(s.id)) {
+    if (current && s.id === current.id) continue;
+    if (attendanceOpen && draftSessionIds.has(s.id) && !isFutureDay(s)) {
       draftExtras.push(s);
       continue;
     }
     const endsMs = Date.parse(s.endsAt);
-    if (endsMs <= nowMs || s.status === 'completed' || s.status === 'cancelled') past.push(s);
+    if (isFutureDay(s)) future.push(s);
+    else if (endsMs <= nowMs || s.status === 'completed' || s.status === 'cancelled') past.push(s);
     else future.push(s);
   }
   past.reverse();
@@ -391,35 +520,14 @@ export function validateGenerateSessions(input: {
 
 export function canManuallyEnrollStudent(
   st: { eligibleCourseId: string | null; eligibleForCourse: boolean; activeClassId: string | null },
-  canManageClass: boolean,
 ): { allowed: boolean; needsOverride: boolean; isUnplaced: boolean } {
   const isUnplaced = !st.eligibleCourseId;
   const needsOverride = !st.eligibleForCourse;
-  const canOverride = canManageClass || isUnplaced;
   return {
-    allowed: !st.activeClassId && (!needsOverride || canOverride),
+    allowed: !st.activeClassId,
     needsOverride,
     isUnplaced,
   };
-}
-
-/** 4-step training journey stage index (0=Placement, 1=Enrollment, 2=In Class, 3=Exam & Next Level). */
-export function studentTrainingJourneyStep(input: {
-  eligibleCourseId: string | null | undefined;
-  enrollmentStatus: string | null | undefined;
-  classStatus: string | null | undefined;
-  examResult: string | null | undefined;
-}): { active: 0 | 1 | 2 | 3; completedAll: boolean } {
-  if (!input.eligibleCourseId) return { active: 0, completedAll: false };
-  if (!input.enrollmentStatus || input.enrollmentStatus === 'withdrawn' || input.enrollmentStatus === 'rejected' || input.enrollmentStatus === 'cancelled') {
-    return { active: 1, completedAll: false };
-  }
-  if (input.enrollmentStatus === 'pending') return { active: 1, completedAll: false };
-  if (input.enrollmentStatus === 'completed' || input.enrollmentStatus === 'failed' || input.examResult) {
-    return { active: 3, completedAll: input.examResult === 'passed' || input.enrollmentStatus === 'completed' };
-  }
-  if (input.classStatus === 'completed') return { active: 3, completedAll: false };
-  return { active: 2, completedAll: false };
 }
 
 /** Build ordered level progression chains from active courses' nextCourseId pointers (cycle-safe). */

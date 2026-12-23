@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  activeClassCount,
   buildAttendanceMarksPayload,
   buildProgressionChains,
   canManuallyEnrollStudent,
@@ -11,14 +12,22 @@ import {
   enrollmentActions,
   fetchAllPages,
   groupClassesByStage,
+  isBlockedPendingActivation,
+  isClassAttendanceOpen,
   isClassReadyForGrading,
+  isClassStartOverdue,
+  isReturningTrainingStudent,
+  isSessionAttendanceOpen,
+  isStudyingTrainingStudent,
   localeFor,
   mergeClassSchedule,
   nextAttendanceMarkCycle,
   nextCurriculumStep,
   parseOptionalInt,
+  sortTrainingDealStudents,
   splitSessionsForAttendance,
-  studentTrainingJourneyStep,
+  trainingDealStage,
+  trainingStudentFlowSteps,
   validateGenerateSessions,
 } from '../web/screens/trainingHelpers';
 import { toLocalInput, type Row } from '../web/lib';
@@ -149,20 +158,49 @@ describe('trainingHelpers', () => {
     expect(classLifecycleActions(makeClass({ status: 'cancelled' }), true)).toEqual([]);
   });
 
-  it('enrollmentActions supports direct withdraw, blocks resume on closed classes, and keeps exam re-grading', () => {
+  it('enrollmentActions gates admissions/billing on managers and grading on class readiness', () => {
     expect(enrollmentActions('active', 'in_progress', false, null)).toEqual([]);
     expect(enrollmentActions('active', 'cancelled', true, null)).toEqual([]);
-    expect(enrollmentActions('active', 'in_progress', true, null))
+    // Manager on ready in_progress class
+    expect(enrollmentActions('active', 'in_progress', true, null, true, true))
       .toEqual(['markPaid', 'passExam', 'failExam', 'transfer', 'pause', 'withdraw']);
-    expect(enrollmentActions('active', 'in_progress', true, '2026-12-01T00:00:00Z'))
+    expect(enrollmentActions('active', 'in_progress', true, '2026-12-01T00:00:00Z', true, true))
       .toEqual(['passExam', 'failExam', 'transfer', 'pause', 'withdraw']);
+    // Manager on unready in_progress class or open class cannot grade yet
+    expect(enrollmentActions('active', 'in_progress', true, null, true, false))
+      .toEqual(['markPaid', 'transfer', 'pause', 'withdraw']);
+    expect(enrollmentActions('active', 'open', true, null, true, true))
+      .toEqual(['markPaid', 'transfer', 'pause', 'withdraw']);
+    // Teacher only sees grading when ready, never admissions/transfer/pause/withdraw/markPaid
+    expect(enrollmentActions('active', 'in_progress', true, null, false, false)).toEqual([]);
+    expect(enrollmentActions('active', 'in_progress', true, null, false, true)).toEqual(['passExam', 'failExam']);
+    expect(enrollmentActions('pending', 'open', true, null, false)).toEqual([]);
+    expect(enrollmentActions('paused', 'in_progress', true, null, false)).toEqual([]);
+    // Manager paused/pending/re-grade
     expect(enrollmentActions('paused', 'in_progress', true, null)).toEqual(['resume', 'transfer', 'withdraw']);
     expect(enrollmentActions('paused', 'completed', true, null)).toEqual(['withdraw']);
     expect(enrollmentActions('pending', 'completed', true, null)).toEqual([]);
     expect(enrollmentActions('pending', 'open', true, null)).toEqual(['markPaid', 'activate', 'reject']);
     expect(enrollmentActions('completed', 'completed', true, null)).toEqual(['failExam']);
     expect(enrollmentActions('failed', 'in_progress', true, null)).toEqual(['passExam']);
+    expect(enrollmentActions('completed', 'open', true, null)).toEqual([]);
     expect(enrollmentActions('withdrawn', 'open', true, null)).toEqual([]);
+  });
+
+  it('activeClassCount, isClassAttendanceOpen, and isSessionAttendanceOpen gate pre-start and future attendance', () => {
+    expect(activeClassCount({ seatsTaken: 8, pendingCount: 3 })).toBe(5);
+    expect(activeClassCount({ seatsTaken: 1, pendingCount: 3 })).toBe(0);
+    expect(isClassAttendanceOpen('open')).toBe(false);
+    expect(isClassAttendanceOpen('full')).toBe(false);
+    expect(isClassAttendanceOpen('in_progress')).toBe(true);
+    expect(isClassAttendanceOpen('completed')).toBe(true);
+    expect(isClassAttendanceOpen('cancelled')).toBe(false);
+    const todaySess = { startsAt: '2026-12-22T10:00:00Z', status: 'scheduled' };
+    const futureSess = { startsAt: '2026-12-24T10:00:00Z', status: 'scheduled' };
+    expect(isSessionAttendanceOpen(todaySess, 'open', '2026-12-22')).toBe(false);
+    expect(isSessionAttendanceOpen(todaySess, 'in_progress', '2026-12-22')).toBe(true);
+    expect(isSessionAttendanceOpen(futureSess, 'in_progress', '2026-12-22')).toBe(false);
+    expect(isSessionAttendanceOpen({ ...todaySess, status: 'cancelled' }, 'in_progress', '2026-12-22')).toBe(false);
   });
 
   it('groupClassesByStage buckets by lifecycle and sorts caller-owned classes first', () => {
@@ -204,16 +242,14 @@ describe('trainingHelpers', () => {
       .toEqual({ stepId: 's2', mixed: true });
   });
 
-  it('canManuallyEnrollStudent applies two-tier override rules and blocks students in another class', () => {
-    expect(canManuallyEnrollStudent({ eligibleCourseId: 'c1', eligibleForCourse: true, activeClassId: null }, false))
+  it('canManuallyEnrollStudent checks active class and eligibility flags', () => {
+    expect(canManuallyEnrollStudent({ eligibleCourseId: 'c1', eligibleForCourse: true, activeClassId: null }))
       .toEqual({ allowed: true, needsOverride: false, isUnplaced: false });
-    expect(canManuallyEnrollStudent({ eligibleCourseId: null, eligibleForCourse: false, activeClassId: null }, false))
+    expect(canManuallyEnrollStudent({ eligibleCourseId: null, eligibleForCourse: false, activeClassId: null }))
       .toEqual({ allowed: true, needsOverride: true, isUnplaced: true });
-    expect(canManuallyEnrollStudent({ eligibleCourseId: 'c2', eligibleForCourse: false, activeClassId: null }, false))
-      .toEqual({ allowed: false, needsOverride: true, isUnplaced: false });
-    expect(canManuallyEnrollStudent({ eligibleCourseId: 'c2', eligibleForCourse: false, activeClassId: null }, true))
+    expect(canManuallyEnrollStudent({ eligibleCourseId: 'c2', eligibleForCourse: false, activeClassId: null }))
       .toEqual({ allowed: true, needsOverride: true, isUnplaced: false });
-    expect(canManuallyEnrollStudent({ eligibleCourseId: 'c2', eligibleForCourse: false, activeClassId: 'cls-1' }, true))
+    expect(canManuallyEnrollStudent({ eligibleCourseId: 'c2', eligibleForCourse: false, activeClassId: 'cls-1' }))
       .toEqual({ allowed: false, needsOverride: true, isUnplaced: false });
   });
 
@@ -257,17 +293,12 @@ describe('trainingHelpers', () => {
     expect(filterTrainingStudentsForPreset(rows, 'abroad').map((r) => r.accountId)).toEqual(['unpaid']);
   });
 
-  it('studentTrainingJourneyStep maps placement, enrollment, class, and exam states', () => {
-    expect(studentTrainingJourneyStep({ eligibleCourseId: null, enrollmentStatus: null, classStatus: null, examResult: null }))
-      .toEqual({ active: 0, completedAll: false });
-    expect(studentTrainingJourneyStep({ eligibleCourseId: 'c1', enrollmentStatus: 'pending', classStatus: 'open', examResult: null }))
-      .toEqual({ active: 1, completedAll: false });
-    expect(studentTrainingJourneyStep({ eligibleCourseId: 'c1', enrollmentStatus: 'active', classStatus: 'in_progress', examResult: null }))
-      .toEqual({ active: 2, completedAll: false });
-    expect(studentTrainingJourneyStep({ eligibleCourseId: 'c1', enrollmentStatus: 'active', classStatus: 'completed', examResult: null }))
-      .toEqual({ active: 3, completedAll: false });
-    expect(studentTrainingJourneyStep({ eligibleCourseId: 'c1', enrollmentStatus: 'completed', classStatus: 'completed', examResult: 'passed' }))
-      .toEqual({ active: 3, completedAll: true });
+  it('isStudyingTrainingStudent matches Phase 2 active/paused enrollments including early-activated students', () => {
+    expect(isStudyingTrainingStudent({ activeClassId: null, enrollmentStatus: 'active' })).toBe(false);
+    expect(isStudyingTrainingStudent({ activeClassId: 'cl1', enrollmentStatus: 'pending' })).toBe(false);
+    expect(isStudyingTrainingStudent({ activeClassId: 'cl1', enrollmentStatus: 'completed' })).toBe(false);
+    expect(isStudyingTrainingStudent({ activeClassId: 'cl1', enrollmentStatus: 'active' })).toBe(true);
+    expect(isStudyingTrainingStudent({ activeClassId: 'cl1', enrollmentStatus: 'paused' })).toBe(true);
   });
 
   it('buildProgressionChains builds ordered ladders and handles cycles safely', () => {
@@ -328,7 +359,7 @@ describe('trainingHelpers', () => {
     expect(cut).toEqual({ items: [1, 2, 3, 4], truncated: true });
   });
 
-  it('splitSessionsForAttendance prioritizes initialSessionId, today, unmarked past, then upcoming', () => {
+  it('splitSessionsForAttendance keeps future days schedule-only and respects attendanceOpen', () => {
     const now = Date.parse('2026-12-22T08:00:00Z'); // 2026-12-22 16:00 ULAT
     const pastDone = makeSession({ id: 'p1', startsAt: '2026-12-18T10:30:00Z', endsAt: '2026-12-18T12:30:00Z', status: 'completed', attendanceCount: 5 });
     const pastUnmarked = makeSession({ id: 'p2', startsAt: '2026-12-20T10:30:00Z', endsAt: '2026-12-20T12:30:00Z', status: 'scheduled', attendanceCount: 0 });
@@ -336,29 +367,34 @@ describe('trainingHelpers', () => {
     const fut1 = makeSession({ id: 'f1', startsAt: '2026-12-24T10:30:00Z', endsAt: '2026-12-24T12:30:00Z', status: 'scheduled', attendanceCount: 0 });
     const fut2 = makeSession({ id: 'f2', startsAt: '2026-12-26T10:30:00Z', endsAt: '2026-12-26T12:30:00Z', status: 'scheduled', attendanceCount: 0 });
 
-    // 1. Explicit initialSessionId wins
+    // 1. Explicit initialSessionId on a future day never becomes current attendance target
     const byInit = splitSessionsForAttendance([pastDone, pastUnmarked, todaySess, fut1, fut2], now, new Set(), 'f2');
-    expect(byInit.current?.id).toBe('f2');
+    expect(byInit.current?.id).toBe('t1');
+    expect(byInit.future.map((s) => s.id)).toEqual(['f1', 'f2']);
 
-    // 2. Today's session wins over unmarked past
+    // 2. Pre-start class (attendanceOpen=false) keeps current null
+    const preStart = splitSessionsForAttendance([pastDone, todaySess, fut1], now, new Set(), null, false);
+    expect(preStart.current).toBeNull();
+
+    // 3. Today's session wins over unmarked past
     const byToday = splitSessionsForAttendance([pastDone, pastUnmarked, todaySess, fut1, fut2], now, new Set());
     expect(byToday.current?.id).toBe('t1');
     expect(byToday.past.map((s) => s.id)).toEqual(['p2', 'p1']);
     expect(byToday.future.map((s) => s.id)).toEqual(['f1', 'f2']);
 
-    // 3. Without today, latest unmarked past wins
+    // 4. Without today, latest unmarked past wins
     const byUnmarked = splitSessionsForAttendance([pastDone, pastUnmarked, fut1, fut2], now, new Set());
     expect(byUnmarked.current?.id).toBe('p2');
     expect(byUnmarked.past.map((s) => s.id)).toEqual(['p1']);
     expect(byUnmarked.future.map((s) => s.id)).toEqual(['f1', 'f2']);
 
-    // 4. Without today or unmarked past, next upcoming wins
-    const byNext = splitSessionsForAttendance([pastDone, fut1, fut2], now, new Set(['pastDone_none']));
-    expect(byNext.current?.id).toBe('f1');
-    expect(byNext.past.map((s) => s.id)).toEqual(['p1']);
-    expect(byNext.future.map((s) => s.id)).toEqual(['f2']);
+    // 5. Without today or unmarked past, latest past session wins (future stays collapsed)
+    const byLatestPast = splitSessionsForAttendance([pastDone, fut1, fut2], now, new Set(['pastDone_none']));
+    expect(byLatestPast.current?.id).toBe('p1');
+    expect(byLatestPast.past).toEqual([]);
+    expect(byLatestPast.future.map((s) => s.id)).toEqual(['f1', 'f2']);
 
-    // 5. Draft sessions surface in draftExtras
+    // 6. Draft sessions surface in draftExtras
     const withDraft = splitSessionsForAttendance([pastDone, todaySess, fut1], now, new Set(['p1']));
     expect(withDraft.draftExtras.map((s) => s.id)).toEqual(['p1']);
     expect(withDraft.past).toEqual([]);
@@ -412,7 +448,7 @@ describe('trainingHelpers', () => {
     expect(splitSessionsForAttendance([todayMarked, todayUnmarked], nowUlatMidnight, new Set(), 'nonexistent').current?.id).toBe('tu');
 
     const onlyCancelled = makeSession({ id: 'cx', startsAt: '2026-12-20T10:00:00Z', endsAt: '2026-12-20T12:00:00Z', status: 'cancelled' });
-    expect(splitSessionsForAttendance([onlyCancelled], nowUlatMidnight, new Set()).current?.id).toBe('cx');
+    expect(splitSessionsForAttendance([onlyCancelled], nowUlatMidnight, new Set()).current).toBeNull();
   });
 
   it('computeLevelCapacity handles unlimited seats, overbooking, and ignores non-open classes', () => {
@@ -436,6 +472,147 @@ describe('trainingHelpers', () => {
     expect(computeCalendarSlotMaxTime([{ startsAt: '2026-12-22T11:59:00Z', endsAt: '2026-12-22T13:59:00Z' }], 'Asia/Ulaanbaatar')).toBe('22:00:00');
     expect(computeCalendarSlotMaxTime([{ startsAt: '2026-12-22T12:00:00Z', endsAt: '2026-12-22T14:00:00Z' }], 'Asia/Ulaanbaatar')).toBe('24:00:00');
     expect(computeCalendarSlotMaxTime([{ startsAt: '2026-12-22T15:00:00Z', endsAt: '2026-12-22T16:30:00Z' }], 'Asia/Ulaanbaatar')).toBe('24:00:00');
+  });
+
+  it('isClassStartOverdue flags open/full classes on or after their start date', () => {
+    expect(isClassStartOverdue({ status: 'open', startsOn: '2026-12-22' }, '2026-12-23')).toBe(true);
+    expect(isClassStartOverdue({ status: 'full', startsOn: '2026-12-23' }, '2026-12-23')).toBe(true);
+    expect(isClassStartOverdue({ status: 'open', startsOn: '2026-12-24' }, '2026-12-23')).toBe(false);
+    expect(isClassStartOverdue({ status: 'open', startsOn: null }, '2026-12-23')).toBe(false);
+    expect(isClassStartOverdue({ status: 'in_progress', startsOn: '2026-12-01' }, '2026-12-23')).toBe(false);
+    expect(isClassStartOverdue({ status: 'completed', startsOn: '2026-12-01' }, '2026-12-23')).toBe(false);
+    expect(isClassStartOverdue({ status: 'cancelled', startsOn: '2026-12-01' }, '2026-12-23')).toBe(false);
+  });
+
+  it('trainingDealStage classifies all 5 stages, early activation, blocked activation, 6B graduate, and returning students', () => {
+    const base: TrainingStudentOption = {
+      accountId: 's1',
+      fullName: 'Test Student',
+      phone: null,
+      trainingStatus: 'active',
+      graduated: false,
+      eligibleCourseId: null,
+      eligibleLevelCode: null,
+      eligibilitySource: null,
+      activeClassId: null,
+      activeClassName: null,
+      activeClassCourseId: null,
+      activeClassLevelCode: null,
+      enrollmentStatus: null,
+      paidAt: null,
+      paymentReportedAt: null,
+      contractStatus: null,
+      enrolledAt: null,
+      stageSince: null,
+      completedCycles: 0,
+      academyBitrixDealId: null,
+      attendanceRate: null,
+      teacherName: null,
+      completedSteps: 0,
+      totalSteps: 0,
+      openAssessmentId: null,
+      openAssessmentStatus: null,
+      isMyStudent: false,
+      eligibleForCourse: false,
+    };
+    expect(trainingDealStage(base)).toBe('account');
+    expect(trainingDealStage({ ...base, openAssessmentStatus: 'requested' })).toBe('assessment');
+    expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', eligibleLevelCode: '1A' })).toBe('placed');
+    expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'pending', contractStatus: 'unsigned' })).toBe('contract');
+    expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'pending', contractStatus: 'pending_guardian' })).toBe('contract');
+    expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'pending', contractStatus: 'signed', paidAt: null })).toBe('payment');
+    // Active + paid -> Phase 2 (null)
+    expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'active', contractStatus: 'signed', paidAt: '2026-12-01T00:00:00Z' })).toBeNull();
+    // Early-activated unsigned -> surfaces in contract
+    expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'active', contractStatus: 'unsigned', paidAt: null })).toBe('contract');
+    // Early-activated signed unpaid -> surfaces in payment
+    expect(trainingDealStage({ ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'active', contractStatus: 'signed', paidAt: null })).toBe('payment');
+    // Blocked pending activation (signed + paid + still pending) -> surfaces in payment with blocked flag
+    const blocked = { ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'pending' as const, contractStatus: 'signed' as const, paidAt: '2026-12-01T00:00:00Z' };
+    expect(trainingDealStage(blocked)).toBe('payment');
+    expect(isBlockedPendingActivation(blocked)).toBe(true);
+    // Passed course whose next course is inactive (graduated=false, no eligibleCourseId) stays in admissions ('account')
+    expect(trainingDealStage({ ...base, eligibilitySource: 'exam_passed', graduated: false })).toBe('account');
+    // Terminal 6B graduate (graduated=true) or completed trainingStatus -> null
+    expect(trainingDealStage({ ...base, eligibilitySource: 'exam_passed', graduated: true })).toBeNull();
+    expect(trainingDealStage({ ...base, eligibleCourseId: 'c6', trainingStatus: 'completed' })).toBeNull();
+    // Returning student detection
+    expect(isReturningTrainingStudent(base)).toBe(false);
+    expect(isReturningTrainingStudent({ ...base, completedCycles: 1 })).toBe(true);
+    expect(isReturningTrainingStudent({ ...base, eligibilitySource: 'repeat_required' })).toBe(true);
+  });
+
+  it('sortTrainingDealStudents puts paymentReportedAt rows first, then oldest stageSince', () => {
+    const mk = (id: string, name: string, over: Partial<TrainingStudentOption>): TrainingStudentOption => ({
+      accountId: id, fullName: name, phone: null, trainingStatus: 'active', graduated: false,
+      eligibleCourseId: 'c1', eligibleLevelCode: '1A', eligibilitySource: 'assessment',
+      activeClassId: 'cl1', activeClassName: 'C1', activeClassCourseId: 'c1', activeClassLevelCode: '1A',
+      enrollmentStatus: 'pending', paidAt: null, paymentReportedAt: null, contractStatus: 'signed',
+      enrolledAt: null, stageSince: '2026-12-20T00:00:00Z', completedCycles: 0, academyBitrixDealId: null,
+      attendanceRate: null, teacherName: null, completedSteps: 0, totalSteps: 0,
+      openAssessmentId: null, openAssessmentStatus: null, isMyStudent: false, eligibleForCourse: false,
+      ...over,
+    });
+    const out = sortTrainingDealStudents([
+      mk('a', 'New', { stageSince: '2026-12-22T00:00:00Z' }),
+      mk('b', 'Old', { stageSince: '2026-12-10T00:00:00Z' }),
+      mk('c', 'RepLate', { paymentReportedAt: '2026-12-22T10:00:00Z' }),
+      mk('d', 'RepEarly', { paymentReportedAt: '2026-12-21T10:00:00Z' }),
+    ], 'wait');
+    expect(out.map((x) => x.accountId)).toEqual(['d', 'c', 'b', 'a']);
+  });
+
+  it('trainingStudentFlowSteps and billing action gating match the 4-step drawer lifecycle', () => {
+    expect(enrollmentActions('pending', 'open', true, null, false)).toEqual([]);
+    expect(enrollmentActions('pending', 'open', true, null, true)).toEqual(['markPaid', 'activate', 'reject']);
+    expect(enrollmentActions('active', 'in_progress', true, null, false)).not.toContain('markPaid');
+
+    const unplaced = trainingStudentFlowSteps({ eligibility: { eligibleCourseId: null, eligibleLevelCode: null, eligibleCourseTitle: null, source: null, updatedAt: null } }, null);
+    expect(unplaced).toEqual({ allDone: false, steps: { placement: 'active', class: 'idle', contract: 'idle', payment: 'idle' } });
+
+    const returning = trainingStudentFlowSteps({ eligibility: { eligibleCourseId: 'c2', eligibleLevelCode: '2A', eligibleCourseTitle: '2A', source: 'exam_passed', updatedAt: null } }, null);
+    expect(returning).toEqual({ allDone: false, steps: { placement: 'done', class: 'active', contract: 'idle', payment: 'idle' } });
+
+    const contractStep = trainingStudentFlowSteps(
+      { eligibility: { eligibleCourseId: 'c2', eligibleLevelCode: '2A', eligibleCourseTitle: '2A', source: 'exam_passed', updatedAt: null } },
+      { enrollmentStatus: 'pending', contractStatus: 'pending_guardian', paidAt: null },
+    );
+    expect(contractStep).toEqual({ allDone: false, steps: { placement: 'done', class: 'done', contract: 'active', payment: 'idle' } });
+
+    const done = trainingStudentFlowSteps(
+      { eligibility: { eligibleCourseId: 'c2', eligibleLevelCode: '2A', eligibleCourseTitle: '2A', source: 'exam_passed', updatedAt: null } },
+      { enrollmentStatus: 'active', contractStatus: 'signed', paidAt: '2026-12-22T00:00:00Z' },
+    );
+    expect(done?.allDone).toBe(true);
+
+    const inactiveNext = trainingStudentFlowSteps(
+      {
+        graduated: false,
+        profile: { trainingStatus: 'active' },
+        eligibility: { eligibleCourseId: null, eligibleLevelCode: null, eligibleCourseTitle: null, source: 'exam_passed', updatedAt: null },
+      },
+      null,
+    );
+    expect(inactiveNext).toEqual({ allDone: false, steps: { placement: 'active', class: 'idle', contract: 'idle', payment: 'idle' } });
+
+    const terminalGrad = trainingStudentFlowSteps(
+      {
+        graduated: true,
+        profile: { trainingStatus: 'active' },
+        eligibility: { eligibleCourseId: null, eligibleLevelCode: null, eligibleCourseTitle: null, source: 'exam_passed', updatedAt: null },
+      },
+      null,
+    );
+    expect(terminalGrad).toBeNull();
+
+    const completedStudent = trainingStudentFlowSteps(
+      {
+        profile: { trainingStatus: 'completed' },
+        eligibility: { eligibleCourseId: 'c6', eligibleLevelCode: '6B', eligibleCourseTitle: '6B', source: 'assessment', updatedAt: null },
+      },
+      null,
+    );
+    expect(completedStudent).toBeNull();
   });
 });
 

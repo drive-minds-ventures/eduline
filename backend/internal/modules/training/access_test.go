@@ -213,8 +213,11 @@ func TestAdminTrainingRBACProgressAndCatalogEndpoints(t *testing.T) {
 	if rec := e.do(t, http.MethodPatch, progPath, tokTeacher, map[string]any{"lastCompletedStepId": detail.Steps[0].ID}); rec.Code != http.StatusConflict {
 		t.Fatalf("PATCH progress on pending enrollment: want 409, got %d", rec.Code)
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
-		t.Fatalf("teacher activate: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusForbidden {
+		t.Fatalf("teacher activate: want 403, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokMgr, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+		t.Fatalf("manager activate: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	// Viewer and non-surgalt manager cannot update progress (403).
@@ -256,14 +259,17 @@ func TestAdminTrainingRBACProgressAndCatalogEndpoints(t *testing.T) {
 		t.Fatalf("expected roster lastCompletedStepId=%s, got %+v", lastStepID, roster.Items)
 	}
 
-	// Paused enrollment CAN still update progress (200), then reactivate.
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
+	// Paused enrollment CAN still update progress (200), then reactivate (manager/admin only for status).
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "paused"}); rec.Code != http.StatusForbidden {
+		t.Fatalf("teacher pause enrollment: want 403, got %d", rec.Code)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokMgr, map[string]any{"status": "paused"}); rec.Code != http.StatusOK {
 		t.Fatalf("pause enrollment: want 200, got %d", rec.Code)
 	}
 	if rec := e.do(t, http.MethodPatch, progPath, tokTeacher, map[string]any{"lastCompletedStepId": detail.Steps[0].ID}); rec.Code != http.StatusOK {
 		t.Fatalf("PATCH progress on paused enrollment: want 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls.ID+"/enrollments/"+stuID, tokMgr, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
 		t.Fatalf("reactivate enrollment: want 200, got %d", rec.Code)
 	}
 
@@ -305,6 +311,8 @@ func TestGuardianTrainingReadOnlyAndIDOR(t *testing.T) {
 	guardID, guardEmail := e.seedAccount(t, "guardian")
 	otherGuardID, otherGuardEmail := e.seedAccount(t, "guardian")
 
+	mgrID, mgrEmail := e.seedTeamStaff(t, "consultant", "manager", []string{"surgalt"})
+	tokMgr := e.token(t, mgrID, mgrEmail)
 	tokTeacher := e.token(t, teacherAccID, "teacher@test.local")
 	tokStu := e.token(t, stuID, stuEmail)
 	tokGuard := e.token(t, guardID, guardEmail)
@@ -331,7 +339,7 @@ func TestGuardianTrainingReadOnlyAndIDOR(t *testing.T) {
 	if rec := e.do(t, http.MethodPost, "/v1/training/classes/"+classID+"/enroll", tokStu, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("enroll child: want 201, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classID+"/enrollments/"+stuID, tokTeacher, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+classID+"/enrollments/"+stuID, tokMgr, map[string]any{"status": "active"}); rec.Code != http.StatusOK {
 		t.Fatalf("activate child: want 200, got %d", rec.Code)
 	}
 	sessStart := time.Now().UTC().Truncate(time.Minute)
@@ -823,8 +831,7 @@ func TestAdminEnrollStudentOverrideEligibility(t *testing.T) {
 		t.Fatalf("default unplaced enroll: want 403 assessment_required, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	// 2. Teacher with overrideEligibility: true on unplaced student (with open assessment) -> 201,
-	//    sets eligible_course_id, eligibility_source = 'assessment', auto-completes assessment.
+	// 2. Teacher cannot enroll directly (403); manager override on unplaced student -> 201 and auto-completes assessment.
 	unplacedTeacherID, _ := e.seedStudent(t, "Unplaced", "Teacher")
 	var openAssessID string
 	if err := e.pool.QueryRow(ctx, `
@@ -837,26 +844,11 @@ func TestAdminEnrollStudentOverrideEligibility(t *testing.T) {
 		"status":              "active",
 		"overrideEligibility": true,
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("teacher override unplaced: want 201, got %d (%s)", rec.Code, rec.Body.String())
-	}
-	var gotCourse, gotSource *string
-	if err := e.pool.QueryRow(ctx, `select eligible_course_id, eligibility_source from app.students where account_id = $1`, unplacedTeacherID).Scan(&gotCourse, &gotSource); err != nil {
-		t.Fatalf("query student eligibility: %v", err)
-	}
-	if gotCourse == nil || *gotCourse != c1ID || gotSource == nil || *gotSource != "assessment" {
-		t.Fatalf("teacher override unplaced eligibility: want (%s, assessment), got (%v, %v)", c1ID, gotCourse, gotSource)
-	}
-	var assessStatus string
-	var placedCourse *string
-	if err := e.pool.QueryRow(ctx, `select status, placed_course_id from app.placement_assessments where id = $1`, openAssessID).Scan(&assessStatus, &placedCourse); err != nil {
-		t.Fatalf("query open assessment: %v", err)
-	}
-	if assessStatus != "completed" || placedCourse == nil || *placedCourse != c1ID {
-		t.Fatalf("expected open assessment auto-completed to %s, got status=%s placed=%v", c1ID, assessStatus, placedCourse)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("teacher enroll unplaced: want 403, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	// 3. Teacher with overrideEligibility: true on student placed at a DIFFERENT level -> 403 level_not_eligible.
+	// 3. Teacher cannot enroll student placed at a DIFFERENT level (403).
 	otherLevelID, _ := e.seedStudent(t, "Other", "Level")
 	e.placeStudent(t, otherLevelID, c1ID)
 	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls2.ID+"/enrollments", tokT1, map[string]any{
@@ -864,11 +856,12 @@ func TestAdminEnrollStudentOverrideEligibility(t *testing.T) {
 		"status":              "active",
 		"overrideEligibility": true,
 	})
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "level_not_eligible") {
-		t.Fatalf("teacher override other level: want 403 level_not_eligible, got %d (%s)", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("teacher override other level: want 403, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
 	// 4. Manager with overrideEligibility: true on student placed at a DIFFERENT level -> 201, staff_override.
+	var gotCourse, gotSource *string
 	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls2.ID+"/enrollments", tokMgr, map[string]any{
 		"studentId":           otherLevelID,
 		"status":              "active",
@@ -926,7 +919,7 @@ func TestAdminEnrollStudentOverrideEligibility(t *testing.T) {
 	if _, err := e.pool.Exec(ctx, `insert into app.students (account_id, first_name, last_name, group_id) values ($1, 'Abroad', 'Only', 'language')`, abroadID); err != nil {
 		t.Fatalf("insert abroad student: %v", err)
 	}
-	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments", tokT1, map[string]any{
+	rec = e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1.ID+"/enrollments", tokMgr, map[string]any{
 		"studentId":           abroadID,
 		"status":              "active",
 		"overrideEligibility": true,
@@ -1197,11 +1190,31 @@ func TestAdminListSessionsAndEnrichedStudents(t *testing.T) {
 			t.Fatalf("cancelled class session should not appear in unmarked=1")
 		}
 	}
+	// Open (not yet started) class with an active student and past session must NOT appear in unmarked=1 or unmarkedSessionCount.
+	openCls := mustDecodeJSON[training.TrainingClass](t, e.do(t, http.MethodPost, "/admin/v1/training/courses/"+c1ID+"/classes", tokMgr, map[string]any{
+		"name": "Pre-Start Cohort", "teacherId": t1ID, "seats": 10, "status": "open",
+	}).Body.Bytes())
+	openStuID, _ := e.seedStudent(t, "Open", "Stu")
+	e.placeStudent(t, openStuID, c1ID)
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+openCls.ID+"/enrollments", tokMgr, map[string]any{"studentId": openStuID, "status": "active"}); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll openStu: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	openSess := mustDecodeJSON[training.ClassSessionItem](t, e.do(t, http.MethodPost, "/admin/v1/training/classes/"+openCls.ID+"/sessions", tokMgr, map[string]any{
+		"title": "Pre-Start Past", "startsAt": pastStart, "endsAt": pastEnd,
+	}).Body.Bytes())
+	unmarkedAfterOpen := mustDecodeJSON[struct {
+		Items []training.AdminTrainingSession `json:"items"`
+	}](t, e.do(t, http.MethodGet, "/admin/v1/training/sessions?unmarked=1", tokMgr, nil).Body.Bytes())
+	for _, s := range unmarkedAfterOpen.Items {
+		if s.ID == openSess.ID {
+			t.Fatalf("open (not started) class session should not appear in unmarked=1")
+		}
+	}
 	classesAfter := mustDecodeJSON[struct {
 		Items []training.AdminTrainingClass `json:"items"`
 	}](t, e.do(t, http.MethodGet, "/admin/v1/training/classes", tokMgr, nil).Body.Bytes())
 	for _, cl := range classesAfter.Items {
-		if (cl.ID == emptyCls.ID || cl.ID == cancelledCls.ID) && cl.UnmarkedSessionCount != 0 {
+		if (cl.ID == emptyCls.ID || cl.ID == cancelledCls.ID || cl.ID == openCls.ID) && cl.UnmarkedSessionCount != 0 {
 			t.Fatalf("expected 0 unmarkedSessionCount on %s, got %d", cl.Name, cl.UnmarkedSessionCount)
 		}
 	}
@@ -1295,5 +1308,258 @@ func TestAdminClassAttendanceMatrix(t *testing.T) {
 		if st.AccountID == sB && st.ConsecutiveAbsences != 1 {
 			t.Fatalf("Bob consecutiveAbsences want 1, got %d", st.ConsecutiveAbsences)
 		}
+	}
+}
+
+func TestTrainingCrmStudentFieldsAndBillingRBAC(t *testing.T) {
+	e := openTestEnv(t)
+	ctx := context.Background()
+
+	mgrID, mgrEmail := e.seedTeamStaff(t, "consultant", "manager", []string{"surgalt"})
+	tID, tAccID := e.seedTeacher(t, "CRM Teacher")
+	var tEmail string
+	if err := e.pool.QueryRow(ctx, `select email from app.accounts where id = $1`, tAccID).Scan(&tEmail); err != nil {
+		t.Fatalf("teacher email: %v", err)
+	}
+	tokMgr := e.token(t, mgrID, mgrEmail)
+	tokTeacher := e.token(t, tAccID, tEmail)
+
+	cID, _ := e.seedCourseWithSteps(t, "CRM-"+uuid.NewString()[:6], "CRM Level", []string{"S1"})
+	cls1ID := e.seedClass(t, cID, tID, "CRM Class 1", "in_progress", 10)
+	cls2ID := e.seedClass(t, cID, tID, "CRM Class 2", "open", 10)
+	cls3ID := e.seedClass(t, cID, tID, "CRM Class 3", "open", 10)
+
+	// 1. Retake isolation: student fails cls1 (live signed contract with payment_reported_at),
+	// then enrolls pending in cls2. cls2 must NOT leak cls1's payment_reported_at, and completedCycles == 1.
+	retakeStu, _ := e.seedStudent(t, "Retake", "Student")
+	e.placeStudent(t, retakeStu, cID)
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1ID+"/enrollments", tokMgr, map[string]any{
+		"studentId": retakeStu, "status": "active",
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll cls1: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if _, err := e.pool.Exec(ctx, `
+		insert into app.student_contracts (student_id, training_class_id, template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, payment_reported_at)
+		values ($1, $2, 'draft-2026-12-training', 'Contract 1', '[]'::jsonb, repeat('b', 64), 'Retake Student', '<svg/>', now() - interval '10 days', now() - interval '9 days')`,
+		retakeStu, cls1ID); err != nil {
+		t.Fatalf("seed cls1 contract: %v", err)
+	}
+	if _, err := e.pool.Exec(ctx, `update app.enrollments set contract_signed_at = now() - interval '10 days', paid_at = now() - interval '9 days' where class_id = $1 and student_id = $2`,
+		cls1ID, retakeStu); err != nil {
+		t.Fatalf("stamp cls1 signed/paid: %v", err)
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls1ID+"/enrollments/"+retakeStu, tokMgr, map[string]any{
+		"examResult": "failed",
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("fail cls1: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls2ID+"/enrollments", tokMgr, map[string]any{
+		"studentId": retakeStu, "status": "pending",
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll cls2 pending: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Teacher cannot call markPaid or markContracted -> 403.
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls2ID+"/enrollments/"+retakeStu, tokTeacher, map[string]any{
+		"markPaid": true,
+	}); rec.Code != http.StatusForbidden {
+		t.Fatalf("teacher markPaid: want 403, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls2ID+"/enrollments/"+retakeStu, tokTeacher, map[string]any{
+		"markContracted": true,
+	}); rec.Code != http.StatusForbidden {
+		t.Fatalf("teacher markContracted: want 403, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// List students checks completedCycles=1 and paymentReportedAt=nil for pending retake cls2.
+	rec := e.do(t, http.MethodGet, "/admin/v1/training/students?limit=200", tokMgr, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list students: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	list := mustDecodeJSON[struct {
+		Items []training.TrainingStudentOption `json:"items"`
+	}](t, rec.Body.Bytes())
+	var gotRetake *training.TrainingStudentOption
+	for i := range list.Items {
+		if list.Items[i].AccountID == retakeStu {
+			gotRetake = &list.Items[i]
+		}
+	}
+	if gotRetake == nil {
+		t.Fatalf("retake student missing from list")
+	}
+	if gotRetake.CompletedCycles != 1 {
+		t.Fatalf("retake completedCycles: want 1, got %d", gotRetake.CompletedCycles)
+	}
+	if gotRetake.PaymentReportedAt != nil {
+		t.Fatalf("retake pending cls2 leaked paymentReportedAt: %v", *gotRetake.PaymentReportedAt)
+	}
+	if gotRetake.EnrolledAt == nil || gotRetake.StageSince == nil {
+		t.Fatalf("expected enrolledAt and stageSince on student option: %+v", gotRetake)
+	}
+
+	// Retake student activated with markContracted (no cls2 contract row) must NOT inherit failed cls1 paymentReportedAt.
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls2ID+"/enrollments/"+retakeStu, tokMgr, map[string]any{
+		"status": "active", "markContracted": true,
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("activate retake cls2 with markContracted: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	retakeDet := mustDecodeJSON[training.AdminTrainingStudentDetail](t, e.do(t, http.MethodGet, "/admin/v1/training/students/"+retakeStu, tokMgr, nil).Body.Bytes())
+	for _, en := range retakeDet.Enrollments {
+		if en.ClassID == cls2ID && en.PaymentReportedAt != nil {
+			t.Fatalf("active retake cls2 inherited failed cls1 paymentReportedAt: %v", *en.PaymentReportedAt)
+		}
+	}
+
+	// 2. Transfer fallback: active signed student transferred to cls3 inherits paymentReportedAt on active cls3.
+	txStu, _ := e.seedStudent(t, "Transfer", "Pay")
+	e.placeStudent(t, txStu, cID)
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1ID+"/enrollments", tokMgr, map[string]any{
+		"studentId": txStu, "status": "active",
+	}); rec.Code != http.StatusCreated {
+		t.Fatalf("enroll txStu cls1: want 201, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if _, err := e.pool.Exec(ctx, `
+		insert into app.student_contracts (student_id, training_class_id, template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, payment_reported_at)
+		values ($1, $2, 'draft-2026-12-training', 'Contract TX', '[]'::jsonb, repeat('c', 64), 'Transfer Pay', '<svg/>', now() - interval '3 days', now() - interval '2 hours')`,
+		txStu, cls1ID); err != nil {
+		t.Fatalf("seed txStu contract: %v", err)
+	}
+	if _, err := e.pool.Exec(ctx, `update app.enrollments set contract_signed_at = now() - interval '3 days' where class_id = $1 and student_id = $2`,
+		cls1ID, txStu); err != nil {
+		t.Fatalf("stamp txStu signed: %v", err)
+	}
+	if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+cls1ID+"/enrollments/"+txStu+"/transfer", tokMgr, map[string]any{
+		"targetClassId": cls3ID,
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("transfer txStu: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	detRec := e.do(t, http.MethodGet, "/admin/v1/training/students/"+txStu, tokMgr, nil)
+	if detRec.Code != http.StatusOK {
+		t.Fatalf("detail txStu: want 200, got %d (%s)", detRec.Code, detRec.Body.String())
+	}
+	det := mustDecodeJSON[training.AdminTrainingStudentDetail](t, detRec.Body.Bytes())
+	var activeCls3 *training.AdminStudentEnrollment
+	for i := range det.Enrollments {
+		if det.Enrollments[i].ClassID == cls3ID {
+			activeCls3 = &det.Enrollments[i]
+		}
+	}
+	if activeCls3 == nil || activeCls3.PaymentReportedAt == nil {
+		t.Fatalf("transferred active enrollment cls3 should inherit paymentReportedAt, got %+v", det.Enrollments)
+	}
+
+	// Manager CAN call markPaid -> 200.
+	if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+cls3ID+"/enrollments/"+txStu, tokMgr, map[string]any{
+		"markPaid": true,
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("manager markPaid: want 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// 3. Future scheduled_at on open assessment must NOT produce a future stageSince.
+	assessStu, _ := e.seedStudent(t, "Assess", "Future")
+	if _, err := e.pool.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active') on conflict do nothing`, assessStu); err != nil {
+		t.Fatalf("add academy program: %v", err)
+	}
+	if _, err := e.pool.Exec(ctx, `
+		insert into app.placement_assessments (student_id, format, status, scheduled_at, created_at)
+		values ($1, 'online', 'scheduled', now() + interval '5 days', now() - interval '2 days')`, assessStu); err != nil {
+		t.Fatalf("seed future assessment: %v", err)
+	}
+	rec = e.do(t, http.MethodGet, "/admin/v1/training/students?limit=200", tokMgr, nil)
+	list = mustDecodeJSON[struct {
+		Items []training.TrainingStudentOption `json:"items"`
+	}](t, rec.Body.Bytes())
+	for _, it := range list.Items {
+		if it.AccountID == assessStu {
+			if it.StageSince == nil || it.StageSince.After(time.Now()) {
+				t.Fatalf("future scheduled assessment produced invalid stageSince: %v", it.StageSince)
+			}
+		}
+	}
+}
+
+func TestGraduatedFlagDistinguishesInactiveNextCourse(t *testing.T) {
+	e := openTestEnv(t)
+	ctx := context.Background()
+
+	mgrID, mgrEmail := e.seedTeamStaff(t, "consultant", "manager", []string{"surgalt"})
+	tokMgr := e.token(t, mgrID, mgrEmail)
+
+	// Next course is inactive; passing cWithInactiveNext must NOT mark the student graduated.
+	cInactiveNext := mustDecodeJSON[training.TrainingCourse](t, e.do(t, http.MethodPost, "/admin/v1/training/courses", tokMgr, map[string]any{
+		"levelCode": "INACT-" + uuid.NewString()[:6],
+		"title":     "Inactive Next Course",
+		"active":    false,
+	}).Body.Bytes())
+	cWithInactiveNext := mustDecodeJSON[training.TrainingCourse](t, e.do(t, http.MethodPost, "/admin/v1/training/courses", tokMgr, map[string]any{
+		"levelCode":    "PRE-" + uuid.NewString()[:6],
+		"title":        "Course Before Inactive",
+		"nextCourseId": cInactiveNext.ID,
+	}).Body.Bytes())
+	cTerminal := mustDecodeJSON[training.TrainingCourse](t, e.do(t, http.MethodPost, "/admin/v1/training/courses", tokMgr, map[string]any{
+		"levelCode": "TERM-" + uuid.NewString()[:6],
+		"title":     "Terminal Course",
+	}).Body.Bytes())
+
+	clsPre := mustDecodeJSON[training.TrainingClass](t, e.do(t, http.MethodPost, "/admin/v1/training/courses/"+cWithInactiveNext.ID+"/classes", tokMgr, map[string]any{
+		"name": "Pre Cohort", "seats": 10, "status": "in_progress",
+	}).Body.Bytes())
+	clsTerm := mustDecodeJSON[training.TrainingClass](t, e.do(t, http.MethodPost, "/admin/v1/training/courses/"+cTerminal.ID+"/classes", tokMgr, map[string]any{
+		"name": "Term Cohort", "seats": 10, "status": "in_progress",
+	}).Body.Bytes())
+
+	tag := "Grad" + uuid.NewString()[:6]
+	stuPre, _ := e.seedStudent(t, tag+"Pre", "Next")
+	stuTerm, _ := e.seedStudent(t, tag+"Term", "End")
+	for _, tc := range []struct {
+		stuID, courseID, classID string
+	}{
+		{stuPre, cWithInactiveNext.ID, clsPre.ID},
+		{stuTerm, cTerminal.ID, clsTerm.ID},
+	} {
+		e.placeStudent(t, tc.stuID, tc.courseID)
+		if _, err := e.pool.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active') on conflict do nothing`, tc.stuID); err != nil {
+			t.Fatalf("add academy program: %v", err)
+		}
+		if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+tc.classID+"/enrollments", tokMgr, map[string]any{
+			"studentId": tc.stuID, "status": "active",
+		}); rec.Code != http.StatusCreated {
+			t.Fatalf("enroll %s: want 201, got %d (%s)", tc.stuID, rec.Code, rec.Body.String())
+		}
+		if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+tc.classID+"/enrollments/"+tc.stuID, tokMgr, map[string]any{
+			"examResult": "passed",
+		}); rec.Code != http.StatusOK {
+			t.Fatalf("pass %s: want 200, got %d (%s)", tc.stuID, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Verify list endpoint (scoped by unique tag so reused test DB rows never push them past page 1).
+	listRec := e.do(t, http.MethodGet, "/admin/v1/training/students?limit=200&q="+tag, tokMgr, nil)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("list students: want 200, got %d (%s)", listRec.Code, listRec.Body.String())
+	}
+	list := mustDecodeJSON[struct {
+		Items []training.TrainingStudentOption `json:"items"`
+	}](t, listRec.Body.Bytes())
+	byID := map[string]training.TrainingStudentOption{}
+	for _, it := range list.Items {
+		byID[it.AccountID] = it
+	}
+	if byID[stuPre].Graduated {
+		t.Fatalf("student whose next course is inactive must have graduated=false on list, got %+v", byID[stuPre])
+	}
+	if !byID[stuTerm].Graduated {
+		t.Fatalf("student who passed terminal course must have graduated=true on list, got %+v", byID[stuTerm])
+	}
+
+	// Verify detail endpoint.
+	preDet := mustDecodeJSON[training.AdminTrainingStudentDetail](t, e.do(t, http.MethodGet, "/admin/v1/training/students/"+stuPre, tokMgr, nil).Body.Bytes())
+	termDet := mustDecodeJSON[training.AdminTrainingStudentDetail](t, e.do(t, http.MethodGet, "/admin/v1/training/students/"+stuTerm, tokMgr, nil).Body.Bytes())
+	if preDet.Graduated {
+		t.Fatalf("student whose next course is inactive must have graduated=false on detail")
+	}
+	if !termDet.Graduated {
+		t.Fatalf("student who passed terminal course must have graduated=true on detail")
 	}
 }

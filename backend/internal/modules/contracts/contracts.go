@@ -69,7 +69,7 @@ func (m *Module) Routes(r chi.Router) {
 
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/students/{id}/contract", httpx.H(m.adminGet))
-	r.With(auth.RequireStaff(auth.RoleEditor)).Post("/students/{id}/contract/void", httpx.H(m.adminVoid))
+	r.With(auth.RequireStaff(auth.RoleEditor, auth.RoleConsultant)).Post("/students/{id}/contract/void", httpx.H(m.adminVoid))
 }
 
 /* ───────────── read ───────────── */
@@ -678,6 +678,23 @@ func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 	classID, isTraining, available, err := m.resolveScope(r.Context(), st, r.URL.Query().Get("classId"), r.URL.Query().Get("scope"))
 	if err != nil {
 		return err
+	}
+	if p.StaffRole == auth.RoleConsultant {
+		if !isTraining {
+			return httpx.ErrForbidden
+		}
+		var canVoidTraining bool
+		if err := m.d.DB.QueryRow(r.Context(), `
+			select exists (
+				select 1 from app.staff_members
+				where account_id = $1 and active = true
+				  and (dashboard_role = 'admin' or (dashboard_role = 'manager' and 'surgalt' = any(teams)))
+			)`, p.AccountID).Scan(&canVoidTraining); err != nil {
+			return err
+		}
+		if !canVoidTraining {
+			return httpx.ErrForbidden
+		}
 	}
 	if !available || (isTraining && classID == nil) {
 		return httpx.ErrNotFound

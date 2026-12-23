@@ -315,13 +315,56 @@ const paymentReportedSQL = `
 	coalesce(
 	  (select sc.payment_reported_at from app.student_contracts sc
 	   where sc.student_id = e.student_id and sc.training_class_id = e.class_id and sc.voided_at is null),
-	  (select sc.payment_reported_at from app.student_contracts sc
-	   join app.course_classes cc_sc on cc_sc.id = sc.training_class_id
-	   join app.course_classes cc_e on cc_e.id = e.class_id
-	   where sc.student_id = e.student_id and sc.voided_at is null and cc_sc.course_id = cc_e.course_id
-	     and sc.payment_reported_at is not null
-	   order by sc.payment_reported_at desc limit 1)
+	  case when e.status in ('active', 'paused') and e.contract_signed_at is not null then
+	    (select sc.payment_reported_at
+	     from app.student_contracts sc
+	     join app.course_classes prev_cc on prev_cc.id = sc.training_class_id and prev_cc.deleted_at is null
+	     join app.course_classes cur_cc on cur_cc.id = e.class_id and cur_cc.deleted_at is null
+	     where sc.student_id = e.student_id
+	       and prev_cc.course_id = cur_cc.course_id
+	       and sc.voided_at is null
+	       and sc.payment_reported_at is not null
+	       and not exists (
+	         select 1 from app.enrollments pe
+	         where pe.class_id = sc.training_class_id
+	           and pe.student_id = e.student_id
+	           and pe.status in ('completed', 'failed')
+	       )
+	     order by sc.payment_reported_at desc
+	     limit 1)
+	  end
 	)`
+
+// studentGraduatedSQL distinguishes terminal graduates from students who passed a level whose next course is inactive.
+// Requires aliases s (app.students) and ec (left join to active, non-deleted eligible app.courses).
+const studentGraduatedSQL = `(
+	s.training_status = 'completed'
+	or (
+	  not exists (
+	    select 1 from app.enrollments oe
+	    where oe.student_id = s.account_id and oe.status in ('active', 'pending', 'paused')
+	  )
+	  and ec.id is null
+	  and s.eligibility_source = 'exam_passed'
+	  and exists (
+	    select 1 from app.enrollments ce
+	    where ce.student_id = s.account_id and ce.status = 'completed'
+	  )
+	  and not exists (
+	    select 1
+	    from (
+	      select c.next_course_id
+	      from app.enrollments ce
+	      join app.course_classes cc on cc.id = ce.class_id and cc.deleted_at is null
+	      join app.courses c on c.id = cc.course_id and c.deleted_at is null
+	      where ce.student_id = s.account_id and ce.status = 'completed'
+	      order by coalesce(ce.exam_graded_at, ce.created_at) desc
+	      limit 1
+	    ) latest_pass
+	    join app.courses nc on nc.id = latest_pass.next_course_id and nc.deleted_at is null
+	  )
+	)
+)`
 
 const contractStatusSQL = `
 	case

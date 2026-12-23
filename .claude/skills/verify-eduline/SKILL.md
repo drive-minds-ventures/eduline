@@ -68,6 +68,7 @@ whenever something looks off.
 | Guardian / under-18 student | `test.guardian@example.com`, `test.minor@example.com` |
 | Staff (dashboard, admin role) | `dashboard@example.com` |
 | Staff (consultant, `surgalt` team) | `test.teacher@example.com` |
+| Staff (manager, `surgalt` team) | `test.manager@example.com` |
 
 Signing is once per account: after the contract recipe, `test.minor@` stays signed until a fresh `up`.
 
