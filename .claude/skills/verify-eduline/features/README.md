@@ -57,14 +57,14 @@ first drive it.
 | Student + parent | Contract signing | 5 | `/contract`, `/guardian/contract/<id>` | [student/contract.md](./student/contract.md) |
 | Student | Meetings (booking) | any | `/meetings` | [student/meetings.md](./student/meetings.md) |
 | Student + staff | Chat requests and shared checklists | any | `/chat`, `/documents`, `/admin/r/2/<id>` | [student/chat-requests.md](./student/chat-requests.md) |
-| Student | Training (placement, enroll, attendance) | academy | `/choose`, `/training/attendance` | [student/training.md](./student/training.md) |
+| Student | Training (placement test, enroll, attendance) | academy | `/choose`, `/training/placement-test`, `/training/register`, `/training/attendance` | [student/training.md](./student/training.md) |
 | Student + guardian + staff | Multi-program enrollment & switcher | any | `/`, `/profile`, `/guardian`, `/admin/app/users` | [student/program-switcher.md](./student/program-switcher.md) |
 | Student | News and notifications | any | `/news`, `/notifications` | — |
 | Guardian | Guardian app (children, progress) | — | `/guardian` | — |
 | Staff | Sign-in, overview, students, search | — | `/admin/`, `/admin/students`, `/admin/search` | [staff/dashboard.md](./staff/dashboard.md) |
 | Staff | Admin files & student document index | — | `/admin/files` | [staff/admin-files.md](./staff/admin-files.md) |
 | Staff | Calendar, busy times, hours | — | `/admin/calendar` | [student/meetings.md](./student/meetings.md) (hours by API only) |
-| Staff | Training workspace (classes, attendance, levels, sheet, settings) | — | `/admin/`, `/admin/classes`, `/admin/students`, `/admin/calendar`, `/admin/sheet`, `/admin/settings/training` | [staff/training-admin.md](./staff/training-admin.md) |
+| Staff | Training workspace (classes, attendance, placement test, sheet, settings) | — | `/admin/`, `/admin/classes`, `/admin/students`, `/admin/calendar`, `/admin/sheet`, `/admin/curriculum?sub=placement-test`, `/admin/settings/training` | [staff/training-admin.md](./staff/training-admin.md) |
 | Staff | Mobile-app posts and push | — | `/admin/app/…` | — |
 | Staff | Record page and CRM writes | — | `/admin/r/<type>/<id>` | — |
 | Staff | Finance | — | `/admin/finance/…` | — |

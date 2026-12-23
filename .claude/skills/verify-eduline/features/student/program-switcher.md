@@ -6,7 +6,7 @@ A student can be enrolled in local Korean language training (`academy`) and at m
 
 - `prog-staff-manage` staff add or remove programmes via `POST /admin/v1/students/{id}/programs` and `DELETE /admin/v1/students/{id}/programs/{group}` (admin or consultant-manager only). Rejects `language` + `higher` with `409 study_abroad_conflict`, removing the last active programme with `409 last_active_program`, and removing `academy` while enrolled in a class with `409 active_training_enrollment`. `GET /admin/v1/students?group=<g>` filters via `app.student_programs`.
 - `prog-no-self-switch` `PUT /v1/me/profile` trying to change or add `group` on an existing student → `409 group_change_not_allowed`.
-- `prog-training-gate` a student without active `academy` in `programs` gets `403 program_not_enrolled` on training mutations (`POST /v1/training/assessments`, class enroll) and is redirected away from `/training`.
+- `prog-training-gate` a student without active `academy` in `programs` gets `403 program_not_enrolled` on training mutations (`POST /v1/training/placement-test/attempts`, class enroll, legacy `POST /v1/training/assessments`) and is redirected away from `/training`.
 - `prog-student-screen` single-programme students see no switcher (`academy` Home omits Key Dates, Meeting card and Document Box; Profile has no `/training` shortcut). Dual-programme students see `Хөтөлбөр солих` on `/` and `/profile`, switching Home widgets and `/choose` (Training vs schools), persisting across reload.
 - `prog-contract-scope` `?scope=training|deal` separates training and study-abroad contracts on student (`/v1/contract`, `/v1/contract/sign`), guardian (`/v1/guardian/children/<id>/contract`), and staff (`/admin/v1/students/<id>/contract`) routes. An `academy`-only student asking for `scope=deal` gets `not_ready` (or `422` on sign).
 - `prog-guardian-screen` `/guardian` `Явц` tab shows `Хөтөлбөр солих` for a dual-enrolled child, toggling between the child's training view and study-abroad timeline. Pending banners label `сургалтын гэрээ` vs `элсэлтийн гэрээ`.
@@ -26,7 +26,7 @@ Preconditions:
 - On a fresh seed: `test.higher@example.com` has `["higher","academy"]` (primary `group: "higher"`), `test.academy@example.com` has `["academy"]` (active training enrollment, linked to `test.guardian@example.com`), `test.academy.2@example.com` has `["academy"]`, and `test.language.2@example.com` has `["language"]`.
 
 - **Baseline.** `$V api GET /v1/me --as test.higher@example.com --save prog-me-higher` → `programs:["higher","academy"]`, `group:"higher"`. Check `test.academy@example.com` (`["academy"]`) and `test.language.2@example.com` (`["language"]`).
-- **Training gate.** `$V api POST /v1/training/assessments '{"format":"online"}' --as test.language.2@example.com --save prog-training-gate` → HTTP 403 `program_not_enrolled`.
+- **Training gate.** `$V api POST /v1/training/placement-test/attempts --as test.language.2@example.com --save prog-training-gate-pt` and `$V api POST /v1/training/assessments '{"format":"online"}' --as test.language.2@example.com --save prog-training-gate` → HTTP 403 `program_not_enrolled`.
 - **No self-switch.** `$V api PUT /v1/me/profile '{"group":"language"}' --as test.academy.2@example.com --save prog-self-switch` → HTTP 409 `group_change_not_allowed`.
 - **Staff RBAC & guards.** Get `test.academy@example.com`'s `id` from `GET /v1/me`:
   - Student token: `$V api POST /admin/v1/students/<id>/programs '{"group":"language"}' --as test.academy@example.com --save prog-rbac-student` → HTTP 403.
