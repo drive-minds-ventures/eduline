@@ -11,19 +11,25 @@ import { api, qs } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
-import { daysSince, shortDate, type Me } from '../lib';
+import { daysSince, shortDate, usePortal, type Me, type Row } from '../lib';
 import { Avatar, Badge, Callout, Card, EmptyState, Modal, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
+import { NewStudentButton } from '../components/NewStudent';
 import { JourneyTabs } from '../components/Phase';
+import { useOpenRecord } from '../components/RecordView';
 import { TrainingConfirmModal } from '../components/TrainingConfirm';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
+import { stageSections } from '../stageSections';
 import { FlowScreen } from './Flow';
+import { Fold, TodayRow } from './Homes';
 import { AssessmentModal } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { TrainingContractModal } from './TrainingContractModal';
 import { levelColor } from './trainingColors';
 import {
   computeLevelCapacity,
+  crmOnlyStudents,
+  crmStudentName,
   fetchAllPages,
   isBlockedPendingActivation,
   isReturningTrainingStudent,
@@ -35,8 +41,11 @@ import {
   trainingPerms,
   type TrainingDealStage,
 } from './trainingHelpers';
-import type { Team } from '../../shared/teams';
+import { phoneMatches } from '../../shared/text';
+import { teamById, type Team } from '../../shared/teams';
 import type { AdminTrainingClass, Page, PlacementAssessment, TrainingOverview, TrainingStudentOption } from '../../shared/appapi';
+
+const SURGALT_JOURNEY = teamById('surgalt')!.scopes.map((s) => (s.entityTypeId === 2 ? 'deal' : `${s.entityTypeId}:${s.categoryId}`));
 
 const STAGE_COLOR: Record<TrainingDealStage, string> = {
   account: '#64748b',
@@ -63,6 +72,8 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
   const errText = useTrainingError();
   const qc = useQueryClient();
   const { openStudent, startStudentFocus } = useOpenTraining();
+  const openRecord = useOpenRecord();
+  const portal = usePortal().data;
   const [params, setParams] = useSearchParams();
   const phaseLabels = useTrainingPhaseLabels();
   const { canManageClass, readOnly } = trainingPerms(me);
@@ -74,6 +85,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
   const [sortMode, setSortMode] = useState<'wait' | 'name' | 'level'>('wait');
   const [lateOnly, setLateOnly] = useState(false);
   const [reportedOnly, setReportedOnly] = useState(false);
+  const [crmOnlyFilter, setCrmOnlyFilter] = useState(false);
   const [placedLevelFilter, setPlacedLevelFilter] = useState('');
   const [newClassCourseId, setNewClassCourseId] = useState<string | null>(null);
 
@@ -87,6 +99,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
   const selectedStage = (TRAINING_DEAL_STAGES as string[]).includes(stageParam) ? (stageParam as TrainingDealStage) : '';
 
   const pickStage = (id: TrainingDealStage | '') => {
+    if (id) setCrmOnlyFilter(false);
     const p = new URLSearchParams(params);
     if (id && id !== selectedStage) p.set('stage', id);
     else p.delete('stage');
@@ -99,6 +112,13 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
     queryFn: () => fetchAllPages<TrainingStudentOption>(
       (cursor) => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?${qs({ limit: 200, cursor })}`),
     ),
+  });
+  const crmQuery = qs({ team: 'surgalt', accounts: 1 });
+  const crmQ = useQuery({
+    queryKey: ['records', crmQuery],
+    enabled: !legacyCrm,
+    queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${crmQuery}`),
+    refetchInterval: 120_000,
   });
   const classesQ = useQuery({
     queryKey: ['training', 'classes'],
@@ -230,6 +250,17 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
     return sorted.map((s) => byId.get(s.accountId)!);
   }, [originFiltered, selectedStage, placedLevelFilter, lateOnly, reportedOnly, search, sortMode]);
 
+  const crmOnly = useMemo(
+    () => (studentsQ.data && crmQ.data ? crmOnlyStudents(crmQ.data.rows, studentsQ.data.items, true) : []),
+    [studentsQ.data, crmQ.data],
+  );
+  const crmShown = useMemo(() => {
+    if (!crmOnlyFilter && (selectedStage || origin === 'returning' || lateOnly || reportedOnly)) return [];
+    const needle = search.trim().toLowerCase();
+    return needle ? crmOnly.filter((r) => crmStudentName(r).toLowerCase().includes(needle) || phoneMatches(r.contact?.phone, needle)) : crmOnly;
+  }, [crmOnly, crmOnlyFilter, selectedStage, origin, lateOnly, reportedOnly, search]);
+  const crmSections = useMemo(() => stageSections(crmShown, portal, SURGALT_JOURNEY), [crmShown, portal]);
+
   if (legacyCrm) {
     return (
       <div className="stack">
@@ -269,7 +300,10 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
             <Segmented
               size="sm"
               value={origin}
-              onChange={setOrigin}
+              onChange={(next) => {
+                setOrigin(next);
+                if (next === 'returning') setCrmOnlyFilter(false);
+              }}
               options={[
                 { value: 'all', label: d.originAll },
                 { value: 'new', label: d.originNew },
@@ -278,6 +312,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
             />
             <Link className="btn btn-sm" to="/sheet"><Table2 size={15} /> {tr.ws.hubOpenSheet}</Link>
             <button type="button" className="btn btn-ghost btn-sm" onClick={openLegacy}>{d.legacyToggle}</button>
+            {!readOnly && <NewStudentButton me={me} team={team} />}
           </>
         }
       />
@@ -342,12 +377,12 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
 
       <Card
         title={selectedStage ? d.stages[selectedStage] : tr.all}
-        count={listRows.length}
+        count={crmOnlyFilter ? crmShown.length : listRows.length}
         flush
         actions={
           <>
             {selectedStage && <button type="button" className="btn btn-ghost btn-sm" onClick={() => pickStage('')}>{tr.all}</button>}
-            {listRows.length > 0 && (
+            {!crmOnlyFilter && listRows.length > 0 && (
               <button
                 type="button"
                 className="btn btn-sm"
@@ -377,6 +412,24 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
               {d.reportedChip} ({totalReported})
             </button>
           )}
+          {(crmOnly.length > 0 || crmOnlyFilter) && (
+            <button
+              type="button"
+              className={`chip ${crmOnlyFilter ? 'chip-on' : ''}`}
+              aria-pressed={crmOnlyFilter}
+              onClick={() => {
+                const next = !crmOnlyFilter;
+                setCrmOnlyFilter(next);
+                if (next) {
+                  pickStage('');
+                  setLateOnly(false);
+                  setReportedOnly(false);
+                  setOrigin('all');
+                }
+              }}>
+              {tr.ws.crmOnly}<span className="chip-n">{crmOnly.length}</span>
+            </button>
+          )}
           {selectedStage === 'placed' && placedLevels.length > 1 && (
             <>
               <button type="button" className={`chip ${placedLevelFilter === '' ? 'chip-on' : ''}`} aria-pressed={placedLevelFilter === ''} onClick={() => setPlacedLevelFilter('')}>
@@ -398,9 +451,9 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
           )}
         </div>
 
-        {loading ? (
+        {crmOnlyFilter ? null : loading ? (
           <Skeleton lines={5} height={56} />
-        ) : listRows.length === 0 ? (
+        ) : listRows.length === 0 && (crmShown.length > 0 || crmQ.isLoading) ? null : listRows.length === 0 ? (
           <EmptyState icon={<Sparkles size={22} />} title={d.empty} />
         ) : (
           <ul className="today-list today-list-plain">
@@ -530,6 +583,28 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
           </ul>
         )}
       </Card>
+
+      {crmQ.isLoading && !loading && <Skeleton lines={2} height={54} />}
+      {crmQ.error && <AppError error={crmQ.error} onRetry={() => crmQ.refetch()} />}
+      {crmShown.length > 0 && (
+        <Fold key={String(crmOnlyFilter)} defaultOpen title={tr.ws.crmOnly} hint={crmShown.length}>
+          <p className="muted small" style={{ margin: '0 0 8px' }}>
+            {tr.ws.crmOnlyHint}{crmQ.data?.truncated && ` ${tr.ws.crmOnlyMore}`}
+          </p>
+          <ul className="today-list today-list-plain students-list">
+            {crmSections.flatMap((sec) => sec.rows.map((r) => (
+              <TodayRow
+                key={r.key}
+                item={{
+                  key: r.key, name: crmStudentName(r), row: r, rank: 0, urgency: 0,
+                  text: [r.contact?.phone, r.entityTypeId === 2 ? '' : sec.pipeline, sec.name, r.accountId ? tr.ws.crmHasAccount : ''].filter(Boolean).join(' · '),
+                }}
+                onOpen={() => openRecord(r)}
+              />
+            )))}
+          </ul>
+        </Fold>
+      )}
 
       {placeTarget && (
         <Modal title={`${tr.placeStudent} · ${placeTarget.fullName}`} size="sm" onClose={() => setPlaceTarget(null)}>
