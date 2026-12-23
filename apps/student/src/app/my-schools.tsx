@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ChevronDown, ChevronUp, Info, Plus, X } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronUp, Info, Plus, Send, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -25,7 +25,8 @@ const statusTone: Record<SchoolChoice['status'], TagTone> = { pending: 'warning'
 /**
  * Миний сургуулиуд: the universities the student chose (up to five, in their order of preference) and what their
  * consultant decided on each. Approved ones are on the student's contract file and can only be changed by the
- * consultant; the rest the student may reorder or remove.
+ * consultant; the rest the student may reorder or remove. When done
+ * choosing they send the list to the consultant; once all are approved the journey goes on to step 3 (store.ts).
  */
 export default function MySchoolsScreen() {
   const user = useSession((s) => s.user);
@@ -36,10 +37,14 @@ export default function MySchoolsScreen() {
   const loadError = useSchoolChoices((s) => s.error);
   const saving = useSchoolChoices((s) => s.saving);
   const local = useSchoolChoices((s) => s.local);
+  const submitted = useSchoolChoices((s) => s.submittedAt != null);
+  const submit = useSchoolChoices((s) => s.submit);
   const [error, setError] = useState<string | null>(null);
 
   if (!user) return null;
   const full = choices.length >= MAX_CHOICES;
+  const choosing = user.journeyStep < 3 && choices.length > 0;
+  const declined = choices.some((c) => c.status === 'declined');
   const run = async (p: Promise<string | null>) => setError(await p);
 
   return (
@@ -49,12 +54,31 @@ export default function MySchoolsScreen() {
       onRefresh={refresh}
       refreshing={refreshing}
       footer={
-        <Button
-          label={full ? `${MAX_CHOICES} сургууль сонгосон` : 'Сургууль нэмэх'}
-          iconLeft={full ? undefined : Plus}
-          disabled={full}
-          onPress={() => router.navigate('/choose')}
-        />
+        <View style={{ gap: 8 }}>
+          <Button
+            label={full ? `${MAX_CHOICES} сургууль сонгосон` : 'Сургууль нэмэх'}
+            iconLeft={full ? undefined : Plus}
+            variant={choosing ? 'outline' : undefined}
+            disabled={full}
+            onPress={() => router.navigate('/choose')}
+          />
+          {choosing && (
+            <Button
+              label={submitted && !declined ? 'Зөвлөхөд илгээсэн' : 'Баталгаажуулж зөвлөхөд илгээх'}
+              iconLeft={submitted && !declined ? Check : Send}
+              loading={saving}
+              disabled={saving || submitted || declined}
+              onPress={() => run(submit())}
+            />
+          )}
+          {choosing && (submitted || declined) && (
+            <Text variant="caption" color="textMuted" align="center">
+              {declined
+                ? 'Татгалзсан сургуулиа хасах эсвэл солиод дахин илгээнэ үү.'
+                : 'Зөвлөх тань бүх сургуулийг зөвшөөрмөгц дараагийн алхам нээгдэнэ.'}
+            </Text>
+          )}
+        </View>
       }>
       <View style={styles.note}>
         <Icon icon={Info} size={18} color="textMuted" />
@@ -80,6 +104,7 @@ export default function MySchoolsScreen() {
               first={i === 0}
               last={i === choices.length - 1}
               busy={saving}
+              unsent={choosing && !submitted}
               onMove={(by) => run(moveChoice(c.id, by))}
               onRemove={() => run(removeChoice(c.id))}
             />
@@ -107,6 +132,7 @@ function ChoiceRow({
   first,
   last,
   busy,
+  unsent,
   onMove,
   onRemove,
 }: {
@@ -114,6 +140,8 @@ function ChoiceRow({
   first: boolean;
   last: boolean;
   busy: boolean;
+  /** Waiting for the student to send the list, not for the consultant. */
+  unsent: boolean;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }) {
@@ -140,7 +168,11 @@ function ChoiceRow({
           {subtitle}
         </Text>
         <View style={{ flexDirection: 'row' }}>
-          <Tag label={statusLabel[c.status]} tone={statusTone[c.status]} size="sm" />
+          {unsent && c.status === 'pending' ? (
+            <Tag label="Илгээгээгүй" tone="neutral" size="sm" />
+          ) : (
+            <Tag label={statusLabel[c.status]} tone={statusTone[c.status]} size="sm" />
+          )}
         </View>
         {c.status === 'declined' && c.declineReason && (
           <Text variant="caption" color={palette.redDeep}>

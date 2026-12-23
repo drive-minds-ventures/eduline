@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import type { User } from '@/data/types';
 import { findUniversity } from '@/data/universityData';
 import { api, ApiError } from '@/lib/api';
+import { useSession } from '@/state/session';
 
 export type { SchoolChoice };
 
@@ -23,6 +24,8 @@ type State = {
   /** Demo profiles have no account: their list stays on the phone and nobody approves it. */
   local: boolean;
   choices: SchoolChoice[];
+  /** When the list was sent to the consultant; null until then, and after a change. */
+  submittedAt: string | null;
   loaded: boolean;
   loading: boolean;
   error: boolean;
@@ -30,6 +33,8 @@ type State = {
   load: (user: User, force?: boolean) => Promise<void>;
   /** Replaces the list (in order of preference). Returns why it couldn't be saved, or null. */
   save: (entries: Entry[]) => Promise<string | null>;
+  /** The student is done choosing: sends the list to the consultant. Returns why it couldn't, or null. */
+  submit: () => Promise<string | null>;
   reset: () => void;
 };
 
@@ -42,6 +47,7 @@ export const useSchoolChoices = create<State>((set, get) => ({
   userId: null,
   local: false,
   choices: [],
+  submittedAt: null,
   loaded: false,
   loading: false,
   error: false,
@@ -51,14 +57,19 @@ export const useSchoolChoices = create<State>((set, get) => ({
     const s = get();
     const same = s.userId === user.id;
     if (!user.account) {
-      if (!same) set({ userId: user.id, local: true, choices: [], loaded: true, loading: false, error: false });
+      if (!same) set({ userId: user.id, local: true, choices: [], submittedAt: null, loaded: true, loading: false, error: false });
       return;
     }
     if (same && (s.loading || (s.loaded && !force))) return;
-    set(same ? { loading: true } : { userId: user.id, local: false, choices: [], loaded: false, loading: true, error: false });
+    set(same ? { loading: true } : { userId: user.id, local: false, choices: [], submittedAt: null, loaded: false, loading: true, error: false });
+    const before = get().choices;
     try {
       const data = await api<SchoolChoices>('/v1/school-choices');
-      if (get().userId === user.id) set({ choices: data.choices, loaded: true, loading: false, error: false });
+      if (get().userId !== user.id) return;
+      // A list saved while this was loading is newer than this answer.
+      const newer = get().saving || get().choices !== before;
+      set({ ...(newer ? {} : { choices: data.choices, submittedAt: data.submittedAt ?? null }), loaded: true, loading: false, error: false });
+      openStep3(get());
     } catch (e) {
       if (get().userId !== user.id) return;
       console.warn('[school-choices] load failed', e instanceof Error ? e.message : e);
@@ -70,13 +81,13 @@ export const useSchoolChoices = create<State>((set, get) => ({
     const s = get();
     if (entries.length > MAX_CHOICES) return saveError('too_many');
     if (s.local) {
-      set({ choices: localList(s.choices, entries) });
+      set({ choices: localList(s.choices, entries), submittedAt: null });
       return null;
     }
     set({ saving: true });
     try {
       const data = await api<SchoolChoices>('/v1/school-choices', { method: 'PUT', body: { choices: entries } });
-      set({ choices: data.choices, saving: false, loaded: true, error: false });
+      set({ choices: data.choices, submittedAt: data.submittedAt ?? null, saving: false, loaded: true, error: false });
       return null;
     } catch (e) {
       set({ saving: false });
@@ -84,7 +95,25 @@ export const useSchoolChoices = create<State>((set, get) => ({
     }
   },
 
-  reset: () => set({ userId: null, local: false, choices: [], loaded: false, loading: false, error: false, saving: false }),
+  submit: async () => {
+    if (get().local) {
+      set({ submittedAt: new Date().toISOString() });
+      openStep3(get());
+      return null;
+    }
+    set({ saving: true });
+    try {
+      const data = await api<SchoolChoices>('/v1/school-choices/submit', { method: 'POST' });
+      set({ choices: data.choices, submittedAt: data.submittedAt ?? null, saving: false });
+      openStep3(get());
+      return null;
+    } catch (e) {
+      set({ saving: false });
+      return saveError(e instanceof ApiError ? e.code : '');
+    }
+  },
+
+  reset: () => set({ userId: null, local: false, choices: [], submittedAt: null, loaded: false, loading: false, error: false, saving: false }),
 }));
 
 function saveError(code: string): string {
@@ -95,6 +124,8 @@ function saveError(code: string): string {
       return 'Энэ сургууль таны жагсаалтад аль хэдийн байна.';
     case 'approved_kept':
       return 'Зөвлөх тань баталгаажуулсан сургуулийг хасах боломжгүй. Өөрчлөх бол зөвлөхтэйгөө холбогдоно уу.';
+    case 'declined_left':
+      return 'Татгалзсан сургуулиа хасах эсвэл өөр хөтөлбөр сонгоод дахин илгээнэ үү.';
     case 'unknown_page':
     case 'unknown_program':
       return 'Энэ сургуулийн мэдээлэл шинэчлэгдсэн байна. Хуудсаа дахин нээгээд оролдоно уу.';
@@ -162,13 +193,24 @@ export function useChoiceFor(pageId: string | null): SchoolChoice | undefined {
   return pageId ? choices.find((c) => c.pageId === pageId) : undefined;
 }
 
-/** Loads the list when the screen comes into focus; returns a pull-to-refresh handler. */
+/** Step 2 is done once the student sent the list and the consultant approved every university in it: the journey goes
+ *  on to step 3, whose form is written for the first programme in the list. Demo profiles have no consultant. */
+function openStep3({ userId, choices, submittedAt, local }: State) {
+  const { user, choose } = useSession.getState();
+  if (user?.id !== userId || user.group !== 'higher' || user.journeyStep >= 3) return;
+  if (!submittedAt || choices.length === 0 || !(local || choices.every((c) => c.status === 'approved'))) return;
+  const c = choices.find((x) => x.pageId != null && x.programIndex != null);
+  choose(c ? { kind: 'program', universityId: c.pageId!, programId: `${c.pageId}~${c.programIndex}` } : undefined);
+}
+
+/** Reloads the list when the screen comes into focus (the consultant may have decided); returns a pull-to-refresh handler. */
 export function useSchoolChoicesOnFocus(user: User | null) {
   const load = useSchoolChoices((s) => s.load);
+  const userId = user?.id;
   useFocusEffect(
     useCallback(() => {
-      if (user) void load(user);
-    }, [user, load]),
+      if (userId) void load(useSession.getState().user!, true);
+    }, [userId, load]),
   );
   const refreshing = useSchoolChoices((s) => s.loading && s.loaded);
   const refresh = useCallback(() => {

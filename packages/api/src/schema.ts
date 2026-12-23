@@ -2428,6 +2428,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/school-choices/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The student is done choosing and sends the list to their consultant
+         * @description The consultant gets it as a message from the student in their chat. Adding, removing or changing a university afterwards clears submittedAt, and the student sends the list again. Sending twice changes nothing.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolChoices"];
+                    };
+                };
+                /** @description not a student */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no_choices, or declined_left: a declined university is still in the list */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/feed": {
         parameters: {
             query?: never;
@@ -20632,6 +20685,11 @@ export interface components {
             /** @description how many the student may choose (5) */
             max: number;
             choices: components["schemas"]["SchoolChoice"][];
+            /**
+             * Format: date-time
+             * @description When the student sent this list to their consultant; null until then and after a change
+             */
+            submittedAt?: string | null;
         };
         CrmOption: {
             id: string;

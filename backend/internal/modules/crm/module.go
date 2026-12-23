@@ -91,6 +91,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Put("/advisor-forms/{key}", httpx.H(m.studentAdvisorForm))
 		r.Get("/school-choices", httpx.H(m.studentSchoolChoices))
 		r.Put("/school-choices", httpx.H(m.putStudentSchoolChoices))
+		r.Post("/school-choices/submit", httpx.H(m.submitSchoolChoices))
 		r.Get("/key-dates", httpx.H(m.studentKeyDates))
 		r.Get("/applications", httpx.H(m.studentApplications))
 	})

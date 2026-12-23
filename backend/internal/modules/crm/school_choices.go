@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
@@ -81,13 +82,80 @@ func schoolChoicesOf(ctx context.Context, q rowQuerier, studentID string, lock b
 
 /* ───────────── the student's side: /v1/school-choices ───────────── */
 
-// GET /v1/school-choices → {max, choices}
+// GET /v1/school-choices → {max, choices, submittedAt}
 func (m *Module) studentSchoolChoices(w http.ResponseWriter, r *http.Request) error {
-	list, err := schoolChoicesOf(r.Context(), m.d.DB, auth.MustFrom(r.Context()).AccountID, false)
+	return m.answerSchoolChoices(w, r)
+}
+
+func (m *Module) answerSchoolChoices(w http.ResponseWriter, r *http.Request) error {
+	ctx, studentID := r.Context(), auth.MustFrom(r.Context()).AccountID
+	list, err := schoolChoicesOf(ctx, m.d.DB, studentID, false)
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"max": maxSchoolChoices, "choices": list})
+	submitted, err := choicesSubmittedAt(ctx, m.d.DB, studentID)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(w, map[string]any{"max": maxSchoolChoices, "choices": list, "submittedAt": submitted})
+}
+
+// choicesSubmittedAt: when the student sent the list as it is now to their consultant, nil when they haven't.
+func choicesSubmittedAt(ctx context.Context, q rowQuerier, studentID string) (*time.Time, error) {
+	rows, err := q.Query(ctx, `select school_choices_submitted_at from app.students where account_id = $1`, studentID)
+	if err != nil {
+		return nil, err
+	}
+	at, err := pgx.CollectOneRow(rows, pgx.RowTo[*time.Time])
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	return at, err
+}
+
+// POST /v1/school-choices/submit: the student is done choosing. The consultant hears of it as a message from the
+// student in their chat; once they have approved every university, the app goes on to step 3.
+func (m *Module) submitSchoolChoices(w http.ResponseWriter, r *http.Request) error {
+	ctx, studentID := r.Context(), auth.MustFrom(r.Context()).AccountID
+	err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		list, err := schoolChoicesOf(ctx, tx, studentID, true) // locked: the list can't change under the message
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			return httpx.NewError(http.StatusConflict, "no_choices", "Choose at least one university first.")
+		}
+		body, key, waiting := "Сургуулиудаа сонголоо. Шалгаж баталгаажуулна уу:", "", false
+		for _, c := range list {
+			if c.Status == "declined" {
+				return httpx.NewError(http.StatusConflict, "declined_left", "Remove or replace the university your consultant declined first.")
+			}
+			waiting = waiting || c.Status == "pending"
+			body += fmt.Sprintf("\n%d. %s", c.Rank, c.School.Name)
+			key += c.ID
+			if c.ProgramName != nil {
+				body += " · " + *c.ProgramName
+				key += *c.ProgramName
+			}
+		}
+		if waiting && m.chat != nil {
+			conv, err := m.chat.ConversationFor(ctx, studentID, "higher")
+			if err != nil {
+				return err
+			}
+			// The list is the message's key, so a retry doesn't send it twice.
+			if _, err := m.chat.Send(ctx, conv, studentID, body, "schools-"+uuid.NewSHA1(uuid.Nil, []byte(key)).String()); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `update app.students set school_choices_submitted_at = coalesce(school_choices_submitted_at, now())
+			where account_id = $1`, studentID)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return m.answerSchoolChoices(w, r)
 }
 
 type choiceIn struct {
@@ -225,10 +293,12 @@ func (m *Module) putStudentSchoolChoices(w http.ResponseWriter, r *http.Request)
 		wants = append(wants, want{schoolID: schoolID, pageID: pageID, index: ci.ProgramIndex, program: program})
 	}
 
+	changed := false // more than the order: the student sends the list to the consultant again
 	for _, c := range current {
 		if seen["id:"+c.ID] {
 			continue
 		}
+		changed = true
 		if c.Status == "approved" {
 			return errApprovedStays.With("school", c.School.Name)
 		}
@@ -238,6 +308,7 @@ func (m *Module) putStudentSchoolChoices(w http.ResponseWriter, r *http.Request)
 	}
 	for i, wnt := range wants {
 		rank := i + 1
+		changed = changed || wnt.change || wnt.existing == nil
 		switch {
 		case wnt.change:
 			if _, err := tx.Exec(ctx, `update app.student_school_choices set rank = $2, program_index = $3, program_name = $4,
@@ -258,14 +329,15 @@ func (m *Module) putStudentSchoolChoices(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
-	list, err := schoolChoicesOf(ctx, tx, studentID, false)
-	if err != nil {
-		return err
+	if changed {
+		if _, err := tx.Exec(ctx, `update app.students set school_choices_submitted_at = null where account_id = $1`, studentID); err != nil {
+			return err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"max": maxSchoolChoices, "choices": list})
+	return m.answerSchoolChoices(w, r)
 }
 
 func sameIndex(a, b *int) bool { return (a == nil && b == nil) || (a != nil && b != nil && *a == *b) }
@@ -542,12 +614,18 @@ func (m *Module) approveSchoolChoice(w http.ResponseWriter, r *http.Request) err
 		what += " · " + program
 	}
 	m.timelineComment(ctx, 2, dealID, fmt.Sprintf("%s: аппын сургуулийн сонголтыг зөвшөөрөв → %d дэх сургууль: %s", a.Name, slot.N, what), "")
-	// Its documents are in the student's box since they chose it (documents/schools.go): the alert opens the box.
-	m.notifyChoice(ctx, c.student.ID, "Сургуулийн сонголт зөвшөөрөгдлөө",
-		what+": зөвлөх тань зөвшөөрлөө. Шаардлагатай бичиг баримтаа жагсаалтаас бүрдүүлээрэй.", "/documents")
 	list, err := schoolChoicesOf(ctx, m.d.DB, c.student.ID, false)
 	if err != nil {
 		return err
+	}
+	submitted, err := choicesSubmittedAt(ctx, m.d.DB, c.student.ID)
+	if err != nil {
+		return err
+	}
+	if submitted != nil && !slices.ContainsFunc(list, func(c schoolChoice) bool { return c.Status != "approved" }) {
+		m.notifyChoice(ctx, c.student.ID, "Бүх сургууль зөвшөөрөгдлөө", "Дараагийн алхам нээгдлээ: мэдээллээ бөглөж эхлээрэй.", "/journey")
+	} else {
+		m.notifyChoice(ctx, c.student.ID, "Сургуулийн сонголт зөвшөөрөгдлөө", what+": зөвлөх тань зөвшөөрлөө.", "/my-schools")
 	}
 	return httpx.OK(w, map[string]any{"ok": true, "slot": slot.N, "choices": list})
 }

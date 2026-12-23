@@ -14,7 +14,7 @@ The student's five steps follow **what the student did in the app**, not the dea
 | Step in the app | The student does | Staff do | Deal stage (D4 · D2 Монгол · D2 Солонгос) |
 |---|---|---|---|
 | 1 Бүртгэл | Signs up, consents, picks a programme | Nothing yet: "Зөвлөхтэй холбогдох" shows until someone picks the deal up | 1.1 |
-| 2 Сургууль сонгох | Chooses schools | Move to "2. Зөвлөгөө": the consultant's name appears | 2 |
+| 2 Сургууль сонгох | Chooses schools. Universities: sends the list with «Баталгаажуулж зөвлөхөд илгээх»; step 3 opens once **every** one in it is approved (a declined one is removed or replaced, and the list sent again) | The list arrives as a chat message. Approve or decline each university on the student's card. Move to "2. Зөвлөгөө": the consultant's name appears | 2 |
 | 3 Мэдээлэл | Fills the form, uploads papers | Read the form, tick papers as received | 2 → 3 |
 | 4 Зөвлөгөө | Visa papers, books a meeting | Meet, decide the schools with the student | 3 |
 | 5 Гэрээ | Reads and signs; under 18, a parent signs too | Move to **4.1**: this opens the contract in the app | 4.1 |

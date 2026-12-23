@@ -249,6 +249,7 @@ const styles = StyleSheet.create({
 function MySchoolsLink({ user }: { user: User }) {
   useSchoolChoicesOnFocus(user);
   const choices = useSchoolChoices((s) => s.choices);
+  const submitted = useSchoolChoices((s) => s.submittedAt != null);
   const approved = choices.filter((c) => c.status === 'approved').length;
   return (
     <Pressable
@@ -263,9 +264,11 @@ function MySchoolsLink({ user }: { user: User }) {
         <Text variant="caption" color="textMuted">
           {choices.length === 0
             ? `${MAX_CHOICES} хүртэл сургууль сонгоно`
-            : approved > 0
-              ? `${approved} нь зөвлөхөөр зөвшөөрөгдсөн`
-              : 'Зөвлөх тань шалгаж байна'}
+            : !submitted && user.journeyStep < 3
+              ? 'Сонгож дуусаад зөвлөхдөө илгээнэ үү'
+              : approved > 0
+                ? `${approved} нь зөвлөхөөр зөвшөөрөгдсөн`
+                : 'Зөвлөх тань шалгаж байна'}
         </Text>
       </View>
       <Icon icon={ChevronRight} size={18} color="textMuted" />

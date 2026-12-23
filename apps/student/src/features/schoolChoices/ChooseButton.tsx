@@ -16,7 +16,6 @@ import { addChoice, MAX_CHOICES, useChoiceFor, useSchoolChoices, useSchoolChoice
  */
 export function ChooseButton({ pick, label, size, flex }: { pick: ChoicePick; label: string; size?: 'lg' | 'md' | 'sm'; flex?: boolean }) {
   const user = useSession((s) => s.user);
-  const choose = useSession((s) => s.choose);
   useSchoolChoicesOnFocus(user);
   const choice = useChoiceFor(pick.pageId);
   // On a university page any choice of it counts; on a programme page only this programme (choosing it changes the
@@ -48,10 +47,6 @@ export function ChooseButton({ pick, label, size, flex }: { pick: ChoicePick; la
     if (why) {
       setError(why);
       return;
-    }
-    // The journey's step 2 follows the first programme chosen (step 3's form is written for it).
-    if (user && !user.choice && pick.programIndex != null) {
-      choose({ kind: 'program', universityId: pick.pageId, programId: `${pick.pageId}~${pick.programIndex}` });
     }
     router.navigate('/my-schools');
   };

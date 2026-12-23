@@ -72,8 +72,9 @@ type SessionState = {
   switchProgram: (group: Group) => void;
   /** Re-fetches /v1/me (throttled) so staff-added or removed programs appear without restarting. */
   refreshProfile: () => Promise<void>;
-  /** Step 2: pick a course (M13), language school (M14/M15) or program (M20) → journey moves to step 3. */
-  choose: (choice: Choice) => void;
+  /** Step 2 done → journey moves to step 3: a course (M13) or language school (M14/M15) picked, or the universities
+   *  approved (my-schools; `choice` is the first programme among them, if any has one). */
+  choose: (choice?: Choice) => void;
   /** Step 3 sent to the advisor (M28 / M25 CTA) → journey moves to step 4. */
   completeStep3: () => void;
   /** Bitrix24 says the deal is at the contract stage or past it (ApplicationStatus.deal.contractOpen): step 5. */
@@ -238,7 +239,7 @@ export const useSession = create<SessionState>((set, get) => ({
     set({
       user: {
         ...user,
-        choice,
+        choice: choice ?? user.choice,
         journeyStep: Math.max(user.journeyStep, 3),
         stepDates: { ...user.stepDates, 2: user.stepDates[2] ?? today() },
       },

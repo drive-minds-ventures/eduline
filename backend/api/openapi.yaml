@@ -1020,6 +1020,7 @@ components:
       properties:
         max: { type: integer, description: how many the student may choose (5) }
         choices: { type: array, items: { $ref: '#/components/schemas/SchoolChoice' } }
+        submittedAt: { type: [string, 'null'], format: date-time, description: 'When the student sent this list to their consultant; null until then and after a change' }
     CrmOption:
       type: object
       required: [id, value]
@@ -3498,6 +3499,17 @@ paths:
         '400': { description: "too_many, duplicate, unknown_choice, unknown_page (or a hidden school), unknown_program" }
         '403': { description: not a student }
         '409': { description: "approved_kept: an approved choice was left out" }
+  /v1/school-choices/submit:
+    post:
+      summary: The student is done choosing and sends the list to their consultant
+      description: >-
+        The consultant gets it as a message from the student in their chat. Adding, removing or changing a university
+        afterwards clears submittedAt, and the student sends the list again. Sending twice changes nothing.
+      tags: [schools]
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/SchoolChoices' } } } }
+        '403': { description: not a student }
+        '409': { description: "no_choices, or declined_left: a declined university is still in the list" }
   /v1/feed:
     get:
       summary: Blog/news/KT feed filtered by group and contract status

@@ -92,7 +92,7 @@ export function HomeHero({
           />
         )
       ) : user.journeyStep === 2 ? (
-        <NextStepCard step={2} title={copy.nextStepTitle} icon={copy.nextStepIcon} onPress={() => router.navigate('/choose')} />
+        <NextStepCard step={2} title={copy.nextStepTitle} icon={copy.nextStepIcon} onPress={() => openStep(user, 2)} />
       ) : (
         <NextStepCard step={next.n} title={next.title} icon={next.icon} onPress={() => openStep(user, next.n)} />
       )}

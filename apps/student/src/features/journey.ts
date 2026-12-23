@@ -8,6 +8,7 @@ import type { User } from '@/data/types';
 import type { Group } from '@/theme';
 import type { StepState, TimelineStep } from '@/ui';
 
+import { useSchoolChoices } from './schoolChoices/store';
 import { partSections, splitsVisa } from './step3/definitions';
 import { programName } from './universities/logic';
 
@@ -73,7 +74,7 @@ function stateFor(n: number, current: number): StepState {
 
 /** Where the "continue" button of each step goes. Anything else (no screen of its own) opens the journey tab. */
 export function openStep(user: User, n: number) {
-  if (n === 2) return router.navigate('/choose');
+  if (n === 2) return router.navigate(user.group === 'higher' && useSchoolChoices.getState().choices.length > 0 ? '/my-schools' : '/choose');
   if (n === 3) return router.push('/step3/form');
   if (n === 4 && splitsVisa(user)) return router.push({ pathname: '/step3/form', params: { part: 'visa' } });
   if (n === 4) return router.navigate('/chat'); // the step is the advisor's: visa, guarantor, the meeting

@@ -11,6 +11,7 @@ import { MeetingCard } from '@/features/meetings/MeetingCard';
 import { ProgramSwitcher } from '@/features/ProgramSwitcher';
 import { useTrainingMe } from '@/features/training/api';
 import { useReloadOnFocus } from '@/lib/useGet';
+import { useSchoolChoicesOnFocus } from '@/features/schoolChoices/store';
 import { useSession } from '@/state/session';
 import { palette } from '@/theme';
 import { Button, Card, Screen, Text } from '@/ui';
@@ -20,6 +21,8 @@ export default function HomeScreen() {
   const user = useSession((s) => s.user);
   const isAcademy = user?.group === 'academy';
   const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(user);
+  // On step 2, the consultant's approvals open step 3.
+  useSchoolChoicesOnFocus(user?.group === 'higher' && user.journeyStep < 3 ? user : null);
   // After the contract (language / higher only): the school applications' milestones.
   const after = useApplications(isAcademy ? null : user);
   const { reload: reloadAfter } = after;

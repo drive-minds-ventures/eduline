@@ -12,6 +12,7 @@ import { useTrainingMe } from '@/features/training/api';
 import { deriveTrainingJourney } from '@/features/training/journey';
 import { useUniversityDataVersion } from '@/data/universityData';
 import { useReloadOnFocus } from '@/lib/useGet';
+import { useSchoolChoicesOnFocus } from '@/features/schoolChoices/store';
 import { useSession } from '@/state/session';
 import { useStep3Progress } from '@/state/step3';
 import { mascots, palette, radius } from '@/theme';
@@ -27,6 +28,8 @@ export default function JourneyScreen() {
   const formDone = useStep3Progress(user);
   const isAcademy = user?.group === 'academy';
   const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(user);
+  // On step 2, the consultant's approvals open step 3.
+  useSchoolChoicesOnFocus(user?.group === 'higher' && user.journeyStep < 3 ? user : null);
   // After the contract (language / higher only): the school applications' milestones replace the five steps.
   const after = useApplications(isAcademy ? null : user);
   const { reload: reloadAfter } = after;

@@ -23,7 +23,8 @@ type choiceOut struct {
 }
 
 type choicesOut struct {
-	Choices []choiceOut `json:"choices"`
+	Choices     []choiceOut `json:"choices"`
+	SubmittedAt *string     `json:"submittedAt"`
 }
 
 type cardChoicesOut struct {
@@ -145,14 +146,14 @@ func TestSchoolChoices(t *testing.T) {
 	if r := decode[errOut](t, e.do(t, "POST", path+"/school-choices/"+inha.ID+"/decline", admin, nil), 409); r.Error.Code != "already_approved" {
 		t.Fatalf("decline approved: %+v", r)
 	}
-	// Approvals open the document box (the university's documents are on it), the decline the list.
-	var approved, declined int
-	if err := e.Pool.QueryRow(t.Context(), `select count(*) filter (where data->>'route' = '/documents'),
-		count(*) filter (where data->>'route' = '/my-schools') from app.notifications where account_id = $1`, sid).Scan(&approved, &declined); err != nil {
+	// Each decision opens the list.
+	var alerts int
+	if err := e.Pool.QueryRow(t.Context(), `select count(*) from app.notifications where account_id = $1 and data->>'route' = '/my-schools'`,
+		sid).Scan(&alerts); err != nil {
 		t.Fatal(err)
 	}
-	if approved != 2 || declined != 1 {
-		t.Fatalf("alerts: %d to the box, %d to the list", approved, declined)
+	if alerts != 3 {
+		t.Fatalf("%d alerts to the list, want 2 approvals and 1 decline", alerts)
 	}
 
 	// Choosing a programme of a university already in the list changes that entry: the declined Yonsei gets a
@@ -180,6 +181,47 @@ func TestSchoolChoices(t *testing.T) {
 	if len(l.Choices) != 3 || l.Choices[2].ID != sogang.ID || l.Choices[2].ProgramName == nil {
 		t.Fatalf("sogang with a programme: %+v", l.Choices)
 	}
+
+	// Done choosing: the list goes to the consultant as one chat message, however often it is sent. Changing the order
+	// keeps it sent; the last approval opens the next step; a new university means sending it again.
+	e.Exec(t, `update app.students set group_id = 'higher' where account_id = $1`, sid)
+	submit := func(want int) *choicesOut {
+		t.Helper()
+		l := decode[choicesOut](t, e.do(t, "POST", "/v1/school-choices/submit", stu, nil), want)
+		return &l
+	}
+	if l.SubmittedAt != nil || submit(200).SubmittedAt == nil || submit(200).SubmittedAt == nil {
+		t.Fatal("the list wasn't marked as sent")
+	}
+	if l = put(200, map[string]any{"id": inha.ID}, map[string]any{"id": korea.ID}, map[string]any{"id": sogang.ID}); l.SubmittedAt == nil {
+		t.Fatal("a new order took the list back")
+	}
+	count := func(sql string) (n int) {
+		t.Helper()
+		if err := e.Pool.QueryRow(t.Context(), sql, sid).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := count(`select count(*) from app.messages where sender_id = $1 and body like '%Sogang University%'`); n != 1 {
+		t.Fatalf("%d messages to the consultant, want 1", n)
+	}
+	const opened = `select count(*) from app.notifications where account_id = $1 and data->>'route' = '/journey'`
+	if n := count(opened); n != 0 {
+		t.Fatalf("next step announced before every approval: %d", n)
+	}
+	if r := e.do(t, "POST", path+"/school-choices/"+sogang.ID+"/approve", admin, nil); r.Code != 200 {
+		t.Fatalf("approve the last: %d %s", r.Code, r.Body)
+	}
+	if n := count(opened); n != 1 {
+		t.Fatalf("next step announced %d times, want 1", n)
+	}
+	l = put(200, map[string]any{"id": inha.ID}, map[string]any{"id": korea.ID}, map[string]any{"id": sogang.ID}, map[string]any{"pageId": "u-ajou-university"})
+	if l.SubmittedAt != nil {
+		t.Fatal("a new university left the list as sent")
+	}
+	e.Exec(t, `update app.student_school_choices set status = 'declined' where id = $1`, l.Choices[3].ID)
+	submit(409)
 
 	// A deal at 4.1 Гэрээ байгуулах or later: its contract is made from the slots, so nothing more is written to them.
 	late := e.find(t, admin, "entityTypeId=2&categoryId=7", func(r rowOut) bool {
