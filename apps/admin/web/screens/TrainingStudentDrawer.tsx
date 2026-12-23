@@ -606,7 +606,11 @@ export function TrainingStudentDrawer({
                       {focused.contractSignedAt ? ` · ${shortDate(focused.contractSignedAt, lang)}` : ''}
                     </Badge>
                     <Badge tone={focused.paidAt ? 'success' : 'warning'}>
-                      {focused.paidAt ? `${tr.paid} · ${shortDate(focused.paidAt, lang)}` : tr.unpaid}
+                      {focused.paidAt
+                        ? `${tr.paid} · ${shortDate(focused.paidAt, lang)}`
+                        : focused.paymentReportedAt
+                          ? `${tr.paymentReported} · ${shortDate(focused.paymentReportedAt, lang)}`
+                          : tr.unpaid}
                     </Badge>
                     {focused.examResult && (
                       <Badge tone={focused.examResult === 'passed' ? 'success' : 'danger'}>

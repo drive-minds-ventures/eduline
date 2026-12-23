@@ -11,7 +11,7 @@ import { useAppT } from '../appText';
 import { useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { type Me } from '../lib';
-import { Avatar, Badge, Card, EmptyState, Progress, Skeleton, Stat } from '../components/ui';
+import { Avatar, Badge, Callout, Card, EmptyState, Progress, Skeleton, Stat } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { HomeHero, WinsStrip } from '../components/Cheer';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
@@ -19,7 +19,7 @@ import { Fold } from './Homes';
 import { useOpenAssessments, useUnmarkedSessions } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { levelColor, UNPLACED_COLOR } from './trainingColors';
-import { computeLevelCapacity, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
+import { computeLevelCapacity, fetchAllPages, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
 import type { Team } from '../../shared/teams';
 import type {
   AdminTrainingClass, AdminTrainingSession, Page, TrainingOverview, TrainingStudentOption,
@@ -48,15 +48,19 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
   });
   const studentsQ = useQuery({
     queryKey: ['training', 'students', 'levels', canViewAll ? 'all' : 'mine'],
-    queryFn: () => api.get<Page<TrainingStudentOption>>(
-      `/api/app/training/students?${qs({ limit: 200, ...(canViewAll ? {} : { mine: 1 }) })}`,
+    queryFn: () => fetchAllPages<TrainingStudentOption>(
+      (cursor) => api.get<Page<TrainingStudentOption>>(
+        `/api/app/training/students?${qs({ limit: 200, ...(canViewAll ? {} : { mine: 1 }), cursor })}`,
+      ),
     ),
   });
   const unmarkedQ = useUnmarkedSessions(true, !canViewAll);
   const todaySessQ = useQuery({
     queryKey: ['training', 'sessions', 'today', todayYmd, canViewAll ? 'all' : 'mine'],
-    queryFn: () => api.get<Page<AdminTrainingSession>>(
-      `/api/app/training/sessions?${qs({ from: todayYmd, to: todayYmd, ...(canViewAll ? {} : { mine: 1 }), limit: 100 })}`,
+    queryFn: () => fetchAllPages<AdminTrainingSession>(
+      (cursor) => api.get<Page<AdminTrainingSession>>(
+        `/api/app/training/sessions?${qs({ from: todayYmd, to: todayYmd, ...(canViewAll ? {} : { mine: 1 }), limit: 100, cursor })}`,
+      ),
     ),
   });
   const openAssessQ = useOpenAssessments(true);
@@ -380,6 +384,9 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       </div>
 
       {/* Action-Inbox */}
+      {(studentsQ.data?.truncated || todaySessQ.data?.truncated || unmarkedQ.data?.truncated) && (
+        <Callout tone="warning">{tr.ws.listTruncatedNote}</Callout>
+      )}
       {inboxItems.length > 0 && (
         <Card title={tr.ws.needsAttentionTitle} count={inboxItems.length}>
           <div className="fin-todo">

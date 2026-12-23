@@ -472,12 +472,31 @@ export function computeLevelCapacity(
   return map;
 }
 
-/** Cycles a matrix attendance cell on click: empty/excused -> present -> late -> absent -> excused. */
-export function nextAttendanceMarkCycle(current?: AttendanceMark | null): AttendanceMark {
+export interface PagedResult<T> { items: T[]; truncated: boolean }
+
+/** Fetches cursor-paginated pages until nextCursor is null or maxPages is reached. */
+export async function fetchAllPages<T>(
+  fetchPage: (cursor?: string) => Promise<{ items: T[]; nextCursor?: string | null }>,
+  maxPages = 25,
+): Promise<PagedResult<T>> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    const res = await fetchPage(cursor);
+    items.push(...(res.items || []));
+    if (!res.nextCursor) return { items, truncated: false };
+    cursor = res.nextCursor;
+  }
+  return { items, truncated: true };
+}
+
+/** Cycles a matrix attendance cell on click: empty -> present -> late -> absent -> excused -> empty. */
+export function nextAttendanceMarkCycle(current?: AttendanceMark | null): AttendanceMark | null {
   switch (current) {
     case 'present': return 'late';
     case 'late': return 'absent';
     case 'absent': return 'excused';
+    case 'excused': return null;
     default: return 'present';
   }
 }

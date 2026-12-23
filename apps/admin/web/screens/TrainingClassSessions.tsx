@@ -14,7 +14,7 @@ import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { TeacherSelect } from './TrainingClasses';
 import { InlinePanel } from './TrainingClassWorkspace';
 import {
-  buildAttendanceMarksPayload, localeFor, nextAttendanceMarkCycle, splitSessionsForAttendance, todayUlatYmd, validateGenerateSessions, type AttendanceDraft,
+  buildAttendanceMarksPayload, localeFor, nextAttendanceMarkCycle, sessionUlatYmd, splitSessionsForAttendance, todayUlatYmd, validateGenerateSessions, type AttendanceDraft,
 } from './trainingHelpers';
 import type {
   AdminTrainingClassDetail, AttendanceMark, ClassAttendanceMatrix, ClassSessionItem, Page, SessionAttendance, TrainingTeacher,
@@ -26,11 +26,12 @@ const SESSION_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' |
 const LOW_RATE = 0.8;
 const MARKS: AttendanceMark[] = ['present', 'late', 'absent', 'excused'];
 
-export function ClassSessionsAndAttendance({ detail, active = true, initialSessionId, readOnly, draftBySession, setDraftBySession, closePanelRef }: {
+export function ClassSessionsAndAttendance({ detail, active = true, initialSessionId, readOnly, canManageSessions = !readOnly, draftBySession, setDraftBySession, closePanelRef }: {
   detail: AdminTrainingClassDetail;
   active?: boolean;
   initialSessionId?: string | null;
   readOnly: boolean;
+  canManageSessions?: boolean;
   draftBySession: Record<string, AttendanceDraft>;
   setDraftBySession: Dispatch<SetStateAction<Record<string, AttendanceDraft>>>;
   closePanelRef?: MutableRefObject<(() => boolean) | null>;
@@ -129,7 +130,8 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
   const renderSessionCard = (s: ClassSessionItem, isCurrent = false) => {
     const isOpen = expandedId === s.id;
     const sessionDraft = draftBySession[s.id] || {};
-    const hasUnsaved = !readOnly && s.status !== 'cancelled' && Object.keys(sessionDraft).length > 0;
+    const sessionLocked = readOnly || !s.canOperate || s.status === 'cancelled';
+    const hasUnsaved = !sessionLocked && Object.keys(sessionDraft).length > 0;
     return (
       <section key={s.id} className={`tr-session ${isOpen ? 'tr-session-open' : ''} ${isCurrent ? 'tr-current-session' : ''}`}>
         <div className="tr-session-head">
@@ -159,7 +161,7 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
             </span>
             <ChevronDown size={16} className="tr-session-chev" />
           </button>
-          {!readOnly && (
+          {canManageSessions && (
             <span className="row-actions" style={{ flexShrink: 0 }}>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel({ edit: s })} aria-label={a.edit}>
                 <Pencil size={13} />
@@ -180,7 +182,7 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
           <SessionAttendancePanel
             session={s}
             active={active && viewMode === 'list'}
-            readOnly={readOnly || s.status === 'cancelled'}
+            readOnly={sessionLocked}
             draft={sessionDraft}
             setDraft={(u) => updateDraft(s.id, u)}
             onSaved={invalidateSessions}
@@ -215,7 +217,7 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
             { value: 'matrix', label: tr.ws.matrixView },
           ]}
         />
-        {!readOnly && viewMode === 'list' && (
+        {canManageSessions && viewMode === 'list' && (
           <div className="row-actions" style={{ flexWrap: 'wrap' }}>
             <button type="button" className="btn btn-sm" onClick={() => setPanel(panel === 'create' ? 'none' : 'create')}>
               <CalendarPlus size={14} /> {tr.addSession}
@@ -332,9 +334,10 @@ function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: 
   });
 
   const cycleMut = useMutation({
-    mutationFn: ({ sessionId, accountId, mark }: { sessionId: string; accountId: string; mark: AttendanceMark }) =>
+    mutationFn: ({ sessionId, accountId, mark }: { sessionId: string; accountId: string; mark: AttendanceMark | null }) =>
+      // Omit `reason` so cycling a mark never overwrites an existing teacher note.
       api.put<SessionAttendance>(`/api/app/training/sessions/${sessionId}/attendance`, {
-        marks: [{ accountId, mark, reason: null }],
+        marks: [{ accountId, mark }],
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key });
@@ -348,6 +351,7 @@ function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: 
   const mx = q.data;
   if (!mx || mx.sessions.length === 0) return <Callout tone="info">{tr.noSessions}</Callout>;
   if (mx.students.length === 0) return <p className="muted small">{a.nobodyYet}</p>;
+  const todayYmd = todayUlatYmd();
 
   return (
     <div className="tr-matrix-wrap">
@@ -386,14 +390,19 @@ function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: 
                 {mx.sessions.map((s) => {
                   const mark = st.marks[s.id] as AttendanceMark | undefined;
                   const next = nextAttendanceMarkCycle(mark);
+                  const isFuture = sessionUlatYmd(s.startsAt) > todayYmd;
+                  const cellLocked = readOnly || !s.canOperate || (!mark && isFuture) || cycleMut.isPending;
+                  const tip = !mark && isFuture
+                    ? `${st.fullName} · ${s.title}: ${tr.ws.futureSessionHint}`
+                    : `${st.fullName} · ${s.title}: ${mark ? a.marks[mark] : a.unmarked}`;
                   return (
                     <td key={s.id} className="tr-matrix-cell-td">
                       <button
                         type="button"
-                        disabled={readOnly || cycleMut.isPending}
-                        className={`tr-mcell tr-mcell-${mark || 'empty'}`}
-                        title={`${st.fullName} · ${s.title}: ${mark ? a.marks[mark] : a.unmarked}`}
-                        aria-label={`${st.fullName} ${s.title} ${mark ? a.marks[mark] : a.unmarked}`}
+                        disabled={cellLocked}
+                        className={`tr-mcell tr-mcell-${mark || 'empty'}${!mark && isFuture ? ' tr-mcell-future' : ''}`}
+                        title={tip}
+                        aria-label={tip}
                         onClick={() => cycleMut.mutate({ sessionId: s.id, accountId: st.accountId, mark: next })}>
                         {mark ? MATRIX_GLYPH[mark] : '·'}
                       </button>
@@ -410,6 +419,7 @@ function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: 
         <span className="tr-mcell-late">▲ {a.marks.late}</span>
         <span className="tr-mcell-absent">✕ {a.marks.absent}</span>
         <span className="tr-mcell-excused">○ {a.marks.excused}</span>
+        <span className="tr-mcell-empty">· {tr.ws.matrixClearLegend}</span>
       </div>
     </div>
   );

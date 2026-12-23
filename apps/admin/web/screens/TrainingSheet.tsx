@@ -12,13 +12,13 @@ import { useAppT } from '../appText';
 import { useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { shortDate, type Me } from '../lib';
-import { Badge, EmptyState, Skeleton, useMode, useToast } from '../components/ui';
+import { Badge, Callout, EmptyState, Skeleton, useMode, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { buildXlsx, download } from '../xlsx';
 import { SheetScreen } from './Sheet';
 import { attendanceTone, isReadyForAbroadLevel, levelColor } from './trainingColors';
-import { scopeStudentsForCaller, todayUlatYmd, trainingPerms } from './trainingHelpers';
+import { fetchAllPages, scopeStudentsForCaller, todayUlatYmd, trainingPerms } from './trainingHelpers';
 import type { Tone } from '../sheet';
 import type { Team } from '../../shared/teams';
 import type { AdminTrainingClass, Page, TrainingOverview, TrainingStudentOption } from '../../shared/appapi';
@@ -73,8 +73,10 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
   const studentsQ = useQuery({
     queryKey: ['training', 'students', 'levels', canViewAll ? 'all' : 'mine'],
     enabled: !legacyCrm,
-    queryFn: () => api.get<Page<TrainingStudentOption>>(
-      `/api/app/training/students?${qs({ limit: 200, ...(canViewAll ? {} : { mine: 1 }) })}`,
+    queryFn: () => fetchAllPages<TrainingStudentOption>(
+      (cursor) => api.get<Page<TrainingStudentOption>>(
+        `/api/app/training/students?${qs({ limit: 200, ...(canViewAll ? {} : { mine: 1 }), cursor })}`,
+      ),
     ),
   });
   const classesQ = useQuery({
@@ -422,6 +424,9 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
           </div>
         </div>
 
+        {!classMode && studentsQ.data?.truncated && (
+          <div style={{ padding: '0 0 8px' }}><Callout tone="warning">{tr.ws.listTruncatedNote}</Callout></div>
+        )}
         {loading ? (
           <div style={{ padding: 16 }}><Skeleton lines={8} height={36} /></div>
         ) : err ? (

@@ -2759,6 +2759,7 @@ th.tr-matrix-sticky { display: table-cell; background: var(--surface-2); }
 .tr-mcell-absent { color: var(--danger); background: var(--danger-50); }
 .tr-mcell-excused { color: var(--text-3); background: var(--surface-3); }
 .tr-mcell-empty { color: var(--border-strong); }
+.tr-mcell-future { opacity: 0.4; cursor: not-allowed; }
 .tr-matrix-legend { display: flex; gap: 14px; flex-wrap: wrap; padding: 8px 12px; font-size: 12px; color: var(--text-2); border-top: 1px solid var(--border); }
 .tr-matrix-legend span { padding: 1px 8px; border-radius: 99px; font-weight: 600; }
 .tr-att-focus { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 8px; background: var(--brand-50); }

@@ -8,6 +8,7 @@ import {
   computeCalendarSlotMaxTime,
   computeLevelCapacity,
   enrollmentActions,
+  fetchAllPages,
   groupClassesByStage,
   isClassReadyForGrading,
   localeFor,
@@ -304,7 +305,26 @@ describe('trainingHelpers', () => {
     expect(nextAttendanceMarkCycle('present')).toBe('late');
     expect(nextAttendanceMarkCycle('late')).toBe('absent');
     expect(nextAttendanceMarkCycle('absent')).toBe('excused');
-    expect(nextAttendanceMarkCycle('excused')).toBe('present');
+    expect(nextAttendanceMarkCycle('excused')).toBeNull();
+  });
+
+  it('fetchAllPages collects all cursor pages and flags truncation at maxPages', async () => {
+    const pages: Record<string, { items: number[]; nextCursor: string | null }> = {
+      start: { items: [1, 2], nextCursor: 'c2' },
+      c2: { items: [3, 4], nextCursor: 'c3' },
+      c3: { items: [5], nextCursor: null },
+    };
+    const seen: string[] = [];
+    const full = await fetchAllPages(async (cursor) => {
+      const k = cursor || 'start';
+      seen.push(k);
+      return pages[k];
+    });
+    expect(full).toEqual({ items: [1, 2, 3, 4, 5], truncated: false });
+    expect(seen).toEqual(['start', 'c2', 'c3']);
+
+    const cut = await fetchAllPages(async (cursor) => pages[cursor || 'start'], 2);
+    expect(cut).toEqual({ items: [1, 2, 3, 4], truncated: true });
   });
 
   it('splitSessionsForAttendance prioritizes initialSessionId, today, unmarked past, then upcoming', () => {
