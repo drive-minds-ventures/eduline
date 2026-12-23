@@ -14,7 +14,7 @@ import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { TeacherSelect } from './TrainingClasses';
 import { InlinePanel } from './TrainingClassWorkspace';
 import {
-  buildAttendanceMarksPayload, localeFor, nextAttendanceMarkCycle, sessionUlatYmd, splitSessionsForAttendance, todayUlatYmd, validateGenerateSessions, type AttendanceDraft,
+  buildAttendanceMarksPayload, isClassAttendanceOpen, isSessionAttendanceOpen, localeFor, nextAttendanceMarkCycle, sessionUlatYmd, splitSessionsForAttendance, todayUlatYmd, validateGenerateSessions, type AttendanceDraft,
 } from './trainingHelpers';
 import type {
   AdminTrainingClassDetail, AttendanceMark, ClassAttendanceMatrix, ClassSessionItem, Page, SessionAttendance, TrainingTeacher,
@@ -106,6 +106,9 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
 
   const items = q.data?.items || [];
   const loc = localeFor(lang);
+  const todayYmd = todayUlatYmd();
+  const attendanceOpen = isClassAttendanceOpen(detail.status);
+  const canEditSessions = canManageSessions && detail.status !== 'completed' && detail.status !== 'cancelled';
   const fmtRange = (s: ClassSessionItem) => {
     const start = new Date(s.startsAt);
     const end = new Date(s.endsAt);
@@ -128,40 +131,52 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
     });
 
   const renderSessionCard = (s: ClassSessionItem, isCurrent = false) => {
-    const isOpen = expandedId === s.id;
+    const sessionAttOpen = isSessionAttendanceOpen(s, detail.status, todayYmd);
+    const isPastOrToday = sessionUlatYmd(s.startsAt) <= todayYmd;
+    const showUnmarked = sessionAttOpen && s.attendanceCount === 0 && Date.parse(s.startsAt) <= Date.now();
+    const isOpen = sessionAttOpen && expandedId === s.id;
     const sessionDraft = draftBySession[s.id] || {};
     const sessionLocked = readOnly || !s.canOperate || s.status === 'cancelled';
-    const hasUnsaved = !sessionLocked && Object.keys(sessionDraft).length > 0;
+    const hasUnsaved = sessionAttOpen && !sessionLocked && Object.keys(sessionDraft).length > 0;
+    const headContent = (
+      <span className="att-who" style={{ gap: 3, flex: 1, minWidth: 0 }}>
+        {isCurrent && sessionAttOpen && <span className="tr-current-session-eyebrow">{tr.ws.sessionsCurrentLabel}</span>}
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <b>{s.title}</b>
+          <Badge tone={SESSION_TONE[s.status] || 'neutral'}>{tr.sessionStatus[s.status] || s.status}</Badge>
+          {attendanceOpen && s.attendanceCount > 0 ? (
+            <Badge tone="success">{tr.hasAttendanceHint(s.attendanceCount)}</Badge>
+          ) : showUnmarked ? (
+            <span className="xtag">{a.unmarked}</span>
+          ) : null}
+          {hasUnsaved && <Badge tone="warning">*</Badge>}
+        </span>
+        <small className="muted">
+          {[fmtRange(s), s.teacherName, s.locationOrLink, attendanceOpen && !isPastOrToday && s.status !== 'cancelled' ? tr.futureSessionHint : ''].filter(Boolean).join(' · ')}
+        </small>
+      </span>
+    );
     return (
-      <section key={s.id} className={`tr-session ${isOpen ? 'tr-session-open' : ''} ${isCurrent ? 'tr-current-session' : ''}`}>
+      <section key={s.id} className={`tr-session ${isOpen ? 'tr-session-open' : ''} ${isCurrent && sessionAttOpen ? 'tr-current-session' : ''}`}>
         <div className="tr-session-head">
-          <button
-            type="button"
-            className="tr-session-toggle"
-            aria-expanded={isOpen}
-            onClick={() => {
-              userToggledRef.current = true;
-              setExpandedId(isOpen ? null : s.id);
-            }}>
-            <span className="att-who" style={{ gap: 3, flex: 1, minWidth: 0 }}>
-              {isCurrent && <span className="tr-current-session-eyebrow">{tr.ws.sessionsCurrentLabel}</span>}
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <b>{s.title}</b>
-                <Badge tone={SESSION_TONE[s.status] || 'neutral'}>{tr.sessionStatus[s.status] || s.status}</Badge>
-                {s.attendanceCount > 0 ? (
-                  <Badge tone="success">{tr.hasAttendanceHint(s.attendanceCount)}</Badge>
-                ) : (
-                  <span className="xtag">{a.unmarked}</span>
-                )}
-                {hasUnsaved && <Badge tone="warning">*</Badge>}
-              </span>
-              <small className="muted">
-                {[fmtRange(s), s.teacherName, s.locationOrLink].filter(Boolean).join(' · ')}
-              </small>
-            </span>
-            <ChevronDown size={16} className="tr-session-chev" />
-          </button>
-          {canManageSessions && (
+          {sessionAttOpen ? (
+            <button
+              type="button"
+              className="tr-session-toggle"
+              aria-expanded={isOpen}
+              onClick={() => {
+                userToggledRef.current = true;
+                setExpandedId(isOpen ? null : s.id);
+              }}>
+              {headContent}
+              <ChevronDown size={16} className="tr-session-chev" />
+            </button>
+          ) : (
+            <div className="tr-session-toggle" style={{ cursor: 'default' }}>
+              {headContent}
+            </div>
+          )}
+          {canEditSessions && (
             <span className="row-actions" style={{ flexShrink: 0 }}>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel({ edit: s })} aria-label={a.edit}>
                 <Pencil size={13} />
@@ -197,44 +212,65 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
     Date.now(),
     new Set(Object.keys(draftBySession)),
     initialSessionId,
+    attendanceOpen,
   );
-  const pastUnmarkedCount = past.filter((s) => s.status !== 'cancelled' && s.attendanceCount === 0).length;
+  const pastUnmarkedCount = attendanceOpen
+    ? past.filter((s) => s.status !== 'cancelled' && s.attendanceCount === 0).length
+    : 0;
 
   useEffect(() => {
-    if (userToggledRef.current || !current) return;
+    if (!initialSessionId || !future.some((s) => s.id === initialSessionId)) return;
+    setOpenFuture(true);
+  }, [initialSessionId, future]);
+
+  useEffect(() => {
+    if (userToggledRef.current || !attendanceOpen || !current) return;
     setExpandedId((prev) => prev || initialSessionId || current.id);
-  }, [current, initialSessionId]);
+  }, [attendanceOpen, current, initialSessionId]);
+
+  const effectiveViewMode = attendanceOpen ? viewMode : 'list';
 
   return (
     <div className="stack">
-      <div className="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <Segmented
-          size="sm"
-          value={viewMode}
-          onChange={setViewMode}
-          options={[
-            { value: 'list', label: tr.ws.listView },
-            { value: 'matrix', label: tr.ws.matrixView },
-          ]}
-        />
-        {canManageSessions && viewMode === 'list' && (
-          <div className="row-actions" style={{ flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-sm" onClick={() => setPanel(panel === 'create' ? 'none' : 'create')}>
-              <CalendarPlus size={14} /> {tr.addSession}
-            </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setPanel(panel === 'generate' ? 'none' : 'generate')}>
-              <Repeat size={14} /> {tr.generateSessions}
-            </button>
-          </div>
-        )}
-      </div>
+      {!attendanceOpen && detail.status !== 'cancelled' && (
+        <Callout tone="info">{tr.preStartAttendanceHint}</Callout>
+      )}
+      {(attendanceOpen || canEditSessions) && (
+        <div className="row-actions" style={{ justifyContent: attendanceOpen ? 'space-between' : 'flex-end', flexWrap: 'wrap' }}>
+          {attendanceOpen && (
+            <Segmented
+              size="sm"
+              value={effectiveViewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'list', label: tr.ws.listView },
+                { value: 'matrix', label: tr.ws.matrixView },
+              ]}
+            />
+          )}
+          {canEditSessions && effectiveViewMode === 'list' && (
+            <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-sm" onClick={() => setPanel(panel === 'create' ? 'none' : 'create')}>
+                <CalendarPlus size={14} /> {tr.addSession}
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setPanel(panel === 'generate' ? 'none' : 'generate')}>
+                <Repeat size={14} /> {tr.generateSessions}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
-      {viewMode === 'matrix' ? (
-        <ClassAttendanceMatrixView classId={detail.id} readOnly={readOnly} onChanged={invalidateSessions} />
+      {effectiveViewMode === 'matrix' ? (
+        <ClassAttendanceMatrixView
+          classId={detail.id}
+          readOnly={readOnly || detail.status === 'cancelled'}
+          onChanged={invalidateSessions}
+        />
       ) : (
         <>
 
-      {panel === 'generate' && (
+      {panel === 'generate' && canEditSessions && (
         <GenerateSessionsPanel
           detail={detail}
           teachers={teachers.data?.items || []}
@@ -242,7 +278,7 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
           onDone={() => { invalidateSessions(); setPanel('none'); }}
         />
       )}
-      {panel === 'create' && (
+      {panel === 'create' && canEditSessions && (
         <SessionFormPanel
           detail={detail}
           session={null}
@@ -251,7 +287,7 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
           onSaved={() => { invalidateSessions(); setPanel('none'); }}
         />
       )}
-      {typeof panel === 'object' && 'edit' in panel && (
+      {typeof panel === 'object' && 'edit' in panel && canEditSessions && (
         <SessionFormPanel
           key={panel.edit.id}
           detail={detail}
@@ -268,6 +304,8 @@ export function ClassSessionsAndAttendance({ detail, active = true, initialSessi
 
       {q.isLoading ? <Skeleton lines={3} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? (
         <Callout tone="info">{tr.noSessions}</Callout>
+      ) : !attendanceOpen ? (
+        <div className="tr-sessions">{[...items].sort((x, y) => Date.parse(x.startsAt) - Date.parse(y.startsAt)).map((s) => renderSessionCard(s))}</div>
       ) : (
         <>
           {current && (
@@ -352,6 +390,7 @@ function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: 
   if (!mx || mx.sessions.length === 0) return <Callout tone="info">{tr.noSessions}</Callout>;
   if (mx.students.length === 0) return <p className="muted small">{a.nobodyYet}</p>;
   const todayYmd = todayUlatYmd();
+  const futureSessionIds = new Set(mx.sessions.filter((s) => sessionUlatYmd(s.startsAt) > todayYmd).map((s) => s.id));
 
   return (
     <div className="tr-matrix-wrap">
@@ -390,9 +429,10 @@ function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: 
                 {mx.sessions.map((s) => {
                   const mark = st.marks[s.id] as AttendanceMark | undefined;
                   const next = nextAttendanceMarkCycle(mark);
-                  const isFuture = sessionUlatYmd(s.startsAt) > todayYmd;
-                  const cellLocked = readOnly || !s.canOperate || (!mark && isFuture) || cycleMut.isPending;
-                  const tip = !mark && isFuture
+                  const isFuture = futureSessionIds.has(s.id);
+                  const showFutureDisabled = !mark && isFuture;
+                  const cellLocked = readOnly || !s.canOperate || showFutureDisabled || cycleMut.isPending;
+                  const tip = showFutureDisabled
                     ? `${st.fullName} · ${s.title}: ${tr.ws.futureSessionHint}`
                     : `${st.fullName} · ${s.title}: ${mark ? a.marks[mark] : a.unmarked}`;
                   return (
@@ -400,11 +440,11 @@ function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: 
                       <button
                         type="button"
                         disabled={cellLocked}
-                        className={`tr-mcell tr-mcell-${mark || 'empty'}${!mark && isFuture ? ' tr-mcell-future' : ''}`}
+                        className={`tr-mcell ${showFutureDisabled ? 'tr-mcell-future' : `tr-mcell-${mark || 'empty'}`}`}
                         title={tip}
                         aria-label={tip}
                         onClick={() => cycleMut.mutate({ sessionId: s.id, accountId: st.accountId, mark: next })}>
-                        {mark ? MATRIX_GLYPH[mark] : '·'}
+                        {showFutureDisabled ? '–' : mark ? MATRIX_GLYPH[mark] : '·'}
                       </button>
                     </td>
                   );
@@ -735,7 +775,9 @@ function SessionFormPanel({ detail, session, teachers, onClose, onSaved }: {
           <input className="input" value={title} placeholder={tr.sessionTitlePh} onChange={(e) => setTitle(e.target.value)} /></label>
         <label className="form-row"><span className="form-label">{tr.status}</span>
           <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-            {(['scheduled', 'in_progress', 'completed', 'cancelled'] as const).map((s) => (
+            {((detail.status === 'open' || detail.status === 'full')
+              ? (['scheduled', 'cancelled'] as const)
+              : (['scheduled', 'in_progress', 'completed', 'cancelled'] as const)).map((s) => (
               <option key={s} value={s}>{tr.sessionStatus[s]}</option>
             ))}
           </select></label>

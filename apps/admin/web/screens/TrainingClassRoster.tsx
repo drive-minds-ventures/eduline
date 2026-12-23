@@ -99,8 +99,9 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
   const effectiveSelectedPending = selectedPending.filter((id) => pendingIds.has(id));
   const effectiveSelectedActive = selectedActive.filter((id) => activeIds.has(id));
   const busy = patchEnroll.isPending;
-  const canEnrollMore = !readOnly && (detail.status === 'open' || detail.status === 'in_progress');
-  const canHandlePending = !readOnly && (detail.status === 'open' || detail.status === 'in_progress' || detail.status === 'full');
+  const canManageAdmissions = canManageClass && !readOnly;
+  const canEnrollMore = canManageAdmissions && (detail.status === 'open' || detail.status === 'in_progress');
+  const canHandlePending = canManageAdmissions && (detail.status === 'open' || detail.status === 'in_progress' || detail.status === 'full');
 
   const rateBadge = (rate: number | null | undefined) => {
     if (rate == null) return null;
@@ -190,8 +191,8 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
         <p className="muted">{a.nobodyYet}</p>
       ) : (
         <>
-          {/* 1. Pending registrations queue */}
-          {pending.length > 0 && (
+          {/* 1. Pending registrations queue (full controls for managers; quiet summary for teachers) */}
+          {pending.length > 0 && canManageAdmissions && (
             <section className="tr-roster-group tr-roster-pending">
               <div className="tr-group-head">
                 <span className="form-label" style={{ margin: 0 }}>{tr.rosterPendingTitle}</span>
@@ -272,6 +273,11 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
               )}
             </section>
           )}
+          {pending.length > 0 && !canManageAdmissions && (detail.status === 'open' || detail.status === 'full') && (
+            <div className="tr-group-head">
+              <Badge tone="warning">{tr.pendingBadge(pending.length)}</Badge>
+            </div>
+          )}
 
           {/* 2. Active students (scannable rows opening the Training Student Side Card) */}
           <section className="tr-roster-group">
@@ -298,8 +304,8 @@ export function ClassPeople({ detail, canManageClass, readOnly, readyForGrading 
                       <span className="att-who">
                         <span className="tr-student-name">
                           <b>{e.fullName}</b>
-                          {!e.paidAt && <Badge tone="warning">{tr.unpaid}</Badge>}
-                          {e.contractStatus !== 'signed' && contractBadge(e)}
+                          {canManageClass && !e.paidAt && <Badge tone="warning">{tr.unpaid}</Badge>}
+                          {canManageClass && e.contractStatus !== 'signed' && contractBadge(e)}
                         </span>
                         <small className="muted">{shortDate(e.enrolledAt, lang)}</small>
                       </span>
@@ -442,7 +448,7 @@ function EnrollStudentPanel({ detail, canManageClass, onClose, onEnrolled }: {
   const targetLevel = detail.levelCode || detail.courseTitle;
 
   const handleEnroll = (st: TrainingStudentOption, status: 'active' | 'pending') => {
-    const check = canManuallyEnrollStudent(st, canManageClass);
+    const check = canManuallyEnrollStudent(st);
     if (!check.allowed) return;
     if (check.needsOverride) {
       const msg = check.isUnplaced
@@ -471,7 +477,7 @@ function EnrollStudentPanel({ detail, canManageClass, onClose, onEnrolled }: {
       ) : (
         <ul className="att-list" style={{ maxHeight: 220, overflowY: 'auto' }}>
           {items.map((st) => {
-            const { allowed } = canManuallyEnrollStudent(st, canManageClass);
+            const { allowed } = canManuallyEnrollStudent(st);
             const blocked = !allowed;
             return (
               <li key={st.accountId} className="att-row" style={{ gridTemplateColumns: '1fr auto', padding: '8px 10px' }}>

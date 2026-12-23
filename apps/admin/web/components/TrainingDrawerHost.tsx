@@ -102,7 +102,7 @@ export function TrainingDrawerHost({ me }: { me: Me }) {
 
   if (!access.data?.training || (!classId && !studentId)) return null;
 
-  const { canManage, readOnly, canManageClass } = trainingPerms(me);
+  const { canManage, readOnly, canManageClass, canViewAll } = trainingPerms(me);
   const hasUnsaved = Object.keys(draftBySession).length > 0;
 
   const runWithDraftGuard = (action: () => void) => {
@@ -200,6 +200,7 @@ export function TrainingDrawerHost({ me }: { me: Me }) {
             classId={classId}
             canManage={canManage}
             canManageClass={canManageClass}
+            canViewAll={canViewAll}
             readOnly={readOnly}
             focus={focusBar}
             onBackToClass={classId ? backToClass : undefined}

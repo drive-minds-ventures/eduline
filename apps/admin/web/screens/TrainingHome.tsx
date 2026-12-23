@@ -11,15 +11,15 @@ import { useAppT } from '../appText';
 import { useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { type Me } from '../lib';
-import { Avatar, Badge, Callout, Card, EmptyState, Progress, Skeleton, Stat } from '../components/ui';
+import { Avatar, Badge, Callout, Card, EmptyState, Skeleton, Stat } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { HomeHero, WinsStrip } from '../components/Cheer';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { Fold } from './Homes';
 import { useOpenAssessments, useUnmarkedSessions } from './Training';
 import { ClassModal } from './TrainingClasses';
-import { levelColor, UNPLACED_COLOR } from './trainingColors';
-import { computeLevelCapacity, fetchAllPages, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
+import { levelColor } from './trainingColors';
+import { activeClassCount, computeLevelCapacity, fetchAllPages, isStudyingTrainingStudent, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
 import type { Team } from '../../shared/teams';
 import type {
   AdminTrainingClass, AdminTrainingSession, Page, TrainingOverview, TrainingStudentOption,
@@ -33,7 +33,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
   const { lang } = useT();
   const nav = useNavigate();
   const { openClass, openStudent } = useOpenTraining();
-  const { canManage, canManageClass, canViewAll } = trainingPerms(me);
+  const { canManageClass, canViewAll } = trainingPerms(me);
   const todayYmd = todayUlatYmd();
   const loc = localeFor(lang);
   const [newClassCourseId, setNewClassCourseId] = useState<string | null>(null);
@@ -75,15 +75,17 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
   const loading = classesQ.isLoading || coursesQ.isLoading || studentsQ.isLoading;
   const err = classesQ.error || coursesQ.error || studentsQ.error || unmarkedQ.error || todaySessQ.error;
 
-  const myClasses = useMemo(() => classes.filter((c) => c.isMine && c.status !== 'cancelled'), [classes]);
-  const unplacedCount = students.filter((s) => !s.eligibleCourseId).length;
+  const myClasses = useMemo(
+    () => classes.filter((c) => c.isMine && c.status !== 'cancelled' && (c.status !== 'completed' || activeClassCount(c) > 0)),
+    [classes],
+  );
   const lowAttStudents = useMemo(
     () => students.filter((s) => s.attendanceRate != null && s.attendanceRate < LOW_RATE)
       .sort((x, y) => (x.attendanceRate ?? 0) - (y.attendanceRate ?? 0)),
     [students],
   );
   const pendingTotal = classes.reduce((sum, c) => sum + (c.status === 'cancelled' ? 0 : c.pendingCount), 0);
-  const activeClassCount = classes.filter((c) => c.status === 'in_progress' || c.status === 'open').length;
+  const activeClassesTotal = classes.filter((c) => c.status === 'in_progress' || c.status === 'open').length;
 
   const capacityMap = useMemo(
     () => computeLevelCapacity(courses, classes, students),
@@ -96,22 +98,24 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
 
   const levelBuckets = useMemo(() => {
     const counts = new Map<string, number>();
+    let studyingTotal = 0;
     for (const s of students) {
-      const k = s.eligibleCourseId || '__unplaced__';
-      counts.set(k, (counts.get(k) || 0) + 1);
+      if (!isStudyingTrainingStudent(s) || !s.eligibleCourseId) continue;
+      studyingTotal += 1;
+      counts.set(s.eligibleCourseId, (counts.get(s.eligibleCourseId) || 0) + 1);
     }
-    return [
-      { id: '__unplaced__', label: tr.unplacedLabel, color: UNPLACED_COLOR, n: counts.get('__unplaced__') || 0, cap: null },
-      ...courses.map((c) => ({
+    return {
+      total: studyingTotal,
+      rows: courses.map((c) => ({
         id: c.id,
         label: c.levelCode || c.title,
         color: levelColor(c.levelCode, c.sortOrder),
         n: counts.get(c.id) || 0,
         cap: capacityMap.get(c.id) || null,
       })),
-    ];
-  }, [students, courses, tr.unplacedLabel, capacityMap]);
-  const maxLevel = Math.max(1, ...levelBuckets.map((b) => b.n));
+    };
+  }, [students, courses, capacityMap]);
+  const maxLevel = Math.max(1, ...levelBuckets.rows.map((b) => b.n));
 
   const teacherLoad = useMemo(() => {
     const map = new Map<string, { id: string; name: string; classes: number; students: number; unmarked: number; rateSum: number; rateN: number }>();
@@ -163,9 +167,9 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
   }
 
   /* ───────────── Teacher Today View ───────────── */
-  if (!canManage) {
-    const upNext = todaySessions.find((s) => s.attendanceCount === 0) || todaySessions[0] || null;
-    const myPending = myClasses.filter((c) => c.pendingCount > 0);
+  if (!canViewAll) {
+    const liveTodaySessions = todaySessions.filter((s) => s.classStatus === 'in_progress');
+    const upNext = liveTodaySessions.find((s) => s.attendanceCount === 0) || liveTodaySessions[0] || null;
     const actionItems: { key: string; title: string; sub: string; when: string; late?: boolean; color: string; onClick: () => void }[] = [];
     for (const s of unmarked) {
       actionItems.push({
@@ -178,7 +182,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
         onClick: () => openClass(s.classId, s.id),
       });
     }
-    for (const s of todaySessions) {
+    for (const s of liveTodaySessions) {
       if (unmarked.some((u) => u.id === s.id) || (upNext && s.id === upNext.id)) continue;
       actionItems.push({
         key: `tod:${s.id}`,
@@ -189,21 +193,12 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
         onClick: () => openClass(s.classId, s.id),
       });
     }
-    for (const c of myPending) {
-      actionItems.push({
-        key: `pen:${c.id}`,
-        title: c.name,
-        sub: tr.pendingBadge(c.pendingCount),
-        when: a.classStatus[c.status] || c.status,
-        color: levelColor(c.levelCode),
-        onClick: () => openClass(c.id),
-      });
-    }
-    for (const c of myClasses.filter((cl) => cl.status === 'completed' && cl.seatsTaken > 0)) {
+    for (const c of myClasses.filter((cl) => cl.status === 'completed' && activeClassCount(cl) > 0)) {
+      const cnt = activeClassCount(c);
       actionItems.push({
         key: `grd:${c.id}`,
         title: c.name,
-        sub: tr.ws.gradingReadySub(c.seatsTaken),
+        sub: tr.ws.gradingReadySub(cnt),
         when: tr.ws.gradingStartBtn,
         color: levelColor(c.levelCode),
         onClick: () => openClass(c.id),
@@ -247,10 +242,10 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
         )}
 
         <div className="tr-kpi-strip">
-          <Stat label={tr.ws.todaySessions} value={loading ? '…' : todaySessions.length} tone="brand" icon={<CalendarCheck size={18} />} onClick={() => (todaySessions[0] ? openClass(todaySessions[0].classId, todaySessions[0].id) : nav('/classes'))} />
+          <Stat label={tr.ws.todaySessions} value={loading ? '…' : liveTodaySessions.length} tone="brand" icon={<CalendarCheck size={18} />} onClick={() => (liveTodaySessions[0] ? openClass(liveTodaySessions[0].classId, liveTodaySessions[0].id) : nav('/classes'))} />
           <Stat label={tr.ws.unmarkedPast} value={loading ? '…' : unmarked.length} tone={unmarked.length > 0 ? 'warning' : 'neutral'} icon={<AlertCircle size={18} />} onClick={() => (unmarked[0] ? openClass(unmarked[0].classId, unmarked[0].id) : nav('/classes'))} />
-          <Stat label={tr.ws.myActiveStudents} value={loading ? '…' : students.filter((s) => s.enrollmentStatus === 'active').length} tone="success" icon={<Users size={18} />} onClick={() => nav('/students?filter=inClass')} />
-          <Stat label={tr.ws.unplacedStudents} value={loading ? '…' : unplacedCount} tone={unplacedCount > 0 ? 'warning' : 'neutral'} icon={<ClipboardCheck size={18} />} onClick={() => nav('/students?filter=unplaced')} />
+          <Stat label={tr.ws.myActiveStudents} value={loading ? '…' : students.filter((s) => s.enrollmentStatus === 'active').length} tone="success" icon={<Users size={18} />} onClick={() => nav('/students')} />
+          <Stat label={tr.placementTab} value={openAssessCount} tone={openAssessCount > 0 ? 'warning' : 'neutral'} icon={<ClipboardCheck size={18} />} onClick={() => nav('/students?view=appointments')} />
         </div>
 
         {loading ? (
@@ -306,7 +301,8 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
                     <span className="app-class-main">
                       <span className="app-class-title">
                         <b>{cl.name}</b>
-                        {cl.unmarkedSessionCount > 0 && <Badge tone="warning">{tr.ws.unmarkedBadge(cl.unmarkedSessionCount)}</Badge>}
+                        <Badge tone={cl.status === 'in_progress' ? 'brand' : cl.status === 'completed' ? 'neutral' : 'success'}>{a.classStatus[cl.status] || cl.status}</Badge>
+                        {cl.status === 'in_progress' && cl.unmarkedSessionCount > 0 && <Badge tone="warning">{tr.ws.unmarkedBadge(cl.unmarkedSessionCount)}</Badge>}
                       </span>
                       <small className="muted">{[cl.scheduleType?.label, a.seatsOf(cl.seatsTaken, cl.seats)].filter(Boolean).join(' · ')}</small>
                     </span>
@@ -323,13 +319,23 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
 
   /* ───────────── Manager / Admin Overview (Finance-inspired Action Inbox + Quick Actions + Demand vs Supply) ───────────── */
   const inboxItems: { key: string; text: string; tone: 'warning' | 'danger' | 'brand'; icon: React.ReactNode; onClick: () => void; actionLabel?: string }[] = [];
+  const reportedTotal = students.filter((s) => !s.paidAt && !!s.paymentReportedAt).length;
+  if (reportedTotal > 0) {
+    inboxItems.push({
+      key: 'reported',
+      text: `${tr.ws.deals.reportedChip}: ${reportedTotal}`,
+      tone: 'warning',
+      icon: <Users size={18} />,
+      onClick: () => nav('/flow/deal?stage=payment'),
+    });
+  }
   if (openAssessCount > 0) {
     inboxItems.push({
       key: 'assess',
       text: `${tr.flowKpi.assessments}: ${openAssessCount}`,
       tone: 'warning',
       icon: <ClipboardCheck size={18} />,
-      onClick: () => nav('/students?view=appointments'),
+      onClick: () => nav('/flow/deal?stage=assessment'),
     });
   }
   if (pendingTotal > 0) {
@@ -338,7 +344,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       text: `${tr.flowKpi.pendingEnroll}: ${pendingTotal}`,
       tone: 'warning',
       icon: <Users size={18} />,
-      onClick: () => nav('/classes?pending=1'),
+      onClick: () => nav('/flow/deal?stage=contract'),
     });
   }
   if (unmarked.length > 0) {
@@ -347,13 +353,14 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       text: `${tr.ws.unmarkedPast}: ${unmarked.length}`,
       tone: 'danger',
       icon: <AlertCircle size={18} />,
-      onClick: () => openClass(unmarked[0].classId, unmarked[0].id),
+      onClick: () => nav('/classes?unmarked=1'),
     });
   }
-  for (const c of classes.filter((cl) => cl.status === 'completed' && cl.seatsTaken > 0)) {
+  for (const c of classes.filter((cl) => cl.status === 'completed' && activeClassCount(cl) > 0)) {
+    const cnt = activeClassCount(c);
     inboxItems.push({
       key: `grd:${c.id}`,
-      text: `${c.name} — ${tr.ws.gradingReadySub(c.seatsTaken)}`,
+      text: `${c.name} — ${tr.ws.gradingReadySub(cnt)}`,
       tone: 'brand',
       icon: <GraduationCap size={18} />,
       actionLabel: tr.ws.gradingStartBtn,
@@ -369,7 +376,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       tone: 'warning',
       icon: <GraduationCap size={18} />,
       actionLabel: canManageClass ? tr.ws.openNewLevelClass(lbl) : undefined,
-      onClick: () => (canManageClass ? setNewClassCourseId(c.id) : nav(`/students?courseId=${encodeURIComponent(c.id)}`)),
+      onClick: () => (canManageClass ? setNewClassCourseId(c.id) : nav('/flow/deal?stage=placed')),
     });
   }
 
@@ -404,14 +411,14 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       {/* 3 Big Quick Actions */}
       <Card title={tr.ws.quickActionsTitle}>
         <div className="fin-quick">
+          <button type="button" className="btn btn-lg btn-primary" onClick={() => nav('/flow/deal')}>
+            <Users size={18} /> 1 {tr.ws.deals.navDeal}
+          </button>
           {canManageClass && (
-            <button type="button" className="btn btn-lg btn-primary" onClick={() => setNewClassCourseId('')}>
+            <button type="button" className="btn btn-lg" onClick={() => setNewClassCourseId('')}>
               <Plus size={18} /> {tr.newClass}
             </button>
           )}
-          <button type="button" className="btn btn-lg" onClick={() => nav('/classes')}>
-            <GraduationCap size={18} /> {tr.ws.classes}
-          </button>
           <button type="button" className="btn btn-lg" onClick={() => nav('/sheet')}>
             <FileSpreadsheet size={18} /> {tr.ws.hubOpenSheet}
           </button>
@@ -419,22 +426,22 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
       </Card>
 
       <div className="tr-kpi-strip">
-        <Stat label={tr.flowKpi.assessments} value={openAssessCount} tone={openAssessCount > 0 ? 'warning' : 'neutral'} icon={<ClipboardCheck size={18} />} onClick={() => nav('/students?view=appointments')} />
-        <Stat label={tr.flowKpi.pendingEnroll} value={loading ? '…' : pendingTotal} tone={pendingTotal > 0 ? 'warning' : 'neutral'} icon={<Users size={18} />} onClick={() => nav('/classes?pending=1')} />
-        <Stat label={tr.ws.unmarkedPast} value={loading ? '…' : unmarked.length} tone={unmarked.length > 0 ? 'danger' : 'neutral'} icon={<AlertCircle size={18} />} onClick={() => (unmarked[0] ? openClass(unmarked[0].classId, unmarked[0].id) : nav('/classes'))} />
-        <Stat label={tr.flowKpi.inProgress} value={loading ? '…' : activeClassCount} tone="brand" icon={<GraduationCap size={18} />} onClick={() => nav('/classes')} />
+        <Stat label={tr.flowKpi.assessments} value={openAssessCount} tone={openAssessCount > 0 ? 'warning' : 'neutral'} icon={<ClipboardCheck size={18} />} onClick={() => nav('/flow/deal?stage=assessment')} />
+        <Stat label={tr.flowKpi.pendingEnroll} value={loading ? '…' : pendingTotal} tone={pendingTotal > 0 ? 'warning' : 'neutral'} icon={<Users size={18} />} onClick={() => nav('/flow/deal?stage=contract')} />
+        <Stat label={tr.ws.unmarkedPast} value={loading ? '…' : unmarked.length} tone={unmarked.length > 0 ? 'danger' : 'neutral'} icon={<AlertCircle size={18} />} onClick={() => nav('/classes?unmarked=1')} />
+        <Stat label={tr.flowKpi.inProgress} value={loading ? '…' : activeClassesTotal} tone="brand" icon={<GraduationCap size={18} />} onClick={() => nav('/classes')} />
       </div>
 
-      <Card title={tr.ws.levelDistribution} count={students.length}
-        actions={<Link className="btn btn-ghost btn-sm" to="/students">{tr.ws.levelsStudents} <ArrowRight size={14} /></Link>}>
+      <Card title={tr.ws.levelDistribution} count={levelBuckets.total}
+        actions={<Link className="btn btn-ghost btn-sm" to="/flow/spa">{tr.ws.deals.navSpa} <ArrowRight size={14} /></Link>}>
         {loading ? <Skeleton lines={4} /> : (
           <ul className="bars">
-            {levelBuckets.map((b) => (
+            {levelBuckets.rows.map((b) => (
               <li key={b.id}>
                 <button
                   type="button"
                   className="bar-row"
-                  onClick={() => nav(b.id === '__unplaced__' ? '/students?filter=unplaced' : `/students?courseId=${encodeURIComponent(b.id)}`)}>
+                  onClick={() => nav(`/flow/spa?courseId=${encodeURIComponent(b.id)}`)}>
                   <span className="bar-label" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                     <span className="tr-dot" style={{ background: b.color }} aria-hidden />
                     {b.label}
@@ -500,8 +507,8 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
         )}
       </Card>
 
-      <div className="folds">
-        {lowAttStudents.length > 0 && (
+      {lowAttStudents.length > 0 && (
+        <div className="folds">
           <Fold title={tr.ws.lowAttendanceStudents} hint={lowAttStudents.length}>
             <ul className="today-list today-list-plain">
               {lowAttStudents.slice(0, 15).map((s) => (
@@ -519,22 +526,8 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
               ))}
             </ul>
           </Fold>
-        )}
-        <Fold title={tr.ws.crmDeals} hint={tr.ws.crmDealsHint}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0' }}>
-            <p className="muted small">{tr.ws.crmDealsHint}</p>
-            <Link className="btn btn-sm" to="/flow/deal">{tr.ws.openCrmDeals} <ArrowRight size={14} /></Link>
-          </div>
-          {classes.filter((c) => c.status === 'in_progress' && c.seats).slice(0, 3).map((c) => (
-            <div key={c.id} style={{ padding: '6px 0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                <span>{c.name}</span><span className="muted">{a.seatsOf(c.seatsTaken, c.seats)}</span>
-              </div>
-              <Progress value={c.seatsTaken} total={c.seats!} tone="brand" />
-            </div>
-          ))}
-        </Fold>
-      </div>
+        </div>
+      )}
 
       {newClassCourseId !== null && (
         <ClassModal

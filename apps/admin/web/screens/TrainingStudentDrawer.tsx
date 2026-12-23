@@ -4,26 +4,35 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, ArrowRightLeft, CalendarClock, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, History, Mail, Phone, X,
+  ArrowLeft, ArrowRightLeft, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Copy, ExternalLink, FileText, History, Mail, Phone, UserPlus, X,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { shortDate } from '../lib';
-import { Avatar, Badge, Callout, Skeleton, useToast } from '../components/ui';
+import { Avatar, Badge, Callout, Skeleton, useMode, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { ConfirmButton, TrainingConfirmModal } from '../components/TrainingConfirm';
 import { AssessmentModal } from './Training';
 import { CLASS_TONE } from './TrainingClasses';
-import { CONTRACT_TONE, ENROLL_TONE, TransferStudentPanel } from './TrainingClassRoster';
+import { ENROLL_TONE, TransferStudentPanel } from './TrainingClassRoster';
+import { TrainingContractModal } from './TrainingContractModal';
+import { QuickEnrollModal } from './TrainingDeals';
 import { levelColor } from './trainingColors';
-import { enrollmentActions, localeFor, studentTrainingJourneyStep, type EnrollmentActionId } from './trainingHelpers';
+import {
+  enrollmentActions, isBlockedPendingActivation, isClassAttendanceOpen, isClassReadyForGrading, localeFor, trainingStudentFlowSteps,
+  type EnrollmentActionId, type TrainingFlowStepKey, type TrainingFlowStepState,
+} from './trainingHelpers';
 import type {
   AdminStudentEnrollment,
+  AdminTrainingClass,
+  AdminTrainingClassDetail,
   AdminTrainingStudentDetail,
   AttendanceMark,
   AttendanceRecord,
+  ClassSessionItem,
+  Page,
   PlacementAssessment,
   TrainingAttendanceHistory,
   TrainingEnrollment,
@@ -45,6 +54,7 @@ export function TrainingStudentDrawer({
   classId,
   canManage,
   canManageClass,
+  canViewAll = canManage,
   readOnly,
   focus,
   onBackToClass,
@@ -58,6 +68,7 @@ export function TrainingStudentDrawer({
   classId?: string | null;
   canManage: boolean;
   canManageClass: boolean;
+  canViewAll?: boolean;
   readOnly: boolean;
   focus?: {
     index: number;
@@ -77,6 +88,7 @@ export function TrainingStudentDrawer({
   const a = useAppT();
   const tr = useTrainingT();
   const { lang } = useT();
+  const advanced = useMode().mode === 'advanced';
   const toast = useToast();
   const errText = useTrainingError();
   const qc = useQueryClient();
@@ -84,6 +96,10 @@ export function TrainingStudentDrawer({
   const [confirmState, setConfirmState] = useState<{ message: string; danger?: boolean; run: () => void } | null>(null);
 
   const [showTransfer, setShowTransfer] = useState(false);
+  const [showContract, setShowContract] = useState(false);
+  const [showEnroll, setShowEnroll] = useState(false);
+  const [showDoneFlow, setShowDoneFlow] = useState(false);
+  const [openStep, setOpenStep] = useState<TrainingFlowStepKey | 'none' | null>(null);
   const [assessModal, setAssessModal] = useState<{ item: PlacementAssessment; mode: 'schedule' | 'complete' } | null>(null);
   const [attFilter, setAttFilter] = useState<'' | AttendanceMark>('');
   const [extraAtt, setExtraAtt] = useState<{ items: AttendanceRecord[]; nextCursor: string | null }>({ items: [], nextCursor: null });
@@ -93,6 +109,10 @@ export function TrainingStudentDrawer({
   useEffect(() => {
     headingRef.current?.focus();
     setShowTransfer(false);
+    setShowContract(false);
+    setShowEnroll(false);
+    setShowDoneFlow(false);
+    setOpenStep(null);
     setExtraAtt({ items: [], nextCursor: null });
   }, [studentId, classId]);
 
@@ -116,16 +136,43 @@ export function TrainingStudentDrawer({
     queryKey: ['training', 'courses'],
     queryFn: () => api.get<TrainingOverview>('/api/app/training/courses'),
   });
+  const classesQ = useQuery({
+    queryKey: ['training', 'classes'],
+    queryFn: () => api.get<Page<AdminTrainingClass>>('/api/app/training/classes'),
+  });
 
   const detail = detailQ.data;
   const enrollments = detail?.enrollments || [];
+  // Only bind focused to an open enrollment unless an explicit historical classId was requested.
   const focused: AdminStudentEnrollment | null = classId
     ? (enrollments.find((e) => e.classId === classId) || null)
-    : (enrollments.find((e) => e.enrollmentStatus === 'active' || e.enrollmentStatus === 'pending' || e.enrollmentStatus === 'paused') || enrollments[0] || null);
+    : (enrollments.find((e) => e.enrollmentStatus === 'active' || e.enrollmentStatus === 'pending' || e.enrollmentStatus === 'paused') || null);
   const activeClassId = classId || focused?.classId || null;
+  const isFocusedOpen = !!focused && (focused.enrollmentStatus === 'pending' || focused.enrollmentStatus === 'active' || focused.enrollmentStatus === 'paused');
+  const focusedAttAllowed = !!focused && focused.enrollmentStatus !== 'pending' && isClassAttendanceOpen(focused.classStatus);
+  const checkGradingReady = !!focused && focused.enrollmentStatus === 'active' && focused.classStatus === 'in_progress';
+  const focusedClassDetailQ = useQuery({
+    queryKey: ['training', 'class', focused?.classId],
+    enabled: checkGradingReady,
+    queryFn: () => api.get<AdminTrainingClassDetail>(`/api/app/training/classes/${focused!.classId}`),
+  });
+  const focusedSessionsQ = useQuery({
+    queryKey: ['training', 'sessions', focused?.classId],
+    enabled: checkGradingReady,
+    queryFn: () => api.get<Page<ClassSessionItem>>(`/api/app/training/classes/${focused!.classId}/sessions`),
+  });
+  const focusedReadyForGrading = !!focused && (
+    focused.classStatus === 'completed'
+    || (checkGradingReady && !!focusedClassDetailQ.data && isClassReadyForGrading(
+      focusedClassDetailQ.data,
+      focusedSessionsQ.data?.items || [],
+      [{ lastCompletedStepId: focused.lastCompletedStepId }],
+    ))
+  );
   const attClassId = focused ? focused.classId : undefined;
   const attQ = useQuery({
     queryKey: ['training', 'student-attendance', studentId, attClassId || 'all', attFilter || 'all'],
+    enabled: focusedAttAllowed,
     queryFn: () => api.get<TrainingAttendanceHistory>(
       `/api/app/training/students/${studentId}/attendance?${qs({ classId: attClassId, status: attFilter || undefined, limit: 20 })}`,
     ),
@@ -136,6 +183,9 @@ export function TrainingStudentDrawer({
     qc.invalidateQueries({ queryKey: ['training', 'student-attendance', studentId] });
     qc.invalidateQueries({ queryKey: ['training', 'classes'] });
     qc.invalidateQueries({ queryKey: ['training', 'students'] });
+    qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
+    qc.invalidateQueries({ queryKey: ['training', 'courses'] });
+    qc.invalidateQueries({ queryKey: ['training', 'contract', studentId] });
     if (cid) {
       qc.invalidateQueries({ queryKey: ['training', 'roster', cid] });
       qc.invalidateQueries({ queryKey: ['training', 'class', cid] });
@@ -205,7 +255,7 @@ export function TrainingStudentDrawer({
   const name = detail?.profile.fullName || '';
   const canAct = !readOnly && !!focused?.canOperate;
   const actions: EnrollmentActionId[] = focused
-    ? enrollmentActions(focused.enrollmentStatus, focused.classStatus, canAct, focused.paidAt)
+    ? enrollmentActions(focused.enrollmentStatus, focused.classStatus, canAct, focused.paidAt, canManageClass, focusedReadyForGrading)
     : [];
   const busy = patchEnroll.isPending || setEligibility.isPending || cancelAssessMut.isPending;
 
@@ -295,68 +345,316 @@ export function TrainingStudentDrawer({
   const loc = localeFor(lang);
   const backLabel = focused?.className || tr.tabs.classes;
 
-  const renderAttendanceBlock = () => (
-    <div className="tr-card-sep">
-      <div className="tr-att-head">
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+  const renderAttendanceBlock = () => {
+    if (!focusedAttAllowed) return null;
+    if (!attQ.isLoading && !attQ.error && !attFilter && (attSummary?.total ?? 0) === 0) {
+      return (
+        <div className="tr-card-sep">
           <b className="small">{tr.attendanceHistory}</b>
-          {attRate != null && (
-            <Badge tone={attRate < LOW_RATE ? 'danger' : 'success'} title={attRate < LOW_RATE ? tr.lowAttendanceHint : undefined}>
-              {Math.round(attRate * 100)}%
-            </Badge>
+          <p className="muted small" style={{ margin: 0 }}>{tr.noAttendanceHistory}</p>
+        </div>
+      );
+    }
+    return (
+      <div className="tr-card-sep">
+        <div className="tr-att-head">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <b className="small">{tr.attendanceHistory}</b>
+            {attRate != null && (
+              <Badge tone={attRate < LOW_RATE ? 'danger' : 'success'} title={attRate < LOW_RATE ? tr.lowAttendanceHint : undefined}>
+                {Math.round(attRate * 100)}%
+              </Badge>
+            )}
+          </span>
+          {attSummary && (
+            <div className="tr-att-inline-stats tnum">
+              {MARKS.map((m) => (
+                <span key={m}>{a.marks[m]}: <b>{attSummary[m]}</b></span>
+              ))}
+            </div>
           )}
-        </span>
-        {attSummary && (
-          <div className="tr-att-inline-stats tnum">
-            {MARKS.map((m) => (
-              <span key={m}>{a.marks[m]}: <b>{attSummary[m]}</b></span>
+        </div>
+        <div className="tr-chips">
+          <button type="button" className={`chip ${attFilter === '' ? 'chip-on' : ''}`} aria-pressed={attFilter === ''} onClick={() => setAttFilter('')}>{tr.all}</button>
+          {MARKS.map((m) => (
+            <button key={m} type="button" className={`chip ${attFilter === m ? 'chip-on' : ''}`} aria-pressed={attFilter === m} onClick={() => setAttFilter(m)}>
+              {a.marks[m]}
+            </button>
+          ))}
+        </div>
+        {attQ.isLoading ? <Skeleton lines={2} /> : attQ.error ? <AppError error={attQ.error} onRetry={() => attQ.refetch()} /> : attItems.length === 0 ? (
+          <p className="muted small" style={{ margin: 0 }}>{tr.noAttendanceHistory}</p>
+        ) : (
+          <ul className="att-list">
+            {attItems.map((rec) => (
+              <li key={rec.id} className="att-row" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto' }}>
+                <span className="att-who" style={{ gap: 2 }}>
+                  <b>{rec.sessionTitle}</b>
+                  <small className="muted">
+                    {[
+                      new Date(rec.startsAt).toLocaleDateString(loc, { month: 'short', day: 'numeric', weekday: 'short' }),
+                      !focused ? rec.className : '',
+                      rec.note,
+                    ].filter(Boolean).join(' · ')}
+                  </small>
+                </span>
+                <Badge tone={MARK_TONE[rec.status] || 'neutral'}>{a.marks[rec.status] || rec.status}</Badge>
+              </li>
             ))}
-          </div>
+          </ul>
+        )}
+        {nextAttCursor && (
+          <button type="button" className="btn btn-sm" disabled={loadingMore} onClick={() => { void loadMoreAtt(); }}>
+            {tr.loadMore}
+          </button>
         )}
       </div>
-      <div className="tr-chips">
-        <button type="button" className={`chip ${attFilter === '' ? 'chip-on' : ''}`} aria-pressed={attFilter === ''} onClick={() => setAttFilter('')}>{tr.all}</button>
-        {MARKS.map((m) => (
-          <button key={m} type="button" className={`chip ${attFilter === m ? 'chip-on' : ''}`} aria-pressed={attFilter === m} onClick={() => setAttFilter(m)}>
-            {a.marks[m]}
-          </button>
-        ))}
-      </div>
-      {attQ.isLoading ? <Skeleton lines={2} /> : attQ.error ? <AppError error={attQ.error} onRetry={() => attQ.refetch()} /> : attItems.length === 0 ? (
-        <p className="muted small" style={{ margin: 0 }}>{tr.noAttendanceHistory}</p>
-      ) : (
-        <ul className="att-list">
-          {attItems.map((rec) => (
-            <li key={rec.id} className="att-row" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto' }}>
-              <span className="att-who" style={{ gap: 2 }}>
-                <b>{rec.sessionTitle}</b>
-                <small className="muted">
-                  {[
-                    new Date(rec.startsAt).toLocaleDateString(loc, { month: 'short', day: 'numeric', weekday: 'short' }),
-                    !focused ? rec.className : '',
-                    rec.note,
-                  ].filter(Boolean).join(' · ')}
-                </small>
+    );
+  };
+
+  const flowState = detail ? trainingStudentFlowSteps(detail, focused) : null;
+  const d = tr.ws.deals;
+  const isBlocked = focused ? isBlockedPendingActivation({
+    enrollmentStatus: focused.enrollmentStatus,
+    contractStatus: focused.contractStatus,
+    paidAt: focused.paidAt,
+  }) : false;
+  const eligibleOpenClasses = detail?.eligibility.eligibleCourseId
+    ? (classesQ.data?.items || []).filter((c) => c.courseId === detail.eligibility.eligibleCourseId && (c.status === 'open' || c.status === 'in_progress'))
+    : [];
+
+  const isStepOpen = (key: TrainingFlowStepKey, state: TrainingFlowStepState) =>
+    openStep === key || (openStep === null && state === 'active');
+  const toggleStep = (key: TrainingFlowStepKey, state: TrainingFlowStepState) => {
+    setOpenStep((cur) => (cur === key || (cur === null && state === 'active') ? 'none' : key));
+  };
+
+  const renderLevelBody = () => detail && (
+    <div className="stack">
+      {activeCourses.length > 0 && (
+        <div className="tr-level-strip" role="group" aria-label={tr.levelSectionTitle}>
+          {activeCourses.map((c) => {
+            const isCurrent = detail.eligibility.eligibleCourseId === c.id;
+            const isDone = completedCourseIds.has(c.id);
+            const label = c.levelCode || c.title;
+            if (canPickLevel) {
+              const color = levelColor(c.levelCode, c.sortOrder);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  disabled={busy || isCurrent}
+                  aria-pressed={isCurrent}
+                  title={c.title}
+                  style={{ '--lc': color } as React.CSSProperties}
+                  className={`chip tr-color-chip ${isCurrent ? 'chip-on' : ''}`}
+                  onClick={() => {
+                    const fullLabel = c.levelCode ? `${c.levelCode} · ${c.title}` : c.title;
+                    const msg = detail.eligibility.eligibleCourseId
+                      ? tr.moveLevelConfirm(name, fullLabel)
+                      : tr.setLevelConfirm(name, fullLabel);
+                    setConfirmState({ message: msg, run: () => setEligibility.mutate(c.id) });
+                  }}>
+                  {isDone && <Check size={12} />} {label}
+                </button>
+              );
+            }
+            return (
+              <span key={c.id} className={`chip ${isCurrent ? 'chip-on' : ''}`} style={{ cursor: 'default' }} title={c.title}>
+                {isDone && <Check size={12} />} {label}
               </span>
-              <Badge tone={MARK_TONE[rec.status] || 'neutral'}>{a.marks[rec.status] || rec.status}</Badge>
-            </li>
-          ))}
-        </ul>
+            );
+          })}
+          {canClearLevel && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() => setConfirmState({ message: tr.clearLevelConfirm(name), danger: true, run: () => setEligibility.mutate(null) })}>
+              <X size={13} /> {tr.clearLevel}
+            </button>
+          )}
+        </div>
       )}
-      {nextAttCursor && (
-        <button type="button" className="btn btn-sm" disabled={loadingMore} onClick={() => { void loadMoreAtt(); }}>
-          {tr.loadMore}
-        </button>
+      {canManageClass ? (
+        <small className="muted">{tr.adminLevelHint}</small>
+      ) : (!readOnly && !detail.eligibility.eligibleCourseId) ? (
+        <small className="muted">{tr.teacherPlaceHint}</small>
+      ) : null}
+      {showLevelMismatch && focused && (
+        <Callout tone="info">{tr.levelMismatchHint(focused.levelCode || focused.courseTitle)}</Callout>
+      )}
+      {latestAssess && (
+        <div className="tr-assess-inline">
+          <div className="tr-progress-head">
+            <span className="tr-badge-row" style={{ marginTop: 0 }}>
+              <b className="small">{tr.latestAssessmentTitle}</b>
+              <Badge tone={ASSESS_TONE[latestAssess.status] || 'neutral'}>{tr.assessStatus[latestAssess.status] || latestAssess.status}</Badge>
+              <span className="xtag">{tr.assessFormat[latestAssess.format] || latestAssess.format}</span>
+              {latestAssess.placedLevelCode && <Badge tone="success">{latestAssess.placedLevelCode}</Badge>}
+            </span>
+            {!readOnly && assessOpen && (
+              <span className="row-actions" style={{ flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setAssessModal({ item: latestAssess, mode: 'schedule' })}>
+                  <CalendarClock size={13} /> {tr.scheduleAssess}
+                </button>
+                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => setAssessModal({ item: latestAssess, mode: 'complete' })}>
+                  <Check size={13} /> {tr.placeStudent}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={busy}
+                  onClick={() => setConfirmState({ message: tr.cancelAssessConfirm(name), danger: true, run: () => cancelAssessMut.mutate(latestAssess.id) })}>
+                  <X size={13} /> {tr.cancelAssess}
+                </button>
+              </span>
+            )}
+          </div>
+          <small className="muted">
+            {[
+              shortDate(latestAssess.createdAt, lang),
+              latestAssess.scheduledAt && `${tr.scheduledAt}: ${new Date(latestAssess.scheduledAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+              latestAssess.note,
+            ].filter(Boolean).join(' · ')}
+          </small>
+          {latestAssess.testUrl && (
+            <a href={latestAssess.testUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
+              <ExternalLink size={12} /> {tr.openTest}
+            </a>
+          )}
+        </div>
       )}
     </div>
   );
 
-  const journey = detail ? studentTrainingJourneyStep({
-    eligibleCourseId: detail.eligibility.eligibleCourseId,
-    enrollmentStatus: focused?.enrollmentStatus,
-    classStatus: focused?.classStatus,
-    examResult: focused?.examResult,
-  }) : null;
+  const renderStepCards = () => {
+    if (!detail || !flowState) return null;
+    const { steps } = flowState;
+    const sCard = (key: TrainingFlowStepKey, n: number, status: string | null, children: React.ReactNode) => {
+      const state = steps[key];
+      const open = isStepOpen(key, state);
+      return (
+        <section className={`scard scard-${state} ${open ? 'scard-open' : ''}`}>
+          <button type="button" className="scard-head" aria-expanded={open} onClick={() => toggleStep(key, state)}>
+            <span className="scard-n" aria-hidden>{state === 'done' ? <Check size={14} strokeWidth={3} /> : n}</span>
+            <span className="scard-title">{d.stepTitles[key]}</span>
+            <span className="scard-status">{status}</span>
+            <span className="scard-fold">{open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</span>
+          </button>
+          {open && <div className="scard-body">{children}</div>}
+        </section>
+      );
+    };
+
+    const placementSummary = detail.eligibility.eligibleLevelCode
+      ? `${detail.eligibility.eligibleLevelCode}${detail.eligibility.source ? ` · ${tr.eligibilitySources[detail.eligibility.source] || detail.eligibility.source}` : ''}`
+      : tr.unplacedLabel;
+    const classSummary = focused && isFocusedOpen ? focused.className : null;
+    const contractSummary = focused && isFocusedOpen
+      ? (focused.contractStatus === 'signed'
+        ? `${tr.contractSigned}${focused.contractSignedAt ? ` · ${shortDate(focused.contractSignedAt, lang)}` : ''}`
+        : focused.contractStatus === 'pending_guardian' ? tr.contractPendingGuardian : tr.contractUnsigned)
+      : null;
+    const paymentSummary = focused && isFocusedOpen
+      ? (focused.paidAt ? `${tr.paid} · ${shortDate(focused.paidAt, lang)}` : focused.paymentReportedAt ? d.reportedChip : tr.unpaid)
+      : null;
+
+    return (
+      <div className="sflow-cards">
+        {sCard('placement', 1, placementSummary, renderLevelBody())}
+        {sCard('class', 2, classSummary, (
+          <div className="stack">
+            {focused && isFocusedOpen ? (
+              <p className="muted small" style={{ margin: 0 }}>{focused.className}{focused.startsOn ? ` · ${shortDate(focused.startsOn, lang)}` : ''}</p>
+            ) : canManageClass && detail.eligibility.eligibleCourseId ? (
+              <>
+                <p className="muted small" style={{ margin: 0 }}>{d.enrollPendingHint}</p>
+                {eligibleOpenClasses.length === 0 ? (
+                  <p className="muted small" style={{ margin: 0 }}>{d.noOpenClassesForLevel}</p>
+                ) : (
+                  <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowEnroll(true)}>
+                      <UserPlus size={14} /> {d.enrollBtn} ({eligibleOpenClasses.length})
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="muted small" style={{ margin: 0 }}>{tr.noActiveEnrollment}</p>
+            )}
+          </div>
+        ))}
+        {sCard('contract', 3, contractSummary, (
+          <div className="stack">
+            {focused && isFocusedOpen ? (
+              <>
+                <p className="muted small" style={{ margin: 0 }}>
+                  {focused.contractStatus === 'signed' ? tr.contractSigned
+                    : focused.contractStatus === 'pending_guardian' ? d.waitingContractGuardian
+                      : d.waitingContractStudent}
+                </p>
+                {focused.contractStatus !== 'unsigned' && (
+                  <div>
+                    <button type="button" className="btn btn-sm" onClick={() => setShowContract(true)}>
+                      <FileText size={14} /> {d.viewContract}
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="muted small" style={{ margin: 0 }}>{tr.noActiveEnrollment}</p>
+            )}
+          </div>
+        ))}
+        {sCard('payment', 4, paymentSummary, (
+          <div className="stack">
+            {focused && isFocusedOpen ? (
+              <>
+                {isBlocked && (
+                  <>
+                    <Callout tone="warning">{d.blockedHint}</Callout>
+                    {canManageClass && !readOnly && (
+                      <div>
+                        <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => runAction('activate')}>
+                          <Check size={14} /> {tr.activate}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+                {focused.paymentReportedAt && !focused.paidAt && (
+                  <Callout tone="warning">
+                    {d.reportedBanner} ({new Date(focused.paymentReportedAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })})
+                  </Callout>
+                )}
+                {!focused.paidAt && !isBlocked && !focused.paymentReportedAt && (
+                  <p className="muted small" style={{ margin: 0 }}>{d.waitingPaymentHint}</p>
+                )}
+                {canManageClass && !readOnly && !focused.paidAt && !isBlocked && (
+                  <div>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={busy}
+                      onClick={() => setConfirmState({
+                        message: d.confirmMarkPaid(name),
+                        run: () => patchEnroll.mutate({ targetClassId: focused.classId, body: { markPaid: true } }),
+                      })}
+                    >
+                      <Check size={14} /> {tr.markPaid}
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="muted small" style={{ margin: 0 }}>{tr.noActiveEnrollment}</p>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   return (
     <div className="record record-drawer tr-drawer">
@@ -413,12 +711,12 @@ export function TrainingStudentDrawer({
                   <Mail size={13} /> {detail.email} <Copy size={12} className="muted" />
                 </button>
               )}
-              {canManage && detail.academyBitrixDealId != null && (
+              {canViewAll && detail.academyBitrixDealId != null && (
                 <button type="button" className="btn btn-sm" onClick={() => onOpenCrmDeal(detail.academyBitrixDealId!)}>
                   <ExternalLink size={13} /> {tr.openCrmCard}
                 </button>
               )}
-              {canManage && detail.academyBitrixDealId == null && (
+              {canViewAll && detail.academyBitrixDealId == null && advanced && (
                 <span className="xtag">{tr.studentNotLinked}</span>
               )}
             </div>
@@ -438,191 +736,81 @@ export function TrainingStudentDrawer({
           <AppError error={detailQ.error} onRetry={() => detailQ.refetch()} />
         ) : detail ? (
           <>
-            {/* 4-step Training Journey strip */}
-            {journey && (
-              <div className="tr-journey" aria-label={tr.nav}>
-                {tr.ws.journeySteps.map((stepLabel, idx) => {
-                  const done = journey.completedAll || idx < journey.active;
-                  const now = !journey.completedAll && idx === journey.active;
-                  return (
-                    <span key={stepLabel} className={`tr-jstep ${done ? 'done' : now ? 'now' : ''}`}>
-                      <span className="tr-jdot" aria-hidden>{done ? <Check size={11} strokeWidth={3} /> : idx + 1}</span>
-                      <span>{stepLabel}</span>
-                    </span>
-                  );
-                })}
-              </div>
-            )}
+            {/* Managers / Accountants / Viewers: 4-step .scard admissions flow. Teachers: Level card ONLY when unplaced or open assessment. */}
+            {canViewAll ? (
+              flowState && (
+                flowState.allDone ? (
+                  <section className="sflow-done">
+                    <button type="button" className="sflow-done-head" aria-expanded={showDoneFlow} onClick={() => setShowDoneFlow((v) => !v)}>
+                      <CircleCheck size={18} className="text-success" />
+                      <span><b>{d.allDoneTitle}</b><span className="muted small"> · {d.allDoneHint}</span></span>
+                      {showDoneFlow ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                    </button>
+                    {showDoneFlow && renderStepCards()}
+                  </section>
+                ) : (
+                  <section className="actzone">
+                    {renderStepCards()}
+                  </section>
+                )
+              )
+            ) : (!detail.eligibility.eligibleCourseId || assessOpen) ? (
+              <section className="card">
+                <header className="card-head"><h2>{tr.levelSectionTitle}</h2></header>
+                {renderLevelBody()}
+              </section>
+            ) : null}
 
-            {/* Level & Assessment Card (free direct move for admins/managers, read-only for teachers) */}
-            <section className="card">
-              <header className="card-head">
-                <h2>{tr.levelSectionTitle}</h2>
-                <span className="tr-badge-row" style={{ marginTop: 0 }}>
-                  {detail.eligibility.eligibleLevelCode ? (
-                    <Badge tone="brand">{detail.eligibility.eligibleLevelCode} · {detail.eligibility.eligibleCourseTitle || ''}</Badge>
-                  ) : (
-                    <Badge tone="warning">{tr.unplacedLabel}</Badge>
-                  )}
-                  {detail.eligibility.source && (
-                    <span className="xtag">{tr.eligibilitySources[detail.eligibility.source] || detail.eligibility.source}</span>
-                  )}
-                </span>
-              </header>
-              <div className="stack">
-                {activeCourses.length > 0 && (
-                  <div className="tr-level-strip" role="group" aria-label={tr.levelSectionTitle}>
-                    {activeCourses.map((c) => {
-                      const isCurrent = detail.eligibility.eligibleCourseId === c.id;
-                      const isDone = completedCourseIds.has(c.id);
-                      const label = c.levelCode || c.title;
-                      if (canPickLevel) {
-                        const color = levelColor(c.levelCode, c.sortOrder);
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            disabled={busy || isCurrent}
-                            aria-pressed={isCurrent}
-                            title={c.title}
-                            style={{ '--lc': color } as React.CSSProperties}
-                            className={`chip tr-color-chip ${isCurrent ? 'chip-on' : ''}`}
-                            onClick={() => {
-                              const fullLabel = c.levelCode ? `${c.levelCode} · ${c.title}` : c.title;
-                              const msg = detail.eligibility.eligibleCourseId
-                                ? tr.moveLevelConfirm(name, fullLabel)
-                                : tr.setLevelConfirm(name, fullLabel);
-                              setConfirmState({ message: msg, run: () => setEligibility.mutate(c.id) });
-                            }}>
-                            {isDone && <Check size={12} />} {label}
-                          </button>
-                        );
-                      }
-                      return (
-                        <span key={c.id} className={`chip ${isCurrent ? 'chip-on' : ''}`} style={{ cursor: 'default' }} title={c.title}>
-                          {isDone && <Check size={12} />} {label}
-                        </span>
-                      );
-                    })}
-                    {canClearLevel && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        disabled={busy}
-                        onClick={() => setConfirmState({ message: tr.clearLevelConfirm(name), danger: true, run: () => setEligibility.mutate(null) })}>
-                        <X size={13} /> {tr.clearLevel}
-                      </button>
-                    )}
-                  </div>
-                )}
-                {canManageClass ? (
-                  <small className="muted">{tr.adminLevelHint}</small>
-                ) : (!readOnly && !detail.eligibility.eligibleCourseId) ? (
-                  <small className="muted">{tr.teacherPlaceHint}</small>
-                ) : null}
-                {showLevelMismatch && focused && (
-                  <Callout tone="info">{tr.levelMismatchHint(focused.levelCode || focused.courseTitle)}</Callout>
-                )}
-
-                {latestAssess && (
-                  <div className="tr-assess-inline">
-                    <div className="tr-progress-head">
-                      <span className="tr-badge-row" style={{ marginTop: 0 }}>
-                        <b className="small">{tr.latestAssessmentTitle}</b>
-                        <Badge tone={ASSESS_TONE[latestAssess.status] || 'neutral'}>{tr.assessStatus[latestAssess.status] || latestAssess.status}</Badge>
-                        <span className="xtag">{tr.assessFormat[latestAssess.format] || latestAssess.format}</span>
-                        {latestAssess.placedLevelCode && <Badge tone="success">{latestAssess.placedLevelCode}</Badge>}
-                      </span>
-                      {!readOnly && assessOpen && (
-                        <span className="row-actions" style={{ flexWrap: 'wrap' }}>
-                          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setAssessModal({ item: latestAssess, mode: 'schedule' })}>
-                            <CalendarClock size={13} /> {tr.scheduleAssess}
-                          </button>
-                          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => setAssessModal({ item: latestAssess, mode: 'complete' })}>
-                            <Check size={13} /> {tr.placeStudent}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            disabled={busy}
-                            onClick={() => setConfirmState({ message: tr.cancelAssessConfirm(name), danger: true, run: () => cancelAssessMut.mutate(latestAssess.id) })}>
-                            <X size={13} /> {tr.cancelAssess}
-                          </button>
-                        </span>
-                      )}
-                    </div>
-                    <small className="muted">
-                      {[
-                        shortDate(latestAssess.createdAt, lang),
-                        latestAssess.scheduledAt && `${tr.scheduledAt}: ${new Date(latestAssess.scheduledAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
-                        latestAssess.note,
-                      ].filter(Boolean).join(' · ')}
-                    </small>
-                    {latestAssess.testUrl && (
-                      <a href={latestAssess.testUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-                        <ExternalLink size={12} /> {tr.openTest}
-                      </a>
-                    )}
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* Card 2: Unified Registered Class Card (registration status, actions, transfer, and attendance) */}
+            {/* Card 2: Unified Registered Class Card (shown only when an enrollment is focused) */}
+            {focused && (
             <section className="card">
               <header className="card-head">
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <h2>{focused ? focused.className : tr.registeredClassCard}</h2>
-                  {focused && (
-                    <>
-                      <Badge tone={CLASS_TONE[focused.classStatus] || 'neutral'}>{a.classStatus[focused.classStatus] || focused.classStatus}</Badge>
-                      <Badge tone={ENROLL_TONE[focused.enrollmentStatus] || 'neutral'}>{a.enrollStatus[focused.enrollmentStatus] || focused.enrollmentStatus}</Badge>
-                    </>
-                  )}
+                  <h2>{focused.className}</h2>
+                  <Badge tone={CLASS_TONE[focused.classStatus] || 'neutral'}>{a.classStatus[focused.classStatus] || focused.classStatus}</Badge>
+                  <Badge tone={ENROLL_TONE[focused.enrollmentStatus] || 'neutral'}>{a.enrollStatus[focused.enrollmentStatus] || focused.enrollmentStatus}</Badge>
                 </span>
-                {focused && !classId && (
+                {!classId && (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenClass(focused.classId)}>
                     {tr.openClassCard}
                   </button>
                 )}
               </header>
-              {!focused ? (
-                <div className="stack">
-                  <p className="muted small" style={{ margin: 0 }}>
-                    {classId ? tr.enrollmentNotInClass : tr.noActiveEnrollment}
-                  </p>
-                  {attItems.length > 0 && renderAttendanceBlock()}
+              <div className="stack">
+                <div className="muted small">
+                  {[focused.levelCode || focused.courseTitle, focused.teacherName, focused.enrolledAt && shortDate(focused.enrolledAt, lang)].filter(Boolean).join(' · ')}
                 </div>
-              ) : (
-                <div className="stack">
-                  <div className="muted small">
-                    {[focused.levelCode || focused.courseTitle, focused.teacherName, focused.enrolledAt && shortDate(focused.enrolledAt, lang)].filter(Boolean).join(' · ')}
-                  </div>
+                {(focused.examResult || (canViewAll && focused.enrollmentStatus !== 'pending' && !focused.paidAt)) && (
                   <div className="tr-badge-row" style={{ marginTop: 0 }}>
-                    <Badge tone={CONTRACT_TONE[focused.contractStatus] || 'neutral'}>
-                      {focused.contractStatus === 'signed' ? tr.contractSigned
-                        : focused.contractStatus === 'pending_guardian' ? tr.contractPendingGuardian
-                          : tr.contractUnsigned}
-                      {focused.contractSignedAt ? ` · ${shortDate(focused.contractSignedAt, lang)}` : ''}
-                    </Badge>
-                    <Badge tone={focused.paidAt ? 'success' : 'warning'}>
-                      {focused.paidAt
-                        ? `${tr.paid} · ${shortDate(focused.paidAt, lang)}`
-                        : focused.paymentReportedAt
+                    {canViewAll && focused.enrollmentStatus !== 'pending' && !focused.paidAt && (
+                      <Badge tone="warning">
+                        {focused.paymentReportedAt
                           ? `${tr.paymentReported} · ${shortDate(focused.paymentReportedAt, lang)}`
                           : tr.unpaid}
-                    </Badge>
+                      </Badge>
+                    )}
                     {focused.examResult && (
                       <Badge tone={focused.examResult === 'passed' ? 'success' : 'danger'}>
                         {focused.examResult === 'passed' ? tr.examPassed : tr.examFailed}
                       </Badge>
                     )}
                   </div>
-                  {focused.note && <p className="muted small" style={{ margin: 0 }}>{focused.note}</p>}
+                )}
+                {focused.note && <p className="muted small" style={{ margin: 0 }}>{focused.note}</p>}
 
-                  {actions.length > 0 && (
+                {(() => {
+                  // For managers, avoid duplicating markPaid (Step 4) or activate when Step 4 already shows it for blocked students.
+                  const visibleActions = canViewAll
+                    ? actions.filter((actId) => {
+                      if (actId === 'markPaid') return false;
+                      if (actId === 'activate' && isBlocked) return false;
+                      return true;
+                    })
+                    : actions;
+                  if (visibleActions.length === 0) return null;
+                  return (
                     <div className="tr-lifecycle-btns">
-                      {actions.map((actId) => {
+                      {visibleActions.map((actId) => {
                         if (actId === 'passExam' || actId === 'failExam') {
                           return (
                             <ConfirmButton
@@ -642,37 +830,38 @@ export function TrainingStudentDrawer({
                             disabled={busy}
                             onClick={() => runAction(actId)}>
                             {actId === 'transfer' && <ArrowRightLeft size={13} />}
-                            {(actId === 'markPaid' || actId === 'activate') && <Check size={13} />}
+                            {actId === 'activate' && <Check size={13} />}
                             {actId === 'reject' && <X size={13} />}
                             {actionMeta[actId].label}
                           </button>
                         );
                       })}
                     </div>
-                  )}
+                  );
+                })()}
 
-                  {showTransfer && (
-                    <TransferStudentPanel
-                      sourceClassId={focused.classId}
-                      courseId={focused.courseId}
-                      studentId={studentId}
-                      studentName={name}
-                      onClose={() => setShowTransfer(false)}
-                      onTransferred={(targetClassId) => {
-                        invalidateAll(focused.classId);
-                        invalidateAll(targetClassId);
-                        setShowTransfer(false);
-                        onTransferredToClass(targetClassId);
-                      }}
-                    />
-                  )}
+                {showTransfer && (
+                  <TransferStudentPanel
+                    sourceClassId={focused.classId}
+                    courseId={focused.courseId}
+                    studentId={studentId}
+                    studentName={name}
+                    onClose={() => setShowTransfer(false)}
+                    onTransferred={(targetClassId) => {
+                      invalidateAll(focused.classId);
+                      invalidateAll(targetClassId);
+                      setShowTransfer(false);
+                      onTransferredToClass(targetClassId);
+                    }}
+                  />
+                )}
 
-                  {!readOnly && !focused.canOperate && <Callout tone="info">{tr.notYourClass}</Callout>}
+                {!readOnly && !focused.canOperate && <Callout tone="info">{tr.notYourClass}</Callout>}
 
-                  {renderAttendanceBlock()}
-                </div>
-              )}
+                {renderAttendanceBlock()}
+              </div>
             </section>
+            )}
 
             {/* Reference folds */}
             {otherEnrollments.length > 0 && (
@@ -712,6 +901,27 @@ export function TrainingStudentDrawer({
         ) : null}
       </div>
 
+      {showContract && focused && (
+        <TrainingContractModal
+          studentId={studentId}
+          studentName={name}
+          classId={focused.classId}
+          canVoid={canManageClass}
+          onClose={() => setShowContract(false)}
+        />
+      )}
+      {showEnroll && detail?.eligibility.eligibleCourseId && (
+        <QuickEnrollModal
+          student={{ accountId: studentId, fullName: name, eligibleLevelCode: detail.eligibility.eligibleLevelCode }}
+          classes={eligibleOpenClasses}
+          onClose={() => setShowEnroll(false)}
+          onEnrolled={(cid) => {
+            invalidateAll(cid);
+            setShowEnroll(false);
+            toast(tr.enrolledOk);
+          }}
+        />
+      )}
       {assessModal && (
         <AssessmentModal
           item={assessModal.item}

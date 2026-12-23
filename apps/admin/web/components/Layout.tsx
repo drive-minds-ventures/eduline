@@ -134,29 +134,31 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                     <NavLink to="/team" title={tr.ws.overview}><LayoutDashboard size={18} />{tr.ws.overview}</NavLink>
                   </>
                 ) : (
-                  <NavLink to="/" end title={isTrainingManager ? tr.ws.overview : tr.ws.today} data-tour="home">
-                    {isTrainingManager ? <LayoutDashboard size={18} /> : <Sun size={18} />}
-                    {isTrainingManager ? tr.ws.overview : tr.ws.today}
+                  <NavLink to="/" end title={canViewAll ? tr.ws.overview : tr.ws.today} data-tour="home">
+                    {canViewAll ? <LayoutDashboard size={18} /> : <Sun size={18} />}
+                    {canViewAll ? tr.ws.overview : tr.ws.today}
                   </NavLink>
                 )}
-                <NavLink to="/classes" title={tr.ws.classes}>
-                  <GraduationCap size={18} />{tr.ws.classes}
-                  {unmarkedWaiting > 0 && <span className="nav-count">{unmarkedWaiting}</span>}
-                </NavLink>
-                <NavLink to="/calendar" title={tr.ws.calTitle}>
-                  <CalendarClock size={18} />{cal.nav}
-                </NavLink>
-                <div className="nav-label">{tr.ws.studentsGroup}</div>
-                <NavLink to="/students" title={tr.ws.levelsStudents} data-tour="students">
-                  <Users size={18} />{tr.ws.levelsStudents}
-                  {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
-                </NavLink>
-                {(isTrainingManager || advanced) && (
+                {canViewAll ? (
                   <>
-                    <NavLink to="/flow/deal" title={tr.ws.crmDeals}>
-                      <Inbox size={18} />{tr.ws.crmDeals}
+                    <div className="nav-label">{t.journey}</div>
+                    <NavLink to="/flow/deal" className="nav-phase-link" title={tr.ws.deals.phaseDealTitle}>
+                      <span className="nav-phase phase-deal">1</span>
+                      <span className="nav-two"><b>{tr.ws.deals.navDeal}</b><small>{tr.ws.deals.navDealSub}</small></span>
+                      {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
+                    </NavLink>
+                    <NavLink to="/flow/spa" className="nav-phase-link" title={tr.ws.deals.phaseSpaTitle}>
+                      <span className="nav-phase phase-spa">2</span>
+                      <span className="nav-two"><b>{tr.ws.deals.navSpa}</b><small>{tr.ws.deals.navSpaSub}</small></span>
                     </NavLink>
                     <div className="nav-sep" />
+                    <NavLink to="/classes" title={tr.ws.classes}>
+                      <GraduationCap size={18} />{tr.ws.classes}
+                      {unmarkedWaiting > 0 && <span className="nav-count">{unmarkedWaiting}</span>}
+                    </NavLink>
+                    <NavLink to="/calendar" title={tr.ws.calTitle}>
+                      <CalendarClock size={18} />{cal.nav}
+                    </NavLink>
                     <NavLink to="/sheet" title={tr.ws.sheetTitle} data-tour="sheet">
                       <Table2 size={18} />{t.sheet}
                     </NavLink>
@@ -164,9 +166,23 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                       <BookOpen size={18} />{tr.ws.curriculum}
                     </NavLink>
                   </>
+                ) : (
+                  <>
+                    <NavLink to="/classes" title={tr.ws.classes}>
+                      <GraduationCap size={18} />{tr.ws.classes}
+                      {unmarkedWaiting > 0 && <span className="nav-count">{unmarkedWaiting}</span>}
+                    </NavLink>
+                    <NavLink to="/calendar" title={tr.ws.calTitle}>
+                      <CalendarClock size={18} />{cal.nav}
+                    </NavLink>
+                    <NavLink to="/students" title={tr.myStudentsTab} data-tour="students">
+                      <Users size={18} />{tr.myStudentsTab}
+                      {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
+                    </NavLink>
+                  </>
                 )}
                 {isAdmin && !director && <NavLink to="/overview" title={ux.overviewAll}><LayoutGrid size={18} />{ux.overviewAll}</NavLink>}
-                {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
+                {advanced && isTrainingManager && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             ) : (
               <>
@@ -206,7 +222,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
         <div className="workarea">
           <header className="topbar">
             <button className="icon-btn menu-btn" onClick={() => setNavOpen(true)} aria-label={t.menu} aria-expanded={navOpen} aria-controls="main-nav"><Menu size={20} /></button>
-            <CommandSearch team={team} trainingMenu={trainingMenu} />
+            <CommandSearch me={me} team={team} trainingMenu={trainingMenu} />
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
@@ -305,7 +321,7 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
 }
 
 /** Search from anywhere: results appear as you type; Enter opens the first one. Ctrl/⌘ K focuses it. */
-function CommandSearch({ team, trainingMenu }: { team?: Team; trainingMenu: boolean }) {
+function CommandSearch({ me, team, trainingMenu }: { me: Me; team?: Team; trainingMenu: boolean }) {
   const { t } = useT();
   const tr = useTrainingT();
   const { mode } = useMode();
@@ -318,8 +334,9 @@ function CommandSearch({ team, trainingMenu }: { team?: Team; trainingMenu: bool
   const [debounced, setDebounced] = useState('');
   const [focus, setFocus] = useState(false);
   const [sel, setSel] = useState(0);
+  const { canManage, canViewAll } = trainingPerms(me);
   const isTrainingSearch = team?.id === 'surgalt' && trainingMenu;
-  const showCrmSearch = !isTrainingSearch || mode === 'advanced';
+  const showCrmSearch = !isTrainingSearch || (mode === 'advanced' && canManage);
   useEffect(() => { const h = setTimeout(() => setDebounced(q.trim()), 220); return () => clearTimeout(h); }, [q]);
   useEffect(() => setSel(0), [debounced]);
   useEffect(() => {
@@ -333,9 +350,11 @@ function CommandSearch({ team, trainingMenu }: { team?: Team; trainingMenu: bool
     queryFn: () => api.get<{ rows: Row[] }>(`/api/search?q=${encodeURIComponent(debounced)}`),
   });
   const trStudentsQ = useQuery({
-    queryKey: ['training', 'students', 'cmd', debounced],
+    queryKey: ['training', 'students', 'cmd', canViewAll ? 'all' : 'mine', debounced],
     enabled: isTrainingSearch && debounced.length >= 2,
-    queryFn: () => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?q=${encodeURIComponent(debounced)}&limit=6`),
+    queryFn: () => api.get<Page<TrainingStudentOption>>(
+      `/api/app/training/students?q=${encodeURIComponent(debounced)}&limit=6${canViewAll ? '' : '&mine=1'}`,
+    ),
   });
   const trClassesQ = useQuery({
     queryKey: ['training', 'classes'],
@@ -345,7 +364,10 @@ function CommandSearch({ team, trainingMenu }: { team?: Team; trainingMenu: bool
   const needle = debounced.toLowerCase();
   const trStudents = isTrainingSearch && debounced.length >= 2 ? (trStudentsQ.data?.items || []) : [];
   const trClasses = isTrainingSearch && debounced.length >= 2
-    ? (trClassesQ.data?.items || []).filter((c) => `${c.name} ${c.levelCode || ''} ${c.teacherName || ''}`.toLowerCase().includes(needle)).slice(0, 5)
+    ? (trClassesQ.data?.items || [])
+      .filter((c) => canViewAll || c.isMine || !c.teacherId)
+      .filter((c) => `${c.name} ${c.levelCode || ''} ${c.teacherName || ''}`.toLowerCase().includes(needle))
+      .slice(0, 5)
     : [];
   const crmRows = showCrmSearch ? (res.data?.rows || []).slice(0, 6) : [];
 

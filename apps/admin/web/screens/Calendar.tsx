@@ -129,14 +129,14 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
   const { mode } = useMode();
   const advanced = mode === 'advanced';
   const { openClass, openStudent } = useOpenTraining();
-  const { canManage } = trainingPerms(me);
+  const { canManage, canViewAll } = trainingPerms(me);
 
   const [view, setView] = useState<'list' | 'month' | 'week' | 'days3'>('week');
   const [showSessions, setShowSessions] = useState(true);
   const [showTests, setShowTests] = useState(true);
   const [showMeetings, setShowMeetings] = useState(true);
   const [showCrm, setShowCrm] = useState(false);
-  const [mineOnly, setMineOnly] = useState(!canManage);
+  const [mineOnly, setMineOnly] = useState(!canViewAll);
   const [courseFilter, setCourseFilter] = useState('');
 
   // Wait for FullCalendar's datesSet before fetching so navigation never unmounts and snaps back to today.
@@ -175,7 +175,11 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
     if (showSessions) {
       for (const s of sessionsQ.data?.items || []) {
         if (s.status === 'cancelled') continue;
-        const unmarkedPast = Date.parse(s.endsAt) < nowMs && s.attendanceCount === 0;
+        const isPreStart = s.classStatus === 'open' || s.classStatus === 'full';
+        const unmarkedPast = (s.classStatus === 'in_progress' || s.classStatus === 'completed')
+          && s.activeStudentsCount > 0
+          && Date.parse(s.endsAt) < nowMs
+          && s.attendanceCount === 0;
         const color = unmarkedPast ? '#dc2626' : levelColor(s.levelCode);
         out.push({
           id: `tr-sess:${s.id}`,
@@ -183,6 +187,7 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
           end: s.endsAt,
           allDay: false,
           color,
+          classNames: isPreStart ? ['tr-cal-prestart'] : [],
           title: `${s.levelCode ? `[${s.levelCode}] ` : ''}${s.className} · ${s.title}${unmarkedPast ? ' !' : ''}`,
           editable: false,
           extendedProps: { trSession: s },
@@ -227,7 +232,7 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
           <button type="button" className={`chip ${showMeetings ? 'chip-on' : ''}`} aria-pressed={showMeetings} onClick={() => setShowMeetings((v) => !v)}>
             {tr.ws.calMeetings}
           </button>
-          {canManage && (
+          {canViewAll && (
             <button type="button" className={`chip ${mineOnly ? 'chip-on' : ''}`} aria-pressed={mineOnly} onClick={() => setMineOnly((v) => !v)}>
               {tr.ws.calMineOnly}
             </button>

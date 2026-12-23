@@ -88,11 +88,11 @@ export function TrainingScreen({ me }: { me: Me }) {
         <Route index element={<Navigate to="/training/classes" replace />} />
         <Route
           path="classes"
-          element={<ClassesTab canManageClass={canManageClass} canViewAll={canViewAll} openAssessCount={openCount} onOpenClass={openClass} />}
+          element={<ClassesTab canManageClass={canManageClass} canViewAll={canViewAll} onOpenClass={openClass} />}
         />
         <Route
           path="assessments"
-          element={<AssessmentsTab canViewAll={canViewAll} canManageClass={canManageClass} readOnly={readOnly} openCount={openCount} onOpenStudent={(id) => openStudent(id)} />}
+          element={<AssessmentsTab canViewAll={canViewAll} readOnly={readOnly} openCount={openCount} onOpenStudent={(id) => openStudent(id)} />}
         />
         <Route
           path="setup"
@@ -155,9 +155,8 @@ export function SetupTab({ canManage, canManageClass, readOnly, classesPath = '/
 
 /* ───────────── Students & Levels + Placement Appointments Hub ───────────── */
 
-function AssessmentsTab({ canViewAll, canManageClass, readOnly, openCount, onOpenStudent }: {
+function AssessmentsTab({ canViewAll, readOnly, openCount, onOpenStudent }: {
   canViewAll: boolean;
-  canManageClass: boolean;
   readOnly: boolean;
   openCount: number;
   onOpenStudent: (studentId: string) => void;
@@ -183,7 +182,7 @@ function AssessmentsTab({ canViewAll, canManageClass, readOnly, openCount, onOpe
         ]}
       />
       {view === 'levels' ? (
-        <LevelsBoard canViewAll={canViewAll} canManageClass={canManageClass} readOnly={readOnly} />
+        <LevelsBoard canViewAll={canViewAll} />
       ) : (
         <AppointmentsSubTab readOnly={readOnly} onOpenStudent={onOpenStudent} />
       )}
