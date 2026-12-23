@@ -109,6 +109,7 @@ func (m *Module) Purge(ctx context.Context, accountID string) error {
 			// The conversation cascades to its messages and queues their attachment cleanup.
 			`delete from app.conversations where student_id = $1`,
 			`delete from app.student_documents where student_id = $1`,
+			`delete from app.document_requests where student_id = $1`,
 			`delete from app.student_forms where student_id = $1`,
 			`delete from app.student_school_choices where student_id = $1`,
 			`delete from app.advisor_forms where student_id = $1`,

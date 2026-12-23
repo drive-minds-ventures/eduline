@@ -41,7 +41,7 @@ export default function AdvisorFormScreen() {
 }
 
 function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boolean }) {
-  const back = () => goBack(fromList ? '/advisor-forms' : '/chat');
+  const back = () => goBack(fromList ? '/documents' : '/chat');
   const student = useSession(s => s.user);
   const [prior, setPrior] = useState<StudentForm['answers']>({});
   const [page, setPage] = useState(0);
@@ -127,7 +127,7 @@ function RequestedForm({ formKey, fromList }: { formKey: string; fromList: boole
     <Screen key={locked ? 'locked' : confirm ? 'review' : page} keyboard gap={space[4]} header={header} footer={
       <View style={{ gap: space[2] }}>
         {!!error && <Text variant="smallStrong" color="danger">{error}</Text>}
-        {locked ? <Button label={fromList ? 'Анкетууд руу буцах' : 'Чат руу буцах'} onPress={back} /> : <>
+        {locked ? <Button label={fromList ? 'Жагсаалт руу буцах' : 'Чат руу буцах'} onPress={back} /> : <>
           <Text variant="small" color="textMuted">{confirm ? 'Илгээсний дараа зөвлөх засвар хүссэн үед л өөрчилнө.' :
             dirty ? 'Хадгалаагүй өөрчлөлт байна.' : 'Нооргийг зөвхөн та харна.'}</Text>
           <View style={{ flexDirection: 'row', gap: space[2] }}>

@@ -279,7 +279,7 @@ components:
         items: { type: array, items: { $ref: '#/components/schemas/DocumentLine' } }
     DocumentLine:
       type: object
-      required: [id, label, section, received, files, detail, neededFor, optional]
+      required: [id, label, section, received, files, detail, neededFor, optional, requested]
       properties:
         id: { type: string, description: "'<entityTypeId>:<itemId>:<field code>', 'app:<docId>' or 'school:<code>'" }
         label: { type: string }
@@ -289,6 +289,7 @@ components:
         detail: { type: string, description: "The line's explanation and parts, one per line; '' when none" }
         neededFor: { type: array, items: { type: string }, description: 'The chosen universities that ask for it (school lines); empty otherwise' }
         optional: { type: boolean, description: Only in some cases; not counted in outstanding }
+        requested: { type: boolean, description: A consultant asked for it and no file has come since }
     DocumentFile:
       type: object
       required: [id, filename, sizeBytes, uploadedAt, verified]
@@ -322,9 +323,26 @@ components:
         revision: { type: integer }
         submit: { type: boolean }
         answers: { type: object, additionalProperties: { type: array, items: { type: string, maxLength: 1000 } } }
+    ContractInfo:
+      type: object
+      required: [stageId, formKey, fields]
+      properties:
+        stageId: { type: string, description: The pipeline's contract stage }
+        formKey: { type: string, description: The student's form with the same questions }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [key, label, options, filled, locked]
+            properties:
+              key: { type: string }
+              label: { type: string }
+              options: { type: array, items: { type: string } }
+              filled: { type: boolean }
+              locked: { type: boolean, description: This person may not type it }
     AdvisorFormSummary:
       type: object
-      required: [key, title, status, filled, total]
+      required: [key, title, status, filled, total, due]
       properties:
         key: { type: string }
         title: { type: string }
@@ -332,6 +350,7 @@ components:
         feedback: { type: string }
         filled: { type: integer, minimum: 0 }
         total: { type: integer, minimum: 0 }
+        due: { type: boolean, description: The student's next stage waits for this form }
     AdvisorForm:
       type: object
       required: [key, title, status, revision, feedback, fields, answers, canReview]
@@ -3495,6 +3514,53 @@ paths:
       responses:
         '200': { description: Progress, content: { application/json: { schema: { $ref: '#/components/schemas/StudentChecklists' } } } }
         '403': { description: No access }
+  /admin/v1/crm/record/{et}/{id}/contract-info:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer, enum: [2] } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      summary: Which of the student's and parents' details the contract needs are filled in (never the values)
+      tags: [admin, crm]
+      responses:
+        '200': { description: The details, content: { application/json: { schema: { $ref: '#/components/schemas/ContractInfo' } } } }
+        '403': { description: No edit permission }
+    put:
+      summary: Fill in contract details on the student's contact and their parents' company
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers]
+              properties:
+                answers: { type: object, additionalProperties: { type: string } }
+      responses:
+        '200': { description: The details after the change, content: { application/json: { schema: { $ref: '#/components/schemas/ContractInfo' } } } }
+        '403': { description: No edit permission }
+        '422': { description: 'An answer is not valid; the message is its label' }
+  /admin/v1/crm/record/{et}/{id}/documents/request:
+    parameters:
+      - { name: et, in: path, required: true, schema: { type: integer } }
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      summary: Ask the linked student for one line of their document box (top of the app's list, and a chat message)
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requirement]
+              properties:
+                requirement: { type: string, description: The line's id }
+      responses:
+        '204': { description: Asked }
+        '403': { description: No edit permission }
+        '404': { description: 'Not on the student''s current list, or already received' }
+        '409': { description: The student does not use the app }
   /admin/v1/crm/record/{et}/{id}/documents/{docID}/verify:
     parameters:
       - { name: et, in: path, required: true, schema: { type: integer } }

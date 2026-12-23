@@ -9,6 +9,7 @@
 import { admissionAdditions } from '../admissionAnswers';
 import type { AdvisorForm } from '@eduline/api';
 import { useAppLink, useStudentDocs, openStudentDoc } from './AppPanel';
+import { ContractInfo, useContractInfo } from './ContractInfo';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -311,6 +312,8 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
   const typeOf = (c: string) => fieldDef(portal, 2, c)?.type;
   const extra = [F.PROGRAM, ...CONTRACT_FIELDS].filter((c, i, a) => a.indexOf(c) === i && c in r.values && !layout.intake.includes(c) && !r.hidden.includes(c));
   const missing = (r.required[KR.CONTRACT] || []).filter((c) => isEmpty(r.values[c], typeOf(c)));
+  const info = useContractInfo(2, r.id, phase === 'contract' ? KR.CONTRACT : undefined);
+  const left = missing.length + (info.left ?? 0);
   const confirmed = !!r.values[F.CONFIRM_STATUS] && String(r.values[F.CONFIRM_STATUS]) === enumId(portal, 2, F.CONFIRM_STATUS, /^тийм/i);
   const declined = !!r.values[F.CONFIRM_STATUS] && String(r.values[F.CONFIRM_STATUS]) === enumId(portal, 2, F.CONFIRM_STATUS, /цуцал/i);
   const confirmedAt = String(r.values[F.CONFIRMED_AT] || '').slice(0, 10);
@@ -337,8 +340,9 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
         {ex?.replan?.kind && ex.replan.kind !== 'cancel' && (
           <Callout tone="info" icon={<Shuffle size={18} />} title={`${ft.replanned[ex.replan.kind]} · ${ex.replan.at || ''}`}>{ex.replan.reason || ft.appliedAgain}</Callout>
         )}
-        <button className="btn btn-primary btn-lg btn-glow" disabled={busy || missing.length > 0} onClick={() => setAsk('send')}><Send size={16} /> {ft.sendContract}</button>
-        <span className={`small ${missing.length ? 'text-warning' : 'muted'}`}>{missing.length ? ft.contractMissing(missing.length) : ft.sendContractHint}</span>
+        <ContractInfo id={r.id} state={info} />
+        <button className="btn btn-primary btn-lg btn-glow" disabled={busy || missing.length > 0 || info.left !== 0} onClick={() => setAsk('send')}><Send size={16} /> {ft.sendContract}</button>
+        <span className={`small ${left ? 'text-warning' : 'muted'}`}>{left ? ft.contractMissing(left) : ft.sendContractHint}</span>
         {missing.length > 0 && <div className="sflow-missing">{missing.map((c) => <span key={c} className="badge badge-warning">{fieldDef(portal, 2, c)?.label || c}</span>)}</div>}
       </div>
     );

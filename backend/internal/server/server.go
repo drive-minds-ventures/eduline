@@ -277,6 +277,19 @@ func (b documentBoxes) Checklist(ctx context.Context, studentID string) (crm.Che
 	return box.Checklist, err
 }
 
+// OpenLine: the label of a line on the student's current list that staff haven't accepted yet ("" when there is none).
+func (b documentBoxes) OpenLine(ctx context.Context, studentID, requirement string) (string, error) {
+	box, err := b.m.Box(ctx, studentID)
+	for _, g := range box.Groups {
+		for _, l := range g.Items {
+			if l.ID == requirement && !l.Received {
+				return l.Label, err
+			}
+		}
+	}
+	return "", err
+}
+
 // Outstanding: the required documents the student hasn't sent yet, for forms' submit check.
 func (b documentBoxes) Outstanding(ctx context.Context, studentID string) (int, error) {
 	box, err := b.m.Box(ctx, studentID)

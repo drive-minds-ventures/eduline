@@ -13,7 +13,6 @@ import { deriveTrainingJourney } from '@/features/training/journey';
 import { useUniversityDataVersion } from '@/data/universityData';
 import { useReloadOnFocus } from '@/lib/useGet';
 import { useSession } from '@/state/session';
-import { useStep3Progress } from '@/state/step3';
 import { mascots, palette, radius } from '@/theme';
 import { Button, Card, IconButton, JourneyTimeline, ProgressRing, Screen, Text } from '@/ui';
 
@@ -24,7 +23,6 @@ import { Button, Card, IconButton, JourneyTimeline, ProgressRing, Screen, Text }
 export default function JourneyScreen() {
   const user = useSession((s) => s.user);
   useUniversityDataVersion(); // step 2's summary names the chosen programme
-  const formDone = useStep3Progress(user);
   const isAcademy = user?.group === 'academy';
   const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(user);
   // After the contract (language / higher only): the school applications' milestones replace the five steps.
@@ -53,7 +51,7 @@ export default function JourneyScreen() {
     : academyJourney
       ? academyJourney.encouragement
       : journeyEncouragement(user);
-  const steps = academyJourney ? academyJourney.steps : timelineSteps(user, formDone);
+  const steps = academyJourney ? academyJourney.steps : timelineSteps(user);
   const refreshing = (isAcademy ? training.refreshing : appRefreshing) || after.refreshing;
 
   return (

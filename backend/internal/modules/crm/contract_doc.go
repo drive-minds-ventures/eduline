@@ -210,8 +210,7 @@ func (m *Module) contractValues(ctx context.Context, p *Portal, deal item, fee c
 		}
 	}
 	if id := num(deal["companyId"]); id > 0 {
-		var c map[string]any
-		if m.copy.Call(ctx, "crm.company.get", map[string]any{"id": id}, &c) == nil {
+		if c, _, err := m.companyOf(ctx, id); err == nil && c != nil {
 			addParty(v, "Company", c)
 		}
 	}
@@ -238,7 +237,7 @@ func addParty(v map[string]string, prefix string, c map[string]any) {
 	v[prefix+"Phone"] = multi("PHONE", 0)
 	v[prefix+"PhoneAnother"] = multi("PHONE", 1)
 	v[prefix+"Email"] = multi("EMAIL", 0)
-	v[prefix+"lmol"] = multi("IM", 0)
+	v[prefix+"lmol"] = facebookOf(c["IM"])
 	v[prefix+"Address"] = str(c["ADDRESS"])
 	for code, val := range c {
 		if strings.HasPrefix(code, "UF_CRM_") {

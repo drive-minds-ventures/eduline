@@ -405,8 +405,11 @@ func TestSeoulChooseAndDecline(t *testing.T) {
 		if rec.Code == 422 {
 			m := decode[errOut](t, rec, 422).Error.Missing
 			for _, code := range m {
-				fields[code] = "ТЕСТ"
+				if strings.HasPrefix(code, "UF_") {
+					fields[code] = "ТЕСТ"
+				}
 			}
+			e.contractInfo(t, admin, deal.ID)
 			rec = e.do(t, "POST", path+"/stage", admin, map[string]any{"stageId": s, "fields": fields})
 		}
 		if rec.Code != 200 {

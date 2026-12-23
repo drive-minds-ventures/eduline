@@ -2052,6 +2052,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/record/{et}/{id}/contract-info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: 2;
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** Which of the student's and parents' details the contract needs are filled in (never the values) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: 2;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The details */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractInfo"];
+                    };
+                };
+                /** @description No edit permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /** Fill in contract details on the student's contact and their parents' company */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: 2;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        answers: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description The details after the change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ContractInfo"];
+                    };
+                };
+                /** @description No edit permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description An answer is not valid; the message is its label */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/record/{et}/{id}/documents/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                et: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the linked student for one line of their document box (top of the app's list, and a chat message) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    et: number;
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The line's id */
+                        requirement: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Asked */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No edit permission */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not on the student's current list, or already received */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The student does not use the app */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/record/{et}/{id}/documents/{docID}/verify": {
         parameters: {
             query?: never;
@@ -20086,6 +20248,8 @@ export interface components {
             neededFor: string[];
             /** @description Only in some cases; not counted in outstanding */
             optional: boolean;
+            /** @description A consultant asked for it and no file has come since */
+            requested: boolean;
         };
         DocumentFile: {
             verified: boolean;
@@ -20121,6 +20285,20 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        ContractInfo: {
+            /** @description The pipeline's contract stage */
+            stageId: string;
+            /** @description The student's form with the same questions */
+            formKey: string;
+            fields: {
+                key: string;
+                label: string;
+                options: string[];
+                filled: boolean;
+                /** @description This person may not type it */
+                locked: boolean;
+            }[];
+        };
         AdvisorFormSummary: {
             key: string;
             title: string;
@@ -20129,6 +20307,8 @@ export interface components {
             feedback?: string;
             filled: number;
             total: number;
+            /** @description The student's next stage waits for this form */
+            due: boolean;
         };
         AdvisorForm: {
             key: string;

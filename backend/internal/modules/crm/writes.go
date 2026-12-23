@@ -300,6 +300,19 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 				missing = append(missing, code)
 			}
 		}
+		// The contract's details, also when a move skips past the contract stage (contract_info.go).
+		if entersContract(portal, et, it, stageID) {
+			for _, code := range missingFor(portal, et, after, contractStages[ref.CategoryID]) {
+				if !slices.Contains(missing, code) {
+					missing = append(missing, code)
+				}
+			}
+			details, err := m.contractMissing(ctx, portal, after)
+			if err != nil {
+				return nil, err
+			}
+			missing = append(missing, details...)
+		}
 		if len(missing) > 0 {
 			return nil, httpx.NewError(http.StatusUnprocessableEntity, "missing_fields", "Fill the required fields first.").With("missing", missing)
 		}

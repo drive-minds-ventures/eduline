@@ -113,9 +113,11 @@ var rules struct {
 		MNDropped       string            `json:"mnDropped"`
 		MNDone          string            `json:"mnDone"`
 	} `json:"kr"`
-	Admissions []admissionsField `json:"admissions"`
-	Dates      []dateField       `json:"dates"`
-	OwnFields  []ownField        `json:"ownFields"`
+	// ContractFields: the deal fields a contract stage also needs, by stage (apps/admin/shared/portal.ts).
+	ContractFields map[string][]string `json:"contractFields"`
+	Admissions     []admissionsField   `json:"admissions"`
+	Dates          []dateField         `json:"dates"`
+	OwnFields      []ownField          `json:"ownFields"`
 }
 
 // dateField is a Bitrix24 date in a student's journey (apps/admin/shared/dates.ts DATE_FIELDS).

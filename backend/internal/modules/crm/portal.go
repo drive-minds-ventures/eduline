@@ -133,6 +133,13 @@ func (p *Portal) RequiredAt(et, cat int, stageID string) []string {
 		}
 	}
 	defs := p.Fields[strconv.Itoa(et)]
+	if et == 2 {
+		for _, code := range rules.ContractFields[stageID] {
+			if defs[code] != nil {
+				add(code)
+			}
+		}
+	}
 	for code, f := range defs {
 		if f.Mandatory {
 			add(code)

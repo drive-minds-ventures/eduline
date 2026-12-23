@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -78,6 +79,8 @@ type BoxLine struct {
 	Detail    string    `json:"detail"`
 	NeededFor []string  `json:"neededFor"`
 	Optional  bool      `json:"optional"`
+	// Requested: a consultant asked for it and no file has come since (app.document_requests).
+	Requested bool `json:"requested"`
 }
 
 type BoxGroup struct {
@@ -126,6 +129,10 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative bool
 	if err != nil {
 		return Box{}, err
 	}
+	requested, err := m.requests(ctx, studentID)
+	if err != nil {
+		return Box{}, err
+	}
 	out := Box{Checklist: crm.Checklist{Rows: []crm.ChecklistRow{}}, Linked: linked, Groups: []BoxGroup{}}
 	for _, g := range groups {
 		og := BoxGroup{ID: g.ID, Title: g.Title, Stage: g.Stage, Hint: g.Hint, Later: g.Later, Items: []BoxLine{}}
@@ -152,6 +159,9 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative bool
 					ol.Received = false
 					break
 				}
+			}
+			if at, ok := requested[l.ID]; ok && !ol.Received {
+				ol.Requested = !slices.ContainsFunc(ol.Files, func(f BoxFile) bool { return f.UploadedAt != nil && f.UploadedAt.After(at) })
 			}
 			// The app group without a purpose contains historical uploads.
 			if !l.Optional && !g.Later && (g.ID != appGroupID || g.Hint != "") {
@@ -276,6 +286,25 @@ func (m *Module) bitrixItems(ctx context.Context, contactID int64) ([]bxItem, er
 		out = append(out, decodeItems(et, res.Results[fmt.Sprint(et)])...)
 	}
 	return out, nil
+}
+
+// requests: when a consultant last asked for each line.
+func (m *Module) requests(ctx context.Context, studentID string) (map[string]time.Time, error) {
+	rows, err := m.d.DB.Query(ctx, `select requirement, requested_at from app.document_requests where student_id = $1`, studentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var req string
+		var at time.Time
+		if err := rows.Scan(&req, &at); err != nil {
+			return nil, err
+		}
+		out[req] = at
+	}
+	return out, rows.Err()
 }
 
 func (m *Module) files(ctx context.Context, studentID string) (map[string][]BoxFile, error) {

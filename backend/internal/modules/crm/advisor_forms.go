@@ -43,6 +43,7 @@ type advisorForm struct {
 	Answers   map[string][]string `json:"answers"`
 	Fields    []formQuestion      `json:"fields"`
 	CanReview bool                `json:"canReview"`
+	contract  *contractAsk        // a contract form: its deal and what is on file (contract_info.go)
 }
 
 // Only the registration number and dates from the per-university section are student-facing.
@@ -81,6 +82,15 @@ func admissionsForms() []advisorForm {
 // A choice UUID, not a rank or display name, identifies each school's answers.
 // For students without an active choice keep a separate, unassigned form.
 func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) ([]advisorForm, error) {
+	asks, err := m.contractAsks(ctx, student)
+	if err != nil {
+		return nil, err
+	}
+	definitions := make([]advisorForm, 0, len(asks)+8)
+	for _, a := range asks {
+		definitions = append(definitions, a.form)
+	}
+	definitions = append(definitions, admissionsForms()...)
 	rows, err := m.d.DB.Query(ctx, `with choices as (
  select c.id,c.rank,s.name,c.school_id,
  case when page.level='grad' then 'ma' when page.level is not null then 'ba'
@@ -109,7 +119,7 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
  select f.key,f.title,coalesce(a.status,'new'),coalesce(a.revision,0),coalesce(a.feedback,''),
  case when $3 and a.status not in ('submitted','approved') then '{}'::jsonb else coalesce(a.answers,'{}') end,
  f.fields from templates f left join app.advisor_forms a on a.form_key=f.key and a.student_id=$1
- where ($2='' or f.key=$2) order by f.position`, student, key, staff, admissionsForms())
+ where ($2='' or f.key=$2) order by f.position`, student, key, staff, definitions)
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +144,17 @@ func (m *Module) formsFor(ctx context.Context, student, key string, staff bool) 
 					f.Answers = map[string][]string{}
 				}
 				f.Answers[code] = v
+			}
+		}
+		if i := slices.IndexFunc(asks, func(a contractAsk) bool { return a.form.Key == f.Key }); i >= 0 {
+			f.contract = &asks[i]
+			if f.Status == "new" || f.Status == "requested" { // what is on file, for the student to check
+				f.Answers = map[string][]string{}
+				for _, q := range f.Fields {
+					if v := asks[i].filled[q.Code]; v != "" && !staff {
+						f.Answers[q.Code] = []string{v}
+					}
+				}
 			}
 		}
 		setFormRules(&f)
@@ -274,6 +295,8 @@ type advisorSummary struct {
 	Feedback string `json:"feedback,omitempty"`
 	Filled   int    `json:"filled"`
 	Total    int    `json:"total"`
+	// Due: the student's next stage waits for it.
+	Due bool `json:"due"`
 }
 
 // Count the same conditional questions the student sees on the detail page.
@@ -287,7 +310,7 @@ func (m *Module) studentFormList(w http.ResponseWriter, r *http.Request) error {
 	}
 	list := make([]advisorSummary, 0, len(forms))
 	for _, f := range forms {
-		row := advisorSummary{Key: f.Key, Title: f.Title, Status: f.Status}
+		row := advisorSummary{Key: f.Key, Title: f.Title, Status: f.Status, Due: f.contract != nil && f.contract.due}
 		if f.Status == "correction" {
 			row.Feedback = f.Feedback
 		}
@@ -358,6 +381,15 @@ func (m *Module) studentAdvisorForm(w http.ResponseWriter, r *http.Request) erro
 		for _, q := range f.Fields {
 			if q.Required && len(f.Answers[q.Code]) == 0 {
 				return httpx.NewError(422, "invalid_answer", q.Label)
+			}
+		}
+		if cat := contractFormCat(f.Key); cat != 0 {
+			checked, err := checkContractAnswers(m.portalNow(ctx, false).Portal, cat, oneEach(f.Answers))
+			if err != nil {
+				return err
+			}
+			for k, v := range checked {
+				f.Answers[k] = []string{v}
 			}
 		}
 	}
@@ -470,6 +502,17 @@ func (m *Module) staffForms(w http.ResponseWriter, r *http.Request) error {
 			feedback = strings.TrimSpace(in.Feedback)
 			if feedback == "" || len([]rune(feedback)) > 500 {
 				return httpx.BadRequest("Correction note required (1–500 characters)")
+			}
+		}
+		if f.contract != nil && in.Action == "approve" {
+			// Only what a consultant approved reaches the contract. Saved first: a failure leaves the form to approve again.
+			p := m.portalNow(ctx, false).Portal
+			answers, err := checkContractAnswers(p, contractFormCat(f.Key), oneEach(f.Answers))
+			if err != nil {
+				return err
+			}
+			if err := m.saveContractInfo(ctx, p, f.contract.deal, answers); err != nil {
+				return err
 			}
 		}
 		err = m.changeForm(ctx, a.AccountID, sid, f.Key, in.Action, `update app.advisor_forms set status=$3,feedback=$4,reviewed_by=$5,revision=revision+1,updated_at=now() where student_id=$1 and form_key=$2 and revision=$6`, sid, f.Key, next, feedback, a.AccountID, f.Revision)

@@ -70,7 +70,28 @@ func testJourneyBilling(t *testing.T, mode string) {
 			if tc.cat == 3 {
 				start = "C3:NEW"
 			}
-			deal := add(2, map[string]any{"stageId": start, "categoryId": tc.cat, "currencyId": tc.currency, "opportunity": tc.amount, "contactId": contact, "UF_CRM_1795152318460": tc.option, "UF_CRM_1789377157591": tc.option, "UF_CRM_1787840057199": tc.option})
+			dealFields := map[string]any{"stageId": start, "categoryId": tc.cat, "currencyId": tc.currency, "opportunity": tc.amount, "contactId": contact, "UF_CRM_1795152318460": tc.option, "UF_CRM_1789377157591": tc.option, "UF_CRM_1787840057199": tc.option}
+			if tc.cat == 3 { // what the academy's contract needs (crm/contract_info.go)
+				phone := func(v string) map[string]any { return map[string]any{"VALUE": v, "VALUE_TYPE": "MOBILE"} }
+				var company int64
+				for _, x := range []struct {
+					method string
+					fields map[string]any
+					id     *int64
+				}{
+					{"crm.contact.add", map[string]any{"NAME": "Journey", "LAST_NAME": "Preview", "UF_CRM_1779882720": "УБ99112233", "PHONE": []any{phone("99112233"), phone("88112233")}}, &contact},
+					{"crm.company.add", map[string]any{"TITLE": "Parents", "PHONE": []any{phone("99001122")}}, &company},
+				} {
+					if err := e.Deps.Bitrix.Call(ctx, x.method, map[string]any{"fields": x.fields}, x.id); err != nil {
+						t.Fatal(err)
+					}
+				}
+				dealFields["contactId"], dealFields["companyId"] = contact, company
+				for _, code := range []string{"UF_CRM_1791775656", "UF_CRM_1782110589", "UF_CRM_1781515601", "UF_CRM_1791776987", "UF_CRM_1791776373", "UF_CRM_1782108767", "UF_CRM_1782108610"} {
+					dealFields[code] = "1"
+				}
+			}
+			deal := add(2, dealFields)
 			et, item := 2, deal
 			switch tc.stage {
 			case "C7:WON":

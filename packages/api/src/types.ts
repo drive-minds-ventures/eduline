@@ -173,6 +173,7 @@ export type StaffTodo = Schemas['StaffTodo'];
 export type AdvisorFormSummary = Schemas['AdvisorFormSummary'];
 export type AdvisorForm = Schemas['AdvisorForm'];
 export type AdvisorReview = Schemas['AdvisorReview'];
+export type ContractInfo = Schemas['ContractInfo'];
 export type AdvisorAnswers = Schemas['AdvisorAnswers'];
 
 // KT (the student's KT screen, /v1/kt, and the KT workspace, /admin/v1/kt)
