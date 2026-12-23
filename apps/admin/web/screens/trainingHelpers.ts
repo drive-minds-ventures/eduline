@@ -2,7 +2,9 @@
 import type { AdminTrainingClass, AttendanceMark, ClassSessionItem } from '../../shared/appapi';
 import { todayIn } from '../../shared/dates';
 import type { Lang } from '../i18n';
-import type { Me } from '../lib';
+import type { Me, Row } from '../lib';
+import { studentKey } from '../components/WorkList';
+import { SP } from '../../shared/teams';
 
 export type AttendanceDraft = Record<string, { mark: AttendanceMark; reason: string }>;
 
@@ -146,6 +148,25 @@ export function trainingPerms(me: Me) {
 }
 
 /** Mirror teacher scoping (own class students + unplaced) during admin View-As. */
+/** Students in our copy of the CRM (deals and levels) whom the app's training list doesn't have: they never signed up
+ *  in the app, or their account isn't in training. One row each: their level if they have one, else their deal.
+ *  `seesAll`: the person gets the whole training list. When they don't, an account missing from it is a colleague's
+ *  student, so only students without an account count. */
+export function crmOnlyStudents(rows: Row[], listed: { accountId: string }[], seesAll: boolean): Row[] {
+  const inList = new Set(listed.map((s) => s.accountId));
+  const by = new Map<string, Row>();
+  for (const r of rows) {
+    if (r.entityTypeId !== 2 && r.entityTypeId !== SP.SURGALT) continue; // classes and refunds aren't students
+    if (r.accountId && (!seesAll || inList.has(r.accountId))) continue;
+    const k = studentKey(r);
+    const prev = by.get(k);
+    if (!prev || (prev.entityTypeId === 2 && r.entityTypeId !== 2)) by.set(k, r);
+  }
+  return [...by.values()].sort((a, b) => crmStudentName(a).localeCompare(crmStudentName(b)));
+}
+
+export const crmStudentName = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
+
 export function scopeStudentsForCaller<T extends { isMyStudent: boolean; eligibleCourseId: string | null }>(
   items: T[],
   canViewAll: boolean,

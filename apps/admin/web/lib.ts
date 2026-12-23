@@ -18,6 +18,8 @@ export interface Me {
 
 export interface Row {
   reviewCount?: number;
+  /** The student's app account, in lists asked for with accounts=1; missing when they have none */
+  accountId?: string;
   key: string; entityTypeId: number; id: number; title: string; stageId: string; categoryId: number;
   assignedById: number | null; updatedTime: string; createdTime?: string; movedTime?: string;
   contactId: number | null; parentId2?: number | null; opportunity?: number | null; currencyId?: string;

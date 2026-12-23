@@ -333,7 +333,52 @@ func (m *Module) records(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	if r.URL.Query().Get("accounts") == "1" {
+		var err error
+		if res.Rows, err = m.withAccounts(r.Context(), res.Rows); err != nil {
+			return err
+		}
+	}
 	return httpx.OK(w, res)
+}
+
+// withAccounts says which rows' students have an app account, so a screen built on app accounts can also show the
+// students who have none. It returns copies: a list answer may be a kept one that other requests read.
+func (m *Module) withAccounts(ctx context.Context, rows []*Row) ([]*Row, error) {
+	ids := []int64{}
+	for _, row := range rows {
+		if row.ContactID != nil && *row.ContactID > 0 {
+			ids = append(ids, *row.ContactID)
+		}
+	}
+	found, err := m.d.DB.Query(ctx, `select s.bitrix_contact_id, s.account_id::text
+		from app.students s join app.accounts a on a.id = s.account_id
+		where a.deleted_at is null and s.deleted_at is null and s.bitrix_contact_id = any($1::bigint[])`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer found.Close()
+	accounts := map[int64]string{}
+	for found.Next() {
+		var contact int64
+		var account string
+		if err := found.Scan(&contact, &account); err != nil {
+			return nil, err
+		}
+		accounts[contact] = account
+	}
+	if err := found.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]*Row, len(rows))
+	for i, row := range rows {
+		c := *row
+		if c.ContactID != nil {
+			c.AccountID = accounts[*c.ContactID]
+		}
+		out[i] = &c
+	}
+	return out, nil
 }
 
 // Only enrich records already filtered for this persona. Never expose counts on read-only rows.

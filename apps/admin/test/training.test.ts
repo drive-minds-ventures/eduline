@@ -7,6 +7,7 @@ import {
   classLifecycleActions,
   computeCalendarSlotMaxTime,
   computeLevelCapacity,
+  crmOnlyStudents,
   enrollmentActions,
   fetchAllPages,
   groupClassesByStage,
@@ -20,7 +21,7 @@ import {
   studentTrainingJourneyStep,
   validateGenerateSessions,
 } from '../web/screens/trainingHelpers';
-import { toLocalInput } from '../web/lib';
+import { toLocalInput, type Row } from '../web/lib';
 import { attendanceTone, isReadyForAbroadLevel, levelColor, UNPLACED_COLOR } from '../web/screens/trainingColors';
 import { filterTrainingStudentsForPreset } from '../web/screens/TrainingSheet';
 import type { AdminTrainingClass, ClassSessionItem, TrainingStudentOption } from '../shared/appapi';
@@ -435,5 +436,26 @@ describe('trainingHelpers', () => {
     expect(computeCalendarSlotMaxTime([{ startsAt: '2026-12-22T11:59:00Z', endsAt: '2026-12-22T13:59:00Z' }], 'Asia/Ulaanbaatar')).toBe('22:00:00');
     expect(computeCalendarSlotMaxTime([{ startsAt: '2026-12-22T12:00:00Z', endsAt: '2026-12-22T14:00:00Z' }], 'Asia/Ulaanbaatar')).toBe('24:00:00');
     expect(computeCalendarSlotMaxTime([{ startsAt: '2026-12-22T15:00:00Z', endsAt: '2026-12-22T16:30:00Z' }], 'Asia/Ulaanbaatar')).toBe('24:00:00');
+  });
+});
+
+describe('crmOnlyStudents', () => {
+  const row = (over: Partial<Row>): Row => ({
+    key: `${over.entityTypeId ?? 2}:${over.id}`, entityTypeId: 2, id: 1, title: '', stageId: 'C3:NEW', categoryId: 3,
+    assignedById: null, updatedTime: '', contactId: null, canEdit: true, ...over,
+  });
+  const rows = [
+    row({ id: 1, contactId: 10, contact: { id: 10, name: 'Бат', phone: '', email: '' } }),
+    row({ entityTypeId: 1038, id: 2, contactId: 10, contact: { id: 10, name: 'Бат', phone: '', email: '' } }),
+    row({ id: 3, contactId: 11, accountId: 'in-list' }),
+    row({ id: 4, contactId: 12, accountId: 'not-in-training', title: 'Анар — Сургалт' }),
+    row({ entityTypeId: 1062, id: 5 }),
+    row({ entityTypeId: 1080, id: 6, contactId: 13 }),
+  ];
+  it('gives each student missing from the training list once, by their level before their deal', () => {
+    expect(crmOnlyStudents(rows, [{ accountId: 'in-list' }], true).map((r) => r.key)).toEqual(['2:4', '1038:2']);
+  });
+  it("leaves out accounts the person's own list doesn't have", () => {
+    expect(crmOnlyStudents(rows, [], false).map((r) => r.key)).toEqual(['1038:2']);
   });
 });

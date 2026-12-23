@@ -86,7 +86,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
       <Routes>
         <Route path="/" element={homeEl} />
         {team && <Route path="/mine" element={isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} /> : <ConsultantHome me={me} team={team} />} />}
-        {team && <Route path="/students" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} /> : <StudentsScreen key={team.id} me={me} team={team} />} />}
+        {team && <Route path="/students" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} team={team} /> : <StudentsScreen key={team.id} me={me} team={team} />} />}
         {team && home === 'manager' && <Route path="/team" element={isTrainingWs ? <TrainingHome key={team.id} me={me} team={team} /> : <ManagerHome key={team.id} me={me} team={team} />} />}
         {isTrainingWs && <Route path="/attendance" element={<Navigate to="/classes" replace />} />}
         {isTrainingWs && <Route path="/classes" element={<TrainingClassesPage me={me} />} />}

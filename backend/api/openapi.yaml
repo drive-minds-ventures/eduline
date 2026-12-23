@@ -1031,6 +1031,7 @@ components:
       required: [key, entityTypeId, id, title, stageId, categoryId, assignedById, updatedTime, contactId, canEdit]
       properties:
         reviewCount: { type: integer, description: Open document reviews for editable student records }
+        accountId: { type: string, format: uuid, description: "With accounts=1: the student's app account; missing when they have none" }
         key: { type: string, description: "<entityTypeId>:<id>" }
         entityTypeId: { type: integer }
         id: { type: integer }
@@ -4595,6 +4596,7 @@ paths:
       tags: [admin, crm]
       parameters:
         - { name: reviews, in: query, schema: { type: string, enum: ['1'] }, description: Include review counts for editable records }
+        - { name: accounts, in: query, schema: { type: string, enum: ['1'] }, description: "Include accountId, the student's app account" }
         - { name: team, in: query, schema: { type: string } }
         - { name: mine, in: query, schema: { type: string, enum: ['1'] } }
         - { name: entityTypeId, in: query, schema: { type: integer } }
