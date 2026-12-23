@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@fontsource-variable/inter';
+import '@fontsource-variable/noto-sans-kr'; // Korean, in every font choice: Windows' own is hard to read when small
 import '@fontsource-variable/nunito'; // the font choices in "Make it yours"; a browser downloads only the one in use
 import '@fontsource-variable/literata';
 import '@fontsource-variable/jetbrains-mono';

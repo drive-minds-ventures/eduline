@@ -161,7 +161,7 @@
 .icon-btn-sm.on { background: var(--brand-50); color: var(--brand); }
 .home-must { display: grid; place-items: center; width: 30px; height: 30px; color: var(--text-3); }
 .home-sizes { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--surface-3); }
-.home-sizes button { min-width: 32px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; font-size: calc(12px * var(--fs)); font-weight: 600; cursor: pointer; }
+.home-sizes button { min-width: 32px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; font-size: max(var(--fmin), calc(12px * var(--fs))); font-weight: 600; cursor: pointer; }
 .home-sizes button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-xs); }
 .home-set { display: inline-flex; align-items: center; gap: 6px; font-size: calc(12.5px * var(--fs)); color: var(--text-2); white-space: nowrap; }
 .home-set select, select.home-set { height: 30px; padding: 0 24px 0 8px; font-size: calc(12.5px * var(--fs)); max-width: 170px; }
@@ -205,7 +205,7 @@
 .mini-cal { display: grid; gap: 6px; margin-bottom: 10px; }
 .mini-cal-head { display: flex; align-items: center; justify-content: space-between; }
 .mini-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
-.mini-cal-grid small { color: var(--text-3); font-size: calc(11.5px * var(--fs)); }
+.mini-cal-grid small { color: var(--text-3); font-size: max(var(--fmin), calc(11.5px * var(--fs))); }
 .mini-cal-grid button { position: relative; height: calc(30px * var(--fs)); padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: calc(13px * var(--fs)); font-variant-numeric: tabular-nums; cursor: pointer; }
 .mini-cal-grid button:disabled { color: var(--text-3); cursor: default; }
 .mini-cal-grid button:not(:disabled) { font-weight: 640; }

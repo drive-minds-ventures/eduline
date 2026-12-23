@@ -43,7 +43,7 @@ button.nav-label { display: flex; align-items: center; gap: 4px; width: 100%; bo
   [data-navsize='icons'] .team-switch { width: auto; justify-content: center; padding: 6px; border: 0; background: none; }
   [data-navsize='icons'] .user-btn { width: auto; padding: 5px; }
   [data-navsize='icons'] .nav a, [data-navsize='icons'] .nav-more { position: relative; justify-content: center; width: 44px; padding: 0; min-height: 38px; }
-  [data-navsize='icons'] .nav a .nav-count, [data-navsize='icons'] .nav-more .nav-count { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; margin: 0; font-size: calc(10.5px * var(--fs)); box-shadow: 0 0 0 2px var(--side); }
+  [data-navsize='icons'] .nav a .nav-count, [data-navsize='icons'] .nav-more .nav-count { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; margin: 0; font-size: max(var(--fmin), calc(10.5px * var(--fs))); box-shadow: 0 0 0 2px var(--side); }
   [data-navsize='icons'] .nav-in-pop a { width: auto; justify-content: flex-start; padding: 0 10px; }
   [data-navsize='icons'] .pet-lane { width: 56px; }
 
@@ -75,7 +75,7 @@ button.nav-label { display: flex; align-items: center; gap: 4px; width: 100%; bo
   .nav-more { justify-content: center; width: 44px; padding: 0; }
   .nav-tucked { padding: 0; margin: 0; border: 0; }
   .nav-side :is(a, .nav-more) { position: relative; }
-  .nav-side :is(a, .nav-more) .nav-count { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; margin: 0; font-size: calc(10.5px * var(--fs)); box-shadow: 0 0 0 2px var(--side); }
+  .nav-side :is(a, .nav-more) .nav-count { position: absolute; top: 1px; right: 0; min-width: 17px; height: 17px; padding: 0 4px; margin: 0; font-size: max(var(--fmin), calc(10.5px * var(--fs))); box-shadow: 0 0 0 2px var(--side); }
 }
 
 /* ---------- lists to put in order */
@@ -88,7 +88,7 @@ button.nav-label { display: flex; align-items: center; gap: 4px; width: 100%; bo
 .sort-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 540; }
 .sort-name small { color: var(--text-3); font-weight: 450; }
 .sort-name .nav-count { margin-left: 4px; }
-.sort-head { font-size: calc(11.5px * var(--fs)); font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
+.sort-head { font-size: max(var(--fmin), calc(11.5px * var(--fs))); font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
 .sort-line hr { width: 100%; border: 0; border-top: 2px solid var(--border-strong); }
 .sort-steps { display: inline-flex; flex-shrink: 0; }
 .sort-lock { opacity: .35; cursor: default; }
@@ -97,7 +97,7 @@ button.nav-label { display: flex; align-items: center; gap: 4px; width: 100%; bo
 .sort-small { gap: 3px; }
 .sort-small .sort-row { min-height: 34px; gap: 4px; padding: 1px 3px 1px 4px; }
 .sort-small .sort-name { display: block; font-size: calc(13px * var(--fs)); }
-.sort-small .sort-head { font-size: calc(10.5px * var(--fs)); }
+.sort-small .sort-head { font-size: max(var(--fmin), calc(10.5px * var(--fs))); }
 .sort-small .sort-steps { flex-direction: column; } .sort-small .sort-steps .icon-btn { width: 20px; height: 16px; } .sort-small .sort-steps svg { width: 12px; height: 12px; }
 .nav-arrange { gap: 6px; grid-template-columns: minmax(0, 1fr); }
 .nav-arrange-foot { position: sticky; bottom: -3px; display: grid; gap: 6px; padding: 8px 0 3px; background: var(--side); }

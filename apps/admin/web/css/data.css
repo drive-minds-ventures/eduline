@@ -57,7 +57,7 @@
 @media (hover: none) { .row-marks .mark-btn:not(.starred):not(.on) { opacity: .5; } }
 .mark-pop { display: inline-flex; cursor: default; }
 .tag-labels { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: 3px; }
-.tag-label { display: inline-block; max-width: 150px; padding: 1px 8px; border-radius: 99px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(11.5px * var(--fs)); font-weight: 600; line-height: 1.55;
+.tag-label { display: inline-block; max-width: 150px; padding: 1px 8px; border-radius: 99px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(var(--fmin), calc(11.5px * var(--fs))); font-weight: 600; line-height: 1.55;
   background: color-mix(in srgb, var(--tint) 16%, var(--surface)); color: color-mix(in srgb, var(--tint) 68%, var(--text)); }
 .tag-dots { display: inline-flex; gap: 3px; margin-right: 2px; }
 .tag-dots i { width: 9px; height: 9px; border-radius: 99px; background: var(--tint); }
@@ -168,7 +168,7 @@
 .card-mine { display: grid; gap: 8px; }
 .my-note { display: grid; gap: 6px; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--r); background: color-mix(in srgb, var(--hue-yellow) 8%, var(--surface)); }
 .my-note-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: calc(13px * var(--fs)); }
-.my-note-head small { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--text-3); font-size: calc(12px * var(--fs)); }
+.my-note-head small { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--text-3); font-size: max(var(--fmin), calc(12px * var(--fs))); }
 .my-note textarea { min-height: 0; padding: 0; border: 0; box-shadow: none; background: transparent; resize: vertical; } .my-note:focus-within { border-color: var(--brand); border-style: solid; }
 .key-fields { position: relative; margin-bottom: 18px; padding: 14px 40px 14px 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
 .key-fields dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px 18px; margin: 0; }

@@ -37,11 +37,11 @@ const SEASON: ThemeId[] = ['ocean', 'ocean', 'blossom', 'blossom', 'blossom', 'f
 
 export const FONTS: Record<NonNullable<LookPrefs['font']>, string> = {
   inter: '',
-  rounded: "'Nunito Variable', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif",
-  book: "'Literata Variable', Georgia, 'Noto Serif', Batang, serif",
-  easy: "Verdana, 'DejaVu Sans', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif",
+  rounded: "'Nunito Variable', 'Noto Sans KR Variable', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif",
+  book: "'Literata Variable', Georgia, 'Noto Serif', 'Noto Sans KR Variable', serif",
+  easy: "Verdana, 'DejaVu Sans', 'Noto Sans KR Variable', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif",
   system: "system-ui, -apple-system, 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif",
-  mono: "'JetBrains Mono Variable', Consolas, Menlo, monospace",
+  mono: "'JetBrains Mono Variable', Consolas, 'Noto Sans KR Variable', Menlo, monospace",
 };
 const TEXT = { small: 0.92, normal: 1, large: 1.12, xl: 1.25 } as const;
 const pick = <T extends string>(v: unknown, all: Record<T, unknown>): T | undefined => (typeof v === 'string' && Object.hasOwn(all, v) ? (v as T) : undefined);
