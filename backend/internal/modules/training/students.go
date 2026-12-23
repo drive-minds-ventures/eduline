@@ -62,6 +62,7 @@ func (m *Module) adminGetTrainingStudent(w http.ResponseWriter, r *http.Request)
 		         (select sp.bitrix_deal_id from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy'),
 		         case when s.group_id = 'academy' then s.bitrix_deal_id end
 		       ) as academy_bitrix_deal_id,
+		       `+studentGraduatedSQL+` as graduated,
 		       ec.id, ec.level_code, ec.title, s.eligibility_source, s.eligibility_updated_at
 		from app.students s
 		join app.accounts a on a.id = s.account_id and a.deleted_at is null and a.kind = 'student'
@@ -69,6 +70,7 @@ func (m *Module) adminGetTrainingStudent(w http.ResponseWriter, r *http.Request)
 		where s.account_id = $1 and s.deleted_at is null`, studentID).
 		Scan(&out.Profile.AccountID, &first, &last, &out.Profile.TrainingStatus,
 			&out.Phone, &out.Email, &out.BitrixContactID, &out.AcademyBitrixDealID,
+			&out.Graduated,
 			&out.Eligibility.EligibleCourseID, &out.Eligibility.EligibleLevelCode, &out.Eligibility.EligibleCourseTitle,
 			&out.Eligibility.Source, &out.Eligibility.UpdatedAt)
 	if db.IsNoRows(err) {

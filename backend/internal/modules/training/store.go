@@ -335,6 +335,37 @@ const paymentReportedSQL = `
 	  end
 	)`
 
+// studentGraduatedSQL distinguishes terminal graduates from students who passed a level whose next course is inactive.
+// Requires aliases s (app.students) and ec (left join to active, non-deleted eligible app.courses).
+const studentGraduatedSQL = `(
+	s.training_status = 'completed'
+	or (
+	  not exists (
+	    select 1 from app.enrollments oe
+	    where oe.student_id = s.account_id and oe.status in ('active', 'pending', 'paused')
+	  )
+	  and ec.id is null
+	  and s.eligibility_source = 'exam_passed'
+	  and exists (
+	    select 1 from app.enrollments ce
+	    where ce.student_id = s.account_id and ce.status = 'completed'
+	  )
+	  and not exists (
+	    select 1
+	    from (
+	      select c.next_course_id
+	      from app.enrollments ce
+	      join app.course_classes cc on cc.id = ce.class_id and cc.deleted_at is null
+	      join app.courses c on c.id = cc.course_id and c.deleted_at is null
+	      where ce.student_id = s.account_id and ce.status = 'completed'
+	      order by coalesce(ce.exam_graded_at, ce.created_at) desc
+	      limit 1
+	    ) latest_pass
+	    join app.courses nc on nc.id = latest_pass.next_course_id and nc.deleted_at is null
+	  )
+	)
+)`
+
 const contractStatusSQL = `
 	case
 	  when e.contract_signed_at is not null then 'signed'

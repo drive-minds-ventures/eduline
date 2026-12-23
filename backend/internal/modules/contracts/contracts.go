@@ -683,15 +683,16 @@ func (m *Module) adminVoid(w http.ResponseWriter, r *http.Request) error {
 		if !isTraining {
 			return httpx.ErrForbidden
 		}
-		var isSurgaltManager bool
+		var canVoidTraining bool
 		if err := m.d.DB.QueryRow(r.Context(), `
 			select exists (
 				select 1 from app.staff_members
-				where account_id = $1 and active = true and dashboard_role = 'manager' and 'surgalt' = any(teams)
-			)`, p.AccountID).Scan(&isSurgaltManager); err != nil {
+				where account_id = $1 and active = true
+				  and (dashboard_role = 'admin' or (dashboard_role = 'manager' and 'surgalt' = any(teams)))
+			)`, p.AccountID).Scan(&canVoidTraining); err != nil {
 			return err
 		}
-		if !isSurgaltManager {
+		if !canVoidTraining {
 			return httpx.ErrForbidden
 		}
 	}

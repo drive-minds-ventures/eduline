@@ -213,6 +213,7 @@ type AdminTrainingStudentDetail struct {
 	Email               *string                  `json:"email"`
 	BitrixContactID     *int64                   `json:"bitrixContactId"`
 	AcademyBitrixDealID *int64                   `json:"academyBitrixDealId"`
+	Graduated           bool                     `json:"graduated"`
 	Eligibility         TrainingEligibility      `json:"eligibility"`
 	LatestAssessment    *PlacementAssessment     `json:"latestAssessment"`
 	Enrollments         []AdminStudentEnrollment `json:"enrollments"`
@@ -281,6 +282,7 @@ type TrainingStudentOption struct {
 	FullName             string     `json:"fullName"`
 	Phone                *string    `json:"phone"`
 	TrainingStatus       string     `json:"trainingStatus"`
+	Graduated            bool       `json:"graduated"`
 	EligibleCourseID     *string    `json:"eligibleCourseId"`
 	EligibleLevelCode    *string    `json:"eligibleLevelCode"`
 	EligibilitySource    *string    `json:"eligibilitySource"`

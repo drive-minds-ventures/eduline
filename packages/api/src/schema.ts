@@ -21609,6 +21609,7 @@ export interface components {
             phone: string | null;
             /** @enum {string} */
             trainingStatus: "active" | "paused" | "completed" | "withdrawn";
+            graduated: boolean;
             /** Format: uuid */
             eligibleCourseId: string | null;
             eligibleLevelCode: string | null;
@@ -21820,6 +21821,7 @@ export interface components {
             bitrixContactId: number | null;
             /** Format: int64 */
             academyBitrixDealId: number | null;
+            graduated: boolean;
             eligibility: components["schemas"]["TrainingEligibility"];
             latestAssessment: components["schemas"]["PlacementAssessment"] | null;
             enrollments: components["schemas"]["AdminStudentEnrollment"][];

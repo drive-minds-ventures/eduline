@@ -1594,12 +1594,13 @@ components:
         students: { type: array, items: { $ref: '#/components/schemas/AttendanceMatrixStudent' } }
     TrainingStudentOption:
       type: object
-      required: [accountId, fullName, phone, trainingStatus, eligibleCourseId, eligibleLevelCode, eligibilitySource, activeClassId, activeClassName, activeClassCourseId, activeClassLevelCode, enrollmentStatus, paidAt, paymentReportedAt, contractStatus, enrolledAt, stageSince, completedCycles, academyBitrixDealId, attendanceRate, teacherName, completedSteps, totalSteps, openAssessmentId, openAssessmentStatus, isMyStudent, eligibleForCourse]
+      required: [accountId, fullName, phone, trainingStatus, graduated, eligibleCourseId, eligibleLevelCode, eligibilitySource, activeClassId, activeClassName, activeClassCourseId, activeClassLevelCode, enrollmentStatus, paidAt, paymentReportedAt, contractStatus, enrolledAt, stageSince, completedCycles, academyBitrixDealId, attendanceRate, teacherName, completedSteps, totalSteps, openAssessmentId, openAssessmentStatus, isMyStudent, eligibleForCourse]
       properties:
         accountId: { type: string, format: uuid }
         fullName: { type: string }
         phone: { type: [string, 'null'] }
         trainingStatus: { type: string, enum: [active, paused, completed, withdrawn] }
+        graduated: { type: boolean }
         eligibleCourseId: { type: [string, 'null'], format: uuid }
         eligibleLevelCode: { type: [string, 'null'] }
         eligibilitySource: { type: [string, 'null'], enum: [assessment, exam_passed, repeat_required, staff_override, null] }
@@ -1780,13 +1781,14 @@ components:
             attendanceRate: { type: [number, 'null'] }
     AdminTrainingStudentDetail:
       type: object
-      required: [profile, phone, email, bitrixContactId, academyBitrixDealId, eligibility, latestAssessment, enrollments, progress, attendanceSummary]
+      required: [profile, phone, email, bitrixContactId, academyBitrixDealId, graduated, eligibility, latestAssessment, enrollments, progress, attendanceSummary]
       properties:
         profile: { $ref: '#/components/schemas/TrainingProfile' }
         phone: { type: [string, 'null'] }
         email: { type: [string, 'null'] }
         bitrixContactId: { type: [integer, 'null'], format: int64 }
         academyBitrixDealId: { type: [integer, 'null'], format: int64 }
+        graduated: { type: boolean }
         eligibility: { $ref: '#/components/schemas/TrainingEligibility' }
         latestAssessment:
           anyOf:

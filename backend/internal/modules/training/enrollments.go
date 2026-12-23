@@ -610,7 +610,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 		  and e.status in ('active', 'pending', 'paused', 'completed', 'failed')
 	)`
 
-	orderSQL := `order by (m.training_status = 'completed' or (not m.has_open_enrollment and m.eligible_course_id is null and m.eligibility_source = 'exam_passed')) asc, m.has_open_enrollment desc, (m.open_assessment_id is not null) desc, (m.eligible_course_id is not null) desc, m.full_name asc, m.account_id asc`
+	orderSQL := `order by m.graduated asc, m.has_open_enrollment desc, (m.open_assessment_id is not null) desc, (m.eligible_course_id is not null) desc, m.full_name asc, m.account_id asc`
 	if courseID != "" {
 		orderSQL = `order by coalesce(m.eligible_course_id = nullif($2, '')::uuid, false) desc, m.has_open_enrollment asc, m.full_name asc, m.account_id asc`
 	}
@@ -627,6 +627,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			         case when s.group_id = 'academy' then s.bitrix_deal_id end
 			       ) as academy_bitrix_deal_id,
 			       s.training_status,
+			       `+studentGraduatedSQL+` as graduated,
 			       ec.id as eligible_course_id,
 			       ec.level_code as eligible_level_code,
 			       s.eligibility_source,
@@ -668,6 +669,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 		       m.full_name,
 		       m.phone,
 		       m.training_status,
+		       m.graduated,
 		       m.eligible_course_id,
 		       m.eligible_level_code,
 		       m.eligibility_source,
@@ -742,7 +744,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 	for rows.Next() {
 		var it TrainingStudentOption
 		if err := rows.Scan(&it.AccountID, &it.FullName, &it.Phone, &it.TrainingStatus,
-			&it.EligibleCourseID, &it.EligibleLevelCode, &it.EligibilitySource,
+			&it.Graduated, &it.EligibleCourseID, &it.EligibleLevelCode, &it.EligibilitySource,
 			&it.ActiveClassID, &it.ActiveClassName,
 			&it.ActiveClassCourseID, &it.ActiveClassLevelCode, &it.EnrollmentStatus,
 			&it.PaidAt, &it.PaymentReportedAt, &it.ContractStatus, &it.EnrolledAt, &it.StageSince,

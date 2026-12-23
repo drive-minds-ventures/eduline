@@ -1478,3 +1478,88 @@ func TestTrainingCrmStudentFieldsAndBillingRBAC(t *testing.T) {
 		}
 	}
 }
+
+func TestGraduatedFlagDistinguishesInactiveNextCourse(t *testing.T) {
+	e := openTestEnv(t)
+	ctx := context.Background()
+
+	mgrID, mgrEmail := e.seedTeamStaff(t, "consultant", "manager", []string{"surgalt"})
+	tokMgr := e.token(t, mgrID, mgrEmail)
+
+	// Next course is inactive; passing cWithInactiveNext must NOT mark the student graduated.
+	cInactiveNext := mustDecodeJSON[training.TrainingCourse](t, e.do(t, http.MethodPost, "/admin/v1/training/courses", tokMgr, map[string]any{
+		"levelCode": "INACT-" + uuid.NewString()[:6],
+		"title":     "Inactive Next Course",
+		"active":    false,
+	}).Body.Bytes())
+	cWithInactiveNext := mustDecodeJSON[training.TrainingCourse](t, e.do(t, http.MethodPost, "/admin/v1/training/courses", tokMgr, map[string]any{
+		"levelCode":    "PRE-" + uuid.NewString()[:6],
+		"title":        "Course Before Inactive",
+		"nextCourseId": cInactiveNext.ID,
+	}).Body.Bytes())
+	cTerminal := mustDecodeJSON[training.TrainingCourse](t, e.do(t, http.MethodPost, "/admin/v1/training/courses", tokMgr, map[string]any{
+		"levelCode": "TERM-" + uuid.NewString()[:6],
+		"title":     "Terminal Course",
+	}).Body.Bytes())
+
+	clsPre := mustDecodeJSON[training.TrainingClass](t, e.do(t, http.MethodPost, "/admin/v1/training/courses/"+cWithInactiveNext.ID+"/classes", tokMgr, map[string]any{
+		"name": "Pre Cohort", "seats": 10, "status": "in_progress",
+	}).Body.Bytes())
+	clsTerm := mustDecodeJSON[training.TrainingClass](t, e.do(t, http.MethodPost, "/admin/v1/training/courses/"+cTerminal.ID+"/classes", tokMgr, map[string]any{
+		"name": "Term Cohort", "seats": 10, "status": "in_progress",
+	}).Body.Bytes())
+
+	tag := "Grad" + uuid.NewString()[:6]
+	stuPre, _ := e.seedStudent(t, tag+"Pre", "Next")
+	stuTerm, _ := e.seedStudent(t, tag+"Term", "End")
+	for _, tc := range []struct {
+		stuID, courseID, classID string
+	}{
+		{stuPre, cWithInactiveNext.ID, clsPre.ID},
+		{stuTerm, cTerminal.ID, clsTerm.ID},
+	} {
+		e.placeStudent(t, tc.stuID, tc.courseID)
+		if _, err := e.pool.Exec(ctx, `insert into app.student_programs (student_id, group_id, status) values ($1, 'academy', 'active') on conflict do nothing`, tc.stuID); err != nil {
+			t.Fatalf("add academy program: %v", err)
+		}
+		if rec := e.do(t, http.MethodPost, "/admin/v1/training/classes/"+tc.classID+"/enrollments", tokMgr, map[string]any{
+			"studentId": tc.stuID, "status": "active",
+		}); rec.Code != http.StatusCreated {
+			t.Fatalf("enroll %s: want 201, got %d (%s)", tc.stuID, rec.Code, rec.Body.String())
+		}
+		if rec := e.do(t, http.MethodPatch, "/admin/v1/training/classes/"+tc.classID+"/enrollments/"+tc.stuID, tokMgr, map[string]any{
+			"examResult": "passed",
+		}); rec.Code != http.StatusOK {
+			t.Fatalf("pass %s: want 200, got %d (%s)", tc.stuID, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Verify list endpoint (scoped by unique tag so reused test DB rows never push them past page 1).
+	listRec := e.do(t, http.MethodGet, "/admin/v1/training/students?limit=200&q="+tag, tokMgr, nil)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("list students: want 200, got %d (%s)", listRec.Code, listRec.Body.String())
+	}
+	list := mustDecodeJSON[struct {
+		Items []training.TrainingStudentOption `json:"items"`
+	}](t, listRec.Body.Bytes())
+	byID := map[string]training.TrainingStudentOption{}
+	for _, it := range list.Items {
+		byID[it.AccountID] = it
+	}
+	if byID[stuPre].Graduated {
+		t.Fatalf("student whose next course is inactive must have graduated=false on list, got %+v", byID[stuPre])
+	}
+	if !byID[stuTerm].Graduated {
+		t.Fatalf("student who passed terminal course must have graduated=true on list, got %+v", byID[stuTerm])
+	}
+
+	// Verify detail endpoint.
+	preDet := mustDecodeJSON[training.AdminTrainingStudentDetail](t, e.do(t, http.MethodGet, "/admin/v1/training/students/"+stuPre, tokMgr, nil).Body.Bytes())
+	termDet := mustDecodeJSON[training.AdminTrainingStudentDetail](t, e.do(t, http.MethodGet, "/admin/v1/training/students/"+stuTerm, tokMgr, nil).Body.Bytes())
+	if preDet.Graduated {
+		t.Fatalf("student whose next course is inactive must have graduated=false on detail")
+	}
+	if !termDet.Graduated {
+		t.Fatalf("student who passed terminal course must have graduated=true on detail")
+	}
+}
