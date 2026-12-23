@@ -34,7 +34,13 @@ export function mapTrainingErrorCode(code: string): string {
     case 'course_inactive':
       return 'Энэ түвшний сургалт одоогоор явагдахгүй байна.';
     case 'already_placed':
-      return 'Таны түвшинг ангийн тань шийдвэр тогтоосон тул дахин түвшин тогтоох шаардлагагүй.';
+      return 'Таны түвшин аль хэдийн тогтоогдсон байна.';
+    case 'test_unavailable':
+      return 'Түвшин тогтоох шалгалт одоогоор идэвхгүй байна. Зөвлөхтэй холбогдоно уу.';
+    case 'attempt_expired':
+      return 'Шалгалтын хугацаа дууссан байна.';
+    case 'attempt_closed':
+      return 'Энэ шалгалтын оролдлого хаагдсан байна.';
     case 'rate_limited':
       return 'Хэт олон оролдлого хийлээ. Түр хүлээгээд дахин оролдоно уу.';
     case 'forbidden':

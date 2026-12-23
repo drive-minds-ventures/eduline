@@ -1,15 +1,16 @@
 import type { TrainingClass, TrainingMe } from '@eduline/api';
-import { Info, Lock } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { ClipboardCheck, Info, Lock, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, StyleSheet, View } from 'react-native';
 
 import {
-  type AssessmentFormat,
   cancelClassEnrollment,
   cancelPlacementAssessment,
   enrollInClass,
   errorText,
-  requestPlacementAssessment,
+  selectBeginnerPlacement,
+  usePlacementTest,
   useTrainingCourse,
   useTrainingCourses,
   useTrainingMe,
@@ -77,15 +78,24 @@ export function TrainingCatalogView({
     useTrainingCourses(refreshTick);
   const { scheduleTypes } = useTrainingScheduleTypes(refreshTick);
 
-  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const eligibleCourseId = me?.eligibility.eligibleCourseId ?? null;
+  const hasOpenEnrollment = Boolean(
+    me?.enrollments.some(
+      (en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending' || en.enrollmentStatus === 'paused',
+    ),
+  );
+  const needsPlacement = Boolean(
+    me && !eligibleCourseId && !hasOpenEnrollment && me.eligibility.source !== 'exam_passed',
+  );
+  const placementTestQ = usePlacementTest(refreshTick, needsPlacement);
+
+  const [selectedCourse, setSelectedCourse] = useState<{ forEligible: string | null; id: string } | null>(null);
   const [selectedScheduleTypeId, setSelectedScheduleTypeId] = useState<string | null>(null);
-  const [assessmentFormat, setAssessmentFormat] = useState<AssessmentFormat>('in_person');
-  const [assessmentNote, setAssessmentNote] = useState('');
   const [note, setNote] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  const eligibleCourseId = me?.eligibility.eligibleCourseId ?? null;
+  const selectedCourseId = selectedCourse && selectedCourse.forEligible === eligibleCourseId ? selectedCourse.id : null;
   const matchedInitialCourseId =
     initialCourseId && courses.some((c) => c.id === initialCourseId) ? initialCourseId : null;
   const activeCourseId = selectedCourseId ?? matchedInitialCourseId ?? eligibleCourseId ?? courses[0]?.id ?? null;
@@ -100,12 +110,6 @@ export function TrainingCatalogView({
       ? me.latestAssessment
       : null;
 
-  const hasOpenEnrollment = Boolean(
-    me?.enrollments.some(
-      (en) => en.enrollmentStatus === 'active' || en.enrollmentStatus === 'pending' || en.enrollmentStatus === 'paused',
-    ),
-  );
-
   const isEligibleCourse = Boolean(eligibleCourseId && activeCourseId === eligibleCourseId);
 
   const filteredClasses = (detail?.classes ?? []).filter((cl) => {
@@ -115,23 +119,40 @@ export function TrainingCatalogView({
 
   const isBusy = busyAction !== null || meRefreshing;
 
-  const handleRequestAssessment = async () => {
+  const handleSelectBeginner = () => {
     if (isBusy) return;
-    setBusyAction('assessment:create');
-    setFeedback(null);
-    try {
-      await requestPlacementAssessment(assessmentFormat, assessmentNote);
-      setAssessmentNote('');
-      setFeedback({
-        kind: 'ok',
-        text: 'Түвшин тогтоох шалгалтын хүсэлт илгээгдлээ. Багш цаг эсвэл онлайн холбоосыг товлож мэдэгдэнэ.',
-      });
-      reloadMe();
-    } catch (e) {
-      setFeedback({ kind: 'err', text: errorText(e) });
-    } finally {
-      setBusyAction(null);
+    const label = placementTestQ.data?.beginnerCourse?.levelCode || '1A';
+    const title = `${label} түвшнээс эхлэх үү?`;
+    const body = `Хэрэв та солонгос хэл анх удаа сурч байгаа бол түвшин тогтоох тест өгөлгүй шууд ${label} түвшний анги сонгох боломжтой.`;
+    const runBeginner = () => {
+      void (async () => {
+        setBusyAction('beginner');
+        setFeedback(null);
+        try {
+          const res = await selectBeginnerPlacement();
+          setSelectedCourse({ forEligible: res.placedCourseId, id: res.placedCourseId });
+          setFeedback({
+            kind: 'ok',
+            text: `${res.placedLevelCode ?? res.placedCourseTitle} түвшин нээгдлээ. Доороос анги ба хуваариа сонгоно уу.`,
+          });
+          reloadMe();
+          reloadCourses();
+        } catch (e) {
+          setFeedback({ kind: 'err', text: errorText(e) });
+          reloadMe();
+        } finally {
+          setBusyAction(null);
+        }
+      })();
+    };
+    if (Platform.OS === 'web') {
+      if (typeof window === 'undefined' || window.confirm(`${title}\n${body}`)) runBeginner();
+      return;
     }
+    Alert.alert(title, body, [
+      { text: 'Болих', style: 'cancel' },
+      { text: `${label}-аас эхлэх`, onPress: runBeginner },
+    ]);
   };
 
   const handleCancelAssessment = async (assessmentId: string) => {
@@ -211,12 +232,12 @@ export function TrainingCatalogView({
         </Card>
       ) : null}
 
-      {/* Mandatory placement assessment gate when student is unplaced */}
-      {me && !eligibleCourseId && me.eligibility.source !== 'exam_passed' && (
+      {/* Mandatory automated placement gate when student is unplaced */}
+      {needsPlacement && (
         <View style={styles.section}>
           <SectionHeader
-            title="1. Түвшин тогтоох шалгалт"
-            subtitle="Бүх шинэ суралцагчид эхлээд түвшнээ тогтоолгоно"
+            title="1. Түвшин тогтоох"
+            subtitle="Өөрийн түвшинг тогтоож тохирох ангиа нээгээрэй"
           />
           {openAssessment ? (
             <AssessmentStatusCard
@@ -226,37 +247,76 @@ export function TrainingCatalogView({
               onCancel={() => void handleCancelAssessment(openAssessment.id)}
             />
           ) : (
-            <Card style={{ gap: 12 }}>
-              <Text variant="caption" color="textMuted">
-                Багштай танхимаар уулзах эсвэл онлайн тест өгч аль түвшнээс эхлэхээ тогтоолгоорой. Түвшин баталгаажмагц
-                тохирох ангийн хуваарь нээгдэнэ.
-              </Text>
-              <View style={styles.chipWrap}>
-                <Chip
-                  label="Танхим · Багштай уулзах"
-                  selected={assessmentFormat === 'in_person'}
-                  onPress={() => setAssessmentFormat('in_person')}
+            <View style={{ gap: 10 }}>
+              <Card style={{ gap: 10 }}>
+                <View style={styles.metaRow}>
+                  <Icon icon={ClipboardCheck} size={18} color="primary" />
+                  <Text variant="title" color="primary" style={{ flex: 1 }}>
+                    {placementTestQ.data?.title || 'Автомат түвшин тогтоох шалгалт'}
+                  </Text>
+                </View>
+                {placementTestQ.data?.available || placementTestQ.data?.activeAttemptId ? (
+                  <>
+                    <Text variant="caption" color="textMuted">
+                      {placementTestQ.data.description ||
+                        'Унших, дүрэм, сонсголын даалгаварт хариулж өөрт тохирох түвшнээ шууд тогтоолгоорой.'}
+                    </Text>
+                    <View style={styles.chipWrap}>
+                      <Tag label={`${placementTestQ.data.questionCount} асуулт`} tone="info" size="sm" />
+                      {placementTestQ.data.timeLimitMinutes && (
+                        <Tag label={`${placementTestQ.data.timeLimitMinutes} минут`} tone="neutral" size="sm" />
+                      )}
+                    </View>
+                    <Button
+                      label={
+                        placementTestQ.data.activeAttemptId
+                          ? 'Шалгалт үргэлжлүүлэх'
+                          : 'Түвшин тогтоох шалгалт өгөх'
+                      }
+                      disabled={isBusy}
+                      onPress={() => router.push('/training/placement-test')}
+                    />
+                  </>
+                ) : placementTestQ.error && !placementTestQ.data ? (
+                  <View style={{ gap: 8 }}>
+                    <Text variant="caption" color={palette.redDeep}>
+                      {placementTestQ.error}
+                    </Text>
+                    <Button label="Дахин ачаалах" variant="outline" size="sm" onPress={placementTestQ.reload} />
+                  </View>
+                ) : placementTestQ.loading ? (
+                  <ActivityIndicator color={palette.navy} />
+                ) : (
+                  <InfoBanner
+                    title="Шалгалт түр хаалттай"
+                    body="Онлайн түвшин тогтоох шалгалт одоогоор идэвхгүй байна. Зөвлөхтэй холбогдоно уу эсвэл доорх анхан шатны сонголтыг ашиглаарай."
+                    tint={palette.amberSoft}
+                    fg={palette.amberText}
+                  />
+                )}
+              </Card>
+
+              <Card variant="soft" tint={palette.blueSoft} style={{ gap: 10 }}>
+                <View style={styles.metaRow}>
+                  <Icon icon={Sparkles} size={18} color="primary" />
+                  <Text variant="bodyStrong" color="primary" style={{ flex: 1 }}>
+                    Солонгос хэл анх удаа сурч байна уу?
+                  </Text>
+                </View>
+                <Text variant="caption" color="text">
+                  Шалгалт өгөлгүй шууд{' '}
+                  {placementTestQ.data?.beginnerCourse?.levelCode || '1A'} анхан шатны түвшнээс эхлэн анги сонгох боломжтой.
+                </Text>
+                <Button
+                  label={`${placementTestQ.data?.beginnerCourse?.levelCode || '1A'} (Анхан шат)-аас шууд эхлэх`}
+                  variant="outline"
+                  size="sm"
+                  loading={busyAction === 'beginner'}
+                  disabled={isBusy}
+                  onPress={handleSelectBeginner}
                 />
-                <Chip
-                  label="Онлайн шалгалт"
-                  selected={assessmentFormat === 'online'}
-                  onPress={() => setAssessmentFormat('online')}
-                />
-              </View>
-              <TextField
-                label="Тохиромжтой цаг эсвэл тэмдэглэл"
-                optional
-                placeholder="Жишээ: Ажлын өдрүүдийн 15:00 цагаас хойш боломжтой"
-                value={assessmentNote}
-                onChangeText={setAssessmentNote}
-              />
-              <Button
-                label="Түвшин тогтоох шалгалт захиалах"
-                loading={busyAction === 'assessment:create'}
-                disabled={isBusy}
-                onPress={() => void handleRequestAssessment()}
-              />
-            </Card>
+              </Card>
+            </View>
           )}
         </View>
       )}
@@ -303,7 +363,7 @@ export function TrainingCatalogView({
             selectedCourseId={activeCourseId}
             onSelect={(id) => {
               setFeedback(null);
-              setSelectedCourseId(id);
+              setSelectedCourse({ forEligible: eligibleCourseId, id });
               setSelectedScheduleTypeId(null);
             }}
           />
@@ -371,7 +431,7 @@ export function TrainingCatalogView({
                   variant="outline"
                   size="sm"
                   onPress={() => {
-                    setSelectedCourseId(eligibleCourseId);
+                    setSelectedCourse({ forEligible: eligibleCourseId, id: eligibleCourseId });
                     setSelectedScheduleTypeId(null);
                   }}
                 />

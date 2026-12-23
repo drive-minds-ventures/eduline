@@ -73,7 +73,7 @@ export function deriveTrainingJourney(
       ? `${formatDateTime(openAssessment.scheduledAt)} · ${openAssessment.format === 'online' ? 'Онлайн шалгалт' : 'Танхимын уулзалт'}`
       : openAssessment
         ? 'Шалгалтын хүсэлт илгээгдсэн · багш цаг товлоно'
-        : 'Танхим эсвэл онлайн шалгалт өгч түвшнээ тогтоолгоно';
+        : 'Онлайн тест өгөх эсвэл анхан шатнаас шууд эхлэнэ';
 
   const step3Desc = openEnrollment
     ? `${openEnrollment.levelCode ? `${openEnrollment.levelCode} · ` : ''}${openEnrollment.className}`
@@ -159,7 +159,7 @@ export function deriveTrainingJourney(
       meta: step2Done && me?.eligibility.updatedAt ? monthDay(me.eligibility.updatedAt) : undefined,
       action:
         step2State === 'now' && !readOnly
-          ? { label: openAssessment ? 'Шалгалт харах' : 'Шалгалт захиалах', onPress: openRegister }
+          ? { label: openAssessment ? 'Шалгалт харах' : 'Шалгалт өгөх', onPress: openRegister }
           : undefined,
       heroTitle: openAssessment ? 'Түвшин тогтоох хүсэлт' : 'Түвшин тогтоох шалгалт',
       heroIcon: ClipboardCheck,
