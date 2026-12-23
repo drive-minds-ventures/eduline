@@ -3,8 +3,10 @@ package crm
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
@@ -124,6 +126,63 @@ func (m *Module) recordChecklists(w http.ResponseWriter, r *http.Request) error 
 		return audit.Log(ctx, tx, actor, "document.verify", "document:"+docID, nil)
 	})
 	if err != nil {
+		return err
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
+// requestDocument: POST …/documents/request {requirement}. A consultant asks the student for one line of their
+// document box: it goes to the top of the app's list and into the chat. Asking again reminds them.
+func (m *Module) requestDocument(w http.ResponseWriter, r *http.Request) error {
+	et, id, err := etID(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	contact, edit, _, err := m.recordContact(ctx, et, id)
+	if err != nil {
+		return err
+	}
+	a := actualFrom(ctx)
+	if !edit || !canWriteApp(a) || m.chat == nil || m.docs == nil {
+		return httpx.ErrForbidden
+	}
+	var in struct{ Requirement string }
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	student, err := m.studentByContact(ctx, contact)
+	if err != nil {
+		return err
+	}
+	if student == nil {
+		return errNotInApp
+	}
+	label, err := m.docs.OpenLine(ctx, student.ID, in.Requirement)
+	if err != nil {
+		return err
+	}
+	if label == "" {
+		return httpx.ErrNotFound
+	}
+	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `insert into app.document_requests (student_id, requirement, requested_by) values ($1, $2, $3)
+			on conflict (student_id, requirement) do update set requested_by = excluded.requested_by, requested_at = now()`,
+			student.ID, in.Requirement, a.AccountID); err != nil {
+			return err
+		}
+		return audit.Log(ctx, tx, a.AccountID, "document.request", "student:"+student.ID, map[string]any{"requirement": in.Requirement})
+	})
+	if err != nil {
+		return err
+	}
+	// The request is kept even when the message fails; asking again sends it.
+	conv, err := m.chat.ConversationFor(ctx, student.ID, "")
+	if err != nil {
+		return err
+	}
+	if _, err := m.chat.Send(ctx, conv, a.AccountID, label+"\nhttps://student.eduline.mn/documents?requirement="+url.QueryEscape(in.Requirement), uuid.NewString()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)

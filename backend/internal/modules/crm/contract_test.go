@@ -30,7 +30,54 @@ func (e env) contractDeal(t *testing.T, admin string, cat int, stage string, ext
 		fields[k] = v
 	}
 	decode[map[string]any](t, e.do(t, "PATCH", fmt.Sprintf("/admin/v1/crm/record/2/%d", made.ID), admin, map[string]any{"fields": fields}), 200)
+	e.contractReady(t, admin, made.ID, cat)
 	return made.ID
+}
+
+// contractReady fills in everything the deal's contract needs, for tests that go straight past it.
+func (e env) contractReady(t *testing.T, admin string, deal int64, cat int) {
+	t.Helper()
+	path := fmt.Sprintf("/admin/v1/crm/record/2/%d", deal)
+	stage := map[int]string{3: "C3:UC_OQQN2T", 5: "C5:PREPARATION", 7: "C7:PREPAYMENT_INVOICE", 9: "C9:EXECUTING"}[cat]
+	fill := decode[struct{ Values map[string]any }](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/test/fill/2/%d", deal), admin, map[string]any{"stageId": stage}), 200)
+	fill.Values[map[int]string{3: "UF_CRM_1782108767", 5: "UF_CRM_1785660288", 7: "UF_CRM_1785660288", 9: "UF_CRM_1785660288"}[cat]] = "1" // the teacher or consultant: the test lab fills people only for staff with a Bitrix24 user
+	decode[map[string]any](t, e.do(t, "PATCH", path, admin, map[string]any{"fields": fill.Values}), 200)
+	e.contractInfo(t, admin, deal)
+}
+
+// contractInfo fills in the student's and parents' details the deal's contract needs.
+func (e env) contractInfo(t *testing.T, tok string, deal int64) {
+	t.Helper()
+	path := fmt.Sprintf("/admin/v1/crm/record/2/%d/contract-info", deal)
+	info := decode[contractInfoOut](t, e.do(t, "GET", path, tok, nil), 200)
+	all, answers := map[string]string{"lastName": "Бат", "firstName": "Номин", "registrationNo": "УБ99112233", "passportNo": "E1234567",
+		"phone": "99112233", "phone2": "88112233", "email": "contract@example.com", "facebook": "fb.com/test", "address": "УБ, СБД",
+		"parentPhone": "99001122", "parentPhone2": "99001133", "parentFacebook": "fb.com/parent"}, map[string]string{}
+	for _, f := range info.Fields {
+		if !f.Filled {
+			answers[f.Key] = all[f.Key]
+		}
+	}
+	if left := decode[contractInfoOut](t, e.do(t, "PUT", path, tok, map[string]any{"answers": answers}), 200).missing(); len(left) > 0 {
+		t.Fatalf("still missing: %v", left)
+	}
+}
+
+type contractInfoOut struct {
+	FormKey string
+	Fields  []struct {
+		Key    string
+		Filled bool
+	}
+}
+
+func (c contractInfoOut) missing() (out []string) {
+	for _, f := range c.Fields {
+		if !f.Filled {
+			out = append(out, f.Key)
+		}
+	}
+	return out
 }
 
 // contractCode: program and branch, intake year and month, then the number in that intake.

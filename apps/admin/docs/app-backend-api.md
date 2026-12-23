@@ -247,6 +247,11 @@ on the student record and record them manually for the relevant university. In Ð
 section from approved answers. Review and save to apply to this school.
 Conflicts are skipped. Portal credentials and notes remain staff-only. No stage moves.
 
+GET /admin/v1/crm/record/2/{id}/contract-info says which of the student's and parents' details the deal's contract
+needs and which are filled in (never the values); PUT `{answers: {key: value}}` fills them in. The move into the
+contract stage answers 422 `missing_fields` until all are there. The same details are the student's `contract_*` form,
+which reaches the record when staff approve it.
+
 Staff use GET and POST /admin/v1/crm/record/{et}/{id}/advisor-forms.
 Students see their applicable templates from GET /v1/advisor-forms before any reminder.
 GET and PUT /v1/advisor-forms/{key} open and save their own answers. The first

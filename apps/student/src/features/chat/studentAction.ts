@@ -10,7 +10,7 @@ export function studentAction(body: string, fromAdvisor: boolean, group?: Group)
   if (!link) return;
   const title = lines.pop()?.trim() || '';
   const text = lines.join('\n');
-  if (link === base + '/advisor-forms' || (group === 'higher' && link === base + '/step3/form'))
+  if (link === base + '/advisor-forms' || (group && (link === base + '/step3/form' || link === base + '/step3/form?part=visa')))
     return { text, title: title || 'Элсэлтийн мэдээлэл', label: 'Форм бөглөх', href: '/advisor-forms' } as const;
   const formKey = link.startsWith(base + '/') && /^advisor-form\?key=([a-z_]+|admission_portal_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(link.slice(base.length + 1))?.[1];
   if (formKey === 'topik' && !title) return { text, title: 'TOPIK', label: 'Форм бөглөх', href: '/advisor-forms' } as const;
@@ -24,8 +24,4 @@ export function studentAction(body: string, fromAdvisor: boolean, group?: Group)
     return { text, title, label: 'Сургууль сонгох', href: '/choose' } as const;
   if (group === 'higher' && link === base + '/my-schools')
     return { text, title, label: 'Сонголтоо харах', href: '/my-schools' } as const;
-  if (group === 'higher' && link === base + '/step3/form?part=visa')
-    return { text, title, label: 'Мэдээлэл бөглөх', href: { pathname: '/step3/form', params: { part: 'visa' } } } as const;
-  if (group && link === base + '/step3/form')
-    return { text, title, label: 'Мэдээлэл бөглөх', href: '/step3/form' } as const;
 }

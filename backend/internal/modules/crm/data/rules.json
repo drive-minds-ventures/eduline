@@ -712,6 +712,34 @@
     "C7:UC_CRYD6T",
     "C9:UC_GUHVWY"
   ],
+  "contractFields": {
+    "C3:UC_OQQN2T": [
+      "UF_CRM_1791775656",
+      "UF_CRM_1782110589",
+      "UF_CRM_1781515601",
+      "UF_CRM_1791776987",
+      "UF_CRM_1791776373",
+      "UF_CRM_1782108767",
+      "UF_CRM_1782108610"
+    ],
+    "C5:PREPARATION": [
+      "UF_CRM_1779887855",
+      "UF_CRM_1779949846",
+      "UF_CRM_1792212830688",
+      "UF_CRM_1779950008",
+      "UF_CRM_1790518341559"
+    ],
+    "C7:PREPAYMENT_INVOICE": [
+      "UF_CRM_1779887855",
+      "UF_CRM_1779949846",
+      "UF_CRM_1792212830688",
+      "UF_CRM_1779950008",
+      "UF_CRM_1790518341559"
+    ],
+    "C9:EXECUTING": [
+      "UF_CRM_1790518341559"
+    ]
+  },
   "formsOwned": [
     "UF_CRM_1795160621745",
     "UF_CRM_1795160647816",

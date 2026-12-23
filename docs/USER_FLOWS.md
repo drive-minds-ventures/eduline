@@ -26,6 +26,30 @@ To confirm a contract the dashboard asks staff for: D4 term, year, consultant, f
 programme, first school's major and language, fee type, past visa, parents' stay · D2 Солонгос contract type ·
 Сургалт class start date.
 
+### What the contract stage needs
+
+A deal can't enter its contract stage in the dashboard, or skip past it, until all of these are filled in. Deals already
+there aren't stopped. Moves made in Bitrix24 itself aren't checked.
+
+| | D2 Seoul (C9) | D2 Mongolia (C7) | D4 (C5) | Academy (C3) |
+|---|---|---|---|---|
+| Surname, first name, phone | ✓ | ✓ | ✓ | ✓ |
+| E-mail, Facebook | ✓ | ✓ | ✓ | |
+| Register number | | ✓ | ✓ | ✓ |
+| Passport number | ✓ | | | |
+| Address | | ✓ | ✓ | |
+| Second phone | | ✓ | ✓ | ✓ |
+| Parents | | two phones, Facebook | two phones, Facebook | one phone (emergency) |
+| Visa history (3 questions), language centre | | ✓ | ✓ | |
+| School, intake year and season, contract type (staff) | ✓ | ✓ | ✓ | |
+| Class type and class, level, schedule, branch, teacher, start date (staff) | | | | ✓ |
+
+- **The student** fills in `Гэрээний мэдээлэл` in `Материал ба анкет`; it is under `Одоо хэрэгтэй` while the contract is
+  their next stage. Nothing reaches the contract until a consultant approves it.
+- **Staff** fill in what is missing on the stage card, or press `Сурагчаас асуух` there.
+- The lists: `backend/internal/modules/crm/contract_info.go` (student and parents) and `CONTRACT_FIELDS` in
+  `apps/admin/shared/portal.ts` (the deal's own fields, besides Bitrix24's required ones).
+
 ## 2. After the contract
 
 One card per school. "Whose turn" is what the tag on the card says. 📄 = the record has a document list, 📅 = staff

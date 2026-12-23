@@ -417,6 +417,11 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
     onSuccess: () => Promise.all([['app', 'docs'], ['checklists'], ['records']].map(queryKey => qc.invalidateQueries({ queryKey }))),
     onError: (e: Error) => toast(e.message, 'error'),
   });
+  const ask = useMutation({
+    mutationFn: (requirement: string) => api.post(`/api/record/${et}/${id}/documents/request`, { requirement }),
+    onSuccess: () => { toast(a.box.asked, 'ok'); void qc.invalidateQueries({ queryKey: ['app'] }); },
+    onError: (e: Error) => toast(e.message, 'error'),
+  });
   const open = (docId: string) => openStudentDoc(et, id, docId, (m) => toast(m, 'error'));
   const byId = new Map(q.data?.items.map(file => [file.id, file]));
   const fileRow = (f: { verified?: boolean; id: string; filename: string; sizeBytes: number | null; uploadedAt: string | null }, label?: string) => (
@@ -468,7 +473,9 @@ export function StudentDocuments({ et, id }: { et: number; id: number }) {
                     <b>{l.label}</b>
                     {l.neededFor.length > 0 && <small className="muted">{l.neededFor.join(' · ')}</small>}
                   </span>
-                  <Badge tone={tone}>{a.box[status]}</Badge>
+                  {l.requested ? <Badge tone="warning">{a.box.requested}</Badge> : <Badge tone={tone}>{a.box[status]}</Badge>}
+                  {!l.received && link.data?.canWrite && <button className="btn btn-sm" disabled={ask.isPending}
+                    aria-label={`${l.label}: ${l.requested ? a.box.askAgain : a.box.ask}`} onClick={() => ask.mutate(l.id)}>{l.requested ? a.box.askAgain : a.box.ask}</button>}
                   {l.files.length > 0 && <ul className="doc-list box-files">{l.files.map((f) => fileRow(f))}</ul>}
                 </li>
               );

@@ -2,7 +2,6 @@ import type { SchoolDocuments } from '@eduline/api';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { findUniversity, useUniversityDataVersion } from '@/data/universityData';
 import { api, ApiError } from '@/lib/api';
 import { palette } from '@/theme';
 import { Card, Collapsible, Tag, Text } from '@/ui';
@@ -85,34 +84,6 @@ function Sections({ data, firstOpen }: { data: SchoolDocuments; firstOpen: boole
       </View>
     </Collapsible>
   ));
-}
-
-/**
- * On the Documents step (M28): what the university the student chose in step 2 asks for, from the same list as its
- * page's Бичиг баримт tab. A reference only: files go to the advisor through the checklist above it. Nothing shows
- * while it loads or when the university has no list yet.
- */
-export function ChosenSchoolDocuments({ pageId }: { pageId: string }) {
-  useUniversityDataVersion(); // the heading names the university once the list is read
-  const state = useSchoolDocuments(pageId);
-  if (state.status !== 'ready') return null;
-  const name = findUniversity(pageId)?.name ?? state.data.school.name;
-  return (
-    <Card padding={0} style={{ paddingHorizontal: 16 }}>
-      <View style={styles.head}>
-        <Text variant="caption" color="textMuted">
-          Таны сонгосон сургууль
-        </Text>
-        <Text variant="bodyBold">
-          {name}: {documentCount(state.data)} бичиг баримт
-        </Text>
-        <Text variant="caption" color="textMuted">
-          Аль нь танд хамаатайг зөвлөх тань тодруулж өгнө.
-        </Text>
-      </View>
-      <Sections data={state.data} firstOpen={false} />
-    </Card>
-  );
 }
 
 function DocumentRow({ index, title, conditional, parts }: { index: number; title: string; conditional: boolean; parts: string[] }) {
