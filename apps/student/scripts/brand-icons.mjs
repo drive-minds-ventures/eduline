@@ -11,6 +11,7 @@
 //   android-icon-foreground.png  1024, transparent mark inside Android's safe zone (centre 66%)
 //   android-icon-background.png  1024, white
 //   android-icon-monochrome.png  1024, white silhouette (Android 13 themed icons)
+//   notification-icon.png        96, white with the cap cut out (Android's status bar and notification icon)
 //   splash-icon.png              transparent mark (on white, see app.json)
 //   logo-mark.png                216, transparent mark cropped square: the one in <Logo />
 import { Buffer } from 'node:buffer';
@@ -105,6 +106,21 @@ function placed(mark, size, fraction) {
   return canvas;
 }
 
+/**
+ * The mark for Android's notification icon, which keeps only the alpha channel and tints it (`color` in app.json).
+ * A plain silhouette would be a blob at 24dp, so the green cap becomes a hole between the two navy shapes.
+ */
+function capCutOut(src) {
+  const out = src.clone();
+  const d = out.bitmap.data;
+  out.scan(0, 0, out.bitmap.width, out.bitmap.height, (x, y, i) => {
+    const green = Math.max(0, Math.min(1, (d[i + 1] - 65) / 60)); // the green channel: navy 40, cap 150
+    d[i + 3] = Math.round(d[i + 3] * (1 - green));
+    d.fill(255, i, i + 3);
+  });
+  return out;
+}
+
 const mark = cutOut(logo);
 
 await writeOpaquePng(new Jimp(SIZE, SIZE, WHITE).composite(logo, 0, 0), img('icon.png'));
@@ -116,7 +132,9 @@ const mono = foreground.clone();
 mono.scan(0, 0, SIZE, SIZE, (x, y, i) => mono.bitmap.data.fill(255, i, i + 3));
 await mono.writeAsync(img('android-icon-monochrome.png'));
 
+await placed(capCutOut(mark), 96, 0.92).writeAsync(img('notification-icon.png')); // 1dp of air on each side
+
 await mark.clone().resize(600, 600, Jimp.RESIZE_BICUBIC).writeAsync(img('splash-icon.png'));
 await mark.clone().resize(216, 216, Jimp.RESIZE_BICUBIC).writeAsync(img('logo-mark.png'));
 
-console.log(`from ${path.relative(process.cwd(), source)}: icon.png, android-icon-*.png, splash-icon.png, logo-mark.png`);
+console.log(`from ${path.relative(process.cwd(), source)}: icon.png, android-icon-*.png, notification-icon.png, splash-icon.png, logo-mark.png`);
