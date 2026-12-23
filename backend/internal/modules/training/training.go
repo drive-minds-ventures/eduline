@@ -90,9 +90,7 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Use(m.withAccess)
 			r.Use(requireTrainingAccess(staffAccess.canOperate))
 			r.Patch("/students/{studentId}/eligibility", httpx.H(m.adminSetStudentEligibility))
-			r.Post("/classes/{id}/enrollments", httpx.H(m.adminEnrollStudent))
 			r.Patch("/classes/{id}/enrollments/{studentId}", httpx.H(m.adminPatchEnrollment))
-			r.Post("/classes/{id}/enrollments/{studentId}/transfer", httpx.H(m.adminTransferEnrollment))
 			r.Patch("/classes/{id}/progress", httpx.H(m.adminBulkPatchClassProgress))
 			r.Patch("/classes/{id}/students/{studentId}/progress", httpx.H(m.adminPatchStudentProgress))
 			r.Post("/classes/{id}/sessions", httpx.H(m.adminCreateClassSession))
@@ -103,11 +101,13 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Patch("/assessments/{id}", httpx.H(m.adminPatchAssessment))
 		})
 
-		// Catalog management: admins and surgalt managers only.
+		// Catalog and admissions management: admins and surgalt managers only.
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequireStaff(auth.RoleConsultant, auth.RoleEditor))
 			r.Use(m.withAccess)
 			r.Use(requireTrainingAccess(staffAccess.canManageCatalog))
+			r.Post("/classes/{id}/enrollments", httpx.H(m.adminEnrollStudent))
+			r.Post("/classes/{id}/enrollments/{studentId}/transfer", httpx.H(m.adminTransferEnrollment))
 			r.Post("/courses", httpx.H(m.adminCreateCourse))
 			r.Patch("/courses/{id}", httpx.H(m.adminPatchCourse))
 			r.Put("/courses/{id}/steps", httpx.H(m.adminPutCourseSteps))
@@ -290,7 +290,12 @@ type TrainingStudentOption struct {
 	ActiveClassLevelCode *string    `json:"activeClassLevelCode"`
 	EnrollmentStatus     *string    `json:"enrollmentStatus"`
 	PaidAt               *time.Time `json:"paidAt"`
+	PaymentReportedAt    *time.Time `json:"paymentReportedAt"`
 	ContractStatus       *string    `json:"contractStatus"`
+	EnrolledAt           *time.Time `json:"enrolledAt"`
+	StageSince           *time.Time `json:"stageSince"`
+	CompletedCycles      int        `json:"completedCycles"`
+	AcademyBitrixDealID  *int64     `json:"academyBitrixDealId"`
 	AttendanceRate       *float64   `json:"attendanceRate"`
 	TeacherName          *string    `json:"teacherName"`
 	CompletedSteps       int        `json:"completedSteps"`

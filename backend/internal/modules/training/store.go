@@ -315,12 +315,24 @@ const paymentReportedSQL = `
 	coalesce(
 	  (select sc.payment_reported_at from app.student_contracts sc
 	   where sc.student_id = e.student_id and sc.training_class_id = e.class_id and sc.voided_at is null),
-	  (select sc.payment_reported_at from app.student_contracts sc
-	   join app.course_classes cc_sc on cc_sc.id = sc.training_class_id
-	   join app.course_classes cc_e on cc_e.id = e.class_id
-	   where sc.student_id = e.student_id and sc.voided_at is null and cc_sc.course_id = cc_e.course_id
-	     and sc.payment_reported_at is not null
-	   order by sc.payment_reported_at desc limit 1)
+	  case when e.status in ('active', 'paused') and e.contract_signed_at is not null then
+	    (select sc.payment_reported_at
+	     from app.student_contracts sc
+	     join app.course_classes prev_cc on prev_cc.id = sc.training_class_id and prev_cc.deleted_at is null
+	     join app.course_classes cur_cc on cur_cc.id = e.class_id and cur_cc.deleted_at is null
+	     where sc.student_id = e.student_id
+	       and prev_cc.course_id = cur_cc.course_id
+	       and sc.voided_at is null
+	       and sc.payment_reported_at is not null
+	       and not exists (
+	         select 1 from app.enrollments pe
+	         where pe.class_id = sc.training_class_id
+	           and pe.student_id = e.student_id
+	           and pe.status in ('completed', 'failed')
+	       )
+	     order by sc.payment_reported_at desc
+	     limit 1)
+	  end
 	)`
 
 const contractStatusSQL = `

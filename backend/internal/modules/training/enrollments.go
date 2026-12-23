@@ -157,6 +157,9 @@ func (m *Module) adminPatchEnrollment(w http.ResponseWriter, r *http.Request) er
 	if in.Status == nil && in.ExamResult == nil && in.MarkPaid == nil && in.MarkContracted == nil && in.Note == nil {
 		return httpx.BadRequest("at least one field is required")
 	}
+	if (in.MarkPaid != nil || in.MarkContracted != nil || (in.Status != nil && in.ExamResult == nil)) && !staffAccessFrom(r.Context()).canManageCatalog() {
+		return httpx.ErrForbidden
+	}
 	if in.ExamResult != nil {
 		er := strings.TrimSpace(*in.ExamResult)
 		if er != "passed" && er != "failed" {
@@ -607,7 +610,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 		  and e.status in ('active', 'pending', 'paused', 'completed', 'failed')
 	)`
 
-	orderSQL := `order by m.has_open_enrollment desc, (m.eligible_course_id is null) desc, (m.open_assessment_id is not null) desc, m.full_name asc, m.account_id asc`
+	orderSQL := `order by (m.training_status = 'completed' or (not m.has_open_enrollment and m.eligible_course_id is null and m.eligibility_source = 'exam_passed')) asc, m.has_open_enrollment desc, (m.open_assessment_id is not null) desc, (m.eligible_course_id is not null) desc, m.full_name asc, m.account_id asc`
 	if courseID != "" {
 		orderSQL = `order by coalesce(m.eligible_course_id = nullif($2, '')::uuid, false) desc, m.has_open_enrollment asc, m.full_name asc, m.account_id asc`
 	}
@@ -617,19 +620,28 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			select s.account_id,
 			       trim(s.first_name || ' ' || s.last_name) as full_name,
 			       a.phone,
+			       a.created_at as account_created_at,
+			       (select sp.enrolled_at from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy' limit 1) as academy_enrolled_at,
+			       coalesce(
+			         (select sp.bitrix_deal_id from app.student_programs sp where sp.student_id = s.account_id and sp.group_id = 'academy'),
+			         case when s.group_id = 'academy' then s.bitrix_deal_id end
+			       ) as academy_bitrix_deal_id,
 			       s.training_status,
 			       ec.id as eligible_course_id,
 			       ec.level_code as eligible_level_code,
 			       s.eligibility_source,
+			       s.eligibility_updated_at,
 			       oa.id as open_assessment_id,
 			       oa.status as open_assessment_status,
+			       oa.created_at as open_assessment_created_at,
+			       (select count(*) from app.enrollments ce where ce.student_id = s.account_id and ce.status in ('completed', 'failed'))::int as completed_cycles,
 			       `+isMyStudentExpr+` as is_my_student,
 			       exists (select 1 from app.enrollments e where e.student_id = s.account_id and e.status in ('active', 'pending', 'paused')) as has_open_enrollment
 			from app.students s
 			join app.accounts a on a.id = s.account_id and a.deleted_at is null and a.kind = 'student'
 			left join app.courses ec on ec.id = s.eligible_course_id and ec.active = true and ec.deleted_at is null
 			left join lateral (
-				select pa.id, pa.status
+				select pa.id, pa.status, pa.created_at
 				from app.placement_assessments pa
 				where pa.student_id = s.account_id and pa.status in ('requested', 'scheduled')
 				order by pa.created_at desc
@@ -665,7 +677,23 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 		       ac.active_class_level_code,
 		       ac.enrollment_status,
 		       ac.paid_at,
+		       ac.payment_reported_at,
 		       ac.contract_status,
+		       ac.enrolled_at,
+		       case
+		         when ac.class_id is not null then
+		           case
+		             when ac.contract_status = 'pending_guardian' then coalesce(ac.contract_student_signed_at, ac.enrolled_at)
+		             when ac.contract_status = 'unsigned' then ac.enrolled_at
+		             when ac.paid_at is null then coalesce(ac.payment_reported_at, ac.contract_signed_at, ac.enrolled_at)
+		             else ac.enrolled_at
+		           end
+		         when m.open_assessment_status in ('requested', 'scheduled') then m.open_assessment_created_at
+		         when m.eligible_course_id is not null then coalesce(m.eligibility_updated_at, m.academy_enrolled_at, m.account_created_at)
+		         else coalesce(m.academy_enrolled_at, m.account_created_at)
+		       end as stage_since,
+		       m.completed_cycles,
+		       m.academy_bitrix_deal_id,
 		       ac.attendance_rate,
 		       ac.teacher_name,
 		       coalesce(ac.completed_steps, 0),
@@ -682,6 +710,10 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			       ac_c.level_code as active_class_level_code,
 			       e.status as enrollment_status,
 			       e.paid_at as paid_at,
+			       `+paymentReportedSQL+` as payment_reported_at,
+			       e.created_at as enrolled_at,
+			       e.contract_signed_at as contract_signed_at,
+			       (select sc.signed_at from app.student_contracts sc where sc.student_id = e.student_id and sc.training_class_id = e.class_id and sc.voided_at is null limit 1) as contract_student_signed_at,
 			       `+contractStatusSQL+` as contract_status,
 			       `+enrollmentAttendanceRateSQL+` as attendance_rate,
 			       ct.full_name as teacher_name,
@@ -713,7 +745,8 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			&it.EligibleCourseID, &it.EligibleLevelCode, &it.EligibilitySource,
 			&it.ActiveClassID, &it.ActiveClassName,
 			&it.ActiveClassCourseID, &it.ActiveClassLevelCode, &it.EnrollmentStatus,
-			&it.PaidAt, &it.ContractStatus, &it.AttendanceRate, &it.TeacherName,
+			&it.PaidAt, &it.PaymentReportedAt, &it.ContractStatus, &it.EnrolledAt, &it.StageSince,
+			&it.CompletedCycles, &it.AcademyBitrixDealID, &it.AttendanceRate, &it.TeacherName,
 			&it.CompletedSteps, &it.TotalSteps,
 			&it.OpenAssessmentID, &it.OpenAssessmentStatus,
 			&it.IsMyStudent, &it.EligibleForCourse); err != nil {

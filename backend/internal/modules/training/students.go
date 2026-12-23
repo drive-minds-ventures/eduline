@@ -111,11 +111,10 @@ func (m *Module) queryAdminStudentEnrollments(ctx context.Context, p auth.Princi
 		select cc.id, cc.name, cc.status, to_char(cc.starts_on, 'YYYY-MM-DD'),
 		       c.id, c.title, c.level_code, t.full_name,
 		       cc.schedule, st.id, st.code, st.label, st.coming_soon,
-		       e.status, e.paid_at, e.contract_signed_at, `+contractStatusSQL+`,
+		       e.status, e.paid_at, `+paymentReportedSQL+`, e.contract_signed_at, `+contractStatusSQL+`,
 		       e.exam_result, e.note, e.created_at,
 		       cc.curriculum_version, e.last_completed_step_id,
 		       cc.teacher_id, coalesce(t.account_id = $1::uuid, false) as owns_class,
-		       `+paymentReportedSQL+`,
 		       `+enrollmentAttendanceRateSQL+`
 		from app.enrollments e
 		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
@@ -147,10 +146,10 @@ func (m *Module) queryAdminStudentEnrollments(ctx context.Context, p auth.Princi
 			&item.ClassID, &item.ClassName, &item.ClassStatus, &item.StartsOn,
 			&item.CourseID, &item.CourseTitle, &item.LevelCode, &item.TeacherName,
 			&item.Schedule, &stID, &stCode, &stLabel, &stSoon,
-			&item.EnrollmentStatus, &item.PaidAt, &item.ContractSignedAt, &item.ContractStatus,
+			&item.EnrollmentStatus, &item.PaidAt, &item.PaymentReportedAt, &item.ContractSignedAt, &item.ContractStatus,
 			&item.ExamResult, &item.Note, &item.EnrolledAt,
 			&item.CurriculumVersion, &item.LastCompletedStepID,
-			&teacherID, &ownsClass, &item.PaymentReportedAt, &item.AttendanceRate,
+			&teacherID, &ownsClass, &item.AttendanceRate,
 		); err != nil {
 			return nil, err
 		}

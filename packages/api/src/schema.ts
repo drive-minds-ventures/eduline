@@ -21624,8 +21624,17 @@ export interface components {
             enrollmentStatus: "pending" | "active" | "paused" | "completed" | "failed" | "withdrawn" | "rejected" | "cancelled" | null;
             /** Format: date-time */
             paidAt: string | null;
+            /** Format: date-time */
+            paymentReportedAt: string | null;
             /** @enum {string|null} */
             contractStatus: "signed" | "pending_guardian" | "unsigned" | null;
+            /** Format: date-time */
+            enrolledAt: string | null;
+            /** Format: date-time */
+            stageSince: string | null;
+            completedCycles: number;
+            /** Format: int64 */
+            academyBitrixDealId: number | null;
             attendanceRate: number | null;
             teacherName: string | null;
             completedSteps: number;
