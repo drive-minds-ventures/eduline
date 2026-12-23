@@ -19,7 +19,7 @@ import { Fold } from './Homes';
 import { useOpenAssessments, useUnmarkedSessions } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { levelColor, UNPLACED_COLOR } from './trainingColors';
-import { computeLevelCapacity, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
+import { computeLevelCapacity, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, TRAINING_STUDENTS_LIMIT, trainingPerms } from './trainingHelpers';
 import type { Team } from '../../shared/teams';
 import type {
   AdminTrainingClass, AdminTrainingSession, Page, TrainingOverview, TrainingStudentOption,
@@ -49,7 +49,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
   const studentsQ = useQuery({
     queryKey: ['training', 'students', 'levels', canViewAll ? 'all' : 'mine'],
     queryFn: () => api.get<Page<TrainingStudentOption>>(
-      `/api/app/training/students?${qs({ limit: 200, ...(canViewAll ? {} : { mine: 1 }) })}`,
+      `/api/app/training/students?${qs({ limit: TRAINING_STUDENTS_LIMIT, ...(canViewAll ? {} : { mine: 1 }) })}`,
     ),
   });
   const unmarkedQ = useUnmarkedSessions(true, !canViewAll);

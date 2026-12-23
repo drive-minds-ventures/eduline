@@ -18,7 +18,7 @@ import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { buildXlsx, download } from '../xlsx';
 import { SheetScreen } from './Sheet';
 import { attendanceTone, isReadyForAbroadLevel, levelColor } from './trainingColors';
-import { scopeStudentsForCaller, todayUlatYmd, trainingPerms } from './trainingHelpers';
+import { scopeStudentsForCaller, todayUlatYmd, TRAINING_STUDENTS_LIMIT, trainingPerms } from './trainingHelpers';
 import type { Tone } from '../sheet';
 import type { Team } from '../../shared/teams';
 import type { AdminTrainingClass, Page, TrainingOverview, TrainingStudentOption } from '../../shared/appapi';
@@ -74,7 +74,7 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
     queryKey: ['training', 'students', 'levels', canViewAll ? 'all' : 'mine'],
     enabled: !legacyCrm,
     queryFn: () => api.get<Page<TrainingStudentOption>>(
-      `/api/app/training/students?${qs({ limit: 200, ...(canViewAll ? {} : { mine: 1 }) })}`,
+      `/api/app/training/students?${qs({ limit: TRAINING_STUDENTS_LIMIT, ...(canViewAll ? {} : { mine: 1 }) })}`,
     ),
   });
   const classesQ = useQuery({

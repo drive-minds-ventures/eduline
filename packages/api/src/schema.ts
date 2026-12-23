@@ -6534,6 +6534,8 @@ export interface paths {
                 query?: {
                     /** @description Include review counts for editable records */
                     reviews?: "1";
+                    /** @description Include accountId, the student's app account */
+                    accounts?: "1";
                     team?: string;
                     mine?: "1";
                     entityTypeId?: number;
@@ -20314,6 +20316,11 @@ export interface components {
         CrmRow: {
             /** @description Open document reviews for editable student records */
             reviewCount?: number;
+            /**
+             * Format: uuid
+             * @description With accounts=1: the student's app account; missing when they have none
+             */
+            accountId?: string;
             /** @description <entityTypeId>:<id> */
             key: string;
             entityTypeId: number;

@@ -8,22 +8,31 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileSpreadsheet, Layers, Search, Users, X } from 'lucide-react';
 import { api, qs } from '../api';
 import { useTrainingError, useTrainingT } from '../trainingText';
-import { type Me } from '../lib';
+import { usePortal, type Me, type Row } from '../lib';
 import { Avatar, Badge, EmptyState, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { TrainingConfirmModal } from '../components/TrainingConfirm';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
-import { Fold } from './Homes';
+import { NewStudentButton } from '../components/NewStudent';
+import { useOpenRecord } from '../components/RecordView';
+import { Fold, TodayRow } from './Homes';
 import { AppointmentsSubTab, useOpenAssessments } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { attendanceTone, isReadyForAbroadLevel, levelColor, UNPLACED_COLOR } from './trainingColors';
-import { computeLevelCapacity, scopeStudentsForCaller, trainingPerms } from './trainingHelpers';
+import {
+  computeLevelCapacity, crmOnlyStudents, crmStudentName, scopeStudentsForCaller, TRAINING_STUDENTS_LIMIT, trainingPerms,
+} from './trainingHelpers';
+import { stageSections } from '../stageSections';
+import { phoneMatches } from '../../shared/text';
+import { teamById, type Team } from '../../shared/teams';
 import type { AdminTrainingClass, Page, TrainingOverview, TrainingStudentOption } from '../../shared/appapi';
 
-type StatusFilter = '' | 'unplaced' | 'noClass' | 'inClass' | 'lowAtt' | 'appointment' | 'abroad';
+type StatusFilter = '' | 'unplaced' | 'noClass' | 'inClass' | 'lowAtt' | 'appointment' | 'abroad' | 'crmOnly';
+const JOURNEY = teamById('surgalt')!.scopes.map((s) => (s.entityTypeId === 2 ? 'deal' : `${s.entityTypeId}:${s.categoryId}`));
+
 type SortMode = 'name' | 'level' | 'attendance' | 'status';
 
-export function TrainingStudentsHub({ me }: { me: Me }) {
+export function TrainingStudentsHub({ me, team }: { me: Me; team: Team }) {
   const tr = useTrainingT();
   const [params, setParams] = useSearchParams();
   const { openStudent } = useOpenTraining();
@@ -46,9 +55,12 @@ export function TrainingStudentsHub({ me }: { me: Me }) {
         title={tr.ws.hubTitle}
         subtitle={tr.ws.hubSub}
         actions={
-          <Link className="btn btn-sm" to="/sheet">
-            <FileSpreadsheet size={15} /> {tr.ws.hubOpenSheet}
-          </Link>
+          <>
+            <Link className="btn btn-sm" to="/sheet">
+              <FileSpreadsheet size={15} /> {tr.ws.hubOpenSheet}
+            </Link>
+            {!readOnly && <NewStudentButton me={me} team={team} />}
+          </>
         }
       />
       <Segmented
@@ -105,7 +117,7 @@ export function LevelsBoard({ canViewAll, canManageClass, readOnly }: { canViewA
   const studentsQ = useQuery({
     queryKey: ['training', 'students', 'levels', canViewAll ? 'all' : 'mine'],
     queryFn: () => api.get<Page<TrainingStudentOption>>(
-      `/api/app/training/students?${qs({ limit: 200, ...(canViewAll ? {} : { mine: 1 }) })}`,
+      `/api/app/training/students?${qs({ limit: TRAINING_STUDENTS_LIMIT, ...(canViewAll ? {} : { mine: 1 }) })}`,
     ),
   });
   const coursesQ = useQuery({
@@ -116,6 +128,27 @@ export function LevelsBoard({ canViewAll, canManageClass, readOnly }: { canViewA
     queryKey: ['training', 'classes'],
     queryFn: () => api.get<Page<AdminTrainingClass>>('/api/app/training/classes'),
   });
+
+  // Our own copy of the CRM: the students who aren't in the app's training list
+  const portal = usePortal().data;
+  const openRecord = useOpenRecord();
+  const crmQuery = qs({ team: 'surgalt', accounts: 1 });
+  const crmQ = useQuery({
+    queryKey: ['records', crmQuery],
+    queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${crmQuery}`),
+    refetchInterval: 120_000,
+  });
+  const crmOnly = useMemo(
+    () => (studentsQ.data && crmQ.data ? crmOnlyStudents(crmQ.data.rows, studentsQ.data.items, canViewAll) : []),
+    [studentsQ.data, crmQ.data, canViewAll],
+  );
+  // They have no level or class in the app, so only "All" and their own button show them
+  const crmShown = useMemo(() => {
+    if (courseFilter || (filterParam && filterParam !== 'crmOnly')) return [];
+    const needle = search.trim().toLowerCase();
+    return needle ? crmOnly.filter((r) => crmStudentName(r).toLowerCase().includes(needle) || phoneMatches(r.contact?.phone, needle)) : crmOnly;
+  }, [crmOnly, courseFilter, filterParam, search]);
+  const crmSections = useMemo(() => stageSections(crmShown, portal, JOURNEY), [crmShown, portal]);
 
   const setLevel = useMutation({
     mutationFn: ({ studentId, courseId }: { studentId: string; courseId: string | null }) =>
@@ -196,6 +229,7 @@ export function LevelsBoard({ canViewAll, canManageClass, readOnly }: { canViewA
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const list = baseItems.filter((s) => {
+      if (filterParam === 'crmOnly') return false;
       if (courseFilter === '__unplaced__' && s.eligibleCourseId) return false;
       if (courseFilter && courseFilter !== '__unplaced__' && s.eligibleCourseId !== courseFilter) return false;
       if (filterParam === 'unplaced' && s.eligibleCourseId) return false;
@@ -358,13 +392,14 @@ export function LevelsBoard({ canViewAll, canManageClass, readOnly }: { canViewA
   };
 
   const filterChips: { id: StatusFilter; label: string; n: number }[] = [
-    { id: '', label: tr.ws.hubFilters.all, n: baseItems.length },
+    { id: '', label: tr.ws.hubFilters.all, n: baseItems.length + crmOnly.length },
     { id: 'unplaced', label: tr.ws.hubFilters.unplaced, n: counts.unplaced },
     { id: 'noClass', label: tr.ws.hubFilters.noClass, n: counts.noClass },
     { id: 'inClass', label: tr.ws.hubFilters.inClass, n: counts.inClass },
     { id: 'lowAtt', label: tr.ws.hubFilters.lowAtt, n: counts.lowAtt },
     { id: 'appointment', label: tr.ws.hubFilters.appointment, n: counts.appt },
     { id: 'abroad', label: tr.ws.hubFilters.abroad, n: counts.abroad },
+    ...(crmOnly.length || filterParam === 'crmOnly' ? [{ id: 'crmOnly' as const, label: tr.ws.crmOnly, n: crmOnly.length }] : []),
   ];
 
   return (
@@ -453,7 +488,7 @@ export function LevelsBoard({ canViewAll, canManageClass, readOnly }: { canViewA
         <Skeleton lines={5} height={54} />
       ) : studentsQ.error ? (
         <AppError error={studentsQ.error} onRetry={() => studentsQ.refetch()} />
-      ) : filtered.length === 0 ? (
+      ) : filtered.length === 0 && (crmShown.length > 0 || crmQ.isLoading) ? null : filtered.length === 0 ? (
         <EmptyState icon={<Users size={22} />} title={tr.noStudentsForLevels} />
       ) : groupByLevel ? (
         <div className="students-sections">
@@ -474,6 +509,28 @@ export function LevelsBoard({ canViewAll, canManageClass, readOnly }: { canViewA
         </div>
       ) : (
         <ul className="att-list">{filtered.map(renderRow)}</ul>
+      )}
+
+      {crmQ.isLoading && !studentsQ.isLoading && <Skeleton lines={2} height={54} />}
+      {crmQ.error && <AppError error={crmQ.error} onRetry={() => crmQ.refetch()} />}
+      {crmShown.length > 0 && (
+        <Fold key={filterParam} defaultOpen title={tr.ws.crmOnly} hint={crmShown.length}>
+          <p className="muted small" style={{ margin: '0 0 8px' }}>
+            {tr.ws.crmOnlyHint}{crmQ.data?.truncated && ` ${tr.ws.crmOnlyMore}`}
+          </p>
+          <ul className="today-list today-list-plain students-list">
+            {crmSections.flatMap((sec) => sec.rows.map((r) => (
+              <TodayRow
+                key={r.key}
+                item={{
+                  key: r.key, name: crmStudentName(r), row: r, rank: 0, urgency: 0,
+                  text: [r.contact?.phone, r.entityTypeId === 2 ? '' : sec.pipeline, sec.name, r.accountId ? tr.ws.crmHasAccount : ''].filter(Boolean).join(' · '),
+                }}
+                onOpen={() => openRecord(r)}
+              />
+            )))}
+          </ul>
+        </Fold>
       )}
 
       {canManageClass && visibleSelectedIds.length > 0 && (

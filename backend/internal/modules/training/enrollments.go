@@ -3,6 +3,7 @@ package training
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -557,6 +558,9 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 
 /* ───────────── Admin: Student Picker, Direct Enroll, Transfer & Bulk Pacing ───────────── */
 
+// maxStudentList is far above the academy's size: the dashboard's student screens load everyone and count them there.
+const maxStudentList = 2000
+
 func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -575,8 +579,8 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 	limit := 30
 	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
 		n, err := strconv.Atoi(rawLimit)
-		if err != nil || n < 1 || n > 200 {
-			return httpx.BadRequest("limit must be between 1 and 200")
+		if err != nil || n < 1 || n > maxStudentList {
+			return httpx.BadRequest(fmt.Sprintf("limit must be between 1 and %d", maxStudentList))
 		}
 		limit = n
 	}

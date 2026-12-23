@@ -455,3 +455,33 @@ func TestSearchAndEvents(t *testing.T) {
 		t.Fatalf("record change: %q %v", event, err)
 	}
 }
+
+// With accounts=1 a row says which app account its student has, so the Сургалт students page can show the rest too.
+func TestRecordsSayWhoHasAnAppAccount(t *testing.T) {
+	e := open(t)
+	_, _, boss := e.staff(t, auth.RoleConsultant, "manager", "d2mn")
+	sid, _ := e.SeedStudent(t, "Bat", "Dorj")
+	e.Exec(t, `update app.students set bitrix_contact_id = null where bitrix_contact_id in (501, 502)`)
+	e.Exec(t, `update app.students set bitrix_contact_id = 501 where account_id = $1`, sid)
+	t.Cleanup(func() { e.Exec(t, `update app.students set bitrix_contact_id = null where account_id = $1`, sid) })
+
+	accounts := func(query string) map[int64]string {
+		l := decode[struct {
+			Rows []struct {
+				ID        int64  `json:"id"`
+				AccountID string `json:"accountId"`
+			} `json:"rows"`
+		}](t, e.do(t, "GET", "/admin/v1/crm/records?team=d2mn"+query, boss, nil), 200)
+		out := map[int64]string{}
+		for _, r := range l.Rows {
+			out[r.ID] = r.AccountID
+		}
+		return out
+	}
+	if got := accounts("&accounts=1"); len(got) != 2 || got[101] != sid || got[102] != "" {
+		t.Fatalf("accounts: %v, want 101 = %s and 102 without one", got, sid)
+	}
+	if got := accounts(""); got[101] != "" {
+		t.Fatalf("accounts not asked for: %v", got)
+	}
+}
