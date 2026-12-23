@@ -262,8 +262,22 @@ type onceKey struct{}
 // sends it again: a retry in here couldn't.
 func Once(ctx context.Context) context.Context { return context.WithValue(ctx, onceKey{}, true) }
 
+type brieflyKey struct{}
+
+// briefWait: how long a Briefly request waits for Bitrix24, tries and rate limit included.
+const briefWait = 4 * time.Second
+
+// Briefly makes each request with this context give up after briefWait instead of four tries of 20 seconds. For a page
+// that can be shown without Bitrix24's answer. Only the request is cut short, not the caller's own database reads.
+func Briefly(ctx context.Context) context.Context { return context.WithValue(ctx, brieflyKey{}, true) }
+
 // send posts with retries (network errors, 5xx, rate limits) under the shared limiter.
 func (c *Client) send(ctx context.Context, url, method string, body []byte) (_ Response, err error) {
+	if ctx.Value(brieflyKey{}) != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, briefWait)
+		defer cancel()
+	}
 	ctx, span := telemetry.StartDependency(ctx, "Bitrix24 REST")
 	defer func() { telemetry.EndDependency(span, err != nil) }()
 	var last error

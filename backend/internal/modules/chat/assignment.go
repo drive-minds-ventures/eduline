@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
@@ -111,13 +112,15 @@ func (m *Module) assignedDeals(ctx context.Context, account string) ([]int64, []
 	var deals, contacts []int64
 	students := [][2]int{{2, bitrix.PipelineCourse}, {2, bitrix.PipelineLanguage}, {2, bitrix.PipelineDegreeMN}, {2, bitrix.PipelineDegreeKR}}
 	filter := map[string]any{"assignedById": owner}
-	if m.crm != nil && m.crm.Copied(ctx, students) {
+	copied := m.crm != nil && m.crm.Copied(ctx, students)
+	if copied {
 		// Students' deals from our copy, which answers every page from one query; Bitrix24 then only lists the
 		// Customer Center's, which aren't copied.
 		if deals, contacts, err = m.copiedDeals(ctx, owner); err != nil {
 			return nil, nil, err
 		}
 		filter["categoryId"] = bitrix.PipelineCustomerCenter
+		ctx = bitrix.Briefly(ctx)
 	}
 	for start := 0; ; {
 		res, err := m.d.Bitrix.CallFull(ctx, "crm.item.list", map[string]any{
@@ -126,6 +129,11 @@ func (m *Module) assignedDeals(ctx context.Context, account string) ([]int64, []
 			"select":       []string{"id", "contactId", "assignedById"},
 			"start":        start,
 		})
+		if err != nil && copied {
+			// The students' chats are listed without Bitrix24; Customer Center ones come back when it answers.
+			slog.WarnContext(ctx, "chat: Customer Center deals not listed", "err", err)
+			return deals, contacts, nil
+		}
 		if err != nil {
 			return nil, nil, err
 		}
