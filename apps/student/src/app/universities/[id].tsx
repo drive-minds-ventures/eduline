@@ -42,7 +42,7 @@ export default function UniversityScreen() {
   const { data: uni, isLoading: uniLoading, error: listError } = useUniversity(id);
   const { data: detail, isLoading: detailLoading, error: detailError } = useUniversityDetail(id);
   const documents = useSchoolDocuments(uni?.id);
-  const [tab, setTab] = useState<Tab>(initialTab ?? 'overview');
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'programs');
   const [query, setQuery] = useState('');
   const [track, setTrack] = useState<TrackFilter>('all');
   const [limit, setLimit] = useState(PAGE);
@@ -71,8 +71,8 @@ export default function UniversityScreen() {
   const tracks = (['ko', 'en', 'zh'] as const).filter((t) => detail.programs.some((p) => p.langs.includes(t)));
 
   const tabs: { value: Tab; label: string }[] = [
-    { value: 'overview', label: 'Тойм' },
     { value: 'programs', label: `Хөтөлбөр · ${detail.programs.length}` },
+    { value: 'overview', label: 'Тойм' },
     // Shown once the university has a list (or when a link opened this tab).
     ...(documents.status === 'ready' || tab === 'documents'
       ? [{ value: 'documents' as const, label: documents.status === 'ready' ? `Бичиг баримт · ${documentCount(documents.data)}` : 'Бичиг баримт' }]
