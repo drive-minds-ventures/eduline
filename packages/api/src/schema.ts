@@ -13800,6 +13800,7 @@ export interface paths {
                     courseId?: string;
                     mine?: boolean;
                     limit?: number;
+                    cursor?: string;
                 };
                 header?: never;
                 path?: never;
@@ -13815,6 +13816,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: components["schemas"]["TrainingStudentOption"][];
+                            nextCursor?: string | null;
                         };
                     };
                 };
@@ -14574,6 +14576,7 @@ export interface paths {
                     teacherId?: string;
                     classId?: string;
                     limit?: number;
+                    cursor?: string;
                 };
                 header?: never;
                 path?: never;
@@ -14589,6 +14592,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: components["schemas"]["AdminTrainingSession"][];
+                            nextCursor?: string | null;
                         };
                     };
                 };
@@ -14763,8 +14767,12 @@ export interface paths {
                         marks: {
                             /** Format: uuid */
                             accountId: string;
-                            /** @enum {string} */
-                            mark: "present" | "absent" | "late" | "excused";
+                            /**
+                             * @description Null deletes the attendance record for this student and session
+                             * @enum {string|null}
+                             */
+                            mark: "present" | "absent" | "late" | "excused" | null;
+                            /** @description Omit to keep any existing note on update; send null or empty string to clear */
                             reason?: string | null;
                         }[];
                     };
@@ -20936,6 +20944,7 @@ export interface components {
             /** @enum {string} */
             status: "scheduled" | "in_progress" | "completed" | "cancelled";
             attendanceCount: number;
+            canOperate: boolean;
         };
         AdminTrainingSession: components["schemas"]["ClassSessionItem"] & {
             className: string;
@@ -20946,7 +20955,6 @@ export interface components {
             /** @enum {string} */
             classStatus: "open" | "full" | "in_progress" | "completed" | "cancelled";
             isMine: boolean;
-            canOperate: boolean;
             activeStudentsCount: number;
             presentCount: number;
         };
@@ -20967,6 +20975,7 @@ export interface components {
             startsAt: string;
             /** @enum {string} */
             status: "scheduled" | "in_progress" | "completed" | "cancelled";
+            canOperate: boolean;
         };
         AttendanceMatrixStudent: {
             /** Format: uuid */
@@ -21183,6 +21192,8 @@ export interface components {
             /** Format: uuid */
             lastCompletedStepId: string | null;
             canOperate: boolean;
+            /** Format: date-time */
+            paymentReportedAt: string | null;
             attendanceRate: number | null;
         };
         AdminTrainingStudentDetail: {

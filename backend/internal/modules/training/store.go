@@ -312,8 +312,16 @@ func (m *Module) cancelStudentAssessment(ctx context.Context, studentID, assessm
 }
 
 const paymentReportedSQL = `
-	(select sc.payment_reported_at from app.student_contracts sc
-	 where sc.student_id = e.student_id and sc.training_class_id = e.class_id and sc.voided_at is null)`
+	coalesce(
+	  (select sc.payment_reported_at from app.student_contracts sc
+	   where sc.student_id = e.student_id and sc.training_class_id = e.class_id and sc.voided_at is null),
+	  (select sc.payment_reported_at from app.student_contracts sc
+	   join app.course_classes cc_sc on cc_sc.id = sc.training_class_id
+	   join app.course_classes cc_e on cc_e.id = e.class_id
+	   where sc.student_id = e.student_id and sc.voided_at is null and cc_sc.course_id = cc_e.course_id
+	     and sc.payment_reported_at is not null
+	   order by sc.payment_reported_at desc limit 1)
+	)`
 
 const contractStatusSQL = `
 	case

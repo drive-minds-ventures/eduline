@@ -1526,7 +1526,7 @@ components:
             steps: { type: array, items: { $ref: '#/components/schemas/CurriculumStep' } }
     ClassSessionItem:
       type: object
-      required: [id, classId, teacherId, teacherName, title, startsAt, endsAt, locationOrLink, status, attendanceCount]
+      required: [id, classId, teacherId, teacherName, title, startsAt, endsAt, locationOrLink, status, attendanceCount, canOperate]
       properties:
         id: { type: string, format: uuid }
         classId: { type: string, format: uuid }
@@ -1538,11 +1538,12 @@ components:
         locationOrLink: { type: string }
         status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
         attendanceCount: { type: integer }
+        canOperate: { type: boolean }
     AdminTrainingSession:
       allOf:
         - $ref: '#/components/schemas/ClassSessionItem'
         - type: object
-          required: [className, courseId, courseTitle, levelCode, classStatus, isMine, canOperate, activeStudentsCount, presentCount]
+          required: [className, courseId, courseTitle, levelCode, classStatus, isMine, activeStudentsCount, presentCount]
           properties:
             className: { type: string }
             courseId: { type: string, format: uuid }
@@ -1550,7 +1551,6 @@ components:
             levelCode: { type: [string, 'null'] }
             classStatus: { type: string, enum: [open, full, in_progress, completed, cancelled] }
             isMine: { type: boolean }
-            canOperate: { type: boolean }
             activeStudentsCount: { type: integer }
             presentCount: { type: integer }
     SessionAttendance:
@@ -1563,12 +1563,13 @@ components:
         items: { type: array, items: { $ref: '#/components/schemas/AttendanceDayItem' } }
     AttendanceMatrixSession:
       type: object
-      required: [id, title, startsAt, status]
+      required: [id, title, startsAt, status, canOperate]
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
         startsAt: { type: string, format: date-time }
         status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
+        canOperate: { type: boolean }
     AttendanceMatrixStudent:
       type: object
       required: [accountId, fullName, status, rate, consecutiveAbsences, marks]
@@ -1762,11 +1763,12 @@ components:
       allOf:
         - $ref: '#/components/schemas/EnrolledClass'
         - type: object
-          required: [curriculumVersion, lastCompletedStepId, canOperate, attendanceRate]
+          required: [curriculumVersion, lastCompletedStepId, canOperate, paymentReportedAt, attendanceRate]
           properties:
             curriculumVersion: { type: integer }
             lastCompletedStepId: { type: [string, 'null'], format: uuid }
             canOperate: { type: boolean }
+            paymentReportedAt: { type: [string, 'null'], format: date-time }
             attendanceRate: { type: [number, 'null'] }
     AdminTrainingStudentDetail:
       type: object
@@ -6271,10 +6273,11 @@ paths:
         - { name: courseId, in: query, schema: { type: string, format: uuid } }
         - { name: mine, in: query, schema: { type: boolean } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: cursor, in: query, schema: { type: string } }
       responses:
         '200':
           description: Students
-          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingStudentOption' } } } } } }
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingStudentOption' } }, nextCursor: { type: [string, 'null'] } } } } }
   /admin/v1/training/students/{studentId}:
     get:
       summary: Training student overview with all class enrollments, academy Bitrix deal ID, eligibility, progress and attendance summary
@@ -6518,10 +6521,11 @@ paths:
         - { name: teacherId, in: query, schema: { type: string, format: uuid } }
         - { name: classId, in: query, schema: { type: string, format: uuid } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 300 } }
+        - { name: cursor, in: query, schema: { type: string } }
       responses:
         '200':
           description: Sessions
-          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminTrainingSession' } } } } } }
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminTrainingSession' } }, nextCursor: { type: [string, 'null'] } } } } }
         '400': { description: invalid filter parameter }
   /admin/v1/training/sessions/{id}:
     patch:
@@ -6581,8 +6585,8 @@ paths:
                     required: [accountId, mark]
                     properties:
                       accountId: { type: string, format: uuid }
-                      mark: { type: string, enum: [present, absent, late, excused] }
-                      reason: { type: [string, 'null'] }
+                      mark: { type: [string, 'null'], enum: [present, absent, late, excused, null], description: 'Null deletes the attendance record for this student and session' }
+                      reason: { type: [string, 'null'], description: 'Omit to keep any existing note on update; send null or empty string to clear' }
       responses:
         '200': { description: Updated session attendance, content: { application/json: { schema: { $ref: '#/components/schemas/SessionAttendance' } } } }
         '400': { description: invalid or duplicate marks }
