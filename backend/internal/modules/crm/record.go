@@ -161,6 +161,9 @@ func (m *Module) getRecord(ctx context.Context, portal *Portal, p Persona, et in
 	if !CanRead(p, ref) {
 		return nil, httpx.NewError(http.StatusForbidden, "forbidden", "You can’t open this record.")
 	}
+	if m.copy.Copied(ctx, [][2]int{{et, ref.CategoryID}}) {
+		ctx = bitrix.Briefly(ctx) // our copy has the student; only the open-channel chat link is Bitrix24's
+	}
 	hidden := HiddenFor(portal, p, et)
 	contactHidden := HiddenFor(portal, p, 3)
 
