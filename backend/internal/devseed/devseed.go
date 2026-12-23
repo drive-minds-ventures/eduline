@@ -687,21 +687,24 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 			return err
 		}
 
-		now := time.Now().UTC().Truncate(time.Hour)
+		// Anchor demo evening sessions to 18:30–20:30 ULAT (10:30–12:30 UTC), with one scheduled today.
+		ulat := time.FixedZone("ULAT", 8*3600)
+		nowUlat := time.Now().In(ulat)
+		baseEvening := time.Date(nowUlat.Year(), nowUlat.Month(), nowUlat.Day(), 18, 30, 0, 0, ulat).UTC()
 		sessions := []struct {
 			id, title, loc, status string
-			startOffset            time.Duration
+			dayOffset              int
 			attStatus, attNote     string
 		}{
-			{"51000000-0000-4000-8000-000000000001", "5-р бүлэг · Өдөр тутмын төлөвлөгөө", "Eduline төв · 302 тоот", "completed", -144 * time.Hour, "present", "Идэвхтэй оролцсон."},
-			{"51000000-0000-4000-8000-000000000002", "6-р бүлэг · Зам асуух ба тээвэр", "Eduline төв · 302 тоот", "completed", -96 * time.Hour, "late", "10 минут хоцорч орсон."},
-			{"51000000-0000-4000-8000-000000000003", "7-р бүлэг · Уулзалт ба урилга", "Eduline төв · 302 тоот", "completed", -48 * time.Hour, "excused", "Урьдчилан мэдэгдэж чөлөө авсан."},
-			{"51000000-0000-4000-8000-000000000004", "8-р бүлэг · Хобби ба амралтын өдөр", "Eduline төв · 302 тоот", "scheduled", 24 * time.Hour, "", ""},
-			{"51000000-0000-4000-8000-000000000005", "1B ярианы дадлага ба давталт", "Eduline төв · 302 тоот", "scheduled", 72 * time.Hour, "", ""},
-			{"51000000-0000-4000-8000-000000000006", "1B түвшний төгсөлтийн шалгалт", "Eduline төв · 302 тоот", "scheduled", 144 * time.Hour, "", ""},
+			{"51000000-0000-4000-8000-000000000001", "5-р бүлэг · Өдөр тутмын төлөвлөгөө", "Eduline төв · 302 тоот", "completed", -6, "present", "Идэвхтэй оролцсон."},
+			{"51000000-0000-4000-8000-000000000002", "6-р бүлэг · Зам асуух ба тээвэр", "Eduline төв · 302 тоот", "completed", -4, "late", "10 минут хоцорч орсон."},
+			{"51000000-0000-4000-8000-000000000003", "7-р бүлэг · Уулзалт ба урилга", "Eduline төв · 302 тоот", "completed", -2, "excused", "Урьдчилан мэдэгдэж чөлөө авсан."},
+			{"51000000-0000-4000-8000-000000000004", "8-р бүлэг · Хобби ба амралтын өдөр", "Eduline төв · 302 тоот", "scheduled", 0, "", ""},
+			{"51000000-0000-4000-8000-000000000005", "1B ярианы дадлага ба давталт", "Eduline төв · 302 тоот", "scheduled", 2, "", ""},
+			{"51000000-0000-4000-8000-000000000006", "1B түвшний төгсөлтийн шалгалт", "Eduline төв · 302 тоот", "scheduled", 5, "", ""},
 		}
 		for _, s := range sessions {
-			startsAt := now.Add(s.startOffset)
+			startsAt := baseEvening.AddDate(0, 0, s.dayOffset)
 			endsAt := startsAt.Add(2 * time.Hour)
 			if _, err := d.DB.Exec(ctx, `
 				insert into app.class_sessions (id, class_id, teacher_id, title, starts_at, ends_at, location_or_link, status)

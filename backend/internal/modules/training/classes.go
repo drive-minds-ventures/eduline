@@ -3,7 +3,6 @@ package training
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 
@@ -61,30 +60,45 @@ const adminClassSelect = `
 	       (select count(*) from app.class_sessions cs
 	        where cs.class_id = cc.id and cs.status <> 'cancelled') as session_count,
 	       (select count(*) from app.class_sessions cs
-	        where cs.class_id = cc.id and cs.status in ('scheduled', 'in_progress') and cs.ends_at >= now()) as upcoming_session_count
+	        where cs.class_id = cc.id and cs.status in ('scheduled', 'in_progress') and cs.ends_at >= now()) as upcoming_session_count,
+	       (select count(*) from app.enrollments e
+	        where e.class_id = cc.id and e.status = 'pending') as pending_count,
+	       (select count(*) from app.class_sessions cs
+	        where cs.class_id = cc.id
+	          and cc.status <> 'cancelled'
+	          and cs.status <> 'cancelled'
+	          and cs.ends_at < now()
+	          and ` + classHasMarkableStudentsSQL + `
+	          and not exists (select 1 from app.attendance_records ar where ar.session_id = cs.id)) as unmarked_session_count,
+	       coalesce(t.account_id = $1::uuid and t.status = 'active', false) as is_mine,
+	       coalesce(t.account_id = $1::uuid, false) as owns_class
 	from app.course_classes cc
 	join app.courses c on c.id = cc.course_id and c.deleted_at is null
 	left join app.training_schedule_types st on st.id = cc.schedule_type_id and st.deleted_at is null
 	left join app.teachers t on t.id = cc.teacher_id and t.deleted_at is null`
 
-func scanAdminClassRow(r rowScanner) (AdminTrainingClass, error) {
+func scanAdminClassRow(ctx context.Context, r rowScanner, p auth.Principal) (AdminTrainingClass, error) {
 	var cl AdminTrainingClass
 	var stID, stCode, stLabel *string
 	var stSoon *bool
+	var ownsClass bool
 	err := r.Scan(
 		&cl.ID, &cl.CourseID, &cl.Name, &cl.StartsOn, &cl.Schedule,
 		&stID, &stCode, &stLabel, &stSoon, &cl.Seats, &cl.SeatsTaken,
 		&cl.Status, &cl.CurriculumVersion, &cl.TeacherID, &cl.TeacherName,
 		&cl.CourseTitle, &cl.LevelCode, &cl.SessionCount, &cl.UpcomingSessionCount,
+		&cl.PendingCount, &cl.UnmarkedSessionCount, &cl.IsMine, &ownsClass,
 	)
 	if cl.Schedule == nil {
 		cl.Schedule = map[string]any{}
 	}
 	cl.ScheduleType = buildScheduleTypeRef(stID, stCode, stLabel, stSoon)
+	cl.CanOperate = callerCanOperateClass(ctx, p, cl.TeacherID, ownsClass)
 	return cl, err
 }
 
 func (m *Module) adminListClasses(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
 	courseID := strings.TrimSpace(r.URL.Query().Get("courseId"))
 	if courseID != "" {
 		if _, err := uuid.Parse(courseID); err != nil {
@@ -104,9 +118,9 @@ func (m *Module) adminListClasses(w http.ResponseWriter, r *http.Request) error 
 
 	rows, err := m.d.DB.Query(r.Context(), adminClassSelect+`
 		where cc.deleted_at is null
-		  and ($1 = '' or cc.course_id = nullif($1, '')::uuid)
-		  and ($2 = '' or cc.status = $2)
-		  and ($3 = '' or cc.teacher_id = nullif($3, '')::uuid)
+		  and ($2 = '' or cc.course_id = nullif($2, '')::uuid)
+		  and ($3 = '' or cc.status = $3)
+		  and ($4 = '' or cc.teacher_id = nullif($4, '')::uuid)
 		order by case cc.status
 		           when 'in_progress' then 0
 		           when 'open' then 1
@@ -115,7 +129,7 @@ func (m *Module) adminListClasses(w http.ResponseWriter, r *http.Request) error 
 		           else 4
 		         end, c.sort_order asc, cc.starts_on nulls last, cc.name asc
 		limit 200`,
-		courseID, status, teacherID)
+		p.AccountID, courseID, status, teacherID)
 	if err != nil {
 		return err
 	}
@@ -123,7 +137,7 @@ func (m *Module) adminListClasses(w http.ResponseWriter, r *http.Request) error 
 
 	items := []AdminTrainingClass{}
 	for rows.Next() {
-		cl, err := scanAdminClassRow(rows)
+		cl, err := scanAdminClassRow(r.Context(), rows, p)
 		if err != nil {
 			return err
 		}
@@ -136,12 +150,13 @@ func (m *Module) adminListClasses(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (m *Module) adminGetClass(w http.ResponseWriter, r *http.Request) error {
+	p := auth.MustFrom(r.Context())
 	classID, err := parseUUIDParam(r, "id")
 	if err != nil {
 		return err
 	}
-	cl, err := scanAdminClassRow(m.d.DB.QueryRow(r.Context(), adminClassSelect+`
-		where cc.id = $1 and cc.deleted_at is null`, classID))
+	cl, err := scanAdminClassRow(r.Context(), m.d.DB.QueryRow(r.Context(), adminClassSelect+`
+		where cc.id = $2 and cc.deleted_at is null`, p.AccountID, classID), p)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -152,22 +167,9 @@ func (m *Module) adminGetClass(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	canOperate := false
-	// The same checks as the operate routes: RequireStaff(consultant, editor), canOperate, then the class's teacher.
-	p := auth.MustFrom(r.Context())
-	staffOK := p.StaffRole == auth.RoleAdmin || p.StaffRole == auth.RoleConsultant || p.StaffRole == auth.RoleEditor
-	if staffOK && staffAccessFrom(r.Context()).canOperate() {
-		switch err := ensureClassOperatorAccess(r.Context(), m.d.DB, p.AccountID, cl.TeacherID); {
-		case err == nil:
-			canOperate = true
-		case !errors.Is(err, httpx.ErrForbidden):
-			return err
-		}
-	}
 	return httpx.OK(w, AdminTrainingClassDetail{
 		AdminTrainingClass: cl,
 		Steps:              steps,
-		CanOperate:         canOperate,
 	})
 }
 

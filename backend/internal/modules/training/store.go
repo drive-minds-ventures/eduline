@@ -188,7 +188,7 @@ func (m *Module) queryStudentMe(ctx context.Context, studentID string) (Training
 	}
 	out.Progress = progress
 
-	summary, err := m.queryAttendanceSummary(ctx, studentID)
+	summary, err := m.queryAttendanceSummary(ctx, studentID, "")
 	if err != nil {
 		return out, err
 	}
@@ -312,8 +312,16 @@ func (m *Module) cancelStudentAssessment(ctx context.Context, studentID, assessm
 }
 
 const paymentReportedSQL = `
-	(select sc.payment_reported_at from app.student_contracts sc
-	 where sc.student_id = e.student_id and sc.training_class_id = e.class_id and sc.voided_at is null)`
+	coalesce(
+	  (select sc.payment_reported_at from app.student_contracts sc
+	   where sc.student_id = e.student_id and sc.training_class_id = e.class_id and sc.voided_at is null),
+	  (select sc.payment_reported_at from app.student_contracts sc
+	   join app.course_classes cc_sc on cc_sc.id = sc.training_class_id
+	   join app.course_classes cc_e on cc_e.id = e.class_id
+	   where sc.student_id = e.student_id and sc.voided_at is null and cc_sc.course_id = cc_e.course_id
+	     and sc.payment_reported_at is not null
+	   order by sc.payment_reported_at desc limit 1)
+	)`
 
 const contractStatusSQL = `
 	case
@@ -541,7 +549,7 @@ func (m *Module) queryStudentProgress(ctx context.Context, studentID string) ([]
 	return out, nil
 }
 
-func (m *Module) queryAttendanceSummary(ctx context.Context, studentID string) (AttendanceSummary, error) {
+func (m *Module) queryAttendanceSummary(ctx context.Context, studentID, classID string) (AttendanceSummary, error) {
 	var s AttendanceSummary
 	err := m.d.DB.QueryRow(ctx, `
 		select count(*) filter (where ar.status = 'present'),
@@ -553,13 +561,14 @@ func (m *Module) queryAttendanceSummary(ctx context.Context, studentID string) (
 		join app.class_sessions cs on cs.id = ar.session_id and cs.status <> 'cancelled'
 		join app.course_classes cc on cc.id = cs.class_id and cc.deleted_at is null
 		join app.courses c on c.id = cc.course_id and c.deleted_at is null
-		where ar.student_id = $1`, studentID).
+		where ar.student_id = $1
+		  and ($2 = '' or cs.class_id = nullif($2, '')::uuid)`, studentID, classID).
 		Scan(&s.Present, &s.Absent, &s.Late, &s.Excused, &s.Total)
 	return s, err
 }
 
-func (m *Module) queryStudentAttendance(ctx context.Context, studentID, statusFilter string, limit int, cur *attendanceCursor) (TrainingAttendanceHistory, error) {
-	summary, err := m.queryAttendanceSummary(ctx, studentID)
+func (m *Module) queryStudentAttendance(ctx context.Context, studentID, classID, statusFilter string, limit int, cur *attendanceCursor) (TrainingAttendanceHistory, error) {
+	summary, err := m.queryAttendanceSummary(ctx, studentID, classID)
 	if err != nil {
 		return TrainingAttendanceHistory{}, err
 	}
@@ -582,10 +591,11 @@ func (m *Module) queryStudentAttendance(ctx context.Context, studentID, statusFi
 		join app.courses c on c.id = cc.course_id and c.deleted_at is null
 		join app.teachers t on t.id = cs.teacher_id
 		where ar.student_id = $1
-		  and ($2 = '' or ar.status = $2)
-		  and ($3::timestamptz is null or (cs.starts_at, ar.id) < ($3::timestamptz, $4::uuid))
+		  and ($2 = '' or cs.class_id = nullif($2, '')::uuid)
+		  and ($3 = '' or ar.status = $3)
+		  and ($4::timestamptz is null or (cs.starts_at, ar.id) < ($4::timestamptz, $5::uuid))
 		order by cs.starts_at desc, ar.id desc
-		limit $5`, studentID, statusFilter, curTime, curID, limit+1)
+		limit $6`, studentID, classID, statusFilter, curTime, curID, limit+1)
 	if err != nil {
 		return TrainingAttendanceHistory{}, err
 	}

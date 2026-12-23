@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { NavLink, Route, Routes, useNavigate } from 'react-router';
+import { NavLink, Link, Route, Routes, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle } from 'lucide-react';
+import { Eye, FlaskConical, Users, History, Activity, Tag, Bot, Link2, Plus, Trash2, RefreshCw, CircleCheck, CircleAlert, Circle, GraduationCap } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
 import { usePortal, useUsers, stageInfo, type Me } from '../lib';
@@ -16,6 +16,11 @@ import { AutomationScreen } from './Automation';
 import { useAutomationText } from '../automationText';
 import { FormLinksScreen } from './FormLinks';
 import { useFormLinksText } from '../formLinksText';
+import { SetupTab } from './Training';
+import { useTrainingT } from '../trainingText';
+import { levelColor } from './trainingColors';
+import { buildProgressionChains, computeLevelCapacity, fetchAllPages, trainingPerms } from './trainingHelpers';
+import type { AdminTrainingClass, Page, TrainingOverview, TrainingStudentOption } from '../../shared/appapi';
 
 const Loading = () => <Skeleton lines={4} />;
 const Empty = ({ children }: { children?: React.ReactNode }) => <EmptyState title={children} />;
@@ -26,6 +31,7 @@ export function AdminScreen({ me }: { me: Me }) {
   const prices = usePrices();
   const automation = useAutomationText();
   const formLinks = useFormLinksText();
+  const tr = useTrainingT();
   return (
     <div className="page">
       <PageHeader title={t.settings} />
@@ -34,6 +40,7 @@ export function AdminScreen({ me }: { me: Me }) {
         <NavLink to="/settings/test"><FlaskConical size={15} /> {t.testStudents}</NavLink>
         <NavLink to="/settings/staff"><Users size={15} /> {t.staff}{waiting > 0 && <> <Badge tone="warning" title={t.noTeamCallout(waiting)}>{waiting}</Badge></>}</NavLink>
         <NavLink to="/settings/prices"><Tag size={15} /> {prices.nav}</NavLink>
+        <NavLink to="/settings/training"><GraduationCap size={15} /> {tr.nav}</NavLink>
         <NavLink to="/settings/automation"><Bot size={15} /> {automation.nav}</NavLink>
         <NavLink to="/settings/form-links"><Link2 size={15} /> {formLinks.nav}</NavLink>
         <NavLink to="/settings/log"><History size={15} /> {t.log}</NavLink>
@@ -45,11 +52,102 @@ export function AdminScreen({ me }: { me: Me }) {
         <Route path="test" element={<TestLab me={me} />} />
         <Route path="staff" element={<Staff />} />
         <Route path="prices" element={<PricesScreen />} />
+        <Route path="training" element={<AdminTrainingSettings me={me} />} />
         <Route path="automation" element={<AutomationScreen />} />
         <Route path="form-links" element={<FormLinksScreen />} />
         <Route path="log" element={<Log />} />
         <Route path="health" element={<Health />} />
       </Routes>
+    </div>
+  );
+}
+
+function AdminTrainingSettings({ me }: { me: Me }) {
+  const tr = useTrainingT();
+  const { readOnly } = trainingPerms(me);
+  const coursesQ = useQuery({
+    queryKey: ['training', 'courses'],
+    queryFn: () => api.get<TrainingOverview>('/api/app/training/courses'),
+  });
+  const classesQ = useQuery({
+    queryKey: ['training', 'classes'],
+    queryFn: () => api.get<Page<AdminTrainingClass>>('/api/app/training/classes'),
+  });
+  const studentsQ = useQuery({
+    queryKey: ['training', 'students', 'levels', 'all'],
+    queryFn: () => fetchAllPages<TrainingStudentOption>(
+      (cursor) => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`),
+    ),
+  });
+
+  const courses = coursesQ.data?.items || [];
+  const activeCourses = courses.filter((c) => c.active);
+  const classes = classesQ.data?.items || [];
+  const students = studentsQ.data?.items || [];
+  const noStepsCount = activeCourses.filter((c) => c.stepCount === 0).length;
+  const noTeacherCount = classes.filter((c) => (c.status === 'open' || c.status === 'in_progress') && !c.teacherId).length;
+  const cap = computeLevelCapacity(activeCourses, classes, students);
+  const shortageLevels = activeCourses.filter((c) => cap.get(c.id)?.shortage).map((c) => c.levelCode || c.title);
+  const { chains } = buildProgressionChains(courses);
+  const issues = [
+    noStepsCount > 0 ? tr.ws.healthNoSteps(noStepsCount) : '',
+    noTeacherCount > 0 ? tr.ws.healthNoTeacher(noTeacherCount) : '',
+    shortageLevels.length > 0 ? tr.ws.healthSeatShortage(shortageLevels.join(', ')) : '',
+  ].filter(Boolean);
+
+  return (
+    <div className="stack-lg">
+      <div className="xbar" style={{ flexWrap: 'wrap' }}>
+        <p className="page-sub" style={{ margin: 0 }}>{tr.ws.adminSettingsIntro}</p>
+        <div className="row-actions">
+          <Link className="btn btn-sm" to="/settings/prices"><Tag size={14} /> {tr.ws.goToPrices}</Link>
+          <Link className="btn btn-sm" to="/settings/staff"><Users size={14} /> {tr.ws.goToStaff}</Link>
+        </div>
+      </div>
+
+      {/* Setup Health Checklist */}
+      {studentsQ.data?.truncated && <Callout tone="warning">{tr.ws.listTruncatedNote}</Callout>}
+      {!coursesQ.isLoading && !classesQ.isLoading && (
+        <Card title={tr.ws.setupHealthTitle}>
+          {issues.length === 0 ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <CircleCheck size={17} className="text-success" />
+              <span className="small">{tr.ws.healthAllGood}</span>
+            </div>
+          ) : (
+            <ul className="tr-health-list">
+              {issues.map((msg) => (
+                <li key={msg}>
+                  <CircleAlert size={16} className="text-warning" />
+                  <span className="small">{msg}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {/* Visual Level Progression Chain */}
+      {chains.length > 0 && (
+        <Card title={tr.ws.progressionChainTitle}>
+          <div className="stack-sm">
+            {chains.map((chain, ci) => (
+              <div key={ci} className="tr-chain">
+                {chain.map((c, idx) => (
+                  <span key={c.id} className="tr-chain-node-wrap">
+                    <span className="tr-mini-level" style={{ '--lc': levelColor(c.levelCode, c.sortOrder) } as React.CSSProperties}>
+                      {c.levelCode || c.title}
+                    </span>
+                    {idx < chain.length - 1 ? <span className="muted">→</span> : <span className="muted small">({tr.ws.progressionTerminal})</span>}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <SetupTab canManage canManageClass={!readOnly} readOnly={readOnly} />
     </div>
   );
 }

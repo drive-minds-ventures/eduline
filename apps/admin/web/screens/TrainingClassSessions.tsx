@@ -1,21 +1,23 @@
 // Class Workspace Tab 2: Expandable Sessions list with inline Attendance, Recurring Generator & Session Editor.
-import { useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, ChevronDown, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
+import { ArrowRight, CalendarClock, CalendarPlus, ChevronDown, ChevronRight, History, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
 import { api } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { toLocalInput } from '../lib';
-import { Badge, Callout, Skeleton, useToast } from '../components/ui';
+import { Badge, Callout, Segmented, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
+import { ConfirmButton } from '../components/TrainingConfirm';
+import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { TeacherSelect } from './TrainingClasses';
 import { InlinePanel } from './TrainingClassWorkspace';
 import {
-  buildAttendanceMarksPayload, localeFor, validateGenerateSessions, type AttendanceDraft,
+  buildAttendanceMarksPayload, localeFor, nextAttendanceMarkCycle, sessionUlatYmd, splitSessionsForAttendance, todayUlatYmd, validateGenerateSessions, type AttendanceDraft,
 } from './trainingHelpers';
 import type {
-  AdminTrainingClassDetail, AttendanceMark, ClassSessionItem, Page, SessionAttendance, TrainingTeacher,
+  AdminTrainingClassDetail, AttendanceMark, ClassAttendanceMatrix, ClassSessionItem, Page, SessionAttendance, TrainingTeacher,
 } from '../../shared/appapi';
 
 const SESSION_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
@@ -24,13 +26,15 @@ const SESSION_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' |
 const LOW_RATE = 0.8;
 const MARKS: AttendanceMark[] = ['present', 'late', 'absent', 'excused'];
 
-const todayYmd = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
-export function ClassSessionsAndAttendance({ detail, readOnly, closePanelRef }: {
-  detail: AdminTrainingClassDetail; readOnly: boolean; closePanelRef: MutableRefObject<(() => boolean) | null>;
+export function ClassSessionsAndAttendance({ detail, active = true, initialSessionId, readOnly, canManageSessions = !readOnly, draftBySession, setDraftBySession, closePanelRef }: {
+  detail: AdminTrainingClassDetail;
+  active?: boolean;
+  initialSessionId?: string | null;
+  readOnly: boolean;
+  canManageSessions?: boolean;
+  draftBySession: Record<string, AttendanceDraft>;
+  setDraftBySession: Dispatch<SetStateAction<Record<string, AttendanceDraft>>>;
+  closePanelRef?: MutableRefObject<(() => boolean) | null>;
 }) {
   const a = useAppT();
   const tr = useTrainingT();
@@ -39,15 +43,28 @@ export function ClassSessionsAndAttendance({ detail, readOnly, closePanelRef }: 
   const errText = useTrainingError();
   const qc = useQueryClient();
 
+  const [viewMode, setViewMode] = useState<'list' | 'matrix'>('list');
   const [panel, setPanel] = useState<'none' | 'generate' | 'create' | { edit: ClassSessionItem }>('none');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  // Lift unsaved attendance drafts across expand/collapse so switching sessions never discards marks.
-  const [draftBySession, setDraftBySession] = useState<Record<string, AttendanceDraft>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(initialSessionId || null);
+  const [openPast, setOpenPast] = useState(false);
+  const [openFuture, setOpenFuture] = useState(false);
+  const userToggledRef = useRef(false);
 
-  closePanelRef.current = () => {
-    if (panel !== 'none') { setPanel('none'); return true; }
-    return false;
-  };
+  useEffect(() => {
+    userToggledRef.current = false;
+    setExpandedId(initialSessionId || null);
+    setOpenPast(false);
+    setOpenFuture(false);
+  }, [detail.id, initialSessionId]);
+
+  useEffect(() => {
+    if (!closePanelRef) return;
+    closePanelRef.current = () => {
+      if (panel !== 'none') { setPanel('none'); return true; }
+      return false;
+    };
+    return () => { closePanelRef.current = null; };
+  }, [closePanelRef, panel]);
 
   const q = useQuery({
     queryKey: ['training', 'sessions', detail.id],
@@ -61,8 +78,13 @@ export function ClassSessionsAndAttendance({ detail, readOnly, closePanelRef }: 
   const invalidateSessions = () => {
     qc.invalidateQueries({ queryKey: ['training', 'sessions', detail.id] });
     qc.invalidateQueries({ queryKey: ['training', 'session-attendance'] });
+    qc.invalidateQueries({ queryKey: ['training', 'attendance-matrix', detail.id] });
     qc.invalidateQueries({ queryKey: ['training', 'class', detail.id] });
     qc.invalidateQueries({ queryKey: ['training', 'classes'] });
+    qc.invalidateQueries({ queryKey: ['training', 'roster', detail.id] });
+    qc.invalidateQueries({ queryKey: ['training', 'students'] });
+    qc.invalidateQueries({ queryKey: ['training', 'student'] });
+    qc.invalidateQueries({ queryKey: ['training', 'student-attendance'] });
   };
 
   const delMut = useMutation({
@@ -105,18 +127,112 @@ export function ClassSessionsAndAttendance({ detail, readOnly, closePanelRef }: 
       return { ...cur, [sessionId]: nextDraft };
     });
 
+  const renderSessionCard = (s: ClassSessionItem, isCurrent = false) => {
+    const isOpen = expandedId === s.id;
+    const sessionDraft = draftBySession[s.id] || {};
+    const sessionLocked = readOnly || !s.canOperate || s.status === 'cancelled';
+    const hasUnsaved = !sessionLocked && Object.keys(sessionDraft).length > 0;
+    return (
+      <section key={s.id} className={`tr-session ${isOpen ? 'tr-session-open' : ''} ${isCurrent ? 'tr-current-session' : ''}`}>
+        <div className="tr-session-head">
+          <button
+            type="button"
+            className="tr-session-toggle"
+            aria-expanded={isOpen}
+            onClick={() => {
+              userToggledRef.current = true;
+              setExpandedId(isOpen ? null : s.id);
+            }}>
+            <span className="att-who" style={{ gap: 3, flex: 1, minWidth: 0 }}>
+              {isCurrent && <span className="tr-current-session-eyebrow">{tr.ws.sessionsCurrentLabel}</span>}
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <b>{s.title}</b>
+                <Badge tone={SESSION_TONE[s.status] || 'neutral'}>{tr.sessionStatus[s.status] || s.status}</Badge>
+                {s.attendanceCount > 0 ? (
+                  <Badge tone="success">{tr.hasAttendanceHint(s.attendanceCount)}</Badge>
+                ) : (
+                  <span className="xtag">{a.unmarked}</span>
+                )}
+                {hasUnsaved && <Badge tone="warning">*</Badge>}
+              </span>
+              <small className="muted">
+                {[fmtRange(s), s.teacherName, s.locationOrLink].filter(Boolean).join(' · ')}
+              </small>
+            </span>
+            <ChevronDown size={16} className="tr-session-chev" />
+          </button>
+          {canManageSessions && (
+            <span className="row-actions" style={{ flexShrink: 0 }}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel({ edit: s })} aria-label={a.edit}>
+                <Pencil size={13} />
+              </button>
+              <ConfirmButton
+                tone="danger"
+                label={<Trash2 size={13} />}
+                ariaLabel={tr.removeStep}
+                title={s.attendanceCount > 0 ? tr.errors.session_has_attendance : tr.removeStep}
+                confirmLabel={tr.removeStep}
+                busy={s.attendanceCount > 0 || delMut.isPending}
+                onConfirm={() => { if (s.attendanceCount === 0) delMut.mutate(s.id); }}
+              />
+            </span>
+          )}
+        </div>
+        {isOpen && (
+          <SessionAttendancePanel
+            session={s}
+            active={active && viewMode === 'list'}
+            readOnly={sessionLocked}
+            draft={sessionDraft}
+            setDraft={(u) => updateDraft(s.id, u)}
+            onSaved={invalidateSessions}
+          />
+        )}
+      </section>
+    );
+  };
+
+  const { current, past, future, draftExtras } = splitSessionsForAttendance(
+    items,
+    Date.now(),
+    new Set(Object.keys(draftBySession)),
+    initialSessionId,
+  );
+  const pastUnmarkedCount = past.filter((s) => s.status !== 'cancelled' && s.attendanceCount === 0).length;
+
+  useEffect(() => {
+    if (userToggledRef.current || !current) return;
+    setExpandedId((prev) => prev || initialSessionId || current.id);
+  }, [current, initialSessionId]);
+
   return (
     <div className="stack">
-      {!readOnly && (
-        <div className="row-actions" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-sm" onClick={() => setPanel(panel === 'create' ? 'none' : 'create')}>
-            <CalendarPlus size={14} /> {tr.addSession}
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setPanel(panel === 'generate' ? 'none' : 'generate')}>
-            <Repeat size={14} /> {tr.generateSessions}
-          </button>
-        </div>
-      )}
+      <div className="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <Segmented
+          size="sm"
+          value={viewMode}
+          onChange={setViewMode}
+          options={[
+            { value: 'list', label: tr.ws.listView },
+            { value: 'matrix', label: tr.ws.matrixView },
+          ]}
+        />
+        {canManageSessions && viewMode === 'list' && (
+          <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-sm" onClick={() => setPanel(panel === 'create' ? 'none' : 'create')}>
+              <CalendarPlus size={14} /> {tr.addSession}
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setPanel(panel === 'generate' ? 'none' : 'generate')}>
+              <Repeat size={14} /> {tr.generateSessions}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {viewMode === 'matrix' ? (
+        <ClassAttendanceMatrixView classId={detail.id} readOnly={readOnly} onChanged={invalidateSessions} />
+      ) : (
+        <>
 
       {panel === 'generate' && (
         <GenerateSessionsPanel
@@ -153,73 +269,165 @@ export function ClassSessionsAndAttendance({ detail, readOnly, closePanelRef }: 
       {q.isLoading ? <Skeleton lines={3} /> : q.error ? <AppError error={q.error} onRetry={() => q.refetch()} /> : items.length === 0 ? (
         <Callout tone="info">{tr.noSessions}</Callout>
       ) : (
-        <div className="tr-sessions">
-          {items.map((s) => {
-            const isOpen = expandedId === s.id;
-            const sessionDraft = draftBySession[s.id] || {};
-            const hasUnsaved = !readOnly && s.status !== 'cancelled' && Object.keys(sessionDraft).length > 0;
-            return (
-              <section key={s.id} className={`tr-session ${isOpen ? 'tr-session-open' : ''}`}>
-                <div className="tr-session-head">
-                  <button
-                    type="button"
-                    className="tr-session-toggle"
-                    aria-expanded={isOpen}
-                    onClick={() => setExpandedId(isOpen ? null : s.id)}>
-                    <span className="att-who" style={{ gap: 3, flex: 1, minWidth: 0 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <b>{s.title}</b>
-                        <Badge tone={SESSION_TONE[s.status] || 'neutral'}>{tr.sessionStatus[s.status] || s.status}</Badge>
-                        {s.attendanceCount > 0 ? (
-                          <Badge tone="success">{tr.hasAttendanceHint(s.attendanceCount)}</Badge>
-                        ) : (
-                          <span className="xtag">{a.unmarked}</span>
-                        )}
-                        {hasUnsaved && <Badge tone="warning">*</Badge>}
-                      </span>
-                      <small className="muted">
-                        {[fmtRange(s), s.teacherName, s.locationOrLink].filter(Boolean).join(' · ')}
-                      </small>
-                    </span>
-                    <ChevronDown size={16} className="tr-session-chev" />
-                  </button>
-                  {!readOnly && (
-                    <span className="row-actions" style={{ flexShrink: 0 }}>
-                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPanel({ edit: s })} aria-label={a.edit}>
-                        <Pencil size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        disabled={s.attendanceCount > 0 || delMut.isPending}
-                        aria-label={tr.removeStep}
-                        title={s.attendanceCount > 0 ? tr.hasAttendanceHint(s.attendanceCount) : tr.removeStep}
-                        onClick={() => { if (window.confirm(tr.deleteSessionConfirm(s.title))) delMut.mutate(s.id); }}>
-                        <Trash2 size={13} />
-                      </button>
-                    </span>
-                  )}
+        <>
+          {current && (
+            <div className="tr-sessions">{renderSessionCard(current, true)}</div>
+          )}
+          {draftExtras.length > 0 && (
+            <div className="tr-sessions">{draftExtras.map((s) => renderSessionCard(s))}</div>
+          )}
+          {past.length > 0 && (
+            <section className={`ref-fold ref-neutral ${openPast ? 'ref-open' : ''}`}>
+              <button type="button" className="ref-fold-head" aria-expanded={openPast} onClick={() => setOpenPast((v) => !v)}>
+                <ChevronRight size={16} className="ref-chev" />
+                <span className="ref-ico" aria-hidden><History size={16} /></span>
+                <span className="ref-title">{tr.ws.sessionsPastTitle}</span>
+                {pastUnmarkedCount > 0 && <Badge tone="danger">{tr.ws.unmarkedBadge(pastUnmarkedCount)}</Badge>}
+                <span className="ref-sum">{past.length}</span>
+              </button>
+              {openPast && (
+                <div className="ref-body">
+                  <div className="tr-sessions">{past.map((s) => renderSessionCard(s))}</div>
                 </div>
-                {isOpen && (
-                  <SessionAttendanceBody
-                    session={s}
-                    readOnly={readOnly || s.status === 'cancelled'}
-                    draft={sessionDraft}
-                    setDraft={(u) => updateDraft(s.id, u)}
-                    onSaved={invalidateSessions}
-                  />
-                )}
-              </section>
-            );
-          })}
-        </div>
+              )}
+            </section>
+          )}
+          {future.length > 0 && (
+            <section className={`ref-fold ref-neutral ${openFuture ? 'ref-open' : ''}`}>
+              <button type="button" className="ref-fold-head" aria-expanded={openFuture} onClick={() => setOpenFuture((v) => !v)}>
+                <ChevronRight size={16} className="ref-chev" />
+                <span className="ref-ico" aria-hidden><CalendarClock size={16} /></span>
+                <span className="ref-title">{tr.ws.sessionsFutureTitle}</span>
+                <span className="ref-sum">{future.length}</span>
+              </button>
+              {openFuture && (
+                <div className="ref-body">
+                  <div className="tr-sessions">{future.map((s) => renderSessionCard(s))}</div>
+                </div>
+              )}
+            </section>
+          )}
+        </>
+      )}
+        </>
       )}
     </div>
   );
 }
 
-function SessionAttendanceBody({ session, readOnly, draft, setDraft, onSaved }: {
+const MATRIX_GLYPH: Record<string, string> = { present: '●', late: '▲', absent: '✕', excused: '○' };
+
+function ClassAttendanceMatrixView({ classId, readOnly, onChanged }: { classId: string; readOnly: boolean; onChanged: () => void }) {
+  const a = useAppT();
+  const tr = useTrainingT();
+  const { lang } = useT();
+  const toast = useToast();
+  const errText = useTrainingError();
+  const qc = useQueryClient();
+  const { openStudent } = useOpenTraining();
+  const loc = localeFor(lang);
+  const key = ['training', 'attendance-matrix', classId];
+
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => api.get<ClassAttendanceMatrix>(`/api/app/training/classes/${classId}/attendance-matrix`),
+  });
+
+  const cycleMut = useMutation({
+    mutationFn: ({ sessionId, accountId, mark }: { sessionId: string; accountId: string; mark: AttendanceMark | null }) =>
+      // Omit `reason` so cycling a mark never overwrites an existing teacher note.
+      api.put<SessionAttendance>(`/api/app/training/sessions/${sessionId}/attendance`, {
+        marks: [{ accountId, mark }],
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: key });
+      onChanged();
+    },
+    onError: (e) => toast(errText(e), 'error'),
+  });
+
+  if (q.isLoading) return <Skeleton lines={4} />;
+  if (q.error) return <AppError error={q.error} onRetry={() => q.refetch()} />;
+  const mx = q.data;
+  if (!mx || mx.sessions.length === 0) return <Callout tone="info">{tr.noSessions}</Callout>;
+  if (mx.students.length === 0) return <p className="muted small">{a.nobodyYet}</p>;
+  const todayYmd = todayUlatYmd();
+
+  return (
+    <div className="tr-matrix-wrap">
+      <table className="tr-matrix">
+        <thead>
+          <tr>
+            <th className="tr-matrix-sticky">{a.tabPeople}</th>
+            <th className="num">%</th>
+            {mx.sessions.map((s) => {
+              const dt = new Date(s.startsAt);
+              const label = dt.toLocaleDateString(loc, { month: 'numeric', day: 'numeric' });
+              return (
+                <th key={s.id} title={`${s.title} · ${dt.toLocaleString(loc)}`}>
+                  <span>{label}</span>
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {mx.students.map((st) => {
+            const pct = st.rate != null ? Math.round(st.rate * 100) : null;
+            return (
+              <tr key={st.accountId}>
+                <td className="tr-matrix-sticky">
+                  <button type="button" className="link-btn" onClick={() => openStudent(st.accountId, classId)}>
+                    <b>{st.fullName}</b>
+                  </button>
+                  {st.consecutiveAbsences >= 2 && (
+                    <Badge tone="danger" title={tr.ws.streakAlert(st.consecutiveAbsences)}>{st.consecutiveAbsences}!</Badge>
+                  )}
+                </td>
+                <td className={`num tnum ${pct != null && pct < LOW_RATE * 100 ? 'text-danger' : 'muted'}`}>
+                  {pct != null ? `${pct}%` : '—'}
+                </td>
+                {mx.sessions.map((s) => {
+                  const mark = st.marks[s.id] as AttendanceMark | undefined;
+                  const next = nextAttendanceMarkCycle(mark);
+                  const isFuture = sessionUlatYmd(s.startsAt) > todayYmd;
+                  const cellLocked = readOnly || !s.canOperate || (!mark && isFuture) || cycleMut.isPending;
+                  const tip = !mark && isFuture
+                    ? `${st.fullName} · ${s.title}: ${tr.ws.futureSessionHint}`
+                    : `${st.fullName} · ${s.title}: ${mark ? a.marks[mark] : a.unmarked}`;
+                  return (
+                    <td key={s.id} className="tr-matrix-cell-td">
+                      <button
+                        type="button"
+                        disabled={cellLocked}
+                        className={`tr-mcell tr-mcell-${mark || 'empty'}${!mark && isFuture ? ' tr-mcell-future' : ''}`}
+                        title={tip}
+                        aria-label={tip}
+                        onClick={() => cycleMut.mutate({ sessionId: s.id, accountId: st.accountId, mark: next })}>
+                        {mark ? MATRIX_GLYPH[mark] : '·'}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="tr-matrix-legend">
+        <span className="tr-mcell-present">● {a.marks.present}</span>
+        <span className="tr-mcell-late">▲ {a.marks.late}</span>
+        <span className="tr-mcell-absent">✕ {a.marks.absent}</span>
+        <span className="tr-mcell-excused">○ {a.marks.excused}</span>
+        <span className="tr-mcell-empty">· {tr.ws.matrixClearLegend}</span>
+      </div>
+    </div>
+  );
+}
+
+export function SessionAttendancePanel({ session, active = true, readOnly, draft, setDraft, onSaved }: {
   session: ClassSessionItem;
+  active?: boolean;
   readOnly: boolean;
   draft: AttendanceDraft;
   setDraft: (updater: (prev: AttendanceDraft) => AttendanceDraft) => void;
@@ -230,7 +438,9 @@ function SessionAttendanceBody({ session, readOnly, draft, setDraft, onSaved }: 
   const toast = useToast();
   const errText = useTrainingError();
   const qc = useQueryClient();
+  const { openStudent } = useOpenTraining();
   const key = ['training', 'session-attendance', session.id];
+  const [focusIdx, setFocusIdx] = useState(-1);
 
   const q = useQuery({
     queryKey: key,
@@ -266,9 +476,12 @@ function SessionAttendanceBody({ session, readOnly, draft, setDraft, onSaved }: 
     });
 
   const save = useMutation({
-    mutationFn: () => api.put<SessionAttendance>(`/api/app/training/sessions/${session.id}/attendance`, {
-      marks: buildAttendanceMarksPayload(activeDraft),
-    }),
+    mutationFn: async (opts?: { overrideDraft?: AttendanceDraft }) => {
+      const payloadDraft = opts?.overrideDraft ?? activeDraft;
+      return api.put<SessionAttendance>(`/api/app/training/sessions/${session.id}/attendance`, {
+        marks: buildAttendanceMarksPayload(payloadDraft),
+      });
+    },
     onSuccess: (d) => {
       qc.setQueryData(key, d);
       setDraft(() => ({}));
@@ -278,8 +491,47 @@ function SessionAttendanceBody({ session, readOnly, draft, setDraft, onSaved }: 
     onError: (e) => toast(errText(e), 'error'),
   });
 
+  const handleAllPresentAndSave = () => {
+    const nextDraft: AttendanceDraft = { ...activeDraft };
+    for (const x of items) {
+      if (!nextDraft[x.accountId]?.mark && !x.mark) {
+        nextDraft[x.accountId] = { mark: 'present', reason: '' };
+      }
+    }
+    if (Object.keys(nextDraft).length === 0) return;
+    save.mutate({ overrideDraft: nextDraft });
+  };
+
+  useEffect(() => {
+    if (!active || readOnly || save.isPending || items.length === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelectorAll('[role="dialog"][aria-modal="true"]').length > 1) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusIdx((i) => Math.min(items.length - 1, i + 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusIdx((i) => Math.max(0, i - 1));
+      } else if (focusIdx >= 0 && focusIdx < items.length) {
+        const lower = e.key.toLowerCase();
+        const map: Record<string, AttendanceMark> = { p: 'present', l: 'late', a: 'absent', e: 'excused' };
+        if (map[lower]) {
+          e.preventDefault();
+          set(items[focusIdx].accountId, { mark: map[lower] });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, readOnly, save.isPending, items, focusIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const locked = readOnly || save.isPending;
-  const came = items.filter((x) => ['present', 'late'].includes(markOf(x.accountId) || '')).length;
+  const countMark = (k: AttendanceMark) => items.filter((x) => markOf(x.accountId) === k).length;
+  const unmarkedCount = items.filter((x) => !markOf(x.accountId)).length;
+  const hasDraft = Object.keys(activeDraft).length > 0;
 
   return (
     <div className="tr-session-body">
@@ -289,23 +541,28 @@ function SessionAttendanceBody({ session, readOnly, draft, setDraft, onSaved }: 
       ) : (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-            <span className="muted small">{a.tabAttendance}: <b>{came}/{items.length}</b></span>
-            {!readOnly && (
-              <button type="button" className="btn btn-ghost btn-sm" disabled={save.isPending} onClick={markAllPresent}>
-                {a.allPresent}
-              </button>
+            <small className="muted">{!readOnly ? tr.ws.keyboardHint : a.tabAttendance}</small>
+            {!readOnly && unmarkedCount > 0 && (
+              <div className="row-actions">
+                <button type="button" className="btn btn-ghost btn-sm" disabled={save.isPending} onClick={markAllPresent}>
+                  {a.allPresent}
+                </button>
+                <button type="button" className="btn btn-sm" disabled={save.isPending} onClick={handleAllPresentAndSave}>
+                  {tr.ws.allPresentSave}
+                </button>
+              </div>
             )}
           </div>
           <ul className="att-list">
-            {items.map((x) => {
+            {items.map((x, idx) => {
               const m = markOf(x.accountId);
               const low = x.rate !== null && x.rate < LOW_RATE;
               return (
-                <li key={x.accountId} className="att-row">
-                  <span className="att-who">
+                <li key={x.accountId} className={`att-row ${idx === focusIdx ? 'tr-att-focus' : ''}`} onClick={() => setFocusIdx(idx)}>
+                  <button type="button" className="link-btn att-who" style={{ textAlign: 'left' }} onClick={(e) => { e.stopPropagation(); openStudent(x.accountId, session.classId); }}>
                     <b>{x.fullName}</b>
                     {x.rate !== null && <small className={low ? 'text-danger' : 'muted'} title={low ? a.lowRate : undefined}>{a.rate(Math.round(x.rate * 100))}</small>}
-                  </span>
+                  </button>
                   <span className="att-marks" role="group" aria-label={x.fullName}>
                     {MARKS.map((k) => (
                       <button key={k} type="button" disabled={locked} className={`chip att-${k} ${m === k ? 'chip-on' : ''}`} aria-pressed={m === k} onClick={() => set(x.accountId, { mark: k })}>
@@ -321,12 +578,20 @@ function SessionAttendanceBody({ session, readOnly, draft, setDraft, onSaved }: 
               );
             })}
           </ul>
-          {!readOnly && Object.keys(activeDraft).length > 0 && (
-            <div className="row-actions att-save">
-              <button type="button" className="btn btn-ghost" disabled={save.isPending} onClick={() => setDraft(() => ({}))}>{a.cancel}</button>
-              <button type="button" className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{a.saveAttendance}</button>
+          <div className="tr-att-sticky">
+            <div className="tr-badge-row" style={{ marginTop: 0 }}>
+              <span className="small"><b className="text-success">{countMark('present')}</b> {a.marks.present}</span>
+              <span className="small"><b className="text-warning">{countMark('late')}</b> {a.marks.late}</span>
+              <span className="small"><b className="text-danger">{countMark('absent')}</b> {a.marks.absent}</span>
+              <span className="small"><b>{countMark('excused')}</b> {a.marks.excused}</span>
             </div>
-          )}
+            {!readOnly && hasDraft && (
+              <div className="row-actions" style={{ flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={save.isPending} onClick={() => setDraft(() => ({}))}>{a.cancel}</button>
+                <button type="button" className="btn btn-primary btn-sm" disabled={save.isPending} onClick={() => save.mutate({})}>{a.saveAttendance}</button>
+              </div>
+            )}
+          </div>
         </>
       )}
     </div>
@@ -343,7 +608,7 @@ function GenerateSessionsPanel({ detail, teachers, onClose, onDone }: {
   const defaultLoc = typeof detail.schedule?.location === 'string' ? detail.schedule.location : '';
   const defaultDays = detail.scheduleType?.code === '5day' ? [1, 2, 3, 4, 5] : detail.scheduleType?.code === 'evening' ? [1, 2, 3, 4] : [1, 3, 5];
 
-  const [startDate, setStartDate] = useState(detail.startsOn || todayYmd());
+  const [startDate, setStartDate] = useState(detail.startsOn || todayUlatYmd());
   const [weekdays, setWeekdays] = useState<number[]>(defaultDays);
   const [startTime, setStartTime] = useState(detail.scheduleType?.code === 'evening' ? '18:30' : '10:00');
   const [endTime, setEndTime] = useState(detail.scheduleType?.code === 'evening' ? '20:30' : '12:00');
@@ -435,8 +700,8 @@ function SessionFormPanel({ detail, session, teachers, onClose, onSaved }: {
   const defaultLoc = typeof detail.schedule?.location === 'string' ? detail.schedule.location : '';
 
   const [title, setTitle] = useState(session?.title || '');
-  const [startsAt, setStartsAt] = useState(session ? toLocalInput(session.startsAt) : `${todayYmd()}T18:30`);
-  const [endsAt, setEndsAt] = useState(session ? toLocalInput(session.endsAt) : `${todayYmd()}T20:30`);
+  const [startsAt, setStartsAt] = useState(session ? toLocalInput(session.startsAt) : `${todayUlatYmd()}T18:30`);
+  const [endsAt, setEndsAt] = useState(session ? toLocalInput(session.endsAt) : `${todayUlatYmd()}T20:30`);
   const [locationOrLink, setLocationOrLink] = useState(session ? session.locationOrLink : defaultLoc);
   const [teacherId, setTeacherId] = useState(session?.teacherId || detail.teacherId || '');
   const [status, setStatus] = useState<string>(session?.status || 'scheduled');
