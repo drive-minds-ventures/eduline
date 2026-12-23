@@ -9,7 +9,7 @@ import { FileSpreadsheet, Layers, Search, Users, X } from 'lucide-react';
 import { api, qs } from '../api';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { usePortal, type Me, type Row } from '../lib';
-import { Avatar, Badge, EmptyState, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
+import { Avatar, Badge, Callout, EmptyState, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { TrainingConfirmModal } from '../components/TrainingConfirm';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
@@ -20,7 +20,7 @@ import { AppointmentsSubTab, useOpenAssessments } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { attendanceTone, isReadyForAbroadLevel, levelColor, UNPLACED_COLOR } from './trainingColors';
 import {
-  computeLevelCapacity, crmOnlyStudents, crmStudentName, scopeStudentsForCaller, TRAINING_STUDENTS_LIMIT, trainingPerms,
+  computeLevelCapacity, crmOnlyStudents, crmStudentName, fetchAllPages, scopeStudentsForCaller, trainingPerms,
 } from './trainingHelpers';
 import { stageSections } from '../stageSections';
 import { phoneMatches } from '../../shared/text';
@@ -116,8 +116,10 @@ export function LevelsBoard({ canViewAll, canManageClass, readOnly }: { canViewA
 
   const studentsQ = useQuery({
     queryKey: ['training', 'students', 'levels', canViewAll ? 'all' : 'mine'],
-    queryFn: () => api.get<Page<TrainingStudentOption>>(
-      `/api/app/training/students?${qs({ limit: TRAINING_STUDENTS_LIMIT, ...(canViewAll ? {} : { mine: 1 }) })}`,
+    queryFn: () => fetchAllPages<TrainingStudentOption>(
+      (cursor) => api.get<Page<TrainingStudentOption>>(
+        `/api/app/training/students?${qs({ limit: 200, ...(canViewAll ? {} : { mine: 1 }), cursor })}`,
+      ),
     ),
   });
   const coursesQ = useQuery({
@@ -404,6 +406,7 @@ export function LevelsBoard({ canViewAll, canManageClass, readOnly }: { canViewA
 
   return (
     <div className="stack">
+      {studentsQ.data?.truncated && <Callout tone="warning">{tr.ws.listTruncatedNote}</Callout>}
       {/* Dynamic color-coded level lanes (replaces hardcoded Bitrix24 SP 1038 Levels 1–6) */}
       <div className="lane">
         <div className="lane-stages tr-level-lanes">

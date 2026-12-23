@@ -200,10 +200,11 @@ type AdminTrainingClassDetail struct {
 
 type AdminStudentEnrollment struct {
 	EnrolledClass
-	CurriculumVersion   int      `json:"curriculumVersion"`
-	LastCompletedStepID *string  `json:"lastCompletedStepId"`
-	CanOperate          bool     `json:"canOperate"`
-	AttendanceRate      *float64 `json:"attendanceRate"`
+	CurriculumVersion   int        `json:"curriculumVersion"`
+	LastCompletedStepID *string    `json:"lastCompletedStepId"`
+	CanOperate          bool       `json:"canOperate"`
+	PaymentReportedAt   *time.Time `json:"paymentReportedAt"`
+	AttendanceRate      *float64   `json:"attendanceRate"`
 }
 
 type AdminTrainingStudentDetail struct {
@@ -230,6 +231,7 @@ type ClassSessionItem struct {
 	LocationOrLink  string    `json:"locationOrLink"`
 	Status          string    `json:"status"`
 	AttendanceCount int       `json:"attendanceCount"`
+	CanOperate      bool      `json:"canOperate"`
 }
 
 type AdminTrainingSession struct {
@@ -240,7 +242,6 @@ type AdminTrainingSession struct {
 	LevelCode           *string `json:"levelCode"`
 	ClassStatus         string  `json:"classStatus"`
 	IsMine              bool    `json:"isMine"`
-	CanOperate          bool    `json:"canOperate"`
 	ActiveStudentsCount int     `json:"activeStudentsCount"`
 	PresentCount        int     `json:"presentCount"`
 }
@@ -253,10 +254,11 @@ type SessionAttendance struct {
 }
 
 type AttendanceMatrixSession struct {
-	ID       string    `json:"id"`
-	Title    string    `json:"title"`
-	StartsAt time.Time `json:"startsAt"`
-	Status   string    `json:"status"`
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	StartsAt   time.Time `json:"startsAt"`
+	Status     string    `json:"status"`
+	CanOperate bool      `json:"canOperate"`
 }
 
 type AttendanceMatrixStudent struct {

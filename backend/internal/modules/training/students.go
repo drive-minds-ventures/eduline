@@ -115,6 +115,7 @@ func (m *Module) queryAdminStudentEnrollments(ctx context.Context, p auth.Princi
 		       e.exam_result, e.note, e.created_at,
 		       cc.curriculum_version, e.last_completed_step_id,
 		       cc.teacher_id, coalesce(t.account_id = $1::uuid, false) as owns_class,
+		       `+paymentReportedSQL+`,
 		       `+enrollmentAttendanceRateSQL+`
 		from app.enrollments e
 		join app.course_classes cc on cc.id = e.class_id and cc.deleted_at is null
@@ -149,7 +150,7 @@ func (m *Module) queryAdminStudentEnrollments(ctx context.Context, p auth.Princi
 			&item.EnrollmentStatus, &item.PaidAt, &item.ContractSignedAt, &item.ContractStatus,
 			&item.ExamResult, &item.Note, &item.EnrolledAt,
 			&item.CurriculumVersion, &item.LastCompletedStepID,
-			&teacherID, &ownsClass, &item.AttendanceRate,
+			&teacherID, &ownsClass, &item.PaymentReportedAt, &item.AttendanceRate,
 		); err != nil {
 			return nil, err
 		}

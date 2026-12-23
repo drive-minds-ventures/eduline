@@ -22,7 +22,7 @@ import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { ClassesTab } from './TrainingClasses';
 import { CoursesTab } from './TrainingCourses';
 import { LevelsBoard } from './TrainingStudentsHub';
-import { localeFor, parseOptionalInt, trainingPerms } from './trainingHelpers';
+import { fetchAllPages, localeFor, parseOptionalInt, trainingPerms } from './trainingHelpers';
 import type {
   AdminTrainingSession, Page, PlacementAssessment, TrainingCourse, TrainingOverview, TrainingScheduleType,
 } from '../../shared/appapi';
@@ -45,7 +45,9 @@ export function useUnmarkedSessions(enabled: boolean, mine: boolean) {
     queryKey: ['training', 'sessions', 'unmarked', mine ? 'mine' : 'all'],
     enabled,
     refetchInterval: 60_000,
-    queryFn: () => api.get<Page<AdminTrainingSession>>(`/api/app/training/sessions?${qs({ unmarked: 1, ...(mine ? { mine: 1 } : {}), limit: 100 })}`),
+    queryFn: () => fetchAllPages<AdminTrainingSession>(
+      (cursor) => api.get<Page<AdminTrainingSession>>(`/api/app/training/sessions?${qs({ unmarked: 1, ...(mine ? { mine: 1 } : {}), limit: 100, cursor })}`),
+    ),
   });
 }
 

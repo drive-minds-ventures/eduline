@@ -137,6 +137,7 @@ export function TrainingClassDrawer({
 
   const detail = detailQ.data;
   const locked = readOnly || !detail?.canOperate;
+  const hasOperableSession = (sessionsQ.data?.items || []).some((s) => s.canOperate);
   const lifecycleActs = detail ? classLifecycleActions(detail, canManageClass) : [];
   const unsavedCount = Object.keys(draftBySession).length;
   const activeEnrollments = (rosterQ.data?.items || []).filter((e) => e.status === 'active');
@@ -314,7 +315,7 @@ export function TrainingClassDrawer({
               </section>
             )}
 
-            {!readOnly && !detail.canOperate && <Callout tone="info">{tr.notYourClass}</Callout>}
+            {!readOnly && !detail.canOperate && !hasOperableSession && <Callout tone="info">{tr.notYourClass}</Callout>}
 
             {/* Contextual final grading banner — only shown once the class wraps up, topics finish, or exam/last session ends */}
             {readyForGrading && (
@@ -357,7 +358,8 @@ export function TrainingClassDrawer({
                 detail={detail}
                 active={tab === 'sessions'}
                 initialSessionId={initialSessionId}
-                readOnly={locked}
+                readOnly={readOnly}
+                canManageSessions={!locked}
                 draftBySession={draftBySession}
                 setDraftBySession={setDraftBySession}
                 closePanelRef={tab === 'sessions' ? closePanelRef : undefined}

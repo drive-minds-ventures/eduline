@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/finance"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -218,6 +219,11 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	ours := contractMove || emailMove || wonMove || invoiceMove
 	first := o.saveFirst && mayWait(et, input) &&
 		((ours && m.copy.Holds(ctx, et)) || (!ours && m.copy.SavesFirst(ctx, et, id, stageID != "")))
+	// The mock ledger reads the in-memory portal, so a fee send must reach it synchronously.
+	mockSend := finance.MockFeeStage(m.d, et, stageID)
+	if mockSend {
+		first = false
+	}
 	it, ref, err := m.itemToChange(ctx, et, id, first)
 	if err != nil {
 		return nil, err
@@ -230,8 +236,19 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	// before the student pays uses /flow/deal/{id}/defer-fee instead, which leaves a reminder on the deal.
 	if stageID != "" && isFeePipeline(et, ref.CategoryID) && !o.allowUnpaid && str(it["stageId"]) != stageID {
 		if pipe := portal.PipelineOf(et, ref.CategoryID); pipe != nil {
-			if st := pipe.stage(stageID); st != nil && st.Semantics == "success" && !CanConfirmFeeOn(persona, ref) {
-				return nil, errFeeConfirm
+			if st := pipe.stage(stageID); st != nil && st.Semantics == "success" {
+				if !CanConfirmFeeOn(persona, ref) {
+					return nil, errFeeConfirm
+				}
+				if et == 2 && (ref.CategoryID == 5 || ref.CategoryID == 7 || ref.CategoryID == 9) && (m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank") {
+					var unpaid bool
+					if err := m.d.DB.QueryRow(ctx, `select exists(select 1 from app.qpay_invoices where mode=$3 and paid_at is null and journey->>'Entity'='2' and journey->>'Deal'=$1 and journey->>'Contact'=$2)`, strconv.FormatInt(id, 10), str(it["contactId"]), m.d.Config.QPay.Mode).Scan(&unpaid); err != nil {
+						return nil, err
+					}
+					if unpaid {
+						return nil, httpx.NewError(409, "invoice_pending", "Санхүү → Нэхэмжлэх хэсэгт төлбөрөө баталгаажуулна уу.")
+					}
+				}
 			}
 		}
 	}
@@ -336,6 +353,11 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		fee = &f
 	}
+	if mockSend && et == 2 {
+		if err := m.priceMockSend(ctx, it, fields, stageID, fee); err != nil {
+			return nil, err
+		}
+	}
 	sendsEmails := emailMove && m.emailsTakenOver(ctx, et, it, stageID, madeContract)
 	if sendsEmails {
 		fields[emailByApp[et]] = stageID
@@ -398,6 +420,9 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 		}
 		saved, err := m.copy.Save(ctx, list, func(tx pgx.Tx) error {
 			if err := m.keepLogins(ctx, tx, et, id, logins); err != nil {
+				return err
+			}
+			if err := m.queueBankFees(ctx, tx, et, stageID, num(it["contactId"])); err != nil {
 				return err
 			}
 			return m.logTx(ctx, tx, action, et, id, data)
@@ -488,6 +513,16 @@ func (m *Module) writeRecord(ctx context.Context, portal *Portal, et int, id int
 	}
 	if out.Item == nil {
 		out.Item = merged(it, fields)
+	}
+	if m.d.Config.QPay.Mode == "bank" && stageID != "" {
+		if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error { return m.queueBankFees(ctx, tx, et, stageID, num(out.Item["contactId"])) }); err != nil {
+			return nil, err
+		}
+	}
+	if mockSend {
+		if err := finance.IssueStageFee(ctx, m.d, a.AccountID, et, id, num(out.Item["contactId"])); err != nil {
+			return nil, err
+		}
 	}
 	return &writeResult{Item: out.Item, Changes: changes, Via: via}, nil
 }

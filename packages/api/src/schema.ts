@@ -13174,6 +13174,602 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/finance/qpay/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry a pending CRM transition without booking another deposit */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Retry requested */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Responsible branch accounting only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description No pending transition */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/qpay/{id}/bank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a matched bank deposit for any unpaid invoice in the responsible branch */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BankReceipt"];
+                };
+            };
+            responses: {
+                /** @description Deposit recorded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid statement details */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Responsible branch accounting only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invoice unavailable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Deposit already allocated or conflicting payment activity */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description QPay verification unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/qpay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Branch accounting invoice register */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invoices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QPayList"];
+                    };
+                };
+                /** @description Requires Mongolia accounting */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Issue a QPay or bank invoice to a student in MNT */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["QPayCreate"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            id: string;
+                        };
+                    };
+                };
+                /** @description Invalid invoice or student */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Requires Mongolia accounting */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Duplicate invoice reference */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description QPay unavailable */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Own payment invoices and receipts */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Skip checkout images and links */
+                    summary?: "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Invoices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QPayList"];
+                    };
+                };
+                /** @description Students only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/{id}/method": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose mock checkout for a pending MNT journey invoice */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        method: "bank" | "qpay";
+                    };
+                };
+            };
+            responses: {
+                /** @description Checkout updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not available */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/proofs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit a mock KRW school transfer receipt */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** @enum {string} */
+                        purpose: "tuition" | "dorm";
+                        amount: number;
+                        /** Format: binary */
+                        file: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Receipt submitted */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Invalid upload */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/finance/qpay/proofs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Get short-lived receipt link for Seoul accounting */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Signed link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            url: string;
+                        };
+                    };
+                };
+                /** @description Seoul accounting only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Review a mock school transfer receipt without booking income */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        status: "approved" | "rejected";
+                    };
+                };
+            };
+            responses: {
+                /** @description Review saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Already reviewed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh own invoices and reconcile eligible demo journey fees */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description Skip checkout images and links */
+                    summary?: "1";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Own invoices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QPayList"];
+                    };
+                };
+                /** @description Students only */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/payments/{id}/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Settle an own invoice in mock mode only */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Mock receipt recorded */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            paid?: boolean;
+                        };
+                    };
+                };
+                /** @description Unavailable */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/qpay/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merchant V2 callback triggering server verification */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Verified */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Unknown callback */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Verification failed */
+                502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/finance/payments": {
         parameters: {
             query?: never;
@@ -13802,6 +14398,7 @@ export interface paths {
                     courseId?: string;
                     mine?: boolean;
                     limit?: number;
+                    cursor?: string;
                 };
                 header?: never;
                 path?: never;
@@ -13817,6 +14414,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: components["schemas"]["TrainingStudentOption"][];
+                            nextCursor?: string | null;
                         };
                     };
                 };
@@ -14576,6 +15174,7 @@ export interface paths {
                     teacherId?: string;
                     classId?: string;
                     limit?: number;
+                    cursor?: string;
                 };
                 header?: never;
                 path?: never;
@@ -14591,6 +15190,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             items: components["schemas"]["AdminTrainingSession"][];
+                            nextCursor?: string | null;
                         };
                     };
                 };
@@ -14765,8 +15365,12 @@ export interface paths {
                         marks: {
                             /** Format: uuid */
                             accountId: string;
-                            /** @enum {string} */
-                            mark: "present" | "absent" | "late" | "excused";
+                            /**
+                             * @description Null deletes the attendance record for this student and session
+                             * @enum {string|null}
+                             */
+                            mark: "present" | "absent" | "late" | "excused" | null;
+                            /** @description Omit to keep any existing note on update; send null or empty string to clear */
                             reason?: string | null;
                         }[];
                     };
@@ -19630,6 +20234,8 @@ export interface components {
             } | null;
             /** @description The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token */
             signedDocumentUrl?: string;
+            /** @description Linked mock checkout reference */
+            invoiceRef?: string;
             payment?: components["schemas"]["ContractPayment"];
         };
         /** @description Where to transfer the fee. Set on a signed contract until staff confirm the payment; left out when nothing is owed, or no account is set on the server for the fee's currency */
@@ -19980,6 +20586,8 @@ export interface components {
                     name: string;
                 }[];
                 updatedAt: string;
+                /** @enum {string} */
+                paymentStep?: "registration" | "training";
                 /** @description The deal is at its pipeline's contract stage (4.1) or past it, won included, also when it skipped 4.1; never in a failure stage. The app unlocks the contract step (journey step 5). */
                 contractOpen: boolean;
                 /** @description Still before the pipeline's consultation stage (new registration, nobody assigned). The app shows "contact a consultant" instead of the stage, and consultant is null. */
@@ -20943,6 +21551,7 @@ export interface components {
             /** @enum {string} */
             status: "scheduled" | "in_progress" | "completed" | "cancelled";
             attendanceCount: number;
+            canOperate: boolean;
         };
         AdminTrainingSession: components["schemas"]["ClassSessionItem"] & {
             className: string;
@@ -20953,7 +21562,6 @@ export interface components {
             /** @enum {string} */
             classStatus: "open" | "full" | "in_progress" | "completed" | "cancelled";
             isMine: boolean;
-            canOperate: boolean;
             activeStudentsCount: number;
             presentCount: number;
         };
@@ -20974,6 +21582,7 @@ export interface components {
             startsAt: string;
             /** @enum {string} */
             status: "scheduled" | "in_progress" | "completed" | "cancelled";
+            canOperate: boolean;
         };
         AttendanceMatrixStudent: {
             /** Format: uuid */
@@ -21190,6 +21799,8 @@ export interface components {
             /** Format: uuid */
             lastCompletedStepId: string | null;
             canOperate: boolean;
+            /** Format: date-time */
+            paymentReportedAt: string | null;
             attendanceRate: number | null;
         };
         AdminTrainingStudentDetail: {
@@ -21288,6 +21899,7 @@ export interface components {
             payrollApprover: components["schemas"]["FinBranch"][];
         };
         FinMe: {
+            invoicesEnabled?: boolean;
             access: components["schemas"]["FinAccess"];
             /** @description branches whose money the person sees */
             branches: components["schemas"]["FinBranch"][];
@@ -21298,6 +21910,8 @@ export interface components {
             expenseCategories: string[];
         };
         FinInbox: {
+            unpaidInvoices?: number;
+            pendingProofs?: number;
             toApprove: number;
             toPay: number;
             payrollToApprove: number;
@@ -21705,6 +22319,84 @@ export interface components {
             /** Format: date-time */
             voidedAt: string | null;
         };
+        BankReceipt: {
+            transaction: string;
+            amount: number;
+            /** Format: date */
+            paidOn: string;
+        };
+        QPayInvoice: {
+            /** @enum {string} */
+            currency: "MNT" | "KRW";
+            /** Format: uuid */
+            id: string;
+            reference: string;
+            description: string;
+            amount: number;
+            /** @description Accounting only */
+            email?: string;
+            /** @description Accounting only */
+            ledgerId?: number;
+            /** @description Accounting only */
+            dealId?: number;
+            /** Format: date */
+            bookedOn?: string;
+            voided?: boolean;
+            /**
+             * Format: date
+             * @description Mock only
+             */
+            dueOn?: string;
+            overdue?: boolean;
+            /** @description Payment booked and CRM transition pending */
+            progressPending?: boolean;
+            /** @description Confirm the Seoul contract before payment in mock mode */
+            contractPending?: boolean;
+            /** @description Simulated receipt only */
+            mockReceipt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            paidAt: string | null;
+            paymentId: string | null;
+            transfer?: {
+                bank: string;
+                beneficiary: string;
+                account: string;
+            };
+            /** @description Base64 PNG for pending student invoices */
+            qr?: string;
+            links?: {
+                name: string;
+                link: string;
+            }[];
+        };
+        QPayList: {
+            /** @enum {string} */
+            mode: "off" | "mock" | "sandbox" | "live" | "bank";
+            proofs?: {
+                id: string;
+                email?: string;
+                /** @enum {string} */
+                purpose: "tuition" | "dorm";
+                amount: number;
+                /** @enum {string} */
+                status: "pending" | "approved" | "rejected";
+                /** Format: date-time */
+                createdAt: string;
+            }[] | null;
+            transferEnabled?: boolean;
+            invoices: components["schemas"]["QPayInvoice"][];
+        };
+        QPayCreate: {
+            /** @enum {string} */
+            method?: "qpay" | "bank";
+            /** Format: email */
+            email: string;
+            reference: string;
+            description: string;
+            amount: number;
+        };
         /** @description Money that actually moved, on the day it moved (the cash report) */
         FinPayment: {
             /** Format: int64 */
@@ -21723,6 +22415,7 @@ export interface components {
             description: string;
             /** Format: int64 */
             bitrixDealId: number | null;
+            invoiceRef?: string;
             /** Format: int64 */
             budgetRequestId: number | null;
             /** Format: int64 */

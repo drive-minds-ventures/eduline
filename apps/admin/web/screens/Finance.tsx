@@ -16,9 +16,10 @@ import { useT } from '../i18n';
 import { TEAMS } from '../../shared/teams';
 import { PayrollTab } from './FinancePayroll';
 import { PeopleTab, ContractsTab, LedgerTab, SettingsTab } from './FinanceSetup';
+import { QPayTab } from './QPayTab';
 import { ReportsTab } from './FinanceReports';
 
-type Tab = 'todo' | 'budget' | 'payroll' | 'reports' | 'people' | 'contracts' | 'ledger' | 'settings';
+type Tab = 'qpay' | 'todo' | 'budget' | 'payroll' | 'reports' | 'people' | 'contracts' | 'ledger' | 'settings';
 
 export function tabsFor(me: FinMe, advanced: boolean): Tab[] {
   const a = me.access;
@@ -26,6 +27,7 @@ export function tabsFor(me: FinMe, advanced: boolean): Tab[] {
   const sees = me.branches.length > 0;
   const out: Tab[] = ['todo', 'budget'];
   if (sees) out.push('payroll', 'reports');
+  if (me.invoicesEnabled && (books || a.director)) out.push('qpay');
   if (books || a.director) out.push('people');
   if (advanced && sees) out.push('contracts');
   if (advanced && (books || a.director)) out.push('ledger');
@@ -44,7 +46,7 @@ export function FinanceScreen() {
     <div className="page fin">
       <PageHeader title={f.title} subtitle={f.sub} />
       <nav className="tabs tabs-nav" aria-label={f.title}>
-        {tabs.map((t) => <NavLink key={t} to={`/finance/${t}`}>{f.tabs[t]}</NavLink>)}
+        {tabs.map((t) => <NavLink key={t} to={`/finance/${t}`}>{t === 'qpay' ? f.invoiceTitle : f.tabs[t]}</NavLink>)}
       </nav>
       {me.data.access.readOnly && <Callout tone="info">{f.readOnly}</Callout>}
       <Routes>
@@ -53,6 +55,7 @@ export function FinanceScreen() {
         <Route path="budget" element={<BudgetTab me={me.data} />} />
         {tabs.includes('payroll') && <Route path="payroll" element={<PayrollTab me={me.data} />} />}
         {tabs.includes('reports') && <Route path="reports" element={<ReportsTab me={me.data} />} />}
+        {tabs.includes('qpay') && <Route path="qpay" element={<QPayTab access={me.data.access} />} />}
         {tabs.includes('people') && <Route path="people" element={<PeopleTab me={me.data} />} />}
         {tabs.includes('contracts') && <Route path="contracts" element={<ContractsTab me={me.data} />} />}
         {tabs.includes('ledger') && <Route path="ledger" element={<LedgerTab me={me.data} />} />}
@@ -74,6 +77,7 @@ function TodoTab({ me }: { me: FinMe }) {
   const books = a.admin || a.accountant.length > 0;
   const n = inbox.data;
   const items: { key: string; text: string; icon: ReactNode; to: string; tone: 'warning' | 'brand' | 'info' }[] = [];
+  if (books && (n?.unpaidInvoices || n?.pendingProofs)) items.push({ key: 'invoices', text: f.invoiceTitle + ' · ' + (n.unpaidInvoices || 0) + ' / ' + f.proofTitle + ' · ' + (n.pendingProofs || 0), to: '/finance/qpay', icon: <Wallet />, tone: 'warning' });
   if (n?.toApprove) items.push({ key: 'a', text: f.toApprove(n.toApprove), icon: <ClipboardCheck size={20} />, to: '/finance/budget?view=needs', tone: 'warning' });
   if (n?.toPay && books) items.push({ key: 'p', text: f.toPay(n.toPay), icon: <HandCoins size={20} />, to: '/finance/budget?view=needs', tone: 'warning' });
   if (n?.payrollToApprove) items.push({ key: 'r', text: f.payrollToApprove(n.payrollToApprove), icon: <Wallet size={20} />, to: '/finance/payroll', tone: 'warning' });

@@ -1,7 +1,8 @@
 import { CircleHelp } from 'lucide-react-native';
-import { useCallback } from 'react';
+import { useCallback, useReducer } from 'react';
 import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
+import { PaymentCard } from '@/features/PaymentCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { AfterContractJourney, milestoneProgress, useApplications } from '@/features/applications/applications';
 import { getHomeCopy } from '@/features/group';
@@ -25,14 +26,16 @@ export default function JourneyScreen() {
   useUniversityDataVersion(); // step 2's summary names the chosen programme
   const formDone = useStep3Progress(user);
   const isAcademy = user?.group === 'academy';
-  const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(isAcademy ? null : user);
+  const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(user);
   // After the contract (language / higher only): the school applications' milestones replace the five steps.
   const after = useApplications(isAcademy ? null : user);
   const { reload: reloadAfter } = after;
   const training = useTrainingMe(isAcademy);
   const { reload: reloadTraining } = training;
   useReloadOnFocus(reloadTraining);
+  const [refreshTick, refreshPayments] = useReducer((n: number) => n + 1, 0);
   const refresh = useCallback(() => {
+    refreshPayments();
     appRefresh?.();
     if (isAcademy) reloadTraining();
     else reloadAfter();
@@ -65,6 +68,8 @@ export default function JourneyScreen() {
         <IconButton icon={CircleHelp} accessibilityLabel="Тусламж" onPress={openSupport} />
       </View>
 
+      {user.account && <PaymentCard key={user.id + ':' + refreshTick} owner={user.id}
+        training={isAcademy && !!training.data?.enrollments.some(e => e.enrollmentStatus === 'pending' && e.contractStatus === 'signed' && !e.paidAt)} />}
       {waitingTraining ? (
         training.error ? (
           <Card style={{ gap: 10 }}>

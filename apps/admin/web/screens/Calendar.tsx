@@ -16,7 +16,7 @@ import { Callout, Card, ErrorBox, PageHeader, Segmented, Skeleton, useMode, plai
 import { useOpenRecord } from '../components/RecordView';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { levelColor } from './trainingColors';
-import { trainingPerms } from './trainingHelpers';
+import { fetchAllPages, trainingPerms } from './trainingHelpers';
 import type { AdminTrainingSession, Page, PlacementAssessment, TrainingOverview } from '../../shared/appapi';
 import { DATE_KINDS, collectDates, dateColumns, dateFields, isUrgent, todayIn, type DateField, type DateItem, type DateKind } from '../../shared/dates';
 import { timeZoneFor } from '../../shared/milestones';
@@ -146,13 +146,16 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
     queryKey: ['training', 'sessions', 'cal', visibleRange?.from, visibleRange?.to, mineOnly, courseFilter],
     enabled: !!visibleRange,
     placeholderData: keepPreviousData,
-    queryFn: () => api.get<Page<AdminTrainingSession>>(`/api/app/training/sessions?${qs({
-      from: visibleRange!.from,
-      to: visibleRange!.to,
-      ...(mineOnly ? { mine: 1 } : {}),
-      ...(courseFilter ? { courseId: courseFilter } : {}),
-      limit: 300,
-    })}`),
+    queryFn: () => fetchAllPages<AdminTrainingSession>(
+      (cursor) => api.get<Page<AdminTrainingSession>>(`/api/app/training/sessions?${qs({
+        from: visibleRange!.from,
+        to: visibleRange!.to,
+        ...(mineOnly ? { mine: 1 } : {}),
+        ...(courseFilter ? { courseId: courseFilter } : {}),
+        limit: 300,
+        cursor,
+      })}`),
+    ),
   });
   const assessQ = useQuery({
     queryKey: ['training', 'assessments', 'open'],
@@ -258,6 +261,7 @@ function TrainingCalendarScreen({ me, team }: { me: Me; team: Team }) {
           })}
         </div>
       )}
+      {sessionsQ.data?.truncated && <Callout tone="warning">{tr.ws.listTruncatedNote}</Callout>}
       {err && <ErrorBox error={err} onRetry={() => { sessionsQ.refetch(); assessQ.refetch(); }} />}
       <Suspense fallback={<Card flush><Skeleton lines={6} height={56} /></Card>}>
         <CalendarGrid

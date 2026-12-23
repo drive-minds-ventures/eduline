@@ -426,6 +426,7 @@ components:
             signerName: { type: string }
             signedAt: { type: string, format: date-time }
         signedDocumentUrl: { type: string, description: 'The signed copy as one PDF: the contract, a signature page and an audit page. Set once built, shortly after each signature; a path on this API (/v1/contract/document/{token}) that works for an hour without a bearer token' }
+        invoiceRef: { type: string, description: Linked mock checkout reference }
         payment: { $ref: '#/components/schemas/ContractPayment' }
     ContractPayment:
       type: object
@@ -710,6 +711,7 @@ components:
                     total: { type: integer }
                 stages: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
                 updatedAt: { type: string }
+                paymentStep: { type: string, enum: [registration, training] }
                 contractOpen:
                   type: boolean
                   description: The deal is at its pipeline's contract stage (4.1) or past it, won included, also when it skipped 4.1; never in a failure stage. The app unlocks the contract step (journey step 5).
@@ -1527,7 +1529,7 @@ components:
             steps: { type: array, items: { $ref: '#/components/schemas/CurriculumStep' } }
     ClassSessionItem:
       type: object
-      required: [id, classId, teacherId, teacherName, title, startsAt, endsAt, locationOrLink, status, attendanceCount]
+      required: [id, classId, teacherId, teacherName, title, startsAt, endsAt, locationOrLink, status, attendanceCount, canOperate]
       properties:
         id: { type: string, format: uuid }
         classId: { type: string, format: uuid }
@@ -1539,11 +1541,12 @@ components:
         locationOrLink: { type: string }
         status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
         attendanceCount: { type: integer }
+        canOperate: { type: boolean }
     AdminTrainingSession:
       allOf:
         - $ref: '#/components/schemas/ClassSessionItem'
         - type: object
-          required: [className, courseId, courseTitle, levelCode, classStatus, isMine, canOperate, activeStudentsCount, presentCount]
+          required: [className, courseId, courseTitle, levelCode, classStatus, isMine, activeStudentsCount, presentCount]
           properties:
             className: { type: string }
             courseId: { type: string, format: uuid }
@@ -1551,7 +1554,6 @@ components:
             levelCode: { type: [string, 'null'] }
             classStatus: { type: string, enum: [open, full, in_progress, completed, cancelled] }
             isMine: { type: boolean }
-            canOperate: { type: boolean }
             activeStudentsCount: { type: integer }
             presentCount: { type: integer }
     SessionAttendance:
@@ -1564,12 +1566,13 @@ components:
         items: { type: array, items: { $ref: '#/components/schemas/AttendanceDayItem' } }
     AttendanceMatrixSession:
       type: object
-      required: [id, title, startsAt, status]
+      required: [id, title, startsAt, status, canOperate]
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
         startsAt: { type: string, format: date-time }
         status: { type: string, enum: [scheduled, in_progress, completed, cancelled] }
+        canOperate: { type: boolean }
     AttendanceMatrixStudent:
       type: object
       required: [accountId, fullName, status, rate, consecutiveAbsences, marks]
@@ -1763,11 +1766,12 @@ components:
       allOf:
         - $ref: '#/components/schemas/EnrolledClass'
         - type: object
-          required: [curriculumVersion, lastCompletedStepId, canOperate, attendanceRate]
+          required: [curriculumVersion, lastCompletedStepId, canOperate, paymentReportedAt, attendanceRate]
           properties:
             curriculumVersion: { type: integer }
             lastCompletedStepId: { type: [string, 'null'], format: uuid }
             canOperate: { type: boolean }
+            paymentReportedAt: { type: [string, 'null'], format: date-time }
             attendanceRate: { type: [number, 'null'] }
     AdminTrainingStudentDetail:
       type: object
@@ -1855,6 +1859,7 @@ components:
       type: object
       required: [access, branches, canRequestBudget, approversSet, budgetCategories, incomeCategories, expenseCategories]
       properties:
+        invoicesEnabled: { type: boolean }
         access: { $ref: '#/components/schemas/FinAccess' }
         branches: { type: array, items: { $ref: '#/components/schemas/FinBranch' }, description: branches whose money the person sees }
         canRequestBudget: { type: boolean }
@@ -1866,6 +1871,8 @@ components:
       type: object
       required: [toApprove, toPay, payrollToApprove, myOpen]
       properties:
+        unpaidInvoices: { type: integer }
+        pendingProofs: { type: integer }
         toApprove: { type: integer }
         toPay: { type: integer }
         payrollToApprove: { type: integer }
@@ -2190,6 +2197,79 @@ components:
         createdBy: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
         voidedAt: { type: [string, 'null'], format: date-time }
+    BankReceipt:
+      type: object
+      required: [transaction, amount, paidOn]
+      properties:
+        transaction: { type: string, pattern: '^[a-zA-Z0-9_-]{1,48}$' }
+        amount: { type: integer, minimum: 1 }
+        paidOn: { type: string, format: date }
+    QPayInvoice:
+      type: object
+      required: [id, reference, description, amount, createdAt, paidAt, paymentId, currency]
+      properties:
+        currency: { type: string, enum: [MNT, KRW] }
+        id: { type: string, format: uuid }
+        reference: { type: string }
+        description: { type: string }
+        amount: { type: integer, minimum: 1, maximum: 999999999999 }
+        email: { type: string, description: Accounting only }
+        ledgerId: { type: integer, description: Accounting only }
+        dealId: { type: integer, description: Accounting only }
+        bookedOn: { type: string, format: date }
+        voided: { type: boolean }
+        dueOn: { type: string, format: date, description: Mock only }
+        overdue: { type: boolean }
+        progressPending: { type: boolean, description: Payment booked and CRM transition pending }
+        contractPending: { type: boolean, description: Confirm the Seoul contract before payment in mock mode }
+        mockReceipt: { type: string, description: Simulated receipt only }
+        createdAt: { type: string, format: date-time }
+        paidAt: { type: [string, 'null'], format: date-time }
+        paymentId: { type: [string, 'null'] }
+        transfer:
+          type: object
+          required: [bank, beneficiary, account]
+          properties:
+            bank: { type: string }
+            beneficiary: { type: string }
+            account: { type: string }
+        qr: { type: string, description: Base64 PNG for pending student invoices }
+        links:
+          type: array
+          items:
+            type: object
+            required: [name, link]
+            properties:
+              name: { type: string }
+              link: { type: string }
+    QPayList:
+      type: object
+      required: [mode, invoices]
+      properties:
+        mode: { type: string, enum: ['off', mock, sandbox, live, bank] }
+        proofs:
+          type: [array, 'null']
+          items:
+            type: object
+            required: [id, purpose, amount, status, createdAt]
+            properties:
+              id: { type: string }
+              email: { type: string }
+              purpose: { type: string, enum: [tuition, dorm] }
+              amount: { type: integer }
+              status: { type: string, enum: [pending, approved, rejected] }
+              createdAt: { type: string, format: date-time }
+        transferEnabled: { type: boolean }
+        invoices: { type: array, items: { $ref: '#/components/schemas/QPayInvoice' } }
+    QPayCreate:
+      type: object
+      required: [email, reference, description, amount]
+      properties:
+        method: { type: string, enum: [qpay, bank] }
+        email: { type: string, format: email }
+        reference: { type: string, pattern: '^[a-zA-Z0-9_-]{1,48}$' }
+        description: { type: string, maxLength: 150 }
+        amount: { type: integer, minimum: 1, maximum: 999999999999 }
     FinPayment:
       type: object
       description: Money that actually moved, on the day it moved (the cash report)
@@ -2206,6 +2286,7 @@ components:
         reference: { type: string }
         description: { type: string }
         bitrixDealId: { type: [integer, 'null'], format: int64 }
+        invoiceRef: { type: string }
         budgetRequestId: { type: [integer, 'null'], format: int64 }
         payrollRunId: { type: [integer, 'null'], format: int64 }
         note: { type: string }
@@ -6098,6 +6179,137 @@ paths:
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
       responses:
         '200': { description: Voided }
+  /admin/v1/finance/qpay/{id}/retry:
+    post:
+      tags: [finance]
+      summary: Retry a pending CRM transition without booking another deposit
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Retry requested }
+        '403': { description: Responsible branch accounting only }
+        '404': { description: No pending transition }
+  /admin/v1/finance/qpay/{id}/bank:
+    post:
+      tags: [finance]
+      summary: Confirm a matched bank deposit for any unpaid invoice in the responsible branch
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BankReceipt' } } } }
+      responses:
+        '200': { description: Deposit recorded }
+        '400': { description: Invalid statement details }
+        '403': { description: Responsible branch accounting only }
+        '404': { description: Invoice unavailable }
+        '409': { description: Deposit already allocated or conflicting payment activity }
+        '502': { description: QPay verification unavailable }
+  /admin/v1/finance/qpay:
+    get:
+      tags: [finance]
+      summary: Branch accounting invoice register
+      responses:
+        '200': { description: Invoices, content: { application/json: { schema: { $ref: '#/components/schemas/QPayList' } } } }
+        '403': { description: Requires Mongolia accounting }
+    post:
+      tags: [finance]
+      summary: Issue a QPay or bank invoice to a student in MNT
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QPayCreate' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+        '400': { description: Invalid invoice or student }
+        '403': { description: Requires Mongolia accounting }
+        '409': { description: Duplicate invoice reference }
+        '502': { description: QPay unavailable }
+  /v1/payments:
+    get:
+      tags: [finance]
+      summary: Own payment invoices and receipts
+      parameters:
+        - { name: summary, in: query, description: Skip checkout images and links, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Invoices, content: { application/json: { schema: { $ref: '#/components/schemas/QPayList' } } } }
+        '403': { description: Students only }
+  /v1/payments/{id}/method:
+    post:
+      tags: [finance]
+      summary: Choose mock checkout for a pending MNT journey invoice
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [method], properties: { method: { type: string, enum: [bank, qpay] } } }
+      responses:
+        '200': { description: Checkout updated }
+        '404': { description: Not available }
+  /v1/payments/proofs:
+    post:
+      tags: [finance]
+      summary: Submit a mock KRW school transfer receipt
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [purpose, amount, file]
+              properties:
+                purpose: { type: string, enum: [tuition, dorm] }
+                amount: { type: integer, minimum: 1 }
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Receipt submitted }
+        '400': { description: Invalid upload }
+  /admin/v1/finance/qpay/proofs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [finance]
+      summary: Get short-lived receipt link for Seoul accounting
+      responses:
+        '200': { description: Signed link, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string } } } } } }
+        '403': { description: Seoul accounting only }
+    post:
+      tags: [finance]
+      summary: Review a mock school transfer receipt without booking income
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { type: string, enum: [approved, rejected] } } }
+      responses:
+        '200': { description: Review saved }
+        '409': { description: Already reviewed }
+  /v1/payments/refresh:
+    post:
+      tags: [finance]
+      summary: Refresh own invoices and reconcile eligible demo journey fees
+      parameters:
+        - { name: summary, in: query, description: Skip checkout images and links, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Own invoices, content: { application/json: { schema: { $ref: '#/components/schemas/QPayList' } } } }
+        '403': { description: Students only }
+  /v1/payments/{id}/simulate:
+    post:
+      tags: [finance]
+      summary: Settle an own invoice in mock mode only
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Mock receipt recorded, content: { application/json: { schema: { type: object, properties: { paid: { type: boolean } } } } } }
+        '404': { description: Unavailable }
+  /webhooks/qpay/{key}:
+    post:
+      security: []
+      tags: [finance]
+      summary: Merchant V2 callback triggering server verification
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Verified }
+        '404': { description: Unknown callback }
+        '502': { description: Verification failed }
   /admin/v1/finance/payments:
     get:
       summary: "The cash report: money received and paid, by the day it moved, with totals per currency (voided lines only with voided=1, never in the totals)"
@@ -6272,11 +6484,12 @@ paths:
         - { name: q, in: query, schema: { type: string } }
         - { name: courseId, in: query, schema: { type: string, format: uuid } }
         - { name: mine, in: query, schema: { type: boolean } }
-        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 2000 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: cursor, in: query, schema: { type: string } }
       responses:
         '200':
           description: Students
-          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingStudentOption' } } } } } }
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TrainingStudentOption' } }, nextCursor: { type: [string, 'null'] } } } } }
   /admin/v1/training/students/{studentId}:
     get:
       summary: Training student overview with all class enrollments, academy Bitrix deal ID, eligibility, progress and attendance summary
@@ -6520,10 +6733,11 @@ paths:
         - { name: teacherId, in: query, schema: { type: string, format: uuid } }
         - { name: classId, in: query, schema: { type: string, format: uuid } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 300 } }
+        - { name: cursor, in: query, schema: { type: string } }
       responses:
         '200':
           description: Sessions
-          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminTrainingSession' } } } } } }
+          content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/AdminTrainingSession' } }, nextCursor: { type: [string, 'null'] } } } } }
         '400': { description: invalid filter parameter }
   /admin/v1/training/sessions/{id}:
     patch:
@@ -6583,8 +6797,8 @@ paths:
                     required: [accountId, mark]
                     properties:
                       accountId: { type: string, format: uuid }
-                      mark: { type: string, enum: [present, absent, late, excused] }
-                      reason: { type: [string, 'null'] }
+                      mark: { type: [string, 'null'], enum: [present, absent, late, excused, null], description: 'Null deletes the attendance record for this student and session' }
+                      reason: { type: [string, 'null'], description: 'Omit to keep any existing note on update; send null or empty string to clear' }
       responses:
         '200': { description: Updated session attendance, content: { application/json: { schema: { $ref: '#/components/schemas/SessionAttendance' } } } }
         '400': { description: invalid or duplicate marks }

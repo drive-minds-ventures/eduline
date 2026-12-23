@@ -148,9 +148,6 @@ export function trainingPerms(me: Me) {
 }
 
 /** Mirror teacher scoping (own class students + unplaced) during admin View-As. */
-/** The student screens load everyone and count them in the browser (the API's most, maxStudentList). */
-export const TRAINING_STUDENTS_LIMIT = 2000;
-
 /** Students in our copy of the CRM (deals and levels) whom the app's training list doesn't have: they never signed up
  *  in the app, or their account isn't in training. One row each: their level if they have one, else their deal.
  *  `seesAll`: the person gets the whole training list. When they don't, an account missing from it is a colleague's
@@ -496,12 +493,31 @@ export function computeLevelCapacity(
   return map;
 }
 
-/** Cycles a matrix attendance cell on click: empty/excused -> present -> late -> absent -> excused. */
-export function nextAttendanceMarkCycle(current?: AttendanceMark | null): AttendanceMark {
+export interface PagedResult<T> { items: T[]; truncated: boolean }
+
+/** Fetches cursor-paginated pages until nextCursor is null or maxPages is reached. */
+export async function fetchAllPages<T>(
+  fetchPage: (cursor?: string) => Promise<{ items: T[]; nextCursor?: string | null }>,
+  maxPages = 25,
+): Promise<PagedResult<T>> {
+  const items: T[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    const res = await fetchPage(cursor);
+    items.push(...(res.items || []));
+    if (!res.nextCursor) return { items, truncated: false };
+    cursor = res.nextCursor;
+  }
+  return { items, truncated: true };
+}
+
+/** Cycles a matrix attendance cell on click: empty -> present -> late -> absent -> excused -> empty. */
+export function nextAttendanceMarkCycle(current?: AttendanceMark | null): AttendanceMark | null {
   switch (current) {
     case 'present': return 'late';
     case 'late': return 'absent';
     case 'absent': return 'excused';
+    case 'excused': return null;
     default: return 'present';
   }
 }

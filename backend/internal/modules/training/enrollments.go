@@ -2,8 +2,8 @@ package training
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -558,9 +558,6 @@ func (m *Module) adminPatchStudentProgress(w http.ResponseWriter, r *http.Reques
 
 /* ───────────── Admin: Student Picker, Direct Enroll, Transfer & Bulk Pacing ───────────── */
 
-// maxStudentList is far above the academy's size: the dashboard's student screens load everyone and count them there.
-const maxStudentList = 2000
-
 func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Request) error {
 	p := auth.MustFrom(r.Context())
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -579,10 +576,22 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 	limit := 30
 	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
 		n, err := strconv.Atoi(rawLimit)
-		if err != nil || n < 1 || n > maxStudentList {
-			return httpx.BadRequest(fmt.Sprintf("limit must be between 1 and %d", maxStudentList))
+		if err != nil || n < 1 || n > 200 {
+			return httpx.BadRequest("limit must be between 1 and 200")
 		}
 		limit = n
+	}
+	offset := 0
+	if rawCursor := strings.TrimSpace(r.URL.Query().Get("cursor")); rawCursor != "" {
+		decoded, err := base64.RawURLEncoding.DecodeString(rawCursor)
+		if err != nil {
+			return httpx.BadRequest("invalid cursor")
+		}
+		n, err := strconv.Atoi(string(decoded))
+		if err != nil || n < 0 {
+			return httpx.BadRequest("invalid cursor")
+		}
+		offset = n
 	}
 	like := ""
 	if q != "" {
@@ -598,9 +607,9 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 		  and e.status in ('active', 'pending', 'paused', 'completed', 'failed')
 	)`
 
-	orderSQL := `order by m.has_open_enrollment desc, (m.eligible_course_id is null) desc, (m.open_assessment_id is not null) desc, m.full_name asc`
+	orderSQL := `order by m.has_open_enrollment desc, (m.eligible_course_id is null) desc, (m.open_assessment_id is not null) desc, m.full_name asc, m.account_id asc`
 	if courseID != "" {
-		orderSQL = `order by coalesce(m.eligible_course_id = nullif($2, '')::uuid, false) desc, m.has_open_enrollment asc, m.full_name asc`
+		orderSQL = `order by coalesce(m.eligible_course_id = nullif($2, '')::uuid, false) desc, m.has_open_enrollment asc, m.full_name asc, m.account_id asc`
 	}
 
 	rows, err := m.d.DB.Query(r.Context(), `
@@ -641,7 +650,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 		limited as (
 			select * from matched m
 			`+orderSQL+`
-			limit $5
+			limit $5 offset $6
 		)
 		select m.account_id,
 		       m.full_name,
@@ -691,7 +700,7 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 			order by case e.status when 'active' then 0 when 'pending' then 1 else 2 end, e.created_at desc
 			limit 1
 		) ac on true
-		`+orderSQL, like, courseID, p.AccountID, mineOnly, limit)
+		`+orderSQL, like, courseID, p.AccountID, mineOnly, limit+1, offset)
 	if err != nil {
 		return err
 	}
@@ -715,7 +724,13 @@ func (m *Module) adminListTrainingStudents(w http.ResponseWriter, r *http.Reques
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	return httpx.OK(w, map[string]any{"items": items})
+	var nextCursor *string
+	if len(items) > limit {
+		items = items[:limit]
+		tok := base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(offset + limit)))
+		nextCursor = &tok
+	}
+	return httpx.OK(w, map[string]any{"items": items, "nextCursor": nextCursor})
 }
 
 func (m *Module) adminEnrollStudent(w http.ResponseWriter, r *http.Request) error {

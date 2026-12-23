@@ -1,6 +1,7 @@
-import { useCallback } from 'react';
+import { useCallback, useReducer } from 'react';
 
 import { UpdateBanner } from '@/features/appUpdate/UpdateBanner';
+import { PaymentCard } from '@/features/PaymentCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
 import { YourTurnCard, useApplications } from '@/features/applications/applications';
 import { AcademySections, HigherSections, HomeQuickActions, JourneyCard, LanguageSections } from '@/features/home/sections';
@@ -18,14 +19,16 @@ import { Button, Card, Screen, Text } from '@/ui';
 export default function HomeScreen() {
   const user = useSession((s) => s.user);
   const isAcademy = user?.group === 'academy';
-  const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(isAcademy ? null : user);
+  const { refresh: appRefresh, refreshing: appRefreshing } = useApplicationStatusOnFocus(user);
   // After the contract (language / higher only): the school applications' milestones.
   const after = useApplications(isAcademy ? null : user);
   const { reload: reloadAfter } = after;
   const training = useTrainingMe(isAcademy);
   const { reload: reloadTraining } = training;
   useReloadOnFocus(reloadTraining);
+  const [refreshTick, refreshPayments] = useReducer((n: number) => n + 1, 0);
   const refresh = useCallback(() => {
+    refreshPayments();
     appRefresh?.();
     if (isAcademy) reloadTraining();
     else reloadAfter();
@@ -45,6 +48,8 @@ export default function HomeScreen() {
       <ProgramSwitcher />
       <UpdateBanner />
       <HomeHero user={user} trainingMe={training.data} trainingPending={trainingPending} tracks={after.tracks} />
+      {user.account && <PaymentCard key={user.id + ':' + refreshTick} owner={user.id}
+        training={isAcademy && !!training.data?.enrollments.some(e => e.enrollmentStatus === 'pending' && e.contractStatus === 'signed' && !e.paidAt)} />}
       {!isAcademy && <YourTurnCard tracks={after.tracks} />}
       <KeyDatesCard user={user} />
       {!isAcademy && <MeetingCard user={user} />}

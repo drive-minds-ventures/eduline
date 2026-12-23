@@ -236,3 +236,97 @@ func TestPrices(t *testing.T) {
 		t.Fatalf("removing twice answered %d", r.Code)
 	}
 }
+
+// The normal student-card stage submit must issue the invoice before the phone polls.
+func TestMockContractInvoice(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.QPay.Mode = "mock"; c.QPay.MockAddr = "127.0.0.1:55811" })}
+	adminID, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	for _, tc := range []struct {
+		name         string
+		cat          int
+		ready, stage string
+		fields       map[string]any
+		want         int
+	}{
+		{"D2 MN", 7, "C7:UC_5TDJ46", "C7:PREPAYMENT_INVOICE", map[string]any{"UF_CRM_1789377157591": "1839"}, 385000},
+		{"D2 MN payment stage", 7, "C7:UC_5TDJ46", "C7:EXECUTING", map[string]any{"UF_CRM_1789377157591": "2109"}, 770000},
+		{"D2 MN waived", 7, "C7:UC_5TDJ46", "C7:PREPAYMENT_INVOICE", map[string]any{"UF_CRM_1789377157591": "1837"}, 0},
+		{"D4", 5, "C5:UC_ACIQ3T", "C5:PREPARATION", map[string]any{"UF_CRM_1787840057199": "1683", "UF_CRM_1795152770637": "10", "UF_CRM_1785660288": "1"}, 297000},
+		{"D2 KR", 9, "C9:UC_2V8BP4", "C9:EXECUTING", map[string]any{"UF_CRM_1785657202": "719", "UF_CRM_1785406192": "149", "UF_CRM_1785639619": "263", "UF_CRM_1795152770637": ""}, 450000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deal := e.contractDeal(t, admin, tc.cat, tc.stage, tc.fields)
+			// The demo portal restarts its ID sequence on each run. The test DB persists.
+			e.Exec(t, `delete from app.qpay_invoices where mode='mock' and journey->>'Entity'='2' and journey->>'Item'=$1`, fmt.Sprint(deal))
+			student, _ := e.SeedStudent(t, "Invoice", "Student")
+			var got struct {
+				Item struct {
+					ContactID int64 `json:"contactId"`
+				} `json:"item"`
+			}
+			if err := e.Deps.Bitrix.Call(t.Context(), "crm.item.get", map[string]any{"entityTypeId": 2, "id": deal}, &got); err != nil {
+				t.Fatal(err)
+			}
+			e.Exec(t, `update app.students set bitrix_deal_id=$1,bitrix_contact_id=$3 where account_id=$2`, deal, student, got.Item.ContactID)
+			t.Cleanup(func() {
+				e.Exec(t, `update app.students set bitrix_deal_id=null,bitrix_contact_id=null where account_id=$1`, student)
+			})
+			send := func(stage string, fields map[string]any) {
+				t.Helper()
+				decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", deal), admin, map[string]any{"stageId": stage, "fields": fields}), 200)
+			}
+			check := func(amount int) {
+				t.Helper()
+				var count, total, notices int
+				err := e.Pool.QueryRow(t.Context(), `select count(*),coalesce(sum(amount),0),
+ (select count(*) from app.notifications where account_id=$1 and data->>'route'='/payments')
+ from app.qpay_invoices where student_id=$1 and issued_by=$2`, student, adminID).Scan(&count, &total, &notices)
+				if err != nil || total != amount || count != notices || count > 1 {
+					t.Fatalf("amount %d want %d, invoices %d notifications %d: %v", total, amount, count, notices, err)
+				}
+			}
+			send(tc.ready, nil)
+			check(0)
+			send(tc.stage, tc.fields)
+			check(tc.want)
+			e.Exec(t, `update app.notifications set read_at=now() where account_id=$1`, student)
+			send(tc.stage, tc.fields)
+			check(tc.want)
+			if tc.want > 0 {
+				list := decode[struct{ Invoices []struct{ Amount int } }](t, e.do(t, "POST", "/v1/payments/refresh?summary=1", e.Token(t, student), nil), 200)
+				if len(list.Invoices) != 1 || list.Invoices[0].Amount != tc.want {
+					t.Fatalf("student invoices: %+v", list)
+				}
+				tok := e.Token(t, student)
+				type invoice struct {
+					ID, QR          string
+					Transfer        *struct{ Account string }
+					ContractPending bool
+				}
+				get := func() invoice {
+					got := decode[struct{ Invoices []invoice }](t, e.do(t, "GET", "/v1/payments", tok, nil), 200)
+					if len(got.Invoices) != 1 {
+						t.Fatal("expected one invoice")
+					}
+					return got.Invoices[0]
+				}
+				current := get()
+				if tc.cat == 9 {
+					if !current.ContractPending || current.QR != "" {
+						t.Fatal("premature checkout")
+					}
+					decode[map[string]any](t, e.do(t, "POST", "/v1/payments/"+current.ID+"/simulate", tok, nil), 404)
+					send("C9:PREPAYMENT_INVOICE", nil)
+					current = get()
+					if current.ContractPending || current.QR != "" || current.Transfer == nil || current.Transfer.Account == "" {
+						t.Fatal("Seoul must be bank only")
+					}
+				} else if current.ContractPending || !strings.HasPrefix(current.QR, "iVBOR") {
+					t.Fatal("missing payment QR")
+				}
+				decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", deal), admin, map[string]any{"stageId": fmt.Sprintf("C%d:WON", tc.cat)}), 409)
+				check(tc.want)
+			}
+		})
+	}
+}

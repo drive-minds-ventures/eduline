@@ -19,7 +19,7 @@ import { useFormLinksText } from '../formLinksText';
 import { SetupTab } from './Training';
 import { useTrainingT } from '../trainingText';
 import { levelColor } from './trainingColors';
-import { buildProgressionChains, computeLevelCapacity, TRAINING_STUDENTS_LIMIT, trainingPerms } from './trainingHelpers';
+import { buildProgressionChains, computeLevelCapacity, fetchAllPages, trainingPerms } from './trainingHelpers';
 import type { AdminTrainingClass, Page, TrainingOverview, TrainingStudentOption } from '../../shared/appapi';
 
 const Loading = () => <Skeleton lines={4} />;
@@ -75,7 +75,9 @@ function AdminTrainingSettings({ me }: { me: Me }) {
   });
   const studentsQ = useQuery({
     queryKey: ['training', 'students', 'levels', 'all'],
-    queryFn: () => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?limit=${TRAINING_STUDENTS_LIMIT}`),
+    queryFn: () => fetchAllPages<TrainingStudentOption>(
+      (cursor) => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`),
+    ),
   });
 
   const courses = coursesQ.data?.items || [];
@@ -104,6 +106,7 @@ function AdminTrainingSettings({ me }: { me: Me }) {
       </div>
 
       {/* Setup Health Checklist */}
+      {studentsQ.data?.truncated && <Callout tone="warning">{tr.ws.listTruncatedNote}</Callout>}
       {!coursesQ.isLoading && !classesQ.isLoading && (
         <Card title={tr.ws.setupHealthTitle}>
           {issues.length === 0 ? (

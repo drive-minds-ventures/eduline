@@ -89,9 +89,18 @@ func (m *Module) Applications(ctx context.Context, studentID string) (map[string
 
 // spaItems reads the contact's smart-process items (one batch) and names each one's school.
 func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) ([]spaItem, error) {
+	journeyBilling := (m.d.Config.BitrixDemo && m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank")
 	cmds := map[string]bitrix.Cmd{}
 	for _, p := range SPAProcesses {
 		sel := []string{"id", "stageId", "categoryId", "movedTime", "contactId"}
+		if journeyBilling {
+			switch p.EntityTypeID {
+			case 1046:
+				sel = append(sel, "UF_CRM_11_1792017834774", "UF_CRM_11_1792015603677", "UF_CRM_11_1792015589588")
+			case 1042:
+				sel = append(sel, "UF_CRM_9_1790883872247", "UF_CRM_9_1787908663068")
+			}
+		}
 		for code, other := range rules.Schools.OtherName[strconv.Itoa(p.EntityTypeID)] {
 			sel = append(sel, code, other)
 		}
@@ -130,6 +139,11 @@ func (m *Module) spaItems(ctx context.Context, contactID int64, dealID *int64) (
 			place, ok := SPAStepOf(str(it["stageId"]))
 			if !ok {
 				continue
+			}
+			if stage := str(it["stageId"]); journeyBilling && (stage == "DT1046_31:PREPARATION" || stage == "DT1042_21:PREPARATION") {
+				if _, amount := bitrix.AgencyDue(stage, it); amount == 0 {
+					place.SPAStep = us("Зуучлалын төлбөрийн төлөв шалгаж байна")
+				}
 			}
 			school := m.itemSchoolName(ctx, p, proc.EntityTypeID, it)
 			if school == nil && proc.EntityTypeID == 1042 {
