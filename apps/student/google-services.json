@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "392277686797",
+    "project_id": "eduline-llc",
+    "storage_bucket": "eduline-llc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:392277686797:android:9b717e03162292a0e0b344",
+        "android_client_info": {
+          "package_name": "com.driveminds.eduline"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC0dUltBgP0Oe3NFA1htfEznJt9gF0Tvpo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
