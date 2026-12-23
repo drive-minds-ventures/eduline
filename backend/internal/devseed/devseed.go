@@ -476,6 +476,28 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 		return err
 	}
 
+	var managerAccountID string
+	if err := d.DB.QueryRow(ctx, `
+		with ins as (insert into app.accounts (id, kind, email) values (gen_random_uuid(), 'staff', 'test.manager@example.com')
+		             on conflict do nothing returning id)
+		select id from ins union all select id from app.accounts where lower(email) = 'test.manager@example.com' and deleted_at is null
+		limit 1`).Scan(&managerAccountID); err != nil {
+		return err
+	}
+	if _, err := d.DB.Exec(ctx, `insert into app.credentials (account_id, password_hash) values ($1, $2)
+		on conflict (account_id) do update set password_hash = excluded.password_hash`, managerAccountID, passwordHash); err != nil {
+		return err
+	}
+	if err := GrantStaff(ctx, d, "test.manager@example.com", "consultant"); err != nil {
+		return err
+	}
+	if _, err := d.DB.Exec(ctx, `
+		update app.staff_members
+		set teams = array['surgalt'], dashboard_role = 'manager', display_name = 'Сургалтын менежер', active = true
+		where account_id = $1`, managerAccountID); err != nil {
+		return err
+	}
+
 	const (
 		defaultTeacherID = "10000000-0000-4000-8000-000000000001"
 		sched3Day        = "60000000-0000-4000-8000-000000000001"
@@ -752,6 +774,50 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 			update app.students
 			set eligible_course_id = $2, eligibility_source = 'repeat_required', eligibility_updated_at = now() - interval '3 days'
 			where account_id = $1 and eligible_course_id is null`, higherStudentID, course2A); err != nil {
+			return err
+		}
+	}
+
+	// Sample CRM funnel states on stage accounts (leaves test.language@, test.academy@, test.academy.2@, test.higher@ untouched).
+	if s3ID, ok := studentByEmail("test.academy.3@example.com"); ok {
+		if _, err := d.DB.Exec(ctx, `
+			update app.students
+			set eligible_course_id = $2, eligibility_source = 'assessment', eligibility_updated_at = now() - interval '2 days'
+			where account_id = $1 and eligible_course_id is null`, s3ID, course1A); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.enrollments (class_id, student_id, status, contract_signed_at, paid_at)
+			values ($1, $2, 'pending', now() - interval '1 day', null)
+			on conflict (class_id, student_id) do nothing`, class1A3Day, s3ID); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.student_contracts (id, student_id, training_class_id, template_version, title, body, body_sha256, signer_name, signature_svg, signed_at, payment_reported_at)
+			values ('81000000-0000-4000-8000-000000000001', $1, $2, 'draft-2026-12-training', 'Сургалтын гэрээ · 1A', '[]'::jsonb, repeat('a', 64), 'test Тэмүүлэн Алхам3', '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><path d="M10 25 Q40 5 110 25" stroke="#111" fill="none"/></svg>', now() - interval '1 day', now() - interval '2 hours')
+			on conflict (id) do nothing`, s3ID, class1A3Day); err != nil {
+			return err
+		}
+	}
+	if s4ID, ok := studentByEmail("test.academy.4@example.com"); ok {
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.placement_assessments (id, student_id, format, status, note)
+			values ('71000000-0000-4000-8000-000000000002', $1, 'in_person', 'requested', 'Түвшин тогтоох цаг хүсэв.')
+			on conflict (id) do nothing`, s4ID); err != nil {
+			return err
+		}
+	}
+	if s5ID, ok := studentByEmail("test.academy.5@example.com"); ok {
+		if _, err := d.DB.Exec(ctx, `
+			update app.students
+			set eligible_course_id = $2, eligibility_source = 'assessment', eligibility_updated_at = now() - interval '3 days'
+			where account_id = $1 and eligible_course_id is null`, s5ID, course1A); err != nil {
+			return err
+		}
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.enrollments (class_id, student_id, status, contract_signed_at, paid_at)
+			values ($1, $2, 'pending', null, null)
+			on conflict (class_id, student_id) do nothing`, class1A5Day, s5ID); err != nil {
 			return err
 		}
 	}
