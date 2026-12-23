@@ -149,7 +149,8 @@ func TestTrainingContractLifecycleAndMultiLevel(t *testing.T) {
 		t.Fatalf("enroll 1A: %d %s", res.Code, res.Body)
 	}
 	c1 := decode(t, e.Do(t, "GET", "/v1/contract", stok, nil))
-	if c1.Status != "ready" || c1.Contract == nil || c1.Contract.Version != contracts.TrainingTemplateVersion {
+	// A real student (Bitrix24 is set, and it isn't the demo portal): no made-up values, so still the dev team's draft.
+	if c1.Status != "ready" || c1.Contract == nil || c1.Contract.Version != contracts.TrainingDraftVersion || !c1.Contract.Draft {
 		t.Fatalf("pending enrollment contract: want ready training draft, got %+v", c1)
 	}
 	joined := ""
