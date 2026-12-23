@@ -42,7 +42,9 @@ export function TrainingStudentsHub({ me, team, showPhaseTabs = false }: { me: M
   const studentsCountQ = useQuery({
     queryKey: ['training', 'students', 'levels', 'all'],
     enabled: showPhaseTabs && canViewAll,
-    queryFn: () => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?${qs({ limit: 200 })}`),
+    queryFn: () => fetchAllPages<TrainingStudentOption>(
+      (cursor) => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?${qs({ limit: 200, cursor })}`),
+    ),
   });
   const phaseCounts = useMemo(() => {
     if (!showPhaseTabs || !studentsCountQ.data) return undefined;

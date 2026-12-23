@@ -18,7 +18,7 @@ import { CLASS_TONE, ClassModal } from './TrainingClasses';
 import { ClassPeople } from './TrainingClassRoster';
 import { ClassSessionsAndAttendance } from './TrainingClassSessions';
 import {
-  activeClassCount, classCurrentStep, classLifecycleActions, isClassAttendanceOpen, isClassReadyForGrading, nextCurriculumStep,
+  activeClassCount, classCurrentStep, classLifecycleActions, isClassAttendanceOpen, isClassReadyForGrading, isClassStartOverdue, nextCurriculumStep,
   type AttendanceDraft, type ClassLifecycleAction,
 } from './trainingHelpers';
 import { levelColor } from './trainingColors';
@@ -304,6 +304,9 @@ export function TrainingClassDrawer({
             </div>
 
             {/* Manager/Admin explicit lifecycle controls */}
+            {detail && isClassStartOverdue(detail) && (
+              <Callout tone="warning">{tr.ws.startOverdueDrawerHint(detail.startsOn!)}</Callout>
+            )}
             {canManageClass && lifecycleActs.length > 0 && (
               <section className="actzone tr-act-card">
                 <div className="tr-lifecycle-btns">

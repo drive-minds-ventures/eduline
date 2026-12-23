@@ -12,7 +12,7 @@ import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { daysSince, shortDate, type Me } from '../lib';
-import { Avatar, Badge, Card, EmptyState, Modal, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
+import { Avatar, Badge, Callout, Card, EmptyState, Modal, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { JourneyTabs } from '../components/Phase';
 import { TrainingConfirmModal } from '../components/TrainingConfirm';
@@ -24,6 +24,7 @@ import { TrainingContractModal } from './TrainingContractModal';
 import { levelColor } from './trainingColors';
 import {
   computeLevelCapacity,
+  fetchAllPages,
   isBlockedPendingActivation,
   isReturningTrainingStudent,
   isStudyingTrainingStudent,
@@ -95,7 +96,9 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
   const studentsQ = useQuery({
     queryKey: ['training', 'students', 'levels', 'all'],
     enabled: !legacyCrm,
-    queryFn: () => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?${qs({ limit: 200 })}`),
+    queryFn: () => fetchAllPages<TrainingStudentOption>(
+      (cursor) => api.get<Page<TrainingStudentOption>>(`/api/app/training/students?${qs({ limit: 200, cursor })}`),
+    ),
   });
   const classesQ = useQuery({
     queryKey: ['training', 'classes'],
@@ -309,8 +312,8 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
         </section>
       </div>
 
-      {allStudents.length >= 200 && (
-        <p className="muted small" style={{ margin: '0 0 8px' }}>{d.limitNote}</p>
+      {studentsQ.data?.truncated && (
+        <Callout tone="warning">{tr.ws.listTruncatedNote}</Callout>
       )}
 
       {selectedStage === 'placed' && placedShortages.length > 0 && (

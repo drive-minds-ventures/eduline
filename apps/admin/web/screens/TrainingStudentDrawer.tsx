@@ -736,9 +736,9 @@ export function TrainingStudentDrawer({
           <AppError error={detailQ.error} onRetry={() => detailQ.refetch()} />
         ) : detail ? (
           <>
-            {/* Managers / Accountants / Viewers: 4-step .scard admissions flow. Teachers: Level card ONLY when unplaced or open assessment. */}
+            {/* Managers / Accountants / Viewers: 4-step .scard admissions flow (or Level card for graduates). Teachers: Level card ONLY when unplaced or open assessment. */}
             {canViewAll ? (
-              flowState && (
+              flowState ? (
                 flowState.allDone ? (
                   <section className="sflow-done">
                     <button type="button" className="sflow-done-head" aria-expanded={showDoneFlow} onClick={() => setShowDoneFlow((v) => !v)}>
@@ -753,6 +753,11 @@ export function TrainingStudentDrawer({
                     {renderStepCards()}
                   </section>
                 )
+              ) : (
+                <section className="card">
+                  <header className="card-head"><h2>{tr.levelSectionTitle}</h2></header>
+                  {renderLevelBody()}
+                </section>
               )
             ) : (!detail.eligibility.eligibleCourseId || assessOpen) ? (
               <section className="card">

@@ -4,14 +4,14 @@
 //     Distribution + Teacher Load & Attendance Health table + subtle CRM C3 admissions fold.
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowRight, CalendarCheck, ChevronRight, ClipboardCheck, FileSpreadsheet, GraduationCap, Play, Plus, Users } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
-import { useTrainingT } from '../trainingText';
+import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { type Me } from '../lib';
-import { Avatar, Badge, Callout, Card, EmptyState, Skeleton, Stat } from '../components/ui';
+import { Avatar, Badge, Callout, Card, EmptyState, Skeleton, Stat, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { HomeHero, WinsStrip } from '../components/Cheer';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
@@ -19,10 +19,10 @@ import { Fold } from './Homes';
 import { useOpenAssessments, useUnmarkedSessions } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { levelColor } from './trainingColors';
-import { activeClassCount, computeLevelCapacity, fetchAllPages, isStudyingTrainingStudent, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
+import { activeClassCount, computeLevelCapacity, fetchAllPages, isClassStartOverdue, isStudyingTrainingStudent, localeFor, scopeStudentsForCaller, sessionUlatYmd, todayUlatYmd, trainingPerms } from './trainingHelpers';
 import type { Team } from '../../shared/teams';
 import type {
-  AdminTrainingClass, AdminTrainingSession, Page, TrainingOverview, TrainingStudentOption,
+  AdminTrainingClass, AdminTrainingSession, Page, TrainingClass, TrainingOverview, TrainingStudentOption,
 } from '../../shared/appapi';
 
 const LOW_RATE = 0.8;
@@ -32,11 +32,26 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
   const a = useAppT();
   const { lang } = useT();
   const nav = useNavigate();
+  const toast = useToast();
+  const errText = useTrainingError();
+  const qc = useQueryClient();
   const { openClass, openStudent } = useOpenTraining();
   const { canManageClass, canViewAll } = trainingPerms(me);
   const todayYmd = todayUlatYmd();
   const loc = localeFor(lang);
   const [newClassCourseId, setNewClassCourseId] = useState<string | null>(null);
+
+  const startClassMut = useMutation({
+    mutationFn: (id: string) => api.patch<TrainingClass>(`/api/app/training/classes/${id}`, { status: 'in_progress' }),
+    onSuccess: (_, id) => {
+      qc.invalidateQueries({ queryKey: ['training', 'classes'] });
+      qc.invalidateQueries({ queryKey: ['training', 'class', id] });
+      qc.invalidateQueries({ queryKey: ['training', 'sessions'] });
+      qc.invalidateQueries({ queryKey: ['training', 'courses'] });
+      toast(a.saved);
+    },
+    onError: (e) => toast(errText(e), 'error'),
+  });
 
   const classesQ = useQuery({
     queryKey: ['training', 'classes'],
@@ -171,6 +186,17 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
     const liveTodaySessions = todaySessions.filter((s) => s.classStatus === 'in_progress');
     const upNext = liveTodaySessions.find((s) => s.attendanceCount === 0) || liveTodaySessions[0] || null;
     const actionItems: { key: string; title: string; sub: string; when: string; late?: boolean; color: string; onClick: () => void }[] = [];
+    for (const c of myClasses.filter((cl) => isClassStartOverdue(cl, todayYmd))) {
+      actionItems.push({
+        key: `ovd:${c.id}`,
+        title: c.name,
+        sub: tr.ws.startOverdueTeacher(c.startsOn!),
+        when: tr.ws.startOverdueBadge,
+        late: true,
+        color: levelColor(c.levelCode),
+        onClick: () => openClass(c.id),
+      });
+    }
     for (const s of unmarked) {
       actionItems.push({
         key: `unm:${s.id}`,
@@ -302,6 +328,7 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
                       <span className="app-class-title">
                         <b>{cl.name}</b>
                         <Badge tone={cl.status === 'in_progress' ? 'brand' : cl.status === 'completed' ? 'neutral' : 'success'}>{a.classStatus[cl.status] || cl.status}</Badge>
+                        {isClassStartOverdue(cl, todayYmd) && <Badge tone="danger">{tr.ws.startOverdueBadge}</Badge>}
                         {cl.status === 'in_progress' && cl.unmarkedSessionCount > 0 && <Badge tone="warning">{tr.ws.unmarkedBadge(cl.unmarkedSessionCount)}</Badge>}
                       </span>
                       <small className="muted">{[cl.scheduleType?.label, a.seatsOf(cl.seatsTaken, cl.seats)].filter(Boolean).join(' · ')}</small>
@@ -318,7 +345,22 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
   }
 
   /* ───────────── Manager / Admin Overview (Finance-inspired Action Inbox + Quick Actions + Demand vs Supply) ───────────── */
-  const inboxItems: { key: string; text: string; tone: 'warning' | 'danger' | 'brand'; icon: React.ReactNode; onClick: () => void; actionLabel?: string }[] = [];
+  const inboxItems: { key: string; text: string; tone: 'warning' | 'danger' | 'brand'; icon: React.ReactNode; onClick: () => void; actionLabel?: string; onAction?: () => void; actionPrimary?: boolean; actionBusy?: boolean }[] = [];
+  for (const c of classes.filter((cl) => isClassStartOverdue(cl, todayYmd))) {
+    inboxItems.push({
+      key: `ovd:${c.id}`,
+      text: tr.ws.startOverdueManager(c.name, c.startsOn!),
+      tone: 'danger',
+      icon: <AlertCircle size={18} />,
+      onClick: () => openClass(c.id),
+      ...(canManageClass ? {
+        actionLabel: tr.ws.startClassBtn,
+        onAction: () => startClassMut.mutate(c.id),
+        actionPrimary: true,
+        actionBusy: startClassMut.isPending,
+      } : {}),
+    });
+  }
   const reportedTotal = students.filter((s) => !s.paidAt && !!s.paymentReportedAt).length;
   if (reportedTotal > 0) {
     inboxItems.push({
@@ -398,11 +440,23 @@ export function TrainingHome({ me, team }: { me: Me; team: Team }) {
         <Card title={tr.ws.needsAttentionTitle} count={inboxItems.length}>
           <div className="fin-todo">
             {inboxItems.map((x) => (
-              <button key={x.key} type="button" className={`fin-todo-item tone-${x.tone === 'danger' ? 'warning' : x.tone}`} onClick={x.onClick}>
-                <span className="fin-todo-icon">{x.icon}</span>
-                <span>{x.text}</span>
-                <span className="btn btn-sm">{x.actionLabel || tr.ws.openClass}</span>
-              </button>
+              x.onAction ? (
+                <div key={x.key} className={`fin-todo-item tone-${x.tone === 'danger' ? 'warning' : x.tone}`}>
+                  <span className="fin-todo-icon">{x.icon}</span>
+                  <button type="button" className="link-btn" style={{ flex: 1, textAlign: 'left', fontWeight: 560, color: 'inherit' }} onClick={x.onClick}>
+                    {x.text}
+                  </button>
+                  <button type="button" className={`btn btn-sm ${x.actionPrimary ? 'btn-primary' : ''}`} disabled={x.actionBusy} onClick={x.onAction}>
+                    {x.actionLabel}
+                  </button>
+                </div>
+              ) : (
+                <button key={x.key} type="button" className={`fin-todo-item tone-${x.tone === 'danger' ? 'warning' : x.tone}`} onClick={x.onClick}>
+                  <span className="fin-todo-icon">{x.icon}</span>
+                  <span>{x.text}</span>
+                  <span className="btn btn-sm">{x.actionLabel || tr.ws.openClass}</span>
+                </button>
+              )
             ))}
           </div>
         </Card>

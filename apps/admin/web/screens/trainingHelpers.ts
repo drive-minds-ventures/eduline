@@ -86,6 +86,14 @@ export function isClassAttendanceOpen(status: string): boolean {
   return status === 'in_progress' || status === 'completed';
 }
 
+/** True when a class is still open/full on or after its scheduled ULAT start date. */
+export function isClassStartOverdue(
+  cls: Pick<AdminTrainingClass, 'status' | 'startsOn'>,
+  todayYmd = todayUlatYmd(),
+): boolean {
+  return (cls.status === 'open' || cls.status === 'full') && Boolean(cls.startsOn && cls.startsOn <= todayYmd);
+}
+
 /** Attendance for a specific session opens only on or after its ULAT calendar day in an active/completed class. */
 export function isSessionAttendanceOpen(
   session: Pick<ClassSessionItem, 'startsAt' | 'status'>,
@@ -178,7 +186,7 @@ export const TRAINING_DEAL_STAGES: TrainingDealStage[] = ['account', 'assessment
 export function trainingDealStage(
   s: Pick<
     TrainingStudentOption,
-    'activeClassId' | 'enrollmentStatus' | 'contractStatus' | 'paidAt' | 'trainingStatus' | 'openAssessmentStatus' | 'eligibleCourseId' | 'eligibilitySource'
+    'activeClassId' | 'enrollmentStatus' | 'contractStatus' | 'paidAt' | 'trainingStatus' | 'graduated' | 'openAssessmentStatus' | 'eligibleCourseId'
   >,
 ): TrainingDealStage | null {
   if (s.activeClassId && (s.enrollmentStatus === 'pending' || s.enrollmentStatus === 'active' || s.enrollmentStatus === 'paused')) {
@@ -187,10 +195,9 @@ export function trainingDealStage(
     if (s.enrollmentStatus === 'pending') return 'payment';
     return null;
   }
-  if (s.trainingStatus === 'completed') return null;
+  if (s.trainingStatus === 'completed' || s.graduated) return null;
   if (s.openAssessmentStatus === 'requested' || s.openAssessmentStatus === 'scheduled') return 'assessment';
   if (s.eligibleCourseId) return 'placed';
-  if (s.eligibilitySource === 'exam_passed') return null;
   return 'account';
 }
 
@@ -241,11 +248,14 @@ export type TrainingFlowStepState = 'active' | 'done' | 'idle';
 
 /** Derive the 4 .scard drawer step states matching KrDealFlow's collapsible pattern (null for graduated terminal students). */
 export function trainingStudentFlowSteps(
-  detail: Pick<AdminTrainingStudentDetail, 'eligibility'> & { profile?: Pick<AdminTrainingStudentDetail['profile'], 'trainingStatus'> },
+  detail: Pick<AdminTrainingStudentDetail, 'eligibility'> & {
+    graduated?: boolean;
+    profile?: Pick<AdminTrainingStudentDetail['profile'], 'trainingStatus'>;
+  },
   focused: Pick<AdminStudentEnrollment, 'enrollmentStatus' | 'contractStatus' | 'paidAt'> | null,
 ): { allDone: boolean; steps: Record<TrainingFlowStepKey, TrainingFlowStepState> } | null {
   const isOpen = !!focused && (focused.enrollmentStatus === 'pending' || focused.enrollmentStatus === 'active' || focused.enrollmentStatus === 'paused');
-  if (!isOpen && (detail.profile?.trainingStatus === 'completed' || (!detail.eligibility.eligibleCourseId && detail.eligibility.source === 'exam_passed'))) {
+  if (!isOpen && (detail.profile?.trainingStatus === 'completed' || detail.graduated)) {
     return null;
   }
   const allDone = !!focused && (focused.enrollmentStatus === 'active' || focused.enrollmentStatus === 'paused') && focused.contractStatus === 'signed' && !!focused.paidAt;

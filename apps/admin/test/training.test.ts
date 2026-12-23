@@ -15,6 +15,7 @@ import {
   isBlockedPendingActivation,
   isClassAttendanceOpen,
   isClassReadyForGrading,
+  isClassStartOverdue,
   isReturningTrainingStudent,
   isSessionAttendanceOpen,
   isStudyingTrainingStudent,
@@ -473,12 +474,23 @@ describe('trainingHelpers', () => {
     expect(computeCalendarSlotMaxTime([{ startsAt: '2026-12-22T15:00:00Z', endsAt: '2026-12-22T16:30:00Z' }], 'Asia/Ulaanbaatar')).toBe('24:00:00');
   });
 
+  it('isClassStartOverdue flags open/full classes on or after their start date', () => {
+    expect(isClassStartOverdue({ status: 'open', startsOn: '2026-12-22' }, '2026-12-23')).toBe(true);
+    expect(isClassStartOverdue({ status: 'full', startsOn: '2026-12-23' }, '2026-12-23')).toBe(true);
+    expect(isClassStartOverdue({ status: 'open', startsOn: '2026-12-24' }, '2026-12-23')).toBe(false);
+    expect(isClassStartOverdue({ status: 'open', startsOn: null }, '2026-12-23')).toBe(false);
+    expect(isClassStartOverdue({ status: 'in_progress', startsOn: '2026-12-01' }, '2026-12-23')).toBe(false);
+    expect(isClassStartOverdue({ status: 'completed', startsOn: '2026-12-01' }, '2026-12-23')).toBe(false);
+    expect(isClassStartOverdue({ status: 'cancelled', startsOn: '2026-12-01' }, '2026-12-23')).toBe(false);
+  });
+
   it('trainingDealStage classifies all 5 stages, early activation, blocked activation, 6B graduate, and returning students', () => {
     const base: TrainingStudentOption = {
       accountId: 's1',
       fullName: 'Test Student',
       phone: null,
       trainingStatus: 'active',
+      graduated: false,
       eligibleCourseId: null,
       eligibleLevelCode: null,
       eligibilitySource: null,
@@ -519,8 +531,10 @@ describe('trainingHelpers', () => {
     const blocked = { ...base, eligibleCourseId: 'c1', activeClassId: 'cl1', enrollmentStatus: 'pending' as const, contractStatus: 'signed' as const, paidAt: '2026-12-01T00:00:00Z' };
     expect(trainingDealStage(blocked)).toBe('payment');
     expect(isBlockedPendingActivation(blocked)).toBe(true);
-    // Terminal 6B graduate (no eligible course, exam_passed) or completed trainingStatus -> null
-    expect(trainingDealStage({ ...base, eligibilitySource: 'exam_passed' })).toBeNull();
+    // Passed course whose next course is inactive (graduated=false, no eligibleCourseId) stays in admissions ('account')
+    expect(trainingDealStage({ ...base, eligibilitySource: 'exam_passed', graduated: false })).toBe('account');
+    // Terminal 6B graduate (graduated=true) or completed trainingStatus -> null
+    expect(trainingDealStage({ ...base, eligibilitySource: 'exam_passed', graduated: true })).toBeNull();
     expect(trainingDealStage({ ...base, eligibleCourseId: 'c6', trainingStatus: 'completed' })).toBeNull();
     // Returning student detection
     expect(isReturningTrainingStudent(base)).toBe(false);
@@ -530,7 +544,7 @@ describe('trainingHelpers', () => {
 
   it('sortTrainingDealStudents puts paymentReportedAt rows first, then oldest stageSince', () => {
     const mk = (id: string, name: string, over: Partial<TrainingStudentOption>): TrainingStudentOption => ({
-      accountId: id, fullName: name, phone: null, trainingStatus: 'active',
+      accountId: id, fullName: name, phone: null, trainingStatus: 'active', graduated: false,
       eligibleCourseId: 'c1', eligibleLevelCode: '1A', eligibilitySource: 'assessment',
       activeClassId: 'cl1', activeClassName: 'C1', activeClassCourseId: 'c1', activeClassLevelCode: '1A',
       enrollmentStatus: 'pending', paidAt: null, paymentReportedAt: null, contractStatus: 'signed',
@@ -571,8 +585,19 @@ describe('trainingHelpers', () => {
     );
     expect(done?.allDone).toBe(true);
 
+    const inactiveNext = trainingStudentFlowSteps(
+      {
+        graduated: false,
+        profile: { trainingStatus: 'active' },
+        eligibility: { eligibleCourseId: null, eligibleLevelCode: null, eligibleCourseTitle: null, source: 'exam_passed', updatedAt: null },
+      },
+      null,
+    );
+    expect(inactiveNext).toEqual({ allDone: false, steps: { placement: 'active', class: 'idle', contract: 'idle', payment: 'idle' } });
+
     const terminalGrad = trainingStudentFlowSteps(
       {
+        graduated: true,
         profile: { trainingStatus: 'active' },
         eligibility: { eligibleCourseId: null, eligibleLevelCode: null, eligibleCourseTitle: null, source: 'exam_passed', updatedAt: null },
       },

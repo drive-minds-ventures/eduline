@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, GraduationCap, Pencil, Plus, Search } from 'lucide-react';
+import { ChevronRight, GraduationCap, Pencil, Play, Plus, Search } from 'lucide-react';
 import { api } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
@@ -13,7 +13,7 @@ import { Badge, EmptyState, Modal, PageHeader, Progress, Skeleton, Stat, useToas
 import { AppError } from '../components/AppPanel';
 import { TrainingConfirmModal } from '../components/TrainingConfirm';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
-import { activeClassCount, groupClassesByStage, mergeClassSchedule, parseOptionalInt, todayUlatYmd, trainingPerms, validateGenerateSessions } from './trainingHelpers';
+import { activeClassCount, groupClassesByStage, isClassStartOverdue, mergeClassSchedule, parseOptionalInt, todayUlatYmd, trainingPerms, validateGenerateSessions } from './trainingHelpers';
 import { levelColor } from './trainingColors';
 import type {
   AdminTrainingClass, Page, TrainingClass, TrainingCourse, TrainingOverview, TrainingScheduleType, TrainingTeacher,
@@ -45,12 +45,14 @@ export function TeacherSelect({ value, onChange, teachers, fallbackId, fallbackN
   );
 }
 
-export function ClassCard({ cls, canManage, hideTeacher, onOpen, onEdit }: {
+export function ClassCard({ cls, canManage, hideTeacher, startBusy, onOpen, onEdit, onStart }: {
   cls: AdminTrainingClass;
   canManage: boolean;
   hideTeacher?: boolean;
+  startBusy?: boolean;
   onOpen: () => void;
   onEdit: () => void;
+  onStart?: () => void;
 }) {
   const a = useAppT();
   const tr = useTrainingT();
@@ -62,10 +64,11 @@ export function ClassCard({ cls, canManage, hideTeacher, onOpen, onEdit }: {
   const isCancelled = cls.status === 'cancelled';
   const isCompleted = cls.status === 'completed';
   const isInProgress = cls.status === 'in_progress';
+  const isStartOverdue = isClassStartOverdue(cls);
   const showUnmarked = isInProgress && cls.unmarkedSessionCount > 0;
   const showPending = canManage && !isCompleted && !isCancelled && cls.pendingCount > 0;
   const showGrading = isCompleted && activeCount > 0;
-  const hasAlerts = showUnmarked || showPending || showGrading;
+  const hasAlerts = isStartOverdue || showUnmarked || showPending || showGrading;
 
   return (
     <article
@@ -95,6 +98,7 @@ export function ClassCard({ cls, canManage, hideTeacher, onOpen, onEdit }: {
 
         {hasAlerts && (
           <div className="tr-class-card-alerts">
+            {isStartOverdue && <Badge tone="danger">{tr.ws.startOverdueBadge}</Badge>}
             {showUnmarked && <Badge tone="danger">{tr.ws.unmarkedBadge(cls.unmarkedSessionCount)}</Badge>}
             {showPending && <Badge tone="warning">{tr.pendingBadge(cls.pendingCount)}</Badge>}
             {showGrading && <Badge tone="brand">{tr.ws.gradingBadge(activeCount)}</Badge>}
@@ -122,6 +126,17 @@ export function ClassCard({ cls, canManage, hideTeacher, onOpen, onEdit }: {
           </div>
         )}
       </button>
+      {canManage && isStartOverdue && onStart && (
+        <div className="tr-class-card-overdue-bar">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={startBusy}
+            onClick={(e) => { e.stopPropagation(); onStart(); }}>
+            <Play size={13} /> {tr.ws.startClassBtn}
+          </button>
+        </div>
+      )}
       {canManage && (
         <button
           type="button"
@@ -166,6 +181,9 @@ export function ClassesTab({
 }) {
   const a = useAppT();
   const tr = useTrainingT();
+  const toast = useToast();
+  const errText = useTrainingError();
+  const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const courseFilter = params.get('courseId') || '';
   const teacherFilter = params.get('teacherId') || '';
@@ -206,6 +224,17 @@ export function ClassesTab({
   const schedQ = useQuery({
     queryKey: ['training', 'schedules'],
     queryFn: () => api.get<Page<TrainingScheduleType>>('/api/app/training/schedule-types'),
+  });
+  const startClassMut = useMutation({
+    mutationFn: (id: string) => api.patch<TrainingClass>(`/api/app/training/classes/${id}`, { status: 'in_progress' }),
+    onSuccess: (_, id) => {
+      qc.invalidateQueries({ queryKey: ['training', 'classes'] });
+      qc.invalidateQueries({ queryKey: ['training', 'class', id] });
+      qc.invalidateQueries({ queryKey: ['training', 'sessions'] });
+      qc.invalidateQueries({ queryKey: ['training', 'courses'] });
+      toast(a.saved);
+    },
+    onError: (e) => toast(errText(e), 'error'),
   });
 
   if (classesQ.isLoading) return <Skeleton lines={4} />;
@@ -249,8 +278,10 @@ export function ClassesTab({
           cls={k}
           canManage={canManageClass}
           hideTeacher={!canViewAll}
+          startBusy={startClassMut.isPending}
           onOpen={() => onOpenClass(k.id)}
           onEdit={() => setEditModal({ cls: k, courseId: k.courseId })}
+          onStart={() => startClassMut.mutate(k.id)}
         />
       ))}
     </div>

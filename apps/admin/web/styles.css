@@ -2800,6 +2800,7 @@ th.tr-matrix-sticky { display: table-cell; background: var(--surface-2); }
 .tr-class-card-meta { margin: 0; line-height: 18px; }
 .tr-class-card-alerts { display: flex; flex-wrap: wrap; gap: 6px; }
 .tr-class-card-foot { margin-top: auto; padding-top: 6px; }
+.tr-class-card-overdue-bar { padding: 8px 16px 12px; border-top: 1px solid var(--border); background: var(--danger-50); display: flex; justify-content: flex-end; }
 .tr-class-card-seats { display: grid; gap: 6px; }
 .tr-class-card-foot-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
