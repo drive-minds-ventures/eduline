@@ -6,7 +6,7 @@ import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-n
 import type { User } from '@/data/types';
 import { useDocumentBox, useDocumentBoxOnFocus } from '@/features/documents/box';
 import { getHomeCopy, greeting } from '@/features/group';
-import type { ApplicationTrack } from '@/features/applications/applications';
+import { trackEnded, type ApplicationTrack } from '@/features/applications/applications';
 import { currentStep, openStep } from '@/features/journey';
 import { useNotifications } from '@/features/notifications/notifications';
 import { deriveTrainingJourney } from '@/features/training/journey';
@@ -62,7 +62,7 @@ export function HomeHero({
   const academyNext = user.group === 'academy' && trainingMe ? deriveTrainingJourney(trainingMe, user).nextStep : null;
   // After the contract (language / higher): the current milestone of the first track (Journey shows them all).
   const after = user.group === 'academy' ? undefined : tracks[0];
-  const milestone = after && !after.finished ? after.milestones[Math.max(after.current, 0)] : null;
+  const milestone = after && !after.finished && !trackEnded(after) ? after.milestones[Math.max(after.current, 0)] : null;
   return (
     <View style={styles.hero}>
       <Image source={mascots[user.group]} style={styles.mascot} resizeMode="contain" accessibilityIgnoresInvertColors />
@@ -72,7 +72,7 @@ export function HomeHero({
           {greeting(user)}
         </Text>
         <Text variant="body" color="onPrimaryMuted">
-          {copy.heroSubtitle}
+          {after ? 'Өргөдлийн явц, дараагийн алхмаа эндээс хараарай.' : copy.heroSubtitle}
         </Text>
       </View>
       {user.group === 'academy' ? (

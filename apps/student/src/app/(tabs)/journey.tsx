@@ -4,7 +4,7 @@ import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 
 import { PaymentCard } from '@/features/PaymentCard';
 import { useApplicationStatusOnFocus } from '@/features/application/status';
-import { AfterContractJourney, milestoneProgress, useApplications } from '@/features/applications/applications';
+import { AfterContractJourney, afterContractCheer, milestoneProgress, useApplications } from '@/features/applications/applications';
 import { getHomeCopy } from '@/features/group';
 import { openSupport } from '@/features/legal';
 import { journeyEncouragement, timelineSteps } from '@/features/journey';
@@ -47,7 +47,7 @@ export default function JourneyScreen() {
     ? milestoneProgress(after.tracks)
     : { done: academyJourney ? academyJourney.doneCount : Math.min(user.journeyStep - 1, 5), total: 5 };
   const cheer = phase2
-    ? { title: 'Гэрээ байгуулсан!', body: 'Одоо сургууль, виз, Солонгос руу явах хүртэл хамтдаа.' }
+    ? afterContractCheer(after.tracks)
     : academyJourney
       ? academyJourney.encouragement
       : journeyEncouragement(user);

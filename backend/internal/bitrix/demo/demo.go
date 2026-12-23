@@ -27,9 +27,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-pdf/fpdf"
-
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
+	"github.com/drive-minds-ventures/eduline/backend/internal/contractdoc"
 )
 
 //go:embed portal.json.gz
@@ -335,7 +334,11 @@ func (p *Portal) RoundTrip(req *http.Request) (*http.Response, error) {
 		_ = dec.Decode(&params)
 	}
 	if method == templateDocx {
-		docx := templateFile(req.URL.Query().Get("id"))
+		id := req.URL.Query().Get("id")
+		docx, found, _ := contractdoc.TemplateFile(id)
+		if !found {
+			docx = templateFile(id)
+		}
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}},
 			Body: io.NopCloser(bytes.NewReader(docx)), ContentLength: int64(len(docx)), Request: req}, nil
 	}
@@ -351,7 +354,10 @@ func (p *Portal) RoundTrip(req *http.Request) (*http.Response, error) {
 			Body: io.NopCloser(bytes.NewReader(f.data)), ContentLength: int64(len(f.data)), Request: req}, nil
 	}
 	if method == contractPDF {
-		pdf := p.contractPDF(req.URL.Query().Get("id"))
+		pdf, err := p.contractPDF(req.URL.Query().Get("id"))
+		if err != nil {
+			return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(err.Error())), Request: req}, nil
+		}
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/pdf"}},
 			Body: io.NopCloser(bytes.NewReader(pdf)), ContentLength: int64(len(pdf)), Request: req}, nil
 	}
@@ -1096,18 +1102,90 @@ func (p *Portal) contract(dealID int64) map[string]any {
 	id := strconv.FormatInt(contractIDs+dealID, 10)
 	return map[string]any{"id": id, "templateId": contractTemplate[jsStr(d["categoryId"])], "title": "Гэрээ " + jsStr(d["title"]),
 		"entityId": strconv.FormatInt(dealID, 10), "number": fmt.Sprintf("2026/%d", dealID%1000+200), "createTime": "2026-01-01T00:00:00+08:00",
-		"updateTime": "2026-01-01T00:00:00+08:00", "publicUrl": "", "pdfUrlMachine": WebhookURL + contractPDF + "?id=" + id}
+		// Newer than the one-line PDFs this portal served before, so a database that kept one reads the contract again.
+		"updateTime": "2026-12-23T00:00:00+08:00", "publicUrl": "", "pdfUrlMachine": WebhookURL + contractPDF + "?id=" + id}
 }
 
-// contractPDF is a one-page PDF naming the document.
-func (p *Portal) contractPDF(id string) []byte {
-	f := fpdf.New("P", "mm", "A4", "")
-	f.AddPage()
-	f.SetFont("Helvetica", "", 14)
-	f.Cell(60, 10, "Demo contract "+id)
-	var b bytes.Buffer
-	_ = f.Output(&b)
-	return b.Bytes()
+// contractPDF is the document's PDF: the company's own contract (contractdoc/templates), filled in from the deal and
+// its contact as Bitrix24's generator does, with made-up values for what the demo records don't have.
+func (p *Portal) contractPDF(id string) ([]byte, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	dealID := toInt(id) - contractIDs
+	d, deal := p.contract(dealID), p.table(2)[dealID]
+	if d == nil {
+		return nil, fmt.Errorf("Document not found")
+	}
+	template := jsStr(d["templateId"])
+	paras, found, err := contractdoc.Template(template)
+	if err != nil || !found {
+		return nil, fmt.Errorf("contract template %s: %v %w", template, found, err)
+	}
+	at := p.now()
+	if t, err := time.Parse(time.RFC3339, jsStrOrEmpty(deal["movedTime"])); err == nil {
+		at = t
+	}
+	return contractdoc.Render(jsStr(d["title"]), contractdoc.Fill(paras, contractdoc.Sample(template, at, p.contractValues(deal))), at)
+}
+
+// contractValues: what the demo deal and its contact hold, by placeholder.
+func (p *Portal) contractValues(deal record) map[string]string {
+	v := map[string]string{"Id": fmt.Sprintf("ТЕСТ-%06d", toInt(deal["id"]))}
+	for code, x := range deal {
+		def, isField := p.fields["2"][code]
+		if !isField || !truthy(x) {
+			continue
+		}
+		if s := p.printed(def, x); s != "" {
+			v["UfCrm"+strings.TrimPrefix(code, "UF_CRM_")] = s
+		}
+	}
+	if o := toFloat(deal["opportunity"]); o > 0 {
+		v["TotalRaw"] = strconv.FormatFloat(o, 'f', 0, 64)
+	}
+	c := p.contacts[toInt(deal["contactId"])]
+	multi := func(field string, n int) string {
+		if l := asList(c[field]); n < len(l) {
+			return jsStrOrEmpty(asMap(l[n])["VALUE"])
+		}
+		return ""
+	}
+	v["ContactLastName"], v["ContactName"] = jsStrOrEmpty(c["LAST_NAME"]), jsStrOrEmpty(c["NAME"])
+	v["ContactPhone"], v["ContactPhoneAnother"], v["ContactEmail"] = multi("PHONE", 0), multi("PHONE", 1), multi("EMAIL", 0)
+	for _, code := range []string{"UF_CRM_1779882720", "UF_CRM_1779882735"} { // register and passport numbers
+		v["ContactUfCrm"+strings.TrimPrefix(code, "UF_CRM_")] = jsStrOrEmpty(c[code])
+	}
+	for _, u := range p.users {
+		if toInt(u["ID"]) == toInt(deal["assignedById"]) {
+			v["AssignedName"] = strings.TrimSpace(jsStrOrEmpty(u["LAST_NAME"]) + " " + jsStrOrEmpty(u["NAME"]))
+		}
+	}
+	return v
+}
+
+// printed: a field's value in words. A list field's is its option's name ("" for an option the demo doesn't have).
+func (p *Portal) printed(def fieldDef, v any) string {
+	if l := asList(v); len(l) > 0 {
+		v = l[0]
+	}
+	id := jsStrOrEmpty(v)
+	switch def.Type {
+	case "enumeration":
+		for _, o := range def.Items {
+			if o.ID == id {
+				return o.Value
+			}
+		}
+		return ""
+	case "iblock_element": // the demo numbers a list's elements from its id: 4701 is list 47's first
+		if names, n := p.list(def.IblockID), int(toInt(id))-def.IblockID*100; n >= 1 && n <= len(names) && !strings.HasPrefix(names[n-1], "Сонголт") {
+			return names[n-1]
+		}
+		return ""
+	case "string":
+		return id
+	}
+	return "" // dates and people: nothing on the contracts of the pipelines that have a document
 }
 
 // open: the deal is at a working stage (not won or lost), as Bitrix24's CLOSED = N.
@@ -1124,8 +1202,8 @@ func (p *Portal) open(d record) bool {
 	return true
 }
 
-// templateDocx (a made-up method) serves a document template: a few paragraphs with the placeholders the real
-// templates 53 and 61 use.
+// templateDocx (a made-up method) serves a document template: our own file, or for one we have none for (33), a few
+// paragraphs with placeholders.
 const templateDocx = "demo.template.docx"
 
 func templateFile(id string) []byte {

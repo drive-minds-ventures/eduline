@@ -29,9 +29,7 @@ import (
 // as a PDF (contractdoc), kept in storage, with a public link on the deal for the robots' e-mails and eduline-forms.
 
 // contractTemplate: the Bitrix24 template each pipeline's robot generates (555: 63, 261: 55, 349: 61, 413: 53). Their
-// files are in data/documents (the 20 Dec 2026 texts), so a contract never needs Bitrix24. The repository is public:
-// never commit one with the company stamp or a signature in it (TestRobotDocumentTemplates checks). To change the
-// wording, replace the file.
+// files are in contractdoc/templates, so a contract never needs Bitrix24.
 var contractTemplate = map[int]string{3: "63", 5: "55", 7: "61", 9: "53"}
 
 // Deal fields Cyberio adds for this (plan doc, "Bitrix24 handoff"). The robots skip their fee and document steps
@@ -48,7 +46,7 @@ const contractFilePath = "/v1/contract/file/"
 // Payload: {}.
 const KindContractTemplates = "crm.contract.templates"
 
-// templateText is the template's paragraphs from our database, else from our own file (data/documents). Only a
+// templateText is the template's paragraphs from our database, else from our own file (contractdoc/templates). Only a
 // template we have neither of is read from Bitrix24, once (the job below does it at start, so a move doesn't have to).
 func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Para, error) {
 	var paras []contractdoc.Para
@@ -59,7 +57,7 @@ func (m *Module) templateText(ctx context.Context, id string) ([]contractdoc.Par
 	if !db.IsNoRows(err) {
 		return nil, err
 	}
-	paras, ours, err := embeddedTemplate(id)
+	paras, ours, err := contractdoc.Template(id)
 	if err != nil {
 		return nil, err
 	}
