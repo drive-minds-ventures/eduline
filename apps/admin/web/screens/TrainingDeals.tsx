@@ -1,11 +1,11 @@
 // Training Phase 1 CRM (/flow/deal inside surgalt):
-// 5-stage Postgres admissions & re-enrollment funnel (reusing .jtabs, .lanes, .lane-stage, .today-row).
+// 4-stage Postgres admissions & re-enrollment funnel (reusing .jtabs, .lanes, .lane-stage, .today-row).
 // Managers/admins can toggle to the legacy Bitrix24 C3 FlowScreen in place without double headers.
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlarmClock, ArrowLeft, CalendarClock, Check, ChevronRight, FileText, Play, Plus, RefreshCw, Search, Sparkles, Table2, UserPlus,
+  AlarmClock, ArrowLeft, Check, ChevronRight, FileText, Play, Plus, RefreshCw, Search, Sparkles, Table2, UserPlus,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
@@ -22,7 +22,6 @@ import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { stageSections } from '../stageSections';
 import { FlowScreen } from './Flow';
 import { Fold, TodayRow } from './Homes';
-import { AssessmentModal } from './Training';
 import { ClassModal } from './TrainingClasses';
 import { TrainingContractModal } from './TrainingContractModal';
 import { levelColor } from './trainingColors';
@@ -43,13 +42,12 @@ import {
 } from './trainingHelpers';
 import { phoneMatches } from '../../shared/text';
 import { teamById, type Team } from '../../shared/teams';
-import type { AdminTrainingClass, Page, PlacementAssessment, TrainingOverview, TrainingStudentOption } from '../../shared/appapi';
+import type { AdminTrainingClass, Page, TrainingOverview, TrainingStudentOption } from '../../shared/appapi';
 
 const SURGALT_JOURNEY = teamById('surgalt')!.scopes.map((s) => (s.entityTypeId === 2 ? 'deal' : `${s.entityTypeId}:${s.categoryId}`));
 
 const STAGE_COLOR: Record<TrainingDealStage, string> = {
   account: '#64748b',
-  assessment: '#6366f1',
   placed: '#0284c7',
   contract: '#d97706',
   payment: '#ea580c',
@@ -91,7 +89,6 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
 
   const [enrollTarget, setEnrollTarget] = useState<TrainingStudentOption | null>(null);
   const [placeTarget, setPlaceTarget] = useState<TrainingStudentOption | null>(null);
-  const [assessModal, setAssessModal] = useState<{ item: PlacementAssessment; mode: 'schedule' | 'complete' } | null>(null);
   const [contractTarget, setContractTarget] = useState<{ studentId: string; studentName: string; classId: string } | null>(null);
   const [confirmState, setConfirmState] = useState<{ message: string; run: () => void } | null>(null);
 
@@ -130,16 +127,10 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
     enabled: !legacyCrm,
     queryFn: () => api.get<TrainingOverview>('/api/app/training/courses'),
   });
-  const openAssessQ = useQuery({
-    queryKey: ['training', 'assessments', 'open'],
-    enabled: !legacyCrm,
-    queryFn: () => api.get<Page<PlacementAssessment>>('/api/app/training/assessments?status=open'),
-  });
 
   const invalidateAll = (classId?: string, studentId?: string) => {
     qc.invalidateQueries({ queryKey: ['training', 'students'] });
     qc.invalidateQueries({ queryKey: ['training', 'classes'] });
-    qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
     qc.invalidateQueries({ queryKey: ['training', 'courses'] });
     if (classId) {
       qc.invalidateQueries({ queryKey: ['training', 'class', classId] });
@@ -175,10 +166,6 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
   const allStudents = studentsQ.data?.items || [];
   const allClasses = classesQ.data?.items || [];
   const activeCourses = (coursesQ.data?.items || []).filter((c) => c.active);
-  const assessById = useMemo(
-    () => new Map((openAssessQ.data?.items || []).map((x) => [x.id, x])),
-    [openAssessQ.data],
-  );
 
   const classified = useMemo(() => {
     const dealRows: { s: TrainingStudentOption; stage: TrainingDealStage; returning: boolean; waitDays: number | null }[] = [];
@@ -459,7 +446,6 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
           <ul className="today-list today-list-plain">
             {listRows.map(({ s, stage, returning, waitDays }) => {
               const blocked = isBlockedPendingActivation(s);
-              const assess = s.openAssessmentId ? assessById.get(s.openAssessmentId) : undefined;
               const isReported = !s.paidAt && !!s.paymentReportedAt;
               const isEarlyActive = s.enrollmentStatus === 'active' || s.enrollmentStatus === 'paused';
               const levelLabel = s.eligibleLevelCode || s.activeClassLevelCode || '';
@@ -502,10 +488,6 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
                         {[
                           s.activeClassName,
                           stage === 'contract' && s.contractStatus === 'pending_guardian' ? tr.contractPendingGuardian : stage === 'contract' ? tr.contractUnsigned : '',
-                          stage === 'assessment' && s.openAssessmentStatus ? tr.assessStatus[s.openAssessmentStatus] : '',
-                          stage === 'assessment' && assess?.scheduledAt
-                            ? new Date(assess.scheduledAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-                            : '',
                           stage === 'placed' && s.eligibilitySource ? (tr.eligibilitySources[s.eligibilitySource] || '') : '',
                           stage === 'payment' && s.contractStatus === 'signed' ? tr.contractSigned : '',
                           waitDays != null ? d.daysShort(waitDays) : '',
@@ -520,16 +502,6 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
                         <button type="button" className="btn btn-sm" onClick={() => setPlaceTarget(s)}>
                           {tr.placeStudent}
                         </button>
-                      )}
-                      {stage === 'assessment' && assess && (
-                        <>
-                          <button type="button" className="btn btn-sm" onClick={() => setAssessModal({ item: assess, mode: 'schedule' })}>
-                            <CalendarClock size={13} /> {tr.scheduleAssess}
-                          </button>
-                          <button type="button" className="btn btn-primary btn-sm" onClick={() => setAssessModal({ item: assess, mode: 'complete' })}>
-                            <Check size={13} /> {tr.placeStudent}
-                          </button>
-                        </>
                       )}
                       {stage === 'placed' && s.eligibleCourseId && (
                         <button type="button" className="btn btn-primary btn-sm" onClick={() => setEnrollTarget(s)}>
@@ -645,18 +617,6 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
           courses={activeCourses}
           cls={null}
           onClose={() => setNewClassCourseId(null)}
-        />
-      )}
-
-      {assessModal && (
-        <AssessmentModal
-          item={assessModal.item}
-          mode={assessModal.mode}
-          courses={activeCourses}
-          coursesLoading={coursesQ.isLoading}
-          coursesError={coursesQ.error}
-          onRetryCourses={() => coursesQ.refetch()}
-          onClose={() => setAssessModal(null)}
         />
       )}
 

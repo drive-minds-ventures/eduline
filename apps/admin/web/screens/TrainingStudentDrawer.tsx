@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, ArrowRightLeft, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Copy, ExternalLink, FileText, History, Mail, Phone, UserPlus, X,
+  ArrowLeft, ArrowRightLeft, Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Copy, ExternalLink, FileText, History, Mail, Phone, UserPlus, X,
 } from 'lucide-react';
 import { api, qs } from '../api';
 import { useAppT } from '../appText';
@@ -14,7 +14,7 @@ import { shortDate } from '../lib';
 import { Avatar, Badge, Callout, Skeleton, useMode, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { ConfirmButton, TrainingConfirmModal } from '../components/TrainingConfirm';
-import { AssessmentModal } from './Training';
+import { PlacementAttemptModal } from './TrainingPlacementAttemptModal';
 import { CLASS_TONE } from './TrainingClasses';
 import { ENROLL_TONE, TransferStudentPanel } from './TrainingClassRoster';
 import { TrainingContractModal } from './TrainingContractModal';
@@ -33,15 +33,10 @@ import type {
   AttendanceRecord,
   ClassSessionItem,
   Page,
-  PlacementAssessment,
   TrainingAttendanceHistory,
   TrainingEnrollment,
   TrainingOverview,
 } from '../../shared/appapi';
-
-const ASSESS_TONE: Record<string, 'success' | 'warning' | 'brand' | 'neutral' | 'danger'> = {
-  requested: 'warning', scheduled: 'brand', completed: 'success', cancelled: 'neutral',
-};
 
 const LOW_RATE = 0.8;
 const MARK_TONE: Record<string, 'success' | 'warning' | 'danger' | 'neutral'> = {
@@ -100,7 +95,7 @@ export function TrainingStudentDrawer({
   const [showEnroll, setShowEnroll] = useState(false);
   const [showDoneFlow, setShowDoneFlow] = useState(false);
   const [openStep, setOpenStep] = useState<TrainingFlowStepKey | 'none' | null>(null);
-  const [assessModal, setAssessModal] = useState<{ item: PlacementAssessment; mode: 'schedule' | 'complete' } | null>(null);
+  const [reviewAttemptId, setReviewAttemptId] = useState<string | null>(null);
   const [attFilter, setAttFilter] = useState<'' | AttendanceMark>('');
   const [extraAtt, setExtraAtt] = useState<{ items: AttendanceRecord[]; nextCursor: string | null }>({ items: [], nextCursor: null });
   const [loadingMore, setLoadingMore] = useState(false);
@@ -113,6 +108,8 @@ export function TrainingStudentDrawer({
     setShowEnroll(false);
     setShowDoneFlow(false);
     setOpenStep(null);
+    setReviewAttemptId(null);
+    setConfirmState(null);
     setExtraAtt({ items: [], nextCursor: null });
   }, [studentId, classId]);
 
@@ -183,7 +180,6 @@ export function TrainingStudentDrawer({
     qc.invalidateQueries({ queryKey: ['training', 'student-attendance', studentId] });
     qc.invalidateQueries({ queryKey: ['training', 'classes'] });
     qc.invalidateQueries({ queryKey: ['training', 'students'] });
-    qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
     qc.invalidateQueries({ queryKey: ['training', 'courses'] });
     qc.invalidateQueries({ queryKey: ['training', 'contract', studentId] });
     if (cid) {
@@ -208,18 +204,7 @@ export function TrainingStudentDrawer({
       api.patch(`/api/app/training/students/${studentId}/eligibility`, { courseId }),
     onSuccess: () => {
       invalidateAll(activeClassId || undefined);
-      qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
       toast(tr.levelUpdated);
-    },
-    onError: (e) => toast(errText(e), 'error'),
-  });
-
-  const cancelAssessMut = useMutation({
-    mutationFn: (id: string) => api.patch(`/api/app/training/assessments/${id}`, { status: 'cancelled' }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['training', 'student', studentId] });
-      qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
-      toast(tr.assessSaved);
     },
     onError: (e) => toast(errText(e), 'error'),
   });
@@ -257,7 +242,7 @@ export function TrainingStudentDrawer({
   const actions: EnrollmentActionId[] = focused
     ? enrollmentActions(focused.enrollmentStatus, focused.classStatus, canAct, focused.paidAt, canManageClass, focusedReadyForGrading)
     : [];
-  const busy = patchEnroll.isPending || setEligibility.isPending || cancelAssessMut.isPending;
+  const busy = patchEnroll.isPending || setEligibility.isPending;
 
   const runAction = (id: EnrollmentActionId) => {
     if (!focused || !detail) return;
@@ -326,7 +311,6 @@ export function TrainingStudentDrawer({
   const activeCourses = (coursesQ.data?.items || []).filter((c) => c.active);
   const completedCourseIds = new Set((detail?.progress || []).filter((p) => p.status === 'completed').map((p) => p.courseId));
   const latestAssess = detail?.latestAssessment ?? null;
-  const assessOpen = latestAssess?.status === 'requested' || latestAssess?.status === 'scheduled';
   const canPickLevel = canManageClass || (!readOnly && !detail?.eligibility.eligibleCourseId);
   const canClearLevel = canManageClass && !!detail?.eligibility.eligibleCourseId;
   const showLevelMismatch = !!(
@@ -489,40 +473,26 @@ export function TrainingStudentDrawer({
           <div className="tr-progress-head">
             <span className="tr-badge-row" style={{ marginTop: 0 }}>
               <b className="small">{tr.latestAssessmentTitle}</b>
-              <Badge tone={ASSESS_TONE[latestAssess.status] || 'neutral'}>{tr.assessStatus[latestAssess.status] || latestAssess.status}</Badge>
-              <span className="xtag">{tr.assessFormat[latestAssess.format] || latestAssess.format}</span>
+              <Badge tone="info">
+                {tr.placementTest.methodLabels[latestAssess.method || 'manual'] || tr.placementTest.methodLabels.manual}
+              </Badge>
+              {latestAssess.score != null && latestAssess.maxScore != null && (
+                <Badge tone="success">{latestAssess.score} / {latestAssess.maxScore}</Badge>
+              )}
               {latestAssess.placedLevelCode && <Badge tone="success">{latestAssess.placedLevelCode}</Badge>}
             </span>
-            {!readOnly && assessOpen && (
-              <span className="row-actions" style={{ flexWrap: 'wrap' }}>
-                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setAssessModal({ item: latestAssess, mode: 'schedule' })}>
-                  <CalendarClock size={13} /> {tr.scheduleAssess}
-                </button>
-                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => setAssessModal({ item: latestAssess, mode: 'complete' })}>
-                  <Check size={13} /> {tr.placeStudent}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={busy}
-                  onClick={() => setConfirmState({ message: tr.cancelAssessConfirm(name), danger: true, run: () => cancelAssessMut.mutate(latestAssess.id) })}>
-                  <X size={13} /> {tr.cancelAssess}
-                </button>
-              </span>
+            {latestAssess.attemptId && (
+              <button type="button" className="btn btn-sm" onClick={() => setReviewAttemptId(latestAssess.attemptId!)}>
+                <FileText size={13} /> {tr.placementTest.reviewAnswersBtn}
+              </button>
             )}
           </div>
           <small className="muted">
             {[
-              shortDate(latestAssess.createdAt, lang),
-              latestAssess.scheduledAt && `${tr.scheduledAt}: ${new Date(latestAssess.scheduledAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`,
+              shortDate(latestAssess.evaluatedAt || latestAssess.createdAt, lang),
               latestAssess.note,
             ].filter(Boolean).join(' · ')}
           </small>
-          {latestAssess.testUrl && (
-            <a href={latestAssess.testUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12 }}>
-              <ExternalLink size={12} /> {tr.openTest}
-            </a>
-          )}
         </div>
       )}
     </div>
@@ -736,7 +706,7 @@ export function TrainingStudentDrawer({
           <AppError error={detailQ.error} onRetry={() => detailQ.refetch()} />
         ) : detail ? (
           <>
-            {/* Managers / Accountants / Viewers: 4-step .scard admissions flow (or Level card for graduates). Teachers: Level card ONLY when unplaced or open assessment. */}
+            {/* Managers / Accountants / Viewers: 4-step .scard admissions flow (or Level card for graduates). Teachers: Level card when unplaced or when a placement assessment exists. */}
             {canViewAll ? (
               flowState ? (
                 flowState.allDone ? (
@@ -759,7 +729,7 @@ export function TrainingStudentDrawer({
                   {renderLevelBody()}
                 </section>
               )
-            ) : (!detail.eligibility.eligibleCourseId || assessOpen) ? (
+            ) : !detail.eligibility.eligibleCourseId || Boolean(latestAssess) ? (
               <section className="card">
                 <header className="card-head"><h2>{tr.levelSectionTitle}</h2></header>
                 {renderLevelBody()}
@@ -927,16 +897,8 @@ export function TrainingStudentDrawer({
           }}
         />
       )}
-      {assessModal && (
-        <AssessmentModal
-          item={assessModal.item}
-          mode={assessModal.mode}
-          courses={activeCourses}
-          coursesLoading={coursesQ.isLoading}
-          coursesError={coursesQ.error}
-          onRetryCourses={() => coursesQ.refetch()}
-          onClose={() => setAssessModal(null)}
-        />
+      {reviewAttemptId && (
+        <PlacementAttemptModal attemptId={reviewAttemptId} onClose={() => setReviewAttemptId(null)} />
       )}
       <TrainingConfirmModal
         open={!!confirmState}

@@ -29,7 +29,7 @@ import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useStaff, needsTeam } from '../staff';
 import { trainingPerms } from '../screens/trainingHelpers';
-import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
+import { useUnmarkedSessions } from '../screens/Training';
 import { useFilesT } from '../filesText';
 
 const HOME_NAV = {
@@ -70,8 +70,6 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const advanced = mode === 'advanced';
   const isTrainingWs = team?.id === 'surgalt';
   const { canManage: isTrainingManager, canViewAll } = trainingPerms(me);
-  const openAssess = useOpenAssessments(trainingMenu);
-  const trainingWaiting = openAssess.data?.items.length || 0;
   const unmarkedSess = useUnmarkedSessions(isTrainingWs && trainingMenu, !canViewAll);
   const unmarkedWaiting = unmarkedSess.data?.items.length || 0;
   // Санхүү: for accountants, approvers, the director, team managers (budget requests), and anyone with an open request
@@ -145,7 +143,6 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                     <NavLink to="/flow/deal" className="nav-phase-link" title={tr.ws.deals.phaseDealTitle}>
                       <span className="nav-phase phase-deal">1</span>
                       <span className="nav-two"><b>{tr.ws.deals.navDeal}</b><small>{tr.ws.deals.navDealSub}</small></span>
-                      {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
                     </NavLink>
                     <NavLink to="/flow/spa" className="nav-phase-link" title={tr.ws.deals.phaseSpaTitle}>
                       <span className="nav-phase phase-spa">2</span>
@@ -177,7 +174,6 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                     </NavLink>
                     <NavLink to="/students" title={tr.myStudentsTab} data-tour="students">
                       <Users size={18} />{tr.myStudentsTab}
-                      {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
                     </NavLink>
                   </>
                 )}
@@ -211,7 +207,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <NavLink to="/files" title={ft.navHint}><FolderOpen size={18} />{ft.nav}</NavLink>
             {finMenu && <NavLink to="/finance" title={fin.nav}><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
             {ktMenu && <NavLink to="/kt" title={ktText.title}><Phone size={18} />{ktText.nav}{!!ktMe?.newRequests && <span className="nav-count">{ktMe.newRequests}</span>}</NavLink>}
-            {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}{trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}</NavLink>}
+            {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint}><GraduationCap size={18} />{tr.nav}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint}><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
             {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
             <div className="nav-sep" />
