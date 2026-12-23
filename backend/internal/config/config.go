@@ -12,6 +12,7 @@ import (
 )
 
 type Config struct {
+	QPay        QPay
 	Env         string // dev | staging | prod
 	Addr        string // ":8080"
 	MetricsAddr string // separate listener; empty disables Prometheus
@@ -189,6 +190,11 @@ func Load() (Config, error) {
 			c.PaymentKRW = BankAccount{"PLACEHOLDER BANK", "000-000-000000", "PLACEHOLDER"}
 		}
 	}
+	qpay, err := readQPay(c.Env)
+	if err != nil {
+		return c, err
+	}
+	c.QPay = qpay
 	retention, err := strconv.Atoi(get("CHAT_RETENTION_DAYS", "0"))
 	if err != nil || retention < 0 || retention > 36500 {
 		return c, fmt.Errorf("CHAT_RETENTION_DAYS must be between 0 and 36500")

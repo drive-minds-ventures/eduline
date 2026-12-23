@@ -276,3 +276,7 @@ school and degree, and a form required by two selected schools appears once.
 In a writable chat, Материал бөглөх sends a card for `/documents` and Форм бөглөх
 sends a card for `/advisor-forms`. Each button sends its card immediately and keeps
 any typed message or attachment in the composer.
+
+### Payment reconciliation
+
+Санхүү → Нэхэмжлэх reads GET `/admin/v1/finance/qpay`. Mock journey invoices originate on the linked CRM card. Branch accounting reconciles bank transfers through POST `/admin/v1/finance/qpay/{id}/bank`. The student reads `/v1/payments`. See [mock payments](../../../docs/QPAY.md) for QR checkout, external receipts and cash reporting.

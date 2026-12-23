@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
 // Step 5 of the sync plan, the contract: at stage 4.1 Bitrix24's robots 349 (C7) and 413 (C9) put the registration
@@ -283,4 +285,57 @@ func (m *Module) prepareContract(ctx context.Context, p *Portal, deal item, fiel
 	}
 	fields[fContractByApp], fields[fContractURL] = "Y", link
 	return fee, nil
+}
+
+// priceMockSend mirrors the fee robots when the local portal has no contract PDF generator.
+// Price only on submit, never when an option is edited on the previous stage.
+func (m *Module) priceMockSend(ctx context.Context, before item, fields map[string]any, stage string, prepared *contractFee) error {
+	if stage == "C3:UC_OQQN2T" {
+		// An empty demo product list must not erase the finalized CRM invoice.
+		deal := merged(before, fields)
+		amount := deal["opportunity"]
+		currency := str(deal["currencyId"])
+		if prepared != nil && len(prepared.Rows) > 0 {
+			amount, currency = prepared.total(), prepared.Currency
+		}
+		total, err := strconv.ParseFloat(str(amount), 64)
+		if err != nil || total < 1 || total > 999999999999 || math.Trunc(total) != total || (currency != "" && currency != "MNT") {
+			return httpx.BadRequest("Сургалтын нэхэмжлэхийн эцсийн дүнг төгрөгөөр оруулна уу.")
+		}
+		fields["opportunity"] = int64(total)
+		fields["currencyId"] = "MNT"
+		fields["UF_CRM_AUTO_INVOICE_RAN"] = stage
+		return nil
+	}
+	cat := int(num(before["categoryId"]))
+	if cat == 9 && !contractStage(2, before, stage) && str(before["stageId"]) == contractStages[9] {
+		// Keep the finalized Seoul total, including an authorized accounting adjustment.
+		return nil
+	}
+	if prepared == nil {
+		rules, err := m.priceRules(ctx, cat)
+		if err != nil {
+			return err
+		}
+		fee := feeFor(cat, merged(before, fields), rules)
+		prepared = &fee
+	}
+	fields["currencyId"] = prepared.Currency
+	fields["opportunity"] = prepared.total()
+	for k, v := range prepared.Fields {
+		fields[k] = v
+	}
+	if prepared.total() > 0 && contractStage(2, before, stage) {
+		// The demo has no Bitrix automation. Robots 261/349 move a sent contract to 4.2.
+		// Seoul still requires student confirmation, so leave its stage unchanged.
+		switch cat {
+		case 5:
+			fields["stageId"] = "C5:PREPAYMENT_INVOICE"
+		case 7:
+			fields["stageId"] = "C7:EXECUTING"
+		case 9:
+			fields["UF_CRM_AUTO_INVOICE_RAN"] = stage
+		}
+	}
+	return nil
 }

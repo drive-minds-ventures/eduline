@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -19,6 +20,7 @@ import (
 )
 
 type Payment struct {
+	InvoiceRef      string     `json:"invoiceRef,omitempty"`
 	ID              int64      `json:"id"`
 	Branch          string     `json:"branch"`
 	Direction       string     `json:"direction"` // in | out
@@ -101,7 +103,8 @@ func (m *Module) listPayments(w http.ResponseWriter, r *http.Request) error {
 	withVoided := r.URL.Query().Get("voided") == "1"
 	rows, err := m.d.DB.Query(r.Context(), `
 		select id, branch, direction, kind, amount::float8, currency, to_char(paid_on, 'YYYY-MM-DD'), method, reference, description,
-		       bitrix_deal_id, budget_request_id, payroll_run_id, note, created_by::text, created_at, voided_at, void_reason
+		       bitrix_deal_id, budget_request_id, payroll_run_id, note, created_by::text, created_at, voided_at, void_reason,
+ coalesce((select i.reference from app.qpay_invoices i where i.ledger_id=fin_payments.id),'')
 		from app.fin_payments
 		where branch = any($1) and paid_on between $2 and $3 and ($4 or voided_at is null)
 		order by paid_on, id`, seen, from, to, withVoided)
@@ -122,7 +125,7 @@ func (m *Module) listPayments(w http.ResponseWriter, r *http.Request) error {
 	for rows.Next() {
 		var p Payment
 		if err := rows.Scan(&p.ID, &p.Branch, &p.Direction, &p.Kind, &p.Amount, &p.Currency, &p.PaidOn, &p.Method, &p.Reference, &p.Description,
-			&p.BitrixDealID, &p.BudgetRequestID, &p.PayrollRunID, &p.Note, &p.CreatedBy, &p.CreatedAt, &p.VoidedAt, &p.VoidReason); err != nil {
+			&p.BitrixDealID, &p.BudgetRequestID, &p.PayrollRunID, &p.Note, &p.CreatedBy, &p.CreatedAt, &p.VoidedAt, &p.VoidReason, &p.InvoiceRef); err != nil {
 			return err
 		}
 		out = append(out, p)
@@ -199,6 +202,17 @@ func (m *Module) addPayment(w http.ResponseWriter, r *http.Request) error {
 	}
 	var id int64
 	err = m.inTx(r.Context(), func(tx pgx.Tx) error {
+		if in.Direction == "in" && in.Kind == "fee" && (m.d.Config.QPay.Mode == "mock" || m.d.Config.QPay.Mode == "bank") {
+			var linked bool
+			err := tx.QueryRow(r.Context(), `select exists(select 1 from app.qpay_invoices where mode=$3 and
+ ((journey->>'Deal')::bigint=$1 or ($2::text<>'' and upper($2) in (upper(reference),upper(provider_payment),substr(upper(provider_payment),6)))))`, in.BitrixDealID, strings.TrimSpace(in.Reference), m.d.Config.QPay.Mode).Scan(&linked)
+			if err != nil {
+				return err
+			}
+			if linked {
+				return conflict("invoice_exists", "Confirm this fee on the invoice")
+			}
+		}
 		id, err = recordPayment(r, tx, a.AccountID, in, nil, nil)
 		return err
 	})
