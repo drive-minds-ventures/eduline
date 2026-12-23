@@ -822,7 +822,96 @@ func Training(ctx context.Context, d *deps.Deps, passwordHash string) error {
 		}
 	}
 
+	// Seed a default published v1 Korean placement test (8 questions spanning 1A–2B)
+	// so unplaced demo students can take the automated assessment right away.
+	if err := seedPlacementTest(ctx, d, teacherAccountID, course1A, course1B, course2A, course2B); err != nil {
+		return err
+	}
+
 	fmt.Printf("%-28s %s (seeded dynamic training catalog 1A–6B)\n", "test.teacher@example.com", teacherID)
+	return nil
+}
+
+func seedPlacementTest(ctx context.Context, d *deps.Deps, authorAccountID, course1A, course1B, course2A, course2B string) error {
+	const (
+		testID    = "75000000-0000-4000-8000-000000000001"
+		versionID = "76000000-0000-4000-8000-000000000001"
+	)
+	questions := fmt.Sprintf(`[
+		{"id":"77000000-0000-4000-8000-000000000001","prompt":"\"Сайн байна уу?\" гэсэн мэндчилгээг солонгосоор аль нь илэрхийлэх вэ?","points":1,"targetCourseId":%q,"options":[
+			{"id":"78000000-0000-4000-8000-000000000101","text":"안녕하세요?","isCorrect":true},
+			{"id":"78000000-0000-4000-8000-000000000102","text":"감사합니다","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000103","text":"죄송합니다","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000104","text":"잘 자요","isCorrect":false}
+		]},
+		{"id":"77000000-0000-4000-8000-000000000002","prompt":"Дараах хангыл үгийн зөв дуудлагыг сонгоно уу: 학교","points":1,"targetCourseId":%q,"options":[
+			{"id":"78000000-0000-4000-8000-000000000201","text":"хакгю (сургууль)","isCorrect":true},
+			{"id":"78000000-0000-4000-8000-000000000202","text":"хангук (Солонгос)","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000203","text":"хаксэн (сурагч)","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000204","text":"чэк (ном)","isCorrect":false}
+		]},
+		{"id":"77000000-0000-4000-8000-000000000003","prompt":"Зөв нөхцөлийг нөхнө үү: 저는 학생___.","points":1,"targetCourseId":%q,"options":[
+			{"id":"78000000-0000-4000-8000-000000000301","text":"입니다","isCorrect":true},
+			{"id":"78000000-0000-4000-8000-000000000302","text":"먹어요","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000303","text":"가요","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000304","text":"있어요","isCorrect":false}
+		]},
+		{"id":"77000000-0000-4000-8000-000000000004","prompt":"\"Өчигдөр найзтайгаа кино үзсэн\" гэж хэлэхдээ аль өнгөрсөн цагийн хэлбэрийг хэрэглэх вэ?","passage":"어제 친구하고 영화를 ___.","points":1,"targetCourseId":%q,"options":[
+			{"id":"78000000-0000-4000-8000-000000000401","text":"봐요","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000402","text":"봤어요","isCorrect":true},
+			{"id":"78000000-0000-4000-8000-000000000403","text":"볼 거예요","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000404","text":"보세요","isCorrect":false}
+		]},
+		{"id":"77000000-0000-4000-8000-000000000005","prompt":"Шалтгаан илэрхийлсэн зөв холбоосыг сонгоно уу:","passage":"비가 많이 ___ 우산을 썼어요.","points":1,"targetCourseId":%q,"options":[
+			{"id":"78000000-0000-4000-8000-000000000501","text":"와서","isCorrect":true},
+			{"id":"78000000-0000-4000-8000-000000000502","text":"오지만","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000503","text":"오려고","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000504","text":"오면","isCorrect":false}
+		]},
+		{"id":"77000000-0000-4000-8000-000000000006","prompt":"Дараах өгүүлбэрийн утгыг зөв орчуулсан нь аль вэ?","passage":"저는 한국에 가 본 적이 있어요.","points":1,"targetCourseId":%q,"options":[
+			{"id":"78000000-0000-4000-8000-000000000601","text":"Би Солонгос явах гэж байна.","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000602","text":"Би Солонгост очиж үзсэн.","isCorrect":true},
+			{"id":"78000000-0000-4000-8000-000000000603","text":"Би Солонгос руу явах ёстой.","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000604","text":"Би Солонгост амьдардаггүй.","isCorrect":false}
+		]},
+		{"id":"77000000-0000-4000-8000-000000000007","prompt":"Тохирох нөхцөлийг сонгоно уу:","passage":"몸이 안 ___ 병원에 가 보세요.","points":1,"targetCourseId":%q,"options":[
+			{"id":"78000000-0000-4000-8000-000000000701","text":"좋으면","isCorrect":true},
+			{"id":"78000000-0000-4000-8000-000000000702","text":"좋고","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000703","text":"좋은데도","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000704","text":"좋아서","isCorrect":false}
+		]},
+		{"id":"77000000-0000-4000-8000-000000000008","prompt":"Өгүүлбэрээс зорилго илэрхийлсэн зөв хариултыг сонгоно уу:","passage":"한국어를 잘 ___ 매일 단어를 외워요.","points":1,"targetCourseId":%q,"options":[
+			{"id":"78000000-0000-4000-8000-000000000801","text":"말하기 위해","isCorrect":true},
+			{"id":"78000000-0000-4000-8000-000000000802","text":"말했지만","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000803","text":"말한 적이","isCorrect":false},
+			{"id":"78000000-0000-4000-8000-000000000804","text":"말하고 나서","isCorrect":false}
+		]}
+	]`, course1A, course1A, course1B, course1B, course2A, course2A, course2B, course2B)
+
+	bands := fmt.Sprintf(`[
+		{"minScore":0,"maxScore":2,"courseId":%q},
+		{"minScore":3,"maxScore":4,"courseId":%q},
+		{"minScore":5,"maxScore":6,"courseId":%q},
+		{"minScore":7,"maxScore":8,"courseId":%q}
+	]`, course1A, course1B, course2A, course2B)
+
+	draft := fmt.Sprintf(`{"title":"Солонгос хэлний түвшин тогтоох тест","description":"Үсэг, дүрэм, унших ойлголтыг шалгаж таны эхлэх түвшинг автоматаар тогтооно.","timeLimitMinutes":20,"scoringMode":"score_bands","questions":%s,"bands":%s}`, questions, bands)
+
+	tag, err := d.DB.Exec(ctx, `
+		insert into app.placement_tests (id, slug, active, beginner_course_id, published_version, draft, updated_by)
+		values ($1, 'default', true, $2, 1, $3::jsonb, $4)
+		on conflict (slug) do nothing`, testID, course1A, draft, authorAccountID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 1 {
+		if _, err := d.DB.Exec(ctx, `
+			insert into app.placement_test_versions (id, test_id, version, title, description, time_limit_minutes, scoring_mode, questions, bands, max_score, published_by)
+			values ($1, $2, 1, 'Солонгос хэлний түвшин тогтоох тест', 'Үсэг, дүрэм, унших ойлголтыг шалгаж таны эхлэх түвшинг автоматаар тогтооно.', 20, 'score_bands', $3::jsonb, $4::jsonb, 8, $5)
+			on conflict (test_id, version) do nothing`, versionID, testID, questions, bands, authorAccountID); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

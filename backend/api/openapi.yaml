@@ -1703,6 +1703,10 @@ components:
         studentId: { type: string, format: uuid }
         studentName: { type: string }
         format: { type: string, enum: [in_person, online] }
+        method: { type: string, enum: [manual, auto_test, self_beginner] }
+        attemptId: { type: [string, 'null'], format: uuid }
+        score: { type: [integer, 'null'] }
+        maxScore: { type: [integer, 'null'] }
         status: { type: string, enum: [requested, scheduled, completed, cancelled] }
         scheduledAt: { type: [string, 'null'], format: date-time }
         testUrl: { type: string }
@@ -1712,6 +1716,193 @@ components:
         evaluatedAt: { type: [string, 'null'], format: date-time }
         note: { type: string }
         createdAt: { type: string, format: date-time }
+    PlacementCourseRef:
+      type: object
+      required: [id, levelCode, title]
+      properties:
+        id: { type: string, format: uuid }
+        levelCode: { type: [string, 'null'] }
+        title: { type: string }
+    PlacementTestOption:
+      type: object
+      required: [id, text, isCorrect]
+      properties:
+        id: { type: string, format: uuid }
+        text: { type: string }
+        imageKey: { type: [string, 'null'] }
+        imageUrl: { type: [string, 'null'] }
+        isCorrect: { type: boolean }
+    PlacementTestQuestion:
+      type: object
+      required: [id, prompt, points, options]
+      properties:
+        id: { type: string, format: uuid }
+        prompt: { type: string }
+        passage: { type: string }
+        points: { type: integer, minimum: 1, maximum: 100 }
+        targetCourseId: { type: [string, 'null'], format: uuid }
+        imageKey: { type: [string, 'null'] }
+        imageUrl: { type: [string, 'null'] }
+        imageAlt: { type: string }
+        audioKey: { type: [string, 'null'] }
+        audioUrl: { type: [string, 'null'] }
+        maxAudioPlays: { type: [integer, 'null'], minimum: 1, maximum: 10 }
+        options: { type: array, items: { $ref: '#/components/schemas/PlacementTestOption' } }
+    PlacementTestBand:
+      type: object
+      required: [minScore, maxScore, courseId]
+      properties:
+        minScore: { type: integer, minimum: 0 }
+        maxScore: { type: integer, minimum: 0 }
+        courseId: { type: string }
+    PlacementTestDraft:
+      type: object
+      required: [title, description, timeLimitMinutes, scoringMode, questions, bands]
+      properties:
+        title: { type: string }
+        description: { type: string }
+        timeLimitMinutes: { type: [integer, 'null'], minimum: 1, maximum: 180 }
+        scoringMode: { type: string, enum: [score_bands] }
+        questions: { type: array, items: { $ref: '#/components/schemas/PlacementTestQuestion' } }
+        bands: { type: array, items: { $ref: '#/components/schemas/PlacementTestBand' } }
+    PlacementTestVersionInfo:
+      type: object
+      required: [id, version, title, description, timeLimitMinutes, scoringMode, questions, bands, maxScore, publishedAt]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        timeLimitMinutes: { type: [integer, 'null'] }
+        scoringMode: { type: string, enum: [score_bands] }
+        questions: { type: array, items: { $ref: '#/components/schemas/PlacementTestQuestion' } }
+        bands: { type: array, items: { $ref: '#/components/schemas/PlacementTestBand' } }
+        maxScore: { type: integer }
+        publishedAt: { type: string, format: date-time }
+    PlacementTestStats:
+      type: object
+      required: [totalAttempts, submittedAttempts, avgScore]
+      properties:
+        totalAttempts: { type: integer }
+        submittedAttempts: { type: integer }
+        avgScore: { type: [number, 'null'] }
+    AdminPlacementTest:
+      type: object
+      required: [active, beginnerCourseId, publishedVersion, draft, published, stats, updatedAt]
+      properties:
+        active: { type: boolean }
+        beginnerCourseId: { type: [string, 'null'], format: uuid }
+        publishedVersion: { type: [integer, 'null'] }
+        draft: { $ref: '#/components/schemas/PlacementTestDraft' }
+        published:
+          anyOf:
+            - $ref: '#/components/schemas/PlacementTestVersionInfo'
+            - type: 'null'
+        stats: { $ref: '#/components/schemas/PlacementTestStats' }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    StudentPlacementOption:
+      type: object
+      required: [id, text]
+      properties:
+        id: { type: string, format: uuid }
+        text: { type: string }
+        imageUrl: { type: [string, 'null'] }
+    StudentPlacementQuestion:
+      type: object
+      required: [id, prompt, points, options]
+      properties:
+        id: { type: string, format: uuid }
+        prompt: { type: string }
+        passage: { type: string }
+        points: { type: integer }
+        imageUrl: { type: [string, 'null'] }
+        imageAlt: { type: string }
+        audioUrl: { type: [string, 'null'] }
+        maxAudioPlays: { type: [integer, 'null'] }
+        options: { type: array, items: { $ref: '#/components/schemas/StudentPlacementOption' } }
+    PlacementTestResult:
+      type: object
+      required: [attemptId, score, maxScore, placedCourseId, placedLevelCode, placedCourseTitle, submittedAt]
+      properties:
+        attemptId: { type: string, format: uuid }
+        score: { type: integer }
+        maxScore: { type: integer }
+        placedCourseId: { type: string, format: uuid }
+        placedLevelCode: { type: [string, 'null'] }
+        placedCourseTitle: { type: string }
+        submittedAt: { type: string, format: date-time }
+    PlacementTestStudentInfo:
+      type: object
+      required: [available, title, description, questionCount, timeLimitMinutes, beginnerCourse, activeAttemptId, latestResult]
+      properties:
+        available: { type: boolean }
+        title: { type: string }
+        description: { type: string }
+        questionCount: { type: integer }
+        timeLimitMinutes: { type: [integer, 'null'] }
+        beginnerCourse:
+          anyOf:
+            - $ref: '#/components/schemas/PlacementCourseRef'
+            - type: 'null'
+        activeAttemptId: { type: [string, 'null'], format: uuid }
+        latestResult:
+          anyOf:
+            - $ref: '#/components/schemas/PlacementTestResult'
+            - type: 'null'
+    PlacementTestAttempt:
+      type: object
+      required: [id, version, title, description, timeLimitMinutes, status, answers, startedAt, expiresAt, questions]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        title: { type: string }
+        description: { type: string }
+        timeLimitMinutes: { type: [integer, 'null'] }
+        status: { type: string, enum: [in_progress, submitted, expired] }
+        answers: { type: object, additionalProperties: { type: string } }
+        startedAt: { type: string, format: date-time }
+        expiresAt: { type: [string, 'null'], format: date-time }
+        questions: { type: array, items: { $ref: '#/components/schemas/StudentPlacementQuestion' } }
+    BeginnerPlacementResult:
+      type: object
+      required: [placedCourseId, placedLevelCode, placedCourseTitle]
+      properties:
+        placedCourseId: { type: string, format: uuid }
+        placedLevelCode: { type: [string, 'null'] }
+        placedCourseTitle: { type: string }
+    PlacementAttemptReviewItem:
+      type: object
+      required: [questionId, prompt, points, earnedPoints, selectedOptionId, correctOptionId, isCorrect, options]
+      properties:
+        questionId: { type: string, format: uuid }
+        prompt: { type: string }
+        passage: { type: string }
+        imageUrl: { type: [string, 'null'] }
+        imageAlt: { type: string }
+        audioUrl: { type: [string, 'null'] }
+        points: { type: integer }
+        earnedPoints: { type: integer }
+        selectedOptionId: { type: [string, 'null'], format: uuid }
+        correctOptionId: { type: string, format: uuid }
+        isCorrect: { type: boolean }
+        options: { type: array, items: { $ref: '#/components/schemas/PlacementTestOption' } }
+    PlacementTestAttemptDetail:
+      type: object
+      required: [id, studentId, studentName, version, status, score, maxScore, placedCourseId, placedLevelCode, placedCourseTitle, startedAt, submittedAt, items]
+      properties:
+        id: { type: string, format: uuid }
+        studentId: { type: string, format: uuid }
+        studentName: { type: string }
+        version: { type: integer }
+        status: { type: string, enum: [in_progress, submitted, expired] }
+        score: { type: [integer, 'null'] }
+        maxScore: { type: integer }
+        placedCourseId: { type: [string, 'null'], format: uuid }
+        placedLevelCode: { type: [string, 'null'] }
+        placedCourseTitle: { type: [string, 'null'] }
+        startedAt: { type: string, format: date-time }
+        submittedAt: { type: [string, 'null'], format: date-time }
+        items: { type: array, items: { $ref: '#/components/schemas/PlacementAttemptReviewItem' } }
     EnrolledClass:
       type: object
       required: [classId, className, classStatus, startsOn, courseId, courseTitle, levelCode, teacherName, schedule, scheduleType, enrollmentStatus, paidAt, contractSignedAt, contractStatus, examResult, note, enrolledAt]
@@ -4459,8 +4650,71 @@ paths:
       responses:
         '200': { description: Attendance history, content: { application/json: { schema: { $ref: '#/components/schemas/TrainingAttendanceHistory' } } } }
         '403': { description: Student accounts only }
+  /v1/training/placement-test:
+    get:
+      summary: "Get the active automated placement test metadata, beginner entry course, and caller's latest attempt summary"
+      tags: [training]
+      responses:
+        '200': { description: Placement test info, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementTestStudentInfo' } } } }
+        '403': { description: Student accounts only }
+  /v1/training/placement-test/attempts:
+    post:
+      summary: Start a new automated placement test attempt or resume the caller's open attempt
+      tags: [training]
+      responses:
+        '200': { description: Resumed open attempt, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementTestAttempt' } } } }
+        '201': { description: Started new attempt, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementTestAttempt' } } } }
+        '403': { description: Student accounts only / program_not_enrolled }
+        '409': { description: profile_required / student_not_active / already_placed / test_unavailable }
+  /v1/training/placement-test/attempts/{id}/answers:
+    patch:
+      summary: Save partial answers for the caller's in-progress placement test attempt
+      tags: [training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers]
+              properties:
+                answers: { type: object, additionalProperties: { type: string } }
+      responses:
+        '200':
+          description: Saved answer count
+          content: { application/json: { schema: { type: object, required: [savedCount], properties: { savedCount: { type: integer } } } } }
+        '403': { description: Student accounts only / program_not_enrolled }
+        '404': { description: Attempt not found }
+        '409': { description: attempt_closed / attempt_expired / student_not_active / already_placed / profile_required }
+  /v1/training/placement-test/attempts/{id}/submit:
+    post:
+      summary: "Submit and grade an automated placement test attempt, placing the student into the matching course level"
+      tags: [training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                answers: { type: object, additionalProperties: { type: string } }
+      responses:
+        '200': { description: Placement test result, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementTestResult' } } } }
+        '403': { description: Student accounts only / program_not_enrolled }
+        '404': { description: Attempt not found }
+        '409': { description: attempt_closed / already_placed / student_not_active / profile_required / test_unavailable }
+  /v1/training/placement-test/beginner:
+    post:
+      summary: Place an unplaced complete beginner directly into the configured entry level course
+      tags: [training]
+      responses:
+        '200': { description: Placed in beginner course, content: { application/json: { schema: { $ref: '#/components/schemas/BeginnerPlacementResult' } } } }
+        '403': { description: Student accounts only / program_not_enrolled }
+        '409': { description: profile_required / student_not_active / already_placed / test_unavailable }
   /v1/training/assessments:
     post:
+      deprecated: true
       summary: Request a mandatory placement assessment (in-person meeting or online test)
       tags: [training]
       requestBody:
@@ -4479,6 +4733,7 @@ paths:
         '409': { description: profile_required / student_not_active / assessment_already_open }
   /v1/training/assessments/{id}:
     delete:
+      deprecated: true
       summary: Cancel caller's own open placement assessment request
       tags: [training]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -6515,7 +6770,7 @@ paths:
         '204': { description: Archived }
         '400': { description: invalid input }
         '404': { description: Not found }
-        '409': { description: course_conflict / course_in_use }
+        '409': { description: course_conflict / course_in_use / course_in_placement_test }
   /admin/v1/training/courses/{id}/steps:
     put:
       summary: Replace a course template's curriculum steps by creating a new immutable version (ongoing classes stay pinned to their original version)
@@ -7006,7 +7261,8 @@ paths:
         '409': { description: enrollment_not_active }
   /admin/v1/training/assessments:
     get:
-      summary: List student placement assessment requests (filterable by status, including open = requested + scheduled)
+      deprecated: true
+      summary: "List student placement assessment requests (filterable by status, including open = requested + scheduled)"
       tags: [admin, training]
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [open, requested, scheduled, completed, cancelled] } }
@@ -7016,6 +7272,7 @@ paths:
           content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/PlacementAssessment' } } } } } }
   /admin/v1/training/assessments/{id}:
     patch:
+      deprecated: true
       summary: Schedule an assessment (time/link) or complete it by placing the student into a course level
       tags: [admin, training]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -7036,6 +7293,83 @@ paths:
         '200': { description: Updated assessment, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementAssessment' } } } }
         '404': { description: Not found }
         '409': { description: assessment_closed }
+  /admin/v1/training/placement-test:
+    get:
+      summary: "Get the placement test draft, active published version, and attempt stats"
+      tags: [admin, training]
+      responses:
+        '200': { description: Placement test config, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPlacementTest' } } } }
+    patch:
+      summary: Toggle placement test active state or update beginner entry course
+      tags: [admin, training]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                active: { type: boolean }
+                beginnerCourseId: { type: [string, 'null'], format: uuid }
+      responses:
+        '200': { description: Updated placement test, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPlacementTest' } } } }
+        '400': { description: invalid input / inactive course }
+        '409': { description: test_not_published }
+  /admin/v1/training/placement-test/draft:
+    put:
+      summary: Save the automated placement test draft
+      tags: [admin, training]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlacementTestDraft' }
+      responses:
+        '200': { description: Saved placement test, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPlacementTest' } } } }
+  /admin/v1/training/placement-test/publish:
+    post:
+      summary: Validate and publish a new immutable version of the placement test
+      tags: [admin, training]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                active: { type: boolean }
+                draft: { $ref: '#/components/schemas/PlacementTestDraft' }
+      responses:
+        '200': { description: Published placement test, content: { application/json: { schema: { $ref: '#/components/schemas/AdminPlacementTest' } } } }
+        '400': { description: invalid draft / media / inactive course }
+        '409': { description: draft_changed }
+  /admin/v1/training/placement-test/uploads:
+    post:
+      summary: Request a presigned S3 upload URL for a placement test image or audio file
+      tags: [admin, training]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [filename, kind, sizeBytes]
+              properties:
+                filename: { type: string }
+                kind: { type: string, enum: [image, audio] }
+                sizeBytes: { type: integer, minimum: 0 }
+      responses:
+        '200':
+          description: Presigned upload target
+          content: { application/json: { schema: { type: object, required: [key, url], properties: { key: { type: string }, url: { type: string } } } } }
+        '503': { description: storage_unavailable }
+  /admin/v1/training/placement-test/attempts/{id}:
+    get:
+      summary: Review a student's graded placement test attempt question by question
+      tags: [admin, training]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200': { description: Graded attempt detail, content: { application/json: { schema: { $ref: '#/components/schemas/PlacementTestAttemptDetail' } } } }
+        '404': { description: Attempt not found }
   /v1/home:
     get:
       summary: "Not built yet: the home screen (group, next step, banners, feed preview)"

@@ -278,6 +278,9 @@ func applyEligibilityTx(
 		where account_id = $1`, studentID, targetCourseID, nextSource); err != nil {
 		return nil, err
 	}
+	if err := expireOpenPlacementAttemptsTx(ctx, tx, studentID); err != nil {
+		return nil, err
+	}
 	return completedAssessmentID, nil
 }
 
@@ -353,6 +356,9 @@ func (m *Module) adminSetStudentEligibility(w http.ResponseWriter, r *http.Reque
 			    eligibility_source = null,
 			    eligibility_updated_at = now()
 			where account_id = $1`, studentID); err != nil {
+			return err
+		}
+		if err := expireOpenPlacementAttemptsTx(r.Context(), tx, studentID); err != nil {
 			return err
 		}
 	}

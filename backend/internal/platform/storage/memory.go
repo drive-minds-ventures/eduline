@@ -56,6 +56,10 @@ func (m *Memory) PresignGet(_ context.Context, key string, _ time.Duration) (str
 	return "memory://" + key, nil
 }
 
+func (m *Memory) PresignGetWithType(_ context.Context, key string, _ time.Duration, _ string) (string, error) {
+	return "memory://" + key, nil
+}
+
 func (m *Memory) Get(_ context.Context, key string, max int64) ([]byte, error) {
 	m.mu.Lock()
 	b, ok := m.objects[key]

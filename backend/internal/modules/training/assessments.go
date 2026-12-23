@@ -123,11 +123,12 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 
 	var (
 		curStatus            string
+		curMethod            string
 		beforePlacedCourseID *string
 	)
 	err = tx.QueryRow(r.Context(), `
-		select status, placed_course_id from app.placement_assessments where id = $1 for update`, assessmentID).
-		Scan(&curStatus, &beforePlacedCourseID)
+		select status, method, placed_course_id from app.placement_assessments where id = $1 for update`, assessmentID).
+		Scan(&curStatus, &curMethod, &beforePlacedCourseID)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -135,6 +136,9 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 		return err
 	}
 
+	if curMethod != "manual" {
+		return httpx.NewError(http.StatusConflict, "assessment_closed", "automated placement assessments cannot be edited; update student eligibility instead")
+	}
 	if curStatus == "cancelled" {
 		return httpx.NewError(http.StatusConflict, "assessment_closed", "cancelled assessments cannot be modified")
 	}
@@ -190,6 +194,9 @@ func (m *Module) adminPatchAssessment(w http.ResponseWriter, r *http.Request) er
 			return err
 		}
 		if err := ensureAcademyProgramTx(r.Context(), tx, studentID); err != nil {
+			return err
+		}
+		if err := expireOpenPlacementAttemptsTx(r.Context(), tx, studentID); err != nil {
 			return err
 		}
 	} else {
