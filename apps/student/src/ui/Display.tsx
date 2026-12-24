@@ -7,7 +7,7 @@ import { colors, mascots, palette, radius, size, type Group } from '@/theme';
 import { Icon } from './Icon';
 import { Text } from './Text';
 
-const logoMark = require('@/assets/images/logo-mark.png');
+const logo = require('@/assets/images/logo.png');
 
 /* ───────────── Tag: pill badge ───────────── */
 
@@ -324,20 +324,18 @@ export function PasswordStrength({ score }: { score: 0 | 1 | 2 | 3 }) {
 
 /* ───────────── Brand ───────────── */
 
-/** Eduline logo: the brand mark + wordmark. On a dark background (`inverse`) the mark sits in a white tile. */
-export function Logo({ size: s = 'md', inverse }: { size?: 'sm' | 'md' | 'lg'; inverse?: boolean }) {
-  const box = { sm: 30, md: 32, lg: 36 }[s];
-  const word = { sm: 18, md: 19, lg: 22 }[s];
-  const mark = inverse ? box * 0.72 : box;
+/** Eduline logo: the navy wordmark on its lime tile (assets/brand/logo-lime.svg). Works on light and dark backgrounds. */
+export function Logo({ size: s = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
+  const height = { sm: 30, md: 34, lg: 40 }[s]; // under 30 the letters are smaller than the brand guide allows
   return (
-    <View style={styles.logo} accessibilityLabel="Eduline" accessibilityRole="image">
-      <View style={{ width: box, height: box, borderRadius: box * 0.28, backgroundColor: inverse ? palette.white : undefined, alignItems: 'center', justifyContent: 'center' }}>
-        <Image source={logoMark} style={{ width: mark, height: mark }} resizeMode="contain" accessibilityIgnoresInvertColors />
-      </View>
-      <Text variant="h4" color={inverse ? palette.white : 'primary'} style={{ fontSize: word, lineHeight: word * 1.25 }}>
-        Eduline
-      </Text>
-    </View>
+    <Image
+      source={logo}
+      style={{ height, width: height * (480 / 165) }}
+      resizeMode="contain"
+      accessibilityLabel="Eduline"
+      accessibilityRole="image"
+      accessibilityIgnoresInvertColors
+    />
   );
 }
 
@@ -459,7 +457,6 @@ const styles = StyleSheet.create({
   seg: { width: 28, height: 5, borderRadius: 3 },
   pw: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   pwBar: { flex: 1, height: 4, borderRadius: 2 },
-  logo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   section: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
   banner: { flexDirection: 'row', gap: 12, padding: 14, borderRadius: radius.lgCard, alignItems: 'flex-start' },
 });

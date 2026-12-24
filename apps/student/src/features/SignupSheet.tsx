@@ -4,7 +4,7 @@ import { AccessibilityInfo, Animated, Easing, Platform, ScrollView, StyleSheet, 
 
 import { SignupSky, SignupDino } from '@/features/SignupSky';
 import { palette } from '@/theme';
-import { IconButton, Screen, Text } from '@/ui';
+import { IconButton, Logo, Screen, Text } from '@/ui';
 
 function Rise({ children, motion }: { children: React.ReactNode; motion: boolean }) {
   // Never hide a question already painted while the system preference was loading.
@@ -86,7 +86,7 @@ export function SignupSheet({ step, total = 14, title, back, backLabel = 'Буц
               accessibilityValue={{ min: 0, max: total, now: step }}>
               <View style={[styles.fill, { width: `${100 * step / total}%` }]} />
             </View>
-            <Text variant="h3" color="primary">Eduline</Text>
+            <Logo size="sm" />
           </View>
           <ScrollView style={[styles.scroll, compact && { flexGrow: 1 }]} contentContainerStyle={[styles.fields, compact && styles.shortFields]}
             keyboardShouldPersistTaps="handled" key={step}>
