@@ -41,10 +41,14 @@ export function fieldValue(item: Record<string, unknown>, code: string): unknown
   return sys ? item[sys.item] : item[code];
 }
 
+const ID_TYPES = new Set(['iblock_element', 'enumeration', 'employee', 'crm', 'crm_status']);
+
 export function isEmpty(v: unknown, type = ''): boolean {
   if (v === null || v === undefined || v === '' || v === false) return true;
   if (Array.isArray(v)) return v.length === 0 || v.every((x) => isEmpty(x, type));
   if (type === 'boolean' && (v === 'N' || v === 0 || v === '0')) return true;
+  // Bitrix24 sends 0 for an empty list, staff or CRM link field (a school nobody picked)
+  if (ID_TYPES.has(type) && (v === 0 || v === '0')) return true;
   return false;
 }
 

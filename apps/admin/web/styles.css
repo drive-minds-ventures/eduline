@@ -2553,7 +2553,9 @@ button.contact-chat { cursor: pointer; }
 /* ---------- student card: "to do now" on top, reference folded below (D2 MN, D2 KR, D4) ---------- */
 .zone-label { display: flex; align-items: center; gap: 8px; margin: 0 0 2px; font-size: 11.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
 .actzone { display: grid; gap: 10px; }
-.actzone > .zone-label::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px var(--brand-50); }
+.zone-head { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.zone-head .zone-label { margin: 0; }
+.actzone > .zone-label::before, .zone-head > .zone-label::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px var(--brand-50); }
 .actzone .unistack-head { display: none; }
 .refzone { display: grid; gap: 6px; margin-top: 6px; padding: 14px; background: var(--surface-2); border: 1px dashed var(--border-strong); border-radius: var(--r-lg); }
 

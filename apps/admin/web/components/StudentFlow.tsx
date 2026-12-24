@@ -742,7 +742,7 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
         <button className="unistack-row uni-fold" onClick={onToggle} aria-expanded={unfolded}>
           <ChevronRight size={16} className="unistack-chev" />
           <span className="unistack-name">
-            <span className="unistack-school">{isEmpty(rec.values[SCHOOL_FIELD]) ? ft.schoolUnknown : <FieldValue def={fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD)} value={rec.values[SCHOOL_FIELD]} />}{otherNameShort(rec)}</span>
+            <span className="unistack-school">{isEmpty(rec.values[SCHOOL_FIELD], 'iblock_element') ? ft.schoolUnknown : <FieldValue def={fieldDef(portal, KR_SPA.ET, SCHOOL_FIELD)} value={rec.values[SCHOOL_FIELD]} />}{otherNameShort(rec)}</span>
             {!plain && <span className="muted small">{[here >= 0 && t.stepXofY(here + 1, steps.length), standalone && siblings.length > 1 && t.thisRecord].filter(Boolean).join(' · ')}</span>}
           </span>
           {plain ? (live && <span className={`unistack-dot dot-${mood}`}>{mood === 'turn' ? t.yourTurn : mood === 'late' ? t.lateTag : t.waitTag}</span>) : <>
@@ -755,10 +755,10 @@ function UniCard({ rec, me, siblings, standalone, open: unfolded = true, onToggl
       {unfolded && <>
       {!plain && <header className="uni-head">
         <div className="uni-name">
-          {!onToggle && <h3>{isEmpty(rec.values[SCHOOL_FIELD]) ? <span className="muted">{ft.schoolUnknown}</span> : <FieldValue def={schoolDef} value={rec.values[SCHOOL_FIELD]} />}{otherName && <span> · {otherName}</span>}</h3>}
+          {!onToggle && <h3>{isEmpty(rec.values[SCHOOL_FIELD], 'iblock_element') ? <span className="muted">{ft.schoolUnknown}</span> : <FieldValue def={schoolDef} value={rec.values[SCHOOL_FIELD]} />}{otherName && <span> · {otherName}</span>}</h3>}
           <div className="uni-sub muted small">
             {!isEmpty(rec.values[majorCode]) && <span>{String(rec.values[majorCode])}</span>}
-            {!isEmpty(rec.values[programCode]) && <span><FieldValue def={fieldDef(portal, KR_SPA.ET, programCode)} value={rec.values[programCode]} /></span>}
+            {!isEmpty(rec.values[programCode], 'iblock_element') && <span><FieldValue def={fieldDef(portal, KR_SPA.ET, programCode)} value={rec.values[programCode]} /></span>}
             {failed && <Badge tone="danger">{ft.closedAs(nice(failed.name))}</Badge>}
             {isKr && !isEmpty(rec.values[MN_DOCS_SENT]) && <Badge tone="success"><PackageCheck size={12} /> {ft.mnSent(String(rec.values[MN_DOCS_SENT]).slice(0, 10))}</Badge>}
           </div>

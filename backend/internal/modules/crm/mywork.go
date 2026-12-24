@@ -12,13 +12,16 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
 
+// zeroIsEmpty: the types whose value is a record's number, so Bitrix24 sends 0 for none (a school nobody picked).
+var zeroIsEmpty = []string{"boolean", "iblock_element", "enumeration", "employee", "crm", "crm_status"}
+
 // isEmpty: Bitrix24's idea of an unfilled field (shared/portal.ts isEmpty).
 func isEmpty(v any, typ string) bool {
 	switch x := v.(type) {
 	case nil:
 		return true
 	case string:
-		return x == "" || (typ == "boolean" && (x == "N" || x == "0"))
+		return x == "" || (typ == "boolean" && x == "N") || (x == "0" && slices.Contains(zeroIsEmpty, typ))
 	case bool:
 		return !x
 	case []any:
@@ -29,9 +32,9 @@ func isEmpty(v any, typ string) bool {
 		}
 		return true
 	case json.Number:
-		return typ == "boolean" && x.String() == "0"
+		return x.String() == "0" && slices.Contains(zeroIsEmpty, typ)
 	case float64:
-		return typ == "boolean" && x == 0
+		return x == 0 && slices.Contains(zeroIsEmpty, typ)
 	}
 	return false
 }

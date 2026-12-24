@@ -4,7 +4,7 @@ import { Plus, X } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
 import { useUsers, useListOptions, usePortal, fieldDef, money } from '../lib';
-import type { FieldDef } from '../../shared/portal';
+import { isEmpty, type FieldDef } from '../../shared/portal';
 import { essentialOf, type Essential } from '../fields';
 import { useUX } from '../uxText';
 import { SCORES, TESTS, formatScore, formatScores, isScoreField, pickerScores, scoreOf, type Score, type Test } from '../../shared/langScore';
@@ -32,13 +32,14 @@ export function FieldValue({ def, value }: { def?: FieldDef; value: unknown }) {
   const users = useUsers();
   const { options } = useOptions(def);
   const vals = asArray(value);
-  if (!vals.length || (def?.type === 'boolean' && (value === 'N' || value === false || value === 0))) {
+  if (!vals.length || isEmpty(value, def?.type)) {
     return def?.type === 'boolean' ? <span className="muted">{t.no}</span> : <span className="muted">-</span>;
   }
   const one = (v: any, i: number) => {
     switch (def?.type) {
       case 'boolean': return t.yes;
-      case 'enumeration': case 'iblock_element': return options?.find((x) => x.id === String(v))?.value ?? (def.type === 'iblock_element' ? '…' : String(v));
+      // A value its list no longer has (the option was deleted in Bitrix24) says so, instead of a lasting "…"
+      case 'enumeration': case 'iblock_element': return options?.find((x) => x.id === String(v))?.value ?? (options?.length ? t.goneOption(String(v)) : def.type === 'iblock_element' ? '…' : String(v));
       case 'employee': return users.data?.find((u) => u.id === Number(v))?.name ?? `#${v}`;
       case 'date': return String(v).slice(0, 10);
       case 'datetime': return String(v).replace('T', ' ').slice(0, 16);
