@@ -9,7 +9,7 @@ the papers to bring and the dates staff filled in. What should happen at each st
 - `ac-confirm` confirming the contract (`C5:WON`, `C7:WON`, `C9:WON`, `C3:WON`) makes the first record and replaces the five steps with the milestones.
 - `ac-stage` each stage of each pipeline shows its own step and whose turn it is.
 - `ac-handoff` a pipeline's success opens the next one (school → visa → travel → Korea; training level → next level).
-- `ac-push` each move sends one push with the step's words. None for "another school was chosen", nor for a record that was only just made.
+- `ac-push` each move sends one push with the step's words. None for the steps marked `quiet` in `backend/internal/modules/crm/spa_steps.go` (`docs/USER_FLOWS.md`, "Which moves send a push"), nor for a record that was only just made: `walk` leaves their Push column empty.
 - `ac-papers` the document box gains the record's list (10 lines at the visa step) and loses it when the record closes.
 - `ac-dates` a date staff fill in shows under `Чухал огноо` with its school, only while the stage it belongs to is open.
 - `ac-parent` the parent sees the same stages (`Хүүхдийн ээлж` instead of `Таны ээлж`).
