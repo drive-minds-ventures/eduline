@@ -1,9 +1,10 @@
 // The guided tour: dims the page, lights up one button and puts a card beside it, like a design tool's
-// first-run guide. The steps are in ../tour.ts, the words in ../tourText.ts; Help lists the tours.
+// first-run guide. Each page's own guide opens the first time the page does, and again from the «Заавар» button
+// in the corner. The steps are in ../tour.ts, the words in ../tourText.ts; Help lists every guide.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { ArrowLeft, ArrowRight, MousePointerClick, X } from 'lucide-react';
-import { placeCard, parseDone, routeOf, serializeDone, tourById, TOURS, TOURS_KEY, type Box, type TourCtx, type TourId } from '../tour';
+import { ArrowLeft, ArrowRight, CircleHelp, MousePointerClick, X } from 'lucide-react';
+import { pageTourFor, PAGE_TOURS, placeCard, parseDone, routeOf, serializeDone, tourById, TOURS, TOURS_KEY, type Box, type TourCtx, type TourId } from '../tour';
 import { useTourT } from '../tourText';
 import { homeFor, type Me } from '../lib';
 import { hasJourney } from '../../shared/flows';
@@ -14,6 +15,10 @@ const START = 'et-tour-start';
 const CHANGED = 'et-tours-changed';
 /** Set once the first tour has opened by itself, so it never opens by itself again. */
 const OFFERED_KEY = 'et_tour_offered';
+/** The page guides that have opened by themselves (each does so once). */
+const PAGES_KEY = 'et_tours_pages';
+/** '0' = guides never open by themselves (the person turned them off). */
+const AUTO_KEY = 'et_tours_auto';
 const PAD = 6;
 /** How long to look for a step's element after the page changes (a route, a click); otherwise it is there or not. */
 const FIND_MS = 2500;
@@ -21,7 +26,10 @@ const QUICK_MS = 250;
 
 export const startTour = (id: TourId) => window.dispatchEvent(new CustomEvent<TourId>(START, { detail: id }));
 
-const readDone = () => { try { return localStorage.getItem(TOURS_KEY); } catch { return null; } };
+const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key: string, v: string) => { try { localStorage.setItem(key, v); } catch { /* private mode: just not remembered */ } window.dispatchEvent(new Event(CHANGED)); };
+const readDone = () => read(TOURS_KEY);
+const readAuto = () => read(AUTO_KEY) !== '0';
 const subscribe = (fn: () => void) => {
   window.addEventListener(CHANGED, fn);
   window.addEventListener('storage', fn);
@@ -34,11 +42,23 @@ export function useToursDone(): Set<string> {
   return parseDone(raw);
 }
 
+/** Whether guides open by themselves. */
+export function useToursAuto(): [boolean, (on: boolean) => void] {
+  const on = useSyncExternalStore(subscribe, readAuto, () => true);
+  return [on, (v) => write(AUTO_KEY, v ? '1' : '0')];
+}
+
 function markDone(id: string) {
   const done = parseDone(readDone());
   done.add(id);
-  try { localStorage.setItem(TOURS_KEY, serializeDone(done)); } catch { /* private mode: just not remembered */ }
-  window.dispatchEvent(new Event(CHANGED));
+  write(TOURS_KEY, serializeDone(done));
+}
+
+function markOffered(id: string) {
+  const seen = parseDone(read(PAGES_KEY));
+  if (seen.has(id)) return;
+  seen.add(id);
+  write(PAGES_KEY, serializeDone(seen));
 }
 
 /** The first element matching the selector that is on the screen. */
@@ -63,6 +83,10 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
   const navigate = useNavigate();
   const loc = useLocation();
   const [tourId, setTourId] = useState<TourId | null>(null);
+  /** The guide opened by itself (it then offers «don't show by themselves»). */
+  const [auto, setAuto] = useState(false);
+  const running = useRef(false);
+  running.current = !!tourId;
   const [i, setI] = useState(0);
   const dir = useRef<1 | -1>(1);
   const [status, setStatus] = useState<Status>('finding');
@@ -75,7 +99,14 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
   const tour = tourId ? tourById(tourId) : undefined;
   const step = tour?.steps[i];
 
-  const begin = useCallback((id: TourId) => { dir.current = 1; setI(0); setBox(null); setStatus('finding'); setTourId(id); }, []);
+  const begin = useCallback((id: TourId, byItself = false) => {
+    const t = tourById(id);
+    if (!t) return;
+    // A page guide opened from Help goes to its page first
+    if (t.page && t.route && !t.page(window.location.pathname.replace(/^\/admin/, '') || '/', ctx)) navigate(t.route);
+    if (t.page) markOffered(id);
+    dir.current = 1; setI(0); setBox(null); setStatus('finding'); setAuto(byItself); setTourId(id);
+  }, [ctx, navigate]);
   const close = useCallback(() => { setTourId(null); el.current = null; setBox(null); }, []);
   const go = useCallback((d: 1 | -1) => { dir.current = d; setBox(null); setStatus('finding'); setI((n) => n + d); }, []);
   const finish = useCallback(() => { if (tourId) markDone(tourId); close(); }, [tourId, close]);
@@ -92,13 +123,22 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
     if (!autoStart) return;
     let offered = true;
     try { offered = localStorage.getItem(OFFERED_KEY) === '1' || parseDone(readDone()).has('start'); } catch { /* ignore */ }
-    if (offered) return;
+    if (offered || !readAuto()) return;
     const t = setTimeout(() => {
       try { localStorage.setItem(OFFERED_KEY, '1'); } catch { /* ignore */ }
-      begin('start');
+      begin('start', true);
     }, 700);
     return () => clearTimeout(t);
   }, [autoStart, begin]);
+
+  // Every other page: its own guide opens the first time the page does (after the first tour has had its turn)
+  const pageTour = pageTourFor(loc.pathname, ctx);
+  useEffect(() => {
+    if (!pageTour || !readAuto() || read(OFFERED_KEY) !== '1') return;
+    if (parseDone(read(PAGES_KEY)).has(pageTour.id) || parseDone(readDone()).has(pageTour.id)) return;
+    const t = setTimeout(() => { if (!running.current) begin(pageTour.id, true); }, 900);
+    return () => clearTimeout(t);
+  }, [pageTour?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Past the last step (or before the first, going back): end, or turn around
   useEffect(() => {
@@ -129,6 +169,7 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
       }
       if (Date.now() - started > patience) {
         if (step.until) setStatus('waiting');
+        else if (step.orCenter) { setBox(null); setStatus('shown'); }
         else go(dir.current);
         return;
       }
@@ -198,11 +239,19 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
     return () => window.removeEventListener('keydown', key, true);
   }, [tour, status, waitsForClick, last, i, go, close, finish]);
 
-  if (!tour || !step || status === 'finding') return null;
+  if (!tour) {
+    // The corner button: this page's guide again
+    return pageTour ? (
+      <button className="tour-fab" onClick={() => begin(pageTour.id)} title={tt.ui.guideBtnHint} aria-label={tt.ui.guideBtnHint}>
+        <CircleHelp size={16} aria-hidden /> {tt.ui.guideBtn}
+      </button>
+    ) : null;
+  }
+  if (!step || status === 'finding') return null;
 
   const words = tt.steps[`${tour.id}.${step.id}`] || { title: '', body: '' };
   const body = typeof words.body === 'function' ? words.body(ctx) : words.body;
-  const target = status === 'shown' ? box : null;
+  const target = status === 'shown' && el.current ? box : null;
   const waiting = status === 'waiting';
   const place = placeCard(target, size, vp);
   // Count the steps that will show: those whose element is on the screen, and any past a page change still ahead
@@ -239,14 +288,15 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
         )}
         <div className="tour-progress" aria-hidden><span style={{ width: `${(at / Math.max(at, shown)) * 100}%` }} /></div>
         <div className="tour-actions">
-          {i > 0 ? <button className="btn btn-ghost btn-sm" onClick={() => go(-1)}><ArrowLeft size={14} /> {tt.ui.back}</button>
-            : <button className="btn btn-ghost btn-sm" onClick={close}>{tt.ui.skip}</button>}
+          {!last && <button className="btn btn-ghost btn-sm" onClick={close}>{tt.ui.skip}</button>}
           <span className="tour-gap" />
+          {i > 0 && <button className="btn btn-ghost btn-sm" onClick={() => go(-1)} aria-label={tt.ui.back} title={tt.ui.back}><ArrowLeft size={14} />{last && ` ${tt.ui.back}`}</button>}
           {offerNext && next && <button className="btn btn-sm" onClick={() => { markDone(tour.id); begin(next.id); }}>{tt.ui.nextTour(tt.tours[next.id].title)}</button>}
           {!waitsForClick && (last
             ? <button className="btn btn-primary btn-sm" autoFocus onClick={finish}>{tt.ui.done}</button>
             : <button className="btn btn-primary btn-sm" autoFocus onClick={() => go(1)}>{tt.ui.next} <ArrowRight size={14} /></button>)}
         </div>
+        {auto && <button className="link-btn tour-off" onClick={() => { write(AUTO_KEY, '0'); close(); }}>{tt.ui.noAuto}</button>}
       </div>
     </div>
   );
@@ -259,8 +309,23 @@ export function tourCtx(me: Me, team?: Team): TourCtx {
     name: me.actual.name.trim().split(/\s+/)[0] || '',
     home: me.persona.role === 'admin' && !me.persona.teams.length ? 'director' : homeFor(me, team),
     journey: hasJourney(team) || (training && trainingPerms(me).canViewAll),
+    training,
   };
 }
 
 /** The tours Help offers this person. */
 export const toursFor = (ctx: TourCtx) => TOURS.filter((t) => !t.when || t.when(ctx));
+
+/** The page guides Help offers: one per page in this person's menu (and the pages everyone has). */
+export function pageToursFor(ctx: TourCtx) {
+  const links = new Set([...document.querySelectorAll<HTMLAnchorElement>('.sidebar .nav a')].map((a) => a.pathname.replace(/^\/admin/, '') || '/'));
+  links.add('/search'); links.add('/help');
+  const seen = new Set<string>();
+  return PAGE_TOURS.filter((t) => {
+    const path = [...links].find((p) => t.page!(p, ctx));
+    if (!path || !t.route) return false;
+    if (seen.has(t.id)) return false;
+    seen.add(t.id);
+    return true;
+  });
+}

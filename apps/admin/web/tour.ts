@@ -1,10 +1,11 @@
-// The guided tours under «Тусламж»: which element each step points at, and where its card goes.
-// The words are in tourText.ts; the overlay that shows them is components/Tour.tsx.
+// The guided tours: which element each step points at, and where its card goes. Three tours walk through the
+// whole dashboard (TOURS); every page also has its own short one (PAGE_TOURS), shown the first time the page opens
+// and again from its «Заавар» button. The words are in tourText.ts; the overlay is components/Tour.tsx.
 //
 // A step points at an element marked data-tour="…" (or any CSS selector). A step whose element isn't on the
 // screen (another team's menu, a phone's hidden sidebar) is skipped, so one tour fits every team.
 
-export type TourId = 'start' | 'student' | 'process';
+export type TourId = string;
 
 export interface TourStep {
   /** Key of the step's words in tourText.ts (`${tour}.${id}`). */
@@ -17,6 +18,8 @@ export interface TourStep {
   click?: boolean;
   /** Go on once this appears (e.g. the student card after a click). Without a target, waits for it with a small card. */
   until?: string;
+  /** If the element isn't there, show the card in the middle instead of skipping the step. */
+  orCenter?: boolean;
 }
 
 export interface TourCtx {
@@ -24,6 +27,8 @@ export interface TourCtx {
   home: string;
   /** The team works in a student journey (deal → school records). */
   journey: boolean;
+  /** The Сургалт (academy) workspace, whose pages differ. */
+  training?: boolean;
 }
 
 export interface TourDef {
@@ -33,6 +38,10 @@ export interface TourDef {
   next?: TourId;
   /** Shown in Help only when this holds. */
   when?: (c: TourCtx) => boolean;
+  /** A page's own tour: the pages (paths) it is for. */
+  page?: (path: string, c: TourCtx) => boolean;
+  /** Where Help opens it. */
+  route?: string;
 }
 
 const nav = (name: string) => `[data-tour="${name}"]`;
@@ -94,7 +103,129 @@ export const TOURS: TourDef[] = [
   },
 ];
 
-export const tourById = (id: string) => TOURS.find((t) => t.id === id);
+// ---------------------------------------------------------------- one short tour per page
+
+/** The page's title and what it is for: every page tour starts here. */
+const HEAD: TourStep = { id: 'head', target: '.main .page-header, .main .sheet-head', orCenter: true };
+const at = (...paths: string[]) => (p: string) => paths.some((x) => (x.endsWith('*') ? p === x.slice(0, -2) || p.startsWith(x.slice(0, -1)) : p === x));
+const QUEUES = ['payments', 'documents', 'phones', 'intake', 'schools', 'collateral', 'approvals'];
+
+export const PAGE_TOURS: TourDef[] = [
+  {
+    id: 'page.today', route: '/',
+    page: (p, c) => !c.training && ((p === '/' && c.home === 'consultant') || p === '/mine'),
+    steps: [HEAD, { id: 'start', target: '.main .page-actions .btn-primary' }, { id: 'list', target: '.main .today-list' }, { id: 'folds', target: '.main .folds' }],
+  },
+  {
+    id: 'page.manager', route: '/',
+    page: (p, c) => !c.training && ((p === '/' && c.home === 'manager') || p === '/team'),
+    steps: [HEAD, { id: 'stats', target: '.main .stats' }, { id: 'list', target: '.main .today-list, .main .table' }, { id: 'folds', target: '.main .folds' }],
+  },
+  {
+    id: 'page.queue', route: '/',
+    page: (p, c) => !c.training && p === '/' && QUEUES.includes(c.home),
+    steps: [HEAD, { id: 'summary', target: '.main .queue-summary' }, { id: 'list', target: '.main .today-list, .main .wlist, .main .table' }],
+  },
+  {
+    id: 'page.overview', route: '/',
+    page: (p, c) => (p === '/' && c.home === 'director') || p === '/overview',
+    steps: [HEAD, { id: 'teams', target: '.main .overview-table' }, { id: 'where', target: '.main .journey-table' }],
+  },
+  {
+    id: 'page.trainingHome', route: '/',
+    page: (p, c) => !!c.training && (p === '/' || p === '/mine' || p === '/team'),
+    steps: [HEAD, { id: 'kpi', target: '.main .tr-kpi-strip' }, { id: 'next', target: '.main .tr-upnext, .main .fin-todo' }, { id: 'list', target: '.main .today-list, .main .tr-class-list' }],
+  },
+  {
+    id: 'page.students', route: '/students',
+    page: at('/students'),
+    steps: [HEAD, { id: 'chips', target: '.main .card-chips, .main .tr-chips' }, { id: 'find', target: '.main .students-find' }, { id: 'new', target: '.main .page-actions .btn' }, { id: 'list', target: '.main .students-list, .main .students-sections' }],
+  },
+  {
+    id: 'page.calendar', route: '/calendar',
+    page: at('/calendar'),
+    steps: [HEAD, { id: 'chips', target: '.main .card-chips, .main .tr-chips' }, { id: 'list', target: '.main .today-list, .main .fc' }],
+  },
+  {
+    id: 'page.flow', route: '/flow/deal',
+    page: at('/flow/*'),
+    steps: [{ id: 'phases', target: '.main .jtabs, .main .jtab', orCenter: true }, HEAD, { id: 'who', target: '.main .page-actions' }, { id: 'lanes', target: '.main .lane' }, { id: 'list', target: '.main .wlist, .main .list-tools' }],
+  },
+  {
+    id: 'page.sheet', route: '/sheet',
+    page: at('/sheet'),
+    steps: [HEAD, { id: 'views', target: '.main .views-rail, .main .sheet-tabs' }, { id: 'find', target: '.main .tb-find, .main .toolbar-search' }, { id: 'filters', target: '.main .tb-filters' }, { id: 'download', target: '.main .tb-download' }, { id: 'grid', target: '.main .grid' }],
+  },
+  {
+    id: 'page.files', route: '/files',
+    page: at('/files/*'),
+    steps: [HEAD, { id: 'crumbs', target: '.main .fs-crumbs' }, { id: 'search', target: '.main .fs-search' }, { id: 'toolbar', target: '.main .fs-toolbar' }, { id: 'table', target: '.main .fs-table' }],
+  },
+  {
+    id: 'page.finance', route: '/finance',
+    page: at('/finance/*'),
+    steps: [HEAD, { id: 'tabs', target: '.main .tabs-nav' }, { id: 'todo', target: '.main .fin-todo' }, { id: 'quick', target: '.main .fin-quick' }],
+  },
+  {
+    id: 'page.kt', route: '/kt',
+    page: at('/kt/*'),
+    steps: [HEAD, { id: 'tabs', target: '.main .tabs-nav' }, { id: 'search', target: '.main .kt-search' }, { id: 'table', target: '.main .table' }],
+  },
+  {
+    id: 'page.app', route: '/app',
+    page: at('/app/*'),
+    steps: [HEAD, { id: 'tabs', target: '.main .tabs-nav' }, { id: 'search', target: '.main .app-search' }, { id: 'list', target: '.main .xlist' }],
+  },
+  {
+    id: 'page.training', route: '/training',
+    page: at('/training/*'),
+    steps: [HEAD, { id: 'tabs', target: '.main .tabs-nav' }],
+  },
+  {
+    id: 'page.classes', route: '/classes',
+    page: at('/classes'),
+    steps: [HEAD, { id: 'filters', target: '.main .tr-filters, .main .tr-chips' }, { id: 'grid', target: '.main .tr-class-grid' }],
+  },
+  {
+    id: 'page.curriculum', route: '/curriculum',
+    page: at('/curriculum'),
+    steps: [HEAD, { id: 'tabs', target: '.main .tabs-nav' }],
+  },
+  {
+    id: 'page.settings', route: '/settings',
+    page: at('/settings/*'),
+    steps: [HEAD, { id: 'tabs', target: '.main .tabs-nav' }],
+  },
+  {
+    id: 'page.search', route: '/search',
+    page: at('/search'),
+    steps: [{ id: 'box', target: '.main .bigsearch', orCenter: true }],
+  },
+  {
+    id: 'page.record',
+    page: at('/r/*'),
+    steps: [
+      { id: 'head', target: nav('record-head'), orCenter: true },
+      { id: 'track', target: nav('track') },
+      { id: 'next', target: nav('nextstep') },
+      { id: 'other', target: nav('other-stage') },
+      { id: 'tabs', target: nav('tabs') },
+      { id: 'chat', target: nav('chat') },
+    ],
+  },
+  {
+    id: 'page.help', route: '/help',
+    page: at('/help'),
+    steps: [HEAD, { id: 'guides', target: nav('guides') }, { id: 'pages', target: nav('page-guides') }, { id: 'auto', target: nav('guide-auto') }],
+  },
+];
+
+const ALL = [...TOURS, ...PAGE_TOURS];
+
+export const tourById = (id: string) => ALL.find((t) => t.id === id);
+
+/** The current page's own tour. */
+export const pageTourFor = (path: string, c: TourCtx) => PAGE_TOURS.find((t) => t.page!(path, c));
 
 export const routeOf = (step: TourStep, c: TourCtx) => (typeof step.route === 'function' ? step.route(c) : step.route);
 

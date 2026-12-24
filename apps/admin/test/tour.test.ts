@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseDone, placeCard, serializeDone, TOURS } from '../web/tour';
+import { PAGE_TOURS, pageTourFor, parseDone, placeCard, serializeDone, TOURS } from '../web/tour';
+
+const ALL = [...TOURS, ...PAGE_TOURS];
 import { tourDicts } from '../web/tourText';
 
 const vp = { w: 1280, h: 800 };
@@ -51,8 +53,9 @@ describe('tour words', () => {
 
   for (const [lang, t] of Object.entries(tourDicts)) {
     it(`${lang}: every tour and step has a title and words`, () => {
-      for (const tour of TOURS) {
+      for (const tour of ALL) {
         expect(t.tours[tour.id]?.title, tour.id).toBeTruthy();
+        expect(t.tours[tour.id]?.summary, tour.id).toBeTruthy();
         for (const step of tour.steps) {
           const w = t.steps[`${tour.id}.${step.id}`];
           expect(w?.title, `${tour.id}.${step.id}`).toBeTruthy();
@@ -63,8 +66,9 @@ describe('tour words', () => {
     });
 
     it(`${lang}: no step words are left over from a removed step`, () => {
-      const used = new Set(TOURS.flatMap((tour) => tour.steps.map((s) => `${tour.id}.${s.id}`)));
+      const used = new Set(ALL.flatMap((tour) => tour.steps.map((s) => `${tour.id}.${s.id}`)));
       expect(Object.keys(t.steps).filter((k) => !used.has(k))).toEqual([]);
+      expect(Object.keys(t.tours).filter((k) => !ALL.some((x) => x.id === k))).toEqual([]);
     });
 
     it(`${lang}: no em dash`, () => {
@@ -82,5 +86,42 @@ describe('tour words', () => {
   it('only offers the journey tour to teams with a journey', () => {
     const process = TOURS.find((t) => t.id === 'process')!;
     expect(process.when!({ ...ctx, journey: false })).toBe(false);
+  });
+});
+
+describe('page guides', () => {
+  const consultant = { name: '', home: 'consultant', journey: true };
+  const guide = (path: string, c = consultant) => pageTourFor(path, c)?.id;
+
+  it('finds the guide for each page', () => {
+    expect(guide('/')).toBe('page.today');
+    expect(guide('/', { ...consultant, home: 'manager' })).toBe('page.manager');
+    expect(guide('/', { ...consultant, home: 'payments' })).toBe('page.queue');
+    expect(guide('/', { ...consultant, home: 'director' })).toBe('page.overview');
+    expect(guide('/', { ...consultant, training: true })).toBe('page.trainingHome');
+    expect(guide('/students')).toBe('page.students');
+    expect(guide('/flow/deal')).toBe('page.flow');
+    expect(guide('/flow/spa')).toBe('page.flow');
+    expect(guide('/sheet')).toBe('page.sheet');
+    expect(guide('/files')).toBe('page.files');
+    expect(guide('/files/some/folder')).toBe('page.files');
+    expect(guide('/finance/todo')).toBe('page.finance');
+    expect(guide('/app/chat')).toBe('page.app');
+    expect(guide('/settings/staff')).toBe('page.settings');
+    expect(guide('/r/2/1034')).toBe('page.record');
+    expect(guide('/help')).toBe('page.help');
+  });
+
+  it('has none for an unknown page, and no page matches a near name', () => {
+    expect(guide('/nowhere')).toBeUndefined();
+    expect(guide('/filesystem')).toBeUndefined();
+  });
+
+  it('opens each guide on a page it is for', () => {
+    for (const t of PAGE_TOURS) if (t.route) expect(PAGE_TOURS.some((x) => x.page!(t.route!, { ...consultant, home: t.id === 'page.manager' ? 'manager' : t.id === 'page.queue' ? 'payments' : t.id === 'page.overview' ? 'director' : 'consultant', training: t.id === 'page.trainingHome' })), t.id).toBe(true);
+  });
+
+  it('starts every page guide with something to show even if the page is empty', () => {
+    for (const t of PAGE_TOURS) expect(t.steps[0].orCenter, t.id).toBe(true);
   });
 });
