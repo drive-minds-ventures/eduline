@@ -27,6 +27,7 @@ import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen } from './screens/Help';
 import { tourCtx } from './components/Tour';
 import { FinanceScreen } from './screens/Finance';
+import { ClockScreen } from './screens/Clock';
 import { KtScreen } from './screens/Kt';
 import { TrainingScreen, TrainingCurriculumPage } from './screens/Training';
 import { TrainingHome } from './screens/TrainingHome';
@@ -36,6 +37,7 @@ import { TrainingDealsScreen } from './screens/TrainingDeals';
 import { TrainingSheetScreen } from './screens/TrainingSheet';
 import { trainingPerms } from './screens/trainingHelpers';
 import { FilesScreen } from './screens/Files';
+import { TeamChatScreen } from './screens/TeamChat';
 import { UniversitiesScreen } from './screens/Universities';
 import { seesUni } from './uni';
 import { initErrorReporting } from './errorReporting';
@@ -113,7 +115,9 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/app/*" element={<MobileAppScreen me={me} />} />
         <Route path="/training/*" element={<TrainingScreen me={me} />} />
         <Route path="/finance/*" element={<FinanceScreen />} />
+        <Route path="/hours/*" element={<ClockScreen />} />
         <Route path="/kt/*" element={<KtScreen />} />
+        {!me.persona.viewAs && <Route path="/team-chat" element={<TeamChatScreen />} />}
         <Route path="/files/*" element={<FilesScreen me={me} />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>

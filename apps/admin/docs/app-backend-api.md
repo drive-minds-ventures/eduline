@@ -211,6 +211,23 @@ builds the rows from the D2 teams' university applications in Bitrix24, one per 
 - **Pasting from the spreadsheet** (managers, admins) shows what it will do first. It only fills blanks, and adds only
   students who aren't Mongolian; a Mongolian student who isn't found is skipped, because they belong in Bitrix24.
 - University commissions are left out on purpose (Cyberio, 24 Dec 2026).
+### Цаг бүртгэл (clock in and out)
+
+`/admin/v1/timeclock/…` (`backend/internal/modules/finance/clock.go`, migration `00096`, tag `timeclock`).
+
+- Admins set the places (name, coordinates, allowed distance). With none set, clocking in is off and only admins see
+  the button.
+- The browser's location is compared on the server and dropped. A shift keeps the nearest place, the distance and the
+  accuracy, never coordinates. `ok` = inside the allowed distance with an accuracy of 1 km or better.
+- Any other result (outside, unsure, no location) asks for a reason (422 `reason_needed`) and then works; the hours
+  wait (`needsCheck`) until someone else confirms or corrects them. The same goes for a day the person forgot to end:
+  open for over 12 hours and since an earlier day, it has to be finished before the next clock-in.
+- Who corrects: the manager of one of the person's teams, or anyone who sees that branch's money (accountant,
+  approver, director, admin). Never one's own. Each change keeps who, why and the old times (`app.clock_changes`, audit log).
+- `GET /timeclock/hours` gives the confirmed hours per employee; the accountant fills the payroll's hours with them in
+  Санхүү → Цалин. Nothing is written to `fin_timesheets` by itself, and an approved month can't be corrected.
+- The day and month of a shift are the branch's (Ulaanbaatar or Seoul), by when it started. Breaks count unless the
+  person clocks out for them. Overtime and lateness are still typed in.
 
 ## Сурагч шилжүүлэх, хүсэх (student handovers)
 

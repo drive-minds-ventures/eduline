@@ -36,7 +36,8 @@ func mountAdminWeb(r chi.Router, prefix, dir, sentryDSN string) {
 	})
 	r.Get(prefix+"/*", func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Security-Policy", csp)
-		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		// Location: only this site, for clocking in and out (the browser still asks the person).
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)")
 		rel := path.Clean("/" + strings.TrimPrefix(req.URL.Path, prefix))
 		file := filepath.Join(dir, filepath.FromSlash(rel))
 		// rel is path.Clean'd from "/", so file can't leave dir.

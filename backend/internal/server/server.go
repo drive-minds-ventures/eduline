@@ -43,6 +43,7 @@ import (
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/notifications"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/schools"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/staff"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/teamchat"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/training"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/appversion"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -58,12 +59,13 @@ type module interface {
 }
 
 type App struct {
-	Router  http.Handler
-	Metrics http.Handler
-	Chat    *chat.Module
-	Finance *finance.Module // tests swap its Bitrix24 contract feed (SetFeed)
-	Journey *journey.Module // tests hand it Bitrix24 events directly (OnBitrixEvent)
-	KT      *kt.Module      // tests swap its Bitrix24 feed and clock (SetFeed, SetClock)
+	Router   http.Handler
+	Metrics  http.Handler
+	Chat     *chat.Module
+	TeamChat *teamchat.Module
+	Finance  *finance.Module // tests swap its Bitrix24 contract feed (SetFeed)
+	Journey  *journey.Module // tests hand it Bitrix24 events directly (OnBitrixEvent)
+	KT       *kt.Module      // tests swap its Bitrix24 feed and clock (SetFeed, SetClock)
 }
 
 // New builds every module, registers their job handlers on d.Jobs, and returns the router.
@@ -86,6 +88,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	contentMod := content.New(d, notif)
 	ktMod := kt.New(d, notif, crmMod, chatMod)
 	filesMod := files.New(d)
+	teamChat := teamchat.New(d)
 
 	mods := []module{
 		authMod,
@@ -107,6 +110,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		fin,      // the staff dashboard's accounting, under /admin/v1/finance
 		ktMod,    // KT numbers and monthly bills: /v1/kt for students, /admin/v1/kt for the KT agent
 		filesMod, // the staff dashboard's file system, under /admin/v1/files
+		teamChat, // the staff's own chat, under /admin/v1/team-chat
 		dev,      // registers nothing unless DEV_TOOLS_ENABLED
 	}
 
@@ -121,6 +125,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	mirror.RegisterJobs(d.Jobs)
 	ktMod.RegisterJobs(d.Jobs)
 	filesMod.RegisterJobs(d.Jobs)
+	teamChat.RegisterJobs(d.Jobs)
 
 	r := chi.NewRouter()
 	var metrics *telemetry.Metrics
@@ -206,7 +211,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		}
 	})
 
-	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod}
+	return &App{Router: r, Metrics: metricsHandler, Chat: chatMod, Finance: fin, Journey: jour, KT: ktMod, TeamChat: teamChat}
 }
 
 // accounts has no admin routes of its own (staff read students through modules/staff).
