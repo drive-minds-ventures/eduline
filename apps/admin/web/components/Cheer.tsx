@@ -57,16 +57,10 @@ export function useCountUp(target: number, ms = 900) {
   return v;
 }
 
-/** One line of thanks or motivation, now and then a student's words. Changes every half minute; pauses on hover. */
+/** One line of thanks or motivation. Changes every half minute; pauses on hover. */
 function CheerLine() {
   const { t } = useT();
-  const lines = useMemo(() => {
-    // Every third line is a student's quote
-    const out: { text: string; who?: string }[] = [];
-    const q = t.cheerQuotes as { text: string; who: string }[];
-    (t.cheerLines as string[]).forEach((text, i) => { out.push({ text }); if (i % 2 === 1 && q[(i >> 1) % q.length]) out.push(q[(i >> 1) % q.length]); });
-    return out;
-  }, [t]);
+  const lines = t.cheerLines;
   const day = Math.floor(Date.now() / 864e5);
   const [i, setI] = useState(() => (day * 7 + Math.floor(Math.random() * 3)) % lines.length);
   const paused = useRef(false);
@@ -75,12 +69,9 @@ function CheerLine() {
     const id = setInterval(() => { if (!paused.current && document.visibilityState === 'visible') setI((x) => (x + 1) % lines.length); }, 30_000);
     return () => clearInterval(id);
   }, [lines.length]);
-  const line = lines[i % lines.length];
   return (
     <p className="cheer-line" onMouseEnter={() => { paused.current = true; }} onMouseLeave={() => { paused.current = false; }}>
-      <span key={i} className="cheer-line-text">
-        {line.who ? <>“{line.text}” <span className="cheer-who">· {line.who}</span></> : line.text}
-      </span>
+      <span key={i} className="cheer-line-text">{lines[i % lines.length]}</span>
     </p>
   );
 }
