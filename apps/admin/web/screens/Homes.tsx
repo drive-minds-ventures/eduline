@@ -18,6 +18,7 @@ import { describe, kindOf, rankOf, urgency, type Kind } from '../nextStep';
 import { useOpenRecord, useStartFocus } from '../components/RecordView';
 import { WorkRow, WorkList, QuickMove, StepMove, NextAction, QuickFill, countStudents, studentKey } from '../components/WorkList';
 import { entryRule } from '../../shared/process';
+import { todayForTeam } from '../../shared/milestones';
 import { KR } from '../../shared/krflow';
 import { pipelineOf, nextStage, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
@@ -58,8 +59,6 @@ interface Followups {
 const isDeal = (r: Row) => r.entityTypeId === 2;
 const STALE_DAYS = 7;
 const TOP = 5;
-const todayIso = () => new Date().toISOString().slice(0, 10);
-const daysLate = (iso: string) => Math.max(0, Math.round((Date.parse(todayIso()) - Date.parse(iso)) / 864e5));
 
 type Rec = { entityTypeId: number; id: number };
 
@@ -139,8 +138,11 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const qc = useQueryClient();
   const todos = useQuery({ queryKey: ['todos', me.persona.bitrixUserId], queryFn: () => api.get<StaffTodo[]>('/api/todos'), refetchInterval: 300_000 });
   const tick = useMutation({ mutationFn: (id: string) => api.post(`/api/todos/${encodeURIComponent(id)}/done`), onSettled: () => qc.invalidateQueries({ queryKey: ['todos'] }) });
+  // The team's own day: in UTC it is still yesterday until 08:00 in Ulaanbaatar and 09:00 in Seoul
+  const today = todayForTeam(team.id);
+  const daysLate = (iso: string) => Math.max(0, Math.round((Date.parse(today) - Date.parse(iso)) / 864e5));
   const allTodos = todos.data || [];
-  const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= todayIso());
+  const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= today);
   const laterTodos = allTodos.filter((x) => !dueTodos.includes(x));
   const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /></>;
 
@@ -162,7 +164,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const fuKeys = new Set<string>();
   const items: Item[] = [];
   const later = fu.data?.later || [];
-  for (const r of later.filter((x) => x.date && x.date <= todayIso())) {
+  for (const r of later.filter((x) => x.date && x.date <= today)) {
     const d = daysLate(r.date!);
     fuKeys.add(studentKey(r));
     items.push({ key: `due:${r.key}`, name: nameOf(r), text: r.reason ? `${ux.doDue} · ${r.reason}` : ux.doDue, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, row: r, rank: 0, urgency: d });
@@ -175,7 +177,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   }
   const tasks = q.data?.tasks || [];
   const taskLink = (x: MyWork['tasks'][number]) => `${me.config.portalUrl}/company/personal/user/${me.persona.bitrixUserId}/tasks/task/view/${x.id}/`;
-  const dueTasks = tasks.filter((x) => x.deadline && x.deadline.slice(0, 10) <= todayIso());
+  const dueTasks = tasks.filter((x) => x.deadline && x.deadline.slice(0, 10) <= today);
   for (const x of dueTasks) {
     const d = daysLate(x.deadline!.slice(0, 10));
     items.push({ key: `task:${x.id}`, name: x.title, text: ux.doTask, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, href: taskLink(x), rank: 1, urgency: d });
@@ -198,7 +200,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const rest = items.slice(TOP);
   const focusRows = focusQueue(top);
   const plain = (s: Student): Item => ({ key: s.key, name: nameOf(s.head), text: describe(s.head, portal, ux).text, row: s.head, rank: 9, urgency: 0 });
-  const laterSoon = later.filter((x) => !x.date || x.date > todayIso());
+  const laterSoon = later.filter((x) => !x.date || x.date > today);
   const otherTasks = tasks.filter((x) => !dueTasks.includes(x));
 
   return (

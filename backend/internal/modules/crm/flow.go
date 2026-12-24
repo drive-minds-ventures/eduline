@@ -34,7 +34,11 @@ func krCat() int                    { f, _ := rules.KR.Deal["CAT"].(float64); re
 func itemStage(key string) string   { return rules.KR.Item[key] }
 func spa() int                      { return rules.KR.SPA["ET"] }
 
-func today() string { return time.Now().UTC().Format("2006-01-02") }
+// today is the calendar day in Seoul, where the D2 Korea deals these actions change are worked on. (The UTC day is
+// still yesterday there until 09:00.)
+func today() string { return seoulDay(time.Now()) }
+
+func seoulDay(t time.Time) string { return t.In(feeZone).Format("2006-01-02") }
 
 func isDate(v string) bool { return dateRe.MatchString(v) }
 

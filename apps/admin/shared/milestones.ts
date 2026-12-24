@@ -1,6 +1,7 @@
 // The big moments in a student's journey, celebrated on the home screen ("This week's wins") and with a short
 // confetti burst when someone moves a student there. Change the stage lists here when the pipelines change.
 // Stage IDs come from shared/portal.generated.json.
+import { todayIn } from './dates';
 import { SP } from './teams';
 
 export type Milestone = 'contract' | 'admitted' | 'visa' | 'departed' | 'level';
@@ -44,3 +45,10 @@ export function shortSchool(name: string): string {
 /** The clock a team lives by: the Seoul branch and its accountant in Seoul, everyone else in Ulaanbaatar. */
 export const SEOUL_TEAMS = ['d2kr', 'acc_kr'];
 export const timeZoneFor = (teamId?: string) => (teamId && SEOUL_TEAMS.includes(teamId) ? 'Asia/Seoul' : 'Asia/Ulaanbaatar');
+
+/** Today for the people of a team, as YYYY-MM-DD: never the UTC day, which is still yesterday in their morning. */
+export const todayForTeam = (teamId?: string, now?: Date) => todayIn(timeZoneFor(teamId), now);
+
+/** Today for a record: Seoul's day for D2 Korea (deal pipeline 9 and its university items), else Ulaanbaatar's. */
+export const todayForRecord = (r: { entityTypeId: number; categoryId: number }, now?: Date) =>
+  todayForTeam(r.entityTypeId === SP.D2_KR || (r.entityTypeId === 2 && r.categoryId === 9) ? 'd2kr' : undefined, now);
