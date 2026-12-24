@@ -31,6 +31,10 @@ func TestAnnouncement(t *testing.T) {
 	e.LinkGuardian(t, guardian, inA)
 
 	consultant, _ := e.SeedStaff(t, auth.RoleConsultant)
+	if res := e.Do(t, http.MethodPost, "/admin/v1/announcements", e.Token(t, consultant), map[string]any{"title": "x", "body": "x"}); res.Code != http.StatusForbidden {
+		t.Fatalf("a consultant who is no manager: %d, want 403", res.Code)
+	}
+	e.SetDashboard(t, consultant, "manager", "d2mn")
 	viewer, _ := e.SeedStaff(t, auth.RoleViewer)
 	staffTok, viewerTok := e.Token(t, consultant), e.Token(t, viewer)
 
@@ -163,6 +167,7 @@ func TestAnnouncementToStudents(t *testing.T) {
 	e.SetStudentGroup(t, classmate, group)
 	guardian, _ := e.SeedGuardian(t)
 	consultant, _ := e.SeedStaff(t, auth.RoleConsultant)
+	e.SetDashboard(t, consultant, "manager", "d2mn")
 	tok := e.Token(t, consultant)
 
 	for name, bad := range map[string]map[string]any{

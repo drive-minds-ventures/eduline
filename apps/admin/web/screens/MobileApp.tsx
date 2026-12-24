@@ -16,6 +16,8 @@ import { useKtT } from '../ktText';
 import { Avatar, Badge, Callout, EmptyState, ErrorBox, Modal, PageHeader, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useOpenRecord } from '../components/RecordView';
 import { AppError, ChatThread, countLabel, postChatMessage, useAppAccess, useUnreadChats } from '../components/AppPanel';
+import { BirthDateEdit } from '../components/BirthDateEdit';
+import { MatchQuestion } from '../components/MatchQuestion';
 import { shortDate, type Me } from '../lib';
 import { useT } from '../i18n';
 import { MarkdownField, MarkdownPreview } from './postBody';
@@ -220,6 +222,7 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
   const toast = useToast();
   const qc = useQueryClient();
   const openStudent = useOpenStudent();
+  const openRec = useOpenRecord();
   const [open, setOpen] = useState(false);
   const relink = useMutation({
     mutationFn: () => api.post<AppStudent>(`/api/app/students/${s.id}/relink`),
@@ -268,21 +271,27 @@ function UserRow({ s, groups, canManagePrograms }: { s: AppStudent; groups: AppG
               <span>{a.signedUp} {shortDate(s.createdAt, lang)}</span>
             </span>
           </span>
-          <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>
+          {!s.matchContactId && <Badge tone={LINK_TONE[s.bitrixStatus]}>{a.link[s.bitrixStatus]}</Badge>}
           <ChevronDown size={16} className="xrow-chev" />
         </button>
         <div className="xrow-act">
           {linked
             ? <button className="btn btn-sm" onClick={() => openStudent(s.id, s)}><IdCard size={15} /> {a.openCard}</button>
+            : s.matchContactId ? !open && <button className="btn btn-sm btn-primary" onClick={() => setOpen(true)}><Eye size={14} /> {a.match.badge}</button>
             : <button className="btn btn-sm btn-primary" disabled={relink.isPending} onClick={() => relink.mutate()}><RefreshCw size={14} /> {a.relink}</button>}
         </div>
       </div>
       {open && (
         <div className="xrow-more">
-          <p className={`xrow-why ${isProblem(s) ? 'text-warning' : ''}`}>{a.x.linkHelp[s.bitrixStatus]}{s.bitrixError ? ` (${s.bitrixError})` : ''}</p>
+          {s.matchContactId ? (
+            <MatchQuestion studentId={s.id} action={s.matchDealId && (
+              <button type="button" className="btn btn-sm" onClick={() => openRec({ entityTypeId: 2, id: s.matchDealId! })}><IdCard size={14} /> {a.match.seeCard}</button>
+            )} />
+          ) : <p className={`xrow-why ${isProblem(s) ? 'text-warning' : ''}`}>{a.x.linkHelp[s.bitrixStatus]}{s.bitrixError ? ` (${s.bitrixError})` : ''}</p>}
           <dl className="xkv">
             {s.phone && <><dt>{a.x.phone}</dt><dd><button className="xcopy" onClick={() => copy(s.phone!)} title={a.x.copy}>{s.phone} <Copy size={12} /></button></dd></>}
             {s.email && <><dt>{a.x.email}</dt><dd><button className="xcopy" onClick={() => copy(s.email!)} title={a.x.copy}>{s.email} <Copy size={12} /></button></dd></>}
+            <dt>{a.birthDate.label}</dt><dd><BirthDateEdit key={s.birthDate} s={s} /></dd>
             <dt>{a.x.group}</dt>
             <dd style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span>{[programIds.map(labelOf).join(' · ') || '-', pkg?.name].filter(Boolean).join(' · ')}</span>

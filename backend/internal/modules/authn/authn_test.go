@@ -244,3 +244,34 @@ func TestLogoutReleasesThePhone(t *testing.T) {
 		t.Fatalf("phones left %q (%v), want only the other person's %q", left, err, taken)
 	}
 }
+
+// Everyone on a school's Wi-Fi has one address: a class signing in together fits, and an open app's token refresh never
+// waits for them. One e-mail's password still can't be tried many times.
+func TestAuthRateLimitFitsAClass(t *testing.T) {
+	env := testutil.Open(t)
+	post := func(path string, body map[string]string) int {
+		b, _ := json.Marshal(body)
+		req := httptest.NewRequest("POST", path, bytes.NewReader(b))
+		req.RemoteAddr = "203.0.113.77:4000"
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		env.Router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := range 40 {
+		if code := post("/v1/auth/login", map[string]string{"email": fmt.Sprintf("class%d@example.com", i), "password": "wrong password 1"}); code != http.StatusUnauthorized {
+			t.Fatalf("student %d: %d, want 401", i, code)
+		}
+	}
+	for i := range 150 {
+		if code := post("/v1/auth/refresh", map[string]string{"refreshToken": "nope"}); code != http.StatusUnauthorized {
+			t.Fatalf("refresh %d: %d, want 401", i, code)
+		}
+	}
+	for i := range 11 {
+		code := post("/v1/auth/login", map[string]string{"email": "victim@example.com", "password": "wrong password 1"})
+		if want := map[bool]int{true: http.StatusUnauthorized, false: http.StatusTooManyRequests}[i < 10]; code != want {
+			t.Fatalf("try %d of one password: %d, want %d", i+1, code, want)
+		}
+	}
+}

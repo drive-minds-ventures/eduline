@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
@@ -37,7 +38,7 @@ func (m *Module) Routes(r chi.Router) {
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {
-	r.With(auth.RequireStaff(auth.RoleEditor, auth.RoleConsultant)).Post("/announcements", httpx.H(m.sendAnnouncement))
+	r.With(auth.RequireStaff(auth.RoleEditor, auth.RoleConsultant), crm.AnnouncersOnly(m.d.DB)).Post("/announcements", httpx.H(m.sendAnnouncement))
 	r.Get("/announcements", httpx.H(m.listAnnouncements))
 	r.Get("/notifications/log", httpx.NotImplemented("Bel")) // app.notifications with push_status, filter by account
 }

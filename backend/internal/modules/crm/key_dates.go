@@ -61,7 +61,7 @@ func (m *Module) studentKeyDates(w http.ResponseWriter, r *http.Request) error {
 		filter := map[string]any{"contactId": *contactID}
 		switch {
 		case et == 2 && dealID != nil:
-			filter["id"] = *dealID
+			filter["@id"] = []int64{*dealID} // answered by our copy; a plain "id" goes to Bitrix24
 		case et == 2 || !slices.Contains(childTypes, et):
 			continue
 		}

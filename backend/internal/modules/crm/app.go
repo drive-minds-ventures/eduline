@@ -153,7 +153,31 @@ func (m *Module) studentByContact(ctx context.Context, contactID int64) (*appStu
 	return &s, err
 }
 
-// GET /admin/v1/crm/app/record/{et}/{id} → {student, conversation, configured, canWrite, kt}: the student card's
+// appMatch: an app account with this contact's phone or e-mail that waits for staff to say whether it is them.
+type appMatch struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Email     *string   `json:"email"`
+	Phone     *string   `json:"phone"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func (m *Module) matchOf(ctx context.Context, contactID int64) (*appMatch, error) {
+	if contactID == 0 {
+		return nil, nil
+	}
+	var x appMatch
+	err := m.d.DB.QueryRow(ctx, `select s.account_id::text, trim(concat_ws(' ', s.last_name, s.first_name)), a.email, a.phone, s.created_at
+		from app.students s join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		where s.match_contact_id = $1 and s.bitrix_contact_id is null order by s.created_at desc limit 1`, contactID).
+		Scan(&x.ID, &x.Name, &x.Email, &x.Phone, &x.CreatedAt)
+	if db.IsNoRows(err) {
+		return nil, nil
+	}
+	return &x, err
+}
+
+// GET /admin/v1/crm/app/record/{et}/{id} → {student, conversation, configured, canWrite, kt, match}: the student card's
 // App tab. conversation is null until someone writes; canWrite is whether this persona may chat with them; kt is
 // the student's KT line (kt.Line, read-only), null when they have no KT number or bill.
 func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
@@ -171,6 +195,12 @@ func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	var match *appMatch
+	if s == nil {
+		if match, err = m.matchOf(ctx, rc.contactID); err != nil {
+			return err
+		}
+	}
 	var conv *appConversation
 	var ktLine *kt.Line
 	if s != nil {
@@ -185,7 +215,7 @@ func (m *Module) appRecord(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	return httpx.OK(w, map[string]any{"student": s, "conversation": conv, "configured": true, "kt": ktLine,
+	return httpx.OK(w, map[string]any{"student": s, "conversation": conv, "configured": true, "kt": ktLine, "match": match,
 		"canWrite": canEdit && m.chat != nil && canWriteApp(actualFrom(ctx))})
 }
 

@@ -18,7 +18,7 @@ func TestLinkOnTheDemoPortal(t *testing.T) {
 	id, _ := e.SeedStudent(t, "test", "link")
 	e.SetStudentGroup(t, id, "higher")
 	e.Exec(t, `update app.students set apply_from = 'mn' where account_id = $1`, id)
-	m := accounts.New(e.Deps, nil)
+	m := accounts.New(e.Deps, nil, nil)
 	first, err := m.LinkBitrix(context.Background(), id)
 	if err != nil || first.ContactID == 0 || first.DealID == 0 {
 		t.Fatalf("link: %+v, %v", first, err)

@@ -484,7 +484,7 @@ func (m *Module) contractAsks(ctx context.Context, student string) ([]contractAs
 			sel = append(sel, f.Code)
 		}
 	}
-	deals, err := m.contactItems(ctx, m.own(ctx, 2), 2, contactID, 0, nil, sel, 50)
+	deals, err := m.contactItems(ctx, m.own(ctx, 2), 2, contactID, 0, outsideCC, sel, 50)
 	if err != nil {
 		logWarn(ctx, "crm: contract form: deals not read", err)
 		return nil, nil

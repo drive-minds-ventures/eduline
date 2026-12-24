@@ -204,6 +204,7 @@ func TestSignedCopyWithGuardian(t *testing.T) {
 
 	// Staff see it too; after a void the student has no signed copy until they sign again.
 	editor, _ := e.SeedStaff(t, auth.RoleEditor)
+	e.SetDashboard(t, editor, "admin")
 	if u := signedURL(t, e, "/admin/v1/students/"+student+"/contract", e.Token(t, editor)); u == "" {
 		t.Fatal("staff should get the signed copy")
 	}

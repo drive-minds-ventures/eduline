@@ -74,6 +74,7 @@ func TestGuardianCoSigns(t *testing.T) {
 		t.Fatalf("child's view before the co-signature: want pending_guardian, got %s", s.Status)
 	}
 	viewer, _ := e.SeedStaff(t, auth.RoleViewer)
+	e.SetDashboard(t, viewer, "admin")
 	appContract := func() string {
 		t.Helper()
 		var v struct {

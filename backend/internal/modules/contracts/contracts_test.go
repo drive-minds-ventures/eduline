@@ -150,6 +150,17 @@ func TestSignContract(t *testing.T) {
 	// Staff read the signed copy; a viewer can't void it, an editor can, and the student signs again.
 	viewer, _ := e.SeedStaff(t, auth.RoleViewer)
 	editor, _ := e.SeedStaff(t, auth.RoleEditor)
+	// Staff who don't look after the student get neither.
+	for _, id := range []string{viewer, editor} {
+		if res := e.Do(t, "GET", "/admin/v1/students/"+student+"/contract", e.Token(t, id), nil); res.Code != http.StatusForbidden {
+			t.Fatalf("a stranger's read: want 403, got %d", res.Code)
+		}
+	}
+	if res := e.Do(t, "POST", "/admin/v1/students/"+student+"/contract/void", e.Token(t, editor), nil); res.Code != http.StatusForbidden {
+		t.Fatalf("a stranger's void: want 403, got %d", res.Code)
+	}
+	e.SetDashboard(t, viewer, "admin")
+	e.SetDashboard(t, editor, "admin")
 	res = e.Do(t, "GET", "/admin/v1/students/"+student+"/contract", e.Token(t, viewer), nil)
 	var signedCopy struct {
 		SignatureSVG string `json:"signatureSvg"`

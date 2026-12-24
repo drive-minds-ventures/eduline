@@ -173,7 +173,7 @@ func (m *Module) verifySignup(w http.ResponseWriter, r *http.Request) error {
 	if !m.signupCodes.consume(email, signupProof(strings.TrimSpace(in.Code), in.GuardianInvite), time.Now()) {
 		return errInvalidCode
 	}
-	return m.createAccount(w, r, email, in.Password, in.GuardianInvite)
+	return m.createAccount(w, r, email, in.Password, in.GuardianInvite, true)
 }
 
 // Bind the OTP to the original signup type and invitation, even if verification omits it.
@@ -232,5 +232,5 @@ func (m *Module) completeStudentSignup(w http.ResponseWriter, r *http.Request) e
 	if len(in.SignupToken) != 43 || !m.signupCodes.consume(email, "verified:"+in.SignupToken, time.Now()) {
 		return httpx.NewError(400, "verification_expired", "")
 	}
-	return m.createAccount(w, r, email, in.Password, nil)
+	return m.createAccount(w, r, email, in.Password, nil, true)
 }

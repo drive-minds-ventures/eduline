@@ -71,12 +71,12 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 	notif := notifications.New(d)
 	mirror := crmsync.New(d) // student-facing reads go through our copy of the CRM too
 	jour := journey.New(d, notif, mirror)
-	acc := accounts.New(d, mirror)
+	activity := crm.NewActivity(d, mirror)
+	acc := accounts.New(d, mirror, activity)
 	grp := groups.New(d)
 	authMod := authn.New(d, verifier, d.Mail)
 	dev := devtools.New(d)
 	chatMod := chat.New(d, notif, mirror)
-	activity := crm.NewActivity(d, mirror)
 	docs := documents.New(d, mirror, activity)
 	crmMod := crm.New(d, mirror, chatMod, notif, documentBoxes{docs})
 	guard := guardians.New(d, jour, crmMod, mirror.LiveReader())
@@ -101,7 +101,7 @@ func New(d *deps.Deps, verifier *auth.Verifier) *App {
 		docs,
 		forms.New(d, documentBoxes{docs}),
 		contractsMod,
-		staff.New(d),
+		staff.New(d, crmMod),
 		calendar.New(d, notif, activity),
 		crmMod,   // the staff dashboard's Bitrix24 side, under /admin/v1/crm
 		fin,      // the staff dashboard's accounting, under /admin/v1/finance

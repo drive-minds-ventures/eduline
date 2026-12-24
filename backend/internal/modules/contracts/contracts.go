@@ -25,6 +25,7 @@ import (
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/bitrix"
 	"github.com/drive-minds-ventures/eduline/backend/internal/modules/chat"
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/audit"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
@@ -50,7 +51,14 @@ type Module struct {
 	training TrainingHook
 	chat     *chat.Module // where "I've paid" reaches the consultant (payment.go)
 	notify   Notifier     // pushes around the guardian's co-signature (notify.go); nil sends none
-	staff    StaffTodos   // tells the deal's consultant (crm/staff_todos.go); nil tells nobody
+	staff    Staff        // the deal's consultant and who may open a student (crm.Module)
+}
+
+// Staff is the staff side of a contract.
+type Staff interface {
+	StaffTodos
+	// ReadsStudent: may this person open the student (crm/student_access.go)?
+	ReadsStudent(r *http.Request, studentID string) (bool, error)
 }
 
 // StaffTodos tells staff that a deal's contract is signed by everyone who must, and takes it back when it is voided.
@@ -61,7 +69,7 @@ type StaffTodos interface {
 }
 
 // New: notify sends the pushes around the guardian's co-signature (notify.go); nil (tests, tools) sends none.
-func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook, notify Notifier, chatMod *chat.Module, staff StaffTodos) *Module {
+func New(d *deps.Deps, crm bitrix.Reader, training TrainingHook, notify Notifier, chatMod *chat.Module, staff Staff) *Module {
 	return &Module{d: d, crm: crm, now: time.Now, training: training, notify: notify, chat: chatMod, staff: staff}
 }
 
@@ -76,8 +84,9 @@ func (m *Module) Routes(r chi.Router) {
 }
 
 func (m *Module) AdminRoutes(r chi.Router) {
-	r.Get("/students/{id}/contract", httpx.H(m.adminGet))
-	r.With(auth.RequireStaff(auth.RoleEditor, auth.RoleConsultant)).Post("/students/{id}/contract/void", httpx.H(m.adminVoid))
+	one := crm.GuardStudent(m.staff.ReadsStudent)
+	r.With(one).Get("/students/{id}/contract", httpx.H(m.adminGet))
+	r.With(auth.RequireStaff(auth.RoleEditor, auth.RoleConsultant), one).Post("/students/{id}/contract/void", httpx.H(m.adminVoid))
 }
 
 /* ───────────── read ───────────── */

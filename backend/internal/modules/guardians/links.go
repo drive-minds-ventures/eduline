@@ -7,6 +7,7 @@ package guardians
 // their account becomes a guardian and the link 'active'. Only a hash of the code is stored.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -368,6 +369,9 @@ func (m *Module) myChildren(w http.ResponseWriter, r *http.Request) error {
 
 // GET /admin/v1/students/{id}/guardians: every link of the student, removed ones too.
 func (m *Module) studentGuardians(w http.ResponseWriter, r *http.Request) error {
+	if ok, err := m.apps.ReadsAppStudent(r, chi.URLParam(r, "id")); err != nil || !ok {
+		return cmp.Or(err, error(httpx.ErrForbidden))
+	}
 	items, err := m.listLinks(r, `l.student_id::text = $1`, chi.URLParam(r, "id"))
 	if err != nil {
 		return err

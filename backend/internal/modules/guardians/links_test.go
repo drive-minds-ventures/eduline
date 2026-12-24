@@ -125,6 +125,10 @@ func TestGuardianInviteAndAccept(t *testing.T) {
 
 	// Staff see every link, removed ones too.
 	consultantID, _ := env.SeedStaff(t, auth.RoleConsultant)
+	if rec := env.Do(t, "GET", "/admin/v1/students/"+studentID+"/guardians", env.Token(t, consultantID), nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("someone else's consultant: %d, want 403", rec.Code)
+	}
+	env.SetDashboard(t, consultantID, "manager")
 	rec = env.Do(t, "GET", "/admin/v1/students/"+studentID+"/guardians", env.Token(t, consultantID), nil)
 	if all := decode[struct{ Items []guardians.Link }](t, rec.Body.Bytes()); rec.Code != http.StatusOK || len(all.Items) != 1 || all.Items[0].Status != "revoked" {
 		t.Fatalf("staff list: %d %s", rec.Code, rec.Body)

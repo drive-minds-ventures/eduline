@@ -167,7 +167,7 @@ func jsonStr(v any) string {
 func TestLinkBitrix(t *testing.T) {
 	portal, url := newLinkPortal(t)
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
-	m := accounts.New(e.Deps, nil)
+	m := accounts.New(e.Deps, nil, nil)
 
 	student := func(phone string) (id, email string) {
 		id, email = e.SeedStudent(t, "test", "Link")
@@ -180,15 +180,63 @@ func TestLinkBitrix(t *testing.T) {
 		local := unique()
 		want := portal.contact(local, "", 42)
 		id, _ := student("+976" + local)
+		// The number may be anyone's: staff are asked, and nothing of that contact reaches the account.
 		res, err := m.LinkBitrix(t.Context(), id)
-		if err != nil || res.Status != "matched" || res.ContactID != want || res.DealID != 42 {
-			t.Fatalf("got %+v, %v; want matched contact %d with its open deal 42", res, err, want)
+		if err != nil || res != (accounts.LinkResult{Status: "pending"}) {
+			t.Fatalf("got %+v, %v; want pending, linked to nobody", res, err)
+		}
+		var match, contact *int64
+		var status string
+		if err := e.Pool.QueryRow(t.Context(), `select match_contact_id, bitrix_contact_id, bitrix_status from app.students where account_id = $1`, id).
+			Scan(&match, &contact, &status); err != nil {
+			t.Fatal(err)
+		}
+		if match == nil || *match != want || contact != nil || status != "pending" {
+			t.Fatalf("match %v contact %v status %q; want match %d waiting", match, contact, status, want)
+		}
+		// Staff said it is them (staff.relinkStudent): their open deal is found.
+		e.Exec(t, `update app.students set bitrix_contact_id = match_contact_id, match_contact_id = null where account_id = $1`, id)
+		if res, err := m.LinkBitrix(t.Context(), id); err != nil || res.Status != "matched" || res.ContactID != want || res.DealID != 42 {
+			t.Fatalf("confirmed: got %+v, %v; want contact %d with its open deal 42", res, err, want)
 		}
 	})
 
-	t.Run("e-mail when no phone matches", func(t *testing.T) {
+	t.Run("staff said it is someone else: a contact of their own", func(t *testing.T) {
+		local := unique()
+		other := portal.contact(local, "", 0)
+		id, _ := student("+976" + local)
+		e.Exec(t, `update app.students set match_refused_at = now() where account_id = $1`, id)
+		res, err := m.LinkBitrix(t.Context(), id)
+		if err != nil || res.Status != "created" || res.ContactID == 0 || res.ContactID == other {
+			t.Fatalf("got %+v, %v; want a new contact, not %d", res, err, other)
+		}
+	})
+
+	t.Run("an e-mail nobody proved is only a question for staff", func(t *testing.T) {
+		id, email := student("+976" + unique())
+		portal.contact("", email, 0)
+		res, err := m.LinkBitrix(t.Context(), id)
+		if err != nil || res != (accounts.LinkResult{Status: "pending"}) {
+			t.Fatalf("got %+v, %v; want pending", res, err)
+		}
+	})
+
+	t.Run("the proven e-mail decides, not the phone", func(t *testing.T) {
+		local := unique()
+		portal.contact(local, "", 0)
+		id, email := student("+976" + local)
+		want := portal.contact("", email, 0)
+		e.Exec(t, `update app.accounts set email_verified_at = now() where id = $1`, id)
+		res, err := m.LinkBitrix(t.Context(), id)
+		if err != nil || res.Status != "matched" || res.ContactID != want {
+			t.Fatalf("got %+v, %v; want matched contact %d", res, err, want)
+		}
+	})
+
+	t.Run("the e-mail they proved with a code", func(t *testing.T) {
 		id, email := student("+976" + unique())
 		want := portal.contact("", email, 0)
+		e.Exec(t, `update app.accounts set email_verified_at = now() where id = $1`, id)
 		res, err := m.LinkBitrix(t.Context(), id)
 		if err != nil || res.Status != "matched" || res.ContactID != want || res.DealID == 0 {
 			t.Fatalf("got %+v, %v; want matched contact %d and a new deal", res, err, want)
@@ -223,7 +271,7 @@ func TestLinkBitrix(t *testing.T) {
 func TestLinkBitrixTestTitle(t *testing.T) {
 	portal, url := newLinkPortal(t)
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
-	m := accounts.New(e.Deps, nil)
+	m := accounts.New(e.Deps, nil, nil)
 	for domain, want := range map[string]string{
 		"Example.com": "[ТЕСТ] Апп бүртгэл: Title Bat", "gmail.test": "Апп бүртгэл: Title Bat", "notexample.com": "Апп бүртгэл: Title Bat",
 	} {
@@ -242,7 +290,7 @@ func TestLinkBitrixConcurrentProgramsCreateSingleContact(t *testing.T) {
 	portal, url := newLinkPortal(t)
 	portal.addDelay = 80 * time.Millisecond
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
-	m := accounts.New(e.Deps, nil)
+	m := accounts.New(e.Deps, nil, nil)
 
 	id, _ := e.SeedStudent(t, "test", "Concurrent")
 	e.Exec(t, `update app.accounts set phone = $2 where id = $1`, id, "+976"+strconv.FormatUint(uint64(uuid.New().ID())%90_000_000+10_000_000, 10))
@@ -290,7 +338,7 @@ func TestLinkBitrixConcurrentProgramsCreateSingleContact(t *testing.T) {
 func TestRelinkRepairsLostDealAndPreservesWonDeal(t *testing.T) {
 	portal, url := newLinkPortal(t)
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
-	m := accounts.New(e.Deps, nil)
+	m := accounts.New(e.Deps, nil, nil)
 
 	id, email := e.SeedStudent(t, "test", "RelinkWon")
 	contactID := portal.contact("", email, 0)
@@ -335,7 +383,7 @@ func TestRelinkRepairsLostDealAndPreservesWonDeal(t *testing.T) {
 func TestLinkBitrixEdgeCases(t *testing.T) {
 	portal, url := newLinkPortal(t)
 	e := testutil.Open(t, func(c *config.Config) { c.BitrixWebhookURL = url; c.BitrixWriteEnable = true })
-	m := accounts.New(e.Deps, nil)
+	m := accounts.New(e.Deps, nil, nil)
 
 	t.Run("deleted account makes zero Bitrix calls", func(t *testing.T) {
 		id, _ := e.SeedStudent(t, "test", "Deleted")
@@ -383,6 +431,7 @@ func TestLinkBitrixEdgeCases(t *testing.T) {
 		clashContact := portal.contact("", email, 0)
 		e.Exec(t, `update app.students set bitrix_contact_id = null where bitrix_contact_id = $1`, clashContact)
 		e.Exec(t, `update app.students set bitrix_contact_id = $2 where account_id = $1`, other, clashContact)
+		e.Exec(t, `update app.accounts set email_verified_at = now() where id = $1`, id)
 		e.Exec(t, `update app.students set bitrix_status = 'pending' where account_id = $1`, id)
 		if _, err := m.LinkBitrix(t.Context(), id); err == nil {
 			t.Fatalf("expected error on duplicate bitrix_contact_id")
@@ -432,7 +481,7 @@ func TestLinkBitrixEdgeCases(t *testing.T) {
 
 	t.Run("writes disabled resolves pending status even when primary deal exists", func(t *testing.T) {
 		noWrite := testutil.Open(t)
-		mw := accounts.New(noWrite.Deps, nil)
+		mw := accounts.New(noWrite.Deps, nil, nil)
 		id, _ := noWrite.SeedStudent(t, "test", "PendingSkip")
 		noWrite.Exec(t, `update app.students set bitrix_contact_id = null, bitrix_deal_id = null where bitrix_contact_id = 830201 or bitrix_deal_id = 830202`)
 		noWrite.Exec(t, `update app.students set group_id = 'language', bitrix_contact_id = 830201, bitrix_deal_id = 830202, bitrix_status = 'pending' where account_id = $1`, id)

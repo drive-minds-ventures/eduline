@@ -15,15 +15,25 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/storage"
 )
 
-type Module struct{ d *deps.Deps }
+type Module struct {
+	d      *deps.Deps
+	access StudentAccess
+}
 
-func New(d *deps.Deps) *Module { return &Module{d: d} }
+// StudentAccess says which app students a person on staff may open (crm/student_access.go).
+type StudentAccess interface {
+	ReadsAppStudent(r *http.Request, studentID string) (bool, error)
+	ReadsContact(r *http.Request, contactID int64) (bool, error)
+}
+
+func New(d *deps.Deps, access StudentAccess) *Module { return &Module{d: d, access: access} }
 
 // Routes: presigned uploads for any signed-in user (students' documents, chat attachments).
 func (m *Module) Routes(r chi.Router) {
@@ -32,8 +42,10 @@ func (m *Module) Routes(r chi.Router) {
 
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Get("/me", httpx.H(m.me))
-	r.Get("/students", httpx.H(m.listStudents))                                                            // app accounts: search, group, Bitrix24 link status
-	r.Get("/students/{id}", httpx.H(m.getStudent))                                                         // one app account (student information itself is in Bitrix24)
+	r.With(crm.AppUsersOnly(m.d.DB)).Get("/students", httpx.H(m.listStudents)) // app accounts: search, group, Bitrix24 link status
+	one := crm.GuardStudent(m.access.ReadsAppStudent)
+	r.With(auth.RequireStaff(auth.RoleConsultant), one).Patch("/students/{id}", httpx.H(m.setBirthDate))
+	r.With(one).Get("/students/{id}", httpx.H(m.getStudent))                                               // one app account (student information itself is in Bitrix24)
 	r.With(auth.RequireStaff(auth.RoleConsultant)).Post("/students/{id}/relink", httpx.H(m.relinkStudent)) // match to Bitrix24 again
 	r.With(auth.RequireStaff(auth.RoleConsultant)).Post("/students/{id}/programs", httpx.H(m.addStudentProgram))
 	r.With(auth.RequireStaff(auth.RoleConsultant)).Delete("/students/{id}/programs/{group}", httpx.H(m.removeStudentProgram))

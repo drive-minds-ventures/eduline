@@ -550,7 +550,7 @@ components:
       type: object
       required: [status]
       properties:
-        status: { type: string, description: 'matched, created, skipped or error. Show unknown values as not linked.' }
+        status: { type: string, description: 'matched, created, pending (staff must confirm who this is), skipped or error. Show unknown values as not linked.' }
         contactId: { type: integer, format: int64 }
         dealId: { type: integer, format: int64 }
     Consent:
@@ -1452,7 +1452,7 @@ components:
     AppStudent:
       type: object
       description: A student's app account and its link to Bitrix24, for the staff dashboard. Student information itself is in Bitrix24.
-      required: [id, email, phone, firstName, lastName, birthDate, group, programs, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, bitrixError, bitrixLinkedAt, contractSignedAt, appContract, createdAt, isMinor, lastSeenAt, devices]
+      required: [id, email, phone, firstName, lastName, birthDate, group, programs, packageId, applyFrom, degree, bitrixStatus, bitrixContactId, bitrixDealId, bitrixError, bitrixLinkedAt, matchContactId, matchDealId, contractSignedAt, appContract, createdAt, isMinor, lastSeenAt, devices]
       properties:
         id: { type: string, format: uuid }
         email: { type: [string, 'null'] }
@@ -1470,6 +1470,8 @@ components:
         bitrixDealId: { type: [integer, 'null'], format: int64 }
         bitrixError: { type: [string, 'null'] }
         bitrixLinkedAt: { type: [string, 'null'], format: date-time }
+        matchContactId: { type: [integer, 'null'], format: int64, description: "A CRM contact with the same phone (or an e-mail nobody proved). The account isn't linked until staff say it is the same person, with relink" }
+        matchDealId: { type: [integer, 'null'], format: int64, description: "That contact's newest deal, to open and compare" }
         contractSignedAt: { type: [string, 'null'], format: date-time }
         appContract: { type: [string, 'null'], enum: [pending_guardian, signed, null], description: 'The contract signed in the app: null until the student signs · pending_guardian: signed by a student under 18, waiting for a parent to co-sign · signed: done' }
         createdAt: { type: string, format: date-time }
@@ -5394,7 +5396,7 @@ paths:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
       responses:
-        '200': { description: Link, content: { application/json: { schema: { type: object, required: [student, conversation, configured, canWrite, kt], properties: { kt: { oneOf: [{ $ref: '#/components/schemas/KtLine' }, { type: 'null' }], description: "The student's KT line, null with no KT number or bill" }, student: { type: [object, 'null'], additionalProperties: true }, conversation: { type: [object, 'null'], properties: { id: { type: string }, studentId: { type: string }, studentName: { type: string }, bitrixContactId: { type: [integer, 'null'] }, consultantId: { type: [string, 'null'] }, lastMessageAt: { type: [string, 'null'], format: date-time }, lastMessage: { type: [string, 'null'] }, unread: { type: integer } } }, configured: { type: boolean }, canWrite: { type: boolean } } } } } }
+        '200': { description: Link, content: { application/json: { schema: { type: object, required: [student, conversation, configured, canWrite, kt], properties: { match: { type: [object, 'null'], description: "With no student: an app account with this person's phone or e-mail that waits for staff to say whether it is them (POST /admin/v1/students/{id}/relink)", required: [id, name, email, phone, createdAt], properties: { id: { type: string }, name: { type: string }, email: { type: [string, 'null'] }, phone: { type: [string, 'null'] }, createdAt: { type: string, format: date-time } } }, kt: { oneOf: [{ $ref: '#/components/schemas/KtLine' }, { type: 'null' }], description: "The student's KT line, null with no KT number or bill" }, student: { type: [object, 'null'], additionalProperties: true }, conversation: { type: [object, 'null'], properties: { id: { type: string }, studentId: { type: string }, studentName: { type: string }, bitrixContactId: { type: [integer, 'null'] }, consultantId: { type: [string, 'null'] }, lastMessageAt: { type: [string, 'null'], format: date-time }, lastMessage: { type: [string, 'null'] }, unread: { type: integer } } }, configured: { type: boolean }, canWrite: { type: boolean } } } } } }
         '403': { description: forbidden }
   /admin/v1/crm/app/record/{et}/{id}/messages:
     get:
@@ -6142,13 +6144,35 @@ paths:
       responses:
         '200': { description: Student, content: { application/json: { schema: { $ref: '#/components/schemas/AppStudent' } } } }
         '404': { description: Not found }
+    patch:
+      summary: Correct the student's birth date (consultant). The app itself refuses a change from under 18 to 18 or older.
+      tags: [admin]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [birthDate], properties: { birthDate: { type: string, format: date } } } } }
+      responses:
+        '200': { description: Student, content: { application/json: { schema: { $ref: '#/components/schemas/AppStudent' } } } }
+        '400': { description: Not a real date }
+        '403': { description: Not a student this person may open }
+        '404': { description: Not found }
   /admin/v1/students/{id}/relink:
     post:
       summary: Match the student to Bitrix24 again (consultant). Status is pending until the job has run; never moves a stage.
       tags: [admin]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                match: { type: string, enum: [same, new], description: "The answer about matchContactId: same links the account to that contact, new makes the student a contact of their own" }
       responses:
         '200': { description: Student, content: { application/json: { schema: { $ref: '#/components/schemas/AppStudent' } } } }
+        '403': { description: Not a student or contact this person may open }
+        '409': { description: 'no_match: nothing waits for an answer · contact_taken: another app account is linked to that contact' }
         '404': { description: Not found }
   /admin/v1/students/{id}/programs:
     post:

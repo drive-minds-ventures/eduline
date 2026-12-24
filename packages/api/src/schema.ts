@@ -8041,6 +8041,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** @description With no student: an app account with this person's phone or e-mail that waits for staff to say whether it is them (POST /admin/v1/students/{id}/relink) */
+                            match?: {
+                                id: string;
+                                name: string;
+                                email: string | null;
+                                phone: string | null;
+                                /** Format: date-time */
+                                createdAt: string;
+                            } | null;
                             /** @description The student's KT line, null with no KT number or bill */
                             kt: components["schemas"]["KtLine"] | null;
                             student: {
@@ -11467,7 +11476,57 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Correct the student's birth date (consultant). The app itself refuses a change from under 18 to 18 or older. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        birthDate: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Student */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppStudent"];
+                    };
+                };
+                /** @description Not a real date */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not a student this person may open */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         trace?: never;
     };
     "/admin/v1/students/{id}/relink": {
@@ -11489,7 +11548,17 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description The answer about matchContactId: same links the account to that contact, new makes the student a contact of their own
+                         * @enum {string}
+                         */
+                        match?: "same" | "new";
+                    };
+                };
+            };
             responses: {
                 /** @description Student */
                 200: {
@@ -11500,8 +11569,22 @@ export interface paths {
                         "application/json": components["schemas"]["AppStudent"];
                     };
                 };
+                /** @description Not a student or contact this person may open */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
                 /** @description Not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no_match: nothing waits for an answer · contact_taken: another app account is linked to that contact */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -21691,7 +21774,7 @@ export interface components {
             status: string;
         };
         BitrixLinkResult: {
-            /** @description matched, created, skipped or error. Show unknown values as not linked. */
+            /** @description matched, created, pending (staff must confirm who this is), skipped or error. Show unknown values as not linked. */
             status: string;
             /** Format: int64 */
             contactId?: number;
@@ -22753,6 +22836,16 @@ export interface components {
             bitrixError: string | null;
             /** Format: date-time */
             bitrixLinkedAt: string | null;
+            /**
+             * Format: int64
+             * @description A CRM contact with the same phone (or an e-mail nobody proved). The account isn't linked until staff say it is the same person, with relink
+             */
+            matchContactId: number | null;
+            /**
+             * Format: int64
+             * @description That contact's newest deal, to open and compare
+             */
+            matchDealId: number | null;
             /** Format: date-time */
             contractSignedAt: string | null;
             /**
