@@ -1,27 +1,33 @@
 import { router } from 'expo-router';
 import { MapPin, Search, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLanguageSchools } from '@/data/hooks';
-import { koreanCities } from '@/data/mock/languageSchools';
+import { citiesOf } from '@/data/languageSchools';
 import type { LanguageSchool, User } from '@/data/types';
 import { SaveButton } from '@/features/saved/SaveButton';
 import { SavedHeaderButton } from '@/features/saved/SavedHeaderButton';
 import { useSession } from '@/state/session';
-import { palette, radius, screen } from '@/theme';
+import { colors, palette, radius, screen } from '@/theme';
 import { Button, Card, Chip, FactTile, Icon, Screen, Tag, Text, TextField } from '@/ui';
 
-import { cityBadge, filterSchools, goToSchool, openIntakeLabel, openTerm, schoolQuickOptions, type SchoolQuick } from './logic';
+import { cityBadge, filterSchools, goToSchool, openIntakeLabel, openTerm, quickOptionsFor, type SchoolQuick } from './logic';
 
 /** M14 — Choose tab for the language-school group: university language centres in Korea. */
 export function LanguageSchoolsScreen({ user }: { user: User }) {
-  const { data: all } = useLanguageSchools();
+  const { data: all, isLoading, error, retry } = useLanguageSchools();
+  const cities = citiesOf(all);
   const [query, setQuery] = useState('');
-  const [city, setCity] = useState<string | null>('Сөүл');
+  const [picked, setCity] = useState<string | null | undefined>(undefined);
+  // Until the student picks one: the first city on the list (Сөүл), once the list is in.
+  // A search looks in every city.
+  const city = query.trim() ? null : picked === undefined ? (cities[0] ?? null) : picked;
   const [quick, setQuick] = useState<SchoolQuick[]>([]);
 
-  const results = filterSchools(all, query, city, quick);
+  const quickOptions = quickOptionsFor(all);
+  // A filter that is no longer offered (the list changed) no longer filters
+  const results = filterSchools(all, query, city, quick.filter((k) => quickOptions.some((o) => o.value === k)));
   const toggle = (k: SchoolQuick) => setQuick((q) => (q.includes(k) ? q.filter((x) => x !== k) : [...q, k]));
 
   return (
@@ -57,7 +63,7 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
         showsHorizontalScrollIndicator={false}
         style={{ marginHorizontal: -screen.paddingX }}
         contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 6 }}>
-        {koreanCities.map((c) => {
+        {cities.map((c) => {
           const on = city === c;
           return (
             <Pressable
@@ -65,7 +71,10 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               accessibilityLabel={c}
-              onPress={() => setCity(on ? null : c)}
+              onPress={() => {
+                setQuery('');
+                setCity(on ? null : c);
+              }}
               style={styles.city}>
               <View style={[styles.cityBadge, on && styles.cityBadgeOn]}>
                 <Text variant="h5" color={on ? palette.white : 'primary'} style={{ fontSize: 15 }}>
@@ -80,15 +89,17 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
         })}
       </ScrollView>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ marginHorizontal: -screen.paddingX }}
-        contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 8 }}>
-        {schoolQuickOptions.map((o) => (
-          <Chip key={o.value} label={o.label} selected={quick.includes(o.value)} onPress={() => toggle(o.value)} />
-        ))}
-      </ScrollView>
+      {quickOptions.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ marginHorizontal: -screen.paddingX }}
+          contentContainerStyle={{ paddingHorizontal: screen.paddingX, gap: 8 }}>
+          {quickOptions.map((o) => (
+            <Chip key={o.value} label={o.label} selected={quick.includes(o.value)} onPress={() => toggle(o.value)} />
+          ))}
+        </ScrollView>
+      )}
 
       <Text variant="caption" color="textMuted">
         {city ?? 'Бүх хот'} · {results.length} хэлний төв
@@ -98,7 +109,18 @@ export function LanguageSchoolsScreen({ user }: { user: User }) {
         <SchoolCard key={s.id} school={s} user={user} />
       ))}
 
-      {results.length === 0 && (
+      {results.length === 0 && isLoading && <ActivityIndicator color={colors.primary} style={{ paddingVertical: 32 }} />}
+
+      {results.length === 0 && !isLoading && error && (
+        <View style={styles.empty}>
+          <Text variant="bodyLg" color="textMuted" align="center">
+            Хэлний төвүүдийг ачаалж чадсангүй.
+          </Text>
+          <Button label="Дахин оролдох" variant="outline" size="sm" inline style={{ alignSelf: 'center' }} onPress={retry} />
+        </View>
+      )}
+
+      {results.length === 0 && !isLoading && !error && (
         <View style={styles.empty}>
           <Text variant="title" color="primary" align="center">
             Хэлний төв олдсонгүй
@@ -126,7 +148,10 @@ function SchoolCard({ school: s, user }: { school: LanguageSchool; user: User })
   const intake = openIntakeLabel(s);
   const chosen = user.choice?.kind === 'school' && user.choice.schoolId === s.id;
   const pick = () => {
-    choose({ kind: 'school', schoolId: s.id, intake: openTerm(s)?.term ?? s.terms[0].term });
+    const open = openTerm(s);
+    // No open intake: the student picks the term on the centre's page
+    if (!open) return goToSchool(s.id);
+    choose({ kind: 'school', schoolId: s.id, intake: open.term });
     router.navigate('/journey');
   };
 
@@ -154,13 +179,13 @@ function SchoolCard({ school: s, user }: { school: LanguageSchool; user: User })
             <View style={styles.place}>
               <Icon icon={MapPin} size={14} color="textMuted" />
               <Text variant="caption" color="textMuted">
-                {s.city} · {s.district}
+                {[s.city, s.district].filter(Boolean).join(' · ')}
               </Text>
             </View>
           </View>
           <View style={styles.tiles}>
             <FactTile size="sm" tint={palette.blueSoft} label="Улирлын төлбөр" value={s.fees.tuition} />
-            <FactTile size="sm" tint={palette.greenSoft} label="Дотуур байр" value={s.hasDorm ? 'Бий' : 'Байхгүй'} />
+            <FactTile size="sm" tint={palette.greenSoft} label="Дотуур байр" value={s.hasDorm === null ? 'Асууна уу' : s.hasDorm ? 'Бий' : 'Байхгүй'} />
             <FactTile size="sm" tint={palette.eggshell} label="Виз" value="D-4" />
           </View>
         </View>

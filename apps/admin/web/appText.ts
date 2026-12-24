@@ -98,6 +98,12 @@ const mn = {
       writes_off: 'Энэ сервер Bitrix24-т бичихгүй тохиргоотой.',
     } as Record<string, string>,
   },
+  // The language centre a D4 student picked in the app (MU-4)
+  language: {
+    title: 'Аппаас сонгосон хэлний төв', none: 'Сурагч аппаас хэлний төв сонгоогүй байна.', intake: (t: string) => `${t} элсэлт`,
+    chosen: (d: string) => `Сонгосон · ${d}`, deal: 'Bitrix24-т бичсэн сургууль', dealEmpty: 'Одоогоор бөглөөгүй',
+    hint: 'Энэ сонголт Bitrix24-т өөрөө бичигдэхгүй. 4.1 Гэрээний шат руу шилжүүлэхэд гарах «Аль сургуульд орох вэ?» асуултад энэ төвийг сонгоно уу. Хоосон бол баталгаажсаны дараа сургуулийн карт үүсэхгүй.',
+  },
   formTitle: 'Аппын мэдээлэл (3-р алхам)', formNone: 'Сурагч мэдээллийн хэсгээ бөглөж эхлээгүй байна.', formSent: (d: string) => `Зөвлөхөд илгээсэн · ${d}`, formDraft: 'Бөглөж байна, илгээгээгүй', formEmpty: '-',
   box: { title: 'Бичиг баримт', missing: (n: number) => `${n} дутуу`, allIn: 'Бүгд ирсэн', received: 'Хүлээн авсан', reviewing: 'Шалгах', due: 'Дутуу', optional: 'Шаардлагатай бол', later: 'Дараа нь', past: 'Энэ шатанд хэрэггүй', other: 'Жагсаалтад байхгүй файл', ask: 'Хүсэх', askAgain: 'Дахин сануулах', requested: 'Хүссэн', asked: 'Сурагчид хүсэлт илгээлээ', none: 'Одоогоор хэрэгтэй бичиг баримт алга.' },
   docsTitle: 'Илгээсэн бичиг баримт', noDocs: 'Сурагч аппаас бичиг баримт илгээгээгүй байна.', openDoc: 'Нээх', docsHint: 'Холбоос 5 минут ажиллана. Нээх бүрт бүртгэгдэнэ.',
@@ -272,6 +278,11 @@ const en: AppDict = {
       contract_started: 'The deal is at 4.1 Гэрээ байгуулах or later: the contract is made from the school slots, so nothing is written from here. Change the schools on the deal.',
       writes_off: 'This server doesn’t write to Bitrix24.',
     },
+  },
+  language: {
+    title: 'Language centre chosen in the app', none: 'The student hasn’t chosen a language centre in the app.', intake: (t: string) => `${t} intake`,
+    chosen: (d: string) => `Chosen · ${d}`, deal: 'School set in Bitrix24', dealEmpty: 'Not filled in yet',
+    hint: 'This choice isn’t written to Bitrix24 by itself. When you move the student to stage 4.1 Contract, pick this centre at the question «Which school will the student apply to?». If it stays empty, no school card is made once the contract is confirmed.',
   },
   formTitle: 'App form (step 3)', formNone: 'The student hasn’t started the form yet.', formSent: (d: string) => `Sent to the consultant · ${d}`, formDraft: 'In progress, not sent yet', formEmpty: '-',
   box: { title: 'Documents', missing: (n: number) => `${n} missing`, allIn: 'All in', received: 'Received', reviewing: 'To check', due: 'Missing', optional: 'If it applies', later: 'Later', past: 'Not needed at this stage', other: 'Files not on the list', ask: 'Request', askAgain: 'Remind', requested: 'Requested', asked: 'Request sent to the student', none: 'No documents needed right now.' },

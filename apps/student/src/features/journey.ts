@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { BookOpen, Building2, FileText, GraduationCap, MessageSquare, type LucideIcon } from 'lucide-react-native';
 
 import { academyCourses } from '@/data/mock/academy';
-import { languageSchools } from '@/data/mock/languageSchools';
+import { languageSchoolById } from '@/data/languageSchools';
 import { findProgram } from '@/data/universityData';
 import type { User } from '@/data/types';
 import type { Group } from '@/theme';
@@ -57,7 +57,7 @@ export function choiceSummary(user: User) {
     return course && slot ? `${course.title} · ${slot.label} ${slot.time}` : (c.label || null);
   }
   if (c.kind === 'school') {
-    const school = languageSchools.find((x) => x.id === c.schoolId);
+    const school = languageSchoolById(c.schoolId);
     return school ? `${school.shortName} · 2027 ${c.intake.toLowerCase()}` : null;
   }
   const found = findProgram(c.programId);

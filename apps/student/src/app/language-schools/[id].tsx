@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { ArrowLeft, BedDouble, Check, ImageIcon, MessageSquare } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLanguageSchool } from '@/data/hooks';
@@ -10,7 +10,7 @@ import { openIntakeLabel, openTerm } from '@/features/languageSchools/logic';
 import { goBack } from '@/features/navigation';
 import { SaveButton } from '@/features/saved/SaveButton';
 import { useSession } from '@/state/session';
-import { palette, radius } from '@/theme';
+import { colors, palette, radius } from '@/theme';
 import { Button, Card, CheckItem, Icon, IconButton, IconTile, KeyValueRow, Screen, ScreenHeader, Tag, Text, UnderlineTabs } from '@/ui';
 
 type Tab = 'general' | 'fees' | 'dorm' | 'visa';
@@ -27,13 +27,32 @@ export default function LanguageSchoolScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const user = useSession((s) => s.user);
   const choose = useSession((s) => s.choose);
-  const { data: school } = useLanguageSchool(id);
+  const { data: school, isLoading, error, retry } = useLanguageSchool(id);
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>('general');
   const chosenTerm = user?.choice?.kind === 'school' && user.choice.schoolId === id ? user.choice.intake : undefined;
-  const [term, setTerm] = useState(chosenTerm ?? (school ? (openTerm(school)?.term ?? school.terms[0].term) : ''));
+  // The list may arrive after the first render: until the student taps a term, use the chosen or open one (none open: they pick).
+  const [tapped, setTerm] = useState<string | null>(null);
+  const term = tapped ?? chosenTerm ?? ((school && openTerm(school)?.term) ?? '');
 
   if (!user) return null;
+  if (!school && isLoading) {
+    return (
+      <Screen header={<ScreenHeader title="Хэлний төв" onBack={() => goBack('/choose')} />}>
+        <ActivityIndicator color={colors.primary} style={{ paddingVertical: 32 }} />
+      </Screen>
+    );
+  }
+  if (!school && error) {
+    return (
+      <Screen header={<ScreenHeader title="Хэлний төв" onBack={() => goBack('/choose')} />}>
+        <Text variant="bodyLg" color="textMuted">
+          Мэдээллийг ачаалж чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.
+        </Text>
+        <Button label="Дахин оролдох" variant="outline" onPress={retry} />
+      </Screen>
+    );
+  }
   if (!school) {
     return (
       <Screen header={<ScreenHeader title="Олдсонгүй" onBack={() => goBack('/choose')} />}>
@@ -45,7 +64,8 @@ export default function LanguageSchoolScreen() {
   }
 
   const intake = openIntakeLabel(school);
-  const chosen = chosenTerm === term;
+  const chosen = chosenTerm !== undefined && chosenTerm === term;
+  const needsTerm = !term && school.terms.length > 0;
   const pick = () => {
     choose({ kind: 'school', schoolId: school.id, intake: term });
     router.dismissAll();
@@ -65,6 +85,8 @@ export default function LanguageSchoolScreen() {
           </Pressable>
           {chosen ? (
             <Button label="Сонгосон · Үйл явц руу" variant="accent" iconLeft={Check} flex onPress={() => router.navigate('/journey')} />
+          ) : needsTerm ? (
+            <Button label="Элсэлтийн улирлаа сонгоно уу" variant="outline" flex onPress={() => setTab('general')} />
           ) : (
             <Button label="Энэ сургуулийг сонгох" flex onPress={pick} />
           )}
@@ -79,11 +101,13 @@ export default function LanguageSchoolScreen() {
           <IconButton icon={ArrowLeft} variant="plain" accessibilityLabel="Буцах" onPress={() => goBack('/choose')} />
           <SaveButton kind="school" id={school.id} variant="square" />
         </View>
-        <View style={styles.counter}>
-          <Text variant="smallStrong" color={palette.white}>
-            1 / {school.photos}
-          </Text>
-        </View>
+        {school.photos > 0 && (
+          <View style={styles.counter}>
+            <Text variant="smallStrong" color={palette.white}>
+              1 / {school.photos}
+            </Text>
+          </View>
+        )}
       </View>
 
       <View style={styles.pad}>
@@ -95,7 +119,7 @@ export default function LanguageSchoolScreen() {
           {school.fullName}
         </Text>
         <Text variant="body" color="textMuted">
-          {school.city} · {school.district} дүүрэг
+          {school.district ? `${school.city} · ${school.district} дүүрэг` : school.city}
         </Text>
       </View>
 
@@ -174,10 +198,14 @@ function Dorm({ school }: { school: LanguageSchool }) {
       <IconTile icon={BedDouble} bg={school.hasDorm ? palette.greenSoft : palette.divider} fg={school.hasDorm ? palette.greenText : palette.slate} size={44} iconSize={22} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="bodyBold" color="primary">
-          {school.hasDorm ? 'Сургуулийн дотуур байр' : 'Дотуур байргүй'}
+          {school.hasDorm === null ? 'Дотуур байр' : school.hasDorm ? 'Сургуулийн дотуур байр' : 'Дотуур байргүй'}
         </Text>
         <Text variant="caption" color="textMuted">
-          {school.hasDorm ? school.dormNote : 'Зөвлөх тань ойролцоох байр олоход тусална'}
+          {school.hasDorm === null
+            ? 'Дотуур байрны мэдээллийг зөвлөхөөс асууна уу'
+            : school.hasDorm
+              ? (school.dormNote ?? 'Өрөөний нөхцөлийг зөвлөхөөс асууна уу')
+              : 'Зөвлөх тань ойролцоох байр олоход тусална'}
         </Text>
       </View>
     </Card>

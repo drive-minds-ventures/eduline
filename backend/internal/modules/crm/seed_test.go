@@ -37,13 +37,15 @@ func TestSeededSchools(t *testing.T) {
 		`select count(*) from app.application_forms`:                                             5,
 		`select count(*) from app.application_form_fields`:                                       82,
 		`select count(*) from app.application_form_fields where form_key = 'school_application'`: 44,
-		// Published: the 57 the app showed. The rest wait for staff.
-		`select count(*) from app.schools where published`:                                                                         57,
-		`select count(*) from app.schools s where published <> exists (select 1 from app.school_pages p where p.school_id = s.id)`: 0,
-		`select count(*) from app.school_requirements where kind = 'document' and title = ''`:                                      0,
-		`select count(*) from app.school_pages where detail = '{}' or summary->>'id' <> id`:                                        0,
-		`select count(*) from app.schools s where 'college' = any(degrees) and kind <> 'college'`:                                  0,
-		`select count(*) from (select k from app.schools, unnest(match_names) k group by k having count(*) > 1) d`:                 0,
+		// Published: the 57 universities the app showed. The rest wait for staff. Language centres have no pages: the app
+		// lists them from /v1/language-schools (migration 00079 seeded 8).
+		`select count(*) from app.schools where published and kind <> 'language_school'`:                                                                         57,
+		`select count(*) from app.schools s where kind <> 'language_school' and published <> exists (select 1 from app.school_pages p where p.school_id = s.id)`: 0,
+		`select count(*) from app.schools where published and kind = 'language_school'`:                                                                          8,
+		`select count(*) from app.school_requirements where kind = 'document' and title = ''`:                                                                    0,
+		`select count(*) from app.school_pages where detail = '{}' or summary->>'id' <> id`:                                                                      0,
+		`select count(*) from app.schools s where 'college' = any(degrees) and kind <> 'college'`:                                                                0,
+		`select count(*) from (select k from app.schools, unnest(match_names) k group by k having count(*) > 1) d`:                                               0,
 	} {
 		if got := count(q); got != want {
 			t.Errorf("%s: %d, want %d", q, got, want)
