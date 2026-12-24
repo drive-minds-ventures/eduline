@@ -144,7 +144,7 @@ function OldSettings() {
 function TrainingStudentsRedirect() {
   const loc = useLocation();
   const params = new URLSearchParams(loc.search);
-  if (params.get('view') === 'appointments') return <Navigate replace to="/flow/deal?stage=assessment" />;
+  if (params.get('view') === 'appointments') return <Navigate replace to="/flow/deal?stage=account" />;
   if (params.get('filter') === 'unplaced') return <Navigate replace to="/flow/deal?stage=account" />;
   if (params.get('filter') === 'noClass') return <Navigate replace to="/flow/deal?stage=placed" />;
   return <Navigate replace to={`/flow/spa${loc.search}`} />;

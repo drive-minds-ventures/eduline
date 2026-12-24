@@ -33,7 +33,7 @@ import { useActivity } from '../useActivity';
 import { Bell } from './Bell';
 import { useStaff, needsTeam } from '../staff';
 import { trainingPerms } from '../screens/trainingHelpers';
-import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
+import { useUnmarkedSessions } from '../screens/Training';
 import { useFilesT } from '../filesText';
 import { TourHost, tourCtx } from './Tour';
 
@@ -75,8 +75,6 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const advanced = mode === 'advanced';
   const isTrainingWs = team?.id === 'surgalt';
   const { canManage: isTrainingManager, canViewAll } = trainingPerms(me);
-  const openAssess = useOpenAssessments(trainingMenu);
-  const trainingWaiting = openAssess.data?.items.length || 0;
   const unmarkedSess = useUnmarkedSessions(isTrainingWs && trainingMenu, !canViewAll);
   const unmarkedWaiting = unmarkedSess.data?.items.length || 0;
   // Санхүү: for accountants, approvers, the director, team managers (budget requests), and anyone with an open request
@@ -96,6 +94,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
     if (x.dealId) openRecord({ entityTypeId: 2, id: x.dealId });
     else if (x.kind === 'chat' && access?.chatInbox) nav(`/app/chat?c=${encodeURIComponent(x.id.slice(1))}`);
     else if (x.kind.startsWith('meeting')) nav('/calendar');
+    else if (x.kind.startsWith('placement_')) nav('/flow/deal');
   };
   const activity = useActivity(me.persona.bitrixUserId, !me.persona.viewAs, alerts.on, openActivity);
   const loc = useLocation();
@@ -158,7 +157,6 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                     <NavLink to="/flow/deal" className="nav-phase-link" title={tr.ws.deals.phaseDealTitle} data-tour="phase-deal">
                       <span className="nav-phase phase-deal">1</span>
                       <span className="nav-two"><b>{tr.ws.deals.navDeal}</b><small>{tr.ws.deals.navDealSub}</small></span>
-                      {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
                     </NavLink>
                     <NavLink to="/flow/spa" className="nav-phase-link" title={tr.ws.deals.phaseSpaTitle} data-tour="phase-spa">
                       <span className="nav-phase phase-spa">2</span>
@@ -191,7 +189,6 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                     </NavLink>
                     <NavLink to="/students" title={tr.myStudentsTab} data-tour="students">
                       <Users size={18} />{tr.myStudentsTab}
-                      {trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}
                     </NavLink>
                   </>
                 )}
@@ -227,7 +224,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <NavLink to="/files" title={ft.navHint} data-tour="files"><FolderOpen size={18} />{ft.nav}</NavLink>
             {finMenu && <NavLink to="/finance" title={fin.nav} data-tour="finance"><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
             {ktMenu && <NavLink to="/kt" title={ktText.title} data-tour="kt"><Phone size={18} />{ktText.nav}{ktNew > 0 && <span className="nav-count" title={ktText.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0)}>{ktNew}</span>}</NavLink>}
-            {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint} data-tour="training"><GraduationCap size={18} />{tr.nav}{trainingWaiting > 0 && <span className="nav-count">{trainingWaiting}</span>}</NavLink>}
+            {trainingMenu && (!isTrainingWs || advanced) && <NavLink to="/training" title={tr.navHint} data-tour="training"><GraduationCap size={18} />{tr.nav}</NavLink>}
             {appMenu && <NavLink to="/app" title={a.menuHint} data-tour="app"><TabletSmartphone size={18} />{a.menu}{unreadChats > 0 && <span className="nav-count" aria-label={a.unreadMsgs(unreadChats)}>{countLabel(unreadChats)}</span>}</NavLink>}
             {isAdmin && <NavLink to="/settings" title={noTeam > 0 ? `${t.settings} · ${t.noTeamCallout(noTeam)}` : t.settings}><Settings size={18} />{t.settings}{noTeam > 0 && <span className="nav-count" aria-label={t.noTeamCallout(noTeam)}>{noTeam}</span>}</NavLink>}
             <div className="nav-sep" />
@@ -242,7 +239,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
-            {!!me.persona.bitrixUserId && <Bell list={activity} open={openActivity} />}
+            {!!me.persona.bitrixUserId && <ActivityBellHost list={activity} fallback={openActivity} />}
           </header>
           {alerts.ask && (
             <div className="alerts-bar" role="region" aria-label={a.alerts.menu}>
@@ -339,6 +336,19 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
 }
 
 /** Search from anywhere: results appear as you type; Enter opens the first one. Ctrl/⌘ K focuses it. */
+/** Bell wrapper mounted inside TrainingFocusProvider so placement events open the training drawer directly. */
+function ActivityBellHost({ list, fallback }: { list: StudentActivity[]; fallback: (x: StudentActivity) => void }) {
+  const { openStudent } = useOpenTraining();
+  const handleOpen = (x: StudentActivity) => {
+    if ((x.kind === 'placement_test' || x.kind === 'placement_beginner') && x.studentId) {
+      openStudent(x.studentId);
+      return;
+    }
+    fallback(x);
+  };
+  return <Bell list={list} open={handleOpen} />;
+}
+
 function CommandSearch({ me, team, trainingMenu }: { me: Me; team?: Team; trainingMenu: boolean }) {
   const { t } = useT();
   const tr = useTrainingT();

@@ -226,8 +226,8 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
       return { title: tr.ws.sheetPresets.allClasses, table: [head, ...body], tones, freezeCols: 3 };
     }
     const head = canViewAll
-      ? ['№', c.name, c.phone, c.level, c.class, c.teacher, c.status, c.attendance, c.progress, c.payment, c.contract, c.appointment]
-      : ['№', c.name, c.phone, c.level, c.class, c.teacher, c.status, c.attendance, c.progress, c.appointment];
+      ? ['№', c.name, c.phone, c.level, c.class, c.teacher, c.status, c.attendance, c.progress, c.payment, c.contract, c.levelSource]
+      : ['№', c.name, c.phone, c.level, c.class, c.teacher, c.status, c.attendance, c.progress, c.levelSource];
     const body = filteredStudents.map((s, i) => [
       String(i + 1),
       s.fullName,
@@ -242,7 +242,7 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
         s.activeClassId ? (s.paidAt ? tr.paid : s.paymentReportedAt ? tr.ws.deals.reportedChip : tr.unpaid) : '—',
         s.activeClassId ? contractLabel(s.contractStatus) : '—',
       ] : []),
-      s.openAssessmentStatus ? (tr.assessStatus[s.openAssessmentStatus] || s.openAssessmentStatus) : '—',
+      s.eligibilitySource ? (tr.eligibilitySources[s.eligibilitySource] || s.eligibilitySource) : '—',
     ]);
     const tones: Tone[][] = filteredStudents.map((s) => [
       'none', 'none', 'none',
@@ -255,7 +255,7 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
         s.activeClassId ? (s.paidAt ? 'good' : 'wait') : 'none',
         s.activeClassId ? (s.contractStatus === 'signed' ? 'good' : s.contractStatus === 'pending_guardian' ? 'wait' : 'bad') : 'none',
       ] : []),
-      s.openAssessmentStatus ? 'wait' : 'none',
+      'none',
     ]) as Tone[][];
     return { title: tr.ws.sheetPresets[preset], table: [head, ...body], tones, freezeCols: 2 };
   };
@@ -517,7 +517,7 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
                   <th className="num">{c.progress}</th>
                   {canViewAll && <th>{c.payment}</th>}
                   {canViewAll && <th>{c.contract}</th>}
-                  <th>{c.appointment}</th>
+                  <th>{c.levelSource}</th>
                 </tr>
               </thead>
               <tbody>
@@ -563,7 +563,7 @@ export function TrainingSheetScreen({ me, team }: { me: Me; team: Team }) {
                             </td>
                           )}
                           <td>
-                            {s.openAssessmentStatus ? <Badge tone="warning">{tr.assessStatus[s.openAssessmentStatus] || s.openAssessmentStatus}</Badge> : '—'}
+                            {s.eligibilitySource ? (tr.eligibilitySources[s.eligibilitySource] || s.eligibilitySource) : '—'}
                           </td>
                         </tr>
                       );

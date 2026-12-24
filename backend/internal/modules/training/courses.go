@@ -210,6 +210,11 @@ func (m *Module) adminPatchCourse(w http.ResponseWriter, r *http.Request) error 
 		if inUse {
 			return httpx.NewError(http.StatusConflict, "course_in_use", "close or complete open classes before archiving this course")
 		}
+		if inTest, err := courseInActivePlacementTest(r.Context(), tx, courseID); err != nil {
+			return err
+		} else if inTest {
+			return httpx.NewError(http.StatusConflict, "course_in_placement_test", "update the placement test bands or beginner level before archiving this course")
+		}
 		if _, err := tx.Exec(r.Context(), `
 			update app.courses set next_course_id = null where next_course_id = $1 and deleted_at is null`, courseID); err != nil {
 			return err
@@ -278,6 +283,13 @@ func (m *Module) adminPatchCourse(w http.ResponseWriter, r *http.Request) error 
 		}
 	}
 	if in.Active != nil {
+		if !*in.Active && cur.Active {
+			if inTest, err := courseInActivePlacementTest(r.Context(), tx, courseID); err != nil {
+				return err
+			} else if inTest {
+				return httpx.NewError(http.StatusConflict, "course_in_placement_test", "update the placement test bands or beginner level before deactivating this course")
+			}
+		}
 		cur.Active = *in.Active
 	}
 

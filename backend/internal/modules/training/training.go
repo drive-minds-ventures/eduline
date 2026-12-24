@@ -4,12 +4,9 @@
 package training
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
@@ -31,12 +29,20 @@ type GuardianChecker interface {
 	CanRead(ctx context.Context, guardianID, studentID string) (bool, error)
 }
 
+// ActivityTeller records student placement actions in the staff activity bell (implemented by modules/crm.Activity).
+type ActivityTeller interface {
+	PrepareTrainingActivity(ctx context.Context, student string) func(pgx.Tx, string, string, *int, *int) error
+}
+
 type Module struct {
 	d     *deps.Deps
 	guard GuardianChecker
+	tell  ActivityTeller
 }
 
-func New(d *deps.Deps, guard GuardianChecker) *Module { return &Module{d: d, guard: guard} }
+func New(d *deps.Deps, guard GuardianChecker, tell ActivityTeller) *Module {
+	return &Module{d: d, guard: guard, tell: tell}
+}
 
 func (m *Module) Routes(r chi.Router) {
 	r.Get("/training/schedule-types", httpx.H(m.listScheduleTypes))
@@ -47,6 +53,11 @@ func (m *Module) Routes(r chi.Router) {
 		r.Use(auth.RequireKind(auth.KindStudent))
 		r.Get("/training/me", httpx.H(m.getMe))
 		r.Get("/training/me/attendance", httpx.H(m.getMyAttendance))
+		r.Get("/training/placement-test", httpx.H(m.getStudentPlacementTest))
+		r.Post("/training/placement-test/attempts", httpx.H(m.startPlacementTestAttempt))
+		r.Patch("/training/placement-test/attempts/{id}/answers", httpx.H(m.savePlacementTestAnswers))
+		r.Post("/training/placement-test/attempts/{id}/submit", httpx.H(m.submitPlacementTestAttempt))
+		r.Post("/training/placement-test/beginner", httpx.H(m.selectBeginnerPlacement))
 		r.Post("/training/assessments", httpx.H(m.requestAssessment))
 		r.Delete("/training/assessments/{id}", httpx.H(m.cancelAssessment))
 		r.Post("/training/classes/{id}/enroll", httpx.H(m.enrollClass))
@@ -82,6 +93,8 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Get("/classes/{id}/enrollments", httpx.H(m.adminListClassEnrollments))
 			r.Get("/classes/{id}/fees", httpx.NotImplemented("Tushig"))
 			r.Get("/assessments", httpx.H(m.adminListAssessments))
+			r.Get("/placement-test", httpx.H(m.adminGetPlacementTest))
+			r.Get("/placement-test/attempts/{id}", httpx.H(m.adminGetPlacementTestAttempt))
 		})
 
 		// Daily teacher/staff operations: admins and non-viewer, non-accountant surgalt staff/managers.
@@ -115,6 +128,10 @@ func (m *Module) AdminRoutes(r chi.Router) {
 			r.Patch("/schedule-types/{id}", httpx.H(m.adminPatchScheduleType))
 			r.Post("/courses/{id}/classes", httpx.H(m.adminCreateClass))
 			r.Patch("/classes/{id}", httpx.H(m.adminPatchClass))
+			r.Put("/placement-test/draft", httpx.H(m.adminPutPlacementTestDraft))
+			r.Post("/placement-test/publish", httpx.H(m.adminPublishPlacementTest))
+			r.Patch("/placement-test", httpx.H(m.adminPatchPlacementTest))
+			r.Post("/placement-test/uploads", httpx.H(m.adminUploadPlacementTestMedia))
 		})
 	})
 }
@@ -208,17 +225,18 @@ type AdminStudentEnrollment struct {
 }
 
 type AdminTrainingStudentDetail struct {
-	Profile             TrainingProfile          `json:"profile"`
-	Phone               *string                  `json:"phone"`
-	Email               *string                  `json:"email"`
-	BitrixContactID     *int64                   `json:"bitrixContactId"`
-	AcademyBitrixDealID *int64                   `json:"academyBitrixDealId"`
-	Graduated           bool                     `json:"graduated"`
-	Eligibility         TrainingEligibility      `json:"eligibility"`
-	LatestAssessment    *PlacementAssessment     `json:"latestAssessment"`
-	Enrollments         []AdminStudentEnrollment `json:"enrollments"`
-	Progress            []CourseProgress         `json:"progress"`
-	AttendanceSummary   AttendanceSummary        `json:"attendanceSummary"`
+	Profile                    TrainingProfile          `json:"profile"`
+	Phone                      *string                  `json:"phone"`
+	Email                      *string                  `json:"email"`
+	BitrixContactID            *int64                   `json:"bitrixContactId"`
+	AcademyBitrixDealID        *int64                   `json:"academyBitrixDealId"`
+	Graduated                  bool                     `json:"graduated"`
+	Eligibility                TrainingEligibility      `json:"eligibility"`
+	LatestAssessment           *PlacementAssessment     `json:"latestAssessment"`
+	HasExpiredPlacementAttempt bool                     `json:"hasExpiredPlacementAttempt"`
+	Enrollments                []AdminStudentEnrollment `json:"enrollments"`
+	Progress                   []CourseProgress         `json:"progress"`
+	AttendanceSummary          AttendanceSummary        `json:"attendanceSummary"`
 }
 
 type ClassSessionItem struct {
@@ -278,34 +296,35 @@ type ClassAttendanceMatrix struct {
 }
 
 type TrainingStudentOption struct {
-	AccountID            string     `json:"accountId"`
-	FullName             string     `json:"fullName"`
-	Phone                *string    `json:"phone"`
-	TrainingStatus       string     `json:"trainingStatus"`
-	Graduated            bool       `json:"graduated"`
-	EligibleCourseID     *string    `json:"eligibleCourseId"`
-	EligibleLevelCode    *string    `json:"eligibleLevelCode"`
-	EligibilitySource    *string    `json:"eligibilitySource"`
-	ActiveClassID        *string    `json:"activeClassId"`
-	ActiveClassName      *string    `json:"activeClassName"`
-	ActiveClassCourseID  *string    `json:"activeClassCourseId"`
-	ActiveClassLevelCode *string    `json:"activeClassLevelCode"`
-	EnrollmentStatus     *string    `json:"enrollmentStatus"`
-	PaidAt               *time.Time `json:"paidAt"`
-	PaymentReportedAt    *time.Time `json:"paymentReportedAt"`
-	ContractStatus       *string    `json:"contractStatus"`
-	EnrolledAt           *time.Time `json:"enrolledAt"`
-	StageSince           *time.Time `json:"stageSince"`
-	CompletedCycles      int        `json:"completedCycles"`
-	AcademyBitrixDealID  *int64     `json:"academyBitrixDealId"`
-	AttendanceRate       *float64   `json:"attendanceRate"`
-	TeacherName          *string    `json:"teacherName"`
-	CompletedSteps       int        `json:"completedSteps"`
-	TotalSteps           int        `json:"totalSteps"`
-	OpenAssessmentID     *string    `json:"openAssessmentId"`
-	OpenAssessmentStatus *string    `json:"openAssessmentStatus"`
-	IsMyStudent          bool       `json:"isMyStudent"`
-	EligibleForCourse    bool       `json:"eligibleForCourse"`
+	AccountID                  string     `json:"accountId"`
+	FullName                   string     `json:"fullName"`
+	Phone                      *string    `json:"phone"`
+	TrainingStatus             string     `json:"trainingStatus"`
+	Graduated                  bool       `json:"graduated"`
+	EligibleCourseID           *string    `json:"eligibleCourseId"`
+	EligibleLevelCode          *string    `json:"eligibleLevelCode"`
+	EligibilitySource          *string    `json:"eligibilitySource"`
+	ActiveClassID              *string    `json:"activeClassId"`
+	ActiveClassName            *string    `json:"activeClassName"`
+	ActiveClassCourseID        *string    `json:"activeClassCourseId"`
+	ActiveClassLevelCode       *string    `json:"activeClassLevelCode"`
+	EnrollmentStatus           *string    `json:"enrollmentStatus"`
+	PaidAt                     *time.Time `json:"paidAt"`
+	PaymentReportedAt          *time.Time `json:"paymentReportedAt"`
+	ContractStatus             *string    `json:"contractStatus"`
+	EnrolledAt                 *time.Time `json:"enrolledAt"`
+	StageSince                 *time.Time `json:"stageSince"`
+	CompletedCycles            int        `json:"completedCycles"`
+	AcademyBitrixDealID        *int64     `json:"academyBitrixDealId"`
+	AttendanceRate             *float64   `json:"attendanceRate"`
+	TeacherName                *string    `json:"teacherName"`
+	CompletedSteps             int        `json:"completedSteps"`
+	TotalSteps                 int        `json:"totalSteps"`
+	OpenAssessmentID           *string    `json:"openAssessmentId"`
+	OpenAssessmentStatus       *string    `json:"openAssessmentStatus"`
+	HasExpiredPlacementAttempt bool       `json:"hasExpiredPlacementAttempt"`
+	IsMyStudent                bool       `json:"isMyStudent"`
+	EligibleForCourse          bool       `json:"eligibleForCourse"`
 }
 
 type CourseStepsResult struct {
@@ -359,6 +378,10 @@ type PlacementAssessment struct {
 	StudentID         string     `json:"studentId"`
 	StudentName       string     `json:"studentName,omitempty"`
 	Format            string     `json:"format"`
+	Method            string     `json:"method,omitempty"`
+	AttemptID         *string    `json:"attemptId,omitempty"`
+	Score             *int       `json:"score,omitempty"`
+	MaxScore          *int       `json:"maxScore,omitempty"`
 	Status            string     `json:"status"`
 	ScheduledAt       *time.Time `json:"scheduledAt"`
 	TestURL           string     `json:"testUrl"`
@@ -656,7 +679,7 @@ func (m *Module) enrollClass(w http.ResponseWriter, r *http.Request) error {
 	var in struct {
 		Note string `json:"note"`
 	}
-	if err := decodeOptionalJSON(r, &in); err != nil {
+	if err := httpx.DecodeOptional(r, &in); err != nil {
 		return err
 	}
 	in.Note = clipText(in.Note, 500)
@@ -681,27 +704,6 @@ func (m *Module) cancelEnrollment(w http.ResponseWriter, r *http.Request) error 
 }
 
 /* ───────────── Pure boundary helpers ───────────── */
-
-func decodeOptionalJSON(r *http.Request, dst any) error {
-	if r.Body == nil {
-		return nil
-	}
-	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, 1<<20))
-	if err != nil {
-		return httpx.BadRequest("invalid JSON body: " + err.Error())
-	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		return nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if httpx.StrictBody(r) {
-		dec.DisallowUnknownFields()
-	}
-	if err := dec.Decode(dst); err != nil {
-		return httpx.BadRequest("invalid JSON body: " + err.Error())
-	}
-	return nil
-}
 
 func parseOptionalUUID(ptr *string, field string) (*string, error) {
 	if ptr == nil {

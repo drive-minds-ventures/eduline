@@ -63,7 +63,16 @@ func (m *Module) adminGetTrainingStudent(w http.ResponseWriter, r *http.Request)
 		         case when s.group_id = 'academy' then s.bitrix_deal_id end
 		       ) as academy_bitrix_deal_id,
 		       `+studentGraduatedSQL+` as graduated,
-		       ec.id, ec.level_code, ec.title, s.eligibility_source, s.eligibility_updated_at
+		       ec.id, ec.level_code, ec.title, s.eligibility_source, s.eligibility_updated_at,
+		       (ec.id is null and exists (
+		           select 1 from app.placement_test_attempts pta
+		           where pta.student_id = s.account_id
+		             and pta.cleared_at is null
+		             and (
+		               pta.status = 'expired'
+		               or (pta.status = 'in_progress' and pta.expires_at is not null and pta.expires_at + interval '30 seconds' < now())
+		             )
+		       )) as has_expired_attempt
 		from app.students s
 		join app.accounts a on a.id = s.account_id and a.deleted_at is null and a.kind = 'student'
 		left join app.courses ec on ec.id = s.eligible_course_id and ec.active = true and ec.deleted_at is null
@@ -72,7 +81,7 @@ func (m *Module) adminGetTrainingStudent(w http.ResponseWriter, r *http.Request)
 			&out.Phone, &out.Email, &out.BitrixContactID, &out.AcademyBitrixDealID,
 			&out.Graduated,
 			&out.Eligibility.EligibleCourseID, &out.Eligibility.EligibleLevelCode, &out.Eligibility.EligibleCourseTitle,
-			&out.Eligibility.Source, &out.Eligibility.UpdatedAt)
+			&out.Eligibility.Source, &out.Eligibility.UpdatedAt, &out.HasExpiredPlacementAttempt)
 	if db.IsNoRows(err) {
 		return httpx.ErrNotFound
 	}
@@ -278,6 +287,9 @@ func applyEligibilityTx(
 		where account_id = $1`, studentID, targetCourseID, nextSource); err != nil {
 		return nil, err
 	}
+	if err := expireOpenPlacementAttemptsTx(ctx, tx, studentID); err != nil {
+		return nil, err
+	}
 	return completedAssessmentID, nil
 }
 
@@ -353,6 +365,9 @@ func (m *Module) adminSetStudentEligibility(w http.ResponseWriter, r *http.Reque
 			    eligibility_source = null,
 			    eligibility_updated_at = now()
 			where account_id = $1`, studentID); err != nil {
+			return err
+		}
+		if err := clearPlacementAttemptsTx(r.Context(), tx, studentID); err != nil {
 			return err
 		}
 	}

@@ -20,14 +20,16 @@ import (
 // and the history on their card. What needs an answer is a to-do as well (staff_todos.go). The dashboard words each
 // line from kind and data (apps/admin/web/activity.ts).
 const (
-	actChoices          = "choices"           // {before, after}: the universities, in order
-	actPapers           = "papers"            // {labels}: one per file
-	actPaperRemoved     = "paper_removed"     // {labels}; history only
-	actMeetingBooked    = "meeting_booked"    // {startsAt}
-	actMeetingCancelled = "meeting_cancelled" // {startsAt}
-	actForm             = "form"              // {title}
-	actSigned           = "signed"            // {withParent}
-	actChat             = "chat"              // {body, count}; from app.notifications, never stored here
+	actChoices           = "choices"            // {before, after}: the universities, in order
+	actPapers            = "papers"             // {labels}: one per file
+	actPaperRemoved      = "paper_removed"      // {labels}; history only
+	actMeetingBooked     = "meeting_booked"     // {startsAt}
+	actMeetingCancelled  = "meeting_cancelled"  // {startsAt}
+	actForm              = "form"               // {title}
+	actSigned            = "signed"             // {withParent}
+	actPlacementTest     = "placement_test"     // {level, score, maxScore}
+	actPlacementBeginner = "placement_beginner" // {level}
+	actChat              = "chat"               // {body, count}; from app.notifications, never stored here
 )
 
 // activityJoin: an action of the same kind this soon after the last one joins its row.
@@ -49,6 +51,9 @@ type activityData struct {
 	WithParent bool       `json:"withParent,omitempty"`
 	Body       string     `json:"body,omitempty"`
 	Count      int        `json:"count,omitempty"`
+	Level      string     `json:"level,omitempty"`
+	Score      *int       `json:"score,omitempty"`
+	MaxScore   *int       `json:"maxScore,omitempty"`
 }
 
 // studentDeal is the deal an action is about and who hears of it. id 0: the student has no deal we can read, so the
@@ -306,6 +311,61 @@ func (a *Activity) Meeting(ctx context.Context, student, staffAccount string, ca
 	}
 }
 
+// PrepareTrainingActivity resolves the student's deal (best-effort) and active surgalt managers
+// (falling back to admins if no surgalt manager has a Bitrix user ID) before a DB transaction begins.
+// The returned recorder writes the row inside the placement transaction without holding locks during CRM I/O.
+func (a *Activity) PrepareTrainingActivity(ctx context.Context, student string) func(pgx.Tx, string, string, *int, *int) error {
+	deal := a.m.dealOf(ctx, student, 0)
+	queryIDs := func(sql string) []int64 {
+		rows, err := a.m.d.DB.Query(ctx, sql)
+		if err != nil {
+			logWarn(ctx, "crm: training activity recipients not read", err)
+			return nil
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			logWarn(ctx, "crm: training activity recipients not scanned", err)
+			return nil
+		}
+		return ids
+	}
+	recipients := queryIDs(`
+		select distinct coalesce(s.bitrix_user_id, t.bitrix_user_id) as id
+		from app.staff_members s
+		join app.accounts a on a.id = s.account_id and a.deleted_at is null
+		left join app.crm_bitrix_tokens t on t.account_id = s.account_id
+		where s.active
+		  and s.dashboard_role = 'manager'
+		  and s.teams && array['surgalt']::text[]
+		  and coalesce(s.bitrix_user_id, t.bitrix_user_id, 0) > 0`)
+	if len(recipients) == 0 {
+		recipients = queryIDs(`
+			select distinct coalesce(s.bitrix_user_id, t.bitrix_user_id) as id
+			from app.staff_members s
+			join app.accounts a on a.id = s.account_id and a.deleted_at is null
+			left join app.crm_bitrix_tokens t on t.account_id = s.account_id
+			where s.active
+			  and (s.role = 'admin' or s.dashboard_role = 'admin')
+			  and coalesce(s.bitrix_user_id, t.bitrix_user_id, 0) > 0`)
+	}
+	for _, id := range recipients {
+		if id > 0 && !slices.Contains(deal.who, id) {
+			deal.who = append(deal.who, id)
+		}
+	}
+	return func(tx pgx.Tx, method, level string, score, maxScore *int) error {
+		kind := actPlacementTest
+		if method == "self_beginner" {
+			kind = actPlacementBeginner
+		}
+		return addActivity(ctx, tx, student, kind, deal, activityData{
+			Level:    level,
+			Score:    score,
+			MaxScore: maxScore,
+		})
+	}
+}
+
 // MeetingSettled ticks off a booking's to-do: its consultant moved or cancelled the meeting, so they know of it.
 func (a *Activity) MeetingSettled(ctx context.Context, tx pgx.Tx, meeting, by string) error {
 	return todoDoneBySource(ctx, tx, meetingTodo+meeting, by)
@@ -317,13 +377,14 @@ const activityMax = 50
 
 // bellKinds: what the bell lists. It takes the newest bellPerKind of each, so a tab of the bell with rare lines (a signed
 // contract) isn't emptied by many papers.
-var bellKinds = []string{actChoices, actPapers, actForm, actSigned, actMeetingBooked, actMeetingCancelled}
+var bellKinds = []string{actChoices, actPapers, actForm, actSigned, actMeetingBooked, actMeetingCancelled, actPlacementTest, actPlacementBeginner}
 
 const bellPerKind = 30
 
 type activityRow struct {
 	ID          string       `json:"id"` // "a…" an action, "c…" a chat's new messages
 	Kind        string       `json:"kind"`
+	StudentID   string       `json:"studentId,omitempty"`
 	StudentName string       `json:"studentName"`
 	DealID      *int64       `json:"dealId"`
 	Data        activityData `json:"data"`
@@ -334,7 +395,7 @@ type activityRow struct {
 func scanActivity(row pgx.CollectableRow) (activityRow, error) {
 	var x activityRow
 	var raw []byte
-	if err := row.Scan(&x.ID, &x.Kind, &x.StudentName, &x.DealID, &raw, &x.At, &x.Unread); err != nil {
+	if err := row.Scan(&x.ID, &x.Kind, &x.StudentID, &x.StudentName, &x.DealID, &raw, &x.At, &x.Unread); err != nil {
 		return x, err
 	}
 	return x, json.Unmarshal(raw, &x.Data)
@@ -369,7 +430,7 @@ func (m *Module) activity(w http.ResponseWriter, r *http.Request) error {
 			join app.messages msg on msg.conversation_id = c.id and msg.sender_id = c.student_id and msg.id > coalesce(cr.last_read_id, 0)
 			order by c.id, msg.id desc
 		)
-		select x.id, x.kind, trim(concat_ws(' ', s.last_name, s.first_name)), x.deal_id, x.data, x.at, x.at > seen.at
+		select x.id, x.kind, x.student_id::text, trim(concat_ws(' ', s.last_name, s.first_name)), x.deal_id, x.data, x.at, x.at > seen.at
 		from (select * from acts union all (select * from chats order by at desc limit $2)) x
 		cross join seen join app.students s on s.account_id = x.student_id
 		join app.accounts a on a.id = s.account_id and a.deleted_at is null
@@ -410,7 +471,7 @@ func (m *Module) contactActivity(ctx context.Context, contact int64) ([]activity
 	if contact == 0 {
 		return []activityRow{}, nil
 	}
-	rows, err := m.d.DB.Query(ctx, `select 'a' || x.id, x.kind, trim(concat_ws(' ', s.last_name, s.first_name)), x.deal_id, x.data, x.at, false
+	rows, err := m.d.DB.Query(ctx, `select 'a' || x.id, x.kind, x.student_id::text, trim(concat_ws(' ', s.last_name, s.first_name)), x.deal_id, x.data, x.at, false
 		from app.student_activity x join app.students s on s.account_id = x.student_id
 		where s.bitrix_contact_id = $1 order by x.at desc limit $2`, contact, activityMax)
 	if err != nil {
