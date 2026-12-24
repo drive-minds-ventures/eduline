@@ -33,6 +33,13 @@ const EN_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MN_DAYS = ['Ня', 'Да', 'Мя', 'Лх', 'Пү', 'Ба', 'Бя'];
 const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
 
+/** The list starts today, two weeks at a time; ‹ shows the two weeks before (overdue deadlines). Without dateIncrement
+ *  the arrows step by dateAlignment, one day. */
+export const VIEWS = {
+  timeGrid3: { type: 'timeGrid', duration: { days: 3 } },
+  list14: { type: 'list', duration: { days: 14 }, dateAlignment: 'day', dateIncrement: { days: 14 } },
+};
+
 export default function CalendarGrid({
   items,
   view,
@@ -126,8 +133,7 @@ export default function CalendarGrid({
         plugins={[breezyTheme, dayGrid, timeGrid, list, interaction]}
         scopeClass="cal-fc"
         initialView={{ list: 'list14', month: 'dayGridMonth', week: 'timeGridWeek', days3: 'timeGrid3' }[view]}
-        // The list starts today, two weeks at a time; ‹ shows the two weeks before (overdue deadlines)
-        views={{ timeGrid3: { type: 'timeGrid', duration: { days: 3 } }, list14: { type: 'list', duration: { days: 14 }, dateAlignment: 'day' } }}
+        views={VIEWS}
         noEventsText={c.empty}
         timeZone={timeZone}
         locale={lang === 'ko' ? 'ko' : 'en-gb'}
@@ -202,10 +208,26 @@ function EventForm({ event, start, end, allDay, onClose }: { event?: CalendarEve
   });
   const remove = useMutation({ mutationFn: () => api.del(`${EV}/${event!.id}`), onSuccess: done });
   const busy = save.isPending || remove.isPending;
+  const [asking, setAsking] = useState(false);
+  if (event && asking) {
+    const name = event.kind === 'meeting' ? c.meetingWith(event.student?.name || '') : event.title || c.kindsMine[event.kind];
+    return (
+      <Modal key="ask" size="sm" title={c.removeAsk(name)} onClose={() => setAsking(false)}
+        footer={<>
+          <button className="btn" disabled={busy} onClick={() => setAsking(false)}>{c.keep}</button>
+          <button className="btn btn-danger" disabled={busy} onClick={() => remove.mutate()}>{c.removeYes}</button>
+        </>}>
+        <div className="stack">
+          <p>{event.kind === 'meeting' ? c.removeMeetingNote : c.removeNote}</p>
+          {!!remove.error && <ErrorBox error={remove.error} />}
+        </div>
+      </Modal>
+    );
+  }
   return (
-    <Modal size="sm" title={event ? (event.kind === 'meeting' ? c.meetingWith(event.student?.name || '') : c.editTitle) : c.addTitle} onClose={onClose}
+    <Modal key="form" size="sm" title={event ? (event.kind === 'meeting' ? c.meetingWith(event.student?.name || '') : c.editTitle) : c.addTitle} onClose={onClose}
       footer={<>
-        {event && <button className="btn btn-danger" disabled={busy} onClick={() => remove.mutate()}>{c.remove}</button>}
+        {event && <button className="btn btn-danger" disabled={busy} onClick={() => setAsking(true)}>{c.remove}</button>}
         <button className="btn" onClick={onClose}>{c.cancel}</button>
         <button className="btn btn-primary" disabled={busy} onClick={() => save.mutate()}>{c.save}</button>
       </>}>
@@ -220,7 +242,7 @@ function EventForm({ event, start, end, allDay, onClose }: { event?: CalendarEve
           <label className="form-row"><span className="form-label">{c.fNote}</span><textarea rows={3} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} /></label>
         )}
         {event?.kind === 'meeting' && <p className="muted">{c.removeMeetingHint}</p>}
-        {!!(save.error || remove.error) && <ErrorBox error={save.error || remove.error} />}
+        {!!save.error && <ErrorBox error={save.error} />}
       </div>
     </Modal>
   );

@@ -4,7 +4,7 @@
 import { TEAMS } from '../shared/teams';
 import { nice } from '../shared/text';
 import { daysSince, fieldDef, type Row } from './lib';
-import type { Portal } from '../shared/portal';
+import { isEmpty, type Portal } from '../shared/portal';
 import type { UXText } from './uxText';
 
 export type Waiting = 'fee' | 'docs';
@@ -63,6 +63,19 @@ export const urgency = (r: Row) => (isNew(r) ? 1e6 : 0) + (isDeal(r) ? 1e4 + idl
 // ---------------------------------------------------------------------------------------------------------------
 // What a stage move sets off in Bitrix24, in plain words, from the journey specs. Shown before the move is made.
 // ---------------------------------------------------------------------------------------------------------------
+/** The answers a move to `stageId` still lacks, by the same rule the API refuses it with (crm/writes.go): what the
+ *  record holds, with what goes along with the move on top. `asked` are the fields the person is being asked right now. */
+export function moveGaps(portal: Portal | undefined, rec: { entityTypeId: number; values: Record<string, unknown>; required: Record<string, string[]> },
+  stageId: string, sent: Record<string, unknown>, asked: string[] = []): string[] {
+  const typeOf = (c: string) => fieldDef(portal, rec.entityTypeId, c)?.type;
+  return (rec.required[stageId] || []).filter((c) => !asked.includes(c) && isEmpty(sent[c], typeOf(c)) && isEmpty(rec.values[c], typeOf(c)));
+}
+
+/** Fields by name, for people. A code the portal has no field for is one of the contract's details (crm/contract_info.go). */
+export function fieldNames(portal: Portal | undefined, et: number, codes: string[], contractDetails: string): string {
+  return [...new Set(codes.map((c) => nice(fieldDef(portal, et, c)?.label || contractDetails)))].join(', ');
+}
+
 export function effectsOf(stageId: string, semantics: string | undefined, ux: UXText): string[] {
   const e = ux.effects;
   const known: Record<string, string[]> = {

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { useUX } from '../uxText';
-import { usePortal, daysSince, money, type Me, type Row } from '../lib';
+import { usePortal, daysSince, moneyOf, sumByCurrency, type Me, type Row } from '../lib';
 import { Card, PageHeader, Skeleton, Badge, ErrorBox } from '../components/ui';
 import { countStudents, studentKey } from '../components/WorkList';
 import { useCal } from '../calendarText';
@@ -24,6 +24,9 @@ function wonStages(team: Team, portal?: Portal) {
     .map((s) => pipelineOf(portal, 2, s.categoryId)?.stages.find((x) => x.semantics === 'success')?.id)
     .filter((x): x is string => !!x);
 }
+
+/** The week's confirmed fees, one total per currency: won and tugrik are never added together. */
+export const feeTotals = (signed: Row[]) => sumByCurrency(signed.map((r) => moneyOf(r, 'opportunity', r.opportunity))).join(' · ');
 
 export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) => void }) {
   const { lang } = useT();
@@ -55,7 +58,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
       loading: soon.loadingTeam(t.id),
       active: countStudents(rows),
       contracts: countStudents(signed),
-      fees: signed.reduce((sum, r) => sum + (Number(r.opportunity) || 0), 0),
+      fees: feeTotals(signed),
       late: countStudents(rows.filter((r) => r.entityTypeId === 2 && daysSince(r.movedTime || r.updatedTime) >= STALE_DAYS)),
       soon: countStudents(soon.perTeam(t.id).map((x) => x.row)),
       steps: countBySteps(rows, studentKey),
@@ -87,7 +90,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
                 <td><b>{l.team.name[lang]}</b></td>
                 <td className="num">{l.loading ? '…' : l.active}</td>
                 <td className="num">{l.wonLoading ? '…' : l.contracts}</td>
-                <td className="num tnum">{l.wonLoading ? '…' : l.fees ? money(l.fees) : '-'}</td>
+                <td className="num tnum">{l.wonLoading ? '…' : l.fees || '-'}</td>
                 <td className="num">{l.loading ? '…' : l.late ? <Badge tone="warning">{l.late}</Badge> : <span className="muted">0</span>}</td>
                 <td className="num">{l.loading ? '…' : l.soon ? <Badge tone="danger">{l.soon}</Badge> : <span className="muted">0</span>}</td>
               </tr>

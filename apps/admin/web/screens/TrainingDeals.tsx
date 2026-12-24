@@ -268,7 +268,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
             <ArrowLeft size={14} /> {d.backToDeals}
           </button>
         </div>
-        <FlowScreen me={me} team={team} />
+        <FlowScreen phase="deal" me={me} team={team} />
       </div>
     );
   }

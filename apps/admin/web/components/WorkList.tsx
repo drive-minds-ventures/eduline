@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ChevronRight, ChevronDown, ChevronUp, Check, PenLine } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { useT } from '../i18n';
-import { usePortal, stageInfo, daysSince, pipelineName, pipelineShort, fieldDef, type Row } from '../lib';
-import { Avatar, StageBadge, useToast, EmptyState, Modal, useMode } from './ui';
-import { useOpenRecord } from './RecordView';
+import { usePortal, useMe, useUsers, stageInfo, daysSince, pipelineName, pipelineShort, fieldDef, type Row } from '../lib';
+import { Avatar, Callout, StageBadge, useToast, EmptyState, Modal, useMode } from './ui';
+import { useOpenRecord, type Rec } from './RecordView';
 import { FieldInput, FieldLabel, editable, useSuggestions, useWidget } from './Field';
 import { nice } from '../../shared/text';
 import { phaseOf } from '../../shared/flows';
@@ -13,7 +13,8 @@ import { PhaseTag } from './Phase';
 import { isEmpty, nextStage, pipelineOf, requiredAt } from '../../shared/portal';
 import { entryRule, startValue, ASK_ALSO } from '../../shared/process';
 import { useUX } from '../uxText';
-import { effectsOf } from '../nextStep';
+import { effectsOf, fieldNames, moveGaps } from '../nextStep';
+import { useContractInfo } from './ContractInfo';
 import { useSkips } from '../university';
 
 /** One student per row: who, where they are, how long, and what to do. Click anywhere to open the side panel;
@@ -136,13 +137,23 @@ export function ConfirmButton({ label, confirmLabel, onConfirm, tone = 'primary'
   );
 }
 
+/** Who fills in what a record lacks: the person responsible for it, by name, or "you". */
+function useWhoFills() {
+  const { t } = useT();
+  const me = useMe().data;
+  const users = useUsers().data;
+  return (r: Row) => (r.assignedById && r.assignedById === me?.persona.bitrixUserId ? t.youFill : t.whoFills(users?.find((u) => u.id === r.assignedById)?.name || ''));
+}
+
 function useMoveRow(r: Row) {
   const { t } = useT();
+  const whoFills = useWhoFills();
   const portal = usePortal().data;
   const toast = useToast();
   const qc = useQueryClient();
   const open = useOpenRecord();
   const [busy, setBusy] = useState(false);
+  const refused = (missing: string[]) => `${t.missingFields(fieldNames(portal, r.entityTypeId, missing, t.contractDetails))} ${whoFills(r)}`;
   const move = async (stageId: string, fields: Record<string, unknown> = {}) => {
     setBusy(true);
     try {
@@ -150,12 +161,12 @@ function useMoveRow(r: Row) {
       toast(t.moved(stageInfo(portal, stageId).name));
       qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['mywork'] }); qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] });
     } catch (e) {
-      if (e instanceof ApiError && e.data?.missing) { toast(t.fillBeforeMove(e.data.missing.length), 'error'); open(r); }
+      if (e instanceof ApiError && e.data?.missing) { toast(refused(e.data.missing), 'error'); open(r); }
       else toast((e as Error).message, 'error');
     }
     setBusy(false);
   };
-  return { move, busy };
+  return { move, busy, refused };
 }
 
 /** A two-click stage move. If Bitrix24 needs more fields first, the side panel opens to fill them. */
@@ -183,7 +194,8 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
   const { t } = useT();
   const ux = useUX();
   const portal = usePortal().data;
-  const { move, busy } = useMoveRow(r);
+  const { move, busy, refused } = useMoveRow(r);
+  const whoFills = useWhoFills();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [sending, setSending] = useState(false);
@@ -216,7 +228,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
       toast(t.moved(stageInfo(portal, stageId).name));
       qc.invalidateQueries({ queryKey: ['records'] }); qc.invalidateQueries({ queryKey: ['mywork'] }); qc.invalidateQueries({ queryKey: ['record', r.entityTypeId, r.id] });
     } catch (e) {
-      if (e instanceof ApiError && e.data?.missing) { toast(t.fillBeforeMove(e.data.missing.length), 'error'); openRec(r); }
+      if (e instanceof ApiError && e.data?.missing) { toast(refused(e.data.missing), 'error'); openRec(r); }
       else toast((e as Error).message, 'error');
     }
     setSending(false);
@@ -230,6 +242,16 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
     setOpen(true);
   };
   const left = ask.filter((c) => isEmpty(draft[c], def(c)?.type));
+  // What the API would refuse the move for, read from the whole record while the sheet is open (a list row has only
+  // its own columns). If it can't be read, the move is still offered and a refusal names the fields.
+  const rec = useQuery({ queryKey: ['record', r.entityTypeId, r.id], enabled: open && !blocked, queryFn: () => api.get<Rec>(`/api/record/${r.entityTypeId}/${r.id}`) });
+  const contract = useContractInfo(r.entityTypeId, r.id, open && !blocked ? stageId : undefined);
+  const checking = !blocked && (rec.isLoading || (contract.left === null && !contract.error));
+  const gaps = blocked ? [] : [
+    ...(rec.data ? moveGaps(portal, rec.data, stageId, { ...preset, ...draft }, ask).map((c) => fieldNames(portal, r.entityTypeId, [c], t.contractDetails)) : []),
+    ...(contract.info?.fields || []).filter((f) => !f.filled).map((f) => f.label),
+  ];
+  const stuck = blocked || gaps.length > 0;
   const info = stageInfo(portal, stageId);
   const effects = effectsOf(stageId, info.stage?.semantics, ux);
   return (
@@ -240,8 +262,8 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
         <Modal title={ux.sheetTitle(info.name)} onClose={() => setOpen(false)} size="sm"
           footer={<>
             <button className="btn" onClick={() => setOpen(false)}>{t.cancel}</button>
-            {blocked ? <button className="btn btn-primary" onClick={() => { setOpen(false); openRec(r); }}>{ux.openCard}</button> : (
-              <button className="btn btn-primary" disabled={busy || sending || left.length > 0}
+            {stuck ? <button className="btn btn-primary" onClick={() => { setOpen(false); openRec(r); }}>{ux.openCard}</button> : (
+              <button className="btn btn-primary" disabled={busy || sending || checking || left.length > 0}
                 onClick={async () => { setOpen(false); await go({ ...preset, ...Object.fromEntries(Object.entries(draft).filter(([c, v]) => ask.includes(c) || !isEmpty(v, def(c)?.type))) }); }}>
                 {confirmLabel || ux.sheetYes}
               </button>
@@ -250,6 +272,8 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
           <div className="stack sheet" onClick={(e) => e.stopPropagation()}>
             <p className="sheet-who"><b>{r.contact?.name || r.title}</b></p>
             {summary}
+            {gaps.length > 0 && <Callout tone="warning">{t.missingFields([...new Set(gaps)].join(', '))} {whoFills(r)}</Callout>}
+            {checking && <p className="muted small" role="status">{t.checkingFields}</p>}
             {fieldsToAsk.map((c) => {
               const d = def(c)!;
               return (
@@ -260,11 +284,11 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
               );
             })}
             {blocked && <p className="sheet-file">{ux.sheetFile}</p>}
-            <div className="sheet-effects">
+            {!stuck && <div className="sheet-effects">
               <b>{ux.sheetAfter}</b>
               <ul>{effects.map((x) => <li key={x}>{x}</li>)}</ul>
               <p className="muted small">{ux.sheetNote}</p>
-            </div>
+            </div>}
             <button type="button" className="link-btn small" onClick={() => { setOpen(false); openRec(r); }}>{ux.sheetCheckCard}</button>
           </div>
         </Modal>

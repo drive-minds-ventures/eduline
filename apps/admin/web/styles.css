@@ -1632,13 +1632,11 @@ button.file-chip { background: none; cursor: pointer; font: inherit; font-size: 
 .scene-emoji { white-space: nowrap; }
 .scene-emoji { font-size: .85em; }
 .scene .cheer-line { color: inherit; opacity: .88; font-size: clamp(15px, 1.4vw, 18px); max-width: 46ch; min-height: 27px; }
-.scene .cheer-who { color: inherit; opacity: .75; }
 .scene .helped { margin-top: 12px; font-size: 14.5px; padding: 8px 16px 8px 12px; background: rgba(255, 255, 255, .78); color: var(--text); border-color: rgba(255, 255, 255, .6); box-shadow: 0 4px 16px -6px rgba(var(--ink-rgb), .25); }
 .scene-night .helped, .scene-sunset .helped { background: rgba(255, 255, 255, .16); color: #fff; border-color: rgba(255, 255, 255, .28); backdrop-filter: blur(6px); }
 .scene-night .helped-loading, .scene-sunset .helped-loading { background: rgba(255, 255, 255, .1); }
 .cheer-line { min-height: 22px; }
 .cheer-line-text { display: inline-block; animation: fade .7s var(--ease); }
-.cheer-who { font-size: .88em; white-space: nowrap; }
 .helped { justify-self: start; display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; border: 1px solid; font-weight: 560; font-variant-numeric: tabular-nums; }
 .helped-loading { width: 260px; height: 36px; background: rgba(255, 255, 255, .45); }
 .helped-emoji { font-size: 15px; }

@@ -9,7 +9,7 @@ import { Skeleton, ErrorBox, EmptyState, Modal, useToast, StageBadge, PageHeader
 import { useOpenRecord } from '../components/RecordView';
 import { TEAMS, ROLES, type Role } from '../../shared/teams';
 import { nice } from '../../shared/text';
-import { useStaff, needsTeam, APP_ROLES, type StaffRow, type AppRole } from '../staff';
+import { useStaff, needsTeam, staffError, staffProblem, APP_ROLES, type StaffRow, type AppRole } from '../staff';
 import { PricesScreen } from './Prices';
 import { usePrices } from '../pricesText';
 import { AutomationScreen } from './Automation';
@@ -269,7 +269,7 @@ function TestLab({ me }: { me: Me }) {
  *  An empty Bitrix24 user clears it when editing; when adding, it is left out, so adding someone already on the list keeps theirs. */
 function saveStaff(f: StaffRow & { teamList: string[] }) {
   const body = { name: f.name, teams: f.teamList, dashboardRole: f.role, role: f.appRole || 'viewer', active: !!f.active, lang: f.lang || '', bitrixUserId: f.bitrix_user_id };
-  return f.id ? api.patch(`/api/admin/staff/${encodeURIComponent(f.id)}`, body) : api.post('/api/admin/staff', { ...body, bitrixUserId: f.bitrix_user_id ?? undefined, email: f.email });
+  return f.id ? api.patch(`/api/admin/staff/${encodeURIComponent(f.id)}`, body) : api.post('/api/admin/staff', { ...body, bitrixUserId: f.bitrix_user_id ?? undefined, email: f.email.trim() });
 }
 
 function Staff() {
@@ -323,13 +323,17 @@ function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
   const save = useMutation({
     mutationFn: () => saveStaff(f),
     onSuccess: () => { toast(t.saved); qc.invalidateQueries({ queryKey: ['staff'] }); onClose(); },
-    onError: (e) => toast((e as Error).message, 'error'),
+    onError: (e) => { const known = staffError(e); toast(known ? t[known] : (e as Error).message, 'error'); },
   });
+  // Said after the first try to save, and gone as soon as it is right
+  const [tried, setTried] = useState(false);
+  const problem = tried ? staffProblem({ ...f, teams: f.teamList.join(',') }) : null;
+  const trySave = () => { setTried(true); if (!staffProblem({ ...f, teams: f.teamList.join(',') })) save.mutate(); };
   return (
     <Modal title={row.id ? row.name : t.addPerson} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>{t.cancel}</button><button className="btn btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>{t.save}</button></>}>
+      footer={<><button className="btn" onClick={onClose}>{t.cancel}</button><button className="btn btn-primary" onClick={trySave} disabled={save.isPending}>{t.save}</button></>}>
       <div className="form-grid">
-        <label className="form-row"><span className="form-label">{t.email}</span><input type="email" value={f.email} placeholder={row.id && !row.email ? t.noEmail : undefined} disabled={!!row.id} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
+        <label className="form-row"><span className="form-label">{t.email}</span><input type="email" value={f.email} placeholder={row.id && !row.email ? t.noEmail : undefined} disabled={!!row.id} aria-invalid={problem === 'badEmail'} onChange={(e) => setF({ ...f, email: e.target.value })} />{problem === 'badEmail' && <span className="form-error small" role="alert">{t.badEmail}</span>}</label>
         <label className="form-row"><span className="form-label">{t.name}</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <div className="form-row"><span className="form-label">{t.teams}</span>
           <div className="checks checks-col">
@@ -337,6 +341,7 @@ function StaffForm({ row, onClose }: { row: StaffRow; onClose: () => void }) {
               <label key={tm.id} className="check"><input type="checkbox" checked={f.teamList.includes(tm.id)} onChange={(e) => setF({ ...f, teamList: e.target.checked ? [...f.teamList, tm.id] : f.teamList.filter((x) => x !== tm.id) })} />{tm.name[lang]}</label>
             ))}
           </div>
+          {problem === 'pickTeam' && <span className="form-error small" role="alert">{t.pickTeam}</span>}
         </div>
         <label className="form-row"><span className="form-label">{t.role}</span>
           <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>{ROLES.map((r) => <option key={r} value={r}>{t.roles[r]}</option>)}</select>

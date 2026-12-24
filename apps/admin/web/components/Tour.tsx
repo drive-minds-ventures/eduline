@@ -6,7 +6,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { ArrowLeft, ArrowRight, CircleHelp, MousePointerClick, X } from 'lucide-react';
 import { pageTourFor, PAGE_TOURS, placeCard, parseDone, routeOf, serializeDone, tourById, TOURS, TOURS_KEY, type Box, type TourCtx, type TourId } from '../tour';
 import { useTourT } from '../tourText';
-import { homeFor, type Me } from '../lib';
+import { firstName, homeFor, type Me } from '../lib';
 import { hasJourney } from '../../shared/flows';
 import type { Team } from '../../shared/teams';
 import { trainingPerms } from '../screens/trainingHelpers';
@@ -310,7 +310,7 @@ export function TourHost({ ctx, autoStart }: { ctx: TourCtx; autoStart: boolean 
 export function tourCtx(me: Me, team?: Team): TourCtx {
   const training = team?.id === 'surgalt';
   return {
-    name: me.actual.name.trim().split(/\s+/)[0] || '',
+    name: firstName(me.actual.name.trim()),
     home: me.persona.role === 'admin' && !me.persona.teams.length ? 'director' : homeFor(me, team),
     journey: hasJourney(team) || (training && trainingPerms(me).canViewAll),
     training,

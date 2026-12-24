@@ -4,7 +4,7 @@ import { BellRing, CalendarClock, FileUp, Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { useAppT } from '../appText';
-import { useToast } from '../components/ui';
+import { Modal, useToast } from '../components/ui';
 import { IMPORT_MAX, UploadError, importFile, importable, type Imported, type Progress } from './postImport';
 
 /** "Create from a PDF or Word file": a button and a drop zone; hands the result to onImported. */
@@ -59,6 +59,33 @@ export interface PublishChoice {
   notify: boolean;
   /** null: now; otherwise a local "YYYY-MM-DDTHH:mm" from the picker. */
   at: string | null;
+}
+
+/** How the publish step starts: a new post does not push unless the person ticks it. */
+export const startChoice = (post: { notify: boolean; scheduled?: boolean; publishedAt?: string | null } | null): PublishChoice => ({
+  notify: post ? post.notify : false,
+  at: post?.scheduled && post.publishedAt ? toLocalInput(new Date(post.publishedAt)) : null,
+});
+
+/** The last question before students see a post: which one, who sees it, when, and whether their phones ring. */
+export function PublishConfirm({ title, who, push, when, busy, onYes, onNo }: {
+  title: string; who: string; push: boolean; /** null: now */ when: string | null; busy?: boolean; onYes: () => void; onNo: () => void;
+}) {
+  const a = useAppT();
+  const t = a.x.post;
+  return (
+    <Modal size="sm" title={when ? t.confirmPlan(title) : t.confirmTitle(title)} onClose={onNo}
+      footer={<>
+        <button className="btn" disabled={busy} onClick={onNo}>{a.cancel}</button>
+        <button className="btn btn-primary" disabled={busy} onClick={onYes}>{when ? t.confirmPlanYes : t.confirmYes}</button>
+      </>}>
+      <dl className="sheet-facts">
+        <div><dt>{t.confirmWho}</dt><dd>{who}</dd></div>
+        <div><dt>{t.confirmWhen}</dt><dd>{when || t.confirmNow}</dd></div>
+        <div><dt>{t.confirmPush}</dt><dd>{push ? t.confirmPushYes : t.confirmPushNo}</dd></div>
+      </dl>
+    </Modal>
+  );
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

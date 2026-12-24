@@ -1,6 +1,6 @@
 // The staff list (Тохиргоо → Ажилтнууд), shared by the Staff screen and the sidebar's count of people with no team.
 import { useQuery } from '@tanstack/react-query';
-import { api } from './api';
+import { api, ApiError } from './api';
 import type { Role } from '../shared/teams';
 
 /** What the person may do in the API (viewers only read). Dashboard writes need consultant or editor. */
@@ -37,5 +37,19 @@ export async function loadStaff(): Promise<{ staff: StaffRow[] }> {
  */
 export const needsTeam = (s: StaffRow) =>
   !!s.active && !s.teams.split(',').some(Boolean) && s.role !== 'admin' && s.appRole !== 'admin';
+
+/** What stops this person from being saved; null when nothing does. The e-mail can only be typed for a new person. */
+export function staffProblem(s: StaffRow): 'badEmail' | 'pickTeam' | null {
+  if (!s.id && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s.email.trim())) return 'badEmail';
+  return needsTeam(s) ? 'pickTeam' : null;
+}
+
+/** The API's refusals as words of the dashboard's own language (it answers in English). */
+export function staffError(e: unknown): 'badEmail' | 'studentEmail' | 'selfLockout' | null {
+  if (!(e instanceof ApiError)) return null;
+  if (e.code === 'student_account') return 'studentEmail';
+  if (e.code === 'self_lockout') return 'selfLockout';
+  return e.status === 400 && /valid e-mail/.test(e.message) ? 'badEmail' : null;
+}
 
 export const useStaff = (enabled = true) => useQuery({ queryKey: ['staff'], queryFn: loadStaff, enabled, staleTime: 60_000 });
