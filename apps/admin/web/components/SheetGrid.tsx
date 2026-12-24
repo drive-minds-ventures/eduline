@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ChevronDown, ChevronRight, ArrowUp, ArrowDown, ListFilter, Check, Link2, ListFilter as FilterIcon,
+  ChevronDown, ChevronRight, ArrowUp, ArrowDown, ListFilter, Check, Link2, Phone, ListFilter as FilterIcon,
 } from 'lucide-react';
 import { api } from '../api';
 import { useT } from '../i18n';
@@ -471,7 +471,7 @@ function Totals({ rows, cols, ctx, showNext }: { rows: Row[]; cols: Col[]; ctx: 
   const cell = (c: Col) => {
     if (c.key === 'DAYS_IN_STAGE' || /%/.test(c.label)) return ''; // days and percentages don't add up
     if (c.type === 'money' || c.key === 'OPPORTUNITY') return sumByCurrency(rows.map((r) => moneyOf(r, c.key, raw(r, c.key)))).join(' · ');
-    if (['double', 'integer'].includes(c.type)) {
+    if (c.key !== 'LINE' && ['double', 'integer'].includes(c.type)) {
       const sum = rows.reduce((s, r) => s + (Number(String(raw(r, c.key) ?? '').split('|')[0]) || 0), 0);
       return sum ? sum.toLocaleString('en-US') : '';
     }
@@ -537,7 +537,7 @@ function Cell({ pos, r, col, ctx, full, active, editing, seed, canEdit, onActiva
   let content: ReactNode;
   if (col.type === 'stage') content = value ? <StageBadge info={stageInfo(ctx.portal, String(value))} /> : null;
   else if (col.key === 'DAYS_IN_STAGE') content = <span className={`tnum ${Number(value) >= 14 ? 'text-danger' : Number(value) >= 7 ? 'text-warning' : ''}`}>{t.days(Number(value))}</span>;
-  else if (col.key === 'PHONE') content = value ? <a href={`tel:${String(value).replace(/\s/g, '')}`} onClick={(e) => e.stopPropagation()}>{String(value)}</a> : null;
+  else if (col.key === 'PHONE') content = value ? <>{canEdit && <span className="tnum">{String(value)} </span>}<a href={`tel:${String(value).replace(/\s/g, '')}`} aria-label={`tel ${String(value)}`} onClick={(e) => e.stopPropagation()}>{canEdit ? <Phone size={13} /> : String(value)}</a></> : null;
   else if (col.type === 'employee') content = txt ? <span className="person-chip" style={{ '--h': hue(txt) } as React.CSSProperties}>{txt}</span> : null;
   else if (col.key === 'SIGNED') {
     const s = signedOn(dealFacts(r));

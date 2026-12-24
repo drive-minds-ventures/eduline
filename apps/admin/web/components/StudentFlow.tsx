@@ -39,7 +39,7 @@ import {
   type Step, type StepPrefs, type CustomMaterial,
 } from '../../shared/krflow';
 import { ADMISSIONS, type AdmissionsField } from '../../shared/admissions';
-import { canConfirmFeeOn as mayConfirmFee, sensitiveGroupsFor } from '../../shared/perms';
+import { canConfirmFeeOn as mayConfirmFee, isManager, sensitiveGroupsFor } from '../../shared/perms';
 import { isEmpty, pipelineOf } from '../../shared/portal';
 import { isHiddenField } from '../../shared/fieldmeta';
 import { nice } from '../../shared/text';
@@ -307,7 +307,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
   const state: CardState = ['contract', 'waitStudent', 'waitFee'].includes(phase) ? 'active' : phase === 'done' ? 'done' : 'idle';
   const [open, setOpen] = useState(phase === 'contract');
   useEffect(() => setOpen(phase === 'contract'), [phase]);
-  const [ask, setAsk] = useState<null | 'send' | 'defer' | 'paid'>(null);
+  const [ask, setAsk] = useState<null | 'send' | 'defer' | 'paid' | 'paper'>(null);
   const [pay, setPay] = useState({ amount: '', method: 'bank', reference: '' });
   const [busy, setBusy] = useState(false);
   const layout = useMemo(() => choiceLayout(r, portal), [r, portal]);
@@ -334,6 +334,9 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
   };
   const copy = (v: string) => navigator.clipboard?.writeText(v).then(() => toast(t.copied));
 
+  // A contract signed on paper, or a student who can't open the link: a manager records it and the work goes on
+  const onPaper = r.canEdit && isManager(me.persona)
+    && <button className="link-btn" disabled={busy} title={ft.onPaperHint} onClick={() => setAsk('paper')}>{ft.onPaper}</button>;
   let action: ReactNode = null;
   if (phase === 'contract' && r.canEdit) {
     action = (
@@ -346,6 +349,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
         <button className="btn btn-primary btn-lg btn-glow" disabled={busy || missing.length > 0 || info.left !== 0 || info.blocked} onClick={() => setAsk('send')}><Send size={16} /> {ft.sendContract}</button>
         <span className={`small ${left ? 'text-warning' : 'muted'}`}>{left ? ft.contractMissing(left) : ft.sendContractHint}</span>
         {missing.length > 0 && <div className="sflow-missing">{missing.map((c) => <span key={c} className="badge badge-warning">{fieldDef(portal, 2, c)?.label || c}</span>)}</div>}
+        {onPaper}
       </div>
     );
   } else if (phase === 'waitStudent') {
@@ -361,6 +365,7 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
               stageId: KR.FEE, fields: { [F.CONFIRM_STATUS]: enumId(portal, 2, F.CONFIRM_STATUS, /^тийм/i), [F.CONFIRMED_AT]: today() },
             }))}><FlaskConical size={14} /> {ft.demoConfirm}</button>
           )}
+          {onPaper}
         </div>
       </div>
     );
@@ -404,6 +409,14 @@ function ContractCard({ r, me, phase, ex }: { r: Rec; me: Me; phase: ReturnType<
             <p>{email ? ft.sendContractTo(email) : ft.noEmail}</p>
             <Callout tone="warning">{t.robotsWarn}</Callout>
           </div>
+        </Confirm>
+      )}
+      {ask === 'paper' && (
+        <Confirm title={ft.onPaper} okLabel={ft.onPaperYes} busy={busy} onCancel={() => setAsk(null)}
+          onOk={() => run(() => api.post(`/api/record/2/${r.id}/stage`, {
+            stageId: KR.FEE, fields: { [F.CONFIRM_STATUS]: enumId(portal, 2, F.CONFIRM_STATUS, /^тийм/i), [F.CONFIRMED_AT]: today() },
+          }), ft.waitFee)}>
+          <p>{ft.onPaperHint}</p>
         </Confirm>
       )}
       {ask === 'paid' && (

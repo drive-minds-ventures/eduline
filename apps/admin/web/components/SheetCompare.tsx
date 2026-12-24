@@ -115,7 +115,7 @@ export function CompareDialog({ rows, truncated, portal, query, onClose }: { tru
             <ul className="compare-list">{seen(result.differ).map((p) => <li key={p.row.key}>
               <div className="row-actions"><button className="link-btn" onClick={() => open(p.row)}><b>{p.row.contact?.name || p.row.title}</b></button><span className="muted small">{[p.sheet.code, p.sheet.name].filter(Boolean).join(' · ')}</span><span className="grow" />
                 {p.diffs.length > 0 && <button className="btn btn-sm" disabled={!!done} onClick={() => run([takeJob(p, true)])}>{w.take}</button>}</div>
-              <dl>{p.diffs.map((d) => <div key={d.key}><dt>{d.label}</dt><dd><s>{d.ours || w.empty}</s> <ArrowRight size={12} /> <b>{d.sheet || w.empty}</b>{d.clash && <span className="suggest-tag">{w.clash}</span>}</dd></div>)}</dl>
+              <dl>{p.diffs.filter((d) => d.ours !== d.sheet).map((d) => <div key={d.key}><dt>{d.label}</dt><dd><s>{d.ours || w.empty}</s> <ArrowRight size={12} /> <b>{d.sheet || w.empty}</b>{d.clash && <span className="suggest-tag">{w.clash}</span>}</dd></div>)}</dl>
               {p.notes.length > 0 && <p className="muted small">{w.notRead}: {p.notes.map((n) => `${n.label}: ${n.text}`).join(' · ')}</p>}
             </li>)}</ul>{moreBtn(result.differ.length)}
           </>}

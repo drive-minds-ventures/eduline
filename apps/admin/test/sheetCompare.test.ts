@@ -30,6 +30,7 @@ describe('fees from the price list', () => {
     const own = { OWN_SERVICE: '0', OWN_PAY_1_SUM: '200000', OWN_PAY_2_SUM: '-50000' };
     expect(lineMoney(own, { service: 300000, exam: 80000, cancel: null }, 1)).toEqual({ service: 0, exam: 80000, cancel: 0, due: 80000, received: 150000, owed: -70000 });
     expect(linesOf({ OWN_S6_MEMO: 'visa' }, ['a', '', 'b'])).toEqual([1, 3, 6]);
+    expect([linesOf({}, ['', 'b']), linesOf({ OWN_PAY_1_SUM: '1' }, ['', 'b']), linesOf({}, [])]).toEqual([[2], [1, 2], [1]]);
   });
 });
 
@@ -97,6 +98,19 @@ describe('comparing with the team\'s spreadsheet', () => {
     const r = compare(readBook(PAGES)!, withLines([deal(1, 'Bat Test', '01011112222', { values: { [D.schools[0]]: '12', [D.program]: '717' } })], ctx, false), x);
     expect(changesFor(r.differ[0], false).find((c) => c.path.startsWith('/api/record'))?.fields).toEqual({ [D.schools[1]]: '12' });
     expect(changesFor(r.differ[0], true).find((c) => c.path.startsWith('/api/record'))?.fields).toEqual({ [D.schools[0]]: '11', [D.schools[1]]: '12' });
+  });
+  it('doesn\'t trust a code given to someone else by mistake', () => {
+    const r = compare(readBook(PAGES)!, withLines([deal(4, 'Someone Else', '', { own: { OWN_CODE: 'S0001' } }), deal(1, 'Bat Test', '01011112222')], ctx, false), x);
+    expect(r.differ.map((p) => p.row.id)).toEqual([1]);
+  });
+  it('keeps the confirmed fee\'s date when the sum is typed', () => {
+    const paid = (own: Record<string, string>) => withLines([deal(1, 'A', '', { values: { UF_CRM_1789181770267: '2026-12-05' }, own })], ctx, false)[0].auto;
+    expect([paid({})?.OWN_PAY_1_DATE, paid({ OWN_PAY_1_SUM: '5' })?.OWN_PAY_1_DATE, paid({ OWN_PAY_2_SUM: '5' })?.OWN_PAY_1_SUM, paid({ OWN_PAY_1_SUM: '0' })?.OWN_PAY_1_DATE]).toEqual(['2026-12-05', '2026-12-05', '300000', undefined]);
+  });
+  it('takes the reason and the translator\'s notes from their own pages', () => {
+    const b = readBook([...PAGES, { name: '계약 취소', rows: [['Код', 'Гэрээ хийсэн огноо', 'Гэрээ цуцалсан огноо', '계약번호', 'Нэр', 'Цуцалсан 접수', 'Сургууль', 'Шалтгаан'], ['S0002', '', '', '', 'NOBODY HERE', '', '', 'made-up reason']] },
+      { name: '너밍', rows: [['№', 'Код', 'Огноо', 'Нэр', 'Сургууль', 'Төлөв', 'Тэмдэглэл'], ['1', 'S0001', '', 'TEST BAT', '', '', 'made-up note']] }])!;
+    expect([b.students[1].own.OWN_CANCEL_WHY, b.students[0].own.OWN_TR_NOTE]).toEqual(['made-up reason', 'made-up note']);
   });
   it('knows a name either way round and in either alphabet', () => {
     expect(nameKey('BAT-ERDENE SARNAI')).toBe(nameKey('Сарнай Бат-Эрдэнэ'));

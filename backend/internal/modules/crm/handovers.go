@@ -500,7 +500,16 @@ func (m *Module) startHandover(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(people, func(x newStudentPerson) bool { return x.ID == in.ToUser }) {
+		known := slices.ContainsFunc(people, func(x newStudentPerson) bool { return x.ID == in.ToUser })
+		if !known && in.Kind == handDirect && EditsAll(p) && (ref.AssignedByID == nil || *ref.AssignedByID != in.ToUser) {
+			// A manager may give the student to anyone in Bitrix24, also someone of another team or without an account here
+			users, err := m.bitrixUsers(ctx)
+			if err != nil {
+				return bitrixUnavailable(err)
+			}
+			known = slices.ContainsFunc(users, func(u User) bool { return u.ID == in.ToUser })
+		}
+		if !known {
 			return errHandoverPerson
 		}
 		h.To.ID = in.ToUser

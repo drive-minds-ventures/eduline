@@ -57,6 +57,10 @@ export function allMoney(own: Record<string, string> | undefined, auto: Fees[]):
   for (const n of LINES) { const m = lineMoney(own, auto[n - 1], n); for (const k of Object.keys(out) as (keyof LineMoney)[]) out[k] += m[k]; }
   return out;
 }
-/** Which lines a student has: one per school, any that something was written on, and always the first. */
-export const linesOf = (own: Record<string, string> | undefined, schools: string[]) => LINES.filter((n) => n === 1 || (n <= SLOTS.length && !!schools[n - 1])
-  || Object.entries(own || {}).some(([k, v]) => !!v && (k.startsWith(`OWN_S${n}_`) || k === `OWN_EXAM_FEE_${n}`)));
+/** Which lines a student has: one per school and any that something was written on; the first when there are none. */
+export function linesOf(own: Record<string, string> | undefined, schools: string[]): number[] {
+  const written = Object.entries(own || {}).filter(([, v]) => !!v).map(([k]) => k);
+  const on = (n: number) => written.some((k) => k === `OWN_EXAM_FEE_${n}` || (n === 1 ? /^OWN_(PAY_|SERVICE|MEMO|OUT_|CANCEL_(FEE|OUT))/.test(k) : k.startsWith(`OWN_S${n}_`)));
+  const out = LINES.filter((n) => (n <= SLOTS.length && !!schools[n - 1]) || on(n));
+  return out.length ? out : [1];
+}

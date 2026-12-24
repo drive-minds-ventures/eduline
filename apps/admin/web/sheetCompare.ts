@@ -116,7 +116,7 @@ export function readBook(pages: BookPage[]): SheetBook | null {
       const i = findHead(p.rows, ...need);
       if (i < 0 || p === reg) continue;
       const head = p.rows[i];
-      const code = colsOf(head, /^코드/)[0], name = colsOf(head, /^(성함|학생명|이름|нэр)/)[0];
+      const code = colsOf(head, /^(코드|код)/i)[0], name = colsOf(head, /^(성함|학생명|이름|нэр)/i)[0];
       for (const r of p.rows.slice(i + 1)) {
         const same = byName.get(nameKey(r[name] || '')) || [];
         const s = byCode.get(r[code] || '') || (same.length === 1 ? same[0] : undefined);
@@ -157,13 +157,16 @@ export function compare(book: SheetBook, rows: Row[], x: CompareCtx): Result {
   const find = (hit: (r: Row) => boolean) => { const all = [...free].filter(hit); return all.length === 1 ? all[0] : undefined; };
   const pairs = new Map<SheetStudent, Row>();
   const take = (s: SheetStudent, r?: Row) => { if (r && !pairs.has(s)) { pairs.set(s, r); free.delete(r); } };
+  const samePerson = (s: SheetStudent, r: Row) => nameKey(r.contact?.name || r.title) === nameKey(s.name) || (digits(s.phone).length >= 8 && digits(r.contact?.phone || '').slice(-8) === digits(s.phone).slice(-8));
   // The surest first, for everyone, so a namesake can't take someone's place
   const passes: ((s: SheetStudent) => Row | undefined)[] = [
     (s) => rows.find((r) => free.has(r) && r.id === x.links[sheetId(s)]),
-    (s) => (s.code ? find((r) => r.own?.[CODE] === s.code) : undefined),
+    (s) => (s.code ? find((r) => r.own?.[CODE] === s.code && samePerson(s, r)) : undefined),
     (s) => { const p = digits(s.phone).slice(-8); return p.length === 8 ? find((r) => digits(r.contact?.phone || '').endsWith(p)) || find((r) => digits(r.contact?.phone || '').endsWith(p) && nameKey(r.contact?.name || '') === nameKey(s.name)) : undefined; },
     (s) => (s.number ? find((r) => r.own?.[NUMBER] === s.number && nameKey(r.contact?.name || r.title) === nameKey(s.name)) : undefined),
     (s) => find((r) => nameKey(r.contact?.name || r.title) === nameKey(s.name)),
+    // Only the code agrees: the name is spelt too differently, or the code was given to someone else by mistake
+    (s) => (s.code ? find((r) => r.own?.[CODE] === s.code) : undefined),
   ];
   for (const pass of passes) for (const s of book.students) if (!pairs.has(s)) take(s, pass(s));
 

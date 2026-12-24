@@ -2960,12 +2960,13 @@ th.tr-matrix-sticky { display: table-cell; background: var(--surface-2); }
 .grid td.cell-auto { color: var(--text-3); }
 .grid .code-new { opacity: 0; }
 .grid tr:hover .code-new, .grid .cell-active .code-new { opacity: 1; }
-.price-list { max-height: 46vh; overflow: auto; }
+.modal-xl .modal-body > .compare, .modal-xl .modal-body > .price-dialog { flex: 1; min-width: 0; overflow: auto; padding: 4px 20px 18px; align-content: start; }
+.price-list { overflow-x: auto; }
 .price-list input, .price-list select { width: 100%; min-width: 96px; }
 .price-list .input-num, .price-rules .input-num { text-align: right; }
 .price-rules .input-num { width: 110px; }
 .price-free { display: flex; flex-wrap: wrap; gap: 6px; }
-.compare-sums { width: auto; }
+table.compare-sums { width: auto; }
 .compare-list { list-style: none; margin: 0; padding: 0; }
 .compare-list > li { padding: 10px 0; border-top: 1px solid var(--border); }
 .compare-list dl { margin: 6px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 16px; }

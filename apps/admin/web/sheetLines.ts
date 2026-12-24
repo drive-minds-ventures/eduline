@@ -6,7 +6,7 @@ import { api } from './api';
 import type { Row } from './lib';
 import { universityKey } from './university';
 import { OTHER_SCHOOL_NAME, isOtherOption } from '../shared/fieldmeta';
-import { AGENCY, CANCEL, CANCEL_ON, HOW_SIGNED, LANG, LINES, PAYMENTS, SLOTS, isOwn, lineCode } from '../shared/ownFields';
+import { AGENCY, CANCEL, CANCEL_ON, HOW_SIGNED, LANG, LINES, SLOTS, isOwn, lineCode } from '../shared/ownFields';
 import { FEE_RULES, autoFees, linesOf, type FeeRules, type SheetPrice } from '../shared/sheetMoney';
 import { D, isCancelledStage } from '../shared/sheetTabs';
 import type { Portal } from '../shared/portal';
@@ -62,10 +62,11 @@ export function autoValues(r: Row, x: LineCtx): { auto: Record<string, string>; 
     if (f.exam !== null) auto[lineCode('OWN_EXAM_FEE', n)] = String(f.exam);
     if (f.cancel !== null) auto[lineCode('OWN_CANCEL_FEE', n)] = String(f.cancel);
   });
-  // The fee accounting confirmed, until someone writes the student's payments down
+  // The fee accounting confirmed is the first payment, unless someone writes that one down (0: it is on another line)
   const paid = one(r.values?.[FEE_PAID]).slice(0, 10);
-  if (paid && amount > 0 && !LINES.some((n) => PAYMENTS.some((k) => r.own?.[lineCode(`OWN_PAY_${k}_SUM`, n)]))) {
-    auto.OWN_PAY_1_DATE = paid; auto.OWN_PAY_1_SUM = String(amount);
+  if (paid && amount > 0) {
+    auto.OWN_PAY_1_SUM = String(amount);
+    if (!r.own?.OWN_PAY_1_SUM || Number(r.own.OWN_PAY_1_SUM)) auto.OWN_PAY_1_DATE = paid;
   }
   return { auto, schools };
 }
@@ -76,7 +77,7 @@ export function withLines(rows: Row[], x: LineCtx, perSchool: boolean): Row[] {
     if (r.entityTypeId !== 2 || r.categoryId !== 9) return [r];
     const { auto, schools } = autoValues(r, x);
     const full: Row = { ...r, auto, schools };
-    return perSchool ? linesOf(r.own, schools).map((n) => ({ ...full, key: `${r.key}#${n}`, line: n })) : [full];
+    return perSchool ? linesOf({ ...auto, ...r.own }, schools).map((n) => ({ ...full, key: `${r.key}#${n}`, line: n })) : [full];
   });
 }
 /** The record's own key, for a row that is one of its lines. */

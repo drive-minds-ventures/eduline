@@ -88,7 +88,7 @@ function Editor({ list, onClose }: { list: PriceList; onClose: () => void }) {
   return (
     <Modal title={w.title} onClose={onClose} size="xl" footer={<><button className="btn" onClick={onClose}>{t.cancel}</button>
       <button className="btn btn-primary" disabled={save.isPending || !!twice} onClick={() => save.mutate()}>{w.save}</button></>}>
-      <div className="stack">
+      <div className="stack price-dialog">
         <p className="muted">{w.what}</p>
         <div className="row-actions">
           <label className="btn"><FileUp size={15} /> {w.from}<input type="file" accept=".xlsx" hidden onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ''; }} /></label>
