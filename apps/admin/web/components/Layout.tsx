@@ -31,6 +31,7 @@ import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useActivity } from '../useActivity';
 import { Bell } from './Bell';
+import { ClockButton } from './ClockButton';
 import { HandoverHost } from './Handover';
 import { useStaff, needsTeam } from '../staff';
 import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
@@ -260,6 +261,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
+            {!me.persona.viewAs && <ClockButton />}
             <HandoverHost me={me} desktop={alerts.on} />
             {!!me.persona.bitrixUserId && <ActivityBellHost list={activity} fallback={openActivity} />}
           </header>

@@ -26,6 +26,7 @@ import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen } from './screens/Help';
 import { tourCtx } from './components/Tour';
 import { FinanceScreen } from './screens/Finance';
+import { ClockScreen } from './screens/Clock';
 import { KtScreen } from './screens/Kt';
 import { TrainingScreen, TrainingCurriculumPage } from './screens/Training';
 import { TrainingHome } from './screens/TrainingHome';
@@ -114,6 +115,7 @@ function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
         <Route path="/app/*" element={<MobileAppScreen me={me} />} />
         <Route path="/training/*" element={<TrainingScreen me={me} />} />
         <Route path="/finance/*" element={<FinanceScreen />} />
+        <Route path="/hours/*" element={<ClockScreen />} />
         <Route path="/kt/*" element={<KtScreen />} />
         <Route path="/tasks" element={<TasksScreen key={team?.id || 'all'} me={me} team={team} />} />
         {!me.persona.viewAs && <Route path="/team-chat" element={<TeamChatScreen />} />}

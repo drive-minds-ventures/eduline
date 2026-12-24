@@ -3018,6 +3018,28 @@ th.tr-matrix-sticky { display: table-cell; background: var(--surface-2); }
 .task-card-n { position: absolute; top: 0; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--brand); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center; }
 @media (max-width: 900px) { .tasks-board { grid-template-columns: minmax(0, 1fr); } .tasks-col { min-height: 0; } }
 
+/* ---------- clock in and out (components/ClockButton.tsx, screens/Clock.tsx) */
+.clock-btn { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.clock-btn .nav-count { margin-left: 2px; }
+.clock-btn.on { border-color: var(--success-200); background: var(--success-50); color: #0b5c35; }
+.clock-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-light); }
+.clock-now { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.clock-big { width: 100%; justify-content: center; }
+.clock-table td { vertical-align: top; }
+.clock-table .link-btn { white-space: nowrap; }
+.clock-actions { white-space: nowrap; text-align: right; cursor: default; }
+.clock-removed td { color: var(--text-3); text-decoration: line-through; }
+.clock-who { width: auto; }
+.clock-remove { color: var(--danger); }
+@media (max-width: 640px) {
+  .clock-btn .clock-label { display: none; }
+  .clock-btn { padding: 0 9px; }
+  /* room for the clock beside the search and the simple/advanced switch */
+  .topbar .segmented-sm button { padding: 4px 6px; font-size: 12px; }
+  .topbar .cmd { min-width: 0; }
+  .topbar .cmd input { padding-right: 8px; }
+}
+
 /* ---------- the staff's own chat (screens/TeamChat.tsx), on the student chat's layout (.app-chat) */
 .tc { height: calc(100vh - 210px); min-height: 420px; }
 .tc .app-convs, .tc .app-msgs { max-height: none; }

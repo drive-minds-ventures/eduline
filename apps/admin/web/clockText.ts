@@ -1,0 +1,182 @@
+// Words for clocking in and out: the button in the top bar, the hours page and its places.
+import { useT } from './i18n';
+
+const mn = {
+  m: 'м', km: 'км',
+  nav: 'Цаг бүртгэл', sub: 'Ирсэн, явсан цаг. Цалингийн цаг эндээс бодогдоно.',
+  clockIn: 'Ажил эхлэх', clockOut: 'Ажил дуусгах',
+  inSince: (h: string) => `${h} цагаас ажиллаж байна`,
+  notIn: 'Та одоо ажилд бүртгүүлээгүй байна.',
+  today: 'Өнөөдөр', locating: 'Байршлыг шалгаж байна…',
+  privacy: 'Хөтөч байршлыг тань асууна. Зөвхөн энэ удаа шалгах бөгөөд байршлыг хадгалахгүй.',
+  doneIn: 'Ажил эхэлснийг бүртгэлээ', doneOut: 'Ажил дууссаныг бүртгэлээ', doneCheck: 'Бүртгэлээ. Менежер тань шалгана.',
+  problem: {
+    outside: (place: string, d: string) => `Та ${place} байршлаас ${d} зайд байна`,
+    unsure: () => 'Компьютер таны байршлыг хангалттай нарийн тогтоож чадсангүй',
+    no_location: () => 'Байршлыг тань авч чадсангүй',
+    denied: () => 'Хөтөч байршлыг зөвшөөрөөгүй байна',
+  },
+  deniedHelp: 'Хаягийн мөрийн зүүн талын дүрс дээр дарж «Байршил» (Location) гэснийг зөвшөөрөөд дахин оролдоно уу.',
+  stillOk: 'Ажлаа үргэлжлүүлж болно: шалтгаанаа бичээд бүртгүүлэхэд менежер тань шалгана.',
+  reason: 'Шалтгаан', reasonHint: 'Жишээ: их сургууль дээр уулзалттай', retry: 'Дахин оролдох',
+  withReason: 'Шалтгаантай бүртгэх',
+  forgotTitle: (d: string) => `${d}-нд ажил дуусгаснаа бүртгээгүй байна`,
+  forgotAsk: 'Хэдэн цагт дууссан бэ?', forgotNote: 'Хадгалсны дараа өнөөдрийн ажлаа эхлүүлнэ. Менежер тань энэ цагийг шалгана.', save: 'Хадгалах', saved: 'Хадгаллаа', cancel: 'Болих',
+  setUp: 'Ажлын байршил тохируулаагүй байна', setUpHint: 'Хаанаас цаг бүртгүүлж болохыг тохируулсны дараа энэ товч бүх ажилтанд гарна.', setUpGo: 'Байршил нэмэх',
+  myHours: 'Миний цаг', toCheck: (n: number) => `${n} цаг шалгах`,
+
+  tabs: { mine: 'Миний цаг', team: 'Ажилтнууд', places: 'Байршил' },
+  colDay: 'Өдөр', colTime: 'Цаг', colHours: 'Нийт', colPerson: 'Ажилтан', colStatus: 'Төлөв', colDays: 'Өдөр',
+  total: 'Энэ сард', waiting: 'Шалгаагүй', waitingHint: 'Нийт цагт ороогүй',
+  st: { working: 'Ажиллаж байна', forgotten: 'Дуусгаагүй', check: 'Шалгах', ok: 'Бүртгэсэн', edited: 'Зассан', removed: 'Хассан' },
+  none: 'Энэ сард бүртгэсэн цаг алга', nonePeople: 'Энэ сард хэн ч цаг бүртгүүлээгүй байна', allChecked: 'Шалгах цаг алга', allCheckedHint: 'Байршил нь тодорхойгүй эсвэл дуусгаагүй цаг энд гарна.',
+  view: { check: 'Шалгах', people: 'Хүнээр', all: 'Бүгд' }, everyone: 'Бүх ажилтан',
+  confirm: 'Зөв', confirmAll: (n: number) => `Бүгд зөв (${n})`, correct: 'Засах', add: 'Цаг нэмэх', excel: 'Excel татах',
+  addTitle: 'Цаг нэмэх', editTitle: 'Цаг засах', choose: 'Сонгоно уу', start: 'Эхэлсэн', end: 'Дууссан', zone: { mn: 'Улаанбаатарын цагаар', kr: 'Сөүлийн цагаар' } as Record<string, string>,
+  endOpen: 'Ажиллаж байгаа бол хоосон үлдээнэ', why: 'Яагаад?', whyHint: 'Ажилтан үүнийг харна', remove: 'Хасах',
+  details: 'Дэлгэрэнгүй', close: 'Хаах', locked: 'Энэ сарын цалин батлагдсан тул засах боломжгүй.',
+  mark: {
+    ok: (p: string) => p, outside: (p: string, d: string) => `${p} байршлаас ${d} зайд`, unsure: (_p: string, _d: string, a: string) => `Байршил тодорхойгүй (±${a})`,
+    no_location: () => 'Байршилгүй', manual: () => 'Гараар оруулсан',
+  },
+  history: 'Өөрчлөлт', was: 'өмнө нь',
+  act: { add: 'нэмсэн', edit: 'зассан', confirm: 'зөв гэж баталсан', remove: 'хассан', forgotten: 'дууссан цагаа оруулсан' },
+
+  placesHint: 'Ажилтан эдгээр газраас ажлаа эхлүүлж, дуусгана.', addPlace: 'Байршил нэмэх', editPlace: 'Байршил засах', noPlaces: 'Байршил алга', placeName: 'Нэр', placeNameHint: 'Жишээ: Төв оффис',
+  where: 'Хаана', useHere: 'Одоо байгаа газар', or: 'эсвэл Google Maps-ийн холбоос, координат тавина', badCoords: 'Энэ холбоосоос байршил олдсонгүй. Google Maps дээр байршил дээрээ баруун товч дараад гарч ирсэн тоог хуулж тавина уу.',
+  hereVague: (a: string) => `Энэ компьютерийн байршил ±${a} зөрүүтэй байна. Газрын зургаас шалгана уу.`,
+  radius: 'Зөвшөөрөх зай (метр)', radiusHint: '20–5000. Wi-Fi-тай компьютер ихэвчлэн хэдэн арван метр зөрдөг.', seeMap: 'Газрын зураг',
+  within: (d: string) => `${d} дотор`, test: 'Эндээс шалгах', testOk: (d: string, a: string) => `Болно: ${d} зайд, нарийвчлал ±${a}`, testNo: (d: string, a: string) => `Болохгүй: ${d} зайд, нарийвчлал ±${a}`,
+  stop: 'Ашиглахаа болих', use: 'Ашиглах', stopped: 'Ашиглахгүй',
+
+  // Payroll
+  payCol: 'Цаг бүртгэл', payFill: 'Цаг бүртгэлээс бөглөх', payFilled: (n: number) => `${n} хүний цагийг бөглөлөө. Шалгаад хадгална уу.`,
+  payWaiting: (n: number) => `${n} бүртгэл шалгагдаагүй тул ороогүй`, payOwn: 'Таны өөрийн цагийг өөр хүн хадгална.', payDiffer: (n: number) => `Цалингийн цаг нь цаг бүртгэлээс зөрүүтэй: ${n} хүн`, payCheck: 'Шалгах',
+  err: {
+    already_in: 'Та аль хэдийн ажилд бүртгүүлсэн байна.', not_in: 'Та ажилд бүртгүүлээгүй байна.', forgotten: 'Эхлээд өмнөх өдрийн дууссан цагаа оруулна уу.',
+    overlap: 'Энэ хугацаанд өөр цаг бүртгэлтэй байна. Тэр бүртгэлийг засна уу.', month_locked: 'Энэ сарын цалин батлагдсан тул засах боломжгүй.',
+    own_record: 'Өөрийн цагийг өөр хүн засна.', bad_times: 'Цагаа шалгана уу: дууссан цаг эхэлснээс хойш, ирээдүйд биш, 24 цагаас урт биш байна.', changed: 'Энэ цаг дөнгөж сая өөрчлөгдсөн. Дахин харна уу.', removed: 'Энэ цагийг хассан байна.',
+    clock_off: 'Ажлын байршил тохируулаагүй байна.',
+  } as Record<string, string>,
+};
+
+type Words = typeof mn;
+
+const en: Words = {
+  m: 'm', km: 'km',
+  nav: 'Hours', sub: 'When people started and finished. Payroll hours come from here.',
+  clockIn: 'Clock in', clockOut: 'Clock out',
+  inSince: (h) => `Working since ${h}`,
+  notIn: 'You are not clocked in.',
+  today: 'Today', locating: 'Checking your location…',
+  privacy: 'Your browser will ask for your location. It is checked once and not saved.',
+  doneIn: 'Clocked in', doneOut: 'Clocked out', doneCheck: 'Saved. Your manager will check it.',
+  problem: {
+    outside: (place, d) => `You are ${d} from ${place}`,
+    unsure: () => 'This computer could not tell exactly where you are',
+    no_location: () => 'Your location could not be read',
+    denied: () => 'Your browser is blocking location',
+  },
+  deniedHelp: 'Click the icon at the left of the address bar, allow Location, then try again.',
+  stillOk: 'You can still go on: write why, and your manager will check it.',
+  reason: 'Reason', reasonHint: 'For example: meeting at a university', retry: 'Try again',
+  withReason: 'Save with this reason',
+  forgotTitle: (d) => `You did not clock out on ${d}`,
+  forgotAsk: 'When did you finish?', forgotNote: 'Save this, then clock in for today. Your manager will check the time.', save: 'Save', saved: 'Saved', cancel: 'Cancel',
+  setUp: 'No work location yet', setUpHint: 'Once you set where people may clock in, everyone sees this button.', setUpGo: 'Add a location',
+  myHours: 'My hours', toCheck: (n) => `${n} to check`,
+
+  tabs: { mine: 'My hours', team: 'People', places: 'Locations' },
+  colDay: 'Day', colTime: 'Time', colHours: 'Total', colPerson: 'Person', colStatus: 'Status', colDays: 'Days',
+  total: 'This month', waiting: 'Not checked yet', waitingHint: 'Not in the total',
+  st: { working: 'Working', forgotten: 'Not finished', check: 'To check', ok: 'Recorded', edited: 'Corrected', removed: 'Removed' },
+  none: 'No hours this month', nonePeople: 'Nobody clocked in this month', allChecked: 'Nothing to check', allCheckedHint: 'Hours with an unclear location or no end show here.',
+  view: { check: 'To check', people: 'By person', all: 'All' }, everyone: 'Everyone',
+  confirm: 'Correct', confirmAll: (n) => `All correct (${n})`, correct: 'Change', add: 'Add hours', excel: 'Download Excel',
+  addTitle: 'Add hours', editTitle: 'Change hours', choose: 'Choose', start: 'Started', end: 'Finished', zone: { mn: 'Ulaanbaatar time', kr: 'Seoul time' },
+  endOpen: 'Leave empty if still working', why: 'Why?', whyHint: 'The person will see this', remove: 'Remove',
+  details: 'Details', close: 'Close', locked: "This month's payroll is approved, so it can't be changed.",
+  mark: {
+    ok: (p) => p, outside: (p, d) => `${d} from ${p}`, unsure: (_p, _d, a) => `Location unclear (±${a})`,
+    no_location: () => 'No location', manual: () => 'Typed in',
+  },
+  history: 'Changes', was: 'was',
+  act: { add: 'added', edit: 'changed', confirm: 'confirmed', remove: 'removed', forgotten: 'entered the finish time' },
+
+  placesHint: 'People clock in and out at these places.', addPlace: 'Add a location', editPlace: 'Change location', noPlaces: 'No locations yet', placeName: 'Name', placeNameHint: 'For example: Main office',
+  where: 'Where', useHere: 'Use where I am now', or: 'or paste a Google Maps link or coordinates', badCoords: 'No location in that link. In Google Maps, right-click the place, copy the numbers at the top and paste them here.',
+  hereVague: (a) => `This computer's location may be off by ${a}. Check it on the map.`,
+  radius: 'Allowed distance (metres)', radiusHint: '20–5000. A computer on Wi-Fi is usually off by some tens of metres.', seeMap: 'Map',
+  within: (d) => `Within ${d}`, test: 'Test from here', testOk: (d, a) => `Works: ${d} away, accuracy ±${a}`, testNo: (d, a) => `Would not work: ${d} away, accuracy ±${a}`,
+  stop: 'Stop using', use: 'Use again', stopped: 'Not used',
+
+  payCol: 'Clocked', payFill: 'Fill from clock-ins', payFilled: (n) => `Filled for ${n} people. Check, then save.`,
+  payWaiting: (n) => `${n} not checked yet, left out`, payOwn: 'Someone else has to save your own hours.', payDiffer: (n) => `Hours of ${n} people differ from their clock-ins`, payCheck: 'Check',
+  err: {
+    already_in: 'You are already clocked in.', not_in: 'You are not clocked in.', forgotten: 'Enter when you finished the earlier day first.',
+    overlap: 'There are already hours at that time. Change that entry instead.', month_locked: "This month's payroll is approved, so it can't be changed.",
+    own_record: 'Someone else has to change your own hours.', bad_times: "Check the times: the end comes after the start, not in the future, and at most 24 hours later.", changed: 'These hours just changed. Look at them again.', removed: 'These hours were removed.',
+    clock_off: 'No work location is set yet.',
+  },
+};
+
+const ko: Words = {
+  m: 'm', km: 'km',
+  nav: '근무시간', sub: '출근과 퇴근 시간입니다. 급여 시간이 여기서 계산됩니다.',
+  clockIn: '출근', clockOut: '퇴근',
+  inSince: (h) => `${h}부터 근무 중`,
+  notIn: '아직 출근하지 않았습니다.',
+  today: '오늘', locating: '위치 확인 중…',
+  privacy: '브라우저가 위치 사용을 묻습니다. 한 번만 확인하고 저장하지 않습니다.',
+  doneIn: '출근했습니다', doneOut: '퇴근했습니다', doneCheck: '저장했습니다. 매니저가 확인합니다.',
+  problem: {
+    outside: (place, d) => `${place}에서 ${d} 떨어져 있습니다`,
+    unsure: () => '이 컴퓨터로는 정확한 위치를 알 수 없습니다',
+    no_location: () => '위치를 확인할 수 없습니다',
+    denied: () => '브라우저가 위치를 차단하고 있습니다',
+  },
+  deniedHelp: '주소창 왼쪽 아이콘을 눌러 위치를 허용한 뒤 다시 시도하세요.',
+  stillOk: '계속할 수 있습니다. 이유를 적으면 매니저가 확인합니다.',
+  reason: '이유', reasonHint: '예: 대학교 방문 회의', retry: '다시 시도',
+  withReason: '이유와 함께 저장',
+  forgotTitle: (d) => `${d}에 퇴근을 기록하지 않았습니다`,
+  forgotAsk: '몇 시에 끝났나요?', forgotNote: '저장한 뒤 오늘 출근을 기록하세요. 매니저가 시간을 확인합니다.', save: '저장', saved: '저장했습니다', cancel: '취소',
+  setUp: '근무 위치가 없습니다', setUpHint: '출근할 수 있는 위치를 정하면 모든 직원에게 이 버튼이 보입니다.', setUpGo: '위치 추가',
+  myHours: '내 근무시간', toCheck: (n) => `확인할 항목 ${n}건`,
+
+  tabs: { mine: '내 근무시간', team: '직원', places: '위치' },
+  colDay: '날짜', colTime: '시간', colHours: '합계', colPerson: '직원', colStatus: '상태', colDays: '일수',
+  total: '이번 달', waiting: '확인 전', waitingHint: '합계에 포함되지 않음',
+  st: { working: '근무 중', forgotten: '퇴근 기록 없음', check: '확인 필요', ok: '기록됨', edited: '수정됨', removed: '삭제됨' },
+  none: '이번 달 근무시간이 없습니다', nonePeople: '이번 달 출근 기록이 없습니다', allChecked: '확인할 항목이 없습니다', allCheckedHint: '위치가 불분명하거나 퇴근 기록이 없는 시간이 여기에 표시됩니다.',
+  view: { check: '확인 필요', people: '직원별', all: '전체' }, everyone: '모든 직원',
+  confirm: '맞음', confirmAll: (n) => `모두 맞음 (${n})`, correct: '수정', add: '시간 추가', excel: 'Excel 다운로드',
+  addTitle: '시간 추가', editTitle: '시간 수정', choose: '선택하세요', start: '시작', end: '종료', zone: { mn: '울란바토르 시간', kr: '서울 시간' },
+  endOpen: '아직 근무 중이면 비워 두세요', why: '이유', whyHint: '해당 직원에게 표시됩니다', remove: '삭제',
+  details: '자세히', close: '닫기', locked: '이 달의 급여가 승인되어 수정할 수 없습니다.',
+  mark: {
+    ok: (p) => p, outside: (p, d) => `${p}에서 ${d}`, unsure: (_p, _d, a) => `위치 불분명 (±${a})`,
+    no_location: () => '위치 없음', manual: () => '직접 입력',
+  },
+  history: '변경 내역', was: '이전',
+  act: { add: '추가', edit: '수정', confirm: '확인', remove: '삭제', forgotten: '종료 시간 입력' },
+
+  placesHint: '직원은 이 위치에서 출근과 퇴근을 기록합니다.', addPlace: '위치 추가', editPlace: '위치 수정', noPlaces: '위치가 없습니다', placeName: '이름', placeNameHint: '예: 본사',
+  where: '위치', useHere: '현재 위치 사용', or: '또는 Google 지도 링크나 좌표를 붙여넣기', badCoords: '링크에서 위치를 찾을 수 없습니다. Google 지도에서 장소를 마우스 오른쪽 버튼으로 눌러 맨 위 숫자를 복사해 붙여넣으세요.',
+  hereVague: (a) => `이 컴퓨터의 위치는 ${a}까지 차이 날 수 있습니다. 지도에서 확인하세요.`,
+  radius: '허용 거리 (미터)', radiusHint: '20–5000. Wi-Fi를 쓰는 컴퓨터는 보통 수십 미터 차이가 납니다.', seeMap: '지도',
+  within: (d) => `${d} 이내`, test: '여기서 테스트', testOk: (d, a) => `가능: ${d}, 정확도 ±${a}`, testNo: (d, a) => `불가: ${d}, 정확도 ±${a}`,
+  stop: '사용 중지', use: '다시 사용', stopped: '사용 안 함',
+
+  payCol: '출퇴근 기록', payFill: '출퇴근 기록으로 채우기', payFilled: (n) => `${n}명의 시간을 채웠습니다. 확인 후 저장하세요.`,
+  payWaiting: (n) => `확인 전 ${n}건 제외`, payOwn: '본인의 시간은 다른 사람이 저장해야 합니다.', payDiffer: (n) => `${n}명의 시간이 출퇴근 기록과 다릅니다`, payCheck: '확인',
+  err: {
+    already_in: '이미 출근했습니다.', not_in: '아직 출근하지 않았습니다.', forgotten: '먼저 이전 날의 종료 시간을 입력하세요.',
+    overlap: '그 시간에 이미 기록이 있습니다. 해당 기록을 수정하세요.', month_locked: '이 달의 급여가 승인되어 수정할 수 없습니다.',
+    own_record: '본인의 시간은 다른 사람이 수정해야 합니다.', bad_times: '시간을 확인하세요. 종료는 시작 이후여야 하고, 미래이거나 24시간을 넘을 수 없습니다.', changed: '방금 변경된 시간입니다. 다시 확인하세요.', removed: '삭제된 시간입니다.',
+    clock_off: '근무 위치가 아직 설정되지 않았습니다.',
+  },
+};
+
+const ALL = { mn, en, ko };
+export const useClockT = (): Words => ALL[useT().lang];

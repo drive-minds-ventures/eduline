@@ -15068,6 +15068,621 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/timeclock/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The clock-in button of the caller, and how many entries wait for them to check */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The button after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockMe"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clock in. The location is compared with the admins' places and not kept. Without a clear match a reason is needed, and the hours wait for a check. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClockLocation"];
+                };
+            };
+            responses: {
+                /** @description The button after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockMe"];
+                    };
+                };
+                /** @description already_in, forgotten (finish the earlier day first) or clock_off (no places set) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description reason_needed, with status, place, distanceM and accuracyM */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clock out, with the same location check */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClockLocation"];
+                };
+            };
+            responses: {
+                /** @description The button after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockMe"];
+                    };
+                };
+                /** @description not_in or forgotten */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description reason_needed, with status, place, distanceM and accuracyM */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/forgotten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say when an earlier day ended, after forgetting to clock out. Someone else checks it. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description 2026-12-23T18:00, in the branch's time */
+                        end: string;
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The button after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockMe"];
+                    };
+                };
+                /** @description not_forgotten */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A month's entries, newest first (the caller's own, or of the people they look after). check: what waits for the caller, from any month */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Needed except for check */
+                    month?: string;
+                    view?: "mine" | "team" | "check";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Entries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            month: string;
+                            shifts: components["schemas"]["ClockShift"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add hours someone couldn't clock themselves (never one's own) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        accountId: string;
+                        start: string;
+                        end: string;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description overlap or month_locked */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/shifts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Correct the times, which also confirms them. Refused once the month's payroll is approved. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        start: string;
+                        /** @description empty keeps an open entry open */
+                        end?: string;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description overlap, month_locked, removed or changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/timeclock/shifts/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take an entry out of the hours (it stays in the list, crossed out) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Removed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description month_locked or removed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm entries as they are, so their hours count */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ids: number[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Confirmed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description month_locked or removed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people whose hours the caller looks after */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description People */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            people: components["schemas"]["ClockPerson"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clocked hours of a branch's month, to fill the payroll's hours. People who didn't clock are left out. */
+        get: {
+            parameters: {
+                query: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hours */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            month: string;
+                            rows: components["schemas"]["ClockHours"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where people may clock in and out (admins) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Places */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            places: components["schemas"]["ClockPlace"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a place (admins) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        lat: number;
+                        lng: number;
+                        radiusM: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The place */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockPlace"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/places/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a place, or stop using it with active false (admins) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        lat?: number;
+                        lng?: number;
+                        radiusM?: number;
+                        active?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The place */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockPlace"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/v1/finance/timesheets": {
         parameters: {
             query?: never;
@@ -26835,6 +27450,96 @@ export interface components {
             createdAt: string;
             rule?: components["schemas"]["FinRuleVersion"];
             plan?: components["schemas"]["FinPlanVersion"];
+        };
+        /** @description What the browser knows, or nothing when it has no location. Only used for the comparison. */
+        ClockLocation: {
+            lat?: number;
+            lng?: number;
+            /** @description metres */
+            accuracy?: number;
+            reason?: string;
+        };
+        ClockMark: {
+            /** @enum {string} */
+            status: "ok" | "outside" | "unsure" | "no_location" | "manual";
+            place: string | null;
+            distanceM: number | null;
+            accuracyM: number | null;
+            reason: string;
+        };
+        ClockChange: {
+            /** @enum {string} */
+            action: "add" | "edit" | "confirm" | "remove" | "forgotten";
+            by: string;
+            /** Format: date-time */
+            at: string;
+            reason: string;
+            /** Format: date-time */
+            oldStarted: string | null;
+            /** Format: date-time */
+            oldEnded: string | null;
+        };
+        ClockShift: {
+            /** Format: int64 */
+            id: number;
+            accountId: string;
+            name: string;
+            branch: components["schemas"]["FinBranch"];
+            /** Format: date */
+            workDate: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string | null;
+            minutes: number;
+            start: components["schemas"]["ClockMark"];
+            end: components["schemas"]["ClockMark"] | null;
+            /** @description Not counted until someone else confirms it */
+            needsCheck: boolean;
+            /** @description Still open since an earlier day */
+            forgotten: boolean;
+            removed: boolean;
+            /** @description The month's payroll is approved */
+            locked: boolean;
+            canEdit: boolean;
+            changes: components["schemas"]["ClockChange"][];
+        };
+        ClockMe: {
+            /** @description An admin has set at least one place */
+            on: boolean;
+            canClock: boolean;
+            branch: components["schemas"]["FinBranch"];
+            /** Format: date */
+            today: string;
+            open: components["schemas"]["ClockShift"] | null;
+            /** @description Finished entries of today */
+            todayMinutes: number;
+            /** @description Looks after other people's hours */
+            team: boolean;
+            admin: boolean;
+            toCheck: number;
+        };
+        ClockPerson: {
+            id: string;
+            name: string;
+            branch: components["schemas"]["FinBranch"];
+        };
+        ClockHours: {
+            employeeId: string;
+            /** @description Confirmed and finished */
+            hours: number;
+            /** @description Entries to check or still open, not in hours */
+            waiting: number;
+            /** @description The caller's own record, which someone else has to save */
+            own: boolean;
+        };
+        ClockPlace: {
+            id: string;
+            name: string;
+            lat: number;
+            lng: number;
+            radiusM: number;
+            active: boolean;
         };
         FinTimesheet: {
             regularHours: number;
