@@ -1,10 +1,11 @@
 package schools
 
 // The dashboard's Сургууль tab: every school, hidden ones too, and showing or hiding one in the app.
-// Editing the rest of a school (details, photos) is still to come.
+// Adding a school and editing its app pages: edit.go. Photos are still to come.
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -65,7 +66,8 @@ func (m *Module) loadAdmin(ctx context.Context, id string) (adminSchool, error) 
 	return s, err
 }
 
-// PATCH /admin/v1/schools/{id} {published?, name?, city?, hasScholarship?, hasDorm?} → AdminSchool (editor)
+// PATCH /admin/v1/schools/{id} {published?, name?, nameKo?, city?, hasScholarship?, hasDorm?, details?} → AdminSchool
+// (editor). The app's university pages have their own name, city and fees: PATCH …/pages/{pageID} (edit.go).
 func (m *Module) adminPatch(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
@@ -78,6 +80,10 @@ func (m *Module) adminPatch(w http.ResponseWriter, r *http.Request) error {
 		City           *string `json:"city"`
 		HasScholarship *bool   `json:"hasScholarship"`
 		HasDorm        *bool   `json:"hasDorm"`
+		NameKo         *string `json:"nameKo"`
+		// Details: a language centre's app details (shortName, fullName, district, terms, openTerm, installments,
+		// dormNote, noDorm, fees, paymentNote), merged into app.schools.details; a key set to null is removed.
+		Details map[string]json.RawMessage `json:"details"`
 	}
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
@@ -93,14 +99,24 @@ func (m *Module) adminPatch(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	details, drop, err := languageDetails(before.Kind, in.Details)
+	if err != nil {
+		return err
+	}
+	if in.NameKo != nil {
+		n := strings.TrimSpace(*in.NameKo)
+		in.NameKo = &n
+	}
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 	if _, err := tx.Exec(ctx, `update app.schools set published = coalesce($2, published), name = coalesce($3, name),
-		city = coalesce($4, city), has_scholarship = coalesce($5, has_scholarship), has_dorm = coalesce($6, has_dorm)
-		where id = $1`, id, in.Published, in.Name, in.City, in.HasScholarship, in.HasDorm); err != nil {
+		city = coalesce($4, city), has_scholarship = coalesce($5, has_scholarship), has_dorm = coalesce($6, has_dorm),
+		name_ko = case when $7::text is null then name_ko else nullif($7, '') end,
+		details = (details || $8::jsonb) - $9::text[]
+		where id = $1`, id, in.Published, in.Name, in.City, in.HasScholarship, in.HasDorm, in.NameKo, details, drop); err != nil {
 		return err
 	}
 	after, err := scanAdmin(tx.QueryRow(ctx, adminCols+` where id = $1`, id))

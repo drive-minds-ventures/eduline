@@ -45,7 +45,41 @@ func (m *Module) university(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return httpx.OK(w, detail)
+	return httpx.OK(w, markRemoved(detail))
+}
+
+// markRemoved: a programme staff removed keeps its place in the list, because students' choices and the app point at
+// programmes by their place. App builds that don't know "removed" still list it, so its name says it.
+func markRemoved(detail json.RawMessage) json.RawMessage {
+	var d map[string]json.RawMessage
+	var programs []map[string]any
+	if json.Unmarshal(detail, &d) != nil || json.Unmarshal(d["programs"], &programs) != nil {
+		return detail
+	}
+	found := false
+	for _, p := range programs {
+		if p["removed"] != true {
+			continue
+		}
+		found = true
+		name, _ := p["nameMn"].(string)
+		if name == "" {
+			name, _ = p["name"].(string)
+		}
+		p["nameMn"] = name + " (элсэлт авахгүй)"
+	}
+	if !found {
+		return detail
+	}
+	var err error
+	if d["programs"], err = json.Marshal(programs); err != nil {
+		return detail
+	}
+	out, err := json.Marshal(d)
+	if err != nil {
+		return detail
+	}
+	return out
 }
 
 // GET /v1/study-fields: the fields of study the programmes point at, by key.

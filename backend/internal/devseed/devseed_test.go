@@ -285,6 +285,9 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 				}
 				return got.Item.ID
 			}
+			// The student's newest notification (0 and "" before the first).
+			const lastPush = `select coalesce(max(id), 0), coalesce((array_agg(body order by id desc))[1], '')
+				from app.notifications where account_id = $1`
 			var item int64
 			for mi, ms := range crm.SPAProcessOf(et).Milestones {
 				cat := ms.Categories[0] // Korea's second one (Mongolia's papers) runs beside it
@@ -316,6 +319,10 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 					if !ok {
 						t.Fatalf("%s has no step", stage(id))
 					}
+					var before int64
+					if err := env.Deps.DB.QueryRow(ctx, lastPush, account).Scan(&before, nil); err != nil {
+						t.Fatal(err)
+					}
 					bx("crm.item.update", map[string]any{"entityTypeId": et, "id": item, "fields": map[string]any{"stageId": stage(id)}})
 					if err := env.App.Journey.OnBitrixEvent(ctx, bitrix.Event{Event: "ONCRMDYNAMICITEMUPDATE", ID: item, EntityTypeID: et}); err != nil {
 						t.Fatal(err)
@@ -326,13 +333,19 @@ func TestStudentSeesEveryStageAfterTheContract(t *testing.T) {
 					if got := shown(); len(got) != 1 || got[0] != place.Label {
 						t.Errorf("%s: the app says %v, want %q", stage(id), got, place.Label)
 					}
-					if place.Outcome == crm.OutcomeNotChosen || i == 0 {
-						continue // no push: their own choice, or a record that was only just made
+					if i == 0 {
+						continue // a record that was only just made
 					}
+					var last int64
 					var body string
-					if err := env.Deps.DB.QueryRow(ctx, `select body from app.notifications where account_id = $1 order by id desc limit 1`,
-						account).Scan(&body); err != nil || body != place.Label {
-						t.Errorf("%s: push %q (%v), want %q", stage(id), body, err, place.Label)
+					if err := env.Deps.DB.QueryRow(ctx, lastPush, account).Scan(&last, &body); err != nil {
+						t.Fatal(err)
+					}
+					switch {
+					case place.Quiet && last != before:
+						t.Errorf("%s: pushed %q, want nothing", stage(id), body)
+					case !place.Quiet && (last == before || body != place.Label):
+						t.Errorf("%s: push %q (new: %v), want %q", stage(id), body, last != before, place.Label)
 					}
 				}
 			}

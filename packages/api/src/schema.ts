@@ -11416,7 +11416,10 @@ export interface paths {
             };
         };
         put?: never;
-        /** Not built yet: add a school (editor) */
+        /**
+         * Add a school (editor). It starts hidden; a university or college gets an empty app page per level
+         * @description kind defaults to university. A university gets an undergrad page (degrees empty or with ba) and a grad page (ma or phd); a college one college page; a language centre or academy none (language centres are listed by /v1/language-schools). A page's region is the city, so for those kinds city must be one of the app's regions (Seoul, Incheon, Gyeonggi, Daegu, Busan, Daejeon, Chungnam, Gyeongbuk).
+         */
         post: {
             parameters: {
                 query?: never;
@@ -11424,16 +11427,34 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        nameKo?: string;
+                        city: string;
+                        /** @enum {string} */
+                        kind?: "university" | "college" | "language_school" | "academy";
+                        degrees?: ("ba" | "ma" | "phd" | "d4" | "college")[];
+                    };
+                };
+            };
             responses: {
-                /** @description Not built yet */
-                501: {
+                /** @description The new school */
+                201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["NotBuilt"];
+                        "application/json": components["schemas"]["AdminSchoolDetail"];
                     };
+                };
+                /** @description bad name, kind, city or degrees */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
                 };
             };
         };
@@ -11452,7 +11473,36 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** One school with its app pages (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description School */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSchoolDetail"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         put?: never;
         post?: never;
         /** Not built yet: delete a school (editor) */
@@ -11480,7 +11530,10 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Show or hide a school in the app, or fix its name, city and flags (editor) */
+        /**
+         * Show or hide a school in the app, fix its name, Korean name, city and flags, or a language centre's app details (editor)
+         * @description The app's university pages have their own name, region and fees (often the name with a campus): change those with PUT /admin/v1/schools/{id}/pages/{pageID}. details is only for a language centre; a key set to null is removed.
+         */
         patch: {
             parameters: {
                 query?: never;
@@ -11495,9 +11548,15 @@ export interface paths {
                     "application/json": {
                         published?: boolean;
                         name?: string;
+                        /** @description empty clears it */
+                        nameKo?: string;
                         city?: string;
                         hasScholarship?: boolean;
                         hasDorm?: boolean;
+                        /** @description A language centre's app details: shortName, fullName, district, openTerm, dormNote, paymentNote (text), installments, noDorm (boolean), terms ([{term, month}]), fees ({registration, tuition, dorm}) */
+                        details?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };
@@ -11511,7 +11570,7 @@ export interface paths {
                         "application/json": components["schemas"]["AdminSchool"];
                     };
                 };
-                /** @description bad name */
+                /** @description bad name, or details on a school that is not a language centre */
                 400: {
                     headers: {
                         [name: string]: unknown;
@@ -11527,6 +11586,425 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/admin/v1/schools/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every school with its pages and required papers, as one JSON file (staff)
+         * @description School data only, nothing about students or staff.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: date-time */
+                            exportedAt: string;
+                            schools: {
+                                [key: string]: unknown;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an empty app page for a level a university or college has none for (editor) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        level: "undergrad" | "grad" | "college";
+                    };
+                };
+            };
+            responses: {
+                /** @description The school with its pages */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminSchoolDetail"];
+                    };
+                };
+                /** @description bad level, or not a university or college */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description page_exists: it has a page for this level */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/pages/{pageID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description e.g. u-korea-university */
+                pageID: string;
+            };
+            cookie?: never;
+        };
+        /** Everything the app shows on one university page (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    /** @description e.g. u-korea-university */
+                    pageID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The page */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolPage"];
+                    };
+                };
+                /** @description no such page on this school */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /**
+         * Save sections of a university page (editor)
+         * @description The app reads the list again on its next launch, or after 15 minutes.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    /** @description e.g. u-korea-university */
+                    pageID: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description the page's when it was read */
+                        updatedAt: string;
+                        content: components["schemas"]["SchoolPageContent"];
+                    };
+                };
+            };
+            responses: {
+                /** @description The page as saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolPage"];
+                    };
+                };
+                /** @description a bad value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such page on this school */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed_since: someone else saved the page in the meantime */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/requirements/{degree}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                degree: "ba" | "ma";
+            };
+            cookie?: never;
+        };
+        /** The papers a university asks for, for bachelor's or master's (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    degree: "ba" | "ma";
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list (empty when there is none yet) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolRequirements"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        /**
+         * Save the whole list of papers, in order (editor)
+         * @description Keep each document's code: students' uploads hang on it. A new document has an empty code; it takes the code of the same document in another university's list, so a student uploads it once for both.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    degree: "ba" | "ma";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        updatedAt: string;
+                        documents: components["schemas"]["SchoolRequirement"][];
+                    };
+                };
+            };
+            responses: {
+                /** @description The list as saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SchoolRequirements"];
+                    };
+                };
+                /** @description a bad value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description changed_since: someone else saved the list in the meantime */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** The last 50 saves of a school's pages and papers, newest first (staff) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Saves */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["SchoolChange"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/schools/{id}/history/{entry}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entry: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put back what a save changed, as it was before it (editor)
+         * @description Later edits to the same parts are replaced too. The undo is in the history and can be undone.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    entry: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description no such save on this school */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/admin/v1/students/{id}/contract": {
@@ -21565,6 +22043,199 @@ export interface components {
             lastSeenAt: string | null;
             /** @description devices registered for push */
             devices: number;
+        };
+        /** @description A school with its app pages and (language centres) the details the app shows */
+        AdminSchoolDetail: components["schemas"]["AdminSchool"] & {
+            nameKo: string | null;
+            details: {
+                [key: string]: unknown;
+            };
+            pages: components["schemas"]["AdminSchoolPage"][];
+        };
+        /** @description One of a school's app pages; its content is at /admin/v1/schools/{id}/pages/{pageID} */
+        AdminSchoolPage: {
+            id: string;
+            /** @enum {string} */
+            level: "undergrad" | "grad" | "college";
+            name: string;
+        };
+        SchoolPage: {
+            id: string;
+            /** @enum {string} */
+            level: "undergrad" | "grad" | "college";
+            /** @description send it back with a save */
+            updatedAt: string;
+            content: components["schemas"]["SchoolPageContent"];
+        };
+        /** @description What the app shows on a university page, in sections. A read has them all; a save changes only the sections it sends. The tuition range, cheapest dorm, counts, fields and search text of the app's list are worked out from the rows. */
+        SchoolPageContent: {
+            basics?: components["schemas"]["SchoolPageBasics"];
+            language?: components["schemas"]["SchoolPageLanguage"];
+            rounds?: components["schemas"]["SchoolPageRound"][];
+            /** @description The page's other texts by their English label, e.g. "Contact"; a label left out is cleared */
+            overview?: {
+                [key: string]: string;
+            };
+            tuition?: components["schemas"]["SchoolPageTuition"][];
+            scholarships?: components["schemas"]["SchoolPageScholarship"][];
+            dorms?: components["schemas"]["SchoolPageDorm"][];
+            /** @description In a save, only the programmes to change (by id) or add (empty id). Students' choices point at a programme by its place in the list, so one is removed with removed true and keeps its place. */
+            programs?: components["schemas"]["SchoolPageProgram"][];
+        };
+        SchoolPageBasics: {
+            name: string;
+            koreanName: string;
+            /** @enum {string} */
+            region: "Seoul" | "Incheon" | "Gyeonggi" | "Daegu" | "Busan" | "Daejeon" | "Chungnam" | "Gyeongbuk";
+            campus: string;
+            intake: string;
+            /** @description text as the guide gives it: 2027-03-02, or 2027 оны 3-р сар */
+            semesterStart: string;
+            appFee: number | null;
+            /** @description the fee as the page words it; when only appFee changes, this follows it */
+            appFeeText: string;
+            agencyFee: number | null;
+            /** @description highest scholarship, % of tuition */
+            scholMax: number;
+            fullScholarship: boolean;
+            womenOnly: boolean;
+            /** @enum {string} */
+            interview: "yes" | "some" | "no";
+            /** @description has programmes taught in English */
+            english: boolean;
+            topikNotRequired: boolean;
+            maps: {
+                label: string;
+                url: string;
+            }[];
+        };
+        /** @description Language routes: null = not accepted or not stated, 0 = any level */
+        SchoolPageLanguage: {
+            topik: number | null;
+            /** @description level at the university's language institute */
+            level: number | null;
+            ielts: number | null;
+            /** @description TOPIK needed before graduating */
+            grad: number | null;
+            /** @description the university's own exam or interview */
+            route: string | null;
+            noScore: boolean;
+            topikNote?: string;
+            levelNote?: string;
+            ieltsNote?: string;
+            gradNote?: string;
+            /** @description grad is needed when classes start instead */
+            atStart: boolean;
+            ieltsSomePrograms: boolean;
+        };
+        SchoolPageRound: {
+            n: number;
+            /** @description online application, as the app shows it */
+            app?: string;
+            doc?: string;
+            res?: string;
+            /** @description YYYY-MM-DD; open, soon or closed in the app follows these dates */
+            start: string | null;
+            end: string | null;
+            closed: boolean;
+            otherIntake: boolean;
+        };
+        SchoolPageTuition: {
+            group: string;
+            appliesTo?: string;
+            perSemester: number | null;
+            oneTime: number | null;
+            basis?: string;
+            notes?: string;
+        };
+        SchoolPageScholarship: {
+            type: string;
+            appliesTo?: string;
+            track?: string;
+            criterion?: string;
+            benefit: string;
+            when?: string;
+            notes?: string;
+            /** @enum {string} */
+            section: "new" | "enrolled" | "both" | "other";
+            period?: string;
+        };
+        SchoolPageDorm: {
+            name: string;
+            room?: string;
+            fee: number | null;
+            period?: string;
+            notes?: string;
+        };
+        SchoolPageProgram: {
+            /** @description empty for a new programme */
+            id: string;
+            college?: string;
+            name: string;
+            nameMn?: string;
+            /** @description a key of /v1/study-fields */
+            field?: string;
+            track?: string;
+            langs: ("ko" | "en" | "zh")[];
+            /** @enum {string} */
+            freshman?: "" | "Y" | "N";
+            /** @enum {string} */
+            transfer?: "" | "Y" | "N";
+            degrees: ("M" | "D" | "I")[];
+            selection?: string;
+            /** @enum {string} */
+            selectionKind?: "" | "int" | "port" | "maybe";
+            language?: string;
+            tuition: number | null;
+            tuitionText?: string;
+            notes?: string;
+            removed?: boolean;
+        };
+        SchoolRequirements: {
+            /** @enum {string} */
+            degree: "ba" | "ma";
+            /** @description send it back with a save; empty while there is no list */
+            updatedAt: string;
+            documents: components["schemas"]["SchoolRequirement"][];
+        };
+        SchoolRequirement: {
+            /** @description what students' uploads hang on; empty for a new document */
+            code: string;
+            /** @enum {string} */
+            section: "mn" | "mn_plus" | "kr" | "kr_extra" | "kr_after_interview" | "kr_after_admission";
+            /** @enum {string} */
+            kind: "document" | "note";
+            number: string;
+            title: string;
+            /** @description only for some students */
+            conditional: boolean;
+            lines: components["schemas"]["SchoolRequirementLine"][];
+            parts: {
+                code: string;
+                title: string;
+                lines: components["schemas"]["SchoolRequirementLine"][];
+            }[];
+        };
+        SchoolRequirementLine: {
+            form: string;
+            how: string;
+            where: string;
+        };
+        SchoolChange: {
+            id: number;
+            /** Format: date-time */
+            at: string;
+            by: string;
+            /** @enum {string} */
+            kind: "page" | "requirements";
+            /** @description the page's id, or the degree of the list */
+            key: string;
+            /** @description this save undid another */
+            undo: boolean;
+            /** @description the changed sections (page) or the list (requirements) before the save */
+            before: unknown;
+            /** @description the same after it */
+            after: unknown;
         };
         /** @description A school as the dashboard's school list shows it, hidden ones too. */
         AdminSchool: {
