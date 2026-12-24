@@ -12849,7 +12849,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every post for the editor, most recently changed first (editor) */
+        /** Every post for the editor, most recently changed first (editor, or a manager on the dashboard) */
         get: {
             parameters: {
                 query?: {
@@ -12887,7 +12887,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Write a new post; it starts as a draft (editor) */
+        /** Write a new post; it starts as a draft (editor, or a manager who may make changes) */
         post: {
             parameters: {
                 query?: never;
@@ -12934,7 +12934,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Where to upload a post's file (editor): an image for the cover (save key as coverKey) or the body, or a PDF for the body ([name](key)). PUT the file to url. */
+        /** Where to upload a post's file (editor or manager): an image for the cover (save key as coverKey) or the body, or a PDF for the body ([name](key)). PUT the file to url. */
         post: {
             parameters: {
                 query?: never;
@@ -12995,7 +12995,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Archive a post (editor). It leaves the feed and stays in the editor; nothing is deleted. */
+        /** Archive a post (editor or manager). It leaves the feed and stays in the editor; nothing is deleted. */
         delete: {
             parameters: {
                 query?: never;
@@ -13025,7 +13025,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Change a post (editor). Editing a published post changes it in the feed straight away. */
+        /** Change a post (editor or manager). Editing a published post changes it in the feed straight away. */
         patch: {
             parameters: {
                 query?: never;
@@ -13078,7 +13078,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Publish a post to the feed (editor), now or at publishAt. A post that was live before keeps its first publication date.
+         * Publish a post to the feed (editor or manager), now or at publishAt. A post that was live before keeps its first publication date.
          * @description With notify, its students (and their guardians) get a push when it goes live, once per post. The body may be empty: publish now.
          */
         post: {

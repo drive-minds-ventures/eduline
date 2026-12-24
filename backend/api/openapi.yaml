@@ -6729,7 +6729,7 @@ paths:
         '403': { description: viewers can't send }
   /admin/v1/posts:
     get:
-      summary: Every post for the editor, most recently changed first (editor)
+      summary: Every post for the editor, most recently changed first (editor, or a manager on the dashboard)
       tags: [admin, content]
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [draft, published, archived] } }
@@ -6749,7 +6749,7 @@ paths:
                   nextCursor: { type: [string, 'null'] }
         '400': { description: bad status or kind }
     post:
-      summary: Write a new post; it starts as a draft (editor)
+      summary: Write a new post; it starts as a draft (editor, or a manager who may make changes)
       tags: [admin, content]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PostInput' } } } }
       responses:
@@ -6757,7 +6757,7 @@ paths:
         '400': { description: "missing or bad kind or title, unknown group, or status sent" }
   /admin/v1/posts/uploads:
     post:
-      summary: "Where to upload a post's file (editor): an image for the cover (save key as coverKey) or the body, or a PDF for the body ([name](key)). PUT the file to url."
+      summary: "Where to upload a post's file (editor or manager): an image for the cover (save key as coverKey) or the body, or a PDF for the body ([name](key)). PUT the file to url."
       tags: [admin, content]
       requestBody:
         required: true
@@ -6770,7 +6770,7 @@ paths:
         '503': { description: storage_unavailable (file storage isn't configured) }
   /admin/v1/posts/{id}:
     patch:
-      summary: Change a post (editor). Editing a published post changes it in the feed straight away.
+      summary: Change a post (editor or manager). Editing a published post changes it in the feed straight away.
       tags: [admin, content]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PostInput' } } } }
@@ -6779,7 +6779,7 @@ paths:
         '400': { description: bad field }
         '404': { description: no such post }
     delete:
-      summary: Archive a post (editor). It leaves the feed and stays in the editor; nothing is deleted.
+      summary: Archive a post (editor or manager). It leaves the feed and stays in the editor; nothing is deleted.
       tags: [admin, content]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       responses:
@@ -6787,7 +6787,7 @@ paths:
         '404': { description: no such post }
   /admin/v1/posts/{id}/publish:
     post:
-      summary: Publish a post to the feed (editor), now or at publishAt. A post that was live before keeps its first publication date.
+      summary: Publish a post to the feed (editor or manager), now or at publishAt. A post that was live before keeps its first publication date.
       description: "With notify, its students (and their guardians) get a push when it goes live, once per post. The body may be empty: publish now."
       tags: [admin, content]
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]

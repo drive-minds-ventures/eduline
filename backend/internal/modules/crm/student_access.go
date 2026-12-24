@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/httpx"
 )
@@ -97,6 +98,21 @@ func AnnouncersOnly(pool *pgxpool.Pool) func(http.Handler) http.Handler {
 	return guard(func(r *http.Request) (bool, error) {
 		_, p, err := LoadPersona(r.Context(), pool, r)
 		return err == nil && appAccessFor(p).Announce, err
+	})
+}
+
+// PostsAccess guards the app's news and posts: the content editors, and managers as the dashboard's menu shows them
+// (appAccessFor). Someone whose app role is viewer only reads, a manager too.
+func PostsAccess(pool *pgxpool.Pool) func(http.Handler) http.Handler {
+	return guard(func(r *http.Request) (bool, error) {
+		a, p, err := LoadPersona(r.Context(), pool, r)
+		if err != nil {
+			return false, err
+		}
+		if a.AppRole == auth.RoleAdmin || a.AppRole == auth.RoleEditor {
+			return true, nil
+		}
+		return appAccessFor(p).Posts && (auth.SafeMethod(r.Method) || canWriteApp(a)), nil
 	})
 }
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/modules/crm"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/auth"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/deps"
@@ -28,7 +29,7 @@ func (m *Module) Routes(r chi.Router) {
 
 func (m *Module) AdminRoutes(r chi.Router) {
 	r.Group(func(r chi.Router) {
-		r.Use(auth.RequireStaff(auth.RoleEditor))
+		r.Use(crm.PostsAccess(m.d.DB)) // editors and managers
 		r.Get("/posts", httpx.H(m.adminListPosts))
 		r.Post("/posts", httpx.H(m.adminCreatePost))
 		r.Post("/posts/uploads", httpx.H(m.adminUploadCover))

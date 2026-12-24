@@ -14,6 +14,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"sort"
@@ -214,6 +215,68 @@ func TestViewerCanOnlyRead(t *testing.T) {
 			continue
 		}
 		expectStatus(t, env, r, tok, http.StatusForbidden, "viewer")
+	}
+}
+
+// Team managers publish the app's news (decided Dec 2026), on top of the editors. Every other staff member stays out,
+// and a manager whose app role is viewer only reads.
+func TestWhoMayPublishPosts(t *testing.T) {
+	env := testutil.Open(t)
+	person := func(role auth.StaffRole, dash string) string {
+		id, _ := env.SeedStaff(t, role)
+		env.SetDashboard(t, id, dash, "d2mn")
+		return env.Token(t, id)
+	}
+	for _, c := range []struct {
+		who, tok    string
+		read, write bool
+	}{
+		{"team manager", person(auth.RoleConsultant, "manager"), true, true},
+		{"editor", person(auth.RoleEditor, "staff"), true, true},
+		{"admin", person(auth.RoleAdmin, "admin"), true, true},
+		{"manager who is a viewer", person(auth.RoleViewer, "manager"), true, false},
+		{"consultant", person(auth.RoleConsultant, "staff"), false, false},
+		{"accountant", person(auth.RoleConsultant, "accountant"), false, false},
+		{"viewer", person(auth.RoleViewer, "staff"), false, false},
+	} {
+		status := func(ok bool, want int) int {
+			if ok {
+				return want
+			}
+			return http.StatusForbidden
+		}
+		id := "00000000-0000-4000-8000-000000000000"
+		if rec := env.Do(t, "GET", "/admin/v1/posts", c.tok, nil); rec.Code != status(c.read, 200) {
+			t.Errorf("%s lists posts: %d %s", c.who, rec.Code, rec.Body)
+		}
+		rec := env.Do(t, "POST", "/admin/v1/posts", c.tok, map[string]any{"kind": "news", "title": "Мэдээ", "body": "b"})
+		if rec.Code != status(c.write, 201) {
+			t.Errorf("%s writes a post: %d %s", c.who, rec.Code, rec.Body)
+		}
+		if rec.Code == 201 {
+			var post struct{ ID string }
+			if err := json.Unmarshal(rec.Body.Bytes(), &post); err != nil {
+				t.Fatal(err)
+			}
+			id = post.ID
+		}
+		for _, r := range []struct {
+			method, path string
+			body         any
+			want         int
+		}{
+			{"PATCH", "/admin/v1/posts/" + id, map[string]any{"title": "Шинэ"}, 200},
+			{"POST", "/admin/v1/posts/" + id + "/publish", nil, 200},
+			{"DELETE", "/admin/v1/posts/" + id, nil, 204},
+		} {
+			if rec := env.Do(t, r.method, r.path, c.tok, r.body); rec.Code != status(c.write, r.want) {
+				t.Errorf("%s: %s %s: %d %s", c.who, r.method, r.path, rec.Code, rec.Body)
+			}
+		}
+	}
+	// Only posts: the other editor routes stay the editors'.
+	if rec := env.Do(t, "POST", "/admin/v1/schools", person(auth.RoleConsultant, "manager"), map[string]any{}); rec.Code != http.StatusForbidden {
+		t.Errorf("a manager adds a school: %d", rec.Code)
 	}
 }
 
