@@ -32,9 +32,12 @@ export function studentsPerGroup(rows: Row[]) {
   return new Map([...m].map(([id, who]) => [id, who.size]));
 }
 
+/** With `nobody`, only the students no one is responsible for. The API's list has no such filter. */
+export const forResponsible = (rows: Row[], nobody: boolean) => (nobody ? rows.filter((r) => !r.assignedById) : rows);
+
 export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const ux = useUX();
-  const { lang } = useT();
+  const { t, lang } = useT();
   const reviewLabel = { mn: 'Гараар шалгах', en: 'Manual review', ko: '수동 검토' }[lang];
   const [reviewOnly, setReviewOnly] = useState(false);
   const portal = usePortal().data;
@@ -42,6 +45,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   const open = useOpenRecord();
   const [params, setParams] = useSearchParams();
   const assigned = Number(params.get('assigned')) || undefined;
+  const nobody = params.get('assigned') === '0'; // the team overview's "nobody responsible" row
   const uni = params.get('uni') || '';
   const byStage = params.get('view') !== 'list';
   const setByStage = (on: boolean) => { if (on) params.delete('view'); else params.set('view', 'list'); setParams(params, { replace: true }); };
@@ -50,7 +54,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
   // The school fields of the team's university items (the API keeps only those of the types it reads)
   const query = teamRowsQuery(team.id, assigned) + '&reviews=1';
   const q = useQuery({ queryKey: ['records', query], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: reviewOnly ? 30_000 : 120_000 });
-  const all = q.data?.rows || [];
+  const all = useMemo(() => forResponsible(q.data?.rows || [], nobody), [q.data, nobody]);
   const { universityOf, ready } = useUniversityOf(portal);
   const unis = useMemo(() => universityOptions(all, universityOf, studentKey), [all, universityOf]);
   // A university keeps only that school's applications, so each student's line is their next step there
@@ -87,7 +91,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
     return sortRows(urgentFirst, sort, dir, universityOf);
   }, [rows, reviewOnly, group, text, sort, dir, universityOf]);
 
-  const who = assigned ? users?.find((u) => u.id === assigned)?.name : undefined;
+  const who = assigned ? users?.find((u) => u.id === assigned)?.name : nobody ? t.unassigned : undefined;
   const nameOf = (r: Row) => r.contact?.name || (r.title || `#${r.id}`).split(' — ')[0];
   const shown = useMemo(() => list.slice(0, 300), [list]);
   // Sections count every student (the plain list stops at 300); each can be folded away
@@ -105,7 +109,7 @@ export function StudentsScreen({ me, team }: { me: Me; team: Team }) {
     <div className="page home-focus">
       <PageHeader title={who ? `${ux.students} · ${who}` : ux.students} subtitle={ux.studentsSub} help={ux.tips.students}
         actions={<>
-          {assigned && <button className="btn btn-ghost btn-sm" onClick={() => { params.delete('assigned'); setParams(params); }}>{ux.allStudents}</button>}
+          {(assigned || nobody) && <button className="btn btn-ghost btn-sm" onClick={() => { params.delete('assigned'); setParams(params); }}>{ux.allStudents}</button>}
           <NewStudentButton me={me} team={team} />
         </>} />
       <div className="students-tools">
