@@ -12,12 +12,13 @@ import { bitrixSignInHref } from '../backend';
 import { useT } from '../i18n';
 import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, sumByCurrency, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
 import { teamRowsQuery } from '../university';
-import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage } from '../components/ui';
+import { Callout, Card, EmptyState, PageHeader, Progress, Skeleton, Stat, ErrorBox, Avatar, Badge, Segmented, StageBadge, useMode, plainStage, ListNote, type ListState } from '../components/ui';
 import { useUX } from '../uxText';
 import { describe, kindOf, rankOf, urgency, type Kind } from '../nextStep';
 import { useOpenRecord, useStartFocus } from '../components/RecordView';
 import { WorkRow, WorkList, QuickMove, StepMove, NextAction, QuickFill, countStudents, studentKey } from '../components/WorkList';
 import { entryRule } from '../../shared/process';
+import { todayForTeam } from '../../shared/milestones';
 import { KR } from '../../shared/krflow';
 import { pipelineOf, nextStage, NO_NEXT_STAGES, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
@@ -49,7 +50,7 @@ function ConnectCallout({ me }: { me: Me }) {
 // =====================================================================================
 // Consultant: "what do I do today?" One ranked list of at most five, the rest folded.
 // =====================================================================================
-interface MyWork { needsUser?: boolean; rows: Row[]; tasks: { id: number; title: string; deadline: string | null }[] }
+interface MyWork extends ListState { needsUser?: boolean; rows: Row[]; tasks: { id: number; title: string; deadline: string | null }[] }
 interface Followups {
   decisions: (Row & { kind: 'rejected' | 'declined' })[];
   later: (Row & { date: string | null; reason: string | null })[];
@@ -58,8 +59,6 @@ interface Followups {
 const isDeal = (r: Row) => r.entityTypeId === 2;
 const STALE_DAYS = 7;
 const TOP = 5;
-const todayIso = () => new Date().toISOString().slice(0, 10);
-const daysLate = (iso: string) => Math.max(0, Math.round((Date.parse(todayIso()) - Date.parse(iso)) / 864e5));
 
 type Rec = { entityTypeId: number; id: number };
 
@@ -139,8 +138,11 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const qc = useQueryClient();
   const todos = useQuery({ queryKey: ['todos', me.persona.bitrixUserId], queryFn: () => api.get<StaffTodo[]>('/api/todos'), refetchInterval: 300_000 });
   const tick = useMutation({ mutationFn: (id: string) => api.post(`/api/todos/${encodeURIComponent(id)}/done`), onSettled: () => qc.invalidateQueries({ queryKey: ['todos'] }) });
+  // The team's own day: in UTC it is still yesterday until 08:00 in Ulaanbaatar and 09:00 in Seoul
+  const today = todayForTeam(team.id);
+  const daysLate = (iso: string) => Math.max(0, Math.round((Date.parse(today) - Date.parse(iso)) / 864e5));
   const allTodos = todos.data || [];
-  const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= todayIso());
+  const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= today);
   const laterTodos = allTodos.filter((x) => !dueTodos.includes(x));
   const hero = <><HomeHero me={me} team={team} /><WinsStrip me={me} team={team} /></>;
 
@@ -162,7 +164,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const fuKeys = new Set<string>();
   const items: Item[] = [];
   const later = fu.data?.later || [];
-  for (const r of later.filter((x) => x.date && x.date <= todayIso())) {
+  for (const r of later.filter((x) => x.date && x.date <= today)) {
     const d = daysLate(r.date!);
     fuKeys.add(studentKey(r));
     items.push({ key: `due:${r.key}`, name: nameOf(r), text: r.reason ? `${ux.doDue} · ${r.reason}` : ux.doDue, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, row: r, rank: 0, urgency: d });
@@ -175,7 +177,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   }
   const tasks = q.data?.tasks || [];
   const taskLink = (x: MyWork['tasks'][number]) => `${me.config.portalUrl}/company/personal/user/${me.persona.bitrixUserId}/tasks/task/view/${x.id}/`;
-  const dueTasks = tasks.filter((x) => x.deadline && x.deadline.slice(0, 10) <= todayIso());
+  const dueTasks = tasks.filter((x) => x.deadline && x.deadline.slice(0, 10) <= today);
   for (const x of dueTasks) {
     const d = daysLate(x.deadline!.slice(0, 10));
     items.push({ key: `task:${x.id}`, name: x.title, text: ux.doTask, when: d ? ux.whenLate(d) : ux.whenToday, late: d > 0, href: taskLink(x), rank: 1, urgency: d });
@@ -198,7 +200,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   const rest = items.slice(TOP);
   const focusRows = focusQueue(top);
   const plain = (s: Student): Item => ({ key: s.key, name: nameOf(s.head), text: describe(s.head, portal, ux).text, row: s.head, rank: 9, urgency: 0 });
-  const laterSoon = later.filter((x) => !x.date || x.date > todayIso());
+  const laterSoon = later.filter((x) => !x.date || x.date > today);
   const otherTasks = tasks.filter((x) => !dueTasks.includes(x));
 
   return (
@@ -207,6 +209,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
       <PageHeader title={ux.todayTitle(items.length > TOP ? TOP : items.length)} help={ux.tips.today} subtitle={items.length ? ux.todaySub : undefined}
         actions={focusRows.length > 0 && <button className="btn btn-primary btn-lg" onClick={() => startFocus(focusRows)} title={ux.startHint}><Play size={16} /> {ux.start}</button>} />
       <ConnectCallout me={me} />
+      <ListNote lists={[q.data]} />
 
       {top.length ? (
         <ol className="today-list">{top.map((x, i) => <TodayRow key={x.key} n={i + 1} item={x} onOpen={() => x.row && open(x.row)} />)}</ol>
@@ -395,7 +398,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
   const users = useUsers().data;
   const nav = useNavigate();
   const teamQuery = teamRowsQuery(team.id);
-  const q = useQuery({ queryKey: ['records', teamQuery], queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${teamQuery}`), refetchInterval: 120_000 });
+  const q = useQuery({ queryKey: ['records', teamQuery], queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${teamQuery}`), refetchInterval: 120_000 });
   const log = useQuery({ queryKey: ['log'], queryFn: () => api.get<any[]>('/api/log'), retry: false });
   const rows = q.data?.rows || [];
   const week = Date.now() - 7 * 864e5;
@@ -423,6 +426,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       <ConnectCallout me={me} />
       <RobotTodos me={me} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
+      <ListNote lists={[q.data]} />
       <WeekStats rows={rows} loading={q.isLoading} />
       <KrFollowups teamId={team.id} viewKey={`m:${me.persona.viewAs?.label || ''}`} />
       <Card title={t.consultants} count={people.length} flush>
@@ -525,8 +529,9 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
     if (ws === 'intake') return [INQUIRY_TYPE, ...INQUIRY_TOPICS, 'COMMENTS'];
     return [];
   }, [ws, team, portal]);
-  const query = qs({ team: team.id, columns: columns.join(','), mine });
-  const q = useQuery({ queryKey: ['records', query], enabled: ws !== 'documents' || !!portal, queryFn: () => api.get<{ rows: Row[] }>(`/api/records?${query}`), refetchInterval: 60_000 });
+  // The list shows the longest wait first, so when it is too long to load whole those are the ones to load
+  const query = qs({ team: team.id, columns: columns.join(','), mine, oldest: 1 });
+  const q = useQuery({ queryKey: ['records', query], enabled: ws !== 'documents' || !!portal, queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${query}`), refetchInterval: 60_000 });
   const rows = useMemo(() => [...(q.data?.rows || [])].sort((a, b) => daysSince(b.movedTime) - daysSince(a.movedTime)), [q.data]);
 
   const stages = useMemo(() => {
@@ -726,6 +731,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
             </label>
           </>
         )}
+        <ListNote lists={[q.data]} />
         {q.isLoading ? <Skeleton lines={6} /> : q.error ? <ErrorBox error={q.error} onRetry={() => q.refetch()} /> : (
           <WorkList rows={shown} limit={simple ? 10 : 50} render={(r) => <WorkRow key={r.key} r={r} showPipeline sub={sub(r)} aside={aside(r)} action={action(r)} />}
             empty={<CaughtUp>{t.allClear}</CaughtUp>} />

@@ -7127,7 +7127,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Records across the persona's pipelines, newest first (at most 1,000 per pipeline). Consultants get only their own students; sensitive and Never fields are left out */
+        /** Records across the persona's pipelines, newest first (at most 1,000 per pipeline; oldest=1 keeps the ones longest in their stage). Consultants get only their own students; sensitive and Never fields are left out */
         get: {
             parameters: {
                 query?: {
@@ -7159,6 +7159,8 @@ export interface paths {
                     own?: "1";
                     /** @description only records that reached their stage since then */
                     movedSince?: string;
+                    /** @description Of a pipeline with more than 1,000, the ones longest in their stage instead of the newest */
+                    oldest?: "1";
                 };
                 header?: never;
                 path?: never;
@@ -7176,6 +7178,8 @@ export interface paths {
                             rows: components["schemas"]["CrmRow"][];
                             /** @description a pipeline had more than 1,000 */
                             truncated: boolean;
+                            /** @description Bitrix24 refused a part of the list, so rows are missing */
+                            partial?: boolean;
                         };
                     };
                 };
@@ -9107,6 +9111,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             needsUser?: boolean;
+                            truncated?: boolean;
+                            partial?: boolean;
                             rows: {
                                 [key: string]: unknown;
                             }[];

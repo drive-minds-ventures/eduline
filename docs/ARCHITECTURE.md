@@ -225,7 +225,9 @@ first, so emptying the switch gives it its job back. On the demo portal (`BITRIX
   record is still at that stage and the conditions hold. The job fills the placeholders as the robots print them
   (amounts 770000.00, dates 11/20/2026, lists by name; date-times as staff typed them, not the robots' UTC+3), sends
   through `MAIL_DRIVER` to the contact's first e-mail with Reply-To the deal's Хариуцсан зөвлөх (else the responsible
-  person), keeps a row in `app.crm_emails` and notes it on the record's timeline. C7's 4.1 e-mail is only ours when we
+  person), keeps a row in `app.crm_emails` and notes it on the record's timeline. While the mail service is down it is
+  tried for about 10 hours; then the timeline says it wasn't sent and the responsible person gets a to-do
+  (`emailGivenUp`). `{=Eduline:CONTRACT_YEAR}` in a body is ours: the contract number's year (`contractYear`). C7's 4.1 e-mail is only ours when we
   made the contract. The e-mails with a file attached (1042 371 invoice, 531 flight ticket,
   1046 675 admission letter; `attach` in `robots.json`) attach the record's file, read from Bitrix24 when the e-mail
   goes out (a fresh `crm.item.get` for the link, then `portalFile`; a missing file sends it without, as the robot

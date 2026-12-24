@@ -80,6 +80,20 @@ export const monthEnd = (m: string) => {
 export const SYMBOL: Record<string, string> = { MNT: '₮', KRW: '₩', USD: '$' };
 export const fmt = (n: number, cur?: string) => `${Math.round(n).toLocaleString('en-US')}${cur ? ` ${SYMBOL[cur] || cur}` : ''}`;
 export const branchCurrency = (b: Branch): Currency => (b === 'kr' ? 'KRW' : 'MNT');
+/** A number pasted from Excel, as people here write it: «8,5» and «8.5» are eight and a half, «1,234», «1 234» and
+ *  «1,234.5» are thousands. A single comma before exactly three digits is a thousands separator. Not a number: 0. */
+export function pastedNumber(cell: string | undefined): number {
+  const s = (cell ?? '').replace(/[^\d.,]/g, '').replace(/[.,]+$/, '');
+  const last = Math.max(s.lastIndexOf(','), s.lastIndexOf('.'));
+  if (last < 0) return Number(s) || 0;
+  const mark = s[last];
+  const other = mark === ',' ? '.' : ',';
+  const repeated = s.indexOf(mark) !== last;
+  const thousands = repeated || (mark === ',' && !s.includes(other) && /^[1-9]\d{0,2},\d{3}$/.test(s));
+  if (thousands) return Number(s.replace(/[.,]/g, '')) || 0;
+  return Number(`${s.slice(0, last).replace(/[.,]/g, '')}.${s.slice(last + 1)}`) || 0;
+}
+
 /** Today in the branch's own time (YYYY-MM-DD): before 8 or 9 in the morning the UTC date is still yesterday there. */
 export const branchToday = (b: Branch, at = new Date()) => todayIn(b === 'kr' ? 'Asia/Seoul' : 'Asia/Ulaanbaatar', at);
 

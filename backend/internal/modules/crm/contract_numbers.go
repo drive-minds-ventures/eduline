@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/drive-minds-ventures/eduline/backend/internal/platform/db"
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/jobs"
 )
 
@@ -165,4 +166,30 @@ func (m *Module) attachContractCodes(ctx context.Context, rows []*Row) error {
 		}
 	}
 	return found.Err()
+}
+
+// contractYearMark is where an e-mail prints the contract number's year (data/emails).
+const contractYearMark = "{=Eduline:CONTRACT_YEAR}"
+
+// contractYear is the year in the number (2026 / 12345) of the deal's newest contract. Our app's contract counts from
+// the day it was made, in Ulaanbaatar, as the contract itself prints it (contractValues). One Bitrix24 made has the
+// year of the deal's own date (attachContractCodes). Without either date it is this year.
+func (m *Module) contractYear(ctx context.Context, deal item) (string, error) {
+	var year string
+	err := m.d.DB.QueryRow(ctx, `select to_char(a.made_at at time zone 'Asia/Ulaanbaatar', 'YYYY') from app.contract_app_documents a
+		where a.deal_id = $1 and not exists (select 1 from app.contract_bitrix_numbers b where b.made_at > a.made_at
+			and b.deal_id = coalesce((select bitrix_id from app.crm_ids where entity_type_id = 2 and own_id = $1), $1))
+		order by a.id desc limit 1`, num(deal["id"])).Scan(&year)
+	if err == nil {
+		return year, nil
+	}
+	if !db.IsNoRows(err) {
+		return "", err
+	}
+	if made := str(deal["createdTime"]); len(made) >= 4 {
+		if _, err := strconv.Atoi(made[:4]); err == nil {
+			return made[:4], nil
+		}
+	}
+	return time.Now().In(ulaanbaatar).Format("2006"), nil
 }

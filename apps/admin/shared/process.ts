@@ -82,8 +82,8 @@ export const ASK_ALSO: Record<string, string[]> = {
   'DT1046_37:SUCCESS': ['UF_CRM_11_KR_CARRIER', 'UF_CRM_11_KR_NUM_DATE'],
 };
 
-/** The value to start a step's form with: the option or "yes" the trigger waits for, and today for a date. */
-export function startValue(n: Need, type?: string, today = new Date().toISOString().slice(0, 10)): unknown {
+/** The value to start a step's form with: the option or "yes" the trigger waits for, and today (todayForRecord) for a date. */
+export function startValue(n: Need, type: string | undefined, today: string): unknown {
   if (n.value !== undefined) return type === 'boolean' ? (truthy(n.value) ? 'Y' : 'N') : n.value;
   if (type === 'date') return today;
   return undefined;

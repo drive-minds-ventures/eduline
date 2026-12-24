@@ -13,6 +13,7 @@ import { phaseOf } from '../../shared/flows';
 import { PhaseTag } from './Phase';
 import { isEmpty, nextStage, NO_NEXT_STAGES, pipelineOf, requiredAt } from '../../shared/portal';
 import { entryRule, startValue, ASK_ALSO } from '../../shared/process';
+import { todayForRecord } from '../../shared/milestones';
 import { useUX } from '../uxText';
 import { effectsOf, fieldNames, moveGaps } from '../nextStep';
 import { useContractInfo } from './ContractInfo';
@@ -221,7 +222,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
   for (const n of rule?.need || []) {
     if (skips.fields.has(n.code)) continue;
     if (!editable(def(n.code))) { blocked = true; continue; } // a file: only the record page can take it
-    if (n.value !== undefined) preset[n.code] = startValue(n, def(n.code)?.type);
+    if (n.value !== undefined) preset[n.code] = startValue(n, def(n.code)?.type, todayForRecord(r));
     else ask.push(n.code);
   }
   const optional = blocked ? [] : (ASK_ALSO[stageId] || []).filter((c) => editable(def(c)) && !ask.includes(c));
@@ -242,7 +243,7 @@ export function StepMove({ r, stageId, label, tone = 'primary', submit, summary,
   const start = () => {
     setDraft(Object.fromEntries(fieldsToAsk.map((c) => {
       const have = r.values?.[c];
-      return [c, !isEmpty(have, def(c)?.type) ? have : startValue({ code: c }, def(c)?.type)];
+      return [c, !isEmpty(have, def(c)?.type) ? have : startValue({ code: c }, def(c)?.type, todayForRecord(r))];
     })));
     setFrom(r.stageId);
     setOpen(true);

@@ -2,6 +2,7 @@ package crm
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 
@@ -51,7 +53,13 @@ func (c *ttlCache) drop(key string) {
 	delete(c.m, key)
 }
 
+// bitrixUnavailable blames Bitrix24, unless the error came from our own database.
 func bitrixUnavailable(err error) error {
+	var query *pgconn.PgError
+	var connect *pgconn.ConnectError
+	if errors.As(err, &query) || errors.As(err, &connect) {
+		return err
+	}
 	return httpx.NewError(http.StatusBadGateway, "bitrix_unavailable", err.Error())
 }
 

@@ -25,6 +25,8 @@ type fakeBitrix struct {
 	deaf  atomic.Bool // answers lists without looking at who is responsible
 	srv   *httptest.Server
 	calls atomic.Int64
+	// onList, when set, sees every crm.item.list; a text refuses it.
+	onList func(q url.Values) string
 }
 
 func newFakeBitrix(t *testing.T) *fakeBitrix {
@@ -70,6 +72,11 @@ func newFakeBitrix(t *testing.T) *fakeBitrix {
 func (fb *fakeBitrix) answer(method string, q url.Values) (any, string) {
 	if fb.deaf.Load() {
 		q.Del("filter[assignedById]")
+	}
+	if fb.onList != nil && method == "crm.item.list" {
+		if refusal := fb.onList(q); refusal != "" {
+			return nil, refusal
+		}
 	}
 	switch method {
 	case "crm.status.list":

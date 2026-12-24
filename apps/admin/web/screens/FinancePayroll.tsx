@@ -7,7 +7,7 @@ import { api, qs } from '../api';
 import { Badge, Callout, Card, EmptyState, ErrorBox, Modal, Segmented, Skeleton, useMode, useToast } from '../components/ui';
 import { useFin } from '../financeText';
 import {
-  EMPTY_SHEET, F, branchToday, PAY_METHODS, addMonths, fmt, monthOf, saveXlsx, useEmployees,
+  EMPTY_SHEET, F, branchToday, PAY_METHODS, addMonths, fmt, monthOf, pastedNumber, saveXlsx, useEmployees,
   type Branch, type FinMe, type PayLine, type RunAnswer, type Timesheet,
 } from '../finance';
 import { TEAMS } from '../../shared/teams';
@@ -245,7 +245,7 @@ function HoursModal({ branch, month, onClose }: { branch: Branch; month: string;
       const part = people.filter((p) => norm(p.name).includes(norm(cells[0])));
       const e = people.find((p) => norm(p.name) === norm(cells[0])) || (part.length === 1 ? part[0] : undefined);
       if (!e) { miss++; continue; }
-      const n = (i: number) => Number(String(cells[i] ?? '').replace(/[^\d.]/g, '')) || 0;
+      const n = (i: number) => pastedNumber(cells[i]);
       next[e.id] = { ...value(e.id), regularHours: n(1), overtimeHours: n(2), lateMinutes: n(3), lateCount: n(4) };
       ok++;
     }

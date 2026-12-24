@@ -63,6 +63,11 @@ func TestDealEmailsSentHere(t *testing.T) {
 	// The test database is shared and the demo portal's ids start again each run.
 	e.Exec(t, `delete from app.crm_emails where deal_id = $1`, mn)
 	e.Exec(t, `delete from app.jobs where kind = 'crm.email'`)
+	// Its contract was made on 1 January 2028 in Ulaanbaatar (still 2027 in UTC): the number in the e-mail says 2028.
+	e.Exec(t, `delete from app.contract_app_documents where deal_id = $1`, mn)
+	e.Exec(t, `insert into app.contract_app_documents (deal_id, template_id, title, pdf_key, pdf_sha256, token, made_at)
+		values ($1, '61', 'x', 'x', 'x', 'year-test-' || gen_random_uuid(), '2027-12-31 17:00+00')`, mn)
+	t.Cleanup(func() { e.Exec(t, `delete from app.contract_app_documents where token like 'year-test-%'`) })
 	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", mn), admin, map[string]any{"stageId": "C7:WON"}), 200)
 	e.runJobs(t)
 	got := box.to("won.items@example.com")
@@ -73,7 +78,7 @@ func TestDealEmailsSentHere(t *testing.T) {
 	if m.Subject != "Эдүлайн - Бүртгэлийн төлбөр баталгаажлаа" && m.Subject != "Эдүлайн - Бүртгэл баталгаажлаа" {
 		t.Fatalf("subject %q", m.Subject)
 	}
-	if strings.Contains(m.HTML, "{=") || !strings.Contains(m.HTML, fmt.Sprintf("2026 / %d", mn)) || !strings.Contains(m.HTML, "Gachon University") || m.ReplyTo == "" {
+	if strings.Contains(m.HTML, "{=") || !strings.Contains(m.HTML, fmt.Sprintf("2028 / %d", mn)) || !strings.Contains(m.HTML, "Gachon University") || m.ReplyTo == "" {
 		t.Fatalf("placeholders not filled: %s", m.HTML)
 	}
 	if m.Text == "" || strings.Contains(m.Text, "<p>") || m.IdempotencyKey == "" {
@@ -228,5 +233,60 @@ func TestItemEmailsSentHere(t *testing.T) {
 	}
 	if it, _ := item["item"].(map[string]any); it["UF_CRM_11_EMAIL_BY_APP"] != "DT1046_25:FAIL" {
 		t.Fatalf("skip field: %v", it["UF_CRM_11_EMAIL_BY_APP"])
+	}
+}
+
+type brokenMail struct{}
+
+func (brokenMail) Send(context.Context, mail.Message) error {
+	return &mail.Error{Status: 503, Name: "unavailable", Message: "down"}
+}
+
+// An e-mail that can't be sent is tried for hours. When the last try fails the person responsible gets a to-do and the
+// timeline a note, once however often the job runs, and the e-mail isn't sent behind their back later.
+func TestDealEmailGivenUp(t *testing.T) {
+	e := env{Env: testutil.Open(t, testutil.WithBitrixDemo(), func(c *config.Config) { c.CRMEmails = "test" })}
+	e.Deps.Mail = brokenMail{}
+	_, _, admin := e.staff(t, auth.RoleAdmin, "admin")
+	deal := e.wonDeal(t, admin, 7)
+	e.Exec(t, `delete from app.crm_emails where deal_id = $1`, deal)
+	e.Exec(t, `delete from app.jobs where kind = 'crm.email'`)
+	e.Exec(t, `delete from app.staff_todos where source like 'email:%'`)
+	decode[map[string]any](t, e.do(t, "POST", fmt.Sprintf("/admin/v1/crm/record/2/%d/stage", deal), admin, map[string]any{"stageId": "C7:WON"}), 200)
+	count := func(q string, args ...any) (n int) {
+		t.Helper()
+		if err := e.Deps.DB.QueryRow(t.Context(), q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// The 9th try, when other jobs have long been given up: still waiting for another, and nobody is asked yet.
+	e.Exec(t, `update app.jobs set attempts = 8, run_at = now() where kind = 'crm.email'`)
+	e.runJobs(t)
+	if n := count(`select count(*) from app.jobs where kind = 'crm.email' and failed_at is null and run_at > now()`); n != 1 {
+		t.Fatalf("%d e-mails waiting for another try, want 1", n)
+	}
+	if n := count(`select count(*) from app.staff_todos where source like 'email:%'`); n != 0 {
+		t.Fatalf("%d to-dos before the last try", n)
+	}
+	e.Exec(t, `update app.jobs set attempts = 29, run_at = now() where kind = 'crm.email'`)
+	e.runJobs(t)
+	if n := count(`select count(*) from app.jobs where kind = 'crm.email' and failed_at is not null`); n != 1 {
+		t.Fatalf("%d failed jobs, want 1", n)
+	}
+	todos := func() int {
+		return count(`select count(distinct source) from app.staff_todos where source like 'email:%' and item_id = $1 and entity_type_id = 2 and text like '%имэйл илгээж чадсангүй%'`, deal)
+	}
+	if n := todos(); n != 1 {
+		t.Fatalf("%d to-dos, want 1", n)
+	}
+	// Ticked off, and the job comes back (its worker died before it wrote the outcome), with the mail service up.
+	box := &mailBox{}
+	e.Deps.Mail = box
+	e.Exec(t, `update app.staff_todos set done_at = now() where source like 'email:%'`)
+	e.Exec(t, `update app.jobs set failed_at = null, attempts = 29, run_at = now() where kind = 'crm.email'`)
+	e.runJobs(t)
+	if n := todos(); n != 1 || len(box.sent) != 0 {
+		t.Fatalf("after running again: %d to-dos, %d e-mails sent", n, len(box.sent))
 	}
 }

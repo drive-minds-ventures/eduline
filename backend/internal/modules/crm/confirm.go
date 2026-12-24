@@ -39,13 +39,12 @@ const (
 	fConfirmedAt    = "UF_CRM_1795160668496" // Гэрээ баталгаажуулсан огноо
 	fContractLinkKR = "UF_CRM_1795160679776" // Гэрээний холбоос (727's e-mail prints it)
 
-	confirmYes     = 2757
-	confirmNo      = 2759
-	confirmStage   = "C9:EXECUTING"
-	declineStage   = "C9:UC_2V8BP4" // 3. БҮРТГЭХ БОЛОМЖТОЙ: a robot there gives the consultant a follow-up task
-	confirmTTL     = 14 * 24 * time.Hour
-	confirmPath    = "/v1/contract/confirm/"
-	contractPrefix = "2026 / "
+	confirmYes   = 2757
+	confirmNo    = 2759
+	confirmStage = "C9:EXECUTING"
+	declineStage = "C9:UC_2V8BP4" // 3. БҮРТГЭХ БОЛОМЖТОЙ: a robot there gives the consultant a follow-up task
+	confirmTTL   = 14 * 24 * time.Hour
+	confirmPath  = "/v1/contract/confirm/"
 )
 
 // confirmZone: the page prints times in Seoul, as eduline-forms did.
@@ -148,12 +147,17 @@ func (m *Module) confirmPage(w http.ResponseWriter, r *http.Request) error {
 	if st != "open" {
 		return confirmMessage(w, st, statusOf(st), "")
 	}
+	year, err := m.contractYear(ctx, deal)
+	if err != nil {
+		return err
+	}
+	number := year + " / " + jsString(deal["id"])
 	if r.URL.Query().Get("decline") == "1" {
-		return renderConfirm(w, http.StatusOK, "decline", confirmView{Token: token, Number: contractPrefix + jsString(deal["id"])})
+		return renderConfirm(w, http.StatusOK, "decline", confirmView{Token: token, Number: number})
 	}
 	amount := floatOf(deal["opportunity"])
 	return renderConfirm(w, http.StatusOK, "confirm", confirmView{
-		Token: token, Number: contractPrefix + jsString(deal["id"]),
+		Token: token, Number: number,
 		Fee: money(amount, str(deal["currencyId"])), Paid: amount > 0,
 		ContractURL: safeLink(jsString(deal[fContractLinkKR]), m.d.Config.PublicURL, m.d.Bitrix.PortalURL()),
 		Expires:     c.ExpiresAt.In(confirmZone).Format("2006-01-02 15:04") + " (Asia/Seoul)",

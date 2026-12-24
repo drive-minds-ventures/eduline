@@ -7,6 +7,7 @@ import { api } from '../api';
 import { useFT } from '../flowText';
 import { useT } from '../i18n';
 import { shortDate, type Row } from '../lib';
+import { todayForTeam } from '../../shared/milestones';
 import { Badge } from './ui';
 import { useOpenRecord } from './RecordView';
 
@@ -14,9 +15,6 @@ interface Followups {
   decisions: (Row & { kind: 'rejected' | 'declined' })[];
   later: (Row & { date: string | null; reason: string | null })[];
 }
-
-const todayIso = () => new Date().toISOString().slice(0, 10);
-const inDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 
 export function KrFollowups({ teamId, viewKey }: { teamId: string; viewKey?: string }) {
   const ft = useFT();
@@ -26,9 +24,10 @@ export function KrFollowups({ teamId, viewKey }: { teamId: string; viewKey?: str
   const q = useQuery({ queryKey: ['kr-followups', viewKey], enabled: teamId === 'd2kr', queryFn: () => api.get<Followups>('/api/flow/kr/followups'), refetchInterval: 300_000 });
   if (teamId !== 'd2kr' || !q.data) return null;
   const { decisions, later } = q.data;
+  const today = todayForTeam(teamId);
   // Due (today or earlier) and the coming week first; the rest folded
   // Only the dates that have come; the coming week is one click away
-  const soon = later.filter((x) => !x.date || x.date <= todayIso());
+  const soon = later.filter((x) => !x.date || x.date <= today);
   const shown = all ? later : soon;
   if (!decisions.length && !later.length) return null;
   const name = (r: Row) => r.contact?.name || r.title.split(' — ')[0];
@@ -53,7 +52,7 @@ export function KrFollowups({ teamId, viewKey }: { teamId: string; viewKey?: str
           <header className="home-sec-head"><h2 id="sec-kr-later"><PhoneForwarded size={16} /> {ft.contactAgain} <span className="count">{later.length}</span></h2><p>{ft.contactAgainHint}</p></header>
           <div className="home-sec-body">
             {shown.map((r) => {
-              const due = !!r.date && r.date <= todayIso();
+              const due = !!r.date && r.date <= today;
               return (
                 <div key={r.key} className="fu-row">
                   <div className="fu-main">

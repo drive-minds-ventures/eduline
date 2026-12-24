@@ -1,10 +1,13 @@
 package crm
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 )
+
+var typedYear = regexp.MustCompile(`20\d\d(?: |&nbsp;)*/(?: |&nbsp;)*\{=Document:ID\}`)
 
 func TestRobotEmailsData(t *testing.T) {
 	es := robotEmails()
@@ -20,8 +23,12 @@ func TestRobotEmailsData(t *testing.T) {
 		if pipe := p.PipelineOfStage(e.Stage); pipe == nil || pipe.EntityTypeID != e.EntityTypeID {
 			t.Errorf("%s: stage %s not in the portal", e.Key, e.Stage)
 		}
-		if _, err := emailFiles.ReadFile("data/emails/" + e.Key + ".html"); err != nil {
+		body, err := emailFiles.ReadFile("data/emails/" + e.Key + ".html")
+		if err != nil {
 			t.Errorf("%s: %v", e.Key, err)
+		}
+		if typedYear.Match(body) {
+			t.Errorf("%s: the contract number's year is typed in: it is wrong from 1 January", e.Key)
 		}
 		for _, b := range e.When {
 			for _, g := range b {

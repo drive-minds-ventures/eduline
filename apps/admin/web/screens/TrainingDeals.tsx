@@ -12,7 +12,7 @@ import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
 import { daysSince, shortDate, usePortal, type Me, type Row } from '../lib';
-import { Avatar, Badge, Callout, Card, EmptyState, Modal, PageHeader, Segmented, Skeleton, useToast } from '../components/ui';
+import { Avatar, Badge, Callout, Card, EmptyState, Modal, PageHeader, ListNote, Segmented, Skeleton, useToast, type ListState } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { NewStudentButton } from '../components/NewStudent';
 import { JourneyTabs } from '../components/Phase';
@@ -116,7 +116,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
   const crmQ = useQuery({
     queryKey: ['records', crmQuery],
     enabled: !legacyCrm,
-    queryFn: () => api.get<{ rows: Row[]; truncated: boolean }>(`/api/records?${crmQuery}`),
+    queryFn: () => api.get<{ rows: Row[] } & ListState>(`/api/records?${crmQuery}`),
     refetchInterval: 120_000,
   });
   const classesQ = useQuery({
@@ -586,6 +586,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
 
       {crmQ.isLoading && !loading && <Skeleton lines={2} height={54} />}
       {crmQ.error && <AppError error={crmQ.error} onRetry={() => crmQ.refetch()} />}
+      <ListNote lists={[{ partial: crmQ.data?.partial }]} />
       {crmShown.length > 0 && (
         <Fold key={String(crmOnlyFilter)} defaultOpen title={tr.ws.crmOnly} hint={crmShown.length}>
           <p className="muted small" style={{ margin: '0 0 8px' }}>

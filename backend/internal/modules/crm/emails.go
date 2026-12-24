@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/drive-minds-ventures/eduline/backend/internal/platform/mail"
 )
@@ -28,7 +29,8 @@ import (
 //
 // data/emails holds the robots' e-mail steps: robots.json (stage, subject, conditions, pauses) and one HTML body per
 // step, read from the live portal on 19 Dec 2026 and checked byte for byte (SHA-256) against it. Their {=Document:…}
-// placeholders are filled from the record as the robot prints them (checked against e-mails the robots sent).
+// placeholders are filled from the record as the robot prints them (checked against e-mails the robots sent). One is our
+// own: {=Eduline:CONTRACT_YEAR}, where the robots have the year 2026 typed into the contract number.
 //
 // The e-mails with a file attached (tuition invoice, flight ticket, admission letter) attach the record's file, read
 // from Bitrix24 when the e-mail goes out (the files are uploaded there).
@@ -314,7 +316,15 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 	if j.ET == 1046 {
 		rec["UF_CRM_11_SCHOOL_NAME"] = m.schoolNameForEmail(ctx, portal, rec)
 	}
-	htmlBody := m.fillEmail(ctx, portal, j.ET, string(body), rec, contact, assigned)
+	filled := string(body)
+	if strings.Contains(filled, contractYearMark) {
+		year, err := m.contractYear(ctx, rec)
+		if err != nil {
+			return err
+		}
+		filled = strings.ReplaceAll(filled, contractYearMark, year)
+	}
+	htmlBody := m.fillEmail(ctx, portal, j.ET, filled, rec, contact, assigned)
 	files, err := m.emailAttachments(ctx, j, e)
 	if err != nil {
 		return err
@@ -337,6 +347,67 @@ func (m *Module) sendDealEmail(ctx context.Context, payload json.RawMessage) err
 		return err
 	}
 	m.timelineComment(ctx, j.ET, j.DealID, fmt.Sprintf("Eduline: имэйл илгээлээ → %s: %s", to, strings.TrimSpace(e.Subject)), "")
+	return nil
+}
+
+// How long an e-mail is tried when the mail service or Bitrix24 is down: 30 times, half an hour apart at most, about 10
+// hours in all. Less than 24 hours, for which Resend remembers the idempotency key, so a retry never sends it twice.
+const (
+	emailAttempts = 30
+	emailMaxWait  = 30 * time.Minute
+)
+
+// emailGivenUp: the last try failed. The robot no longer sends this e-mail, so the person responsible gets a to-do and
+// the record's timeline says so. Safe to run twice: the row in app.crm_emails is written with the to-do, once, and
+// keeps the job from sending the e-mail after somebody was asked to do it by hand.
+func (m *Module) emailGivenUp(ctx context.Context, payload json.RawMessage, cause error) error {
+	var j emailJob
+	if err := json.Unmarshal(payload, &j); err != nil {
+		return nil //nolint:nilerr // a payload nobody can read names no student: the queue logs and keeps the job
+	}
+	if j.ET == 0 {
+		j.ET = 2
+	}
+	e := robotEmailByKey(j.Key)
+	if e == nil {
+		return nil
+	}
+	subject := strings.TrimSpace(e.Subject)
+	title, category, responsible := fmt.Sprintf("#%d", j.DealID), 0, int64(0)
+	if it, ref, err := m.pageItem(ctx, j.ET, j.DealID); err != nil {
+		logWarn(ctx, "crm: an unsent e-mail's record not read", err) // it goes to whoever hears about a deal nobody is on
+	} else {
+		title, responsible = str(it["title"]), num(it["assignedById"])
+		if j.ET == 2 {
+			category = ref.CategoryID
+		} else if deal := num(it["parentId2"]); deal > 0 {
+			if _, dealRef, err := m.pageItem(ctx, 2, deal); err == nil {
+				category = dealRef.CategoryID
+			}
+		}
+	}
+	who, err := m.todoFor(ctx, responsible, category)
+	if err != nil {
+		return err
+	}
+	first := false
+	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `insert into app.crm_emails (move_id, email_key, deal_id, stage_id, subject, status)
+			values ($1, $2, $3, $4, $5, 'failed') on conflict do nothing`, j.MoveID, j.Key, j.DealID, e.Stage, e.Subject)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		first = true
+		_, err = tx.Exec(ctx, `insert into app.staff_todos (bitrix_user_id, entity_type_id, item_id, title, text, source)
+			select who, $2, $3, $4, $5, $6 from unnest($1::bigint[]) as who`, who, j.ET, j.DealID, title,
+			"Сурагчид имэйл илгээж чадсангүй: «"+subject+"». Сурагчид өөрөө мэдэгдэнэ үү.", emailTodo+j.MoveID+":"+j.Key)
+		return err
+	})
+	if err != nil || !first {
+		return err
+	}
+	slog.ErrorContext(ctx, "crm: e-mail given up", "et", j.ET, "id", j.DealID, "key", j.Key, "err", cause)
+	m.timelineComment(ctx, j.ET, j.DealID, "Eduline: имэйл илгээж чадсангүй (олон удаа оролдсон): "+subject, "")
 	return nil
 }
 

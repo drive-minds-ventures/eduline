@@ -5,7 +5,7 @@ import { api, qs } from '../api';
 import { useT } from '../i18n';
 import { useUX } from '../uxText';
 import { usePortal, daysSince, moneyOf, sumByCurrency, type Me, type Row } from '../lib';
-import { Card, PageHeader, Skeleton, Badge, ErrorBox } from '../components/ui';
+import { Card, PageHeader, Skeleton, Badge, ErrorBox, ListNote, type ListState } from '../components/ui';
 import { countStudents, studentKey } from '../components/WorkList';
 import { useCal } from '../calendarText';
 import { useTeamDates } from './Calendar';
@@ -42,7 +42,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
   const won = useQueries({
     queries: wonOf.map(({ team, stage }) => ({
       queryKey: ['records', qs({ team, stage, movedSince })], enabled: !!portal,
-      queryFn: async () => ({ team, rows: (await api.get<{ rows: Row[] }>(`/api/records?${qs({ team, stage, movedSince })}`)).rows }),
+      queryFn: async () => ({ ...(await api.get<{ rows: Row[] } & ListState>(`/api/records?${qs({ team, stage, movedSince })}`)), team }),
     })),
   });
   // Interviews, payments and document deadlines in the next 3 days, and overdue ones. These lists hold every open
@@ -72,6 +72,7 @@ export function OverviewScreen({ me, setTeam }: { me: Me; setTeam: (id: string) 
     <div className="page home-focus">
       <PageHeader title={ux.overviewAll} subtitle={ux.overviewSub} help={ux.tips.overview} />
       {err && <ErrorBox error={err} />}
+      <ListNote lists={[...soon.lists, ...won.map((q) => q.data)]} />
       <Card flush>
         <table className="table table-click overview-table">
           <thead>

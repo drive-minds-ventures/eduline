@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"sort"
@@ -254,6 +255,7 @@ type ListQuery struct {
 	ContactColumns  []string `json:"contactColumns,omitempty"`
 	Own             bool     `json:"own,omitempty"`        // the teams' own columns (own_values.go)
 	MovedSince      string   `json:"movedSince,omitempty"` // RFC 3339: only records that reached their stage since then
+	Oldest          bool     `json:"oldest,omitempty"`     // longest in their stage first, so a cut list (maxPerPipe) keeps those
 }
 
 func splitList(s string, max int) []string {
@@ -284,7 +286,7 @@ func listQueryFrom(q url.Values) ListQuery {
 	lq := ListQuery{
 		Team: q.Get("team"), Mine: q.Get("mine") == "1", EntityTypeID: optInt(q.Get("entityTypeId")), CategoryID: optInt(q.Get("categoryId")),
 		Stage: q.Get("stage"), Active: q.Get("active") != "0", Text: q.Get("text"), Columns: splitList(q.Get("columns"), 80),
-		IncludeReadOnly: q.Get("readonly") == "1", Own: q.Get("own") == "1", ParentColumns: splitList(q.Get("parentColumns"), 20), ContactColumns: splitList(q.Get("contactColumns"), 20),
+		IncludeReadOnly: q.Get("readonly") == "1", Own: q.Get("own") == "1", Oldest: q.Get("oldest") == "1", ParentColumns: splitList(q.Get("parentColumns"), 20), ContactColumns: splitList(q.Get("contactColumns"), 20),
 	}
 	if a := optInt(q.Get("assignedTo")); a != nil {
 		lq.AssignedTo = int64(*a)
@@ -408,7 +410,8 @@ type RowParent struct {
 
 type ListResult struct {
 	Rows      []*Row `json:"rows"`
-	Truncated bool   `json:"truncated"`
+	Truncated bool   `json:"truncated"`         // a pipeline has more than maxPerPipe
+	Partial   bool   `json:"partial,omitempty"` // Bitrix24 refused a part of the list, so rows are missing
 }
 
 const maxPerPipe = 1000
@@ -424,6 +427,10 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		extra  []string
 		sys    []string
 		work   []string
+	}
+	order := map[string]string{"updatedTime": "DESC"}
+	if q.Oldest {
+		order = map[string]string{"movedTime": "ASC"}
 	}
 	queries := make([]query, len(scopes))
 	types := []int{3}
@@ -510,7 +517,7 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 			sel = append(sel, listSystem[c].item)
 		}
 		queries[i] = query{scope: s, extra: extra, sys: sys, work: work, params: map[string]any{
-			"entityTypeId": s.EntityTypeID, "filter": filter, "select": sel, "order": map[string]string{"updatedTime": "DESC"}, "useOriginalUfNames": "Y",
+			"entityTypeId": s.EntityTypeID, "filter": filter, "select": sel, "order": order, "useOriginalUfNames": "Y",
 		}}
 	}
 
@@ -568,6 +575,20 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		}
 	}
 	res := ListResult{Rows: []*Row{}}
+	// One page failing doesn't fail a batch. The rest of the list is still useful, but never passes for all of it.
+	if failed := len(first.Errors) + len(rest.Errors); failed > 0 {
+		var why string
+		for _, errs := range []map[string]string{rest.Errors, first.Errors} {
+			for _, k := range sortedKeys(errs) {
+				why = errs[k]
+			}
+		}
+		if len(first.Errors) == len(firstCmds) {
+			return ListResult{}, errString(why)
+		}
+		slog.WarnContext(ctx, "crm: a list is missing pages", "failed", failed, "of", len(firstCmds)+len(more), "err", why)
+		res.Partial = true
+	}
 	seen := map[string]bool{}
 	for i, x := range queries {
 		if first.Totals[pageKey(i, 0)] > maxPerPipe {
@@ -664,7 +685,7 @@ func (m *Module) listRecords(ctx context.Context, portal *Portal, p Persona, q L
 		return ListResult{}, err
 	}
 	sort.SliceStable(res.Rows, func(a, b int) bool { return str(res.Rows[a].UpdatedTime) > str(res.Rows[b].UpdatedTime) })
-	if keep {
+	if keep && !res.Partial { // a list with a part missing is asked again next time
 		m.lists.put(cacheKey, res)
 	}
 	return res, nil

@@ -14,10 +14,13 @@ import (
 
 // To-dos the app itself gives staff (app.staff_todos, the list on the dashboard's home page, with a pop-up while it is
 // open): a form arrived (form_todos.go), a contract was signed (below), universities chosen, papers sent, a meeting booked
-// (activity.go). source names what it is about; everyone who
+// (activity.go), a student e-mail that could not be sent (emails.go). source names what it is about; everyone who
 // got the same one is done when one of them is.
 
 const signedTodo = "signed:"
+
+// emailTodo: a student e-mail that never went out (emailGivenUp).
+const emailTodo = "email:"
 
 // todoFor: who hears about a deal. The person responsible for it (the one their chat messages go to); when there is
 // none, or they can't sign in to the dashboard, the managers of the deal's team; without any, the admins. When none of
@@ -163,5 +166,5 @@ func (m *Module) appContract(ctx context.Context, deal int64) (map[string]any, e
 
 // ownSource: a to-do of the app's own, given to everyone it concerns, against one of a robot's.
 func ownSource(source string) bool {
-	return slices.ContainsFunc([]string{signedTodo, "form:", choicesTodo, papersTodo, meetingTodo, matchTodo}, func(p string) bool { return strings.HasPrefix(source, p) })
+	return slices.ContainsFunc([]string{signedTodo, emailTodo, "form:", choicesTodo, papersTodo, meetingTodo, matchTodo}, func(p string) bool { return strings.HasPrefix(source, p) })
 }

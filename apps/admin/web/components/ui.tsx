@@ -221,12 +221,14 @@ export function Skeleton({ lines = 3, height = 52 }: { lines?: number; height?: 
 }
 
 /** What went wrong, in plain words, and what to do about it. The technical message stays as small print for support. */
-export function errorKind(error: unknown): 'notFound' | 'forbidden' | 'signedOut' | 'offline' | 'other' {
-  const status = (error as { status?: number })?.status;
+export function errorKind(error: unknown): 'notFound' | 'forbidden' | 'signedOut' | 'offline' | 'bitrix' | 'other' {
+  const { status, code } = (error || {}) as { status?: number; code?: unknown };
   if (status === 404) return 'notFound';
   if (status === 403) return 'forbidden';
   if (status === 401) return 'signedOut';
   if (error instanceof TypeError || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'offline';
+  // The server says when it was Bitrix24 that didn't answer (bitrix_unavailable, bitrix_error, …)
+  if (Number(status) >= 500 && typeof code === 'string' && code.startsWith('bitrix_')) return 'bitrix';
   return 'other';
 }
 
@@ -234,13 +236,27 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
   const { t } = useT();
   const kind = errorKind(error);
   const msg = error instanceof Error ? error.message : String(error);
-  const text = { notFound: t.errNotFound, forbidden: t.errForbidden, signedOut: t.errSignedOut, offline: t.errOffline, other: t.errOther }[kind];
-  const canRetry = onRetry && (kind === 'offline' || kind === 'other');
+  const text = { notFound: t.errNotFound, forbidden: t.errForbidden, signedOut: t.errSignedOut, offline: t.errOffline, bitrix: t.errBitrix, other: t.errOther }[kind];
+  const canRetry = onRetry && (kind === 'offline' || kind === 'bitrix' || kind === 'other');
   return (
     <Callout tone="danger" title={text.title} action={canRetry ? <button className="btn btn-sm" onClick={onRetry}>{t.retry}</button>
       : kind === 'signedOut' ? <button className="btn btn-sm" onClick={() => window.location.reload()}>{t.signInAgain}</button> : undefined}>
-      {text.body}{kind === 'other' && msg && <span className="err-detail">{msg}</span>}
+      {text.body}{(kind === 'bitrix' || kind === 'other') && msg && <span className="err-detail">{msg}</span>}
     </Callout>
+  );
+}
+
+/** What GET /api/records says about a list that isn't whole: cut at 1,000 a pipeline, or a part Bitrix24 didn't send. */
+export interface ListState { truncated?: boolean; partial?: boolean }
+
+/** The warning over a list (or numbers counted from lists) that isn't whole; nothing when it is. */
+export function ListNote({ lists }: { lists: (ListState | undefined)[] }) {
+  const { t } = useT();
+  return (
+    <>
+      {lists.some((x) => x?.partial) && <Callout tone="warning">{t.listPartial}</Callout>}
+      {lists.some((x) => x?.truncated) && <Callout tone="warning">{t.tooMany}</Callout>}
+    </>
   );
 }
 
