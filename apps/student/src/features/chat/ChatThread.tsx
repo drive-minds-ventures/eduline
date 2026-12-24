@@ -20,7 +20,8 @@ import { KT_CHAT, getChatAttachmentURL, type ChatProgram } from './api';
 import { useChat } from './useChat';
 
 const dateTime = new Intl.DateTimeFormat('mn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const urlPattern = /(https?:\/\/[^\s<>]+)/gi;
+// A full stop, comma or bracket after a link is the sentence's, not the link's.
+const urlPattern = /(https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]}'"»”])/gi;
 const attachmentTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 const tooLarge = 'Файл 10 МБ-аас их байна. Жижиг файл сонгоно уу.';
 const wrongType = 'Энэ төрлийн файл илгээх боломжгүй. PDF эсвэл зураг (JPG, PNG, GIF, WebP) сонгоно уу.';

@@ -7,7 +7,7 @@ import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
 import { goBack } from '@/features/navigation';
 import { useFeed } from '@/features/news/api';
 import { ArticleRow } from '@/features/news/components';
-import { hasNumber, isOpen, requestReason, unpaidBills, useKtHome } from '@/features/partners/kt';
+import { hasNumber, isOpen, requestReason, toPay, unpaidBills, useKtHome, won } from '@/features/partners/kt';
 import { BillCard, HelpCard, MyNumber, OffersSection, PastBills, PayToChanged, PlanCard, RequestTracker } from '@/features/partners/KtParts';
 import { useReloadOnFocus } from '@/lib/useGet';
 import { colors, mascots, palette, radius } from '@/theme';
@@ -64,6 +64,8 @@ export default function KtHomeScreen() {
   const showPlans = !open && !active;
   const unpaid = unpaidBills(home);
   const newest = home.bill && !unpaid.includes(home.bill) ? home.bill : null;
+  // An earlier month marked paid today keeps its card, so a mistake can be taken back.
+  const justPaid = home.earlier.filter((b) => b.canUndoPaid);
   const reason = home.request.canRequest ? '' : requestReason(home.request);
   // Offers go to students with a signed contract or a number, so only they get the switch.
   const gotOffers = !!deal && (deal.status === 'signed' || deal.status === 'sim_handed');
@@ -76,11 +78,21 @@ export default function KtHomeScreen() {
 
       {active && <MyNumber deal={deal} />}
 
+      {unpaid.length > 1 && (
+        <Text variant="bodyStrong">
+          {unpaid.length} сарын төлбөр, нийт {won(unpaid.reduce((sum, b) => sum + toPay(b), 0))}
+        </Text>
+      )}
+
       {unpaid.map((b) => (
-        <BillCard key={b.id} bill={b} payTo={home.payTo} canUndo={false} onSwap={setHome} />
+        <BillCard key={b.id} bill={b} payTo={home.payTo} onSwap={setHome} />
       ))}
 
-      {newest && <BillCard key={newest.id} bill={newest} payTo={home.payTo} canUndo={home.canUndoPaid} onSwap={setHome} />}
+      {justPaid.map((b) => (
+        <BillCard key={b.id} bill={b} payTo={home.payTo} onSwap={setHome} />
+      ))}
+
+      {newest && <BillCard key={newest.id} bill={newest} payTo={home.payTo} onSwap={setHome} />}
 
       <OffersSection key={String(home.offersMuted)} offers={home.offers} muted={home.offersMuted} showSwitch={gotOffers} />
 
@@ -122,7 +134,7 @@ export default function KtHomeScreen() {
 
       {active && <AfterYouLand />}
 
-      <PastBills bills={home.earlier.filter((b) => !unpaid.some((u) => u.id === b.id))} />
+      <PastBills bills={home.earlier.filter((b) => !b.canUndoPaid && !unpaid.some((u) => u.id === b.id))} />
 
       <HelpCard help={home.help} unread={home.chatUnread} />
 

@@ -234,7 +234,7 @@ function PayToBox({ payTo }: { payTo: KtPayTo }) {
  * A bill, the newest or an earlier one still due: what is left to pay, due date, where to pay, then "I paid" with
  * an optional receipt. The server stops reminders once it is marked; the KT agent checks that the money came.
  */
-export function BillCard({ bill, payTo, canUndo, onSwap }: { bill: KtBill; payTo: KtPayTo | null; canUndo: boolean; onSwap: Swap }) {
+export function BillCard({ bill, payTo, onSwap }: { bill: KtBill; payTo: KtPayTo | null; onSwap: Swap }) {
   const [busy, setBusy] = useState<'' | 'paid' | 'receipt' | 'undo'>('');
   const [error, setError] = useState('');
   const look = billLook(bill);
@@ -285,9 +285,17 @@ export function BillCard({ bill, payTo, canUndo, onSwap }: { bill: KtBill; payTo
               Та {won(paidBefore)} төлсөн, {won(paidBefore - bill.amountKrw)} илүү байна. KT-ийн агенттай холбогдоорой.
             </Text>
           )}
+          {due && bill.notReceived && (
+            <View style={[styles.notice, { backgroundColor: palette.redSoft }]}>
+              <Icon icon={AlertTriangle} size={18} color={palette.redDeep} />
+              <Text variant="caption" color={palette.redDeep} style={{ flex: 1 }}>
+                Таны төлсөн гэж мэдэгдсэн мөнгө KT-д ороогүй байна. Дахин шилжүүлэхээсээ өмнө банкны хуулгаа шалгаад, мөнгө гарсан бол KT-ийн агенттай холбогдоорой.
+              </Text>
+            </View>
+          )}
           {due && bill.dueOn && (
             <Text variant="caption" color={bill.overdue ? 'danger' : 'textMuted'}>
-              {dayLabel(bill.dueOn)}-нд төлнө
+              {dayLabel(bill.dueOn)}-нд {bill.overdue ? 'төлөх ёстой байсан' : 'төлнө'}
             </Text>
           )}
         </View>
@@ -297,7 +305,7 @@ export function BillCard({ bill, payTo, canUndo, onSwap }: { bill: KtBill; payTo
         <View style={styles.row}>
           <Icon icon={Check} size={16} color={palette.greenText} />
           <Text variant="caption" color={palette.greenText} style={{ flex: 1 }}>
-            {whenLabel(bill.markedPaidAt)}-д төлсөн гэж мэдэгдсэн{bill.hasReceipt ? ', баримт илгээсэн' : ''}. KT-ийн агент шалгана.
+            {whenLabel(bill.markedPaidAt)}-д төлсөн гэж мэдэгдсэн{bill.hasReceipt && !bill.notReceived ? ', баримт илгээсэн' : ''}. KT-ийн агент шалгана.
           </Text>
         </View>
       )}
@@ -321,8 +329,12 @@ export function BillCard({ bill, payTo, canUndo, onSwap }: { bill: KtBill; payTo
         </View>
       )}
 
-      {bill.state === 'marked_paid' && canUndo && (
-        <Button label="Буцаах" iconLeft={Undo2} variant="ghost" size="sm" inline loading={busy === 'undo'} disabled={!!busy} onPress={() => run('undo')} />
+      {bill.state === 'marked_paid' && bill.canUndoPaid && (!bill.hasReceipt || bill.notReceived) && (
+        <Button label="Баримт нэмэх" iconLeft={Receipt} variant="outline" size="sm" loading={busy === 'receipt'} disabled={!!busy} onPress={() => run('receipt')} />
+      )}
+
+      {bill.state === 'marked_paid' && bill.canUndoPaid && (
+        <Button label="Төлөөгүй, буцаах" iconLeft={Undo2} variant="ghost" size="sm" inline loading={busy === 'undo'} disabled={!!busy} onPress={() => run('undo')} />
       )}
 
       {!!error && (
@@ -345,9 +357,14 @@ export function PastBills({ bills }: { bills: KtBill[] }) {
         const look = billLook(b);
         return (
           <View key={b.id} style={[styles.row, styles.pastRow, i < bills.length - 1 && styles.divider]}>
-            <Text variant="body" style={{ flex: 1 }}>
-              {monthLabel(b.billMonth)}
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text variant="body">{monthLabel(b.billMonth)}</Text>
+              {b.state === 'withdrawn' && (
+                <Text variant="small" color="textMuted">
+                  Төлсөн бол KT-ийн агенттай холбогдоорой.
+                </Text>
+              )}
+            </View>
             <Text variant="bodyStrong">{b.nothingToPay ? '-' : won(b.amountKrw)}</Text>
             <Tag label={look.label} tone={look.tone} size="sm" />
           </View>

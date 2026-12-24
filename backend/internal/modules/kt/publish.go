@@ -140,22 +140,13 @@ func (m *Module) publishImport(w http.ResponseWriter, r *http.Request) error {
 			if err != nil {
 				return err
 			}
-			type gone struct {
-				ID, Student string
-				Amount      int64
-			}
-			list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[gone])
+			list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[goneBill])
 			if err != nil {
 				return err
 			}
 			withdrawn = len(list)
-			for _, b := range list {
-				if b.Amount <= 0 {
-					continue
-				}
-				if err := m.tellBill(ctx, tx, b.ID, b.Student, x.month, "withdrawn"); err != nil {
-					return err
-				}
+			if err := m.tellWithdrawn(ctx, tx, list, x.month); err != nil {
+				return err
 			}
 			if _, err := tx.Exec(ctx, `update app.kt_imports set status = 'replaced' where id = $1`, *prevID); err != nil {
 				return err
@@ -242,6 +233,9 @@ func (m *Module) putBill(ctx context.Context, tx pgx.Tx, x importInfo, row rowOu
 			where id = $1`, id, row.Deal.ID, row.DueOn, phone, x.ID, row.RowNo, by); err != nil {
 			return "", err
 		}
+		if state == "withdrawn" && amount > 0 {
+			return "kept", m.tellBill(ctx, tx, id, row.Deal.StudentID, x.month, "restored")
+		}
 		if state != "due" || sameDay(oldDue, row.DueOn) || amount <= 0 {
 			return "kept", nil
 		}
@@ -294,11 +288,33 @@ func billMessage(kind string, month time.Time, due *time.Time) (title, body stri
 	case "withdrawn":
 		return "KT-ийн төлбөр хүчингүй боллоо", fmt.Sprintf("%d-р сарын KT-ийн төлбөрийг төлөх шаардлагагүй. "+
 			"Аль хэдийн төлсөн бол KT-ийн агенттай холбогдоорой.", n)
+	case "restored":
+		return "KT-ийн төлбөр дахин хүчинтэй боллоо", fmt.Sprintf("%d-р сарын KT-ийн төлбөр зөв байжээ. "+
+			"Таныг төлсөн гэж тэмдэглэсэн хэвээр тул дахин төлөх шаардлагагүй.", n)
 	case "not_received":
 		return "KT-ийн төлбөр орж ирээгүй байна", fmt.Sprintf("%d-р сарын KT-ийн төлбөр орж ирээгүй байна. "+
 			"Шилжүүлгээ шалгаад KT-ийн агенттай холбогдоорой.", n)
 	}
 	return billReadyText(month)
+}
+
+// goneBill is a bill just withdrawn.
+type goneBill struct {
+	ID, Student string
+	Amount      int64
+}
+
+// tellWithdrawn tells each student whose bill was withdrawn: they may be about to pay it.
+func (m *Module) tellWithdrawn(ctx context.Context, tx pgx.Tx, list []goneBill, month time.Time) error {
+	for _, b := range list {
+		if b.Amount <= 0 {
+			continue
+		}
+		if err := m.tellBill(ctx, tx, b.ID, b.Student, month, "withdrawn"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // tellBill puts one of billMessage's messages in the student's inbox, with a push.
@@ -324,8 +340,8 @@ func nullable(s string) *string {
 
 // POST /admin/v1/kt/imports/{id}/withdraw {reason}
 //
-// A draft is set aside. A published sheet's bills are withdrawn: students no longer see them and no reminder goes
-// out. Nothing is published for the month until a sheet is published again.
+// A draft is set aside. A published sheet's bills are withdrawn: students are told, no longer see them and get no
+// reminder. Nothing is published for the month until a sheet is published again.
 func (m *Module) withdrawImport(w http.ResponseWriter, r *http.Request) error {
 	a := accessFrom(r.Context())
 	if !a.canWork() {
@@ -353,13 +369,21 @@ func (m *Module) withdrawImport(w http.ResponseWriter, r *http.Request) error {
 		}
 		var n int64
 		if x.Status == "published" {
-			tag, err := tx.Exec(ctx, `
+			rows, err := tx.Query(ctx, `
 				update app.kt_bills set state = 'withdrawn', edited_by = $2, edit_reason = $3
-				where import_id = $1 and state <> 'withdrawn'`, id, a.AccountID, "Хүснэгтийг хүчингүй болгосон: "+in.Reason)
+				where import_id = $1 and state <> 'withdrawn'
+				returning id::text, student_id::text, amount_krw`, id, a.AccountID, "Хүснэгтийг хүчингүй болгосон: "+in.Reason)
 			if err != nil {
 				return err
 			}
-			n = tag.RowsAffected()
+			list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[goneBill])
+			if err != nil {
+				return err
+			}
+			n = int64(len(list))
+			if err := m.tellWithdrawn(ctx, tx, list, x.month); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `
 			update app.kt_imports set status = 'withdrawn', withdrawn_by = $2, withdrawn_at = now(), withdraw_reason = $3

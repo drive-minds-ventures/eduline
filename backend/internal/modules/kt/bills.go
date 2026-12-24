@@ -47,6 +47,11 @@ type bill struct {
 	// marked paid it is more than the new amount (they paid too much). Nil when there is none.
 	PaidBeforeKRW *int64 `json:"paidBeforeKrw"`
 
+	// NotReceived: staff set it back to unpaid because the money didn't come, and no receipt was sent since.
+	NotReceived bool `json:"notReceived"`
+	// CanUndoPaid: the student can still take "I paid" back (set in their own answers only).
+	CanUndoPaid bool `json:"canUndoPaid"`
+
 	month time.Time
 	due   *time.Time
 }
@@ -54,13 +59,13 @@ type bill struct {
 const billSelect = `
 	select b.id::text, b.student_id::text, trim(concat_ws(' ', s.last_name, s.first_name)), b.deal_id::text, b.bill_month,
 	       b.amount_krw, b.due_on, b.phone, b.state, b.marked_paid_at, b.receipt_key is not null, b.import_id is null,
-	       b.import_id::text, b.import_row_no, b.edit_reason, b.updated_at, b.reminded_at, b.paid_before_krw
+	       b.import_id::text, b.import_row_no, b.edit_reason, b.updated_at, b.reminded_at, b.paid_before_krw, b.not_received_at is not null
 	from app.kt_bills b join app.students s on s.account_id = b.student_id`
 
 func (m *Module) scanBill(row pgx.Row) (bill, error) {
 	var b bill
 	err := row.Scan(&b.ID, &b.StudentID, &b.StudentName, &b.DealID, &b.month, &b.AmountKRW, &b.due, &b.Phone, &b.State,
-		&b.MarkedPaidAt, &b.HasReceipt, &b.Manual, &b.ImportID, &b.ImportRowNo, &b.EditReason, &b.UpdatedAt, &b.RemindedAt, &b.PaidBeforeKRW)
+		&b.MarkedPaidAt, &b.HasReceipt, &b.Manual, &b.ImportID, &b.ImportRowNo, &b.EditReason, &b.UpdatedAt, &b.RemindedAt, &b.PaidBeforeKRW, &b.NotReceived)
 	if err != nil {
 		return b, err
 	}
@@ -157,7 +162,9 @@ func (m *Module) listBills(w http.ResponseWriter, r *http.Request) error {
 		}
 		owed := b.AmountKRW
 		if b.State == "due" {
-			owed -= paidSoFar(0, b.PaidBeforeKRW, false)
+			paid := min(paidSoFar(0, b.PaidBeforeKRW, false), owed)
+			owed -= paid
+			sum["marked_paid"] += paid
 		}
 		sum[b.State] += owed
 		if b.Overdue {
@@ -300,9 +307,17 @@ func (m *Module) patchBill(w http.ResponseWriter, r *http.Request) error {
 		message := ""
 		if newAmount {
 			amount = *in.AmountKRW
-			state, before, message = afterNewAmount(amount, paidSoFar(old.AmountKRW, before, markedAt != nil))
-			if state == "due" {
+			paid := paidSoFar(old.AmountKRW, before, markedAt != nil)
+			state, before, message = afterNewAmount(amount, paid)
+			switch {
+			case state == "due":
 				markedAt = nil
+			case markedAt == nil:
+				now := m.now()
+				markedAt = &now
+			}
+			if old.State == "withdrawn" { // a withdrawn bill stays so until it is brought back on purpose
+				state, message = old.State, ""
 			}
 		}
 		if in.State != nil {
@@ -324,13 +339,15 @@ func (m *Module) patchBill(w http.ResponseWriter, r *http.Request) error {
 				}
 			}
 		}
+		notReceived := message == "not_received"
 		dueOn := old.due
 		if due != nil {
 			dueOn = due
 		}
 		if _, err := tx.Exec(ctx, `
-			update app.kt_bills set amount_krw = $2, due_on = $3, state = $4, marked_paid_at = $5, edited_by = $6, edit_reason = $7, paid_before_krw = $8
-			where id = $1`, id, amount, dueOn, state, markedAt, a.AccountID, in.Reason, before); err != nil {
+			update app.kt_bills set amount_krw = $2, due_on = $3, state = $4, marked_paid_at = $5, edited_by = $6, edit_reason = $7, paid_before_krw = $8,
+			       not_received_at = case when $9 then $10 else not_received_at end
+			where id = $1`, id, amount, dueOn, state, markedAt, a.AccountID, in.Reason, before, notReceived, m.now()); err != nil {
 			return err
 		}
 		if newAmount || (due != nil && !sameDay(old.due, due)) {
@@ -438,25 +455,31 @@ func (m *Module) studentHome(w http.ResponseWriter, r *http.Request) error {
 	if out.ChatUnread, err = m.studentChatUnread(ctx, p.AccountID); err != nil {
 		return err
 	}
-	bills, err := m.collectBills(m.d.DB.Query(ctx, billSelect+`
-		where b.student_id = $1 and b.state <> 'withdrawn' order by b.bill_month desc limit 13`, p.AccountID))
+	// A withdrawn bill they had paid stays in the list, so the payment doesn't vanish.
+	all, err := m.collectBills(m.d.DB.Query(ctx, billSelect+`
+		where b.student_id = $1 and (b.state <> 'withdrawn' or b.marked_paid_at is not null or b.paid_before_krw is not null)
+		order by b.bill_month desc limit 13`, p.AccountID))
 	if err != nil {
 		return err
 	}
 	out.Help = s.Help
-	if len(bills) > 0 {
-		out.Bill = &bills[0]
-		out.Earlier = bills[1:]
-		// Students don't see who edited or why, or the sheet row. Before EarlierUnpaid copies the bills.
-		for i := range bills {
-			bills[i].EditReason, bills[i].ImportID, bills[i].ImportRowNo, bills[i].StudentName = "", nil, nil, ""
+	for _, b := range all {
+		// Students don't see who edited or why, or the sheet row.
+		b.EditReason, b.ImportID, b.ImportRowNo, b.StudentName = "", nil, nil, ""
+		b.CanUndoPaid = m.canUndo(&b, s.Bills)
+		if out.Bill == nil && b.State != "withdrawn" {
+			out.Bill = &b
+		} else {
+			out.Earlier = append(out.Earlier, b)
 		}
+	}
+	if out.Bill != nil {
 		for _, b := range out.Earlier {
 			if s.Bills.EarlierUnpaid == "show" && b.State == "due" && b.AmountKRW > 0 {
 				out.EarlierUnpaid = append(out.EarlierUnpaid, b)
 			}
 		}
-		out.CanUndoPaid = m.canUndo(out.Bill, s.Bills)
+		out.CanUndoPaid = out.Bill.CanUndoPaid
 		pt, at, err := m.payTo(ctx, m.d.DB)
 		if err != nil {
 			return err
@@ -547,7 +570,11 @@ func (m *Module) undoPaid(w http.ResponseWriter, r *http.Request) error {
 		if !m.canUndo(&b, s.Bills) {
 			return httpx.NewError(http.StatusConflict, "undo_closed", "\"I paid\" can only be taken back the same day; ask the KT agent")
 		}
-		if _, err := tx.Exec(ctx, `update app.kt_bills set state = 'due', marked_paid_at = null where id = $1`, id); err != nil {
+		if _, err := tx.Exec(ctx, `
+			update app.kt_bills set state = 'due', marked_paid_at = null,
+			       -- paid more than the amount, and it was a mistake: nothing was paid
+			       paid_before_krw = case when paid_before_krw < amount_krw then paid_before_krw end
+			where id = $1`, id); err != nil {
 			return err
 		}
 		return audit.Log(ctx, tx, p.AccountID, "kt.bill.unmarked_paid", id, nil)
@@ -637,7 +664,7 @@ func (m *Module) uploadReceipt(w http.ResponseWriter, r *http.Request) error {
 		}
 		// A receipt says they paid: mark it, if they haven't.
 		if _, err := tx.Exec(ctx, `
-			update app.kt_bills set receipt_key = $2, receipt_at = $3,
+			update app.kt_bills set receipt_key = $2, receipt_at = $3, not_received_at = null,
 			       state = 'marked_paid', marked_paid_at = coalesce(marked_paid_at, $3)
 			where id = $1`, id, key, m.now()); err != nil {
 			return err

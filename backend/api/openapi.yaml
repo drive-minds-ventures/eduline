@@ -2906,7 +2906,7 @@ components:
         unanswered: { type: boolean, description: 'The last message is the student''s, whoever has read it' }
     KtBill:
       type: object
-      required: [id, studentId, studentName, dealId, billMonth, amountKrw, dueOn, phone, state, overdue, nothingToPay, markedPaidAt, hasReceipt, manual, importId, importRowNo, editReason, updatedAt, remindedAt, paidBeforeKrw]
+      required: [id, studentId, studentName, dealId, billMonth, amountKrw, dueOn, phone, state, overdue, nothingToPay, markedPaidAt, hasReceipt, manual, importId, importRowNo, editReason, updatedAt, remindedAt, paidBeforeKrw, notReceived, canUndoPaid]
       properties:
         id: { type: string, format: uuid }
         studentId: { type: string, format: uuid }
@@ -2927,7 +2927,9 @@ components:
         editReason: { type: string }
         updatedAt: { type: string, format: date-time }
         remindedAt: { type: [string, 'null'], format: date-time, description: The last reminder sent about this bill }
-        paidBeforeKrw: { type: [integer, 'null'], format: int64, description: 'What the student had marked paid when the amount changed. On a bill still due they owe the difference; on one marked paid it is more than the amount.' }
+        paidBeforeKrw: { type: [integer, 'null'], format: int64, description: 'What the student had marked paid when the amount changed. On a bill still due they owe the difference; on one marked paid, more than the amount means they paid too much.' }
+        notReceived: { type: boolean, description: 'Staff set it back to unpaid because the money didn''t come, and no receipt was sent since' }
+        canUndoPaid: { type: boolean, description: 'The student can still take "I paid" back (always false for staff)' }
     KtStudentHome:
       type: object
       description: The student's KT screen. The pay-to account comes only with a bill.

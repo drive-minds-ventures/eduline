@@ -242,8 +242,15 @@ func TestPaymentsKept(t *testing.T) {
 		t.Fatalf("after a lower amount = %v", b)
 	}
 
+	// Undone as a mistake: they paid nothing, so the whole new amount is owed.
+	b = billOf(t, f.call(t, s, "DELETE", "/v1/kt/bills/"+dec+"/paid", nil, 200))
+	if b["state"] != "due" || b["paidBeforeKrw"] != nil {
+		t.Fatalf("undo on an overpaid bill = %v", b)
+	}
+	f.call(t, s, "POST", "/v1/kt/bills/"+dec+"/paid", nil, 200)
+
 	// The money didn't arrive: the whole amount is owed, and the student hears it.
-	if b = patch(dec, map[string]any{"state": "due"}); b["state"] != "due" || b["paidBeforeKrw"] != nil {
+	if b = patch(dec, map[string]any{"state": "due"}); b["state"] != "due" || b["paidBeforeKrw"] != nil || b["notReceived"] != true {
 		t.Fatalf("not received = %v", b)
 	}
 	if last() != "KT-ийн төлбөр орж ирээгүй байна" {
@@ -257,7 +264,22 @@ func TestPaymentsKept(t *testing.T) {
 	if last() != "KT-ийн төлбөр хүчингүй боллоо" {
 		t.Fatalf("told %q", last())
 	}
+	// A new amount doesn't bring a withdrawn bill back, and nobody is told.
+	was := f.ktMessages(t, s)
+	if b = patch(dec, map[string]any{"amountKrw": 40500}); b["state"] != "withdrawn" || f.ktMessages(t, s) != was {
+		t.Fatalf("a withdrawn bill after a new amount = %v", b)
+	}
 	patch(dec, map[string]any{"state": "due"})
+
+	// Withdrawn after it was paid: the student still sees it among the earlier ones.
+	oct := add("2026-10", 30000, "2026-10-25")
+	f.call(t, s, "POST", "/v1/kt/bills/"+oct+"/paid", nil, 200)
+	patch(oct, map[string]any{"state": "withdrawn"})
+	home = f.call(t, s, "GET", "/v1/kt", nil, 200)
+	list := home["earlier"].([]any)
+	if gone := list[len(list)-1].(map[string]any); gone["id"] != oct || gone["state"] != "withdrawn" || billOf(t, home)["id"] != dec {
+		t.Fatalf("a paid bill vanished: %v", list)
+	}
 
 	// One reminder three days after the due day; none for a month KT's newer sheet already carries.
 	runHourly := func() {

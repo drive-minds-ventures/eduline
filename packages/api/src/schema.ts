@@ -24149,9 +24149,13 @@ export interface components {
             remindedAt: string | null;
             /**
              * Format: int64
-             * @description What the student had marked paid when the amount changed. On a bill still due they owe the difference; on one marked paid it is more than the amount.
+             * @description What the student had marked paid when the amount changed. On a bill still due they owe the difference; on one marked paid, more than the amount means they paid too much.
              */
             paidBeforeKrw: number | null;
+            /** @description Staff set it back to unpaid because the money didn't come, and no receipt was sent since */
+            notReceived: boolean;
+            /** @description The student can still take "I paid" back (always false for staff) */
+            canUndoPaid: boolean;
         };
         /** @description The student's KT screen. The pay-to account comes only with a bill. */
         KtStudentHome: {

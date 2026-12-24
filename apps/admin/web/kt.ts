@@ -79,7 +79,7 @@ export const useKtImports = (month: string) => useQuery({
   queryFn: () => api.get<{ items: KtImport[] }>(`${K}/imports?${qs({ month })}`).then((r) => r.items),
 });
 export const useKtBills = (month: string, state: string, q: string) => useQuery({
-  queryKey: ['kt', 'bills', month, state, q],
+  queryKey: ['kt', 'bills', month, state, q], refetchInterval: 60_000,
   queryFn: () => api.get<BillsAnswer>(`${K}/bills?${qs({ month, state, q })}`),
 });
 export const useKtCommission = (from: string, to: string, enabled = true) => useQuery({
