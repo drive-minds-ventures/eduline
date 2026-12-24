@@ -26,10 +26,11 @@ type uniRowOut struct {
 	Consultant   struct {
 		ID, Name string
 	} `json:"consultant"`
-	Values  map[string]string `json:"values"`
-	Locked  []string          `json:"locked"`
-	Missing []string          `json:"missing"`
-	CanEdit bool              `json:"canEdit"`
+	Values    map[string]string `json:"values"`
+	Locked    []string          `json:"locked"`
+	Corrected []string          `json:"corrected"`
+	Missing   []string          `json:"missing"`
+	CanEdit   bool              `json:"canEdit"`
 }
 
 type uniOut struct {
@@ -147,7 +148,15 @@ func TestUniListsFromBitrix(t *testing.T) {
 		t.Fatalf("filled: %+v", got)
 	}
 	t.Cleanup(func() { e.Exec(t, `delete from app.crm_extras where value ->> 'applicationNo' = 'K-2027-1'`) })
-	if rec := e.do(t, "PATCH", uniBase+"/rows/"+locked.Key, admin, map[string]any{"fields": map[string]string{"result": "", "note": "y"}}); rec.Code != http.StatusConflict {
+	// Nor by the student's own consultant, only by a manager (TestUniCorrection).
+	if locked.Consultant.ID != "" {
+		var user int64
+		if _, err := fmt.Sscanf(locked.Consultant.ID, "b:%d", &user); err != nil {
+			t.Fatal(err)
+		}
+		e.Exec(t, `update app.staff_members set bitrix_user_id = $2 where account_id = $1`, id, user)
+	}
+	if rec := e.do(t, "PATCH", uniBase+"/rows/"+locked.Key, staff, map[string]any{"fields": map[string]string{"result": "", "note": "y"}}); rec.Code != http.StatusConflict {
 		t.Fatalf("locked: %d", rec.Code)
 	}
 	if rec := e.do(t, "PATCH", uniBase+"/rows/"+open.Key, admin, map[string]any{"fields": map[string]string{"round": "77"}}); rec.Code != 400 {

@@ -358,7 +358,7 @@ func (m *Module) handoverOptions(w http.ResponseWriter, r *http.Request) error {
 		v := pending[0].view(p)
 		open = &v
 	}
-	return httpx.OK(w, map[string]any{"colleagues": people, "direct": managesProgramme(p, ref.CategoryID),
+	return httpx.OK(w, map[string]any{"colleagues": people, "direct": managesProgramme(p, ref.CategoryID) || EditsAll(p),
 		"signed": contractSigned(m.portalNow(ctx, false).Portal, ref), "pending": open})
 }
 
@@ -493,7 +493,7 @@ func (m *Module) startHandover(w http.ResponseWriter, r *http.Request) error {
 		if !CanEdit(p, ref) {
 			return errCantEdit
 		}
-		if in.Kind == handDirect && !managesProgramme(p, ref.CategoryID) {
+		if in.Kind == handDirect && !managesProgramme(p, ref.CategoryID) && !EditsAll(p) {
 			return httpx.ErrForbidden
 		}
 		people, err := m.colleagues(ctx, ref.CategoryID, ref.AssignedByID)

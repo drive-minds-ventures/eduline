@@ -470,7 +470,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
             </h1>
             <div className="sheet-sub">
               <Database size={14} /> {datasetLabel(portal, dataset, t)} · <b className="tnum">{data.isFetching && !data.data ? '…' : t.rows(rows.length)}</b>
-              {dataset.readOnly && <Badge><Lock size={11} /> {t.readOnlyTag}</Badge>}
+              {dataset.readOnly && !editsAll(me.persona) && <Badge><Lock size={11} /> {t.readOnlyTag}</Badge>}
               {modified && <Badge tone="brand">{t.modified}</Badge>}
             </div>
           </div>
@@ -552,7 +552,7 @@ export function SheetScreen({ me, team }: { me: Me; team: Team }) {
           <SheetSummary rows={rows} cols={cols} ctx={ctx} et={et} cfg={cfg} setCfg={setCfg} title={viewName || 'Eduline'} />
         ) : (
           <SheetGrid rows={rows} cols={gridCols} bandOf={bandOf} onBand={toggleBand} strike={tab ? tab.strike || [] : undefined} ctx={ctx} cfg={cfg} setCfg={setCfg} groupCol={groupCol} empty={cfg.filters.length ? t.noMatch : t.nothingHere}
-            showNext={!dataset.readOnly && !tab} et={et} full={full} writer={writer} canCopy={canExport} selected={selected} setSelected={setSelected}
+            showNext={(!dataset.readOnly || editsAll(me.persona)) && !tab} et={et} full={full} writer={writer} canCopy={canExport} selected={selected} setSelected={setSelected}
             onFilter={setFilterFor} filterOf={filterOf} picksFor={picksFor} onPick={setHead} closed={closedGroups} setClosed={setClosedGroups} onClear={() => (tab ? onTab(tab) : clearAll(true))} onHide={(k) => setShown(shownKeys.filter((x) => x !== k))}
             onMove={(k, d) => {
               // Past the next column on screen; folded ones in between don't count

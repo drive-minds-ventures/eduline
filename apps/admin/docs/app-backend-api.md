@@ -172,12 +172,35 @@ the person who did it.
 - The income/expense report combines signed contracts (income), paid budget requests, approved payroll and manual
   ledger rows. A balance sheet needs opening balances and accounts: not built yet.
 
+## Managers edit everything (`editsAll`, `apps/admin/shared/perms.ts`)
+
+Admins, and managers of the consultant teams and of management, read and edit every student at every stage, whichever
+team's they are. Other queue teams' managers edit every stage of their own pipelines.
+
+- **Going past a check.** Missing stage fields, contract stops and fields the forms own answer with `override: true` in
+  the error when the person is a manager. Sending the same change with `force: true` and a `reason` saves it; the history
+  gets the code `OVERRIDE` and the reason. Other people's `force` is ignored.
+- **What stays closed**: `Never` fields, scans and logins (they never go to Bitrix24), confirming the fee of one's own
+  student, a contract PDF of ours without its printed details, approved payroll (reopened by an admin in Санхүү).
+- **What an edit doesn't change**: a signed contract's PDF, payments confirmed in Санхүү. Robots run on an edit as on
+  any other.
+- **Changing the consultant** of a deal in the table is a handover of kind `direct`.
+
+## The Seoul team's sheet (Хүснэгт, D2 KR)
+
+Its tabs follow the team's Google Sheet (`shared/sheetTabs.ts`). Columns Bitrix24 doesn't have are in
+`app.crm_own_values` (`shared/ownFields.ts`); the payments tab has a line per university (`OWN_S2_…`, line 6 for a payment
+tied to none). Fees are worked out from the price list (`shared/sheetMoney.ts`, `GET/PUT /admin/v1/crm/sheet-prices`,
+migration 00092) and a typed amount wins. They are the team's notes: contracts and Санхүү don't read them. The compare
+window (`web/sheetCompare.ts`) reads the sheet's .xlsx in the browser; the file is not uploaded.
+
 ## Их сургуулийн жагсаалт (University lists, `/universities`)
 
 Replaces management's Google Sheet (a file per intake, a tab per university). `backend/internal/modules/crm/unilists.go`
 builds the rows from the D2 teams' university applications in Bitrix24, one per student, university and intake.
 
-- **What the student's card says is locked here**; the blanks (exam number, answer, enrolling, visa, enrolled, …) are
+- **What the student's card says is locked here**, except for managers: their correction (`uni_answers.over`) goes before
+  the card, also for the bonus, until they clear it; the blanks (exam number, answer, enrolling, visa, enrolled, …) are
   kept in our Postgres (`app.uni_answers`, migration 00091), never sent to Bitrix24.
 - **Students who aren't in Bitrix24** (Vietnam, Myanmar) are kept in `app.uni_students` and `app.uni_applications`.
   Only the dashboard shows them: no app account, no Bitrix24 card. Their passport number is encrypted

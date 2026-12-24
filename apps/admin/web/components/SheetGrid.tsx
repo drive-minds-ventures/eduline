@@ -63,6 +63,8 @@ export function useSheetWriter(queryKey: unknown[]) {
       return;
     }
     if (col.parent) { await api.patch(`/api/record/2/${r.dealId}`, { fields: { [col.key.slice(7)]: v } }); return; }
+    // Changing the consultant hands the student over: the to-dos, the app's chat and the bonus follow the same rules
+    if (col.key === 'ASSIGNED' && r.entityTypeId === 2 && v) { await api.post('/api/handovers', { kind: 'direct', dealId: r.id, toUser: Number(v), note: '' }); return; }
     const to = WRITES_TO[col.key];
     const code = to ? to.code : col.contact ? col.key.slice(8) : col.key;
     const path = col.contact || to?.contact ? `/api/record/${r.entityTypeId}/${r.id}/contact` : `/api/record/${r.entityTypeId}/${r.id}`;
