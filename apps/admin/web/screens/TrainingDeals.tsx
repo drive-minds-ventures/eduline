@@ -15,6 +15,7 @@ import { daysSince, shortDate, usePortal, type Me, type Row } from '../lib';
 import { Avatar, Badge, Callout, Card, EmptyState, Modal, PageHeader, ListNote, Segmented, Skeleton, useToast, type ListState } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { NewStudentButton } from '../components/NewStudent';
+import { HandoversButton } from '../components/Handover';
 import { JourneyTabs } from '../components/Phase';
 import { useOpenRecord } from '../components/RecordView';
 import { TrainingConfirmModal } from '../components/TrainingConfirm';
@@ -83,7 +84,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
   const [sortMode, setSortMode] = useState<'wait' | 'name' | 'level'>('wait');
   const [lateOnly, setLateOnly] = useState(false);
   const [reportedOnly, setReportedOnly] = useState(false);
-  const [legacyReqOnly, setLegacyReqOnly] = useState(false);
+  const [legacyReqOnly, setLegacyReqOnly] = useState(params.get('meeting') === '1');
   const [expiredOnly, setExpiredOnly] = useState(false);
   const [crmOnlyFilter, setCrmOnlyFilter] = useState(false);
   const [placedLevelFilter, setPlacedLevelFilter] = useState('');
@@ -206,7 +207,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
 
   const totalReported = stageStats.get('payment')?.reported || 0;
   const totalLegacyReq = useMemo(
-    () => originFiltered.filter((r) => r.stage === 'account' && (r.s.openAssessmentStatus === 'requested' || r.s.openAssessmentStatus === 'scheduled')).length,
+    () => originFiltered.filter((r) => r.s.openAssessmentStatus === 'requested' || r.s.openAssessmentStatus === 'scheduled').length,
     [originFiltered],
   );
   const totalExpiredAttempt = useMemo(
@@ -236,7 +237,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
       if (selectedStage === 'placed' && placedLevelFilter && r.s.eligibleCourseId !== placedLevelFilter) return false;
       if (lateOnly && (r.waitDays == null || r.waitDays < 7)) return false;
       if (reportedOnly && !(!r.s.paidAt && r.s.paymentReportedAt)) return false;
-      if (legacyReqOnly && !(r.stage === 'account' && (r.s.openAssessmentStatus === 'requested' || r.s.openAssessmentStatus === 'scheduled'))) return false;
+      if (legacyReqOnly && !(r.s.openAssessmentStatus === 'requested' || r.s.openAssessmentStatus === 'scheduled')) return false;
       if (expiredOnly && !(r.stage === 'account' && r.s.hasExpiredPlacementAttempt)) return false;
       if (needle) {
         const hay = `${r.s.fullName} ${r.s.phone || ''} ${r.s.activeClassName || ''} ${r.s.eligibleLevelCode || ''}`.toLowerCase();
@@ -311,6 +312,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
             />
             <Link className="btn btn-sm" to="/sheet"><Table2 size={15} /> {tr.ws.hubOpenSheet}</Link>
             <button type="button" className="btn btn-ghost btn-sm" onClick={openLegacy}>{d.legacyToggle}</button>
+            {!readOnly && <HandoversButton me={me} />}
             {!readOnly && <NewStudentButton me={me} team={team} />}
           </>
         }
@@ -499,7 +501,7 @@ export function TrainingDealsScreen({ me, team }: { me: Me; team: Team }) {
                         )}
                         {isEarlyActive && <Badge tone="success">{d.earlyActiveBadge}</Badge>}
                         {blocked && <Badge tone="danger">{d.blockedBadge}</Badge>}
-                        {stage === 'account' && (s.openAssessmentStatus === 'requested' || s.openAssessmentStatus === 'scheduled') && (
+                        {(s.openAssessmentStatus === 'requested' || s.openAssessmentStatus === 'scheduled') && (
                           <Badge tone="warning">{tr.placementTest.legacyRequestBadge}</Badge>
                         )}
                         {stage === 'account' && s.hasExpiredPlacementAttempt && (

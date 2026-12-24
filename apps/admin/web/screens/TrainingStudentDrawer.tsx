@@ -10,7 +10,7 @@ import { api, qs } from '../api';
 import { useAppT } from '../appText';
 import { useTrainingError, useTrainingT } from '../trainingText';
 import { useT } from '../i18n';
-import { shortDate } from '../lib';
+import { shortDate, toLocalInput } from '../lib';
 import { Avatar, Badge, Callout, Skeleton, useMode, useToast } from '../components/ui';
 import { AppError } from '../components/AppPanel';
 import { ConfirmButton, TrainingConfirmModal } from '../components/TrainingConfirm';
@@ -186,6 +186,7 @@ export function TrainingStudentDrawer({
     qc.invalidateQueries({ queryKey: ['training', 'student-attendance', studentId] });
     qc.invalidateQueries({ queryKey: ['training', 'classes'] });
     qc.invalidateQueries({ queryKey: ['training', 'students'] });
+    qc.invalidateQueries({ queryKey: ['training', 'assessments'] });
     qc.invalidateQueries({ queryKey: ['training', 'courses'] });
     qc.invalidateQueries({ queryKey: ['training', 'contract', studentId] });
     if (cid) {
@@ -546,7 +547,7 @@ export function TrainingStudentDrawer({
                       disabled={busy}
                       onClick={() => {
                         setShowScheduleLegacy((v) => !v);
-                        setLegacyScheduledAt(latestAssess.scheduledAt ? latestAssess.scheduledAt.slice(0, 16) : '');
+                        setLegacyScheduledAt(toLocalInput(latestAssess.scheduledAt));
                         setLegacyTestUrl(latestAssess.testUrl || '');
                       }}
                     >

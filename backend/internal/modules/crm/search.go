@@ -41,7 +41,11 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	var types []int
-	for _, s := range ScopesFor(p) {
+	scopes := ScopesFor(p)
+	if EditsAll(p) {
+		scopes = append(scopes, Scope{EntityTypeID: -1}) // a manager finds every student, whichever team's
+	}
+	for _, s := range scopes {
 		ts := []int{s.EntityTypeID}
 		if s.EntityTypeID == -1 {
 			ts = []int{2, spSurgalt, spD4, spD2MN, spD2KR}

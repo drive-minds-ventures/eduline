@@ -488,11 +488,16 @@ func (m *Module) compute(ctx context.Context, branch string, month time.Time) ([
 		if c.CreditedTo != nil {
 			emp = *c.CreditedTo
 		}
-		cs = append(cs, Contract{ID: c.ID, Team: c.Team, EmployeeID: emp, SignedAt: c.SignedAt, CancelledAt: c.CancelledAt, Excluded: c.Excluded})
-		if c.CancelledAt != nil {
-			cancelled[c.ID] = *c.CancelledAt
-			if !c.CancelledAt.Before(period.Start) && c.CancelledAt.Before(period.End) && c.SignedAt.Before(period.Start) {
-				priorMonths[monthOf(c.SignedAt, branch)] = true
+		// For the bonus, "signed" is when it is earned and "cancelled" when it is taken back.
+		earned, lost, ok := c.bonusDates()
+		if !ok {
+			continue
+		}
+		cs = append(cs, Contract{ID: c.ID, Team: c.Team, EmployeeID: emp, SignedAt: earned, CancelledAt: lost, Excluded: c.Excluded})
+		if lost != nil {
+			cancelled[c.ID] = *lost
+			if !lost.Before(period.Start) && lost.Before(period.End) && earned.Before(period.Start) {
+				priorMonths[monthOf(earned, branch)] = true
 			}
 		}
 	}

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Sun, LayoutDashboard, Table2, Settings, Search, Wallet, FileCheck, Smartphone, Inbox, ChevronsUpDown, Check, Eye,
   Link2, LogOut, Languages, Loader2, Menu, X, TabletSmartphone, Users, LayoutGrid, LifeBuoy, CalendarClock, School, ShieldCheck, ClipboardCheck, Landmark, GraduationCap,
-  BellRing, BellOff, Phone, BookOpen, FolderOpen,
+  BellRing, BellOff, Phone, BookOpen, FolderOpen, ListChecks, MessagesSquare, Building2,
 } from 'lucide-react';
 import { countLabel, useAppAccess, useUnreadChats } from './AppPanel';
 import { useAppT } from '../appText';
@@ -31,10 +31,18 @@ import { useKtT } from '../ktText';
 import { useChatAlerts, type ChatAlerts } from '../useChatAlerts';
 import { useActivity } from '../useActivity';
 import { Bell } from './Bell';
+import { ClockButton } from './ClockButton';
+import { HandoverHost } from './Handover';
 import { useStaff, needsTeam } from '../staff';
-import { trainingPerms } from '../screens/trainingHelpers';
-import { useUnmarkedSessions } from '../screens/Training';
+import { useOpenAssessments, useUnmarkedSessions } from '../screens/Training';
+import { meetingsWaiting, trainingPerms } from '../screens/trainingHelpers';
 import { useFilesT } from '../filesText';
+import { useTaskAlerts } from '../tasks';
+import { useTaskT } from '../tasksText';
+import { useTeamChatLive, useTeamChatUnread } from '../teamChat';
+import { useTeamChatT } from '../teamChatText';
+import { useUni } from '../uniText';
+import { seesUni } from '../uni';
 import { TourHost, tourCtx } from './Tour';
 
 const HOME_NAV = {
@@ -67,9 +75,17 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const a = useAppT();
   const tr = useTrainingT();
   const ft = useFilesT();
+  const tt = useTaskT();
+  const taskNews = useTaskAlerts(me.persona.viewAs?.label || me.actual.email, !me.persona.viewAs);
   const unreadChats = useUnreadChats(!!access?.chatInbox);
   const alerts = useChatAlerts(!!access?.chatInbox, { title: a.alerts.title, attachment: a.alerts.attachment });
+  // The staff's own chat is the signed-in person's, so it is off while an admin views the dashboard as someone else
+  const tc = useTeamChatT();
+  const ownView = !me.persona.viewAs;
+  useTeamChatLive(ownView, alerts.on);
+  const teamChatUnread = useTeamChatUnread(ownView);
   const ux = useUX();
+  const uni = useUni();
   const cal = useCal();
   const { mode, setMode } = useMode();
   const advanced = mode === 'advanced';
@@ -77,6 +93,8 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
   const { canManage: isTrainingManager, canViewAll } = trainingPerms(me);
   const unmarkedSess = useUnmarkedSessions(isTrainingWs && trainingMenu, !canViewAll);
   const unmarkedWaiting = unmarkedSess.data?.items.length || 0;
+  const meetings = meetingsWaiting(useOpenAssessments(isTrainingWs && trainingMenu && canViewAll).data?.items || []);
+  const meetingsCount = meetings.toSchedule.length + meetings.toPlace.length;
   // Санхүү: for accountants, approvers, the director, team managers (budget requests), and anyone with an open request
   const fin = useFin();
   const finMe = useFinMe().data;
@@ -157,6 +175,7 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                     <NavLink to="/flow/deal" className="nav-phase-link" title={tr.ws.deals.phaseDealTitle} data-tour="phase-deal">
                       <span className="nav-phase phase-deal">1</span>
                       <span className="nav-two"><b>{tr.ws.deals.navDeal}</b><small>{tr.ws.deals.navDealSub}</small></span>
+                      {meetingsCount > 0 && <span className="nav-count" title={tr.placementTest.meetingsWaiting(meetingsCount)}>{meetingsCount}</span>}
                     </NavLink>
                     <NavLink to="/flow/spa" className="nav-phase-link" title={tr.ws.deals.phaseSpaTitle} data-tour="phase-spa">
                       <span className="nav-phase phase-spa">2</span>
@@ -218,9 +237,12 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
                   </>
                 )}
                 {team && <NavLink to="/sheet" title={t.sheet} data-tour="sheet"><Table2 size={18} />{t.sheet}</NavLink>}
+                {seesUni(me) && <NavLink to="/universities" title={uni.nav}><Building2 size={18} />{uni.nav}</NavLink>}
                 {advanced && <NavLink to="/search" title={t.search}><Search size={18} />{t.search}</NavLink>}
               </>
             )}
+            <NavLink to="/tasks" title={tt.nav} data-tour="tasks"><ListChecks size={18} />{tt.nav}{taskNews > 0 && <span className="nav-count" aria-label={`${tt.unread}: ${taskNews}`}>{taskNews}</span>}</NavLink>
+            {ownView && <NavLink to="/team-chat" title={tc.navHint} data-tour="teamchat"><MessagesSquare size={18} />{tc.nav}{teamChatUnread > 0 && <span className="nav-count" aria-label={tc.unreadChats(teamChatUnread)}>{countLabel(teamChatUnread)}</span>}</NavLink>}
             <NavLink to="/files" title={ft.navHint} data-tour="files"><FolderOpen size={18} />{ft.nav}</NavLink>
             {finMenu && <NavLink to="/finance" title={fin.nav} data-tour="finance"><Landmark size={18} />{fin.nav}{finWaiting > 0 && <span className="nav-count">{finWaiting}</span>}</NavLink>}
             {ktMenu && <NavLink to="/kt" title={ktText.title} data-tour="kt"><Phone size={18} />{ktText.nav}{ktNew > 0 && <span className="nav-count" title={ktText.navCount(ktMe?.newRequests ?? 0, ktMe?.unreadChats ?? 0)}>{ktNew}</span>}</NavLink>}
@@ -239,6 +261,8 @@ export function Layout({ me, team, setTeam, children }: { me: Me; team?: Team; s
             <div className="mode-switch" data-tour="mode" title={t.modeHint}>
               <Segmented size="sm" value={mode} onChange={setMode} options={[{ value: 'simple', label: t.simple }, { value: 'advanced', label: t.advanced }]} />
             </div>
+            {!me.persona.viewAs && <ClockButton />}
+            <HandoverHost me={me} desktop={alerts.on} />
             {!!me.persona.bitrixUserId && <ActivityBellHost list={activity} fallback={openActivity} />}
           </header>
           {alerts.ask && (
@@ -340,7 +364,7 @@ function UserMenu({ me, lang, setLang, alerts }: { me: Me; lang: Lang; setLang: 
 function ActivityBellHost({ list, fallback }: { list: StudentActivity[]; fallback: (x: StudentActivity) => void }) {
   const { openStudent } = useOpenTraining();
   const handleOpen = (x: StudentActivity) => {
-    if ((x.kind === 'placement_test' || x.kind === 'placement_beginner') && x.studentId) {
+    if (x.kind.startsWith('placement_') && x.studentId) {
       openStudent(x.studentId);
       return;
     }

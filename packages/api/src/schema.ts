@@ -7410,6 +7410,8 @@ export interface paths {
                         };
                         /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only */
                         reason?: string;
+                        /** @description A manager goes on in spite of a refusal that says override: true (missing_fields, forms_owned, what stops a contract); needs reason, and both are logged */
+                        force?: boolean;
                     };
                 };
             };
@@ -8661,7 +8663,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change the record's student (contact) fields */
+        /** Change the record's student (contact) fields; PHONE and EMAIL replace the first number or address */
         patch: {
             parameters: {
                 query?: never;
@@ -8760,6 +8762,8 @@ export interface paths {
                         };
                         /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only */
                         reason?: string;
+                        /** @description A manager goes on in spite of a refusal that says override: true (missing_fields, forms_owned, what stops a contract); needs reason, and both are logged */
+                        force?: boolean;
                     };
                 };
             };
@@ -9043,6 +9047,406 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/handovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Students handed over between consultants: what waits for this person's answer, what they asked, answers they haven't read, and the history (a manager's: the whole team's) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Handovers */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HandoverList"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Offer a student to a colleague, request one from them, or (managers) change the consultant at once */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["HandoverInput"];
+                };
+            };
+            responses: {
+                /** @description Asked (or changed) */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                        };
+                    };
+                };
+                /** @description bad_consultant or bad_contact */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden, or no_bitrix_user */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found: no such deal, or not the student with that phone or e-mail */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_pending, no_owner or outdated */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which colleague has the student with this whole phone number or e-mail. Only the first letter of the name, unless the person may open the card */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        contact: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Students */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            matches: components["schemas"]["HandoverMatch"][];
+                        };
+                    };
+                };
+                /** @description bad_contact */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/deal/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** For the student's card: who the student can go to, and the handover that waits */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Options */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HandoverOptions"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept: the deal, its items and the app chat go to the new consultant. The one asked, or a manager of the team */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Handed over */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                            dealId: number;
+                        };
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_answered, busy, or outdated (someone else changed the consultant) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decline, with a reason if they like. The one asked, or a manager of the team */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        reply?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Declined */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_answered, busy, or outdated (someone else changed the consultant) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take it back. The one who asked, or a manager of the team */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Taken back */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_answered, busy, or outdated (someone else changed the consultant) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/handovers/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The one who asked has read the answer. Ignored while viewing as someone else */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Saved */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/search": {
         parameters: {
             query?: never;
@@ -9187,6 +9591,682 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/crm/uni-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** University lists: the applications of one intake at every university (crm/unilists.go), from Bitrix24's university items and the students kept only here. Consultants get their own students */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description 2027-spring or 2027-fall; empty = no intake filled in; left out = the intake that starts next */
+                    intake?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The lists */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniLists"];
+                    };
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many of my own students' applications still need an answer, and the earliest intake with one */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The count */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            count: number;
+                            intake: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The rows of one university with their passport numbers, for the list sent to it. Logged */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        intake: string;
+                        school: string;
+                        /** @description only these rows; left out = all */
+                        keys?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description The rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            rows: (components["schemas"]["UniRow"] & {
+                                passport: string;
+                            })[];
+                        };
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rows pasted from the spreadsheet, for one university and intake. Fills blanks, never changes what is there; students unknown to Bitrix24 are added unless they are Mongolian. apply false only says what would happen */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        intake: string;
+                        school: string;
+                        apply: boolean;
+                        /** @description the spreadsheet's consultant name → account */
+                        consultants?: {
+                            [key: string]: string;
+                        };
+                        rows: {
+                            name?: string;
+                            nameKo?: string;
+                            gender?: string;
+                            birthDate?: string;
+                            nationality?: string;
+                            passport?: string;
+                            consultant?: string;
+                            fields?: {
+                                [key: string]: string;
+                            };
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description What happened (or would) to each row */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniImport"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/rows/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Fill in a row; an empty value clears one. Columns the student's card answers are refused (from_card), except from a manager: the correction goes before the card until it is cleared */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        fields: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description The row now */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniRow"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description from_card */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a student who isn't in Bitrix24, with their first university. Kept in our database only */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        student: components["schemas"]["UniStudentInput"];
+                        school: string;
+                        intake: string;
+                        fields?: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Their row */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniRow"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no_key: passport numbers can't be sealed on this server */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/students/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the students kept only here */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The student */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniStudent"];
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Take a student kept only here off every list */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change one of the students kept only here; fields left out stay */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UniStudentInput"];
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/students/{id}/applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a student kept only here on another university's list */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        school: string;
+                        intake: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The new row */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UniRow"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description already_there */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/uni-lists/applications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take a student kept only here off one university's list; with their last one the student goes too */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ok: boolean;
+                        };
+                    };
+                };
+                /** @description not_found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/crm/sheet-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The price list behind the Seoul team's payments tab: exam and service fee per university, by degree, and the rules for later universities and cancelled contracts (rules null: the dashboard's defaults) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SheetPriceList"];
+                    };
+                };
+            };
+        };
+        /** Replace the price list (managers). Only the dashboard's table uses it: a contract's fee still comes from /admin/v1/crm/prices */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SheetPriceList"];
+                };
+            };
+            responses: {
+                /** @description The list as saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SheetPriceList"];
+                    };
+                };
+                /** @description bad_value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/crm/own/{id}": {
         parameters: {
             query?: never;
@@ -9200,7 +10280,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check off */
+        /** Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check of that line off. OWN_CODE "new" gives the student the next free code */
         patch: {
             parameters: {
                 query?: never;
@@ -10940,6 +12020,409 @@ export interface paths {
                     content?: never;
                 };
                 /** @description not the person's open to-do */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff tasks: mine, the ones I gave, a team's board, or those about one student record. Finished ones for 14 days */
+        get: {
+            parameters: {
+                query?: {
+                    view?: "mine" | "given" | "team" | "student";
+                    /** @description With view=team: one of the person's teams. An admin may name any, or none for every task */
+                    team?: string;
+                    /** @description With view=student: entityTypeId:itemId */
+                    record?: string;
+                    /** @description all: every finished task */
+                    done?: "all";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Tasks the person may see */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["StaffTask"][];
+                            truncated: boolean;
+                        };
+                    };
+                };
+                /** @description not the person's team */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Give a colleague, a team or myself a task (not viewers). Logged */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffTaskInput"];
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffTask"];
+                    };
+                };
+                /** @description bad title, day, person or team */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description the person can't open that student */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/tasks/news": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What others changed on the person's tasks since they last opened them, and how many of their teams' tasks nobody has taken */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description One line a task, newest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["StaffTaskNews"][];
+                            waiting: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/tasks/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Colleagues a task can be given to */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description By name */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            people: components["schemas"]["StaffTaskPerson"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One task with its history and comments */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Task */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            task: components["schemas"]["StaffTask"];
+                            events: components["schemas"]["StaffTaskEvent"][];
+                        };
+                    };
+                };
+                /** @description no such task, or not the person's to see */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete a task (whoever gave it, the team's managers, admins). Logged */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not theirs to delete */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such task */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change, move or hand over a task (its person, whoever gave it, the team's managers, admins), or take one nobody has. Logged */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StaffTaskInput"];
+                };
+            };
+            responses: {
+                /** @description Changed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StaffTask"];
+                    };
+                };
+                /** @description bad value */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not theirs to change */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such task, or not the person's to see */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/tasks/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Comment on a task the person can see (not viewers). Logged */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        text: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description empty or too long */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such task */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/tasks/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The person has opened the task, so what is on it is no longer new */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Noted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description no such task */
                 404: {
                     headers: {
                         [name: string]: unknown;
@@ -13681,6 +15164,621 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/timeclock/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The clock-in button of the caller, and how many entries wait for them to check */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The button after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockMe"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clock in. The location is compared with the admins' places and not kept. Without a clear match a reason is needed, and the hours wait for a check. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClockLocation"];
+                };
+            };
+            responses: {
+                /** @description The button after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockMe"];
+                    };
+                };
+                /** @description already_in, forgotten (finish the earlier day first) or clock_off (no places set) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description reason_needed, with status, place, distanceM and accuracyM */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clock out, with the same location check */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ClockLocation"];
+                };
+            };
+            responses: {
+                /** @description The button after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockMe"];
+                    };
+                };
+                /** @description not_in or forgotten */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description reason_needed, with status, place, distanceM and accuracyM */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/forgotten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say when an earlier day ended, after forgetting to clock out. Someone else checks it. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description 2026-12-23T18:00, in the branch's time */
+                        end: string;
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The button after it */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockMe"];
+                    };
+                };
+                /** @description not_forgotten */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A month's entries, newest first (the caller's own, or of the people they look after). check: what waits for the caller, from any month */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Needed except for check */
+                    month?: string;
+                    view?: "mine" | "team" | "check";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Entries */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            month: string;
+                            shifts: components["schemas"]["ClockShift"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add hours someone couldn't clock themselves (never one's own) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        accountId: string;
+                        start: string;
+                        end: string;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description overlap or month_locked */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/shifts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Correct the times, which also confirms them. Refused once the month's payroll is approved. */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        start: string;
+                        /** @description empty keeps an open entry open */
+                        end?: string;
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description overlap, month_locked, removed or changed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/timeclock/shifts/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take an entry out of the hours (it stays in the list, crossed out) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Removed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description month_locked or removed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm entries as they are, so their hours count */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ids: number[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Confirmed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description month_locked or removed */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The people whose hours the caller looks after */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description People */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            people: components["schemas"]["ClockPerson"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clocked hours of a branch's month, to fill the payroll's hours. People who didn't clock are left out. */
+        get: {
+            parameters: {
+                query: {
+                    branch: components["schemas"]["FinBranch"];
+                    month: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Hours */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            month: string;
+                            rows: components["schemas"]["ClockHours"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where people may clock in and out (admins) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Places */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            places: components["schemas"]["ClockPlace"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a place (admins) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        lat: number;
+                        lng: number;
+                        radiusM: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description The place */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockPlace"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/timeclock/places/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change a place, or stop using it with active false (admins) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        lat?: number;
+                        lng?: number;
+                        radiusM?: number;
+                        active?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The place */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ClockPlace"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/admin/v1/finance/timesheets": {
         parameters: {
             query?: never;
@@ -13880,6 +15978,8 @@ export interface paths {
                     "application/json": {
                         employeeId?: string;
                         excluded?: boolean;
+                        /** @description keep a bonus that would be taken back */
+                        bonusKept?: boolean;
                         note?: string;
                         cancelledOn?: string;
                         cancelReason?: string;
@@ -13933,6 +16033,10 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** @description bonuses the visa earned */
+                            earned: number;
+                            /** @description bonuses taken back */
+                            lost: number;
                             added: number;
                             pending: number;
                             paid: number;
@@ -20953,6 +23057,733 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/team-chat/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's staff chats, pinned first, then newest. Their teams' chats are made on first use. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chats */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /**
+                             * Format: uuid
+                             * @description The caller's account id
+                             */
+                            me: string;
+                            /** @description False for viewers */
+                            canWrite: boolean;
+                            items: components["schemas"]["TeamChat"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Make a group, or open the direct chat with one colleague (the same one every time) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        kind: "group" | "direct";
+                        /** @description Groups only */
+                        title?: string;
+                        people: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChat"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active staff who can be added to a chat */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description People */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["TeamChatPerson"][];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Close a group for everyone (its owner, or a manager or admin in it). Its messages are kept. */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Closed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not theirs to close */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Rename a group (anyone in it) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChat"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A team or direct chat */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/prefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** The caller's own settings for the chat */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        muted?: boolean;
+                        pinned?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChat"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add colleagues to a group (anyone in it) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        people: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description The chat */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChat"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description A team or direct chat */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/people/{accountID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                accountID: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Leave a group (the caller's own id), or take someone out (its owner, or a manager or admin in it) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    accountID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not theirs to change */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** A chat with its people and messages, oldest first (the newest 60, or the 60 before cursor) */
+        get: {
+            parameters: {
+                query?: {
+                    cursor?: number;
+                    /** @description Marks the newest page read */
+                    seen?: "1";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Messages */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            chat: components["schemas"]["TeamChat"];
+                            people: components["schemas"]["TeamChatPerson"][];
+                            items: components["schemas"]["TeamChatMessage"][];
+                            /** @description Empty when there is nothing older */
+                            nextCursor: string;
+                        };
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        /** Write in a chat */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                        /** Format: int64 */
+                        replyTo?: number;
+                        /** @description Reuse this ID when retrying the same send */
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChatMessage"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/messages/{messageID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                messageID: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete the caller's own message, its file too */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageID: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is left of it (deleted: true) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChatMessage"];
+                    };
+                };
+                /** @description Someone else's message */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Change the text of the caller's own message */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageID: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChatMessage"];
+                    };
+                };
+                /** @description Someone else's message */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a file of any kind (up to 50 MB) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        /** Format: binary */
+                        file: string;
+                        body?: string;
+                        /** Format: int64 */
+                        replyTo?: number;
+                        clientMessageId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Message */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TeamChatMessage"];
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description File exceeds 50 MB */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Private storage unavailable */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/chats/{id}/files/{fileID}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileID: string;
+            };
+            cookie?: never;
+        };
+        /** Open a file from a chat */
+        get: {
+            parameters: {
+                query?: {
+                    download?: "1";
+                };
+                header?: never;
+                path: {
+                    id: string;
+                    fileID: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The file */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description The caller is not in this chat */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/team-chat/ws": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** WebSocket: what changes in the caller's staff chats */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Upgrade. Each event has type (message, changed, read), chatId and, for a message to show, alert. */
+                101: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/files": {
         parameters: {
             query?: never;
@@ -21748,6 +24579,24 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SheetPriceList: {
+            prices: {
+                /** @description The university's name without spaces and signs */
+                key: string;
+                name: string;
+                nameKo: string;
+                examUg: number | null;
+                examGrad: number | null;
+                serviceUg: number | null;
+                serviceGrad: number | null;
+            }[];
+            rules: {
+                free: number[];
+                full: number;
+                fullAgain: number;
+                cancelled: number;
+            } | null;
+        };
         AppVersionStatus: {
             /** @description The build is below minVersion: every other /v1 route answers 426 update_required */
             updateRequired: boolean;
@@ -23128,10 +25977,98 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        /** @description A task on the staff's own board (dashboard, Даалгавар) */
+        StaffTask: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            note: string;
+            /** @enum {string} */
+            status: "todo" | "doing" | "done";
+            urgent: boolean;
+            /** Format: date */
+            dueOn: string | null;
+            /** @description The team whose board it is on; empty for a person in no team */
+            team: string;
+            /**
+             * Format: uuid
+             * @description null: anyone in the team
+             */
+            assigneeId: string | null;
+            assigneeName: string;
+            /** Format: uuid */
+            createdBy: string | null;
+            creatorName: string;
+            /** @description The student's record in the CRM */
+            entityTypeId: number | null;
+            /** Format: int64 */
+            itemId: number | null;
+            /** @description The record's title when it was linked */
+            student: string;
+            comments: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            doneAt: string | null;
+            /** @description Something new by someone else on a task the person has or gave */
+            unread: boolean;
+            canEdit: boolean;
+            /** @description Nobody has it and the person is in its team */
+            canTake: boolean;
+            canDelete: boolean;
+        };
+        /** @description A field left out stays as it is. A new task needs title, and assigneeId or team */
+        StaffTaskInput: {
+            title?: string;
+            note?: string;
+            /** @enum {string} */
+            status?: "todo" | "doing" | "done";
+            urgent?: boolean;
+            /** @description YYYY-MM-DD, or empty for no day */
+            dueOn?: string;
+            team?: string;
+            /** @description Empty: anyone in the team */
+            assigneeId?: string;
+            entityTypeId?: number;
+            /**
+             * Format: int64
+             * @description 0 takes the student off
+             */
+            itemId?: number;
+        };
+        StaffTaskEvent: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            at: string;
+            by: string;
+            /** @enum {string} */
+            kind: "created" | "assigned" | "status" | "edited" | "comment";
+            /** @description The comment, the new status, or the new person's name */
+            body: string;
+        };
+        StaffTaskNews: {
+            /** Format: int64 */
+            eventId: number;
+            /** Format: uuid */
+            taskId: string;
+            title: string;
+            by: string;
+            /** @enum {string} */
+            kind: "created" | "assigned" | "status" | "comment";
+            body: string;
+        };
+        StaffTaskPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            teams: string[];
+            me: boolean;
+        };
         StudentActivity: {
             /** @description Stays the same when a later action joins the line (at moves) */
             id: string;
-            /** @description choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, placement_test, placement_beginner, chat (the bell only) */
+            /** @description choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, placement_test, placement_beginner, placement_meeting, placement_meeting_cancelled, chat (the bell only) */
             kind: string;
             /** @description Account id for training placement events */
             studentId?: string;
@@ -23179,6 +26116,74 @@ export interface components {
             errors?: {
                 [key: string]: string;
             };
+        };
+        HandoverPerson: {
+            /** @description Bitrix24 user */
+            id: number;
+            name: string;
+        };
+        Handover: {
+            id: string;
+            /**
+             * @description offer: from asks to. request: to asks from. direct: a manager changed it
+             * @enum {string}
+             */
+            kind: "offer" | "request" | "direct";
+            /** @enum {string} */
+            status: "pending" | "accepted" | "declined" | "cancelled" | "outdated";
+            dealId: number;
+            categoryId: number;
+            /** @description Only the first letter while the reader may not know whose it is */
+            student: string;
+            /** @description For the one who answers an offer, else empty */
+            phone: string;
+            from: components["schemas"]["HandoverPerson"];
+            to: components["schemas"]["HandoverPerson"];
+            note: string;
+            reply: string;
+            /** @description The contract was signed before the handover: its bonus stays with from */
+            signed: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            decidedAt: string | null;
+            decidedBy: string;
+            canOpen: boolean;
+            canAnswer: boolean;
+        };
+        HandoverList: {
+            incoming: components["schemas"]["Handover"][];
+            outgoing: components["schemas"]["Handover"][];
+            answers: components["schemas"]["Handover"][];
+            history: components["schemas"]["Handover"][];
+        };
+        HandoverOptions: {
+            colleagues: components["schemas"]["HandoverPerson"][];
+            /** @description The person may change the consultant at once */
+            direct: boolean;
+            signed: boolean;
+            pending: components["schemas"]["Handover"] | null;
+        };
+        HandoverMatch: {
+            dealId: number;
+            categoryId: number;
+            student: string;
+            consultant: components["schemas"]["HandoverPerson"];
+            signed: boolean;
+            /** @description A handover already waits for an answer */
+            pending: boolean;
+            canOpen: boolean;
+            canRequest: boolean;
+        };
+        HandoverInput: {
+            /** @enum {string} */
+            kind: "offer" | "request" | "direct";
+            dealId: number;
+            /** @description offer and direct: the new consultant (Bitrix24 user) */
+            toUser?: number;
+            /** @description request: the phone or e-mail the student was found by */
+            contact?: string;
+            note?: string;
         };
         NewStudentOptions: {
             programmes: {
@@ -24568,6 +27573,96 @@ export interface components {
             rule?: components["schemas"]["FinRuleVersion"];
             plan?: components["schemas"]["FinPlanVersion"];
         };
+        /** @description What the browser knows, or nothing when it has no location. Only used for the comparison. */
+        ClockLocation: {
+            lat?: number;
+            lng?: number;
+            /** @description metres */
+            accuracy?: number;
+            reason?: string;
+        };
+        ClockMark: {
+            /** @enum {string} */
+            status: "ok" | "outside" | "unsure" | "no_location" | "manual";
+            place: string | null;
+            distanceM: number | null;
+            accuracyM: number | null;
+            reason: string;
+        };
+        ClockChange: {
+            /** @enum {string} */
+            action: "add" | "edit" | "confirm" | "remove" | "forgotten";
+            by: string;
+            /** Format: date-time */
+            at: string;
+            reason: string;
+            /** Format: date-time */
+            oldStarted: string | null;
+            /** Format: date-time */
+            oldEnded: string | null;
+        };
+        ClockShift: {
+            /** Format: int64 */
+            id: number;
+            accountId: string;
+            name: string;
+            branch: components["schemas"]["FinBranch"];
+            /** Format: date */
+            workDate: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string | null;
+            minutes: number;
+            start: components["schemas"]["ClockMark"];
+            end: components["schemas"]["ClockMark"] | null;
+            /** @description Not counted until someone else confirms it */
+            needsCheck: boolean;
+            /** @description Still open since an earlier day */
+            forgotten: boolean;
+            removed: boolean;
+            /** @description The month's payroll is approved */
+            locked: boolean;
+            canEdit: boolean;
+            changes: components["schemas"]["ClockChange"][];
+        };
+        ClockMe: {
+            /** @description An admin has set at least one place */
+            on: boolean;
+            canClock: boolean;
+            branch: components["schemas"]["FinBranch"];
+            /** Format: date */
+            today: string;
+            open: components["schemas"]["ClockShift"] | null;
+            /** @description Finished entries of today */
+            todayMinutes: number;
+            /** @description Looks after other people's hours */
+            team: boolean;
+            admin: boolean;
+            toCheck: number;
+        };
+        ClockPerson: {
+            id: string;
+            name: string;
+            branch: components["schemas"]["FinBranch"];
+        };
+        ClockHours: {
+            employeeId: string;
+            /** @description Confirmed and finished */
+            hours: number;
+            /** @description Entries to check or still open, not in hours */
+            waiting: number;
+            /** @description The caller's own record, which someone else has to save */
+            own: boolean;
+        };
+        ClockPlace: {
+            id: string;
+            name: string;
+            lat: number;
+            lng: number;
+            radiusM: number;
+            active: boolean;
+        };
         FinTimesheet: {
             regularHours: number;
             overtimeHours: number;
@@ -24752,6 +27847,113 @@ export interface components {
                 reopen: boolean;
             };
         };
+        /** @description One student's application to one university */
+        UniRow: {
+            /** @description 1050-123 (the first Bitrix24 item) or own-7 */
+            key: string;
+            /** @description 1046 or 1050; 0 for a student kept only here */
+            entityTypeId: number;
+            /**
+             * Format: int64
+             * @description the Bitrix24 item to open
+             */
+            itemId: number;
+            stageId: string;
+            /**
+             * Format: int64
+             * @description the student kept only here; 0 for a Bitrix24 student
+             */
+            studentId: number;
+            name: string;
+            /** @description m, f or empty */
+            gender: string;
+            birthDate: string;
+            /** @description ISO 3166 code, or as typed */
+            nationality: string;
+            hasPassport: boolean;
+            school: string;
+            intake: string;
+            consultant: {
+                id: string;
+                name: string;
+            };
+            /** @description nameKo, degree, round, major, major2, entry, visaType, topik, ielts, cert, ownTest, examNo, result, scholarship, enrol, enrolMajor, reason, visa, final, note */
+            values: {
+                [key: string]: string;
+            };
+            /** @description columns the student's card answers */
+            locked: string[];
+            /** @description of those, the ones a manager answered differently here */
+            corrected: string[];
+            missing: string[];
+            mine: boolean;
+            canEdit: boolean;
+        };
+        UniLists: {
+            intakes: {
+                key: string;
+                students: number;
+            }[];
+            intake: string;
+            rows: components["schemas"]["UniRow"][];
+            /** @description The newest list prepared for each university */
+            sheets: {
+                school: string;
+                students: number;
+                by: string;
+                /** Format: date-time */
+                at: string;
+            }[];
+            schools: string[];
+            staff: {
+                id: string;
+                name: string;
+            }[];
+            /** @description sees everyone's students */
+            all: boolean;
+            canAdd: boolean;
+            canImport: boolean;
+        };
+        UniStudentInput: {
+            name?: string;
+            nameKo?: string;
+            gender?: string;
+            birthDate?: string;
+            nationality?: string;
+            /** @description kept sealed */
+            passport?: string;
+            phone?: string;
+            /** @description the consultant's account */
+            assignedTo?: string;
+        };
+        UniStudent: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            nameKo: string;
+            gender: string;
+            birthDate: string;
+            nationality: string;
+            passport: string;
+            phone: string;
+            assignedTo: string;
+        };
+        UniImport: {
+            applied: boolean;
+            /** @description this server has no key to seal passport numbers with */
+            passportsNotKept: boolean;
+            lines: {
+                line: number;
+                name: string;
+                /** @enum {string} */
+                action: "new" | "apply" | "fill" | "same" | "skip";
+                /** @enum {string} */
+                why?: "not_in_bitrix" | "no_application" | "no_name" | "twice" | "not_yours";
+                filled?: string[];
+                differs?: string[];
+                unread?: string[];
+            }[];
+        };
         FinContract: {
             /** Format: int64 */
             id: number;
@@ -24781,6 +27983,25 @@ export interface components {
             /** @description at the success stage but the fee isn't paid yet; no bonus or income until it is */
             feePending: boolean;
             note: string;
+            /**
+             * @description When the bonus is earned: at signing, or once the visa is approved (D2 Mongolia)
+             * @enum {string}
+             */
+            bonusBasis: "signed" | "visa";
+            /**
+             * Format: date-time
+             * @description basis visa: the visa was approved; null while waiting
+             */
+            bonusAt: string | null;
+            /**
+             * Format: date-time
+             * @description D2 Korea: accepted by a university but enrolling in none, so the bonus is taken back
+             */
+            bonusLostAt: string | null;
+            /** @description The universities that accepted them */
+            bonusLostReason: string;
+            /** @description the accountant keeps the bonus all the same */
+            bonusKept: boolean;
             /** @description The newest contract code our app gave the deal (D2KR2709-000001: program and branch, intake year and month, number in that intake); empty when none */
             code: string;
         };
@@ -25347,6 +28568,91 @@ export interface components {
             newRequests?: number;
             /** @description KT chats with messages the caller hasn't seen and no colleague answered (the chat badge) */
             unreadChats?: number;
+        };
+        /** @description A line the chat wrote itself. */
+        TeamChatEvent: {
+            /** @enum {string} */
+            type: "created" | "renamed" | "added" | "removed" | "left";
+            /** @description The group's name (created, renamed) */
+            title?: string;
+            ids?: string[];
+            /** @description Who was added or taken out */
+            names?: string[];
+        };
+        /** @description A message in short: a chat's last one, or the one a reply answers. */
+        TeamChatPreview: {
+            /** Format: int64 */
+            id: number;
+            senderId: string;
+            senderName: string;
+            /** @description At most 120 characters */
+            body: string;
+            fileName: string;
+            deleted: boolean;
+            event: components["schemas"]["TeamChatEvent"] | null;
+        };
+        /** @description A staff chat as one of its people sees it. */
+        TeamChat: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "group" | "team" | "direct";
+            /** @description A group's name, or the other person's in a direct chat; empty for a team chat */
+            title: string;
+            /** @description A team chat's team id */
+            team: string;
+            /** @description How many are in it now, the caller included */
+            people: number;
+            ownerId: string | null;
+            /** @description May take people out and close the group */
+            canManage: boolean;
+            muted: boolean;
+            pinned: boolean;
+            unread: number;
+            /** Format: date-time */
+            lastMessageAt: string | null;
+            lastMessage: components["schemas"]["TeamChatPreview"] | null;
+        };
+        TeamChatPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            teams: string[];
+            /**
+             * Format: int64
+             * @description The newest message they have seen; 0 in the people picker
+             */
+            lastReadId: number;
+        };
+        TeamChatFile: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            mime: string;
+            /** Format: int64 */
+            size: number;
+            /**
+             * @description How the browser can show it
+             * @enum {string}
+             */
+            preview: "none" | "pdf" | "image" | "text" | "csv" | "markdown" | "video" | "audio";
+        };
+        TeamChatMessage: {
+            /** Format: int64 */
+            id: number;
+            /** Format: uuid */
+            chatId: string;
+            senderId: string;
+            senderName: string;
+            body: string;
+            file: components["schemas"]["TeamChatFile"] | null;
+            event: components["schemas"]["TeamChatEvent"] | null;
+            replyTo: components["schemas"]["TeamChatPreview"] | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            editedAt: string | null;
+            deleted: boolean;
         };
         /** @description A student's chat with the KT agents, who share one inbox. */
         KtConversation: {

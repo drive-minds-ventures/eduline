@@ -3,7 +3,10 @@
 // the cancelled contracts, with the columns in the order that spreadsheet has them. D2 Mongolia and D4 get the same
 // idea on their own pipelines (visa, flights). A tab is an ordinary view, so people can change it and save their own.
 import type { Cond, L, Preset } from './presets';
-import { ENTRY, OWN_FIELDS, PARENT_PHONE, PAYMENTS, PAY_OK, SLOTS, examFees, received } from './ownFields';
+import {
+  ACCOUNT, AGENCY, CANCEL, CANCEL_ON, CANCEL_WHY, CODE, ENTRY, HIDE, HOW_SIGNED, LANG, LINK, NUMBER, OWN_FIELDS, PARENT_PHONE, PAYMENTS, PAY_OK, SIGNED_ON, SLOTS, TRANSLATE, TR_NOTE, TR_STATUS,
+  examFees, received,
+} from './ownFields';
 
 /** Columns that stand together under one coloured heading. `more` ones stay folded until someone opens them. */
 export interface Band { id: string; name: L; color: string; keys: string[]; more?: string[] }
@@ -17,10 +20,15 @@ export interface SheetTab extends Preset {
   month?: string;
   /** Rows in these stages are crossed out, like the cancelled students in the team's spreadsheet */
   strike?: string[];
+  /** One row per student and school instead of one per student (the Seoul team's pages with the money) */
+  perSchool?: true;
 }
 
+/** Seoul stages that mean the contract is cancelled. */
+export const isCancelledStage = (stageId: string) => stageId === 'C9:UC_3PNRTD' || stageId === 'C9:LOSE';
+
 /** Columns worked out here from a deal's own fields (web/sheet.ts reads them; Bitrix24 has no such field). */
-export const DERIVED = ['SIGNED', 'CONTRACT', 'OWED', 'RECEIVED'] as const;
+export const DERIVED = ['SIGNED', 'CONTRACT', 'OWED', 'RECEIVED', 'TOTAL_DUE', 'CANCELLED'] as const;
 
 const C_OK = 'UF_CRM_1795160668496';    // Гэрээ баталгаажуулсан огноо
 const C_FEE = 'UF_CRM_1789181770267';   // Бүртгэлийн хураамж төлсөн өдөр
@@ -35,14 +43,16 @@ export interface DealFacts { stageId: string; createdTime: string | null | undef
 const has = (v: unknown) => v !== null && v !== undefined && v !== '' && v !== false;
 const won = (stageId: string) => /^C(5|7|9):WON$/.test(stageId);
 
-/** The contract's date: when the student confirmed it, else when the fee was paid, else when the deal was made. */
+/** The contract's date: the one someone typed, else when the student confirmed it, else when the fee was paid, else when the deal was made. */
 export function signedOn(d: DealFacts): { date: string; exact: boolean } {
+  if (d.own?.[SIGNED_ON]) return { date: d.own[SIGNED_ON], exact: true };
   for (const c of [C_OK, C_FEE]) if (has(d.values[c])) return { date: String(d.values[c]).slice(0, 10), exact: c === C_OK };
   return { date: String(d.createdTime || ''), exact: false };
 }
 
-/** Whether a contract was made: the deal is at the fee or confirmed, or its fields show it had got that far. */
-export const hasContract = (d: DealFacts) => FEE_STAGE.has(d.stageId) || won(d.stageId) || DERIVED_FROM.some((c) => has(d.values[c]));
+/** Whether a contract was made: the deal is at the fee or confirmed, its fields show it had got that far, or someone
+ *  typed the contract's date or number. */
+export const hasContract = (d: DealFacts) => FEE_STAGE.has(d.stageId) || won(d.stageId) || DERIVED_FROM.some((c) => has(d.values[c])) || !!d.own?.[SIGNED_ON] || !!d.own?.[NUMBER];
 
 export interface Money { exams: number; due: number; received: number; owed: number }
 /** Derived money columns → what they show. */
@@ -66,7 +76,7 @@ const N = {
   contract: l('Гэрээ', 'Contract', '계약'), schools: l('Сургууль', 'Universities', '지원 학교'), study: l('Хөтөлбөр, хэл', 'Degree and language', '과정·어학'),
   contact: l('Холбоо барих', 'Contact', '연락처'), staff: l('Явц', 'Progress', '진행'), apply: l('Бүртгэл', 'Application', '접수'),
   result: l('Хариу', 'Result', '결과'), docs: l('Материал', 'Documents', '서류'), money: l('Төлбөр', 'Payments', '결제'),
-  visa: l('Виз', 'Visa', '비자'), flight: l('Нислэг', 'Flight', '항공'), arrive: l('Ирсний дараа', 'After arrival', '입국 후'), why: l('Шалтгаан', 'Reason', '사유'),
+  visa: l('Виз', 'Visa', '비자'), flight: l('Нислэг', 'Flight', '항공'), arrive: l('Ирсний дараа', 'After arrival', '입국 후'), why: l('Шалтгаан', 'Reason', '사유'), why2: l('Цуцлалт', 'Cancellation', '계약 취소'),
 };
 /** Band colours, from the theme (web/styles.css) */
 const K = { contract: '#7c8a5a', schools: '#3f7d6b', study: '#5b7fa6', contact: '#a07c4f', staff: '#8a6fa8', money: '#b8862f', visa: '#a65f6b' };
@@ -74,12 +84,13 @@ const K = { contract: '#7c8a5a', schools: '#3f7d6b', study: '#5b7fa6', contact: 
 const PIPE = (...ids: string[]): Cond => ({ field: 'PIPELINE', op: 'is', value: ids });
 const STAGE = (...ids: string[]): Cond => ({ field: 'STAGE', op: 'is', value: ids });
 const CONTRACT: Cond = { field: 'CONTRACT', op: 'notEmpty' };
+const SHOWN: Cond = { field: HIDE, op: 'empty' };
 
 const L_SIGNED = l('Огноо', 'Date', '날짜');
 const L_STAFF = l('Зөвлөх', 'Consultant', '담당자');
 const nth = (n: number) => l(`${n}-р сургууль`, `University ${n}`, `${n}지망`);
 /** Deal fields D2's two teams share */
-const D = {
+export const D = {
   schools: ['UF_CRM_1785406192', 'UF_CRM_1785639619', 'UF_CRM_1785639651', 'UF_CRM_1785639689', 'UF_CRM_1785639714'],
   program: 'UF_CRM_1785657202', topik: 'UF_CRM_1795355454', ielts: 'UF_CRM_1795355675', gpa: 'UF_CRM_1785636985',
   year: 'UF_CRM_1785654583', season: 'UF_CRM_1785654620', krType: 'UF_CRM_1790518341559', krLangSchool: 'UF_CRM_1779951046',
@@ -94,12 +105,15 @@ const OWN: Record<string, L> = {
   ...Object.fromEntries(SLOTS.map((n) => [`OWN_ROUND_${n}`, l('Ээлж', 'Round', '차수')])),
   EXAM_FEES: l('Шалгалтын хураамж', 'Exam fees', '전형료'), TOTAL_DUE: l('Нийт', 'Total', '비용 합계'), RECEIVED: l('Нийт төлсөн', 'Received', '수령 합계'), OWED: l('Үлдэгдэл', 'Left to pay', '미수령액'),
   OWN_ROUND: l('Ээлж', 'Round', '차수'), OWN_EXAM_FEE: l('Шалгалтын хураамж', 'Exam fee', '전형료'),
+  LINE: l('Хэддэх', 'Line', '접수 차수'), CANCELLED: l('Цуцалсан', 'Cancelled', '취소'),
 };
 const L_SCHOOL = l('Сургууль', 'University', '지원학교'), L_MAJOR = l('Мэргэжил', 'Major', '전공');
+const BIRTH = 'CONTACT.BIRTHDATE', GENDER = 'CONTACT.UF_CRM_1788404690';
 const DL: Record<string, L> = {
   ...OWN, SCHOOL: L_SCHOOL, MAJOR: L_MAJOR,
   OPPORTUNITY: l('Манай хураамж', 'Our fee', '서비스비용'), SIGNED: L_SIGNED, CONTRACT_NO: l('Гэрээний №', 'Contract no.', '계약번호'), ASSIGNED: L_STAFF,
   ...Object.fromEntries(D.schools.map((c, i) => [c, nth(i + 1)])),
+  [BIRTH]: l('Төрсөн өдөр', 'Born', '생년월일'), [GENDER]: l('Хүйс', 'Gender', '성별'),
   [D.program]: l('Хөтөлбөр', 'Degree', '전/학/석/박'), [D.topik]: l('TOPIK', 'TOPIK', 'TOPIK'), [D.ielts]: l('IELTS', 'IELTS', 'IELTS'),
   [D.gpa]: l('Голч дүн', 'GPA', '학점'), [D.year]: l('Элсэх он', 'Intake year', '입학 연도'), [D.season]: l('Улирал', 'Season', '학기'),
   [D.krType]: l('Гэрээний төрөл', 'Contract type', '계약 타입'), [D.krLangSchool]: l('Сурч буй сургууль', 'Studying at', '재학'),
@@ -145,13 +159,16 @@ const krLabels: Record<string, L> = {
 };
 
 const d2kr: SheetTab[] = [
-  tab({ id: 'kr-t-all', icon: 'clipboard-list', name: NAME_ALL, dataset: '2', closed: true, month: 'SIGNED', strike: ['C9:UC_3PNRTD', 'C9:LOSE'],
-    filters: [CONTRACT], sort: newest, columns: ['SIGNED', D.schools[0], D.program, 'PHONE', 'ASSIGNED', 'STAGE'],
+  // 전체 등록
+  tab({ id: 'kr-t-all', icon: 'clipboard-list', name: NAME_ALL, dataset: '2', closed: true, month: 'SIGNED',
+    filters: [CONTRACT, SHOWN], sort: newest, columns: ['SIGNED', D.schools[0], D.program, 'PHONE', 'ASSIGNED', 'STAGE'],
     bands: [
-      { id: 'contract', name: N.contract, color: K.contract, keys: ['SIGNED', 'CONTRACT_NO', D.krType] }, bandSchools,
-      { id: 'study', name: N.study, color: K.study, keys: [D.program, ENTRY, D.topik, D.krLangSchool, D.krLevel], more: [D.ielts, D.year, D.season] },
-      { id: 'contact', name: N.contact, color: K.contact, keys: ['PHONE', PARENT_PHONE, D.krAgency] },
-      { id: 'staff', name: N.staff, color: K.staff, keys: ['ASSIGNED', 'STAGE', 'COMMENTS'] },
+      { id: 'contract', name: N.contract, color: K.contract, keys: [CODE, 'SIGNED', HOW_SIGNED, 'CONTRACT_NO'] },
+      { id: 'who', name: l('Сурагч', 'Student', '학생'), color: K.staff, keys: [BIRTH, GENDER] }, bandSchools,
+      { id: 'study', name: N.study, color: K.study, keys: [D.program, ENTRY, LANG, D.krLangSchool], more: [D.krLevel, D.year, D.season] },
+      { id: 'contact', name: N.contact, color: K.contact, keys: ['PHONE', PARENT_PHONE, AGENCY] },
+      { id: 'staff', name: N.staff, color: K.staff, keys: ['ASSIGNED', TRANSLATE, 'STAGE', 'COMMENTS'] },
+      { id: 'why', name: N.why2, color: K.visa, keys: [CANCEL, CANCEL_ON], more: [HIDE] },
     ] }),
   tab({ id: 'kr-t-schools', icon: 'school', name: NAME_SCHOOLS, dataset: '1050', closed: true, month: 'CREATED', strike: ['DT1050_27:UC_9RTVKX', 'DT1050_27:UC_OLUV5K'],
     filters: [PIPE('1050:27')], sort: { key: 'NAME', dir: 1 }, labels: krLabels, columns: ['SCHOOL', KR.program, 'STAGE', KR.result],
@@ -168,20 +185,45 @@ const d2kr: SheetTab[] = [
       { id: 'docs', name: N.docs, color: K.contact, keys: ['STAGE', KR.apostille, KR.docsMn, KR.sent, KR.docsKr] },
       { id: 'staff', name: N.staff, color: K.staff, keys: ['DAYS_IN_STAGE', 'ASSIGNED', 'PHONE'] },
     ] }),
-  tab({ id: 'kr-t-fees', icon: 'wallet', name: NAME_FEES, dataset: '2', closed: true, month: 'SIGNED',
-    filters: [CONTRACT, STAGE('C9:PREPAYMENT_INVOICE', 'C9:WON')], sort: { key: 'OWED', dir: -1 }, columns: ['OPPORTUNITY', C_FEE, 'OWED', 'ASSIGNED'],
+  // The consultants' pages: one row per student and school
+  tab({ id: 'kr-t-fees', icon: 'wallet', name: NAME_FEES, dataset: '2', closed: true, month: 'SIGNED', perSchool: true,
+    filters: [CONTRACT, SHOWN], sort: newest, columns: ['LINE', 'SCHOOL', 'TOTAL_DUE', 'RECEIVED', 'OWED'],
+    labels: { ...DL, OWN_EXAM_FEE: l('Шалгалтын хураамж', 'Exam fee', '전형료') },
     bands: [
-      { id: 'contract', name: N.contract, color: K.contract, keys: ['SIGNED', 'CONTRACT_NO'], more: [D.schools[0], D.program] },
-      { id: 'money', name: N.money, color: K.money, keys: ['OPPORTUNITY', 'EXAM_FEES', 'TOTAL_DUE'], more: [D.krDiscount, C_FEE, ...examCols] },
-      bandLeft, bandPaid,
-      { id: 'staff', name: N.staff, color: K.staff, keys: ['ASSIGNED', 'PHONE', 'STAGE', 'COMMENTS'] },
+      { id: 'contract', name: N.contract, color: K.contract, keys: [CODE, 'LINE', 'SCHOOL', D.program], more: ['CONTRACT_NO', 'SIGNED', HOW_SIGNED, BIRTH, GENDER] },
+      { id: 'staff', name: N.staff, color: K.staff, keys: ['ASSIGNED'] },
+      { id: 'sum', name: l('Дүн', 'Totals', '비용 요약'), color: K.money, keys: ['TOTAL_DUE', 'RECEIVED', PAY_OK, 'OWED'] },
+      bandPaid,
+      { id: 'due', name: l('Төлөх дүн', 'Fees', '비용'), color: K.schools, keys: ['OWN_MEMO', 'OWN_SERVICE', 'OWN_EXAM_FEE'], more: ['OWN_OUT_DATE', 'OWN_OUT_HOW'] },
+      { id: 'why', name: N.why2, color: K.visa, keys: ['OWN_CANCEL_FEE'], more: ['OWN_CANCEL_OUT_DATE', 'OWN_CANCEL_OUT_HOW'] },
     ] }),
+  // 계약 취소
   tab({ id: 'kr-t-lost', icon: 'file-warning', name: NAME_LOST, dataset: '2', closed: true, month: 'SIGNED',
-    filters: [CONTRACT, STAGE('C9:UC_3PNRTD', 'C9:LOSE')], sort: { key: 'UPDATED', dir: -1 }, columns: ['SIGNED', D.schools[0], D.reason, 'ASSIGNED'],
+    filters: [CONTRACT, SHOWN, { field: 'CANCELLED', op: 'notEmpty' }], sort: { key: CANCEL_ON, dir: -1 }, columns: ['SIGNED', D.schools[0], CANCEL_WHY, 'ASSIGNED'],
     bands: [
-      { id: 'contract', name: N.contract, color: K.contract, keys: ['SIGNED', 'CONTRACT_NO', 'STAGE', D.schools[0], D.schools[1], D.program] },
-      { id: 'why', name: N.why, color: K.visa, keys: [D.reason, D.again, 'COMMENTS'] },
-      { id: 'staff', name: N.staff, color: K.staff, keys: ['ASSIGNED', 'PHONE'] },
+      { id: 'contract', name: N.contract, color: K.contract, keys: [CODE, 'SIGNED', CANCEL_ON, 'CONTRACT_NO', CANCEL] },
+      { ...bandSchools, keys: D.schools, more: [] },
+      { id: 'staff', name: N.staff, color: K.staff, keys: [D.program, 'ASSIGNED', 'PHONE'] },
+      { id: 'why', name: N.why, color: K.visa, keys: [CANCEL_WHY], more: [D.reason, D.again, 'COMMENTS'] },
+    ] }),
+  // 너밍
+  tab({ id: 'kr-t-translate', icon: 'languages', name: l('Орчуулга', 'Translation', '너밍'), dataset: '2', closed: true, month: 'SIGNED',
+    filters: [SHOWN, { field: TRANSLATE, op: 'notEmpty' }], sort: newest, columns: [D.schools[0], 'ASSIGNED', TR_STATUS, TR_NOTE],
+    bands: [
+      { id: 'contract', name: N.contract, color: K.contract, keys: ['SIGNED'] },
+      { ...bandSchools, keys: D.schools, more: [] },
+      { id: 'contact', name: N.contact, color: K.contact, keys: [D.program, 'ASSIGNED', PARENT_PHONE, AGENCY] },
+      { id: 'staff', name: N.staff, color: K.staff, keys: [TR_STATUS, TR_NOTE] },
+    ] }),
+  // 상담
+  tab({ id: 'kr-t-talks', icon: 'message-circle', name: l('Зөвлөгөө', 'Consultations', '상담'), dataset: '2', closed: true, month: 'CREATED',
+    filters: [SHOWN], sort: { key: 'CREATED', dir: -1 }, columns: ['CREATED', 'CONTRACT', 'PHONE', 'ASSIGNED'], labels: { ...DL, CREATED: L_SIGNED, CONTRACT: N.contract },
+    bands: [
+      { id: 'contract', name: N.contract, color: K.contract, keys: ['CONTRACT', CODE, 'CREATED', HOW_SIGNED] },
+      { id: 'from', name: l('Хаанаас', 'From', '유입'), color: K.money, keys: [D.source, ACCOUNT, LINK] },
+      { id: 'contact', name: N.contact, color: K.contact, keys: [D.krLangSchool, D.krLevel, 'PHONE'] },
+      { id: 'study', name: N.study, color: K.study, keys: [D.schools[0], D.program, ENTRY, LANG, D.season], more: [AGENCY] },
+      { id: 'staff', name: N.staff, color: K.staff, keys: ['ASSIGNED', 'COMMENTS'] },
     ] }),
 ];
 

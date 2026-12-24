@@ -19,7 +19,18 @@ import { ClassesTab } from './TrainingClasses';
 import { CoursesTab } from './TrainingCourses';
 import { PlacementTestTab } from './TrainingPlacementTest';
 import { fetchAllPages, parseOptionalInt, trainingPerms } from './trainingHelpers';
+import type { PlacementAssessment } from '@eduline/api';
 import type { AdminTrainingSession, Page, TrainingScheduleType } from '../../shared/appapi';
+
+/** Placement meetings students of an app before 1.4.0 asked for, not finished yet. */
+export function useOpenAssessments(enabled: boolean) {
+  return useQuery({
+    queryKey: ['training', 'assessments', 'open'],
+    enabled,
+    refetchInterval: 60_000,
+    queryFn: () => api.get<Page<PlacementAssessment>>('/api/app/training/assessments?status=open'),
+  });
+}
 
 export function useUnmarkedSessions(enabled: boolean, mine: boolean) {
   return useQuery({

@@ -1,3 +1,5 @@
+import { StudentTaskButton } from './TaskModal';
+import { GiveStudentButton } from './Handover';
 import { ActiveTeam, StudentWorkspace } from './StudentWorkspace';
 import { documentChecked, studentWorkspace } from '../studentActions';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -198,12 +200,12 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   ) : (
     <>
       <section className="actzone" data-tour="nextstep">
-        <h4 className="zone-label">{t.doNowZone}</h4>
+        <ZoneHead requirements={requirements} />
         {done ? <NowAt r={r} part="stack" />
           : stack.length ? <SchoolStack self={r} items={stack} />
             : <>{!simpleMode && <StageTrack r={r} pipe={pipe} />}{r.canEdit ? <NextStep r={r} pipe={pipe} guided={simpleMode} /> : <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}</>}
       </section>
-      <RefZone r={r} me={me} requirements={requirements}
+      <RefZone r={r} me={me}
         map={<><JourneyStrip r={r} />{done && <StageTrack r={r} pipe={pipe} />}{done && <NowAt r={r} part="note" />}</>} />
     </>
   );
@@ -235,6 +237,12 @@ function RecordLoaded({ r, me, variant, onClose, portal }: { r: Rec; me: Me; var
   );
 }
 
+/** "Одоо хийх" with the student's documents and forms beside it: staff open these at every stage. */
+function ZoneHead({ requirements }: { requirements: ReactNode }) {
+  const { t } = useT();
+  return <div className="zone-head"><h4 className="zone-label">{t.doNowZone}</h4>{requirements}</div>;
+}
+
 /** D2 Korea: the stage cards instead of the long form. Everything else (all fields, notes, history) sits below,
  *  with the fields folded into one block until asked for. */
 function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline; requirements: ReactNode }) {
@@ -242,11 +250,11 @@ function KrMain({ r, me, pipe, requirements }: { r: Rec; me: Me; pipe?: Pipeline
   return (
     <>
       <section className="actzone" data-tour="nextstep">
-        <h4 className="zone-label">{t.doNowZone}</h4>
+        <ZoneHead requirements={requirements} />
         {!r.canEdit && <Callout tone="neutral" icon={<Lock size={18} />}>{t.readOnly}</Callout>}
         {r.entityTypeId === 2 ? <KrDealFlow r={r} me={me} /> : <KrItemCard r={r} me={me} />}
       </section>
-      <RefZone r={r} me={me} requirements={requirements} map={<><JourneyStrip r={r} /><StageTrack r={r} pipe={pipe} /></>} />
+      <RefZone r={r} me={me} map={<><JourneyStrip r={r} /><StageTrack r={r} pipe={pipe} /></>} />
     </>
   );
 }
@@ -279,11 +287,10 @@ function JourneySummary({ r }: { r: Rec }) {
   return <>{[deal ? `${nice(stageInfo(portal, deal).name)}${dealDone ? ' ✓' : ''}` : null, ...steps].filter(Boolean).join(' → ')}</>;
 }
 
-/** Everything that isn't today's work, folded: the journey map, the app's documents and forms, all fields, notes and
+/** Everything that isn't today's work, folded: the journey map, all fields, notes and
  *  history, the app account. Clicking the student's name opens the fields and scrolls to them. */
-function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode; requirements: ReactNode }) {
+function RefZone({ r, me, map }: { r: Rec; me: Me; map: ReactNode }) {
   const { t } = useT();
-  const ft = useFT();
   const a = useAppT();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (k: string) => () => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
@@ -309,7 +316,6 @@ function RefZone({ r, me, map, requirements }: { r: Rec; me: Me; map: ReactNode;
     <section className="refzone">
       <h4 className="zone-label">{t.refZone}</h4>
       <RefFold icon={<Route size={16} />} tone="teal" title={t.journeyMap} summary={<JourneySummary r={r} />} open={open.has('map')} onToggle={toggle('map')}>{map}</RefFold>
-      {requirements && <RefFold icon={<ClipboardList size={16} />} tone="amber" title={`${ft.materials}, ${ft.admissions}`} summary={t.fromApp} open={open.has('req')} onToggle={toggle('req')}>{requirements}</RefFold>}
       <div ref={box} tabIndex={-1} className="ref-details"><Details r={r} tile /></div>
       <MadeDocuments r={r} open={open.has('docs')} onToggle={toggle('docs')} />
       <RefFold icon={<NotebookPen size={16} />} tone="violet" title={t.notesHistory} summary={notes ? String(notes) : t.noneYet} open={open.has('notes')} onToggle={toggle('notes')}><Notes r={r} me={me} /></RefFold>
@@ -428,7 +434,9 @@ function RecordHead({ r, me, variant, onClose, onName, chatOpen, toggleChat }: {
       </div>
       {contactIcons}
       <div className="record-head-actions">
+        {r.canEdit && <GiveStudentButton dealId={r.entityTypeId === 2 ? r.id : r.parent?.id} categoryId={r.entityTypeId === 2 ? r.categoryId : undefined} name={name} />}
         {r.syncedAt && me.actual.appRole !== 'viewer' && <SyncButton r={r} />}
+        {me.actual.appRole !== 'viewer' && <StudentTaskButton student={{ entityTypeId: r.entityTypeId, id: r.id, name }} />}
         {r.bitrixId !== null && <a className="icon-btn" href={bitrixUrl(me.config.portalUrl, r.entityTypeId, r.bitrixId ?? r.id)} target="_blank" rel="noreferrer noopener" title={t.openInBitrix} aria-label={t.openInBitrix}><ExternalLink size={18} /></a>}
         {variant === 'drawer' && <Link className="icon-btn" to={recordPath(r)} title={t.openFull} aria-label={t.openFull}><Maximize2 size={18} /></Link>}
         {onClose && <button className="icon-btn" onClick={onClose} title={t.close} aria-label={t.close}><X size={20} /></button>}
@@ -458,7 +466,7 @@ function SyncButton({ r }: { r: Rec }) {
   const minutes = Math.max(0, Math.floor((Date.now() - new Date(r.syncedAt!).getTime()) / 60_000));
   const ago = t.syncedAgo(minutes);
   return (
-    <button className="sync-btn" onClick={() => pull.mutate()} disabled={pull.isPending} title={t.syncNow} aria-label={`${ago}. ${t.syncNow}`}>
+    <button className="sync-btn" onClick={() => pull.mutate()} disabled={pull.isPending} title={`${ago}. ${t.syncNow}`} aria-label={`${ago}. ${t.syncNow}`}>
       <span>{ago}</span><RefreshCw size={15} className={pull.isPending ? 'spin' : undefined} />
     </button>
   );
@@ -516,6 +524,8 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
   const [menu, setMenu] = useState(false);
   const [showFilled, setShowFilled] = useState(false);
   const [step, setStep] = useState(0);
+  const who = useMe().data;
+  const manager = !!who && isManager(who.persona);
   const task = useTask();
   const question = useQuestion();
   const typeOf = (code: string) => fieldDef(portal, r.entityTypeId, code)?.type;
@@ -610,6 +620,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
               {onlyRobot
                 ? <button className="btn btn-primary btn-lg nextstep-cta" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly} <Check size={16} /></button>
                 : <button className="btn btn-primary btn-lg nextstep-cta" disabled={move.isPending || stillMissing.length > 0 || contract.left !== 0 || contract.blocked} onClick={() => setTarget(next.id)}>{t.doneGo} <ArrowRight size={16} /></button>}
+              {manager && !onlyRobot && (stillMissing.length > 0 || contract.left !== 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
             </div>
           </div>
         )}
@@ -708,6 +719,7 @@ function NextStep({ r, pipe, guided }: { r: Rec; pipe?: Pipeline; guided?: boole
             {Object.keys(draft).length > 0 && <button className="btn" disabled={save.isPending} onClick={() => save.mutate()}>{t.saveOnly}</button>}
             {r.isTest && <button className="btn btn-ghost" onClick={() => fillTest(next.id)}><FlaskConical size={15} /> {t.fillTest}</button>}
             {stillMissing.length + (contract.left ?? 0) > 0 && <span className="muted small nextstep-left">{t.leftToFill(stillMissing.length + (contract.left ?? 0))}</span>}
+            {manager && (stillMissing.length + (contract.left ?? 0) > 0 || contract.blocked) && <button className="link-btn" onClick={() => setTarget(next.id)}>{t.goOnAnyway}</button>}
           </div>
         </>
       )}
@@ -744,7 +756,7 @@ function MoveConfirm({ r, stageId, draft, setDraft, onCancel, onConfirm, busy, f
       footer={<>
         {fillTest && still.length > 0 && <button className="btn btn-ghost" onClick={() => fillTest(stageId)}><FlaskConical size={15} /> {t.fillTest}</button>}
         <button className="btn" onClick={onCancel}>{t.cancel}</button>
-        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || still.length > 0 || unseen.length > 0 || (!!risk && (!manager || !reason.trim()))} onClick={() => onConfirm(draft, risk ? reason.trim() : undefined)}>{ux.sheetYes}</button>
+        <button className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`} disabled={busy || ((still.length > 0 || unseen.length > 0) && !manager) || (!!risk && (!manager || !reason.trim()))} onClick={() => onConfirm(draft, risk ? reason.trim() : undefined)}>{(still.length > 0 || unseen.length > 0) && manager ? t.goOnAnyway : ux.sheetYes}</button>
       </>}>
       <div className="stack">
         <div className="move-pair"><StageBadge info={stageInfo(portal, r.stageId)} /><ArrowRight size={16} /><StageBadge info={info} /></div>

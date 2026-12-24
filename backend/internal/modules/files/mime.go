@@ -3,6 +3,7 @@ package files
 import (
 	"fmt"
 	"mime"
+	"net/http"
 	"path"
 	"strings"
 	"unicode"
@@ -34,6 +35,21 @@ func normalizeName(raw string) (string, error) {
 		}
 	}
 	return s, nil
+}
+
+// UploadInfo is a safe name for an uploaded file, the type to store it as (never one that can run in the browser) and
+// how it can be previewed ("none" when it can't). head is the file's first 512 bytes.
+func UploadInfo(filename string, head []byte) (name, contentType, preview string, err error) {
+	name, err = normalizeName(path.Base(strings.ReplaceAll(filename, `\`, "/")))
+	if err != nil {
+		return "", "", "", err
+	}
+	sniffed := "application/octet-stream"
+	if len(head) > 0 {
+		sniffed = http.DetectContentType(head)
+	}
+	contentType, preview = resolveContentType(sniffed, name)
+	return name, contentType, preview, nil
 }
 
 var blockedInlineMIME = map[string]bool{

@@ -89,6 +89,8 @@ filters before pagination.
 | Сургууль | `GET /admin/v1/schools?q=` → `{items: AdminSchool[]}` incl. unpublished · `PATCH /admin/v1/schools/{id}` `{published?, name?, city?, hasScholarship?, hasDorm?, details?}` · `POST` a new one | ✅ (photos: Cyber) |
 | Сургууль: the editor | `GET·PUT /admin/v1/schools/{id}/pages/{pageID}` · `GET·PUT …/requirements/{ba\|ma}` · `GET …/history` · `POST …/history/{entry}/undo` · `POST …/pages` · `GET /admin/v1/schools/export` | ✅ |
 | Санхүү (budget requests, payroll, bonuses, reports) | `/admin/v1/finance/…`, every route and shape in `openapi.yaml` (tag `finance`); rules below | ✅ |
+| Их сургуулийн жагсаалт (University lists) | `/admin/v1/crm/uni-lists…`, every route and shape in `openapi.yaml`; rules below | ✅ |
+| Сурагч шилжүүлэх, хүсэх (student handovers) | `/admin/v1/crm/handovers…`, every route and shape in `openapi.yaml`; rules below | ✅ |
 
 ### Shapes
 
@@ -151,6 +153,12 @@ the person who did it.
 - **Contracts** come from Bitrix24: a deal in a WON stage of C3 Сургалт, C5 D4, C7 D2 mn or C9 D2 kr counts as
   signed in the month it moved there, credited to the deal's responsible person (staff can re-credit or exclude). A
   held deal that later moves to a failure stage is cancelled in the first month whose payroll isn't approved yet.
+- **When a D2 contract's bonus counts** (`bonus_basis`, contract sync). D2 Солонгос: the month it was signed; taken back
+  when a university accepted the student and they decided to enroll in none (`bonus_lost_at`). A postponed enrolment or
+  a refused visa does not take it back. D2 Монгол: the month the visa is approved after a university accepted the
+  student (`bonus_at`); contracts already paid at signing keep that rule. An accountant can keep a bonus that would be
+  taken back (`bonusKept`). What the Mongolia team loses a bonus for is still open; a cancelled contract takes it
+  back as for everyone. Cancelled contracts and the income report are as before.
 - **Cancellations reverse the bonus in the month they happen**: for an earlier month M, the reversal is
   bonus(M's paid students − earlier cancellations) − bonus(… − cancellations through this month), using M's
   approved snapshot. Summed over the months this always lands on what the remaining students would have earned.
@@ -164,6 +172,78 @@ the person who did it.
 - The income/expense report combines signed contracts (income), paid budget requests, approved payroll and manual
   ledger rows. A balance sheet needs opening balances and accounts: not built yet.
 
+## Managers edit everything (`editsAll`, `apps/admin/shared/perms.ts`)
+
+Admins, and managers of the consultant teams and of management, read and edit every student at every stage, whichever
+team's they are. Other queue teams' managers edit every stage of their own pipelines.
+
+- **Going past a check.** Missing stage fields, contract stops and fields the forms own answer with `override: true` in
+  the error when the person is a manager. Sending the same change with `force: true` and a `reason` saves it; the history
+  gets the code `OVERRIDE` and the reason. Other people's `force` is ignored.
+- **What stays closed**: `Never` fields, scans and logins (they never go to Bitrix24), confirming the fee of one's own
+  student, a contract PDF of ours without its printed details, approved payroll (reopened by an admin in Санхүү).
+- **What an edit doesn't change**: a signed contract's PDF, payments confirmed in Санхүү. Robots run on an edit as on
+  any other.
+- **Changing the consultant** of a deal in the table is a handover of kind `direct`.
+
+## The Seoul team's sheet (Хүснэгт, D2 KR)
+
+Its tabs follow the team's Google Sheet (`shared/sheetTabs.ts`). Columns Bitrix24 doesn't have are in
+`app.crm_own_values` (`shared/ownFields.ts`); the payments tab has a line per university (`OWN_S2_…`, line 6 for a payment
+tied to none). Fees are worked out from the price list (`shared/sheetMoney.ts`, `GET/PUT /admin/v1/crm/sheet-prices`,
+migration 00092) and a typed amount wins. They are the team's notes: contracts and Санхүү don't read them. The compare
+window (`web/sheetCompare.ts`) reads the sheet's .xlsx in the browser; the file is not uploaded.
+
+## Их сургуулийн жагсаалт (University lists, `/universities`)
+
+Replaces management's Google Sheet (a file per intake, a tab per university). `backend/internal/modules/crm/unilists.go`
+builds the rows from the D2 teams' university applications in Bitrix24, one per student, university and intake.
+
+- **What the student's card says is locked here**, except for managers: their correction (`uni_answers.over`) goes before
+  the card, also for the bonus, until they clear it; the blanks (exam number, answer, enrolling, visa, enrolled, …) are
+  kept in our Postgres (`app.uni_answers`, migration 00091), never sent to Bitrix24.
+- **Students who aren't in Bitrix24** (Vietnam, Myanmar) are kept in `app.uni_students` and `app.uni_applications`.
+  Only the dashboard shows them: no app account, no Bitrix24 card. Their passport number is encrypted
+  (`CRM_TOKEN_KEY`; without it a number can't be saved). Their contracts are added in Санхүү by hand.
+- **Who sees it**: consultants of D2 Монгол and D2 Солонгос their own students, their managers the whole list,
+  directors and accountants read all of it, admins everything. Nobody else.
+- **Excel for a university** has no consultant, reason or note, and each one made is logged (it holds passport numbers).
+- **Pasting from the spreadsheet** (managers, admins) shows what it will do first. It only fills blanks, and adds only
+  students who aren't Mongolian; a Mongolian student who isn't found is skipped, because they belong in Bitrix24.
+- University commissions are left out on purpose (Cyberio, 24 Dec 2026).
+### Цаг бүртгэл (clock in and out)
+
+`/admin/v1/timeclock/…` (`backend/internal/modules/finance/clock.go`, migration `00096`, tag `timeclock`).
+
+- Admins set the places (name, coordinates, allowed distance). With none set, clocking in is off and only admins see
+  the button.
+- The browser's location is compared on the server and dropped. A shift keeps the nearest place, the distance and the
+  accuracy, never coordinates. `ok` = inside the allowed distance with an accuracy of 1 km or better.
+- Any other result (outside, unsure, no location) asks for a reason (422 `reason_needed`) and then works; the hours
+  wait (`needsCheck`) until someone else confirms or corrects them. The same goes for a day the person forgot to end:
+  open for over 12 hours and since an earlier day, it has to be finished before the next clock-in.
+- Who corrects: the manager of one of the person's teams, or anyone who sees that branch's money (accountant,
+  approver, director, admin). Never one's own. Each change keeps who, why and the old times (`app.clock_changes`, audit log).
+- `GET /timeclock/hours` gives the confirmed hours per employee; the accountant fills the payroll's hours with them in
+  Санхүү → Цалин. Nothing is written to `fin_timesheets` by itself, and an approved month can't be corrected.
+- The day and month of a shift are the branch's (Ulaanbaatar or Seoul), by when it started. Breaks count unless the
+  person clocks out for them. Overtime and lateness are still typed in.
+
+## Сурагч шилжүүлэх, хүсэх (student handovers)
+
+A consultant offers their student to a colleague, or requests one a colleague has. The other person answers; no manager
+step. `backend/internal/modules/crm/handovers.go`, table `app.student_handovers` (migration 00093).
+
+- **Same programme only**: both people are in the team of the deal's pipeline. The team's managers may answer for
+  others, and change the consultant at once (`kind: direct`, no question asked). They see their team's history.
+- **Finding a student to request** needs the whole phone number or e-mail. The answer has the consultant's name, the
+  programme and the first letter of the student's name, nothing else, until the request is accepted.
+- **Accepting moves** the deal, its smart process items and refunds that the old consultant had, the contact (unless
+  the old consultant has another deal of that student), open to-dos, the app chat and the consultant the student sees.
+  Calendar meetings already booked stay with the old consultant. The student gets no message.
+- **If the consultant changed in another way first**, the question closes as `outdated` (409) and nothing moves.
+- **Bonus**: a contract signed before the handover stays credited to the consultant who had the student then, whichever
+  month finance syncs it; an accountant can re-credit it. A contract signed after it counts for the new consultant.
 
 ## Сургалт (training)
 

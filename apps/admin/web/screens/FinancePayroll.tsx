@@ -10,6 +10,8 @@ import {
   EMPTY_SHEET, F, branchToday, PAY_METHODS, addMonths, fmt, monthOf, pastedNumber, saveXlsx, useEmployees,
   type Branch, type FinMe, type PayLine, type RunAnswer, type Timesheet,
 } from '../finance';
+import { hoursDiffer, useClockHours } from '../clock';
+import { useClockT } from '../clockText';
 import { TEAMS } from '../../shared/teams';
 
 export function MonthPicker({ month, setMonth }: { month: string; setMonth: (m: string) => void }) {
@@ -49,6 +51,11 @@ export function PayrollTab({ me }: { me: FinMe }) {
   const data = q.data;
   const run = data?.run;
   const name = (id: string | null) => (id && data?.names[id]) || '';
+  // While the month can still change: whose saved hours aren't what they clocked
+  const ct = useClockT();
+  const clocked = useClockHours(branch, month, !!data?.can.calculate).data;
+  const saved = useTimesheets(branch, month, !!clocked?.length).data;
+  const differ = data?.can.calculate && clocked && saved ? hoursDiffer(clocked, saved).length : 0;
   const day = (s: string | null) => (s ? new Date(s).toLocaleDateString() : '');
   const stepIndex = !run || run.status === 'none' ? 0 : run.status === 'draft' ? 2 : run.status === 'approved' ? 3 : 4;
 
@@ -109,6 +116,7 @@ export function PayrollTab({ me }: { me: FinMe }) {
           </div>
           {!!err && <ErrorBox error={err} />}
           {data.lockedThrough && advanced && <p className="muted small">{f.lockedNote(data.lockedThrough)}</p>}
+          {differ > 0 && <Callout tone="info" title={ct.payDiffer(differ)} action={<button className="btn btn-sm" onClick={() => setHours(true)}>{ct.payCheck}</button>} />}
           {data.stale && <Callout tone="warning" title={f.staleTitle}><p>{data.can.calculate ? f.staleHint : f.staleAsk}</p></Callout>}
           {run.status === 'draft' && data.changes.length > 0 && (
             <Callout tone="warning" title={f.changesTitle}>
@@ -216,16 +224,21 @@ function ReopenModal({ onClose, onReopen }: { onClose: () => void; onReopen: (no
   );
 }
 
-/** Hours for everyone in the branch: typed in, or pasted from the attendance export. */
+const useTimesheets = (branch: Branch, month: string, enabled = true) => useQuery({
+  queryKey: ['fin', 'timesheets', branch, month], enabled,
+  queryFn: () => api.get<{ rows: (Timesheet & { employeeId: string })[] }>(`${F}/timesheets?${qs({ branch, month })}`).then((r) => r.rows),
+});
+
+/** Hours for everyone in the branch: filled from their clock-ins, typed in, or pasted from the attendance export. */
 function HoursModal({ branch, month, onClose }: { branch: Branch; month: string; onClose: () => void }) {
   const f = useFin();
   const qc = useQueryClient();
   const toast = useToast();
   const emps = useEmployees(branch, month);
-  const sheets = useQuery({
-    queryKey: ['fin', 'timesheets', branch, month],
-    queryFn: () => api.get<{ rows: (Timesheet & { employeeId: string })[] }>(`${F}/timesheets?${qs({ branch, month })}`).then((r) => r.rows),
-  });
+  const sheets = useTimesheets(branch, month);
+  const ct = useClockT();
+  const clocked = useClockHours(branch, month).data || [];
+  const clockOf = (id: string) => clocked.find((c) => c.employeeId === id);
   const [edit, setEdit] = useState<Record<string, Timesheet>>({});
   const [paste, setPaste] = useState('');
   const [pasteMsg, setPasteMsg] = useState('');
@@ -252,6 +265,11 @@ function HoursModal({ branch, month, onClose }: { branch: Branch; month: string;
     setEdit(next);
     setPasteMsg(f.pasteMatched(ok, miss));
   };
+  const fillClocked = () => {
+    const ids = hoursDiffer(clocked, people.map((p) => ({ employeeId: p.id, ...value(p.id) }))).filter((c) => people.some((p) => p.id === c.employeeId));
+    setEdit({ ...edit, ...Object.fromEntries(ids.map((c) => [c.employeeId, { ...value(c.employeeId), regularHours: c.hours, overtimeHours: 0 }])) });
+    setPasteMsg(ct.payFilled(ids.length));
+  };
   const save = async () => {
     setBusy(true); setErr(null);
     try {
@@ -268,6 +286,12 @@ function HoursModal({ branch, month, onClose }: { branch: Branch; month: string;
     <Modal title={f.hoursTitle(month)} onClose={onClose} size="lg" footer={<><button className="btn" onClick={onClose}>{f.cancel}</button><button className="btn btn-primary" disabled={busy || !Object.keys(edit).length} onClick={save}>{f.save}</button></>}>
       {emps.isLoading || sheets.isLoading ? <Skeleton lines={4} /> : (
         <div className="stack">
+          {clocked.length > 0 && (
+            <div className="row-actions">
+              <button className="btn" onClick={fillClocked}><Clock size={16} />{ct.payFill}</button>
+              <span className="muted small">{pasteMsg}{clocked.some((c) => c.own) && ` ${ct.payOwn}`}</span>
+            </div>
+          )}
           <details className="fin-paste">
             <summary>{f.paste}</summary>
             <p className="muted small">{f.pasteHint}</p>
@@ -276,11 +300,12 @@ function HoursModal({ branch, month, onClose }: { branch: Branch; month: string;
           </details>
           <div className="table-wrap">
             <table className="table fin-hours">
-              <thead><tr><th>{f.colName}</th>{cols.map(([, l]) => <th key={l} className="num">{l}</th>)}</tr></thead>
+              <thead><tr><th>{f.colName}</th>{clocked.length > 0 && <th className="num">{ct.payCol}</th>}{cols.map(([, l]) => <th key={l} className="num">{l}</th>)}</tr></thead>
               <tbody>
                 {people.map((e) => (
                   <tr key={e.id} className={edit[e.id] ? 'fin-edited' : ''}>
                     <td><b>{e.name}</b></td>
+                    {clocked.length > 0 && <td className="num">{clockOf(e.id)?.hours ?? ''}{!!clockOf(e.id)?.waiting && <div className="muted small">{ct.payWaiting(clockOf(e.id)!.waiting)}</div>}</td>}
                     {cols.map(([k, l]) => (
                       <td key={k} className="num"><input type="number" min={0} step="any" value={String(value(e.id)[k] ?? 0)} onChange={(ev) => set(e.id, k, ev.target.value)} aria-label={`${e.name}: ${l}`} /></td>
                     ))}

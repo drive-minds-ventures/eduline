@@ -46,6 +46,9 @@ func TestAdminWeb(t *testing.T) {
 	} else if !strings.Contains(csp, "connect-src 'self' https://ingest.example.com") || strings.Contains(csp, "public-key") {
 		t.Errorf("Sentry origin in CSP: %q", csp)
 	}
+	if pp := rec.Header().Get("Permissions-Policy"); !strings.Contains(pp, "geolocation=(self)") {
+		t.Errorf("clocking in needs the page's location: %q", pp)
+	}
 	rec = httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest("GET", "/admin/../secret.txt", nil))
 	if rec.Body.String() == "no" {

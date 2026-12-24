@@ -3,7 +3,7 @@
 //   Bitrix24 role                                         | Dashboard role | Sees in the team's pipelines
 //   ------------------------------------------------------+----------------+-----------------------------------------
 //   Сөүл салбар, Үндсэн анги, Сургалтын төв, Хэлний бэлтгэл | staff          | only records assigned to them (SELF)
-//   Deputy supervisor (DEPARTMENT)                         | manager        | the whole team, plus other teams read-only
+//   Deputy supervisor (DEPARTMENT)                         | manager        | every student; lists open on their team
 //   Supervisor, Administrator (ALL)                        | admin          | everything
 //
 // Queue teams (accounting, documents, KT phones) work on other people's students by design, so their stage
@@ -47,6 +47,15 @@ export function whereOk(s: Scope, r: RecordRef): boolean {
   return true;
 }
 
+/**
+ * A manager of a consultant team, or a director: no field or stage of a student is closed to them, whichever team's
+ * the student is (Cyberio, 24 Dec 2026: a mistake in the dashboard or the app must never stop the work). Lists still
+ * open on their own team; the other teams' tables stay apart. Customer Center only takes in leads, so its managers
+ * keep to those.
+ */
+export const editsAll = (p: Persona) => p.role === 'admin'
+  || (p.role === 'manager' && TEAMS.some((t) => p.teams.includes(t.id) && (t.workspace === 'consultant' || t.id === 'mgmt')));
+
 const ALL_GROUPS: SensitiveGroup[] = ['identity', 'financial', 'credentials', 'immigration'];
 
 const key = (s: { entityTypeId: number; categoryId: number }) => `${s.entityTypeId}:${s.categoryId}`;
@@ -59,7 +68,8 @@ export function teamScopes(p: Persona, t: Team): Scope[] {
   return out;
 }
 
-/** Managers of consultant teams may look at the other consultant teams' pipelines, read-only. */
+/** The other consultant teams' pipelines, for their managers: listed as tables of their own ('read'), edited like
+ *  their own students' (editsAll). */
 export function peekScopes(p: Persona): Scope[] {
   const mine = new Set(TEAMS.filter((t) => p.teams.includes(t.id)).flatMap((t) => t.scopes.map(key)));
   const seen = new Set<string>();
@@ -98,17 +108,20 @@ const matches = (s: Scope, r: RecordRef) =>
 const ownOk = (s: Scope, p: Persona, r: RecordRef) =>
   !s.own || (p.bitrixUserId !== null && r.assignedById !== undefined && r.assignedById !== null && Number(r.assignedById) === p.bitrixUserId);
 
-/** Queue teams may read the whole pipeline (to see where a student went next), but list and edit only their stages. */
+/** Queue teams may read the whole pipeline (to see where a student went next), but list and edit only their stages;
+ *  their managers edit at every stage of those pipelines. */
 export function canRead(p: Persona, r: RecordRef): boolean {
+  if (editsAll(p)) return true;
   return scopesFor(p).some((s) => matches(s, r) && ownOk(s, p, r));
 }
 
 export function canEdit(p: Persona, r: RecordRef): boolean {
-  return scopesFor(p).some((s) => matches(s, r) && ownOk(s, p, r) && s.access === 'edit' && (!s.stages || (!!r.stageId && s.stages.includes(r.stageId))));
+  if (editsAll(p)) return true;
+  return scopesFor(p).some((s) => matches(s, r) && ownOk(s, p, r) && s.access === 'edit' && (!s.stages || p.role === 'manager' || (!!r.stageId && s.stages.includes(r.stageId))));
 }
 
 export function sensitiveGroupsFor(p: Persona): SensitiveGroup[] {
-  if (p.role === 'admin') return ALL_GROUPS;
+  if (editsAll(p)) return ALL_GROUPS;
   const out = new Set<SensitiveGroup>();
   for (const id of p.teams) for (const g of TEAMS.find((x) => x.id === id)?.sensitive || []) out.add(g);
   return [...out];

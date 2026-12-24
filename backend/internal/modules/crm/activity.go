@@ -29,7 +29,10 @@ const (
 	actSigned            = "signed"             // {withParent}
 	actPlacementTest     = "placement_test"     // {level, score, maxScore}
 	actPlacementBeginner = "placement_beginner" // {level}
-	actChat              = "chat"               // {body, count}; from app.notifications, never stored here
+	// A student of an app before 1.4.0 asks for a placement meeting (or, cancelled, takes it back): staff set its time.
+	actPlacementMeeting          = "placement_meeting"           // {}
+	actPlacementMeetingCancelled = "placement_meeting_cancelled" // {}
+	actChat                      = "chat"                        // {body, count}; from app.notifications, never stored here
 )
 
 // activityJoin: an action of the same kind this soon after the last one joins its row.
@@ -355,8 +358,13 @@ func (a *Activity) PrepareTrainingActivity(ctx context.Context, student string) 
 	}
 	return func(tx pgx.Tx, method, level string, score, maxScore *int) error {
 		kind := actPlacementTest
-		if method == "self_beginner" {
+		switch method {
+		case "self_beginner":
 			kind = actPlacementBeginner
+		case "meeting":
+			kind = actPlacementMeeting
+		case "meeting_cancelled":
+			kind = actPlacementMeetingCancelled
 		}
 		return addActivity(ctx, tx, student, kind, deal, activityData{
 			Level:    level,
@@ -377,7 +385,8 @@ const activityMax = 50
 
 // bellKinds: what the bell lists. It takes the newest bellPerKind of each, so a tab of the bell with rare lines (a signed
 // contract) isn't emptied by many papers.
-var bellKinds = []string{actChoices, actPapers, actForm, actSigned, actMeetingBooked, actMeetingCancelled, actPlacementTest, actPlacementBeginner}
+var bellKinds = []string{actChoices, actPapers, actForm, actSigned, actMeetingBooked, actMeetingCancelled, actPlacementTest, actPlacementBeginner,
+	actPlacementMeeting, actPlacementMeetingCancelled}
 
 const bellPerKind = 30
 

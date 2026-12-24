@@ -114,7 +114,7 @@ describe('sheet tabs', () => {
     for (const { team, t } of all) {
       const et = Number(t.dataset);
       const own = teamColumns({ entityTypeId: et, categoryIds: team.scopes.filter((s) => s.entityTypeId === et).map((s) => s.categoryId) });
-      for (const k of t.wide) if (!/^(PARENT\.)?UF_/.test(k) && ![...BASIC, 'COMMENTS'].includes(k)) expect(own, `${t.id} ${k}`).toContain(k);
+      for (const k of t.wide) if (!/^((PARENT|CONTACT)\.)?UF_|^CONTACT\.BIRTHDATE$/.test(k) && ![...BASIC, 'COMMENTS'].includes(k)) expect(own, `${t.id} ${k}`).toContain(k);
     }
   });
 });

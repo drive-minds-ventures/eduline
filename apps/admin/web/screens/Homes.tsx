@@ -2,12 +2,15 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { StaffTodo } from '@eduline/api';
+import { daysLeft, forToday, useTaskChange, useTasks, type StaffTask } from '../tasks';
+import { useTaskT } from '../tasksText';
 import { useAutomationText } from '../automationText';
 import {
   Users, AlarmClock, Table2, ArrowRight, Sparkles, TrendingUp, Link2, Wallet, Inbox, Clock,
-  FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine,
-} from 'lucide-react';
+  FileCheck, Smartphone, ListTodo, Play, Check, ChevronDown, ChevronUp, ChevronRight, Phone, MessageCircle, PenLine, Building2 } from 'lucide-react';
 import { api, qs } from '../api';
+import { useUniMissing } from '../uni';
+import { useUni } from '../uniText';
 import { bitrixSignInHref } from '../backend';
 import { useT } from '../i18n';
 import { useLocalState, usePortal, useUsers, stageInfo, pipelineName, daysSince, money, sumByCurrency, fieldDef, shortDate, pipelineShort, stageColor, type Me, type Row } from '../lib';
@@ -141,6 +144,9 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
   // The team's own day: in UTC it is still yesterday until 08:00 in Ulaanbaatar and 09:00 in Seoul
   const today = todayForTeam(team.id);
   const daysLate = (iso: string) => Math.max(0, Math.round((Date.parse(today) - Date.parse(iso)) / 864e5));
+  const uni = useUni();
+  const uniToFill = useUniMissing(me).data;
+  const taskItems = useTaskItems();
   const allTodos = todos.data || [];
   const dueTodos = allTodos.filter((x) => !x.dueAt || x.dueAt.slice(0, 10) <= today);
   const laterTodos = allTodos.filter((x) => !dueTodos.includes(x));
@@ -175,6 +181,7 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
     items.push({ key: `todo:${x.id}`, name: x.title || `#${x.itemId}`, text: x.text.split('\n')[0], when: d > 0 ? ux.whenLate(d) : ux.whenToday, late: d > 0, rank: 1, urgency: d, rec: { entityTypeId: x.entityTypeId, id: x.itemId },
       open: () => open({ entityTypeId: x.entityTypeId, id: x.itemId }), done: { label: at.todoTick, run: () => tick.mutate(x.id) } });
   }
+  items.push(...taskItems);
   const tasks = q.data?.tasks || [];
   const taskLink = (x: MyWork['tasks'][number]) => `${me.config.portalUrl}/company/personal/user/${me.persona.bitrixUserId}/tasks/task/view/${x.id}/`;
   const dueTasks = tasks.filter((x) => x.deadline && x.deadline.slice(0, 10) <= today);
@@ -210,6 +217,9 @@ export function ConsultantHome({ me, team }: { me: Me; team: Team }) {
         actions={focusRows.length > 0 && <button className="btn btn-primary btn-lg" onClick={() => startFocus(focusRows)} title={ux.startHint}><Play size={16} /> {ux.start}</button>} />
       <ConnectCallout me={me} />
       <ListNote lists={[q.data]} />
+      {!!uniToFill?.count && (
+        <Link className="uni-home" to={`/universities?intake=${uniToFill.intake}`}><Building2 size={18} aria-hidden /><span>{uni.nav}: {uni.needAnswers(uniToFill.count)}</span><ChevronRight size={18} aria-hidden /></Link>
+      )}
 
       {top.length ? (
         <ol className="today-list">{top.map((x, i) => <TodayRow key={x.key} n={i + 1} item={x} onOpen={() => x.row && open(x.row)} />)}</ol>
@@ -371,6 +381,34 @@ function StageBars({ rows, portal, onPick, title, count, actions, className }: {
 // =====================================================================================
 // Manager: "how is my team doing, and who needs help?"
 // =====================================================================================
+/** The person's own tasks (Даалгавар) that belong on today's list: due, urgent, or with something new. */
+function useTaskItems(): Item[] {
+  const ux = useUX();
+  const tt = useTaskT();
+  const nav = useNavigate();
+  const change = useTaskChange();
+  const list = useTasks('mine').data?.items || [];
+  return forToday(list).map((x: StaffTask) => {
+    const left = daysLeft(x);
+    const from = x.creatorName && x.createdBy !== x.assigneeId ? `${tt.giver}: ${x.creatorName}` : '';
+    return { key: `mytask:${x.id}`, name: x.title, text: [tt.nav, x.student, from].filter(Boolean).join(' · '), rank: 1, urgency: left === null ? 0 : -left, late: left !== null && left < 0,
+      when: left === null ? undefined : left < 0 ? ux.whenLate(-left) : left === 0 ? ux.whenToday : x.dueOn!, open: () => nav(`/tasks?t=${x.id}`),
+      done: { label: tt.tick, run: () => change.mutate({ id: x.id, status: 'done' }) } };
+  });
+}
+
+/** Those tasks as a card, on the home pages that have no "today" list of their own. Nothing shows while there is none. */
+export function MyTasks() {
+  const tt = useTaskT();
+  const items = useTaskItems();
+  if (!items.length) return null;
+  return (
+    <Card title={tt.home} count={items.length} flush actions={<Link className="btn btn-ghost btn-sm" to="/tasks">{tt.board} <ArrowRight size={14} /></Link>}>
+      <ul className="today-list today-list-plain">{items.map((x) => <TodayRow key={x.key} item={x} onOpen={() => {}} />)}</ul>
+    </Card>
+  );
+}
+
 // What robots asked of the person, on the home pages that have no "today" list of their own (Settings → Automation).
 // Nothing shows while there is none.
 function RobotTodos({ me }: { me: Me }) {
@@ -424,6 +462,7 @@ export function ManagerHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={t.overview} subtitle={team.name[lang]} help={ux.tips.manager} />
       <ConnectCallout me={me} />
+      <MyTasks />
       <RobotTodos me={me} />
       {q.error && <ErrorBox error={q.error} onRetry={() => q.refetch()} />}
       <ListNote lists={[q.data]} />
@@ -688,6 +727,7 @@ export function QueueHome({ me, team }: { me: Me; team: Team }) {
       <WinsStrip me={me} team={team} />
       <PageHeader title={META.title} subtitle={META.lead} help={ux.tips[ws as keyof typeof ux.tips]} />
       <ConnectCallout me={me} />
+      <MyTasks />
       <RobotTodos me={me} />
       {ws === 'phones' && <KtHomeHint />}
       <Card title={title} count={q.isLoading ? undefined : shown.length} flush className={`queue-${ws}`}

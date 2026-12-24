@@ -12,6 +12,7 @@ import { Avatar, Badge, Callout, EmptyState, ListNote, PageHeader, Skeleton, typ
 import { AppError } from '../components/AppPanel';
 import { useOpenTraining } from '../components/TrainingDrawerHost';
 import { NewStudentButton } from '../components/NewStudent';
+import { HandoversButton } from '../components/Handover';
 import { useOpenRecord } from '../components/RecordView';
 import { JourneyTabs } from '../components/Phase';
 import { Fold, TodayRow } from './Homes';
@@ -70,7 +71,7 @@ export function TrainingStudentsHub({ me, team, showPhaseTabs = false }: { me: M
           <Link className="btn btn-sm" to="/sheet">
             <FileSpreadsheet size={15} /> {tr.ws.hubOpenSheet}
           </Link>
-        ) : (!showPhaseTabs && !readOnly && team ? <NewStudentButton me={me} team={team} /> : undefined)}
+        ) : (!showPhaseTabs && !readOnly && team ? <><HandoversButton me={me} /><NewStudentButton me={me} team={team} /></> : undefined)}
       />
       <LevelsBoard canViewAll={canViewAll} showCrmOnly={!showPhaseTabs} />
     </div>

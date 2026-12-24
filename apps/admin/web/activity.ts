@@ -10,6 +10,7 @@ const TAB_OF: Record<string, BellTab> = {
   choices: 'schools', papers: 'papers', form: 'papers', signed: 'papers',
   meeting_booked: 'meetings', meeting_cancelled: 'meetings',
   placement_test: 'schools', placement_beginner: 'schools',
+  placement_meeting: 'meetings', placement_meeting_cancelled: 'meetings',
   chat: 'chat',
 };
 export const inTab = (x: Pick<StudentActivity, 'kind'>, tab: BellTab) => tab === 'all' || TAB_OF[x.kind] === tab;
@@ -22,6 +23,7 @@ interface Words {
   booked: string; cancelled: string; form: string; signed: string; signedBoth: string;
   placementTest: (level?: string, score?: number, maxScore?: number) => string;
   placementBeginner: (level?: string) => string;
+  placementMeeting: string; placementMeetingCancelled: string;
   chat: (n: number) => string; file: string;
 }
 
@@ -35,6 +37,7 @@ const WORDS: Record<Lang, Words> = {
     placementTest: (level, score, maxScore) =>
       `Түвшин тогтоох тест өглөө${score != null && maxScore != null ? `: ${score}/${maxScore}` : ''}${level ? ` → ${level}` : ''}`,
     placementBeginner: (level) => `Анхан шат${level ? ` (${level})` : ''} сонголоо`,
+    placementMeeting: 'Түвшин тогтоох шалгалтын цаг хүслээ', placementMeetingCancelled: 'Түвшин тогтоох шалгалтын хүсэлтээ цуцаллаа',
     chat: (n) => (n > 1 ? `${n} шинэ зурвас` : 'Шинэ зурвас'), file: 'Хавсралт',
   },
   en: {
@@ -46,6 +49,7 @@ const WORDS: Record<Lang, Words> = {
     placementTest: (level, score, maxScore) =>
       `Completed placement test${score != null && maxScore != null ? `: ${score}/${maxScore}` : ''}${level ? ` → ${level}` : ''}`,
     placementBeginner: (level) => `Chose beginner level${level ? ` (${level})` : ''}`,
+    placementMeeting: 'Asked for a placement meeting', placementMeetingCancelled: 'Cancelled the placement meeting',
     chat: (n) => (n > 1 ? `${n} new messages` : 'New message'), file: 'Attachment',
   },
   ko: {
@@ -57,6 +61,7 @@ const WORDS: Record<Lang, Words> = {
     placementTest: (level, score, maxScore) =>
       `레벨 테스트 완료${score != null && maxScore != null ? `: ${score}/${maxScore}` : ''}${level ? ` → ${level}` : ''}`,
     placementBeginner: (level) => `입문 과정${level ? ` (${level})` : ''} 선택`,
+    placementMeeting: '레벨 테스트 상담 요청', placementMeetingCancelled: '레벨 테스트 상담 취소',
     chat: (n) => (n > 1 ? `새 메시지 ${n}개` : '새 메시지'), file: '첨부파일',
   },
 };
@@ -85,6 +90,8 @@ export function activityText(x: Pick<StudentActivity, 'kind' | 'data'>, lang: La
     case 'signed': return d.withParent ? w.signedBoth : w.signed;
     case 'placement_test': return w.placementTest(d.level, d.score, d.maxScore);
     case 'placement_beginner': return w.placementBeginner(d.level);
+    case 'placement_meeting': return w.placementMeeting;
+    case 'placement_meeting_cancelled': return w.placementMeetingCancelled;
     case 'chat': return `${w.chat(d.count || 1)}: ${d.body || w.file}`;
     default: return x.kind;
   }

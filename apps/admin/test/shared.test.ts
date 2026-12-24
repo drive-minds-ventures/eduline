@@ -45,12 +45,12 @@ describe('permissions', () => {
     expect(canRead(p, { entityTypeId: 1050, categoryId: 27, assignedById: 6 })).toBe(false);
     expect(canRead(p, { entityTypeId: 2, categoryId: 9, assignedById: null })).toBe(false);
   });
-  it('only managers look at other teams, and only read', () => {
+  it('only managers look at other teams, and correct their students too', () => {
     expect(canRead(P(['d2kr']), { entityTypeId: 2, categoryId: 7, assignedById: 5 })).toBe(false);
     const m = P(['d2kr'], 'manager');
     expect(canEdit(m, { entityTypeId: 2, categoryId: 9, stageId: 'C9:NEW', assignedById: 6 })).toBe(true);
     expect(canRead(m, { entityTypeId: 2, categoryId: 7, assignedById: 6 })).toBe(true);
-    expect(canEdit(m, { entityTypeId: 2, categoryId: 7, stageId: 'C7:NEW', assignedById: 6 })).toBe(false);
+    expect(canEdit(m, { entityTypeId: 2, categoryId: 7, stageId: 'C7:NEW', assignedById: 6 })).toBe(true);
     expect(canRead(m, { entityTypeId: 1046, categoryId: 25 })).toBe(true);
   });
   it('a manager in two teams does not get their own pipelines twice as read-only', () => {

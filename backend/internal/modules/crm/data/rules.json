@@ -1210,7 +1210,7 @@
         }
       ],
       "manager": false,
-      "pay": false
+      "check": ""
     },
     {
       "code": "OWN_PARENT_PHONE",
@@ -1218,7 +1218,263 @@
       "label": "Эцэг эхийн утас",
       "options": [],
       "manager": false,
-      "pay": false
+      "check": ""
+    },
+    {
+      "code": "OWN_CODE",
+      "type": "string",
+      "label": "Код",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_SIGNED",
+      "type": "date",
+      "label": "Гэрээний огноо",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_CONTRACT_NO",
+      "type": "string",
+      "label": "Гэрээний №",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_HOW",
+      "type": "enumeration",
+      "label": "Гэрээ байгуулсан хэлбэр",
+      "options": [
+        {
+          "id": "online",
+          "name": "Онлайн"
+        },
+        {
+          "id": "visit",
+          "name": "Оффис"
+        },
+        {
+          "id": "event",
+          "name": "Эвент"
+        }
+      ],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_LANG",
+      "type": "enumeration",
+      "label": "TOPIK / IELTS",
+      "options": [
+        {
+          "id": "none",
+          "name": "Байхгүй"
+        },
+        {
+          "id": "t1",
+          "name": "TOPIK 1"
+        },
+        {
+          "id": "t2",
+          "name": "TOPIK 2"
+        },
+        {
+          "id": "t3",
+          "name": "TOPIK 3"
+        },
+        {
+          "id": "t4",
+          "name": "TOPIK 4"
+        },
+        {
+          "id": "t5",
+          "name": "TOPIK 5"
+        },
+        {
+          "id": "t6",
+          "name": "TOPIK 6"
+        },
+        {
+          "id": "i4.0",
+          "name": "IELTS 4.0"
+        },
+        {
+          "id": "i4.5",
+          "name": "IELTS 4.5"
+        },
+        {
+          "id": "i5.0",
+          "name": "IELTS 5.0"
+        },
+        {
+          "id": "i5.5",
+          "name": "IELTS 5.5"
+        },
+        {
+          "id": "i6.0",
+          "name": "IELTS 6.0"
+        },
+        {
+          "id": "i6.5",
+          "name": "IELTS 6.5"
+        },
+        {
+          "id": "i7.0",
+          "name": "IELTS 7.0"
+        },
+        {
+          "id": "i7.5",
+          "name": "IELTS 7.5"
+        },
+        {
+          "id": "i8.0",
+          "name": "IELTS 8.0"
+        },
+        {
+          "id": "i8.5",
+          "name": "IELTS 8.5"
+        },
+        {
+          "id": "i9.0",
+          "name": "IELTS 9.0"
+        },
+        {
+          "id": "soon",
+          "name": "Шалгалт өгөх"
+        }
+      ],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_AGENCY",
+      "type": "string",
+      "label": "Анх зуучилсан",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_TRANSLATE",
+      "type": "boolean",
+      "label": "Орчуулга",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_TR_STATUS",
+      "type": "enumeration",
+      "label": "Орчуулгын төлөв",
+      "options": [
+        {
+          "id": "met",
+          "name": "Ирж уулзсан"
+        },
+        {
+          "id": "waiting",
+          "name": "Материал хүлээж байна"
+        },
+        {
+          "id": "doing",
+          "name": "Орчуулж байна"
+        },
+        {
+          "id": "ready",
+          "name": "Бэлэн болсон"
+        },
+        {
+          "id": "sent",
+          "name": "Солонгос явуулсан"
+        }
+      ],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_TR_NOTE",
+      "type": "string",
+      "label": "Орчуулгын тэмдэглэл",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_CANCEL",
+      "type": "enumeration",
+      "label": "Гэрээ цуцлалт",
+      "options": [
+        {
+          "id": "all",
+          "name": "Гэрээ бүхэлдээ"
+        },
+        {
+          "id": "1",
+          "name": "1-р сургууль"
+        },
+        {
+          "id": "2",
+          "name": "2-р сургууль"
+        },
+        {
+          "id": "3",
+          "name": "3-р сургууль"
+        },
+        {
+          "id": "4",
+          "name": "4-р сургууль"
+        },
+        {
+          "id": "5",
+          "name": "5-р сургууль"
+        }
+      ],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_CANCEL_DATE",
+      "type": "string",
+      "label": "Цуцалсан огноо",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_CANCEL_WHY",
+      "type": "string",
+      "label": "Цуцалсан шалтгаан",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_ACCOUNT",
+      "type": "string",
+      "label": "Аккаунт",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_LINK",
+      "type": "string",
+      "label": "Линк",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_HIDE",
+      "type": "boolean",
+      "label": "Хүснэгтээс нуух",
+      "options": [],
+      "manager": true,
+      "check": ""
     },
     {
       "code": "OWN_ROUND_1",
@@ -1247,7 +1503,7 @@
         }
       ],
       "manager": false,
-      "pay": false
+      "check": ""
     },
     {
       "code": "OWN_ROUND_2",
@@ -1276,7 +1532,7 @@
         }
       ],
       "manager": false,
-      "pay": false
+      "check": ""
     },
     {
       "code": "OWN_ROUND_3",
@@ -1305,7 +1561,7 @@
         }
       ],
       "manager": false,
-      "pay": false
+      "check": ""
     },
     {
       "code": "OWN_ROUND_4",
@@ -1334,7 +1590,7 @@
         }
       ],
       "manager": false,
-      "pay": false
+      "check": ""
     },
     {
       "code": "OWN_ROUND_5",
@@ -1363,7 +1619,15 @@
         }
       ],
       "manager": false,
-      "pay": false
+      "check": ""
+    },
+    {
+      "code": "OWN_SERVICE",
+      "type": "money",
+      "label": "Манай хураамж",
+      "options": [],
+      "manager": false,
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_EXAM_FEE_1",
@@ -1371,39 +1635,15 @@
       "label": "1-р сургуулийн шалгалтын хураамж",
       "options": [],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
-      "code": "OWN_EXAM_FEE_2",
+      "code": "OWN_CANCEL_FEE",
       "type": "money",
-      "label": "2-р сургуулийн шалгалтын хураамж",
+      "label": "Цуцлалтын хураамж",
       "options": [],
       "manager": false,
-      "pay": true
-    },
-    {
-      "code": "OWN_EXAM_FEE_3",
-      "type": "money",
-      "label": "3-р сургуулийн шалгалтын хураамж",
-      "options": [],
-      "manager": false,
-      "pay": true
-    },
-    {
-      "code": "OWN_EXAM_FEE_4",
-      "type": "money",
-      "label": "4-р сургуулийн шалгалтын хураамж",
-      "options": [],
-      "manager": false,
-      "pay": true
-    },
-    {
-      "code": "OWN_EXAM_FEE_5",
-      "type": "money",
-      "label": "5-р сургуулийн шалгалтын хураамж",
-      "options": [],
-      "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_1_DATE",
@@ -1411,7 +1651,7 @@
       "label": "1-р төлбөрийн өдөр",
       "options": [],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_1_SUM",
@@ -1419,7 +1659,7 @@
       "label": "1-р төлбөр",
       "options": [],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_1_HOW",
@@ -1437,10 +1677,26 @@
         {
           "id": "card",
           "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
         }
       ],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_2_DATE",
@@ -1448,7 +1704,7 @@
       "label": "2-р төлбөрийн өдөр",
       "options": [],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_2_SUM",
@@ -1456,7 +1712,7 @@
       "label": "2-р төлбөр",
       "options": [],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_2_HOW",
@@ -1474,10 +1730,26 @@
         {
           "id": "card",
           "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
         }
       ],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_3_DATE",
@@ -1485,7 +1757,7 @@
       "label": "3-р төлбөрийн өдөр",
       "options": [],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_3_SUM",
@@ -1493,7 +1765,7 @@
       "label": "3-р төлбөр",
       "options": [],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_3_HOW",
@@ -1511,10 +1783,26 @@
         {
           "id": "card",
           "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
         }
       ],
       "manager": false,
-      "pay": true
+      "check": "OWN_PAY_OK"
     },
     {
       "code": "OWN_PAY_OK",
@@ -1522,7 +1810,1202 @@
       "label": "Ахлах шалгасан",
       "options": [],
       "manager": true,
-      "pay": false
+      "check": ""
+    },
+    {
+      "code": "OWN_MEMO",
+      "type": "string",
+      "label": "Тэмдэглэл",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_OUT_DATE",
+      "type": "string",
+      "label": "Сургуульд төлсөн өдөр",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_OUT_HOW",
+      "type": "string",
+      "label": "Сургуульд төлсөн хэлбэр",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_CANCEL_OUT_DATE",
+      "type": "string",
+      "label": "Буцаалт хийсэн өдөр",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_CANCEL_OUT_HOW",
+      "type": "string",
+      "label": "Буцаалтын хэлбэр",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S2_SERVICE",
+      "type": "money",
+      "label": "Манай хураамж (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_EXAM_FEE_2",
+      "type": "money",
+      "label": "2-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_CANCEL_FEE",
+      "type": "money",
+      "label": "Цуцлалтын хураамж (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_1_DATE",
+      "type": "date",
+      "label": "1-р төлбөрийн өдөр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_1_SUM",
+      "type": "money",
+      "label": "1-р төлбөр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_1_HOW",
+      "type": "enumeration",
+      "label": "1-р төлбөрийн хэлбэр (2-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_2_DATE",
+      "type": "date",
+      "label": "2-р төлбөрийн өдөр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_2_SUM",
+      "type": "money",
+      "label": "2-р төлбөр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_2_HOW",
+      "type": "enumeration",
+      "label": "2-р төлбөрийн хэлбэр (2-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_3_DATE",
+      "type": "date",
+      "label": "3-р төлбөрийн өдөр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_3_SUM",
+      "type": "money",
+      "label": "3-р төлбөр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_3_HOW",
+      "type": "enumeration",
+      "label": "3-р төлбөрийн хэлбэр (2-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S2_PAY_OK"
+    },
+    {
+      "code": "OWN_S2_PAY_OK",
+      "type": "boolean",
+      "label": "Ахлах шалгасан (2-р сургууль)",
+      "options": [],
+      "manager": true,
+      "check": ""
+    },
+    {
+      "code": "OWN_S2_MEMO",
+      "type": "string",
+      "label": "Тэмдэглэл (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S2_OUT_DATE",
+      "type": "string",
+      "label": "Сургуульд төлсөн өдөр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S2_OUT_HOW",
+      "type": "string",
+      "label": "Сургуульд төлсөн хэлбэр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S2_CANCEL_OUT_DATE",
+      "type": "string",
+      "label": "Буцаалт хийсэн өдөр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S2_CANCEL_OUT_HOW",
+      "type": "string",
+      "label": "Буцаалтын хэлбэр (2-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S3_SERVICE",
+      "type": "money",
+      "label": "Манай хураамж (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_EXAM_FEE_3",
+      "type": "money",
+      "label": "3-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_CANCEL_FEE",
+      "type": "money",
+      "label": "Цуцлалтын хураамж (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_1_DATE",
+      "type": "date",
+      "label": "1-р төлбөрийн өдөр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_1_SUM",
+      "type": "money",
+      "label": "1-р төлбөр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_1_HOW",
+      "type": "enumeration",
+      "label": "1-р төлбөрийн хэлбэр (3-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_2_DATE",
+      "type": "date",
+      "label": "2-р төлбөрийн өдөр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_2_SUM",
+      "type": "money",
+      "label": "2-р төлбөр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_2_HOW",
+      "type": "enumeration",
+      "label": "2-р төлбөрийн хэлбэр (3-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_3_DATE",
+      "type": "date",
+      "label": "3-р төлбөрийн өдөр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_3_SUM",
+      "type": "money",
+      "label": "3-р төлбөр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_3_HOW",
+      "type": "enumeration",
+      "label": "3-р төлбөрийн хэлбэр (3-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S3_PAY_OK"
+    },
+    {
+      "code": "OWN_S3_PAY_OK",
+      "type": "boolean",
+      "label": "Ахлах шалгасан (3-р сургууль)",
+      "options": [],
+      "manager": true,
+      "check": ""
+    },
+    {
+      "code": "OWN_S3_MEMO",
+      "type": "string",
+      "label": "Тэмдэглэл (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S3_OUT_DATE",
+      "type": "string",
+      "label": "Сургуульд төлсөн өдөр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S3_OUT_HOW",
+      "type": "string",
+      "label": "Сургуульд төлсөн хэлбэр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S3_CANCEL_OUT_DATE",
+      "type": "string",
+      "label": "Буцаалт хийсэн өдөр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S3_CANCEL_OUT_HOW",
+      "type": "string",
+      "label": "Буцаалтын хэлбэр (3-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S4_SERVICE",
+      "type": "money",
+      "label": "Манай хураамж (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_EXAM_FEE_4",
+      "type": "money",
+      "label": "4-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_CANCEL_FEE",
+      "type": "money",
+      "label": "Цуцлалтын хураамж (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_1_DATE",
+      "type": "date",
+      "label": "1-р төлбөрийн өдөр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_1_SUM",
+      "type": "money",
+      "label": "1-р төлбөр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_1_HOW",
+      "type": "enumeration",
+      "label": "1-р төлбөрийн хэлбэр (4-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_2_DATE",
+      "type": "date",
+      "label": "2-р төлбөрийн өдөр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_2_SUM",
+      "type": "money",
+      "label": "2-р төлбөр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_2_HOW",
+      "type": "enumeration",
+      "label": "2-р төлбөрийн хэлбэр (4-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_3_DATE",
+      "type": "date",
+      "label": "3-р төлбөрийн өдөр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_3_SUM",
+      "type": "money",
+      "label": "3-р төлбөр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_3_HOW",
+      "type": "enumeration",
+      "label": "3-р төлбөрийн хэлбэр (4-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S4_PAY_OK"
+    },
+    {
+      "code": "OWN_S4_PAY_OK",
+      "type": "boolean",
+      "label": "Ахлах шалгасан (4-р сургууль)",
+      "options": [],
+      "manager": true,
+      "check": ""
+    },
+    {
+      "code": "OWN_S4_MEMO",
+      "type": "string",
+      "label": "Тэмдэглэл (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S4_OUT_DATE",
+      "type": "string",
+      "label": "Сургуульд төлсөн өдөр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S4_OUT_HOW",
+      "type": "string",
+      "label": "Сургуульд төлсөн хэлбэр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S4_CANCEL_OUT_DATE",
+      "type": "string",
+      "label": "Буцаалт хийсэн өдөр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S4_CANCEL_OUT_HOW",
+      "type": "string",
+      "label": "Буцаалтын хэлбэр (4-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S5_SERVICE",
+      "type": "money",
+      "label": "Манай хураамж (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_EXAM_FEE_5",
+      "type": "money",
+      "label": "5-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_CANCEL_FEE",
+      "type": "money",
+      "label": "Цуцлалтын хураамж (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_1_DATE",
+      "type": "date",
+      "label": "1-р төлбөрийн өдөр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_1_SUM",
+      "type": "money",
+      "label": "1-р төлбөр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_1_HOW",
+      "type": "enumeration",
+      "label": "1-р төлбөрийн хэлбэр (5-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_2_DATE",
+      "type": "date",
+      "label": "2-р төлбөрийн өдөр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_2_SUM",
+      "type": "money",
+      "label": "2-р төлбөр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_2_HOW",
+      "type": "enumeration",
+      "label": "2-р төлбөрийн хэлбэр (5-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_3_DATE",
+      "type": "date",
+      "label": "3-р төлбөрийн өдөр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_3_SUM",
+      "type": "money",
+      "label": "3-р төлбөр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_3_HOW",
+      "type": "enumeration",
+      "label": "3-р төлбөрийн хэлбэр (5-р сургууль)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S5_PAY_OK"
+    },
+    {
+      "code": "OWN_S5_PAY_OK",
+      "type": "boolean",
+      "label": "Ахлах шалгасан (5-р сургууль)",
+      "options": [],
+      "manager": true,
+      "check": ""
+    },
+    {
+      "code": "OWN_S5_MEMO",
+      "type": "string",
+      "label": "Тэмдэглэл (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S5_OUT_DATE",
+      "type": "string",
+      "label": "Сургуульд төлсөн өдөр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S5_OUT_HOW",
+      "type": "string",
+      "label": "Сургуульд төлсөн хэлбэр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S5_CANCEL_OUT_DATE",
+      "type": "string",
+      "label": "Буцаалт хийсэн өдөр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S5_CANCEL_OUT_HOW",
+      "type": "string",
+      "label": "Буцаалтын хэлбэр (5-р сургууль)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S6_SERVICE",
+      "type": "money",
+      "label": "Манай хураамж (бусад)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_EXAM_FEE_6",
+      "type": "money",
+      "label": "6-р сургуулийн шалгалтын хураамж",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_CANCEL_FEE",
+      "type": "money",
+      "label": "Цуцлалтын хураамж (бусад)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_1_DATE",
+      "type": "date",
+      "label": "1-р төлбөрийн өдөр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_1_SUM",
+      "type": "money",
+      "label": "1-р төлбөр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_1_HOW",
+      "type": "enumeration",
+      "label": "1-р төлбөрийн хэлбэр (бусад)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_2_DATE",
+      "type": "date",
+      "label": "2-р төлбөрийн өдөр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_2_SUM",
+      "type": "money",
+      "label": "2-р төлбөр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_2_HOW",
+      "type": "enumeration",
+      "label": "2-р төлбөрийн хэлбэр (бусад)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_3_DATE",
+      "type": "date",
+      "label": "3-р төлбөрийн өдөр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_3_SUM",
+      "type": "money",
+      "label": "3-р төлбөр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_3_HOW",
+      "type": "enumeration",
+      "label": "3-р төлбөрийн хэлбэр (бусад)",
+      "options": [
+        {
+          "id": "bank",
+          "name": "Дансаар"
+        },
+        {
+          "id": "cash",
+          "name": "Бэлнээр"
+        },
+        {
+          "id": "card",
+          "name": "Картаар"
+        },
+        {
+          "id": "kakao",
+          "name": "Какао данс"
+        },
+        {
+          "id": "mongolia",
+          "name": "Монголд (захирал)"
+        },
+        {
+          "id": "cashmgr",
+          "name": "Бэлнээр, ахлахаар"
+        },
+        {
+          "id": "other",
+          "name": "Бусад"
+        }
+      ],
+      "manager": false,
+      "check": "OWN_S6_PAY_OK"
+    },
+    {
+      "code": "OWN_S6_PAY_OK",
+      "type": "boolean",
+      "label": "Ахлах шалгасан (бусад)",
+      "options": [],
+      "manager": true,
+      "check": ""
+    },
+    {
+      "code": "OWN_S6_MEMO",
+      "type": "string",
+      "label": "Тэмдэглэл (бусад)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S6_OUT_DATE",
+      "type": "string",
+      "label": "Сургуульд төлсөн өдөр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S6_OUT_HOW",
+      "type": "string",
+      "label": "Сургуульд төлсөн хэлбэр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S6_CANCEL_OUT_DATE",
+      "type": "string",
+      "label": "Буцаалт хийсэн өдөр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": ""
+    },
+    {
+      "code": "OWN_S6_CANCEL_OUT_HOW",
+      "type": "string",
+      "label": "Буцаалтын хэлбэр (бусад)",
+      "options": [],
+      "manager": false,
+      "check": ""
     }
   ],
   "admissions": [

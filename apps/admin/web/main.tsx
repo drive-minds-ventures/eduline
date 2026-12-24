@@ -5,6 +5,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from '
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@fontsource-variable/inter';
 import { I18nProvider, useT } from './i18n';
+import { OverrideHost } from './components/Override';
 import { ModeProvider, ToastProvider, Skeleton, EmptyState } from './components/ui';
 import { Layout } from './components/Layout';
 import { NoTeam } from './components/NoTeam';
@@ -26,6 +27,7 @@ import { CalendarScreen } from './screens/Calendar';
 import { HelpScreen } from './screens/Help';
 import { tourCtx } from './components/Tour';
 import { FinanceScreen } from './screens/Finance';
+import { ClockScreen } from './screens/Clock';
 import { KtScreen } from './screens/Kt';
 import { TrainingScreen, TrainingCurriculumPage } from './screens/Training';
 import { TrainingHome } from './screens/TrainingHome';
@@ -34,7 +36,11 @@ import { TrainingStudentsHub } from './screens/TrainingStudentsHub';
 import { TrainingDealsScreen } from './screens/TrainingDeals';
 import { TrainingSheetScreen } from './screens/TrainingSheet';
 import { trainingPerms } from './screens/trainingHelpers';
+import { TasksScreen } from './screens/Tasks';
 import { FilesScreen } from './screens/Files';
+import { TeamChatScreen } from './screens/TeamChat';
+import { UniversitiesScreen } from './screens/Universities';
+import { seesUni } from './uni';
 import { initErrorReporting } from './errorReporting';
 import './styles.css';
 
@@ -67,7 +73,7 @@ function Gate() {
       </div>
     );
   }
-  return <App me={me.data!} />;
+  return <><App me={me.data!} /><OverrideHost /></>;
 }
 
 export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> }) {
@@ -97,6 +103,7 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
         {isTrainingWs && <Route path="/curriculum" element={<TrainingCurriculumPage me={me} />} />}
         {isAdmin && <Route path="/overview" element={<OverviewScreen me={me} setTeam={setTeam} />} />}
         {(team?.workspace === 'consultant' || director) && <Route path="/calendar" element={<CalendarScreen key={team?.id || 'all'} me={me} team={isTrainingWs ? team : (director ? undefined : team)} />} />}
+        {seesUni(me) && <Route path="/universities" element={<UniversitiesScreen me={me} />} />}
         <Route path="/help" element={<HelpScreen ctx={tourCtx(me, team)} teamId={team?.id} role={me.persona.role} />} />
         {team && <Route path="/sheet" element={isTrainingWs ? <TrainingSheetScreen key={team.id} me={me} team={team} /> : <SheetScreen key={team.id} me={me} team={team} />} />}
         {team && <Route path="/flow/spa" element={isTrainingWs ? <TrainingStudentsHub key={team.id} me={me} showPhaseTabs /> : <FlowScreen key={`${team.id}:spa`} phase="spa" me={me} team={team} />} />}
@@ -108,7 +115,10 @@ export function App({ me }: { me: NonNullable<ReturnType<typeof useMe>['data']> 
         <Route path="/app/*" element={<MobileAppScreen me={me} />} />
         <Route path="/training/*" element={<TrainingScreen me={me} />} />
         <Route path="/finance/*" element={<FinanceScreen />} />
+        <Route path="/hours/*" element={<ClockScreen />} />
         <Route path="/kt/*" element={<KtScreen />} />
+        <Route path="/tasks" element={<TasksScreen key={team?.id || 'all'} me={me} team={team} />} />
+        {!me.persona.viewAs && <Route path="/team-chat" element={<TeamChatScreen />} />}
         <Route path="/files/*" element={<FilesScreen me={me} />} />
         <Route path="*" element={<div className="page"><EmptyState title={t.notFound} /></div>} />
       </Routes>

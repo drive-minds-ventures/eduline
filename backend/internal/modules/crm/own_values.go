@@ -23,6 +23,7 @@ import (
 const (
 	ownParentPhone = "OWN_PARENT_PHONE"
 	ownPayOK       = "OWN_PAY_OK"
+	ownCode        = "OWN_CODE"
 )
 
 type ownField struct {
@@ -34,7 +35,9 @@ type ownField struct {
 		Name string `json:"name"`
 	} `json:"options"`
 	Manager bool `json:"manager"` // only a manager fills it in
-	Pay     bool `json:"pay"`     // a payment figure: changing one takes the manager's check off
+	// A payment figure: changing one takes this check of the manager's off ("" for the other columns). Seoul checks each
+	// school's line by itself; the other teams check the student once (OWN_PAY_OK).
+	Check string `json:"check"`
 }
 
 func ownFieldOf(code string) *ownField {
@@ -80,7 +83,7 @@ func (f *ownField) clean(v any) (string, error) {
 		}
 		return "", nil
 	default:
-		return textIn(s, 100), nil
+		return textIn(s, 500), nil
 	}
 	return s, nil
 }
@@ -264,6 +267,19 @@ func setOwn(ctx context.Context, tx pgx.Tx, deal int64, field, value, by string)
 	return err
 }
 
+// ownCodeNew typed as a student's code asks for the next free one.
+const ownCodeNew = "new"
+
+// nextOwnCode is the code after the highest one given ("S0826" → "S0827"), one writer at a time.
+func nextOwnCode(ctx context.Context, tx pgx.Tx) (string, error) {
+	if _, err := tx.Exec(ctx, `select pg_advisory_xact_lock(hashtext('crm-own-code'))`); err != nil {
+		return "", err
+	}
+	var n int
+	err := tx.QueryRow(ctx, `select coalesce(max(substring(value from '^S([0-9]{1,8})$')::int), 0) + 1 from app.crm_own_values where field = $1`, ownCode).Scan(&n)
+	return fmt.Sprintf("S%04d", n), err
+}
+
 // PATCH /admin/v1/crm/own/{id}  {fields}: write the teams' own columns of a deal; "" empties one.
 func (m *Module) patchOwn(w http.ResponseWriter, r *http.Request) error {
 	id, err := pathID(r)
@@ -281,7 +297,7 @@ func (m *Module) patchOwn(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	persona := personaFrom(ctx)
-	next, pay := map[string]string{}, false
+	next, checks := map[string]string{}, map[string]bool{}
 	for code, v := range in.Fields {
 		f := ownFieldOf(code)
 		if f == nil {
@@ -293,7 +309,9 @@ func (m *Module) patchOwn(w http.ResponseWriter, r *http.Request) error {
 		if next[code], err = f.clean(v); err != nil {
 			return err
 		}
-		pay = pay || f.Pay
+		if f.Check != "" {
+			checks[f.Check] = true
+		}
 	}
 	it, ref, err := m.ownItem(ctx, 2, id)
 	if err != nil {
@@ -301,6 +319,9 @@ func (m *Module) patchOwn(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !CanEdit(persona, ref) {
 		return errCantEdit
+	}
+	if ref.CategoryID != bitrix.PipelineDegreeKR && len(checks) > 0 {
+		checks = map[string]bool{ownPayOK: true}
 	}
 	own := map[string]string{}
 	err = pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
@@ -328,6 +349,11 @@ func (m *Module) patchOwn(w http.ResponseWriter, r *http.Request) error {
 			}
 			return setOwn(ctx, tx, id, code, v, actualFrom(ctx).AccountID)
 		}
+		if next[ownCode] == ownCodeNew {
+			if next[ownCode], err = nextOwnCode(ctx, tx); err != nil {
+				return err
+			}
+		}
 		for _, code := range sortedKeys(next) {
 			if err := set(code, next[code]); err != nil {
 				return err
@@ -336,9 +362,11 @@ func (m *Module) patchOwn(w http.ResponseWriter, r *http.Request) error {
 		if len(changes) == 0 {
 			return nil
 		}
-		if _, checked := next[ownPayOK]; pay && !checked {
-			if err := set(ownPayOK, ""); err != nil {
-				return err
+		for _, check := range sortedKeys(checks) {
+			if _, checked := next[check]; !checked {
+				if err := set(check, ""); err != nil {
+					return err
+				}
 			}
 		}
 		return m.logTx(ctx, tx, "update", 2, id, LogData{Title: str(it["title"]), Via: "person", Changes: changes})

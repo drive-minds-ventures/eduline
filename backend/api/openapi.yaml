@@ -27,6 +27,31 @@ components:
       name: eduline_staff
       description: The staff dashboard's sign-in (GET /v1/auth/staff/bitrix/start). Writes must also send X-Requested-With eduline-admin.
   schemas:
+    SheetPriceList:
+      type: object
+      required: [prices, rules]
+      properties:
+        prices:
+          type: array
+          items:
+            type: object
+            required: [key, name, nameKo, examUg, examGrad, serviceUg, serviceGrad]
+            properties:
+              key: { type: string, description: The university's name without spaces and signs }
+              name: { type: string }
+              nameKo: { type: string }
+              examUg: { type: [number, 'null'] }
+              examGrad: { type: [number, 'null'] }
+              serviceUg: { type: [number, 'null'] }
+              serviceGrad: { type: [number, 'null'] }
+        rules:
+          type: [object, 'null']
+          required: [free, full, fullAgain, cancelled]
+          properties:
+            free: { type: array, items: { type: number } }
+            full: { type: number }
+            fullAgain: { type: number }
+            cancelled: { type: number }
     AppVersionStatus:
       type: object
       required: [updateRequired, updateAvailable, minVersion, latestVersion, storeUrl]
@@ -1214,12 +1239,78 @@ components:
         text: { type: string }
         dueAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
+    StaffTask:
+      type: object
+      description: "A task on the staff's own board (dashboard, Даалгавар)"
+      required: [id, title, note, status, urgent, dueOn, team, assigneeId, assigneeName, createdBy, creatorName, entityTypeId, itemId, student, comments, createdAt, doneAt, unread, canEdit, canTake, canDelete]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        note: { type: string }
+        status: { type: string, enum: [todo, doing, done] }
+        urgent: { type: boolean }
+        dueOn: { type: [string, 'null'], format: date }
+        team: { type: string, description: "The team whose board it is on; empty for a person in no team" }
+        assigneeId: { type: [string, 'null'], format: uuid, description: "null: anyone in the team" }
+        assigneeName: { type: string }
+        createdBy: { type: [string, 'null'], format: uuid }
+        creatorName: { type: string }
+        entityTypeId: { type: [integer, 'null'], description: "The student's record in the CRM" }
+        itemId: { type: [integer, 'null'], format: int64 }
+        student: { type: string, description: "The record's title when it was linked" }
+        comments: { type: integer }
+        createdAt: { type: string, format: date-time }
+        doneAt: { type: [string, 'null'], format: date-time }
+        unread: { type: boolean, description: "Something new by someone else on a task the person has or gave" }
+        canEdit: { type: boolean }
+        canTake: { type: boolean, description: Nobody has it and the person is in its team }
+        canDelete: { type: boolean }
+    StaffTaskInput:
+      type: object
+      description: "A field left out stays as it is. A new task needs title, and assigneeId or team"
+      properties:
+        title: { type: string, maxLength: 200 }
+        note: { type: string, maxLength: 4000 }
+        status: { type: string, enum: [todo, doing, done] }
+        urgent: { type: boolean }
+        dueOn: { type: string, description: "YYYY-MM-DD, or empty for no day" }
+        team: { type: string }
+        assigneeId: { type: string, description: "Empty: anyone in the team" }
+        entityTypeId: { type: integer }
+        itemId: { type: integer, format: int64, description: "0 takes the student off" }
+    StaffTaskEvent:
+      type: object
+      required: [id, at, by, kind, body]
+      properties:
+        id: { type: integer, format: int64 }
+        at: { type: string, format: date-time }
+        by: { type: string }
+        kind: { type: string, enum: [created, assigned, status, edited, comment] }
+        body: { type: string, description: "The comment, the new status, or the new person's name" }
+    StaffTaskNews:
+      type: object
+      required: [eventId, taskId, title, by, kind, body]
+      properties:
+        eventId: { type: integer, format: int64 }
+        taskId: { type: string, format: uuid }
+        title: { type: string }
+        by: { type: string }
+        kind: { type: string, enum: [created, assigned, status, comment] }
+        body: { type: string }
+    StaffTaskPerson:
+      type: object
+      required: [id, name, teams, me]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        teams: { type: array, items: { type: string } }
+        me: { type: boolean }
     StudentActivity:
       type: object
       required: [id, kind, studentName, dealId, data, at, unread]
       properties:
         id: { type: string, description: "Stays the same when a later action joins the line (at moves)" }
-        kind: { type: string, description: "choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, placement_test, placement_beginner, chat (the bell only)" }
+        kind: { type: string, description: "choices, papers, paper_removed (a card's history only), meeting_booked, meeting_cancelled, form, signed, placement_test, placement_beginner, placement_meeting, placement_meeting_cancelled, chat (the bell only)" }
         studentId: { type: string, description: "Account id for training placement events" }
         studentName: { type: string }
         dealId: { type: [integer, 'null'] }
@@ -1255,6 +1346,68 @@ components:
         error: { type: string }
         message: { type: string }
         errors: { type: object, additionalProperties: { type: string }, description: 'invalid: the message per question id' }
+    HandoverPerson:
+      type: object
+      required: [id, name]
+      properties: { id: { type: integer, description: Bitrix24 user }, name: { type: string } }
+    Handover:
+      type: object
+      required: [id, kind, status, dealId, categoryId, student, phone, from, to, note, reply, signed, createdAt, decidedAt, decidedBy, canOpen, canAnswer]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [offer, request, direct], description: "offer: from asks to. request: to asks from. direct: a manager changed it" }
+        status: { type: string, enum: [pending, accepted, declined, cancelled, outdated] }
+        dealId: { type: integer }
+        categoryId: { type: integer }
+        student: { type: string, description: "Only the first letter while the reader may not know whose it is" }
+        phone: { type: string, description: "For the one who answers an offer, else empty" }
+        from: { $ref: '#/components/schemas/HandoverPerson' }
+        to: { $ref: '#/components/schemas/HandoverPerson' }
+        note: { type: string }
+        reply: { type: string }
+        signed: { type: boolean, description: "The contract was signed before the handover: its bonus stays with from" }
+        createdAt: { type: string, format: date-time }
+        decidedAt: { type: [string, 'null'], format: date-time }
+        decidedBy: { type: string }
+        canOpen: { type: boolean }
+        canAnswer: { type: boolean }
+    HandoverList:
+      type: object
+      required: [incoming, outgoing, answers, history]
+      properties:
+        incoming: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        outgoing: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        answers: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+        history: { type: array, items: { $ref: '#/components/schemas/Handover' } }
+    HandoverOptions:
+      type: object
+      required: [colleagues, direct, signed, pending]
+      properties:
+        colleagues: { type: array, items: { $ref: '#/components/schemas/HandoverPerson' } }
+        direct: { type: boolean, description: The person may change the consultant at once }
+        signed: { type: boolean }
+        pending: { oneOf: [{ $ref: '#/components/schemas/Handover' }, { type: 'null' }] }
+    HandoverMatch:
+      type: object
+      required: [dealId, categoryId, student, consultant, signed, pending, canOpen, canRequest]
+      properties:
+        dealId: { type: integer }
+        categoryId: { type: integer }
+        student: { type: string }
+        consultant: { $ref: '#/components/schemas/HandoverPerson' }
+        signed: { type: boolean }
+        pending: { type: boolean, description: A handover already waits for an answer }
+        canOpen: { type: boolean }
+        canRequest: { type: boolean }
+    HandoverInput:
+      type: object
+      required: [kind, dealId]
+      properties:
+        kind: { type: string, enum: [offer, request, direct] }
+        dealId: { type: integer }
+        toUser: { type: integer, description: "offer and direct: the new consultant (Bitrix24 user)" }
+        contact: { type: string, description: "request: the phone or e-mail the student was found by" }
+        note: { type: string }
     NewStudentOptions:
       type: object
       required: [programmes]
@@ -2479,6 +2632,91 @@ components:
         createdAt: { type: string, format: date-time }
         rule: { $ref: '#/components/schemas/FinRuleVersion' }
         plan: { $ref: '#/components/schemas/FinPlanVersion' }
+    ClockLocation:
+      type: object
+      description: What the browser knows, or nothing when it has no location. Only used for the comparison.
+      properties:
+        lat: { type: number }
+        lng: { type: number }
+        accuracy: { type: number, description: metres }
+        reason: { type: string }
+    ClockMark:
+      type: object
+      required: [status, place, distanceM, accuracyM, reason]
+      properties:
+        status: { type: string, enum: [ok, outside, unsure, no_location, manual] }
+        place: { type: [string, 'null'] }
+        distanceM: { type: [integer, 'null'] }
+        accuracyM: { type: [integer, 'null'] }
+        reason: { type: string }
+    ClockChange:
+      type: object
+      required: [action, by, at, reason, oldStarted, oldEnded]
+      properties:
+        action: { type: string, enum: [add, edit, confirm, remove, forgotten] }
+        by: { type: string }
+        at: { type: string, format: date-time }
+        reason: { type: string }
+        oldStarted: { type: [string, 'null'], format: date-time }
+        oldEnded: { type: [string, 'null'], format: date-time }
+    ClockShift:
+      type: object
+      required: [id, accountId, name, branch, workDate, startedAt, endedAt, minutes, start, end, needsCheck, forgotten, removed, locked, canEdit, changes]
+      properties:
+        id: { type: integer, format: int64 }
+        accountId: { type: string }
+        name: { type: string }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        workDate: { type: string, format: date }
+        startedAt: { type: string, format: date-time }
+        endedAt: { type: [string, 'null'], format: date-time }
+        minutes: { type: integer }
+        start: { $ref: '#/components/schemas/ClockMark' }
+        end: { oneOf: [{ $ref: '#/components/schemas/ClockMark' }, { type: 'null' }] }
+        needsCheck: { type: boolean, description: Not counted until someone else confirms it }
+        forgotten: { type: boolean, description: Still open since an earlier day }
+        removed: { type: boolean }
+        locked: { type: boolean, description: The month's payroll is approved }
+        canEdit: { type: boolean }
+        changes: { type: array, items: { $ref: '#/components/schemas/ClockChange' } }
+    ClockMe:
+      type: object
+      required: [on, canClock, branch, today, open, todayMinutes, team, admin, toCheck]
+      properties:
+        on: { type: boolean, description: An admin has set at least one place }
+        canClock: { type: boolean }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+        today: { type: string, format: date }
+        open: { oneOf: [{ $ref: '#/components/schemas/ClockShift' }, { type: 'null' }] }
+        todayMinutes: { type: integer, description: Finished entries of today }
+        team: { type: boolean, description: Looks after other people's hours }
+        admin: { type: boolean }
+        toCheck: { type: integer }
+    ClockPerson:
+      type: object
+      required: [id, name, branch]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        branch: { $ref: '#/components/schemas/FinBranch' }
+    ClockHours:
+      type: object
+      required: [employeeId, hours, waiting, own]
+      properties:
+        employeeId: { type: string }
+        hours: { type: number, description: Confirmed and finished }
+        waiting: { type: integer, description: 'Entries to check or still open, not in hours' }
+        own: { type: boolean, description: "The caller's own record, which someone else has to save" }
+    ClockPlace:
+      type: object
+      required: [id, name, lat, lng, radiusM, active]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        lat: { type: number }
+        lng: { type: number }
+        radiusM: { type: integer }
+        active: { type: boolean }
     FinTimesheet:
       type: object
       required: [regularHours, overtimeHours, lateMinutes, lateCount, absentDays, otherAdditions, otherDeductions, note]
@@ -2626,9 +2864,92 @@ components:
           type: object
           required: [calculate, approve, paid, reopen]
           properties: { calculate: { type: boolean }, approve: { type: boolean }, paid: { type: boolean }, reopen: { type: boolean } }
+    UniRow:
+      type: object
+      description: One student's application to one university
+      required: [key, entityTypeId, itemId, stageId, studentId, name, gender, birthDate, nationality, hasPassport, school, intake, consultant, values, locked, corrected, missing, mine, canEdit]
+      properties:
+        key: { type: string, description: '1050-123 (the first Bitrix24 item) or own-7' }
+        entityTypeId: { type: integer, description: 1046 or 1050; 0 for a student kept only here }
+        itemId: { type: integer, format: int64, description: the Bitrix24 item to open }
+        stageId: { type: string }
+        studentId: { type: integer, format: int64, description: the student kept only here; 0 for a Bitrix24 student }
+        name: { type: string }
+        gender: { type: string, description: 'm, f or empty' }
+        birthDate: { type: string }
+        nationality: { type: string, description: 'ISO 3166 code, or as typed' }
+        hasPassport: { type: boolean }
+        school: { type: string }
+        intake: { type: string }
+        consultant: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } }
+        values: { type: object, additionalProperties: { type: string }, description: 'nameKo, degree, round, major, major2, entry, visaType, topik, ielts, cert, ownTest, examNo, result, scholarship, enrol, enrolMajor, reason, visa, final, note' }
+        locked: { type: array, items: { type: string }, description: "columns the student's card answers" }
+        corrected: { type: array, items: { type: string }, description: "of those, the ones a manager answered differently here" }
+        missing: { type: array, items: { type: string } }
+        mine: { type: boolean }
+        canEdit: { type: boolean }
+    UniLists:
+      type: object
+      required: [intakes, intake, rows, sheets, schools, staff, all, canAdd, canImport]
+      properties:
+        intakes: { type: array, items: { type: object, required: [key, students], properties: { key: { type: string }, students: { type: integer } } } }
+        intake: { type: string }
+        rows: { type: array, items: { $ref: '#/components/schemas/UniRow' } }
+        sheets:
+          type: array
+          description: The newest list prepared for each university
+          items: { type: object, required: [school, students, by, at], properties: { school: { type: string }, students: { type: integer }, by: { type: string }, at: { type: string, format: date-time } } }
+        schools: { type: array, items: { type: string } }
+        staff: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
+        all: { type: boolean, description: sees everyone's students }
+        canAdd: { type: boolean }
+        canImport: { type: boolean }
+    UniStudentInput:
+      type: object
+      properties:
+        name: { type: string }
+        nameKo: { type: string }
+        gender: { type: string }
+        birthDate: { type: string }
+        nationality: { type: string }
+        passport: { type: string, description: kept sealed }
+        phone: { type: string }
+        assignedTo: { type: string, description: the consultant's account }
+    UniStudent:
+      type: object
+      required: [id, name, nameKo, gender, birthDate, nationality, passport, phone, assignedTo]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        nameKo: { type: string }
+        gender: { type: string }
+        birthDate: { type: string }
+        nationality: { type: string }
+        passport: { type: string }
+        phone: { type: string }
+        assignedTo: { type: string }
+    UniImport:
+      type: object
+      required: [lines, applied, passportsNotKept]
+      properties:
+        applied: { type: boolean }
+        passportsNotKept: { type: boolean, description: this server has no key to seal passport numbers with }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [line, name, action]
+            properties:
+              line: { type: integer }
+              name: { type: string }
+              action: { type: string, enum: [new, apply, fill, same, skip] }
+              why: { type: string, enum: [not_in_bitrix, no_application, no_name, twice, not_yours] }
+              filled: { type: array, items: { type: string } }
+              differs: { type: array, items: { type: string } }
+              unread: { type: array, items: { type: string } }
     FinContract:
       type: object
-      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note, code]
+      required: [id, source, bitrixDealId, categoryId, team, branch, title, bitrixUserId, employeeId, creditedTo, creditedName, amount, currency, signedAt, cancelledAt, cancelReason, excluded, feePending, note, bonusBasis, bonusAt, bonusLostAt, bonusLostReason, bonusKept, code]
       properties:
         id: { type: integer, format: int64 }
         source: { type: string, enum: [bitrix, manual] }
@@ -2649,6 +2970,11 @@ components:
         excluded: { type: boolean }
         feePending: { type: boolean, description: at the success stage but the fee isn't paid yet; no bonus or income until it is }
         note: { type: string }
+        bonusBasis: { type: string, enum: [signed, visa], description: 'When the bonus is earned: at signing, or once the visa is approved (D2 Mongolia)' }
+        bonusAt: { type: [string, 'null'], format: date-time, description: 'basis visa: the visa was approved; null while waiting' }
+        bonusLostAt: { type: [string, 'null'], format: date-time, description: 'D2 Korea: accepted by a university but enrolling in none, so the bonus is taken back' }
+        bonusLostReason: { type: string, description: The universities that accepted them }
+        bonusKept: { type: boolean, description: the accountant keeps the bonus all the same }
         code: { type: string, description: 'The newest contract code our app gave the deal (D2KR2709-000001: program and branch, intake year and month, number in that intake); empty when none' }
     FinBudgetRequest:
       type: object
@@ -3165,6 +3491,76 @@ components:
         pendingPayToChange: { type: [string, 'null'], format: uuid, description: A pay-to change waiting to go live (show a banner) }
         newRequests: { type: integer, description: Requests not yet booked (the queue badge) }
         unreadChats: { type: integer, description: KT chats with messages the caller hasn't seen and no colleague answered (the chat badge) }
+    TeamChatEvent:
+      type: object
+      description: A line the chat wrote itself.
+      required: [type]
+      properties:
+        type: { type: string, enum: [created, renamed, added, removed, left] }
+        title: { type: string, description: 'The group''s name (created, renamed)' }
+        ids: { type: array, items: { type: string } }
+        names: { type: array, items: { type: string }, description: Who was added or taken out }
+    TeamChatPreview:
+      type: object
+      description: 'A message in short: a chat''s last one, or the one a reply answers.'
+      required: [id, senderId, senderName, body, fileName, deleted, event]
+      properties:
+        id: { type: integer, format: int64 }
+        senderId: { type: string }
+        senderName: { type: string }
+        body: { type: string, description: At most 120 characters }
+        fileName: { type: string }
+        deleted: { type: boolean }
+        event: { oneOf: [{ $ref: '#/components/schemas/TeamChatEvent' }, { type: 'null' }] }
+    TeamChat:
+      type: object
+      description: A staff chat as one of its people sees it.
+      required: [id, kind, title, team, people, ownerId, canManage, muted, pinned, unread, lastMessageAt, lastMessage]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [group, team, direct] }
+        title: { type: string, description: 'A group''s name, or the other person''s in a direct chat; empty for a team chat' }
+        team: { type: string, description: A team chat's team id }
+        people: { type: integer, description: 'How many are in it now, the caller included' }
+        ownerId: { type: [string, 'null'] }
+        canManage: { type: boolean, description: May take people out and close the group }
+        muted: { type: boolean }
+        pinned: { type: boolean }
+        unread: { type: integer }
+        lastMessageAt: { type: [string, 'null'], format: date-time }
+        lastMessage: { oneOf: [{ $ref: '#/components/schemas/TeamChatPreview' }, { type: 'null' }] }
+    TeamChatPerson:
+      type: object
+      required: [id, name, teams, lastReadId]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        teams: { type: array, items: { type: string } }
+        lastReadId: { type: integer, format: int64, description: The newest message they have seen; 0 in the people picker }
+    TeamChatFile:
+      type: object
+      required: [id, name, mime, size, preview]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mime: { type: string }
+        size: { type: integer, format: int64 }
+        preview: { type: string, enum: [none, pdf, image, text, csv, markdown, video, audio], description: How the browser can show it }
+    TeamChatMessage:
+      type: object
+      required: [id, chatId, senderId, senderName, body, file, event, replyTo, createdAt, editedAt, deleted]
+      properties:
+        id: { type: integer, format: int64 }
+        chatId: { type: string, format: uuid }
+        senderId: { type: string }
+        senderName: { type: string }
+        body: { type: string }
+        file: { oneOf: [{ $ref: '#/components/schemas/TeamChatFile' }, { type: 'null' }] }
+        event: { oneOf: [{ $ref: '#/components/schemas/TeamChatEvent' }, { type: 'null' }] }
+        replyTo: { oneOf: [{ $ref: '#/components/schemas/TeamChatPreview' }, { type: 'null' }] }
+        createdAt: { type: string, format: date-time }
+        editedAt: { type: [string, 'null'], format: date-time }
+        deleted: { type: boolean }
     KtConversation:
       type: object
       description: A student's chat with the KT agents, who share one inbox.
@@ -5360,7 +5756,7 @@ paths:
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only' }, force: { type: boolean, description: 'A manager goes on in spite of a refusal that says override: true (missing_fields, forms_owned, what stops a contract); needs reason, and both are logged' } } } } } }
       responses:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -5759,7 +6155,7 @@ paths:
         '403': { description: Forbidden }
   /admin/v1/crm/record/{et}/{id}/contact:
     patch:
-      summary: Change the record's student (contact) fields
+      summary: Change the record's student (contact) fields; PHONE and EMAIL replace the first number or address
       tags: [admin, crm]
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
@@ -5778,7 +6174,7 @@ paths:
       parameters:
         - { name: et, in: path, required: true, schema: { type: integer } }
         - { name: id, in: path, required: true, schema: { type: integer } }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stageId], properties: { stageId: { type: string }, fromStageId: { type: string, description: 'The stage the person saw. When the record is at another one by now, nothing changes (409 stage_changed)' }, fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only' } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stageId], properties: { stageId: { type: string }, fromStageId: { type: string, description: 'The stage the person saw. When the record is at another one by now, nothing changes (409 stage_changed)' }, fields: { type: object, description: 'field code → value (UF_ codes, TITLE, COMMENTS, OPPORTUNITY, ASSIGNED_BY_ID…)', additionalProperties: true }, reason: { type: string, description: 'Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only' }, force: { type: boolean, description: 'A manager goes on in spite of a refusal that says override: true (missing_fields, forms_owned, what stops a contract); needs reason, and both are logged' } } } } } }
       responses:
         '200': { description: Written, content: { application/json: { schema: { $ref: '#/components/schemas/CrmWrite' } } } }
         '400': { description: "bad_fields, bad_stage, not_eligible (a Bitrix24 trigger rules the move out) or reason_required (the Seoul contract amount changes without a reason)", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -5823,6 +6219,74 @@ paths:
         '403': { description: programme_forbidden }
         '409': { description: "already_open, already_adding or match_changed" }
         '503': { description: copy_not_ready }
+  /admin/v1/crm/handovers:
+    get:
+      summary: "Students handed over between consultants: what waits for this person's answer, what they asked, answers they haven't read, and the history (a manager's: the whole team's)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Handovers, content: { application/json: { schema: { $ref: '#/components/schemas/HandoverList' } } } }
+    post:
+      summary: "Offer a student to a colleague, request one from them, or (managers) change the consultant at once"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/HandoverInput' } } } }
+      responses:
+        '201': { description: Asked (or changed), content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string } } } } } }
+        '400': { description: "bad_consultant or bad_contact" }
+        '403': { description: "forbidden, or no_bitrix_user" }
+        '404': { description: "not_found: no such deal, or not the student with that phone or e-mail" }
+        '409': { description: "already_pending, no_owner or outdated" }
+  /admin/v1/crm/handovers/find:
+    post:
+      summary: "Which colleague has the student with this whole phone number or e-mail. Only the first letter of the name, unless the person may open the card"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [contact], properties: { contact: { type: string } } } } } }
+      responses:
+        '200': { description: Students, content: { application/json: { schema: { type: object, required: [matches], properties: { matches: { type: array, items: { $ref: '#/components/schemas/HandoverMatch' } } } } } } }
+        '400': { description: bad_contact }
+  /admin/v1/crm/handovers/deal/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    get:
+      summary: "For the student's card: who the student can go to, and the handover that waits"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Options, content: { application/json: { schema: { $ref: '#/components/schemas/HandoverOptions' } } } }
+        '403': { description: forbidden }
+        '404': { description: not_found }
+  /admin/v1/crm/handovers/{id}/accept:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Accept: the deal, its items and the app chat go to the new consultant. The one asked, or a manager of the team"
+      tags: [admin, crm]
+      responses:
+        '200': { description: Handed over, content: { application/json: { schema: { type: object, required: [ok, dealId], properties: { ok: { type: boolean }, dealId: { type: integer } } } } } }
+        '404': { description: not_found }
+        '409': { description: "already_answered, busy, or outdated (someone else changed the consultant)" }
+  /admin/v1/crm/handovers/{id}/decline:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Decline, with a reason if they like. The one asked, or a manager of the team"
+      tags: [admin, crm]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reply: { type: string } } } } } }
+      responses:
+        '204': { description: Declined }
+        '404': { description: not_found }
+        '409': { description: "already_answered, busy, or outdated (someone else changed the consultant)" }
+  /admin/v1/crm/handovers/{id}/cancel:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "Take it back. The one who asked, or a manager of the team"
+      tags: [admin, crm]
+      responses:
+        '204': { description: Taken back }
+        '404': { description: not_found }
+        '409': { description: "already_answered, busy, or outdated (someone else changed the consultant)" }
+  /admin/v1/crm/handovers/{id}/seen:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    post:
+      summary: "The one who asked has read the answer. Ignored while viewing as someone else"
+      tags: [admin, crm]
+      responses:
+        '204': { description: Saved }
   /admin/v1/crm/search:
     get:
       summary: Phone, e-mail or name across everything the persona may read (top 40). Customer Center records are left out, except for its own team
@@ -5869,9 +6333,165 @@ paths:
                         mine: { type: boolean }
                         dest: { type: string, enum: [KR, MN] }
                   helped: { type: object, required: [count, scope], properties: { count: { type: integer }, scope: { type: string, enum: [me, team, all] } } }
+  /admin/v1/crm/uni-lists:
+    get:
+      summary: "University lists: the applications of one intake at every university (crm/unilists.go), from Bitrix24's university items and the students kept only here. Consultants get their own students"
+      tags: [admin, crm]
+      parameters:
+        - { name: intake, in: query, schema: { type: string }, description: '2027-spring or 2027-fall; empty = no intake filled in; left out = the intake that starts next' }
+      responses:
+        '200': { description: The lists, content: { application/json: { schema: { $ref: '#/components/schemas/UniLists' } } } }
+        '403': { description: forbidden }
+  /admin/v1/crm/uni-lists/missing:
+    get:
+      summary: "How many of my own students' applications still need an answer, and the earliest intake with one"
+      tags: [admin, crm]
+      responses:
+        '200': { description: The count, content: { application/json: { schema: { type: object, required: [count, intake], properties: { count: { type: integer }, intake: { type: string } } } } } }
+  /admin/v1/crm/uni-lists/sheet:
+    post:
+      summary: "The rows of one university with their passport numbers, for the list sent to it. Logged"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [intake, school], properties: { intake: { type: string }, school: { type: string }, keys: { type: array, items: { type: string }, description: 'only these rows; left out = all' } } } } } }
+      responses:
+        '200':
+          description: The rows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows]
+                properties:
+                  rows: { type: array, items: { allOf: [{ $ref: '#/components/schemas/UniRow' }, { type: object, required: [passport], properties: { passport: { type: string } } }] } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
+  /admin/v1/crm/uni-lists/import:
+    post:
+      summary: "Rows pasted from the spreadsheet, for one university and intake. Fills blanks, never changes what is there; students unknown to Bitrix24 are added unless they are Mongolian. apply false only says what would happen"
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [intake, school, rows, apply]
+              properties:
+                intake: { type: string }
+                school: { type: string }
+                apply: { type: boolean }
+                consultants: { type: object, additionalProperties: { type: string }, description: "the spreadsheet's consultant name → account" }
+                rows:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name: { type: string }
+                      nameKo: { type: string }
+                      gender: { type: string }
+                      birthDate: { type: string }
+                      nationality: { type: string }
+                      passport: { type: string }
+                      consultant: { type: string }
+                      fields: { type: object, additionalProperties: { type: string } }
+      responses:
+        '200': { description: What happened (or would) to each row, content: { application/json: { schema: { $ref: '#/components/schemas/UniImport' } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
+  /admin/v1/crm/uni-lists/rows/{key}:
+    patch:
+      summary: "Fill in a row; an empty value clears one. Columns the student's card answers are refused (from_card), except from a manager: the correction goes before the card until it is cleared"
+      tags: [admin, crm]
+      parameters: [{ name: key, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [fields], properties: { fields: { type: object, additionalProperties: { type: string } } } } } } }
+      responses:
+        '200': { description: The row now, content: { application/json: { schema: { $ref: '#/components/schemas/UniRow' } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
+        '404': { description: not_found }
+        '409': { description: from_card }
+  /admin/v1/crm/uni-lists/students:
+    post:
+      summary: "Add a student who isn't in Bitrix24, with their first university. Kept in our database only"
+      tags: [admin, crm]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [student, school, intake]
+              properties:
+                student: { $ref: '#/components/schemas/UniStudentInput' }
+                school: { type: string }
+                intake: { type: string }
+                fields: { type: object, additionalProperties: { type: string } }
+      responses:
+        '201': { description: Their row, content: { application/json: { schema: { $ref: '#/components/schemas/UniRow' } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
+        '503': { description: "no_key: passport numbers can't be sealed on this server" }
+  /admin/v1/crm/uni-lists/students/{id}:
+    get:
+      summary: One of the students kept only here
+      tags: [admin, crm]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: The student, content: { application/json: { schema: { $ref: '#/components/schemas/UniStudent' } } } }
+        '404': { description: not_found }
+    patch:
+      summary: Change one of the students kept only here; fields left out stay
+      tags: [admin, crm]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UniStudentInput' } } } }
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
+        '404': { description: not_found }
+    delete:
+      summary: Take a student kept only here off every list
+      tags: [admin, crm]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '404': { description: not_found }
+  /admin/v1/crm/uni-lists/students/{id}/applications:
+    post:
+      summary: Put a student kept only here on another university's list
+      tags: [admin, crm]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [school, intake], properties: { school: { type: string }, intake: { type: string } } } } } }
+      responses:
+        '201': { description: The new row, content: { application/json: { schema: { $ref: '#/components/schemas/UniRow' } } } }
+        '400': { description: bad_value }
+        '404': { description: not_found }
+        '409': { description: already_there }
+  /admin/v1/crm/uni-lists/applications/{id}:
+    delete:
+      summary: "Take a student kept only here off one university's list; with their last one the student goes too"
+      tags: [admin, crm]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: Done, content: { application/json: { schema: { type: object, required: [ok], properties: { ok: { type: boolean } } } } } }
+        '404': { description: not_found }
+  /admin/v1/crm/sheet-prices:
+    get:
+      summary: "The price list behind the Seoul team's payments tab: exam and service fee per university, by degree, and the rules for later universities and cancelled contracts (rules null: the dashboard's defaults)"
+      tags: [admin, crm]
+      responses:
+        '200': { description: The list, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
+    put:
+      summary: "Replace the price list (managers). Only the dashboard's table uses it: a contract's fee still comes from /admin/v1/crm/prices"
+      tags: [admin, crm]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
+      responses:
+        '200': { description: The list as saved, content: { application/json: { schema: { $ref: '#/components/schemas/SheetPriceList' } } } }
+        '400': { description: bad_value }
+        '403': { description: forbidden }
   /admin/v1/crm/own/{id}:
     patch:
-      summary: "Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check off"
+      summary: "Write the teams' own columns of a deal (apps/admin/shared/ownFields.ts); an empty value clears one. Kept in our database only, never sent to Bitrix24. Changing a payment figure takes the manager's check of that line off. OWN_CODE \"new\" gives the student the next free code"
       tags: [admin, crm]
       parameters:
         - { name: id, in: path, required: true, description: The deal, schema: { type: integer } }
@@ -6253,6 +6873,76 @@ paths:
       responses:
         '204': { description: Done }
         '404': { description: not the person's open to-do }
+  /admin/v1/tasks:
+    get:
+      summary: "Staff tasks: mine, the ones I gave, a team's board, or those about one student record. Finished ones for 14 days"
+      tags: [admin]
+      parameters:
+        - { name: view, in: query, schema: { type: string, enum: [mine, given, team, student], default: mine } }
+        - { name: team, in: query, description: "With view=team: one of the person's teams. An admin may name any, or none for every task", schema: { type: string } }
+        - { name: record, in: query, description: "With view=student: entityTypeId:itemId", schema: { type: string } }
+        - { name: done, in: query, description: "all: every finished task", schema: { type: string, enum: [all] } }
+      responses:
+        '200':
+          description: Tasks the person may see
+          content: { application/json: { schema: { type: object, required: [items, truncated], properties: { items: { type: array, items: { $ref: '#/components/schemas/StaffTask' } }, truncated: { type: boolean } } } } }
+        '403': { description: "not the person's team" }
+    post:
+      summary: Give a colleague, a team or myself a task (not viewers). Logged
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffTaskInput' } } } }
+      responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/StaffTask' } } } }
+        '400': { description: "bad title, day, person or team" }
+        '404': { description: "the person can't open that student" }
+  /admin/v1/tasks/news:
+    get:
+      summary: "What others changed on the person's tasks since they last opened them, and how many of their teams' tasks nobody has taken"
+      tags: [admin]
+      responses:
+        '200':
+          description: One line a task, newest first
+          content: { application/json: { schema: { type: object, required: [items, waiting], properties: { items: { type: array, items: { $ref: '#/components/schemas/StaffTaskNews' } }, waiting: { type: integer } } } } }
+  /admin/v1/tasks/people:
+    get:
+      summary: Colleagues a task can be given to
+      tags: [admin]
+      responses:
+        '200': { description: By name, content: { application/json: { schema: { type: object, required: [people], properties: { people: { type: array, items: { $ref: '#/components/schemas/StaffTaskPerson' } } } } } } }
+  /admin/v1/tasks/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: One task with its history and comments
+      tags: [admin]
+      responses:
+        '200': { description: Task, content: { application/json: { schema: { type: object, required: [task, events], properties: { task: { $ref: '#/components/schemas/StaffTask' }, events: { type: array, items: { $ref: '#/components/schemas/StaffTaskEvent' } } } } } } }
+        '404': { description: "no such task, or not the person's to see" }
+    patch:
+      summary: "Change, move or hand over a task (its person, whoever gave it, the team's managers, admins), or take one nobody has. Logged"
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/StaffTaskInput' } } } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/StaffTask' } } } }
+        '400': { description: bad value }
+        '403': { description: not theirs to change }
+        '404': { description: "no such task, or not the person's to see" }
+    delete:
+      summary: "Delete a task (whoever gave it, the team's managers, admins). Logged"
+      tags: [admin]
+      responses: { '204': { description: Deleted }, '403': { description: not theirs to delete }, '404': { description: no such task } }
+  /admin/v1/tasks/{id}/comments:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Comment on a task the person can see (not viewers). Logged
+      tags: [admin]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 4000 } } } } } }
+      responses: { '204': { description: Added }, '400': { description: empty or too long }, '404': { description: no such task } }
+  /admin/v1/tasks/{id}/seen:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: The person has opened the task, so what is on it is no longer new
+      tags: [admin]
+      responses: { '204': { description: Noted }, '404': { description: no such task } }
   /admin/v1/crm/form-links:
     get:
       summary: "Consultants' own registration-form links, and each form's general link (dashboard admin)"
@@ -6909,6 +7599,115 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: { type: integer } } } } }
       responses:
         '200': { description: Saved }
+  /admin/v1/timeclock/me:
+    get:
+      summary: The clock-in button of the caller, and how many entries wait for them to check
+      tags: [admin, timeclock]
+      responses:
+        '200': { description: The button after it, content: { application/json: { schema: { $ref: '#/components/schemas/ClockMe' } } } }
+  /admin/v1/timeclock/in:
+    post:
+      summary: "Clock in. The location is compared with the admins' places and not kept. Without a clear match a reason is needed, and the hours wait for a check."
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ClockLocation' } } } }
+      responses:
+        '200': { description: The button after it, content: { application/json: { schema: { $ref: '#/components/schemas/ClockMe' } } } }
+        '409': { description: 'already_in, forgotten (finish the earlier day first) or clock_off (no places set)' }
+        '422': { description: 'reason_needed, with status, place, distanceM and accuracyM' }
+  /admin/v1/timeclock/out:
+    post:
+      summary: Clock out, with the same location check
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ClockLocation' } } } }
+      responses:
+        '200': { description: The button after it, content: { application/json: { schema: { $ref: '#/components/schemas/ClockMe' } } } }
+        '409': { description: not_in or forgotten }
+        '422': { description: 'reason_needed, with status, place, distanceM and accuracyM' }
+  /admin/v1/timeclock/forgotten:
+    post:
+      summary: Say when an earlier day ended, after forgetting to clock out. Someone else checks it.
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [end], properties: { end: { type: string, description: "2026-12-23T18:00, in the branch's time" }, reason: { type: string } } } } } }
+      responses:
+        '200': { description: The button after it, content: { application/json: { schema: { $ref: '#/components/schemas/ClockMe' } } } }
+        '409': { description: not_forgotten }
+  /admin/v1/timeclock/shifts:
+    get:
+      summary: "A month's entries, newest first (the caller's own, or of the people they look after). check: what waits for the caller, from any month"
+      tags: [admin, timeclock]
+      parameters:
+        - { name: month, in: query, description: Needed except for check, schema: { type: string } }
+        - { name: view, in: query, schema: { type: string, enum: [mine, team, check] } }
+      responses:
+        '200': { description: Entries, content: { application/json: { schema: { type: object, required: [month, shifts], properties: { month: { type: string }, shifts: { type: array, items: { $ref: '#/components/schemas/ClockShift' } } } } } } }
+    post:
+      summary: Add hours someone couldn't clock themselves (never one's own)
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [accountId, start, end, reason], properties: { accountId: { type: string }, start: { type: string }, end: { type: string }, reason: { type: string } } } } } }
+      responses:
+        '201': { description: Added }
+        '409': { description: overlap or month_locked }
+  /admin/v1/timeclock/shifts/{id}:
+    patch:
+      summary: Correct the times, which also confirms them. Refused once the month's payroll is approved.
+      tags: [admin, timeclock]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [start, reason], properties: { start: { type: string }, end: { type: string, description: empty keeps an open entry open }, reason: { type: string } } } } } }
+      responses:
+        '200': { description: Saved }
+        '409': { description: 'overlap, month_locked, removed or changed' }
+  /admin/v1/timeclock/shifts/{id}/remove:
+    post:
+      summary: Take an entry out of the hours (it stays in the list, crossed out)
+      tags: [admin, timeclock]
+      parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses:
+        '200': { description: Removed }
+        '409': { description: month_locked or removed }
+  /admin/v1/timeclock/confirm:
+    post:
+      summary: Confirm entries as they are, so their hours count
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: integer } } } } } } }
+      responses:
+        '200': { description: Confirmed }
+        '409': { description: month_locked or removed }
+  /admin/v1/timeclock/people:
+    get:
+      summary: The people whose hours the caller looks after
+      tags: [admin, timeclock]
+      responses:
+        '200': { description: People, content: { application/json: { schema: { type: object, required: [people], properties: { people: { type: array, items: { $ref: '#/components/schemas/ClockPerson' } } } } } } }
+  /admin/v1/timeclock/hours:
+    get:
+      summary: Clocked hours of a branch's month, to fill the payroll's hours. People who didn't clock are left out.
+      tags: [admin, timeclock]
+      parameters:
+        - { name: branch, in: query, required: true, schema: { $ref: '#/components/schemas/FinBranch' } }
+        - { name: month, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Hours, content: { application/json: { schema: { type: object, required: [month, rows], properties: { month: { type: string }, rows: { type: array, items: { $ref: '#/components/schemas/ClockHours' } } } } } } }
+  /admin/v1/timeclock/places:
+    get:
+      summary: Where people may clock in and out (admins)
+      tags: [admin, timeclock]
+      responses:
+        '200': { description: Places, content: { application/json: { schema: { type: object, required: [places], properties: { places: { type: array, items: { $ref: '#/components/schemas/ClockPlace' } } } } } } }
+    post:
+      summary: Add a place (admins)
+      tags: [admin, timeclock]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, lat, lng, radiusM], properties: { name: { type: string }, lat: { type: number }, lng: { type: number }, radiusM: { type: integer, minimum: 20, maximum: 5000 } } } } } }
+      responses:
+        '201': { description: The place, content: { application/json: { schema: { $ref: '#/components/schemas/ClockPlace' } } } }
+  /admin/v1/timeclock/places/{id}:
+    patch:
+      summary: Change a place, or stop using it with active false (admins)
+      tags: [admin, timeclock]
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, lat: { type: number }, lng: { type: number }, radiusM: { type: integer }, active: { type: boolean } } } } } }
+      responses:
+        '200': { description: The place, content: { application/json: { schema: { $ref: '#/components/schemas/ClockPlace' } } } }
   /admin/v1/finance/timesheets:
     get:
       summary: Hours of a branch's month
@@ -6949,7 +7748,7 @@ paths:
       summary: Credit it to someone else, leave it out of bonuses, or mark it cancelled (cancelledOn "" undoes). Not inside an approved month; a contract signed in one can be cancelled on a later day. Fields sent unchanged are ignored.
       tags: [admin, finance]
       parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { employeeId: { type: string }, excluded: { type: boolean }, note: { type: string }, cancelledOn: { type: string }, cancelReason: { type: string } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { employeeId: { type: string }, excluded: { type: boolean }, bonusKept: { type: boolean, description: 'keep a bonus that would be taken back' }, note: { type: string }, cancelledOn: { type: string }, cancelReason: { type: string } } } } } }
       responses:
         '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/FinContract' } } } }
         '409': { description: month_locked }
@@ -6958,7 +7757,7 @@ paths:
       summary: "Read Bitrix24: the consultant teams' deals at their success stage (signed, last 13 months), and the held ones now at a failure stage (cancelled; booked in the first open month)"
       tags: [admin, finance]
       responses:
-        '200': { description: What changed, content: { application/json: { schema: { type: object, required: [added, pending, paid, cancelled, restored, updated], properties: { added: { type: integer }, pending: { type: integer }, paid: { type: integer }, cancelled: { type: integer }, restored: { type: integer }, updated: { type: integer } } } } } }
+        '200': { description: What changed, content: { application/json: { schema: { type: object, required: [added, pending, paid, cancelled, restored, updated, earned, lost], properties: { earned: { type: integer, description: bonuses the visa earned }, lost: { type: integer, description: bonuses taken back }, added: { type: integer }, pending: { type: integer }, paid: { type: integer }, cancelled: { type: integer }, restored: { type: integer }, updated: { type: integer } } } } } }
         '502': { description: bitrix_unavailable }
   /admin/v1/finance/payroll:
     get:
@@ -8661,6 +9460,136 @@ paths:
       responses:
         '200': { description: Link, content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string } } } } } }
         '404': { description: no receipt }
+  /admin/v1/team-chat/chats:
+    get:
+      summary: The caller's staff chats, pinned first, then newest. Their teams' chats are made on first use.
+      tags: [admin, team-chat]
+      responses:
+        '200': { description: Chats, content: { application/json: { schema: { type: object, required: [me, canWrite, items], properties: { me: { type: string, format: uuid, description: The caller's account id }, canWrite: { type: boolean, description: False for viewers }, items: { type: array, items: { $ref: '#/components/schemas/TeamChat' } } } } } } }
+    post:
+      summary: Make a group, or open the direct chat with one colleague (the same one every time)
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [kind, people], properties: { kind: { type: string, enum: [group, direct] }, title: { type: string, maxLength: 80, description: Groups only }, people: { type: array, items: { type: string, format: uuid } } } } } } }
+      responses:
+        '201': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChat' } } } }
+  /admin/v1/team-chat/people:
+    get:
+      summary: Active staff who can be added to a chat
+      tags: [admin, team-chat]
+      responses:
+        '200': { description: People, content: { application/json: { schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: '#/components/schemas/TeamChatPerson' } } } } } } }
+  /admin/v1/team-chat/chats/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Rename a group (anyone in it)
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title], properties: { title: { type: string, minLength: 1, maxLength: 80 } } } } } }
+      responses:
+        '200': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChat' } } } }
+        '404': { description: The caller is not in this chat }
+        '409': { description: A team or direct chat }
+    delete:
+      summary: Close a group for everyone (its owner, or a manager or admin in it). Its messages are kept.
+      tags: [admin, team-chat]
+      responses:
+        '204': { description: Closed }
+        '403': { description: Not theirs to close }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/prefs:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: The caller's own settings for the chat
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { muted: { type: boolean }, pinned: { type: boolean } } } } } }
+      responses:
+        '200': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChat' } } } }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/people:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Add colleagues to a group (anyone in it)
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [people], properties: { people: { type: array, items: { type: string, format: uuid } } } } } } }
+      responses:
+        '200': { description: The chat, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChat' } } } }
+        '404': { description: The caller is not in this chat }
+        '409': { description: A team or direct chat }
+  /admin/v1/team-chat/chats/{id}/people/{accountID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: accountID, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Leave a group (the caller's own id), or take someone out (its owner, or a manager or admin in it)
+      tags: [admin, team-chat]
+      responses:
+        '204': { description: Done }
+        '403': { description: Not theirs to change }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/messages:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: A chat with its people and messages, oldest first (the newest 60, or the 60 before cursor)
+      tags: [admin, team-chat]
+      parameters:
+        - { name: cursor, in: query, schema: { type: integer, format: int64 } }
+        - { name: seen, in: query, description: 'Marks the newest page read', schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Messages, content: { application/json: { schema: { type: object, required: [chat, people, items, nextCursor], properties: { chat: { $ref: '#/components/schemas/TeamChat' }, people: { type: array, items: { $ref: '#/components/schemas/TeamChatPerson' } }, items: { type: array, items: { $ref: '#/components/schemas/TeamChatMessage' } }, nextCursor: { type: string, description: Empty when there is nothing older } } } } } }
+        '404': { description: The caller is not in this chat }
+    post:
+      summary: Write in a chat
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, minLength: 1, maxLength: 4000 }, replyTo: { type: integer, format: int64 }, clientMessageId: { type: string, maxLength: 100, description: Reuse this ID when retrying the same send } } } } } }
+      responses:
+        '201': { description: Message, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChatMessage' } } } }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/messages/{messageID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: messageID, in: path, required: true, schema: { type: integer, format: int64 } }
+    patch:
+      summary: Change the text of the caller's own message
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 4000 } } } } } }
+      responses:
+        '200': { description: Message, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChatMessage' } } } }
+        '403': { description: Someone else's message }
+        '404': { description: The caller is not in this chat }
+    delete:
+      summary: Delete the caller's own message, its file too
+      tags: [admin, team-chat]
+      responses:
+        '200': { description: "What is left of it (deleted: true)", content: { application/json: { schema: { $ref: '#/components/schemas/TeamChatMessage' } } } }
+        '403': { description: Someone else's message }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/chats/{id}/files:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Send a file of any kind (up to 50 MB)
+      tags: [admin, team-chat]
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary }, body: { type: string, maxLength: 4000 }, replyTo: { type: integer, format: int64 }, clientMessageId: { type: string, maxLength: 100 } } } } } }
+      responses:
+        '201': { description: Message, content: { application/json: { schema: { $ref: '#/components/schemas/TeamChatMessage' } } } }
+        '404': { description: The caller is not in this chat }
+        '413': { description: File exceeds 50 MB }
+        '503': { description: Private storage unavailable }
+  /admin/v1/team-chat/chats/{id}/files/{fileID}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: fileID, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Open a file from a chat
+      tags: [admin, team-chat]
+      parameters: [{ name: download, in: query, schema: { type: string, enum: ['1'] } }]
+      responses:
+        '200': { description: The file, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        '404': { description: The caller is not in this chat }
+  /admin/v1/team-chat/ws:
+    get:
+      summary: 'WebSocket: what changes in the caller''s staff chats'
+      tags: [admin, team-chat]
+      responses:
+        '101': { description: 'Upgrade. Each event has type (message, changed, read), chatId and, for a message to show, alert.' }
   /admin/v1/files:
     get:
       summary: "List folders and files in the admin file system"

@@ -15,6 +15,7 @@ import { pipelineOf, type Portal } from '../../shared/portal';
 import { nice } from '../../shared/text';
 import type { SheetWriter } from './SheetGrid';
 import { isOwn } from '../../shared/ownFields';
+import { recordKey } from '../sheetLines';
 
 export function BulkBar({ rows, cols, ctx, writer, canExport, onClear, onExport, onCopy }: {
   rows: Row[]; cols: Col[]; ctx: Ctx; writer: SheetWriter; canExport: boolean; onClear: () => void; onExport: () => void; onCopy: () => void;
@@ -87,7 +88,8 @@ function BulkStage({ rows, portal, onClose }: { rows: Row[]; portal?: Portal; on
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState<{ name: string; why: string }[]>([]);
   const info = stageId ? stageInfo(portal, stageId) : null;
-  const targets = rows.filter((r) => r.canEdit && info?.pipeline && r.entityTypeId === info.pipeline.entityTypeId && r.categoryId === info.pipeline.categoryId && r.stageId !== stageId);
+  // A student's rows for each school are one record: it moves once
+  const targets = rows.filter((r, i) => rows.findIndex((x) => recordKey(x) === recordKey(r)) === i && r.canEdit && info?.pipeline && r.entityTypeId === info.pipeline.entityTypeId && r.categoryId === info.pipeline.categoryId && r.stageId !== stageId);
   const apply = async () => {
     setProgress(0);
     const bad: { name: string; why: string }[] = [];

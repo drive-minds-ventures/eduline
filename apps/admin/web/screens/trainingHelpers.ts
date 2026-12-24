@@ -739,3 +739,11 @@ export function nextAttendanceMarkCycle(current?: AttendanceMark | null): Attend
 export function localeFor(lang: Lang): string {
   return lang === 'ko' ? 'ko-KR' : lang === 'en' ? 'en-GB' : 'mn-MN';
 }
+
+/** Placement meetings that wait for staff: asked for with no time set, and held with no level given yet. */
+export function meetingsWaiting<T extends { status: string; scheduledAt?: string | null }>(open: T[], now = Date.now()): { toSchedule: T[]; toPlace: T[] } {
+  return {
+    toSchedule: open.filter((x) => x.status === 'requested'),
+    toPlace: open.filter((x) => x.status === 'scheduled' && !!x.scheduledAt && new Date(x.scheduledAt).getTime() < now),
+  };
+}

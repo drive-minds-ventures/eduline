@@ -231,6 +231,10 @@ func (m *Module) queryLatestAssessment(ctx context.Context, studentID string) (*
 }
 
 func (m *Module) createPlacementAssessment(ctx context.Context, studentID, format, note string) (PlacementAssessment, error) {
+	var tell func(pgx.Tx, string, string, *int, *int) error
+	if m.tell != nil {
+		tell = m.tell.PrepareTrainingActivity(ctx, studentID)
+	}
 	tx, err := m.d.DB.Begin(ctx)
 	if err != nil {
 		return PlacementAssessment{}, err
@@ -287,6 +291,11 @@ func (m *Module) createPlacementAssessment(ctx context.Context, studentID, forma
 	if err != nil {
 		return PlacementAssessment{}, err
 	}
+	if tell != nil {
+		if err := tell(tx, "meeting", "", nil, nil); err != nil {
+			return PlacementAssessment{}, err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return PlacementAssessment{}, err
 	}
@@ -294,13 +303,27 @@ func (m *Module) createPlacementAssessment(ctx context.Context, studentID, forma
 }
 
 func (m *Module) cancelStudentAssessment(ctx context.Context, studentID, assessmentID string) error {
-	tag, err := m.d.DB.Exec(ctx, `
-		update app.placement_assessments set status = 'cancelled', updated_at = now()
-		where id = $1 and student_id = $2 and status in ('requested', 'scheduled')`, assessmentID, studentID)
-	if err != nil {
+	var tell func(pgx.Tx, string, string, *int, *int) error
+	if m.tell != nil {
+		tell = m.tell.PrepareTrainingActivity(ctx, studentID)
+	}
+	var cancelled bool
+	if err := pgx.BeginFunc(ctx, m.d.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			update app.placement_assessments set status = 'cancelled', updated_at = now()
+			where id = $1 and student_id = $2 and status in ('requested', 'scheduled')`, assessmentID, studentID)
+		if err != nil {
+			return err
+		}
+		cancelled = tag.RowsAffected() == 1
+		if !cancelled || tell == nil {
+			return nil
+		}
+		return tell(tx, "meeting_cancelled", "", nil, nil)
+	}); err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 1 {
+	if cancelled {
 		return nil
 	}
 	var exists bool
