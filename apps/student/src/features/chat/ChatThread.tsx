@@ -3,7 +3,6 @@ import { useSession } from '@/state/session';
 import { studentAction } from './studentAction';
 import { useGet, useReloadOnFocus } from '@/lib/useGet';
 import type { StudentChecklists, StudentChatMessage } from '@eduline/api';
-import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { ArrowLeft, FileText, MessageSquareText, Paperclip, Send, X } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Linking, Platform, StyleSheet, View } from 'react-native';
@@ -11,6 +10,8 @@ import { ActivityIndicator, FlatList, Linking, Platform, StyleSheet, View } from
 import { colors, palette, radius, size, space } from '@/theme';
 import { criticalFailure } from '@/features/diagnostics/criticalFailure';
 import { ApiError } from '@/lib/api';
+import { appendFile } from '@/lib/formFile';
+import { pickFrom, type Picked } from '@/lib/pickFile';
 import { Avatar, Button, Card, IconButton, IconTile, Screen, Text, TextField } from '@/ui';
 
 import { goBack } from '@/features/navigation';
@@ -143,7 +144,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
   const forms = { error: listError, list: data?.forms };
 
   const [draft, setDraft] = useState('');
-  const [file, setFile] = useState<DocumentPickerAsset | File>();
+  const [file, setFile] = useState<Picked | File>();
   const [fileError, setFileError] = useState('');
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(false);
@@ -151,7 +152,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
   const attempt = useRef<{ body: string; file: typeof file; id: string }>(undefined);
   const webInput = useRef<HTMLInputElement>(null);
 
-  const selectAttachment = (selected: DocumentPickerAsset | File) => {
+  const selectAttachment = (selected: Picked | File) => {
     if ((selected.size ?? 0) > 10 * 1024 * 1024) {
       setFileError(tooLarge);
       return;
@@ -166,12 +167,9 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
       return;
     }
     try {
-      const result = await getDocumentAsync({
-        type: attachmentTypes,
-        copyToCacheDirectory: true,
-      });
-      if (result.canceled) return;
-      selectAttachment(result.assets[0]);
+      const picked = await pickFrom(attachmentTypes);
+      if (typeof picked === 'string') setFileError(picked);
+      else if (picked) selectAttachment(picked);
     } catch {
       setFileError('Файл сонгогчийг нээж чадсангүй. Дахин оролдоно уу.');
     }
@@ -195,7 +193,7 @@ export function ChatThread({ accountId, program }: { accountId: string; program?
         form.append('body', body);
         form.append('clientMessageId', clientMessageId);
         if ('uri' in file) {
-          form.append('file', { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as unknown as Blob);
+          await appendFile(form, 'file', file);
         } else {
           form.append('file', file, file.name);
         }

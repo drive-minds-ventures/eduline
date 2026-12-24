@@ -1,5 +1,4 @@
 import type { KtBill, KtPlan, KtPlanSnapshot, KtRequestInfo, KtStudentDeal, KtStudentHome } from '@eduline/api';
-import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import * as WebBrowser from 'expo-web-browser';
 import { CardSim, QrCode, ShoppingCart, Smartphone, type LucideIcon } from 'lucide-react-native';
 import { Linking, Platform, Share } from 'react-native';
@@ -7,7 +6,9 @@ import { Linking, Platform, Share } from 'react-native';
 import { api, ApiError } from '@/lib/api';
 import { useGet } from '@/lib/useGet';
 import { palette } from '@/theme';
+import { appendFile } from '@/lib/formFile';
 import { metaFor } from '@/lib/known';
+import { pickFrom, type Picked } from '@/lib/pickFile';
 
 /**
  * The student's KT screen (/v1/kt): plans before a request, a four-step tracker while it is open, then their
@@ -95,22 +96,17 @@ const RECEIPT_MAX = 20 * 1024 * 1024;
  * null when the student closed the picker, or a message to show.
  */
 export async function sendReceipt(billId: string): Promise<KtStudentHome | string | null> {
-  let file: DocumentPickerAsset | undefined;
+  let file: Picked | string | null;
   try {
-    const res = await getDocumentAsync({ type: ['image/*', 'application/pdf'], copyToCacheDirectory: true });
-    file = res.canceled ? undefined : res.assets?.[0];
+    file = await pickFrom(['image/*', 'application/pdf']);
   } catch {
     return 'Файл сонгогчийг нээж чадсангүй. Дахин оролдоно уу.';
   }
-  if (!file) return null;
+  if (!file || typeof file === 'string') return file;
   if (file.size && file.size > RECEIPT_MAX) return codeText.file_too_large;
-  const form = new FormData();
-  if (Platform.OS === 'web' && file.file) {
-    form.append('file', file.file, file.name);
-  } else {
-    form.append('file', { uri: file.uri, name: file.name, type: file.mimeType ?? 'application/octet-stream' } as unknown as Blob);
-  }
   try {
+    const form = new FormData();
+    await appendFile(form, 'file', file);
     return await api<KtStudentHome>(`/v1/kt/bills/${encodeURIComponent(billId)}/receipt`, { method: 'POST', body: form });
   } catch (e) {
     return errorText(e);

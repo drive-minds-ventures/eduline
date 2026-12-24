@@ -1,13 +1,14 @@
 import type { QPayList } from '@eduline/api';
-import { getDocumentAsync } from 'expo-document-picker';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { AppState, Image, Linking, Platform, View } from 'react-native';
+import { AppState, Image, Linking, View } from 'react-native';
 
 import { useApplicationStatus } from '@/features/application/status';
 import { useApplications } from '@/features/applications/applications';
 import { goBack } from '@/features/navigation';
 import { api } from '@/lib/api';
+import { appendFile } from '@/lib/formFile';
+import { pickFrom } from '@/lib/pickFile';
 import { useSession } from '@/state/session';
 import { Button, Card, Screen, ScreenHeader, Tag, Text, TextField } from '@/ui';
 
@@ -80,9 +81,12 @@ function Invoices() {
     setBusy(true);
     setNotice('');
     try {
-      const result = await getDocumentAsync({ type: ['image/png', 'image/jpeg', 'application/pdf'], copyToCacheDirectory: true });
-      if (result.canceled) return;
-      const file = result.assets[0];
+      const file = await pickFrom(['image/png', 'image/jpeg', 'application/pdf']);
+      if (!file) return;
+      if (typeof file === 'string') {
+        setNotice(file);
+        return;
+      }
       if (file.size && file.size > 10 * 1024 * 1024) {
         setNotice('Баримтын хэмжээ 10 МБ-аас их байна.');
         return;
@@ -90,8 +94,7 @@ function Invoices() {
       const form = new FormData();
       form.append('purpose', purpose);
       form.append('amount', amount);
-      if (Platform.OS === 'web' && file.file) form.append('file', file.file, file.name);
-      else form.append('file', { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob);
+      await appendFile(form, 'file', file);
       await api('/v1/payments/proofs', { method: 'POST', body: form });
       setAmount('');
       setNotice('Баримтыг нягтлан бодогчид илгээлээ.');
