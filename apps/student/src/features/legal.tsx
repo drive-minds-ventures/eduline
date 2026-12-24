@@ -6,7 +6,7 @@ import { Text } from '@/ui';
 
 // The pages are apps/landing-page/{privacy,terms,support}.html. Each version is the page's effective date: change it
 // with the page, so a new sign-up records which text it agreed to.
-const PRIVACY = { url: 'https://app.eduline.mn/privacy.html', version: '2026-12-22' };
+const PRIVACY = { url: 'https://app.eduline.mn/privacy.html', version: '2026-12-24' };
 const TERMS = { url: 'https://app.eduline.mn/terms.html', version: '2026-12-22' };
 
 function open(url: string) {
