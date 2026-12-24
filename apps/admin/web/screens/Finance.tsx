@@ -68,6 +68,19 @@ export function FinanceScreen() {
 
 /* ───────────── To do ───────────── */
 
+/** While a branch has no approver its budget requests reach nobody, so everyone who can send one is told. */
+export function ApproversWarning({ me }: { me: FinMe }) {
+  const f = useFin();
+  const nav = useNavigate();
+  const a = me.access;
+  if (me.approversSet || !(a.admin || a.director || a.manager || me.canRequestBudget)) return null;
+  return (
+    <Callout tone="warning" title={f.approversMissing} action={a.admin ? <button className="btn btn-sm" onClick={() => nav('/finance/settings')}>{f.tabs.settings}</button> : undefined}>
+      {a.admin ? f.approversMissingHint : f.approversMissingAsk}
+    </Callout>
+  );
+}
+
 function TodoTab({ me }: { me: FinMe }) {
   const f = useFin();
   const nav = useNavigate();
@@ -84,9 +97,7 @@ function TodoTab({ me }: { me: FinMe }) {
   if (n?.myOpen) items.push({ key: 'm', text: f.myOpen(n.myOpen), icon: <FileSpreadsheet size={20} />, to: '/finance/budget?view=mine', tone: 'info' });
   return (
     <div className="stack-lg">
-      {a.admin && !me.approversSet && (
-        <Callout tone="warning" title={f.approversMissing} action={<button className="btn btn-sm" onClick={() => nav('/finance/settings')}>{f.tabs.settings}</button>}>{f.approversMissingHint}</Callout>
-      )}
+      <ApproversWarning me={me} />
       <Card title={f.todoTitle}>
         {inbox.isLoading ? <Skeleton lines={2} /> : items.length === 0 ? <p className="muted">{f.todoNone}</p> : (
           <div className="fin-todo">
@@ -130,6 +141,7 @@ function BudgetTab({ me }: { me: FinMe }) {
   const rows = (q.data || []).filter((b) => view !== 'needs' || b.can.some((c) => c !== 'comment' && c !== 'withdraw'));
   return (
     <div className="stack">
+      <ApproversWarning me={me} />
       <div className="row-actions">
         <Segmented value={view} onChange={setView} options={[
           ...(sees ? [{ value: 'needs' as View, label: f.filterNeedsMe }] : []),
@@ -292,7 +304,7 @@ export function AskBudget({ me, onClose }: { me: FinMe; onClose: () => void }) {
     setBusy(true); setErr(null);
     try {
       await api.post(`${F}/budget`, { ...x, amount: Number(x.amount), branch });
-      toast(f.sent);
+      toast(me.approversSet ? f.sent : f.sentNoApprover, me.approversSet ? 'ok' : 'error');
       qc.invalidateQueries({ queryKey: ['fin'] });
       onClose();
     } catch (e) { setErr(e); } finally { setBusy(false); }
@@ -353,7 +365,7 @@ export function AskBudget({ me, onClose }: { me: FinMe; onClose: () => void }) {
               {x.vendor && <><dt>{f.fVendor}</dt><dd>{x.vendor}</dd></>}
             </dl>
             {x.description && <p className="fin-desc">{x.description}</p>}
-            <Callout tone="info">{f.goesTo(f.branch[branch])}</Callout>
+            {me.approversSet ? <Callout tone="info">{f.goesTo(f.branch[branch])}</Callout> : <ApproversWarning me={me} />}
           </div>
         )}
         {!!err && <ErrorBox error={err} />}

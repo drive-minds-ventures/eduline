@@ -19,6 +19,8 @@ const mn = {
   runPayroll: 'Цалин бодох',
   getReport: 'Тайлан татах',
   approversMissing: 'Төсвийн хүсэлт батлах хүмүүсийг тохируулаагүй байна',
+  approversMissingAsk: 'Монгол эсвэл Сөүл салбарт батлагч сонгоогүй байгаа тул төсвийн хүсэлт хэнд ч мэдэгдэхгүй байж болзошгүй. Админд хэлж, батлагчийг Санхүү → Тохиргоо хэсэгт сонгуулна уу.',
+  sentNoApprover: 'Хүсэлт хадгалагдлаа, гэхдээ батлагч дутуу тохируулсан. Админд хэлнэ үү.',
   approversMissingHint: 'Тохиргоо хэсэгт Монгол (Нурсауле) болон Сөүлийн (Индра) батлагчийг сонгоно уу.',
 
   // Budget
@@ -183,7 +185,9 @@ const en: FinText = {
   toApprove: (n) => `${n} request${n === 1 ? '' : 's'} to approve`, toPay: (n) => `${n} approved request${n === 1 ? '' : 's'} to pay`,
   payrollToApprove: (n) => `${n} payroll${n === 1 ? '' : 's'} to approve`, myOpen: (n) => `${n} of your requests still open`,
   open: 'Open', quick: 'Quick actions', askBudget: 'Ask for a budget', runPayroll: 'Run payroll', getReport: 'Download a report',
-  approversMissing: 'Nobody approves budget requests yet', approversMissingHint: 'In Settings, choose the approver for Mongolia (Нурсауле) and Seoul (Индра).',
+  approversMissingAsk: 'Mongolia or Seoul has no approver, so nobody may be told about a budget request. Ask an admin to choose one in Finance → Settings.',
+  sentNoApprover: 'Request saved, but an approver is not set. Please tell an admin.',
+  approversMissing: 'Budget approvers are not set', approversMissingHint: 'In Settings, choose the approver for Mongolia (Нурсауле) and Seoul (Индра).',
   status: { pending: 'Waiting for approval', approved: 'Waiting for payment', paid: 'Paid', rejected: 'Rejected', withdrawn: 'Withdrawn' },
   filterNeedsMe: 'Needs me', filterAll: 'All', filterMine: 'Mine', noRequests: 'No requests', noRequestsHint: 'Team managers send one with "Ask for a budget".',
   colTitle: 'For', colAmount: 'Amount', colWho: 'Asked by', colTeam: 'Team', colStatus: 'Status', colDate: 'Date', colCategory: 'Category', colBranch: 'Branch',
