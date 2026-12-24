@@ -46,8 +46,22 @@ there aren't stopped. Moves made in Bitrix24 itself aren't checked.
 
 - **The student** fills in `Гэрээний мэдээлэл` in `Материал ба анкет`; it is under `Одоо хэрэгтэй` while the contract is
   their next stage. Nothing reaches the contract until a consultant approves it.
-- **Staff** fill in what is missing on the stage card, or press `Сурагчаас асуух` there.
-- The lists: `backend/internal/modules/crm/contract_info.go` (student and parents) and `CONTRACT_FIELDS` in
+  What they already wrote in another form (register number, parents' phones, address, passport number) is filled in for
+  them, in both directions. The consultant gets a to-do when a form arrives.
+- **Staff** fill in what is missing on the stage card, or press `Сурагчаас асуух` there. The card shows each value as the
+  contract will print it. `Засах` corrects one, and the corrected phone or e-mail is what the contract prints. The
+  register and passport numbers aren't shown on the card, only in the student's form (`Сурагчийн хариуг харах`), which
+  staff can send back until the contract is made.
+- The contract also waits, with everything filled in, while:
+
+  | Why | Who clears it |
+  |---|---|
+  | The student's school choices aren't answered yet | Consultant, on the same card |
+  | The student's contract form isn't checked, or was sent back and hasn't returned | Consultant, or the student |
+  | The contract form and the admission form have different register or passport numbers | Consultant |
+  | A visa answer is a risk: a refused visa, or illegal stay or a G1 request in the family (D2 Mongolia, D4) | A manager, with a written reason (kept in the change log) |
+
+- The lists: `backend/internal/modules/crm/contract_stops.go` (what stops it), `contract_info.go` (student and parents) and `CONTRACT_FIELDS` in
   `apps/admin/shared/portal.ts` (the deal's own fields, besides Bitrix24's required ones).
 
 ## 2. After the contract

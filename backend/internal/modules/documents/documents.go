@@ -133,6 +133,7 @@ func (m *Module) buildBox(ctx context.Context, studentID string, cumulative bool
 	if err != nil {
 		return Box{}, err
 	}
+	groups = joinTwins(groups, files, requested)
 	out := Box{Checklist: crm.Checklist{Rows: []crm.ChecklistRow{}}, Linked: linked, Groups: []BoxGroup{}}
 	for _, g := range groups {
 		og := BoxGroup{ID: g.ID, Title: g.Title, Stage: g.Stage, Hint: g.Hint, Later: g.Later, Items: []BoxLine{}}

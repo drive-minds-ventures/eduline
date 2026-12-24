@@ -2062,7 +2062,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Which of the student's and parents' details the contract needs are filled in (never the values) */
+        /** The student's and parents' details as the contract will print them (never the register or passport number), and what stops the contract */
         get: {
             parameters: {
                 query?: never;
@@ -2093,7 +2093,7 @@ export interface paths {
                 };
             };
         };
-        /** Fill in contract details on the student's contact and their parents' company */
+        /** Fill in or correct contract details on the student's contact and their parents' company */
         put: {
             parameters: {
                 query?: never;
@@ -6967,7 +6967,7 @@ export interface paths {
                         fields: {
                             [key: string]: unknown;
                         };
-                        /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand; required for that change only */
+                        /** @description Why the Seoul contract amount (OPPORTUNITY on a category 9 deal) is changed by hand, or why a manager goes on with the contract in spite of a visa risk; required for those only */
                         reason?: string;
                     };
                 };
@@ -8280,6 +8280,15 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description Into the contract stage: what stops it, with about: choices_pending, form_unread, form_correction, two_numbers or visa_risk (a manager passes it with a reason) */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
                 };
                 /** @description missing_fields, with missing */
                 422: {
@@ -20759,6 +20768,8 @@ export interface components {
         AdvisorAnswers: {
             revision: number;
             submit: boolean;
+            /** @description Check the anket's required questions and formats when it is submitted. App builds from before these checks leave it out, and their answers are taken as they are */
+            strict?: boolean;
             answers: {
                 [key: string]: string[];
             };
@@ -20775,7 +20786,20 @@ export interface components {
                 filled: boolean;
                 /** @description This person may not type it */
                 locked: boolean;
+                /** @description As the contract prints it, "" when hidden */
+                value: string;
+                /** @description Filled in, but not shown: a register or passport number, or a detail this person may not see */
+                hidden: boolean;
             }[];
+            /** @description What stops the contract although every detail is filled in */
+            stops: {
+                /** @enum {string} */
+                code: "choices_pending" | "form_unread" | "form_correction" | "two_numbers" | "visa_risk";
+                /** @description The schools, questions or answers it is about */
+                about: string[];
+            }[];
+            /** @description This person may go on in spite of a visa risk, with a reason */
+            canOverride: boolean;
         };
         AdvisorFormSummary: {
             key: string;

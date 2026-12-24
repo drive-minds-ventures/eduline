@@ -34,6 +34,10 @@ var fieldFormats = []*FieldFormat{
 		norm: func(s string) string { d := digitsOnly(s); return d[:6] + "-" + d[6:] }},
 	// Korean and Mongolian zip codes are 5 digits; 6 allows the older Mongolian ones.
 	{Key: "postal_code", Label: "Zip code", Pattern: `^[0-9]{5,6}$`, Example: "02841"},
+	// The Mongolian register number: two Cyrillic letters and 8 digits.
+	{Key: "register", Label: "Регистрийн дугаар", Pattern: `^[А-Яа-яЁёӨөҮү]{2} ?[0-9]{8}$`, Example: "УБ99112233",
+		norm: func(s string) string { return strings.ToUpper(strings.ReplaceAll(s, " ", "")) }},
+	{Key: "email", Label: "И-мэйл", Pattern: `^[^@ ]+@[^@ ]+[.][^@ .]{2,}$`, Example: "name@example.com"},
 	// 10 to 16 digits with single spaces or hyphens between them, kept as written: banks print them differently.
 	{Key: "bank_account", Label: "Банкны дансны дугаар", Pattern: `^[0-9](?:[ -]?[0-9]){9,15}$`, Example: "110-123-456789",
 		norm: squeezeSpaces},

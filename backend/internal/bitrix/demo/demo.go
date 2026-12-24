@@ -611,12 +611,18 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 		return ok(true), nil
 	case "crm.company.add": // a registration form's parent phone (crm/forms.go)
 		p.seq++
-		c := record{"ID": strconv.FormatInt(p.seq, 10), "DATE_CREATE": p.nowISO(), "DATE_MODIFY": p.nowISO()}
+		id := p.seq // the phones below take the next ones
+		c := record{"ID": strconv.FormatInt(id, 10), "DATE_CREATE": p.nowISO(), "DATE_MODIFY": p.nowISO()}
 		for k, v := range asMap(q["fields"]) {
 			c[k] = v
 		}
-		p.companies[p.seq] = c
-		return ok(p.seq), nil
+		for _, k := range []string{"PHONE", "EMAIL", "IM"} {
+			if c[k] != nil {
+				c[k] = p.mergeComms(nil, asList(c[k]))
+			}
+		}
+		p.companies[id] = c
+		return ok(id), nil
 	case "crm.company.get":
 		c := p.companies[toInt(q["id"])]
 		if c == nil {
@@ -629,9 +635,9 @@ func (p *Portal) dispatch(method string, q map[string]any) (response, error) {
 			return nil, fmt.Errorf("Not found")
 		}
 		for k, v := range asMap(q["fields"]) {
-			if k == "PHONE" {
+			if k == "PHONE" || k == "EMAIL" || k == "IM" {
 				old, _ := c[k].([]any)
-				c[k] = append(old, asList(v)...)
+				c[k] = p.mergeComms(old, asList(v))
 				continue
 			}
 			c[k] = v
@@ -856,6 +862,26 @@ func (p *Portal) list(iblock int) []string {
 		return []string{"Gachon University", "Inha University", "Бусад / Сургуулийн нэр бичих/"}
 	}
 	return base
+}
+
+// mergeComms changes the phones, e-mails or messengers sent with their ID and adds the others, as Bitrix24 does.
+func (p *Portal) mergeComms(old, sent []any) []any {
+	out := slices.Clone(old)
+	for _, x := range sent {
+		e := record{}
+		for k, v := range asMap(x) {
+			e[k] = v
+		}
+		i := slices.IndexFunc(out, func(o any) bool { return e["ID"] != nil && jsStr(asMap(o)["ID"]) == jsStr(e["ID"]) })
+		if i >= 0 {
+			out[i] = e
+			continue
+		}
+		p.seq++
+		e["ID"] = strconv.FormatInt(p.seq, 10)
+		out = append(out, e)
+	}
+	return out
 }
 
 func (p *Portal) addContact(fields map[string]any) int64 {
