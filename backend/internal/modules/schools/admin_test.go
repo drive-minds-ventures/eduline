@@ -145,7 +145,7 @@ func TestAdminAddAndEditSchool(t *testing.T) {
 	if ov := overview(); ov["Application fee (KRW)"] != "123,000 (Shinhan Bank)" {
 		t.Fatalf("app fee text: %+v", ov)
 	}
-	e = do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"tuition": []map[string]any{
+	do("PATCH", "/admin/v1/schools/"+s.ID+"/pages/"+u, map[string]any{"tuition": []map[string]any{
 		{"group": "Humanities", "perSemester": 9000000, "oneTime": nil},
 		{"group": "Engineering", "appliesTo": "Engineering, ICT", "perSemester": 9900000, "oneTime": 300000, "notes": "lab fee"},
 		{"group": "Admission fee", "perSemester": nil, "oneTime": 500000},
